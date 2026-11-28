@@ -33,6 +33,7 @@ Backlog: <item>. Design: <BACKBONE.md section and slice>.
 
 | Brief | Task |
 |---|---|
+| [desktop-viewers.md](desktop-viewers.md) | Share the Git browse API and deliver native and scriptable Python viewers |
 | [cpp-coverage-follow-up.md](cpp-coverage-follow-up.md) | Close current C++ review gaps and prove the planned backend contracts |
 | [s0-scale-harness.md](s0-scale-harness.md) | S0: the sizes beyond 10^5 lines, profile B, change sets, the index against the truth |
 | [b0-format-catch-up.md](b0-format-catch-up.md) | B0: the release, the Sub0Squad PR and the real-attempt re-capture (deleted by the cleanup) |
