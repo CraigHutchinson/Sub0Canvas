@@ -55,7 +55,7 @@ add_subdirectory(protocol)
 # The library: folded views and READ requests (outline), search/replace and line edits (edits), the revisioned canvas and its transactions (canvas),
 # stable block ids and layers (doc_layers), the event envelope and log seam (event) and the store core folded from events (store).
 add_library(sub0canvas STATIC lib/src/outline.cpp lib/src/blocks.cpp lib/src/edits.cpp lib/src/canvas.cpp lib/src/doc_layers.cpp lib/src/content_id.cpp lib/src/turn_control.cpp
-            lib/src/git_plumbing.cpp lib/src/revision_index.cpp lib/src/block_table.cpp lib/src/native_block_table.cpp lib/src/event.cpp lib/src/store.cpp lib/src/claims.cpp lib/src/inbox.cpp lib/src/anchor.cpp lib/src/resolver.cpp lib/src/query.cpp lib/src/view.cpp lib/src/session.cpp lib/src/hunks.cpp)
+            lib/src/git_plumbing.cpp lib/src/revision_index.cpp lib/src/block_table.cpp lib/src/native_block_table.cpp lib/src/read_native_block_table.cpp lib/src/event.cpp lib/src/store.cpp lib/src/claims.cpp lib/src/inbox.cpp lib/src/anchor.cpp lib/src/resolver.cpp lib/src/query.cpp lib/src/view.cpp lib/src/session.cpp lib/src/hunks.cpp)
 add_library(sub0canvas::sub0canvas ALIAS sub0canvas)
 target_compile_features(sub0canvas PUBLIC cxx_std_23)
 target_include_directories(sub0canvas PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/lib/include PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/lib/src)
@@ -87,6 +87,20 @@ if(SUB0CANVAS_TOP_LEVEL)
   target_compile_options(sub0canvas_app PRIVATE ${SUB0CANVAS_STRICT})
   target_include_directories(sub0canvas_app PRIVATE lib/src)     # json_util.hpp: one JSON writer for the library and its tools
   target_link_libraries(sub0canvas_app PRIVATE sub0canvas sub0canvas_io simdjson::simdjson)
+endif()
+
+set(SUB0CANVAS_WASM_COMPILER "" CACHE FILEPATH "Optional path to Emscripten em++ for the viewer experiment")
+if(SUB0CANVAS_WASM_COMPILER)
+  find_program(SUB0CANVAS_WASM_BASH bash REQUIRED)
+  add_custom_target(Sub0Canvas_Wasm ALL
+    COMMAND ${CMAKE_COMMAND} -E env "EMXX=${SUB0CANVAS_WASM_COMPILER}" "${SUB0CANVAS_WASM_BASH}" "${CMAKE_CURRENT_SOURCE_DIR}/wasm/build.sh"
+    VERBATIM)
+  find_program(SUB0CANVAS_NODE node)
+  if(SUB0CANVAS_NODE AND TARGET sub0canvas_app)
+    add_custom_target(Sub0Canvas_Wasm_bench
+      COMMAND ${CMAKE_COMMAND} -E env "SUB0CANVAS_EXE=$<TARGET_FILE:sub0canvas_app>" "${SUB0CANVAS_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/wasm/bench.mjs"
+      DEPENDS Sub0Canvas_Wasm sub0canvas_app USES_TERMINAL VERBATIM)
+  endif()
 endif()
 
 # The scale harness (bench/, docs/TESTING.md "The synthetic corpus"): the corpus generator is pure and links nothing; the tests use it as the truth for block identity.
@@ -183,7 +197,7 @@ if(SUB0CANVAS_BUILD_TESTING)
   if(SUB0CANVAS_VERIFY_REFLECTION)
     set_target_properties(test_native_block_table PROPERTIES CXX_STANDARD 23 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS NO)
     # Compile the actual codec and frame implementation in C++26 for the second wire peer.
-    add_executable(test_native_protocol_cxx26 lib/tests/test_native_block_table.cpp lib/src/native_block_table.cpp protocol/frame.cpp)
+    add_executable(test_native_protocol_cxx26 lib/tests/test_native_block_table.cpp lib/src/native_block_table.cpp lib/src/read_native_block_table.cpp protocol/frame.cpp)
     set_target_properties(test_native_protocol_cxx26 PROPERTIES CXX_STANDARD 26 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS NO)
     target_compile_options(test_native_protocol_cxx26 PRIVATE ${SUB0CANVAS_STRICT} ${reflectionFlags})
     target_link_libraries(test_native_protocol_cxx26 PRIVATE sub0canvas Sub0Platform::sub0platform)

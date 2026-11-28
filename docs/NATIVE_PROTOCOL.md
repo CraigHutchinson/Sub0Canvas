@@ -64,30 +64,47 @@ The reflection assertions still need a run on a capable toolchain. [GCC C++ stan
 
 ## WebAssembly viewer proving ground
 
-Use the HTTP-served viewer as a second consumer of the protocol. Start with an opt-in, read-only outline window over a block-table fixture generated
-by the existing Git CLI. Load a small wasm32 module only for that route. Reuse the C++23 frame validator and block-table reader, with the reader
-build separated from Git, replay and encoding if necessary. The existing JSON snapshot still opens from disk or HTTP.
+The HTTP-served viewer has an opt-in, read-only outline at `/wasm/outline.html`. It reads a Git-generated block table with the same C++23
+validator and indexed reader as the native client. The Wasm build links only the reader and frame code. The main viewer opens JSON snapshots
+from disk or HTTP.
 
-WebAssembly numeric loads and stores are little-endian, but the C++ layout is selected by the wasm toolchain. Require the normal v1 fingerprint
-match for the fixed-width records. Exercise the host-generated frame in both a native reader and the Wasm reader. Keep C++26 reflection as a host
-build check. No C++ pointers or library object representations cross the JavaScript boundary.
-[WebAssembly core specification](https://webassembly.github.io/spec/core/syntax/instructions.html)
+WebAssembly numeric loads and stores are little-endian, but the C++ layout is selected by the wasm toolchain. The reader requires the normal v1
+fingerprint match. The host reflection verifier still runs separately. [WebAssembly core specification](https://webassembly.github.io/spec/core/syntax/instructions.html)
 
-Use a narrow C ABI to allocate and release the input, validate it once, and read a bounded row window. Return numeric coordinates and offsets into
-the module's byte arena. JavaScript keeps the frame alive until the window is rendered, creates fresh typed-array views after calls that can grow
-memory, and releases the frame when replaced. Use an ES module loaded by the experimental route. Serve the binary as `application/wasm` and
-fall back to JSON when module initialization or frame validation fails.
+The C ABI provides input allocation, validation, windows of up to 128 rows, and release. It returns numeric coordinates and byte offsets in the
+module's frame. JavaScript takes fresh views after allocation, copies the input once into Wasm memory, and converts only the selected window to
+strings. The route lazily loads the module, and the local server publishes it as `application/wasm`. With a same-origin `bundle` query parameter, a
+missing module or rejected frame redirects to the JSON viewer. The page also links to the regular viewer.
 [Emscripten memory and JavaScript interop](https://emscripten.org/docs/porting/connecting_cpp_and_javascript/Interacting-with-code.html)
-[Emscripten modularized output](https://emscripten.org/docs/compiling/Modularized-Output.html)
 
-- **Protocol proof.** In Node, check the same Git frame against the native and Wasm readers. Include a pinned revision, the first and last row windows,
-  non-ASCII text, an incompatible fingerprint and truncated input. Add browser checks for load failure, JSON fallback and selection after changing windows.
-- **Performance proof.** Keep Sub0Perf as the gate for shared codec work, bytes and allocations. Extend K0 to compare the same rendered outline window
-  through JavaScript and Wasm at one row and 4,800 rows. Use the same binary input for the decoder comparison. Report cold fetch and instantiation,
-  input copy, validation, page extraction, and input-to-paint separately. Record module size and peak memory. Consider making the module a default
-  only if the browser gains survive the copy and startup costs.
-- **Local feasibility.** Clang 21 accepts a wasm32 syntax probe and Node exposes WebAssembly. The installed environment lacks Emscripten and the
-  wasm32 C++ headers needed by the reader. The viewer integration and browser timings await a Wasm SDK.
+### Build, test and measure
+
+Use Emscripten 7.0.1 and an existing native build. The generated module, binary fixtures and timing records live in ignored `out/wasm`.
+
+```sh
+cmake --preset default -DSUB0CANVAS_WASM_COMPILER=/absolute/path/to/em++
+cmake --build --preset default
+ctest --preset full
+cmake --build --preset default --target Sub0Canvas_Wasm_bench
+GECKODRIVER=/path/to/geckodriver FIREFOX=/path/to/firefox node wasm/browser.mjs
+```
+
+The CTest viewer suite compares every row of the pinned Sub0Canvas Git fixture and the one- and 4,800-row synthetic Git fixtures with native and
+JavaScript readers. It checks UTF-8 paths, truncated frames, a mismatched fingerprint, invalid windows and memory growth. The parity test runs
+when the Wasm artifact is present. The local browser harness uses the K0 input-to-paint method. It checks paging, retained selection and JSON
+fallback for missing or incompatible frames. It writes startup and paging samples to `out/wasm/browser-timing.json`. Sub0Perf gates the shared
+C++ codec and its existing metrics. The Node decoder comparison and browser timings are reports for this experiment.
+
+### Results on Linux x86-64
+
+The Wasm binary is 8,539 bytes and its JavaScript loader is 7,301 bytes. The Wasm heap stayed at a 16 MiB linear-memory capacity on both timed
+fixtures. That capacity is separate from browser process memory. With Node 26, the 4,800-row frame took a median 11 µs to validate in Wasm
+after a 9 µs copy, and 20 µs to validate in JavaScript. Loading and decoding a 128-row window together took about 69 µs in either path.
+The Node report includes copy, validation, window, compile and module loading times.
+
+On headless Firefox 161, the 4,800-row outline's median first paint was 18 ms on JavaScript and 28 ms on Wasm over five recorded navigations
+per decoder. Page switches were 19 ms at p50 and 20 ms at p95 for both over 20 samples per decoder. The experiment remains opt-in. Native
+interop is proved and there was no visible paging gain on this host.
 
 ## Use and verification
 

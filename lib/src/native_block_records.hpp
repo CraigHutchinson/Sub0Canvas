@@ -2,7 +2,10 @@
 /// @file native_block_records.hpp
 /// Internal version-1 wire records shared by the codec and its optional reflection verifier.
 
+#include "sub0protocol/frame.hpp"
 #include "sub0protocol/layout.hpp"
+
+#include <limits>
 
 namespace sub0canvas::native_wire {
 
@@ -34,5 +37,10 @@ inline constexpr Layout<BlockRecord, 10> kBlock({S0_FIELD(BlockRecord, 1, idAt),
                                            S0_FIELD(BlockRecord, 7, signatureAt), S0_FIELD(BlockRecord, 8, signatureBytes),
                                            S0_FIELD(BlockRecord, 9, first), S0_FIELD(BlockRecord, 10, last)});
 #undef S0_FIELD
+
+inline constexpr sub0protocol::Message kMessage{1, 1, sub0protocol::mixLayout(sub0protocol::mixLayout(kTable.fingerprint(), kUnknown.fingerprint()),
+                                                                     kBlock.fingerprint())};
+inline constexpr std::uint32_t kCut = 1;
+inline constexpr auto kMaxLine = static_cast<std::uint32_t>(std::numeric_limits<int>::max());
 
 }  // namespace sub0canvas::native_wire

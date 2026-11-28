@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Block outline experiment</title>
+<link rel="stylesheet" href="../src/styles.css">
+<main>
+  <h1>Block outline</h1>
+  <p id="status" role="status">Loading the block table…</p>
+  <p><a id="snapshot" href="../index.html">Open JSON viewer</a></p>
+  <nav aria-label="Block pages">
+    <button id="previous" type="button" disabled>Previous</button>
+    <button id="next" type="button" disabled>Next</button>
+  </nav>
+  <ol id="blocks"></ol>
+</main>
+<script type="module" src="outline.mjs"></script>
+</html>
