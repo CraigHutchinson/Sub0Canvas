@@ -185,6 +185,50 @@ split is data and not a `--filter` in a hook; a corpus cache across rounds; a ca
 | an adapter (git, GitHub) | yes | no | **yes** (captured data, hand-checked truth) | for history replay | none until the squad consumes it |
 | the viewer | `npm test` | yes | no | no | no |
 
+## C++ coverage audit (2026-11-28)
+
+The baseline is `70fd01d`. All 28 tests in the local full tier passed, including the Node tests with the Git CLI built, the embedded mock consumer and
+the deterministic metric gate. The full tier excludes timing. It does not establish coverage on every compiler or verify the real Sub0Squad integration.
+
+### Instrumented reach
+
+The separate GCC 15.2 Release coverage build passed its 25 tests, including the viewer invoking the instrumented CLI. Across all 24
+`.cpp` files in `lib/src` and `app`, gcov reported 6,049 of 6,228 executable lines (97.1%) and 8,863 of 12,537 non-exception branches
+(70.7%) reached. Headers, dependencies, test and benchmark sources, and the separate mock consumer run are outside this measurement.
+These are compiler-reported execution counts. They say where tests ran and do not establish that the result was checked.
+
+| Source | Lines reached | Non-exception branches reached |
+|---|---:|---:|
+| `session.cpp` | 95.9% | 55.7% |
+| `file_log.cpp` | 97.2% | 63.3% |
+| `git_source.cpp` | 99.1% | 64.5% |
+| `canvas.cpp` | 92.1% | 64.9% |
+| `claims.cpp` | 95.3% | 66.1% |
+| `edits.cpp` | 98.8% | 66.3% |
+
+### Current contracts exercised
+
+| Area | Existing evidence | Missing or weaker evidence |
+|---|---|---|
+| Canvas, edit protocol and turn control | `test_canvas_model` compares transactions against an independent sequence model. `test_replies` and `test_turn_control` use recorded worker output. `test_edits` now includes more than one prior shift and a real overlap. | Strict parsing of out-of-range or partially valid line numbers across READ and EDIT forms. Golden replay still lacks a real run with several compiler diagnostics. |
+| Outlines, block identity, binary table | `test_outline`, `test_block_index`, `test_doc_layers` and `test_block_table` check provider examples, identity, native rows and truncation. A custom provider's nested output goes through replay. The Git CLI compares live rows in JSON and binary. | One independent conformance corpus per declared language. The binary format has no independent golden file covering all fields and invalid header values. Provider kinds and parent relationships are absent from the native and binary block projections. |
+| Git source, history, hunks and anchors | Captured Git plumbing and the recreated repository share hand-checked truth. Tests include shallow and partial clones, mutable refs and pinned text, hunk accounting and bounded snapshots. | Check identities on real histories across branch merge bases. Check renamed files, Unicode paths and missing objects together. A binary block table comparison proves projection parity, not a restorable checkpoint or an independent history oracle. |
+| Events, persistence and store | `test_store` checks reordered folds, core checkpoints and replay. `test_file_log` checks normal append, torn tails and corrupt whole lines. | Durable failure propagation through the store, successive checkpoint intervals for extension reducers, and independent source positions when logs are merged. |
+| Claims, inboxes and pinned views | Unit tests plus the embedded mock prove normal claim conflicts, carried claims, isolated scratch, replay and rebasing. Inbox tests prove monotone acknowledgement for the single-writer case. | Replacement of an exclusive claim on a merged target, acknowledgement after a late event and a guarded land after losing authority. Restore must preserve extensions or refuse an incomplete checkpoint. |
+| Query and viewer projection | `test_query` reads fixture pages through `query-1` and compares the bundle projection. Node tests cover the current snapshot viewer. The K0 harness measures the current browser interactions. | Visibility across both item and event projections, paging against a changing log, reconnect, and the real authoring workflow. No native GUI consumer has been exercised. |
+| Scale and toolchains | Generated truth, the 10^5-line corpus, and deterministic limits cover cost and identity on one profile. Existing workflows define other toolchain legs. | A full sanitizer pass, the other release platforms, profile B and the 10^7 and streamed 10^9 cases remain unproved here. The per-block memory limit remains an expected failure. |
+
+### Findings to turn into regression tests
+
+| Priority | Finding | Receiving check |
+|---|---|---|
+| P1 | [Store::putLayer](../lib/src/store.cpp#L741) dereferences the lookup after emitting a put. The core reducer declines an empty layer name and creates no item, leaving the lookup null for a new key. | Reject invalid layer names at the API boundary. An invalid batch returns a rejection and leaves both the store and the log unchanged. |
+| P1 before public transport | [The store event query](../lib/src/query.cpp#L691) sends raw payloads. The item query filters private tags, but a private item's title and detail can still appear in the raw put event. [Store snapshots](../lib/src/store.cpp#L911) also carry link targets without applying visibility to the target. | With a public item linked to a private item, compare the public response and sync output with and without the private item. Include raw events, link targets and counts. Specify a separate authorization boundary for raw replay. |
+| P1 before durable authoring | [Store::append](../lib/src/store.cpp#L611) folds before calling a void-returning sink. [FileLog::append](../app/file_log.cpp#L156) can fail and retain only an out-of-band error. A caller may observe success and then lose the accepted change on restart. | Inject a failed append. Define whether the mutation is refused, retried or explicitly volatile. Never acknowledge a durable write that cannot be recovered. Replay after the failure and after retry. |
+| P1 before shared edit authority | [A block carry](../lib/src/claims.cpp#L360) moves claims onto a survivor without reconciling two exclusive holders. [The existing test](../lib/tests/test_claims.cpp#L241) deliberately expects two live claims, contrary to R-BB-6 if exclusivity is meant to survive a merge. | Agree on the authority rule. Exercise two held targets merging and two disconnected writers attempting the same target. Test the guarded write after one loses authority. |
+| P2 before live deltas | [The raw query cursor](../lib/src/query.cpp#L691) is an offset into a log that [Store::merge](../lib/src/store.cpp#L646) can reorder. [The inbox cursor](../lib/src/inbox.cpp#L402) is a Lamport watermark, and the backbone already documents that late events can fall behind it. | Acknowledge a page, merge a lower-order or equal-clock event, then resume and restart. Every eligible event is delivered once, or the consumer receives a reset with a documented recovery path. |
+| P2 | [The line edit parser](../lib/src/canvas.cpp#L325) and [READ parser](../lib/src/outline.cpp#L250) use `atoi`. A numeric prefix can be accepted with trailing junk, and an out-of-range conversion has undefined behavior. | Put a valid edit beside an invalid number in one reply. Reject the reply without a mutation. Check boundaries and missing range ends in both protocols. |
+
 ## Scale-run minimums
 
 A scale run of the viewer is only evidence when the bundle is representative. `tools/scale-check.mjs BUNDLE` fails a bundle below one working week of a busy subtree: at least 20 turns, 1,000 files and 10,000 blocks at the last turn, one commits item per turn, and a viewer that opens on the latest turn (a missing `turn` parameter once opened every snapshot on its base commit). Run it on a locally made bundle before reading any timing from it (`sub0canvas snapshot --history 21 --max-files 1500 -- <subtrees>`); the unit test pins the gate on this repository's own history with smaller counts.
