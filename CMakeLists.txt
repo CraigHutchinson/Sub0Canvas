@@ -96,9 +96,9 @@ if(SUB0CANVAS_WASM_COMPILER)
     COMMAND ${CMAKE_COMMAND} -E env "EMXX=${SUB0CANVAS_WASM_COMPILER}" "${SUB0CANVAS_WASM_BASH}" "${CMAKE_CURRENT_SOURCE_DIR}/wasm/build.sh"
     VERBATIM)
   find_program(SUB0CANVAS_NODE node)
-  if(SUB0CANVAS_NODE AND TARGET sub0canvas_app)
+  if(SUB0CANVAS_NODE AND TARGET sub0canvas_app AND SUB0CANVAS_BUILD_TESTING)
     add_custom_target(Sub0Canvas_Wasm_bench
-      COMMAND ${CMAKE_COMMAND} -E env "SUB0CANVAS_EXE=$<TARGET_FILE:sub0canvas_app>" "${SUB0CANVAS_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/wasm/bench.mjs"
+      COMMAND ${CMAKE_COMMAND} -E env "SUB0CANVAS_EXE=$<TARGET_FILE:sub0canvas_app>" "SUB0CANVAS_NATIVE_READER=$<TARGET_FILE:native_block_reader>" "${SUB0CANVAS_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/wasm/bench.mjs"
       DEPENDS Sub0Canvas_Wasm sub0canvas_app USES_TERMINAL VERBATIM)
   endif()
 endif()
@@ -247,6 +247,9 @@ if(SUB0CANVAS_BUILD_TESTING)
       target_compile_options(native_block_reader PRIVATE ${SUB0CANVAS_STRICT})
       target_include_directories(native_block_reader PRIVATE lib/src)
       target_link_libraries(native_block_reader PRIVATE sub0canvas simdjson::simdjson)
+      if(TARGET Sub0Canvas_Wasm_bench)
+        add_dependencies(Sub0Canvas_Wasm_bench native_block_reader)
+      endif()
       set_tests_properties(test_viewer PROPERTIES ENVIRONMENT "SUB0CANVAS_EXE=$<TARGET_FILE:sub0canvas_app>;SUB0CANVAS_NATIVE_READER=$<TARGET_FILE:native_block_reader>")
     endif()
     # K0, the viewer's interactivity timing (docs/K0.md): headless Edge or Chrome over DevTools, local only, label timing (set below, so quick and full exclude

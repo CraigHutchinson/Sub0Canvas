@@ -66,48 +66,57 @@ try {
     const report = { browser: created.capabilities.browserName + ' ' + created.capabilities.browserVersion, unit: 'ms', frames: {} };
     const content = await fetch(origin + '/out/wasm/reader.wasm');
     assert.equal(content.headers.get('content-type'), 'application/wasm');
-    for (const [scale, frame] of [['one', 'one.bin'], ['large', 'outline.bin']]) {
-        const samples = { js: [], wasm: [] };
-        for (let round = 0; round < 6; round++) {
-            for (const decoder of round % 2 === 0 ? ['js', 'wasm'] : ['wasm', 'js']) {
-                await go('/wasm/outline.html?decoder=' + decoder + '&frame=/out/wasm/' + frame);
+    const orders = [['json', 'js', 'wasm'], ['js', 'wasm', 'json'], ['wasm', 'json', 'js'],
+        ['wasm', 'js', 'json'], ['json', 'wasm', 'js'], ['js', 'json', 'wasm']];
+    for (const [scale, frame] of [['one', 'one'], ['large', 'outline'], ['reference', 'reference']]) {
+        const samples = { json: [], js: [], wasm: [] };
+        for (let round = 0; round < 24; round++) {
+            for (const decoder of orders[round % orders.length]) {
+                const suffix = decoder === 'json' ? '.json' : '.bin';
+                await go('/wasm/outline.html?decoder=' + decoder + '&frame=/out/wasm/' + frame + suffix);
                 const start = await waitFor("return document.querySelector('#status')?.dataset.timing");
-                if (round > 0) samples[decoder].push(JSON.parse(start));
+                if (round >= 3) samples[decoder].push(JSON.parse(start));
             }
         }
         report.frames[scale] = samples;
     }
 
-    const turns = { js: [], wasm: [] };
-    for (const decoder of ['js', 'wasm', 'wasm', 'js']) {
-        await go('/wasm/outline.html?decoder=' + decoder);
-        await waitFor("return document.querySelector('#status')?.dataset.timing");
-        const page = await asyncScript(String.raw`
-            const done = arguments[arguments.length - 1];
-            const settle = () => new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
-            (async () => {
-                const list = document.querySelector('#blocks');
-                const next = document.querySelector('#next'), previous = document.querySelector('#previous');
-                const selected = () => list.querySelector('[aria-pressed=true]')?.textContent;
-                list.querySelector('button').click();
-                const samples = [];
-                for (let i = 0; i < 12; i++) {
-                    await settle();
-                    const start = performance.now();
-                    (i % 2 === 0 ? next : previous).click();
-                    await settle();
-                    const elapsed = performance.now() - start;
-                    if (list.start !== (i % 2 === 0 ? 129 : 1) || list.children.length !== 128 ||
-                        selected() !== (i % 2 === 0 ? undefined : 'row0')) throw new Error('paging or selection did not take effect');
-                    if (i >= 2) samples.push(elapsed);
-                }
-                return { samples };
-            })().then(done, error => done({ error: error.message }));
-        `);
-        assert.ok(page.samples, page.error);
-        turns[decoder].push(...page.samples);
+    report.pageToPaint = {};
+    report.pageSamples = {};
+    for (const [scale, frame] of [['large', 'outline'], ['reference', 'reference']]) {
+        const turns = { json: [], js: [], wasm: [] };
+        for (const decoder of ['json', 'js', 'wasm', 'wasm', 'js', 'json']) {
+            const suffix = decoder === 'json' ? '.json' : '.bin';
+            await go('/wasm/outline.html?decoder=' + decoder + '&frame=/out/wasm/' + frame + suffix);
+            await waitFor("return document.querySelector('#status')?.dataset.timing");
+            const page = await asyncScript(String.raw`
+                const done = arguments[arguments.length - 1];
+                const settle = () => new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
+                (async () => {
+                    const list = document.querySelector('#blocks');
+                    const next = document.querySelector('#next'), previous = document.querySelector('#previous');
+                    const selected = () => list.querySelector('[aria-pressed=true]')?.textContent;
+                    list.querySelector('button').click();
+                    const samples = [];
+                    for (let i = 0; i < 12; i++) {
+                        await settle();
+                        const start = performance.now();
+                        (i % 2 === 0 ? next : previous).click();
+                        await settle();
+                        const elapsed = performance.now() - start;
+                        if (list.start !== (i % 2 === 0 ? 129 : 1) || list.children.length !== 128 ||
+                            selected() !== (i % 2 === 0 ? undefined : 'row0')) throw new Error('paging or selection did not take effect');
+                        if (i >= 2) samples.push(elapsed);
+                    }
+                    return { samples };
+                })().then(done, error => done({ error: error.message }));
+            `);
+            assert.ok(page.samples, page.error);
+            turns[decoder].push(...page.samples);
+        }
+        report.pageSamples[scale] = turns;
+        report.pageToPaint[scale] = Object.fromEntries(Object.entries(turns).map(([name, times]) => [name, { p50: median(times), p95: percentile(times, 95) }]));
     }
-    report.pageToPaint = Object.fromEntries(Object.entries(turns).map(([name, times]) => [name, { p50: median(times), p95: percentile(times, 95) }]));
     for (const frame of ['/missing-frame', '/out/wasm/incompatible.bin']) {
         await go('/wasm/outline.html?frame=' + frame + '&bundle=' + encodeURIComponent('/snapshot?repo=self&paths=app&history=1'));
         const fallback = await waitFor("return location.pathname === '/index.html' && !!document.querySelector('.code .line')");

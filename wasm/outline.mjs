@@ -1,5 +1,6 @@
 import { createReader, MAX_FRAME, WINDOW } from './reader.mjs';
 import { openReference } from './reference.mjs';
+import { openJSON } from './json.mjs';
 
 export function sameOriginURL(value, page) {
     const url = new URL(value, page);
@@ -42,15 +43,16 @@ async function start() {
     const params = page.searchParams;
     const fallback = fallbackURL(page);
     q('snapshot').href = fallback.href;
-    const source = params.get('frame') || '../out/wasm/outline.bin';
+    const mode = params.get('decoder');
+    const source = params.get('frame') || (mode === 'json' ? '../out/wasm/outline.json' : '../out/wasm/outline.bin');
     const timing = {};
     let t = performance.now();
     const bytes = await readFrameResponse(await fetch(sameOriginURL(source, page), { redirect: 'error' }));
     timing.fetchMs = performance.now() - t;
     let reader, count;
-    if (params.get('decoder') === 'js') {
+    if (mode === 'js' || mode === 'json') {
         t = performance.now();
-        reader = openReference(bytes);
+        reader = mode === 'json' ? openJSON(bytes) : openReference(bytes);
         timing.validateMs = performance.now() - t;
         count = reader.count;
     } else {

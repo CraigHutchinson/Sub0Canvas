@@ -95,16 +95,32 @@ when the Wasm artifact is present. The local browser harness uses the K0 input-t
 fallback for missing or incompatible frames. It writes startup and paging samples to `out/wasm/browser-timing.json`. Sub0Perf gates the shared
 C++ codec and its existing metrics. The Node decoder comparison and browser timings are reports for this experiment.
 
-### Results on Linux x86-64
+### JSON, JavaScript binary and Wasm shootout
 
-The Wasm binary is 8,539 bytes and its JavaScript loader is 7,301 bytes. The Wasm heap stayed at a 16 MiB linear-memory capacity on both timed
-fixtures. That capacity is separate from browser process memory. With Node 26, the 4,800-row frame took a median 11 µs to validate in Wasm
-after a 9 µs copy, and 20 µs to validate in JavaScript. Loading and decoding a 128-row window together took about 69 µs in either path.
-The Node report includes copy, validation, window, compile and module loading times.
+All three arms display the same 128-row outline. The JSON is the native C++ reader's exact projection of each Git frame, including signatures
+and revision metadata. JSON parses and validates the full table. Both binary readers validate the full table and decode strings for the requested
+window. Wasm's total includes the input copy. The 20,000-row fixture spans 160 files. These results cover the outline experiment on Linux x86-64,
+not the entire static viewer or a remote connection.
 
-On headless Firefox 161, the 4,800-row outline's median first paint was 18 ms on JavaScript and 28 ms on Wasm over five recorded navigations
-per decoder. Page switches were 19 ms at p50 and 20 ms at p95 for both over 20 samples per decoder. The experiment remains opt-in. Native
-interop is proved and there was no visible paging gain on this host.
+| Rows | JSON / binary payload | JSON / binary gzip | Node p50 decode and window in ms, JSON / JS binary / Wasm |
+|---:|---:|---:|---:|
+| 1 | 284 / 244 B | 214 / 187 B | 0.0018 / 0.0026 / 0.0023 |
+| 4,800 | 643 / 429 kB | 109 / 124 kB | 1.02 / 0.078 / 0.068 |
+| 20,000 | 2,946 / 1,832 kB | 410 / 495 kB | 4.64 / 0.158 / 0.150 |
+
+Node 26 kept 300 alternating samples for each fixture. Gzip sizes are measured separately. The loopback server sent raw bytes. Wasm adds
+8,539 bytes of code and 7,301 bytes of loader on first use, with 16 MiB of linear-memory capacity in these fixtures.
+
+| Rows | Firefox first paint JSON p50 / p95 | JS binary p50 / p95 | Wasm p50 / p95 |
+|---:|---:|---:|---:|
+| 1 | 16 / 27 ms | 16.5 / 26 ms | 18 / 30 ms |
+| 4,800 | 21 / 27 ms | 20.5 / 28 ms | 23 / 30 ms |
+| 20,000 | 29.5 / 36 ms | 23.5 / 37 ms | 30 / 34 ms |
+
+Firefox 161 measured 42 fresh navigations per arm at each scale across two runs. Paging the 4,800- and 20,000-row tables was 19–20 ms at p95
+across all arms. The 20,000-row Wasm decoder used about 31 times less CPU time than JSON for the measured operation, but the browser did not
+show a consistent first-paint or paging gain. The JavaScript binary arm captured most of the decode savings. Keep the Wasm viewer opt-in and
+compare bounded delivery and actual HTTP compression before changing the default.
 
 ## Use and verification
 
