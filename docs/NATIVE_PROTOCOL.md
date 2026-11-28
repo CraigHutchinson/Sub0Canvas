@@ -30,6 +30,34 @@ A reference comprises an offset relative to the arena and a byte length. Adjacen
 
 Padding is allowed where covered by metadata. Writers copy fully initialized fixed records directly. For a record with implicit padding, the writer zeroes its destination and copies the registered fields. The reader checks padding before loading a record. It copies into a typed local, so frames may begin at unaligned addresses. The current Canvas records have no implicit padding.
 
+## C++26 reflection investigation
+
+C++26 reflection can enumerate a record's direct members and inspect their types, byte and bit offsets, sizes and alignments at compile time.
+For our unsigned integer records, a verifier can match every member to its existing field ID, derive interior and tail padding from the occupied
+ranges, and compare the resulting descriptor with the C++23 declaration. It can reject a missing field, a type outside the wire allowlist, a bit-field,
+a base or overlapping fields before a build can emit a frame. [WG21 P2996R13](https://www.open-std.org/jtc1/sc22/wg21/docs/papers/2025/p2996r13.html)
+
+Keep wire IDs, message versions and field meaning explicit. For example, interchanging two u32 fields can preserve their widths while changing their
+meaning. Match IDs to declared members and feed the verified offsets, widths and padding ranges into the existing fingerprint in its v1 order.
+C++26 annotations could carry these IDs in a future all-C++26 build. Declaring the ID once in the current C++23 registration keeps both toolchains
+on one schema during the transition. [WG21 P3394R4](https://www.open-std.org/jtc1/sc22/wg21/docs/papers/2025/p3394r4.html)
+
+Reflection reports the layout chosen by the compiling implementation. Wire compatibility still depends on the frame, version, byte order,
+canonical padding and matching descriptors. Durable storage additionally needs a versioned format and a migration policy. Keep the unaligned
+`memcpy` reader and field-level validation for received bytes. The same checks also apply to frames read back from a file.
+[C++ working draft, layout queries](https://eel.is/c++draft/meta.reflection.layout)
+
+**First proof.** Keep the production codec and public headers on C++23. Add a separate verification target once a supported toolchain is available.
+A configure-time compile probe should exercise `<meta>`, member enumeration and layout queries. Compile the verifier against the same declarations
+as the codec. Require identical metadata, fingerprints and encoded bytes for all three Canvas records and a padded fixture. Test that a missing
+registration, changed offset or type, and padding drift fail verification. Then cross-read frames in both directions between the C++23 and C++26
+builds. A reflected verifier that produces the same descriptors requires no wire version bump.
+
+**Toolchain evidence.** GCC documents reflection in GCC 16 with `-std=c++26 -freflection`. The installed GCC 15.2 rejects `-freflection`, and
+the installed Clang 21.1.8 plus standard library cannot find `<meta>` in C++26 mode. The C++23 padded fixture produced the same fingerprint
+(`7ffc62bec6b52fe6`) and bytes (`09 00 00 00 54 00 00 00`) with both installed compilers on Linux x86-64. That proves this layout agrees on
+this host. The reflected verifier still needs a C++26 build. [GCC C++ standards support](https://gcc.gnu.org/projects/cxx-status.html)
+
 ## Use and verification
 
 In process, use **writeNativeBlockTable** for an owned frame or **readNativeBlockTable** for an allocation-free validated view. Keep the input buffer alive and unchanged while using the view or any of its strings. Each indexed lookup copies a fixed record and borrows the strings. Parsing checks the complete frame, record counts, flags, references and coordinates.
