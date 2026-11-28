@@ -11,6 +11,7 @@
 
 #include <cstddef>
 #include <map>
+#include <memory>
 #include <optional>
 #include <set>
 #include <string>
@@ -18,11 +19,26 @@
 
 namespace sub0canvas::app {
 
+
+enum class GitAccess { cli, libgit2 };
+
+struct GitEntry {
+    std::string name, oid;
+    bool folder = false;
+};
+
 class GitSource final : public DocumentSource
 {
 public:
     /// A local repository (a working tree or a bare one). Git child processes are configured to avoid lazy fetches and prompts.
-    explicit GitSource(std::string repo);
+    explicit GitSource(std::string repo, GitAccess access = GitAccess::cli);
+
+    /// The immediate children of one directory at a resolved commit, or nullopt if unavailable.
+    [[nodiscard]] std::optional<std::vector<GitEntry>> children(const std::string& revision, const std::string& folder) const;
+    /// Read an immutable blob ID from an advertised tree entry.
+    [[nodiscard]] FileText blob(const std::string& oid) const;
+    /// True when the optional in-process reader is open for this repository.
+    [[nodiscard]] bool hasNativeAccess() const { return static_cast<bool>(native_); }
 
     [[nodiscard]] History history(const std::string& to, const Scope& scope, std::size_t limit) const override;
     [[nodiscard]] std::optional<std::vector<PathChange>> changes(const std::string& parent, const std::string& revision) const override;
@@ -41,7 +57,9 @@ private:
     [[nodiscard]] std::optional<std::string> run(const std::string& args, const std::string& stdinFile = {}) const;
     [[nodiscard]] bool shallow() const;
 
+    struct NativeGit;
     std::string repo_;
+    std::shared_ptr<NativeGit> native_;
     mutable std::vector<std::string> commands_;
     mutable std::optional<bool> shallow_;
     mutable std::set<std::string, std::less<>> verifiedCommits_;

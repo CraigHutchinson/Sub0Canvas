@@ -7,7 +7,9 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { decide, readPower, sampleBusy } from '../tools/k0/env.mjs';
 import { median, percentile } from '../tools/k0/judge.mjs';
 import { root } from './fixtures.mjs';
+import { measureWalk } from '../tools/k0/git-walk.mjs';
 
+const walk = process.argv.includes('--walk');
 const driverPath = process.env.GECKODRIVER;
 const firefox = process.env.FIREFOX;
 if (!driverPath || !firefox) throw new Error('set GECKODRIVER and FIREFOX to the installed executables');
@@ -35,7 +37,7 @@ let session, endpoint;
 async function request(path, body, method = body === undefined ? 'GET' : 'POST') {
     const response = await fetch(endpoint + path, {
         method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body),
-        signal: AbortSignal.timeout(45000),
+        signal: AbortSignal.timeout(walk ? 180000 : 45000),
     });
     const { value } = await response.json();
     if (!response.ok) throw new Error(value?.message || path);
@@ -46,6 +48,7 @@ try {
     endpoint = webdriver;
     const created = await request('/session', { capabilities: { alwaysMatch: {
         browserName: 'firefox',
+        timeouts: { script: walk ? 160000 : 30000 },
         'moz:firefoxOptions': { binary: firefox, args: ['-headless'], prefs: {
             'network.proxy.type': 1, 'network.proxy.http': '127.0.0.1', 'network.proxy.http_port': 1,
             'network.proxy.ssl': '127.0.0.1', 'network.proxy.ssl_port': 1, 'network.proxy.no_proxies_on': 'localhost,127.0.0.1',
@@ -64,6 +67,9 @@ try {
         throw new Error('viewer did not reach expected state: ' + await execute('return document.body.innerText'));
     };
     const report = { browser: created.capabilities.browserName + ' ' + created.capabilities.browserVersion, unit: 'ms', frames: {} };
+    if (walk) {
+        await measureWalk({ go, waitFor, asyncScript, browser: report.browser, root });
+    } else {
     const content = await fetch(origin + '/out/wasm/reader.wasm');
     assert.equal(content.headers.get('content-type'), 'application/wasm');
     const orders = [['json', 'js', 'wasm'], ['js', 'wasm', 'json'], ['wasm', 'json', 'js'],
@@ -140,6 +146,7 @@ try {
         for (const [decoder, samples] of Object.entries(report.frames.git))
             console.log(decoder, 'Git producer median', median(samples.map((x) => x.gitProducerMs)).toFixed(2), 'ms', samples[0].responseBytes, 'bytes');
     } else console.log('Page-to-paint', report.pageToPaint, 'and JSON fallback passed');
+    }
 } finally {
     try { if (session) await request(session, undefined, 'DELETE'); }
     finally { driver.kill(); server.kill(); }

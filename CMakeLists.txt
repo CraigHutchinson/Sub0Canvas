@@ -8,6 +8,7 @@ if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
   set(SUB0CANVAS_TOP_LEVEL ON)
 endif()
 option(SUB0CANVAS_BUILD_IO "Build the native Git source and file log" ${SUB0CANVAS_TOP_LEVEL})
+option(SUB0CANVAS_USE_LIBGIT2 "Build the optional read-only libgit2 Git adapter" OFF)
 option(SUB0CANVAS_BUILD_TESTING "Build Sub0Canvas's tests" ${SUB0CANVAS_TOP_LEVEL})
 option(SUB0CANVAS_BUILD_BENCHMARKS "Build the scale harness (bench/): the synthetic corpus generator and the benchmarks (Sub0Canvas_Bench)" ${SUB0CANVAS_TOP_LEVEL})
 
@@ -80,9 +81,20 @@ if(SUB0CANVAS_TOP_LEVEL OR SUB0CANVAS_BUILD_TESTING OR SUB0CANVAS_BUILD_IO)
   target_include_directories(sub0canvas_io PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/app PRIVATE lib/src)   # lib/src: json_util.hpp
   target_compile_options(sub0canvas_io PRIVATE ${SUB0CANVAS_STRICT})
   target_link_libraries(sub0canvas_io PUBLIC sub0canvas PRIVATE simdjson::simdjson)
+  if(SUB0CANVAS_USE_LIBGIT2)
+    include(${CMAKE_CURRENT_LIST_DIR}/cmake/get_cpm.cmake)
+    CPMAddPackage(NAME libgit2
+      GITHUB_REPOSITORY libgit2/libgit2
+      GIT_TAG v1.9.4
+      OPTIONS "BUILD_SHARED_LIBS OFF" "BUILD_TESTS OFF" "BUILD_CLI OFF" "BUILD_EXAMPLES OFF"
+              "USE_HTTPS OFF" "USE_SSH OFF" "USE_NSEC OFF")
+    target_compile_definitions(sub0canvas_io PUBLIC SUB0CANVAS_HAS_LIBGIT2=1)
+    target_include_directories(sub0canvas_io SYSTEM PRIVATE "${libgit2_SOURCE_DIR}/include" "${libgit2_BINARY_DIR}/gen_headers")
+    target_link_libraries(sub0canvas_io PRIVATE libgit2package)
+  endif()
 endif()
 if(SUB0CANVAS_TOP_LEVEL)
-  add_executable(sub0canvas_app app/sub0canvas.cpp app/history.cpp)
+  add_executable(sub0canvas_app app/sub0canvas.cpp app/history.cpp app/browse.cpp)
   set_target_properties(sub0canvas_app PROPERTIES OUTPUT_NAME sub0canvas)
   target_compile_options(sub0canvas_app PRIVATE ${SUB0CANVAS_STRICT})
   target_include_directories(sub0canvas_app PRIVATE lib/src)     # json_util.hpp: one JSON writer for the library and its tools

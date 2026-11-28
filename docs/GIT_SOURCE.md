@@ -32,20 +32,62 @@ per format.
 This scope makes Git production the main measured cost. Keep the viewer default decision open for larger repositories, real HTTP compression,
 and an adapter comparison that can distinguish Git walking, object reads, and replay.
 
-## libgit2 evaluation
+## Pinned browse sessions
 
-Start with local object access behind the existing `DocumentSource::read` contract. A libgit2 reader would retain a repository handle,
-resolve the requested paths through commit trees and read blob bytes in process. Preserve exact file bytes and input order, distinguish known
-non-documents or absent paths from unavailable objects, and never fetch missing objects. Cache immutable object IDs within a bounded budget.
-Resolve movable revision names at request boundaries. [libgit2 repository opening](https://libgit2.org/docs/reference/main/repository/git_repository_open_ext.html)
+`git-browser.html` opens a local, read-only worker pinned to one resolved commit. The root and each expanded folder are requested as
+immediate-child pages. Opening a file requests its committed text and block ranges together. Expanding a block uses the text already in
+the page. The browser closes its worker when it leaves. Each worker retains up to 32 recently used folder listings and reads blobs by
+object ID when it already has the listing. When a folder ages out, a file can still be read from its path at the pinned revision. Text files
+above the current 256 KiB reply budget and binary files get a status instead of a text preview. These view ranges are for the pinned file
+projection. History identity remains with `RevisionIndex`.
 
-Keep the current Git CLI as the history baseline. Today it delegates first-parent scoped history to git, which can use the commit graph and
-changed-path Bloom filters. Replacing that with a commit walk can increase work even when each object lookup becomes cheaper. Treat tree
-diff and rename detection as a separate comparison. libgit2 exposes a rename/copy pass with its own similarity implementation and limits.
+Enable the optional CPM-pinned libgit2 1.9.4 build and run the browser walk as follows.
+
+```sh
+cmake --preset default -DSUB0CANVAS_USE_LIBGIT2=ON
+cmake --build --preset default
+SUB0CANVAS_WALK_REV=ea86888 SUB0CANVAS_WALK_MODES=cli,libgit2,prefetch,control GECKODRIVER=/path/to/geckodriver FIREFOX=/path/to/firefox node wasm/browser.mjs --walk
+```
+
+The benchmark opens a session, checks that the root has painted, and drives the displayed folder, file and block buttons. It expands every
+folder and clicks every committed regular file once. It opens and folds every exposed block, forces layout for each expansion, and samples a
+paint every 64 blocks. Folder and file actions each wait for the next painted frame. An independent Git tree listing checks the exact set of
+paths. The control repeats the same interactions with captured responses already in browser memory. It issues no browse requests during
+the walk. Reports are written to `out/wasm/git-walk.json` with the pinned revision, raw samples, response sizes and subprocess counts.
+
+## Exhaustive walk baseline and optimization
+
+Firefox 161 on Linux x86-64 walked all 655 regular files and 137 folders of Sub0Canvas at `ea86888`, checking 2,750 block expansions per arm.
+These are sampled-paint runs. The walk time starts after the root has painted. File backend times measure from the local HTTP request
+entering the worker queue to the reply. The browser painted each file and folder and sampled one paint per 64 block expansions.
+
+| Mode | Walk | Backend file p50 / p95 | File paint p95 | Git subprocesses |
+|---|---:|---:|---:|---:|
+| Initial Git CLI | 14.06 s | 1.81 / 2.22 ms | 18 ms | 794 |
+| Initial libgit2 | 13.90 s | 0.124 / 0.527 ms | 18 ms | 1 |
+| Optimized Git CLI | 13.98 s | 1.78 / 2.18 ms | 18 ms | 794 |
+| Optimized libgit2 | 14.06 s | 0.105 / 0.519 ms | 18 ms | 0 |
+| Optimized libgit2 with one-file lookahead | 13.89 s | 0.094 / 0.522 ms | 18 ms | 0 |
+| Captured responses, no backend requests | 13.89 s | — | 18 ms | 0 |
+
+The bounded folder cache increased object-ID file reads from 436 to 643. Native revision resolution removed the remaining Git subprocess.
+The non-prefetched libgit2 walk was 1.2% above its measured rendering control. The difference between the live arms was small relative to
+frame timing variation. Keep lookahead opt-in. File and outline fetches already fit inside most of the display-frame interval on this machine.
+Set `SUB0CANVAS_WALK_BLOCK_PAINT=1` to wait for a painted frame on every block expansion. The separate all-paint run visited the same 655 files
+and 137 folders and painted all 2,750 expanded blocks. The best non-speculative libgit2 path took 59.106 s. The in-memory control took
+59.017 s, an 89 ms gap across the entire walk (0.15%). Both recorded 18 ms at p95 for file opens and block paints. This establishes the
+rendering floor for this interaction sequence and host. It does not settle JSON versus Wasm delivery for wider live views.
+
+## libgit2 split
+
+The optional libgit2 backend opens SHA-1 repositories, resolves commits, and reads committed tree entries and blobs in process.
+HTTPS, SSH and nanosecond worktree timestamps are disabled in this read-only build. Bare repositories can use the same API. The existing
+CLI remains the default and owns scoped history and rename/copy detection. Git's scoped history can use commit-graph changed-path Bloom
+filters. A replacement history walk needs its own parity and scaling result.
+[libgit2 repository opening](https://libgit2.org/docs/reference/main/repository/git_repository_open_ext.html)
 [libgit2 rename and copy options](https://libgit2.org/docs/reference/main/diff/git_diff_find_options.html)
 
-Compare direct libgit2 reads, current batched CLI reads and a persistent `git cat-file` control against the same pinned fixtures. Exercise
-bare and worktree repositories, moving refs, shallow and partial history, rename/copy behavior, and both loose and packed objects. Establish
-which repository object formats the candidate supports before enabling it. Require matching block identities and payloads on supported repositories.
-Use Sub0Perf for native measurements and report subprocess counts, bytes, cold and warm timings, and memory. Use the live Firefox benchmark to
-check whether an adapter gain reaches first paint. The libgit2 development SDK is unavailable in the current environment.
+The two object backends share the file and tree response contract and the block renderer. Tests verify raw bytes, unknown objects, pinned
+revisions, and matching HTTP replies. The live walk exercises packed objects in this checkout. The unit fixture also covers loose objects.
+Persistent `git cat-file` remains a control for installations that use the CLI. Wider trees, partial clones, other object formats and
+transport compression still need their own comparisons before a viewer default changes.

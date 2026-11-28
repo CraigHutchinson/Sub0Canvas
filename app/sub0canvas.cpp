@@ -334,19 +334,21 @@ Options parse(int argc, char** argv)
 
 }  // namespace
 
-namespace sub0canvas::app { int historyCommand(int argc, char** argv); }
+namespace sub0canvas::app { int historyCommand(int argc, char** argv); int browseCommand(int argc, char** argv); }
 
 int main(int argc, char** argv)
 {
     const std::string command = argc < 2 ? std::string{} : argv[1];
-    if (command != "snapshot" && command != "history") {
+    if (command != "snapshot" && command != "history" && command != "browse") {
         eprintln("usage: sub0canvas snapshot --repo DIR [--rev REV] [--history N] [--max-files N] [--max-file-bytes N] [--] PATHSPEC...");
         eprintln("       sub0canvas history --repo DIR [--rev REV] [--max N] [--checkpoint N] [--no-follow] [--name NAME]... [--blocks | --blocks-binary | --blocks-native | --blocks-json] [--] PATH...");
+        eprintln("       sub0canvas browse REPO REV cli|libgit2");
         return 2;
     }
 #ifdef _WIN32
     _setmode(_fileno(stdout), _O_BINARY);   // the output is bytes: no CRLF translation
 #endif
+    if (command == "browse") return sub0canvas::app::browseCommand(argc, argv);
     if (command == "history") return sub0canvas::app::historyCommand(argc, argv);
     return snapshot(parse(argc, argv));
 }

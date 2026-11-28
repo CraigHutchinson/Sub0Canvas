@@ -19,6 +19,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join, normalize, extname, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn, execFileSync } from 'node:child_process';
+import { browseRoutes } from './browse.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const port = Number(process.env.PORT ?? process.argv[2] ?? 8765);
@@ -123,10 +124,13 @@ function outline(req, url, res) {
     });
 }
 
+const browse = browseRoutes(repositories, executable);
+
 createServer(async (req, res) => {
     const url = new URL(req.url, 'http://x');
     // A page on another site can make the browser send requests here; checking Host stops DNS rebinding from reading what this server answers.
     if (!/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(req.headers.host ?? '')) { res.writeHead(403).end(); return; }
+    if (url.pathname.startsWith('/browse/')) { await browse(req, url, res); return; }
     if (url.pathname === '/outline') { outline(req, url, res); return; }
     if (url.pathname === '/snapshot' || url.pathname === '/snapshot/repos') { snapshot(url, res); return; }
     const rel = normalize(decodeURIComponent(url.pathname)).replace(/^[\\/]+/, '') || 'index.html';

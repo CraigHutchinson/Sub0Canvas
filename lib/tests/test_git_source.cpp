@@ -55,7 +55,22 @@ int main(int argc, char** argv)
     CHECK(git("branch later"));
     const auto second = source.resolve("HEAD");
     CHECK(second.has_value() && second != first);
+    if (!second) return finish();
     CHECK(source.resolve("later") == second);
+#ifdef SUB0CANVAS_HAS_LIBGIT2
+    app::GitSource direct(repo.string(), app::GitAccess::libgit2);
+    CHECK(direct.hasNativeAccess());
+    CHECK(direct.resolve("HEAD") == second && direct.resolve(*first) == first);
+    const auto directReads = direct.read({{*first, "assets/raw.bin"}, {*first, "assets"}, {std::string(40, '0'), "a.cpp"}, {*second, "a.cpp"}});
+    CHECK(directReads.size() == 4);
+    if (directReads.size() == 4) {
+        CHECK(directReads[0].presence == Presence::present && directReads[0].text == raw);
+        CHECK(directReads[1].presence == Presence::absent);
+        CHECK(directReads[2].presence == Presence::unknown);
+        CHECK(directReads[3].presence == Presence::present && directReads[3].text.contains("return 2"));
+    }
+    CHECK(direct.commands().empty());
+#endif
     CHECK(pinned.text("b.cpp").text && pinned.text("b.cpp").text->contains("return 1"));
     HistoryDocument tip(index, source, scope, "HEAD");
     CHECK(tip.text("b.cpp").text && tip.text("b.cpp").text->contains("return 2"));
