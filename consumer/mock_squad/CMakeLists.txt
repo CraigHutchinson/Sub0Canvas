@@ -61,7 +61,7 @@ get_directory_property(MOCK_SQUAD_LIBRARY_VERSION DIRECTORY ${Sub0Canvas_SOURCE_
 enable_testing()
 add_executable(test_consumer_contract tests/test_consumer_contract.cpp)
 target_compile_options(test_consumer_contract PRIVATE ${MOCK_SQUAD_STRICT} ${MOCK_SQUAD_TEST_DEBUG})
-if(MSVC)
+if(MSVC OR (WIN32 AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang"))
   # The version parser uses sscanf only for integers, with no string buffers.
   target_compile_definitions(test_consumer_contract PRIVATE _CRT_SECURE_NO_WARNINGS)
 endif()

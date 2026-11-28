@@ -8,4 +8,9 @@ function(sub0canvas_fix_platform_msvc)
       set_property(TARGET sub0platform PROPERTY COMPILE_OPTIONS "${options}")
     endif()
   endif()
+  # The pinned release uses strerror; Windows Clang diagnoses the UCRT's
+  # deprecation of that function as an error under its own -Werror policy.
+  if(WIN32 AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang" AND TARGET sub0platform)
+    target_compile_definitions(sub0platform PRIVATE _CRT_SECURE_NO_WARNINGS)
+  endif()
 endfunction()
