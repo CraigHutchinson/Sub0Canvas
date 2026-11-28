@@ -92,6 +92,8 @@ if(SUB0CANVAS_BUILD_BENCHMARKS)
   # only from the main checkout, where this machine has a committed baseline (perf/baselines/<host>.json; SUB0PERF_HOST names another host), never on CI.
   set(SUB0PERF_ON_BUILD "OFF" CACHE STRING "")
   include("${Sub0Perf_SOURCE_DIR}/cmake/Sub0Perf.cmake")
+  # The repository hook also invokes the gate in clones where AUTO did not install a timing config.
+  file(WRITE "${CMAKE_BINARY_DIR}/sub0perf_platform_dir.txt" "${SUB0PERF_PLATFORM_PYTHON}")
 
   sub0perf_add_benchmark(Sub0Canvas_Bench bench/bench_canvas.cpp bench/bench_history.cpp bench/bench_store.cpp bench/bench_claims.cpp bench/bench_inbox.cpp bench/bench_resolver.cpp bench/bench_query.cpp bench/bench_session.cpp METRICS perf/metrics.json SMOKE_TEST)
   target_include_directories(Sub0Canvas_Bench PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})

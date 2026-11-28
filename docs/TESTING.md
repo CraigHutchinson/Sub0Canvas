@@ -166,12 +166,27 @@ under a second and need no change.
 | move | rows or tests | why |
 |---|---|---|
 | keep in pre-push | all `smoke` tests; the metrics; the 2 controls; one row per layer under about 20 ms: `applyReply 10 ops`, `store emit 1e4`, `layeredJson 1 turn 2e4`, `foldRegions C++ 1e5`, `index warm resolve`, `inbox read warm`, `claims lookup 1e3 at 1e3` | cheap, wide, each guards a different layer |
-| move to the release tier | `history replay` (all three), `claims replay 1e5`, `store replay 1e5`, `revive scan 1e5`, `inbox cold read 1e5`, `index cold build 1e5`, `layeredJson 8 turns` | seconds per round; a regression shows in the cheaper sibling rows first |
-| add (small, fast) | a 1e3-line variant of the cold index, replay and revive rows; a `query events page` and `query blocks` row at 2e3 lines | the same regressions in milliseconds |
+| move to the release tier | the three 200-commit history rows, `claims replay 1e5`, `store replay 1e5`, `revive scan 1e5`, `inbox cold read 1e5`, `index cold build 1e5`, `layeredJson 8 turns` | seconds per round; a regression shows in the cheaper sibling rows first |
+| added (small, fast) | 1e3-line cold index, replay and revive rows | the same regressions in milliseconds |
+| add (small, fast) | `query events page` and `query blocks` rows at 2e3 lines | query regressions at smaller scale |
 | add (test) | a `test_gate_rows` check that every timing row names its tier and that the pre-push set stays under a stated predicted cost | keeps the split from drifting |
 
 Rule: nothing is demoted without a sibling that catches the same regression at lower cost, and every demoted row still runs in the full tier. What needs Sub0Perf (to raise there, not build here): a per-row tier declaration in the benchmark metadata, so the
 split is data and not a `--filter` in a hook; a corpus cache across rounds; a cap on confirmation wall-clock for the quick level, with the rest deferred to the full tier and reported; parallel rows. The open steps are in [BACKLOG.md](BACKLOG.md).
+
+### Small and large backend rows
+
+The 1,000-line cold index, 20-commit replay and revive pair are fast counterparts to the existing larger timing rows. The replay reports the
+root plus 20 commits. The revive pair times the retired index copy separately so its cost can be told apart from the update.
+
+The binary rows time one live block and 4,800 live blocks from a prepared index. Encoding returns the bytes. Decoding consumes bytes prepared
+before timing and returns borrowed strings plus row storage. Neither measures Git, provider discovery or JSON output. The Sub0Perf metrics gate checks the
+encoded byte counts, decoded row counts and allocation ceilings. The decode ceiling is independent of the number of rows.
+
+Sub0Perf also runs the timing gate for pre-push and the local full performance tier. For a focused local sample, use `run --filter 'block table'` or
+`run --filter '1e3 lines'` with the benchmark executable and a samples file. The runner interleaves rows and checks machine conditions.
+Host timing comparisons cover the new rows once that host has a steady baseline for them. Per-row quick/full selection and moving the
+larger rows to the full tier still depend on Sub0Perf's tier metadata.
 
 ## Which rungs a change needs
 

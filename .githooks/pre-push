@@ -95,14 +95,16 @@ fi
 tail -n 3 "$log"
 
 # --- The local performance gate (CraigHutchinson/.github templates/pre-push; docs/ci-strategy.md, "Performance across tiers") ---------------------
-# Timing is local only. The configure step records the tooling directory in $builddir/sub0perf_tooling_dir.txt. The gate reads the pushed refs on stdin
-# (here from "$refs"), prints one brief line (SUB0PERF_OUTPUT=brief; the details are in the report path it names) and decides itself what to skip. A
-# deferral (battery, battery saver, throttled machine) exits 0 and STANDS: never turn the gate's message into a failure, and never set
-# SUB0PERF_ON_BATTERY here. The gate measures what `cmake -DSUB0PERF_GIT_HOOKS=ON` configured (.git/sub0perf/config.json); without that it
-# says "no benchmarks configured" and passes.
+# CMake records the tooling and platform paths for the same Sub0Perf gate the local full tier uses.
+# Sub0Perf reads the pushed refs and decides whether timing runs. A machine deferral or a clone without
+# timing configuration passes. Never override Sub0Perf's battery detection here.
 record="$builddir/sub0perf_tooling_dir.txt"
+platform_record="$builddir/sub0perf_platform_dir.txt"
 if [ -f "$record" ]; then
     tooling="$(cat "$record")"
+    if [ -z "${SUB0PERF_PLATFORM_DIR:-}" ] && [ -f "$platform_record" ]; then
+        export SUB0PERF_PLATFORM_DIR="$(cat "$platform_record")"
+    fi
     py=python
     command -v python >/dev/null 2>&1 || py=python3
     if ! SUB0PERF_OUTPUT=brief "$py" "$tooling/bench_check.py" gate --refs-from-stdin <<<"$refs"; then

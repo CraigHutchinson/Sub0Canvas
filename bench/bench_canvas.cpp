@@ -10,6 +10,7 @@
 #include "bench_runner.hpp"
 
 #include "bench/corpus.hpp"
+#include "sub0canvas/block_table.hpp"
 #include "sub0canvas/canvas.hpp"
 #include "sub0canvas/doc_layers.hpp"
 #include "sub0canvas/outline.hpp"
@@ -154,6 +155,8 @@ struct Fixture
         return index;
     }
 };
+
+Fixture& fixture1e3() { static Fixture f(1'000); return f; }
 
 Fixture& fixture1e5() { static Fixture f(100'000); return f; }
 Fixture& fixture1e4() { static Fixture f(10'000); return f; }
@@ -316,7 +319,7 @@ void applyCommit(BlockIndex& index, const bench::Commit& commit)
 struct Revive
 {
     BlockIndex index;                      ///< every block of the corpus retired (each file updated to empty)
-    std::string novelPath, novelText;      ///< a file of functions unlike any retired one: every block scans the whole retired set and finds nothing
+    std::string novelPath, novelText;      ///< a file of functions that cannot revive any retired block
     std::size_t retired = 0, novelBlocks = 0;
 };
 
@@ -340,6 +343,7 @@ Revive makeRevive(const Fixture& f)
     return r;
 }
 
+Revive& revive1e3() { static Revive r = makeRevive(fixture1e3()); return r; }
 Revive& revive1e4() { static Revive r = makeRevive(fixture1e4()); return r; }
 Revive& revive1e5() { static Revive r = makeRevive(fixture1e5()); return r; }
 
@@ -385,6 +389,65 @@ void metricsOf(sub0bench::BenchRunner& runner, const std::string& prefix, std::s
     runner.metric((prefix + ": allocations").c_str(), static_cast<double>(allocations), "n", MetricKind::max);
 }
 
+/// Time the codec on the same shape a native client receives. Git and block discovery are outside the timed operation.
+void binaryBenchmarks(sub0bench::BenchRunner& runner)
+{
+    for (const bool large : {false, true}) {
+        const std::string scale = large ? "4,800 rows" : "one row";
+        const std::string prefix = large ? "block table 4800" : "block table 1";
+        const std::size_t expectedRows = large ? 4'800 : 1;
+        const std::string encode = "block table encode, " + scale;
+        const std::string decode = "block table decode, " + scale;
+        const auto stateOf = [large] {
+            Replayed state;
+            state.revision = "indexed";
+            state.ordinal = 12;
+            if (large) state.index = fixture1e5().lazyColdIndex();
+            else state.index.update("src/sample.cpp", "int sample() { return 7; }\n");
+            return state;
+        };
+        std::optional<Replayed> state;
+        runner.setup(encode.c_str(), [&] { state = stateOf(); });
+        runner.bench().warmup(large ? 1 : 100).epochs(9).minEpochIterations(large ? 1 : 10);
+        Once encodeMetrics;
+        runner.run(encode.c_str(), [&] {
+            const auto a0 = gAllocations;
+            const auto output = writeBlockTable("requested", *state);
+            const auto allocs = gAllocations - a0;
+            if (!output) { std::println(stderr, "block table encode: {}", output.error()); std::exit(2); }
+            encodeMetrics([&] {
+                runner.metric((prefix + ": bytes").c_str(), static_cast<double>(output->size()), "B");
+                metricsOf(runner, prefix + " encode", allocs);
+            });
+            ankerl::nanobench::doNotOptimizeAway(output);
+        });
+
+        std::string bytes;
+        runner.setup(decode.c_str(), [&] {
+            const auto source = state ? std::move(*state) : stateOf();
+            auto output = writeBlockTable("requested", source);
+            if (!output) { std::println(stderr, "block table setup: {}", output.error()); std::exit(2); }
+            bytes = std::move(*output);
+        });
+        Once decodeMetrics;
+        runner.run(decode.c_str(), [&] {
+            const auto a0 = gAllocations;
+            const auto table = readBlockTable(bytes);
+            const auto allocs = gAllocations - a0;
+            if (!table) { std::println(stderr, "block table decode: {}", table.error()); std::exit(2); }
+            decodeMetrics([&] {
+                if (table->blocks.size() != expectedRows || table->requestedRevision != "requested" || table->indexedRevision != "indexed") {
+                    std::println(stderr, "block table workload did not decode the expected rows or revisions");
+                    std::exit(2);
+                }
+                runner.metric((prefix + ": rows decoded").c_str(), static_cast<double>(table->blocks.size()), "blocks");
+                metricsOf(runner, prefix + " decode", allocs);
+            });
+            ankerl::nanobench::doNotOptimizeAway(table);
+        });
+    }
+}
+
 }  // namespace
 
 void historyBenchmarks(sub0bench::BenchRunner& runner);   // bench_history.cpp
@@ -396,6 +459,29 @@ int main(int argc, char** argv)
     // The heavy rows: one operation is milliseconds to a second, so few iterations per epoch.
     auto heavy = [&](std::size_t epochs) { bench.warmup(1).epochs(epochs).minEpochIterations(1); };
     auto light = [&] { bench.warmup(100).epochs(11).minEpochIterations(10); };
+
+    // A cheap sibling of the large index build. Corpus generation stays outside the timed operation.
+    {
+        const Fixture* fixture = nullptr;
+        const char* name = "index cold build 1e3 lines";
+        runner.setup(name, [&] { fixture = &fixture1e3(); });
+        heavy(5);
+        Once once;
+        runner.run(name, [&] {
+            const auto a0 = gAllocations;
+            const auto index = fixture->lazyColdIndex();
+            const auto allocs = gAllocations - a0;
+            once([&] {
+                if (index.liveCount() != fixture->corpus.stats.blocks) {
+                    std::println(stderr, "small index build did not find the corpus blocks");
+                    std::exit(2);
+                }
+                runner.metric("index cold 1e3: blocks found", static_cast<double>(index.liveCount()), "blocks");
+                metricsOf(runner, "index cold 1e3", allocs);
+            });
+            ankerl::nanobench::doNotOptimizeAway(index);
+        });
+    }
 
     // BlockIndex cold build over every file of a corpus of about 1e5 lines.
     {
@@ -584,16 +670,17 @@ int main(int argc, char** argv)
         });
     }
 
-    // The revive scan: a file of novel functions indexed while R blocks are retired; none can be revived, so each new block compares against every retired
-    // one. The index is copied for each iteration (an update leaves the new blocks behind), so the copy is timed beside it and is the row to subtract.
-    for (const bool large : {false, true})
+    // None of the novel functions revives a retired block. Each update mutates the index, so time the index copy separately as a control.
+    const std::pair<std::string_view, Revive& (*)()> reviveFixtures[] = {
+        {"1e3", revive1e3}, {"1e4", revive1e4}, {"1e5", revive1e5}
+    };
+    for (const auto& [scale, rv] : reviveFixtures)
     {
-        heavy(large ? 5 : 7);
+        heavy(scale == "1e5" ? 5 : 7);
         Once once;
-        const std::string label = large ? "1e5 lines" : "1e4 lines";
+        const std::string label = std::string(scale) + " lines";
         const std::string copyName = "revive scan " + label + ", copy of the retired index only";
         const std::string scanName = "revive scan " + label + ", update of a file of novel blocks";
-        auto rv = [large]() -> Revive& { return large ? revive1e5() : revive1e4(); };
         runner.run(copyName.c_str(), [&] {
             BlockIndex copy = rv().index;
             ankerl::nanobench::doNotOptimizeAway(copy);
@@ -604,7 +691,7 @@ int main(int argc, char** argv)
                 BlockIndex copy = r.index;
                 const std::size_t events0 = copy.events().size(), a0 = gAllocations;
                 copy.update(r.novelPath, r.novelText);
-                const std::string prefix = std::string("revive scan ") + (large ? "1e5" : "1e4");
+                const std::string prefix = std::string("revive scan ") + std::string(scale);
                 runner.metric((prefix + ": retired blocks").c_str(), static_cast<double>(r.retired), "blocks");
                 runner.metric((prefix + ": novel blocks indexed").c_str(), static_cast<double>(r.novelBlocks), "blocks");
                 runner.metric((prefix + ": events from the update").c_str(), static_cast<double>(copy.events().size() - events0), "n");
@@ -624,6 +711,7 @@ int main(int argc, char** argv)
     runResolverBenchmarks(runner, gAllocations, gLiveBytes);
     runQueryBenchmarks(runner, gAllocations, gLiveBytes);
     runSessionBenchmarks(runner, gAllocations, gLiveBytes);
+    binaryBenchmarks(runner);
 
     return runner.finish();
 }

@@ -1,6 +1,24 @@
 {
   "schema": "sub0perf-metrics-spec-1",
   "metrics": {
+    "index cold 1e3: blocks found": {"kind": "exact", "expected": 56, "unit": "blocks"},
+    "index cold 1e3: allocations": {"kind": "max", "limit": 655, "unit": "n"},
+    "revive scan 1e3: retired blocks": {"kind": "exact", "expected": 56, "unit": "blocks"},
+    "revive scan 1e3: novel blocks indexed": {"kind": "exact", "expected": 22, "unit": "blocks"},
+    "revive scan 1e3: events from the update": {"kind": "exact", "expected": 22, "unit": "n"},
+    "revive scan 1e3: allocations": {"kind": "max", "limit": 1175, "unit": "n"},
+    "history replay 20: commits replayed": {"kind": "exact", "expected": 21, "unit": "n"},
+    "history replay 20: texts read": {"kind": "exact", "expected": 51, "unit": "files"},
+    "history replay 20: checkpoints": {"kind": "exact", "expected": 5, "unit": "n"},
+    "history replay 20: live blocks": {"kind": "exact", "expected": 69, "unit": "blocks"},
+    "block table 1: bytes": {"kind": "exact", "expected": 131, "unit": "B"},
+    "block table 1 encode: allocations": {"kind": "max", "limit": 16, "unit": "n"},
+    "block table 1: rows decoded": {"kind": "exact", "expected": 1, "unit": "blocks"},
+    "block table 1 decode: allocations": {"kind": "max", "limit": 2, "unit": "n"},
+    "block table 4800: bytes": {"kind": "exact", "expected": 482757, "unit": "B"},
+    "block table 4800 encode: allocations": {"kind": "max", "limit": 48, "unit": "n"},
+    "block table 4800: rows decoded": {"kind": "exact", "expected": 4800, "unit": "blocks"},
+    "block table 4800 decode: allocations": {"kind": "max", "limit": 2, "unit": "n"},
     "corpus 1e5: lines": {"kind": "exact", "expected": 100145, "unit": "lines"},
     "corpus 1e5: code files": {"kind": "exact", "expected": 262, "unit": "files"},
     "corpus 1e5: blocks (generator truth)": {"kind": "exact", "expected": 4800, "unit": "blocks"},
@@ -454,6 +472,103 @@
           "from": 100145,
           "to": 100145,
           "kind": "exact"
+        }
+      }
+    },
+    {
+      "date": "2026-11-28",
+      "commit": "5a2e157a104caf832d2c6c31543a2f226f126772",
+      "reason": "Gate new backend workloads. Pin counts and binary bytes. Allocation ceilings allow standard-library variation and protect the zero-copy decoder from per-row allocations.",
+      "metrics": {
+        "index cold 1e3: blocks found": {
+          "from": null,
+          "to": 56,
+          "kind": "exact"
+        },
+        "index cold 1e3: allocations": {
+          "from": null,
+          "to": 655,
+          "kind": "max"
+        },
+        "revive scan 1e3: retired blocks": {
+          "from": null,
+          "to": 56,
+          "kind": "exact"
+        },
+        "revive scan 1e3: novel blocks indexed": {
+          "from": null,
+          "to": 22,
+          "kind": "exact"
+        },
+        "revive scan 1e3: events from the update": {
+          "from": null,
+          "to": 22,
+          "kind": "exact"
+        },
+        "revive scan 1e3: allocations": {
+          "from": null,
+          "to": 1175,
+          "kind": "max"
+        },
+        "history replay 20: commits replayed": {
+          "from": null,
+          "to": 21,
+          "kind": "exact"
+        },
+        "history replay 20: texts read": {
+          "from": null,
+          "to": 51,
+          "kind": "exact"
+        },
+        "history replay 20: checkpoints": {
+          "from": null,
+          "to": 5,
+          "kind": "exact"
+        },
+        "history replay 20: live blocks": {
+          "from": null,
+          "to": 69,
+          "kind": "exact"
+        },
+        "block table 1: bytes": {
+          "from": null,
+          "to": 131,
+          "kind": "exact"
+        },
+        "block table 1 encode: allocations": {
+          "from": null,
+          "to": 16,
+          "kind": "max"
+        },
+        "block table 1: rows decoded": {
+          "from": null,
+          "to": 1,
+          "kind": "exact"
+        },
+        "block table 1 decode: allocations": {
+          "from": null,
+          "to": 2,
+          "kind": "max"
+        },
+        "block table 4800: bytes": {
+          "from": null,
+          "to": 482757,
+          "kind": "exact"
+        },
+        "block table 4800 encode: allocations": {
+          "from": null,
+          "to": 48,
+          "kind": "max"
+        },
+        "block table 4800: rows decoded": {
+          "from": null,
+          "to": 4800,
+          "kind": "exact"
+        },
+        "block table 4800 decode: allocations": {
+          "from": null,
+          "to": 2,
+          "kind": "max"
         }
       }
     }

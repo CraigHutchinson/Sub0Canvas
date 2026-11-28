@@ -122,23 +122,23 @@ private:
 
 constexpr std::size_t kCommits = 200;
 
-struct History200
+struct HistoryFixture
 {
     bench::Corpus corpus;
     std::unique_ptr<StreamSource> source;
-    History200()
+    HistoryFixture(std::size_t lines, std::size_t commits)
     {
         bench::CorpusSpec spec;
         spec.seed = 1;
-        spec.targetLines = 20'000;
+        spec.targetLines = lines;
         auto made = bench::generateCorpus(spec);
         if (!made) { std::println(stderr, "corpus: {}", made.error()); std::exit(2); }
         corpus = std::move(*made);
-        source = std::make_unique<StreamSource>(corpus, kCommits, 11);
+        source = std::make_unique<StreamSource>(corpus, commits, 11);
     }
 };
 
-History200& history200() { static History200 h; return h; }
+HistoryFixture& history200() { static HistoryFixture h(20'000, kCommits); return h; }
 
 /// Runs `body` once per process however often the workload repeats (a metric is a fact, not a rate).
 struct Once
@@ -154,11 +154,37 @@ void historyBenchmarks(sub0bench::BenchRunner& runner)
     ankerl::nanobench::Bench& bench = runner.bench();
     bench.warmup(1).epochs(5).minEpochIterations(1);
 
+    // Faster sibling of the large replay. Git and source construction are outside the timed operation.
+    {
+        const char* name = "history replay, 20 commits over 1e3 lines";
+        const StreamSource* source = nullptr;
+        runner.setup(name, [&] {
+            static const HistoryFixture fixture(1'000, 20);
+            source = fixture.source.get();
+        });
+        Once once;
+        runner.run(name, [&] {
+            RevisionIndex::Options options;
+            options.checkpointEvery = 5;
+            RevisionIndex index(*source, options);
+            const auto state = index.at({}, "r20");
+            if (!state) { std::println(stderr, "small history replay: {}", state.error()); std::exit(2); }
+            once([&] {
+                const auto& stats = index.stats();
+                runner.metric("history replay 20: commits replayed", static_cast<double>(stats.commitsReplayed), "n");
+                runner.metric("history replay 20: texts read", static_cast<double>(stats.filesRead), "files");
+                runner.metric("history replay 20: checkpoints", static_cast<double>(stats.checkpoints), "n");
+                runner.metric("history replay 20: live blocks", static_cast<double>((*state)->index.liveCount()), "blocks");
+            });
+            ankerl::nanobench::doNotOptimizeAway(state);
+        });
+    }
+
     // The 200-commit replay: the whole corpus is the scope, so the baseline is the corpus (a cold build) and each commit adds only its changed files.
     {
         Once once;
         runner.run("history replay, 200 commits over 2e4 lines", [&] {
-            History200& h = history200();
+            HistoryFixture& h = history200();
             once([&] {
                 RevisionIndex::Options options;
                 options.maxRevisions = kCommits;   // 200 commits, with r0 (the corpus) as the baseline: a window that starts mid-history, as a real one does
@@ -192,7 +218,7 @@ void historyBenchmarks(sub0bench::BenchRunner& runner)
         Once once;
         static Scope scope;
         runner.run("history replay, a scope of five files over 200 commits", [&] {
-            History200& h = history200();
+            HistoryFixture& h = history200();
             if (scope.empty()) {
                 std::map<std::string, std::size_t> touches;
                 for (const auto& c : h.source->stream()) for (const PathChange& ch : c) ++touches[ch.path];
@@ -234,7 +260,7 @@ void historyBenchmarks(sub0bench::BenchRunner& runner)
         Once once;
         static std::unique_ptr<RevisionIndex> index;
         runner.run("history at() of revision 125 from a checkpoint, 2e4 lines", [&] {
-            History200& h = history200();
+            HistoryFixture& h = history200();
             if (!index) {
                 index = std::make_unique<RevisionIndex>(*h.source);
                 (void)index->at({}, "HEAD");   // every revision in order: the line is whole commit ordinals 1..200 (the stream touches some file each commit)
