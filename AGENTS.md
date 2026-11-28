@@ -91,7 +91,7 @@ The same table and rule are to be shared through the Sub0Perf / Sub0Platform too
 
 ## Code style
 
-* C++23, `-Wall -Wextra -Werror` (GCC-style flags; there is no MSVC leg).
+* C++23, `-Wall -Wextra -Werror` with GCC and Clang, `/W3 /WX` with MSVC. The hosted Windows leg uses MinGW; MSVC is checked locally.
 * camelCase for functions and variables, PascalCase for types, `kName` for constants; `#pragma once`; Doxygen `///` on every public declaration,
   saying what it is for and its contract, not restating the name.
 * **Deterministic output** (docs/MOCK_SQUAD.md section 8): no `<random>` (engines, distributions, `std::shuffle`) outside `app/` and no `std::hash` in output paths: use `bench/rng.hpp` and a fixed hash; one generator

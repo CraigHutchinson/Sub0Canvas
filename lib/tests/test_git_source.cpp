@@ -12,7 +12,8 @@ int main(int argc, char** argv)
 {
     if (argc != 2) return 2;
     const fs::path repo = argv[1];
-    fs::remove_all(repo);
+    ::removeTree(repo);
+    CHECK(!fs::exists(repo));
     fs::create_directories(repo);
     const auto git = [&](const std::string& args) { return app::runGit(repo.string(), args).has_value(); };
     const auto write = [&](int value) {
@@ -44,6 +45,7 @@ int main(int argc, char** argv)
     CHECK(pinned.text("b.cpp").text && pinned.text("b.cpp").text->contains("return 1"));
     HistoryDocument tip(index, source, scope, "HEAD");
     CHECK(tip.text("b.cpp").text && tip.text("b.cpp").text->contains("return 2"));
-    fs::remove_all(repo);
+    ::removeTree(repo);
+    CHECK(!fs::exists(repo));
     return finish();
 }
