@@ -120,7 +120,7 @@ Node 26 kept 300 alternating samples for each fixture. Gzip sizes are measured s
 Firefox 161 measured 42 fresh navigations per arm at each scale across two runs. Paging the 4,800- and 20,000-row tables was 19–20 ms at p95
 across all arms. The 20,000-row Wasm decoder used about 31 times less CPU time than JSON for the measured operation, but the browser did not
 show a consistent first-paint or paging gain. The JavaScript binary arm captured most of the decode savings. Keep the Wasm viewer opt-in and
-compare bounded delivery and actual HTTP compression before changing the default.
+compare [live local Git delivery](GIT_SOURCE.md), larger scopes and actual HTTP compression before changing the default.
 
 ## Use and verification
 

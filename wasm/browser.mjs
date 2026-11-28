@@ -1,6 +1,6 @@
 // Local K0-style experiment using an installed Firefox and geckodriver. No optional npm packages.
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -68,12 +68,20 @@ try {
     assert.equal(content.headers.get('content-type'), 'application/wasm');
     const orders = [['json', 'js', 'wasm'], ['js', 'wasm', 'json'], ['wasm', 'json', 'js'],
         ['wasm', 'js', 'json'], ['json', 'wasm', 'js'], ['js', 'json', 'wasm']];
-    for (const [scale, frame] of [['one', 'one'], ['large', 'outline'], ['reference', 'reference']]) {
+    const live = process.argv.includes('--git');
+    const scope = 'app,lib/src';
+    const revision = live ? execFileSync('git', ['-C', root, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim() : '';
+    if (live) report.git = { repository: 'self', scope, revision, history: 10 };
+    const frames = live ? [['git', '']] : [['one', 'one'], ['large', 'outline'], ['reference', 'reference']];
+    for (const [scale, frame] of frames) {
         const samples = { json: [], js: [], wasm: [] };
         for (let round = 0; round < 24; round++) {
             for (const decoder of orders[round % orders.length]) {
                 const suffix = decoder === 'json' ? '.json' : '.bin';
-                await go('/wasm/outline.html?decoder=' + decoder + '&frame=/out/wasm/' + frame + suffix);
+                const source = live
+                    ? '/outline?' + new URLSearchParams({ repo: 'self', paths: scope, rev: revision, history: '10', format: decoder === 'json' ? 'json' : 'native' })
+                    : '/out/wasm/' + frame + suffix;
+                await go('/wasm/outline.html?' + new URLSearchParams({ decoder, frame: source }));
                 const start = await waitFor("return document.querySelector('#status')?.dataset.timing");
                 if (round >= 3) samples[decoder].push(JSON.parse(start));
             }
@@ -83,7 +91,8 @@ try {
 
     report.pageToPaint = {};
     report.pageSamples = {};
-    for (const [scale, frame] of [['large', 'outline'], ['reference', 'reference']]) {
+    const pageFixtures = live ? [] : [['large', 'outline'], ['reference', 'reference']];
+    for (const [scale, frame] of pageFixtures) {
         const turns = { json: [], js: [], wasm: [] };
         for (const decoder of ['json', 'js', 'wasm', 'wasm', 'js', 'json']) {
             const suffix = decoder === 'json' ? '.json' : '.bin';
@@ -117,16 +126,20 @@ try {
         report.pageSamples[scale] = turns;
         report.pageToPaint[scale] = Object.fromEntries(Object.entries(turns).map(([name, times]) => [name, { p50: median(times), p95: percentile(times, 95) }]));
     }
-    for (const frame of ['/missing-frame', '/out/wasm/incompatible.bin']) {
+    const fallbackFixtures = live ? [] : ['/missing-frame', '/out/wasm/incompatible.bin'];
+    for (const frame of fallbackFixtures) {
         await go('/wasm/outline.html?frame=' + frame + '&bundle=' + encodeURIComponent('/snapshot?repo=self&paths=app&history=1'));
         const fallback = await waitFor("return location.pathname === '/index.html' && !!document.querySelector('.code .line')");
         assert.ok(fallback, 'failed frame redirects to the JSON viewer');
     }
-    writeFileSync(join(root, 'out/wasm/browser-timing.json'), JSON.stringify(report, null, 2) + '\n');
+    writeFileSync(join(root, 'out/wasm', live ? 'git-browser-timing.json' : 'browser-timing.json'), JSON.stringify(report, null, 2) + '\n');
     for (const [scale, samples] of Object.entries(report.frames))
         for (const [decoder, values] of Object.entries(samples))
             console.log(scale, decoder, 'cold first paint median', median(values.map((x) => x.firstPaintMs)).toFixed(2), 'ms');
-    console.log('Page-to-paint', report.pageToPaint, 'and JSON fallback passed');
+    if (live) {
+        for (const [decoder, samples] of Object.entries(report.frames.git))
+            console.log(decoder, 'Git producer median', median(samples.map((x) => x.gitProducerMs)).toFixed(2), 'ms', samples[0].responseBytes, 'bytes');
+    } else console.log('Page-to-paint', report.pageToPaint, 'and JSON fallback passed');
 } finally {
     try { if (session) await request(session, undefined, 'DELETE'); }
     finally { driver.kill(); server.kill(); }

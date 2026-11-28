@@ -47,7 +47,11 @@ async function start() {
     const source = params.get('frame') || (mode === 'json' ? '../out/wasm/outline.json' : '../out/wasm/outline.bin');
     const timing = {};
     let t = performance.now();
-    const bytes = await readFrameResponse(await fetch(sameOriginURL(source, page), { redirect: 'error' }));
+    const response = await fetch(sameOriginURL(source, page), { redirect: 'error' });
+    const server = response.headers.get('server-timing');
+    if (server?.startsWith('git-outline;dur=')) timing.gitProducerMs = Number(server.slice('git-outline;dur='.length));
+    const bytes = await readFrameResponse(response);
+    timing.responseBytes = bytes.length;
     timing.fetchMs = performance.now() - t;
     let reader, count;
     if (mode === 'js' || mode === 'json') {

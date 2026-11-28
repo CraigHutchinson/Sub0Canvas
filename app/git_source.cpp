@@ -151,9 +151,9 @@ std::vector<FileText> GitSource::read(const std::vector<FileRef>& refs) const
         const auto raw = run("cat-file --batch", list.string());
         std::filesystem::remove(list);
         if (!raw) continue;
-        const auto texts = gp::parseCatFileBatch(*raw, sent.size());
+        auto texts = gp::parseCatFileBatch(*raw, sent.size());
         if (!texts) continue;
-        for (std::size_t k = 0; k < sent.size(); ++k) out[at[k]] = (*texts)[k];
+        for (std::size_t k = 0; k < sent.size(); ++k) out[at[k]] = std::move((*texts)[k]);
     }
     return out;
 }

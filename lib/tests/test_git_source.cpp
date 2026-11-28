@@ -23,12 +23,27 @@ int main(int argc, char** argv)
     };
     CHECK(git("init --quiet"));
     write(1);
-    CHECK(git("add a.cpp b.cpp"));
+    fs::create_directories(repo / "assets");
+    const std::string raw{"a\0b\r\n", 5};
+    {
+        std::ofstream blob(repo / "assets" / "raw.bin", std::ios::binary);
+        blob.write(raw.data(), static_cast<std::streamsize>(raw.size()));
+    }
+    CHECK(git("add a.cpp b.cpp assets/raw.bin"));
     CHECK(git("-c user.name=Test -c user.email=test@example.test commit --quiet -m first"));
     app::GitSource source(repo.string());
     const auto first = source.resolve("HEAD");
     CHECK(first.has_value());
     CHECK(!source.resolve("later"));
+    if (!first) return finish();
+    const auto texts = source.read({{*first, "assets/raw.bin"}, {*first, "assets"}, {std::string(40, '0'), "a.cpp"}, {*first, "assets/raw.bin"}});
+    CHECK(texts.size() == 4);
+    if (texts.size() == 4) {
+        CHECK(texts[0].presence == Presence::present && texts[0].text == raw);
+        CHECK(texts[1].presence == Presence::absent);
+        CHECK(texts[2].presence == Presence::unknown);
+        CHECK(texts[3].presence == Presence::present && texts[3].text == raw);
+    }
     RevisionIndex index(source);
     const Scope scope{"a.cpp", "b.cpp"};
     HistoryDocument pinned(index, source, scope, "HEAD");
