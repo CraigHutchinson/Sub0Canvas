@@ -1,7 +1,7 @@
 // `sub0canvas history`: the identity history of blocks across a repository's commits (docs/BACKBONE.md section 6, "As built (G1)"), through the git DocumentSource and the
 // library's RevisionIndex. Read-only and local.
 //
-//   sub0canvas history --repo DIR [--rev REV] [--max N] [--checkpoint N] [--no-follow] [--name NAME]... [--blocks | --blocks-binary] [--] SCOPE...
+//   sub0canvas history --repo DIR [--rev REV] [--max N] [--checkpoint N] [--no-follow] [--name NAME]... [--blocks | --blocks-binary | --blocks-native] [--] SCOPE...
 //
 // SCOPE is one or more files or directories (a view is scoped, never the whole repository). Writes one JSON object to stdout: the revision, whether the history is
 // cut (a shallow clone), every (revision, path) git could not supply, the replay's counters, the git commands run, and for each --name the ids of the blocks of
@@ -10,6 +10,7 @@
 
 #include <print>
 #include <sub0canvas/block_table.hpp>
+#include <sub0canvas/native_block_table.hpp>
 
 #include "json_util.hpp"
 
@@ -19,6 +20,11 @@
 #include <map>
 #include <string>
 #include <vector>
+
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#endif
 
 namespace sub0canvas::app {
 
@@ -53,7 +59,7 @@ struct Options
 {
     std::string repo, rev = "HEAD";
     std::size_t max = 0, checkpoint = 50;
-    bool follow = true, blocks = false, binary = false;
+    bool follow = true, blocks = false, binary = false, native = false;
     std::vector<std::string> names;
     Scope scope;
 };
@@ -75,8 +81,10 @@ Options parse(int argc, char** argv)
         else if (a == "--name") o.names.push_back(next());
         else if (a == "--blocks") o.blocks = true;
         else if (a == "--blocks-binary") o.binary = true;
+        else if (a == "--blocks-native") o.native = true;
         else fail("unknown option " + a);
     }
+    if (o.native && (o.blocks || o.binary || !o.names.empty())) fail("--blocks-native cannot be combined with --blocks, --blocks-binary or --name");
     if (o.binary && (o.blocks || !o.names.empty())) fail("--blocks-binary cannot be combined with --blocks or --name");
     if (o.repo.empty()) fail("history needs --repo DIR");
     if (o.scope.empty()) fail("history needs at least one path: an identity history is scoped, never the whole repository");
@@ -88,6 +96,15 @@ Options parse(int argc, char** argv)
     requireSafe("--rev", o.rev);
     for (const auto& p : o.scope) requireSafe("a path", p);
     return o;
+}
+
+int writeBinary(const void* bytes, std::size_t size)
+{
+#ifdef _WIN32
+    if (_setmode(_fileno(stdout), _O_BINARY) == -1) fail("could not set binary output mode");
+#endif
+    if (std::fwrite(bytes, 1, size, stdout) != size || std::fflush(stdout) != 0) fail("could not write the block table");
+    return 0;
 }
 
 }  // namespace
@@ -106,12 +123,15 @@ int historyCommand(int argc, char** argv)
     if (!revision) fail("no commit named " + o.rev);
     const auto state = index.at(o.scope, *revision);
     if (!state) fail(state.error());
+    if (o.native) {
+        const auto bytes = writeNativeBlockTable(*revision, **state);
+        if (!bytes) fail(std::string(sub0protocol::describe(bytes.error())));
+        return writeBinary(bytes->data(), bytes->size());
+    }
     if (o.binary) {
         const auto bytes = writeBlockTable(*revision, **state);
         if (!bytes) fail(bytes.error());
-        if (std::fwrite(bytes->data(), 1, bytes->size(), stdout) != bytes->size() || std::fflush(stdout) != 0)
-            fail("could not write the block table");
-        return 0;
+        return writeBinary(bytes->data(), bytes->size());
     }
 
     std::map<std::string, std::string> subjects;   // by revision: its subject, asked once

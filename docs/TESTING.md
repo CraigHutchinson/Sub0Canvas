@@ -188,6 +188,10 @@ Sub0Perf also runs the timing gate for pre-push and the local full performance t
 Host timing comparisons cover the new rows once that host has a steady baseline for them. Per-row quick/full selection and moving the
 larger rows to the full tier still depend on Sub0Perf's tier metadata.
 
+The [native block-table protocol](NATIVE_PROTOCOL.md) adds the native encode, validated open and full traversal rows at both scales. The
+portable full traversal is the control. The quick gate checks encoded sizes, equivalent row traversal and zero allocations in the native reader.
+The separate-process receiving test runs in the viewer test suite.
+
 ### Viewer performance and receiving tests
 
 | Viewer path | Evidence today | Check at the receiving slice |

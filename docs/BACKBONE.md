@@ -405,6 +405,9 @@ of unknown objects. Each unknown entry is a revision and a path. The block count
 last line (inclusive and 1-based). An empty path repeats the preceding row's path. Keep the requested scope with the table if saving it for later.
 The receiving test compares every row with the JSON view on Sub0Canvas itself and checks that repeated projections give identical bytes.
 
+The experimental same-architecture path uses the [native block-table protocol](NATIVE_PROTOCOL.md). It adds validated fixed records and an
+allocation-free borrowed reader for in-process and local process use.
+
 ## 7. The format
 
 `layered-doc-1` stays, extended **additively**: an old reader ignores what it does not know; an old file has none of the new fields and means what it

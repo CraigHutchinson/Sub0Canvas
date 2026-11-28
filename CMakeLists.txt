@@ -34,15 +34,18 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
   list(APPEND SUB0CANVAS_STRICT -Wno-error=array-bounds -Wno-error=format-truncation)
 endif()
 
+# Transport-independent record and frame primitives, kept separate for possible extraction.
+add_subdirectory(protocol)
+
 # The library: folded views and READ requests (outline), search/replace and line edits (edits), the revisioned canvas and its transactions (canvas),
 # stable block ids and layers (doc_layers), the event envelope and log seam (event) and the store core folded from events (store).
 add_library(sub0canvas STATIC lib/src/outline.cpp lib/src/blocks.cpp lib/src/edits.cpp lib/src/canvas.cpp lib/src/doc_layers.cpp lib/src/content_id.cpp lib/src/turn_control.cpp
-            lib/src/git_plumbing.cpp lib/src/revision_index.cpp lib/src/block_table.cpp lib/src/event.cpp lib/src/store.cpp lib/src/claims.cpp lib/src/inbox.cpp lib/src/anchor.cpp lib/src/resolver.cpp lib/src/query.cpp lib/src/view.cpp lib/src/session.cpp lib/src/hunks.cpp)
+            lib/src/git_plumbing.cpp lib/src/revision_index.cpp lib/src/block_table.cpp lib/src/native_block_table.cpp lib/src/event.cpp lib/src/store.cpp lib/src/claims.cpp lib/src/inbox.cpp lib/src/anchor.cpp lib/src/resolver.cpp lib/src/query.cpp lib/src/view.cpp lib/src/session.cpp lib/src/hunks.cpp)
 add_library(sub0canvas::sub0canvas ALIAS sub0canvas)
 target_compile_features(sub0canvas PUBLIC cxx_std_23)
 target_include_directories(sub0canvas PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/lib/include PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/lib/src)
 target_compile_options(sub0canvas PRIVATE ${SUB0CANVAS_STRICT})
-target_link_libraries(sub0canvas PRIVATE simdjson::simdjson)
+target_link_libraries(sub0canvas PUBLIC sub0canvas_protocol PRIVATE simdjson::simdjson)
 
 # The command line (app/): the I/O the pure library may not do, such as reading a git repository for `sub0canvas snapshot`.
 # The Git source and the file log (app/) are also available to a native host embedding the backend.
@@ -125,7 +128,7 @@ if(SUB0CANVAS_BUILD_TESTING)
       SOURCE_SUBDIR cpp)
   endif()
   # Requirement tests (docs/REQUIREMENTS.md): each names the requirements it checks; doc_driver.hpp keeps them independent of the library's internals.
-  foreach(name test_edits test_doc_layers test_views test_outline test_canvas_model test_golden_replay test_replies test_turn_control test_revision_index test_store test_claims test_inbox test_file_log test_query test_views_sessions test_hunks test_block_table test_git_source)
+  foreach(name test_edits test_doc_layers test_views test_outline test_canvas_model test_golden_replay test_replies test_turn_control test_revision_index test_store test_claims test_inbox test_file_log test_query test_views_sessions test_hunks test_block_table test_native_block_table test_git_source)
     add_executable(${name} lib/tests/${name}.cpp)
     target_compile_options(${name} PRIVATE ${SUB0CANVAS_STRICT} -g)
     target_include_directories(${name} PRIVATE lib/tests)
@@ -188,7 +191,11 @@ if(SUB0CANVAS_BUILD_TESTING)
     # worktree's own git directory and break every `git -C <temp>` below; the tests must not inherit them.
     set_tests_properties(test_viewer PROPERTIES ENVIRONMENT_MODIFICATION "GIT_DIR=unset:;GIT_WORK_TREE=unset:;GIT_INDEX_FILE=unset:;GIT_PREFIX=unset:;GIT_COMMON_DIR=unset:")
     if(SUB0CANVAS_TOP_LEVEL)
-      set_tests_properties(test_viewer PROPERTIES ENVIRONMENT "SUB0CANVAS_EXE=$<TARGET_FILE:sub0canvas_app>")   # test/snapshot.test.js runs it
+      add_executable(native_block_reader lib/tests/native_block_reader.cpp)
+      target_compile_options(native_block_reader PRIVATE ${SUB0CANVAS_STRICT})
+      target_include_directories(native_block_reader PRIVATE lib/src)
+      target_link_libraries(native_block_reader PRIVATE sub0canvas simdjson::simdjson)
+      set_tests_properties(test_viewer PROPERTIES ENVIRONMENT "SUB0CANVAS_EXE=$<TARGET_FILE:sub0canvas_app>;SUB0CANVAS_NATIVE_READER=$<TARGET_FILE:native_block_reader>")
     endif()
     # K0, the viewer's interactivity timing (docs/K0.md): headless Edge or Chrome over DevTools, local only, label timing (set below, so quick and full exclude
     # it). It prints a line beginning "SKIP timing" and exits 0 on battery, on a busy machine or without a browser; ctest then reports it skipped.

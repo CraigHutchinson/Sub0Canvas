@@ -1,0 +1,4 @@
+add_library(sub0canvas_protocol STATIC frame.cpp)
+target_compile_features(sub0canvas_protocol PUBLIC cxx_std_23)
+target_include_directories(sub0canvas_protocol PUBLIC include)
+target_compile_options(sub0canvas_protocol PRIVATE ${SUB0CANVAS_STRICT})

@@ -11,6 +11,7 @@
 
 #include "bench/corpus.hpp"
 #include "sub0canvas/block_table.hpp"
+#include "sub0canvas/native_block_table.hpp"
 #include "sub0canvas/canvas.hpp"
 #include "sub0canvas/doc_layers.hpp"
 #include "sub0canvas/outline.hpp"
@@ -389,6 +390,109 @@ void metricsOf(sub0bench::BenchRunner& runner, const std::string& prefix, std::s
     runner.metric((prefix + ": allocations").c_str(), static_cast<double>(allocations), "n", MetricKind::max);
 }
 
+Replayed binaryFixture(bool large)
+{
+    Replayed state;
+    state.revision = "indexed";
+    state.ordinal = 12;
+    if (large) state.index = fixture1e5().lazyColdIndex();
+    else state.index.update("src/sample.cpp", "int sample() { return 7; }\n");
+    return state;
+}
+
+std::uint64_t rowWeight(const BlockRow& row)
+{
+    return static_cast<std::uint64_t>(row.first) + row.last + row.id.size() + row.path.size() + row.name.size() + row.signature.size();
+}
+
+/// Compare equally scoped, fully validated traversal. Neither format measures Git or block discovery here.
+void nativeProtocolBenchmarks(sub0bench::BenchRunner& runner)
+{
+    if (!sub0protocol::nativeSupported) return;
+    for (const bool large : {false, true}) {
+        const std::string scale = large ? "4,800 rows" : "one row";
+        const std::string prefix = large ? "native protocol 4800" : "native protocol 1";
+        const std::size_t expectedRows = large ? 4'800 : 1;
+        const std::string encode = "native protocol encode, " + scale;
+        const std::string open = "native protocol validate, " + scale;
+        const std::string traverse = "native protocol validate and traverse, " + scale;
+        const std::string portable = "native protocol control portable decode and traverse, " + scale;
+        runner.bench().warmup(large ? 1 : 100).epochs(9).minEpochIterations(large ? 1 : 10);
+
+        std::optional<Replayed> state;
+        const auto prepareState = [&]() -> const Replayed& {
+            if (!state) state.emplace(binaryFixture(large));
+            return *state;
+        };
+        runner.setup(encode.c_str(), [&] { (void)prepareState(); });
+        Once encodeMetrics;
+        runner.run(encode.c_str(), [&] {
+            const auto output = writeNativeBlockTable("requested", *state);
+            if (!output) { std::println(stderr, "native protocol encode: {}", sub0protocol::describe(output.error())); std::exit(2); }
+            encodeMetrics([&] { runner.metric((prefix + ": bytes").c_str(), static_cast<double>(output->size()), "B"); });
+            ankerl::nanobench::doNotOptimizeAway(output);
+        });
+
+        std::vector<std::byte> bytes;
+        const auto prepareNative = [&] {
+            if (!bytes.empty()) return;
+            auto output = writeNativeBlockTable("requested", prepareState());
+            if (!output) { std::println(stderr, "native protocol setup: {}", sub0protocol::describe(output.error())); std::exit(2); }
+            bytes = std::move(*output);
+        };
+        runner.setup(open.c_str(), prepareNative);
+        Once openMetrics;
+        runner.run(open.c_str(), [&] {
+            const auto a0 = gAllocations;
+            const auto table = readNativeBlockTable(bytes);
+            const auto allocs = gAllocations - a0;
+            if (!table) { std::println(stderr, "native protocol open: {}", sub0protocol::describe(table.error())); std::exit(2); }
+            openMetrics([&] {
+                if (table->blockCount() != expectedRows || table->requestedRevision() != "requested" || table->indexedRevision() != "indexed") {
+                    std::println(stderr, "native protocol did not decode the expected rows or revisions");
+                    std::exit(2);
+                }
+                runner.metric((prefix + ": rows validated").c_str(), static_cast<double>(table->blockCount()), "blocks");
+                metricsOf(runner, prefix + " validate", allocs);
+            });
+            ankerl::nanobench::doNotOptimizeAway(table);
+        });
+
+        runner.setup(traverse.c_str(), prepareNative);
+        Once nativeMetrics;
+        runner.run(traverse.c_str(), [&] {
+            const auto a0 = gAllocations;
+            const auto table = readNativeBlockTable(bytes);
+            if (!table) { std::println(stderr, "native protocol traversal setup: {}", sub0protocol::describe(table.error())); std::exit(2); }
+            std::uint64_t weight = 0;
+            const auto count = table->blockCount();
+            for (std::size_t i = 0; i < count; ++i) weight += rowWeight(*table->block(i));
+            const auto allocs = gAllocations - a0;
+            nativeMetrics([&] {
+                metricsOf(runner, prefix + " traverse", allocs);
+                runner.metric((prefix + ": native row weight").c_str(), static_cast<double>(weight), "n");
+            });
+            ankerl::nanobench::doNotOptimizeAway(weight);
+        });
+
+        std::string legacy;
+        runner.setup(portable.c_str(), [&] {
+            auto output = writeBlockTable("requested", prepareState());
+            if (!output) { std::println(stderr, "portable protocol setup: {}", output.error()); std::exit(2); }
+            legacy = std::move(*output);
+        });
+        Once portableMetrics;
+        runner.run(portable.c_str(), [&] {
+            const auto table = readBlockTable(legacy);
+            if (!table) { std::println(stderr, "portable protocol traversal setup: {}", table.error()); std::exit(2); }
+            std::uint64_t weight = 0;
+            for (const auto& row : table->blocks) weight += rowWeight(row);
+            portableMetrics([&] { runner.metric((prefix + ": portable row weight").c_str(), static_cast<double>(weight), "n"); });
+            ankerl::nanobench::doNotOptimizeAway(weight);
+        });
+    }
+}
+
 /// Time the codec on the same shape a native client receives. Git and block discovery are outside the timed operation.
 void binaryBenchmarks(sub0bench::BenchRunner& runner)
 {
@@ -398,14 +502,7 @@ void binaryBenchmarks(sub0bench::BenchRunner& runner)
         const std::size_t expectedRows = large ? 4'800 : 1;
         const std::string encode = "block table encode, " + scale;
         const std::string decode = "block table decode, " + scale;
-        const auto stateOf = [large] {
-            Replayed state;
-            state.revision = "indexed";
-            state.ordinal = 12;
-            if (large) state.index = fixture1e5().lazyColdIndex();
-            else state.index.update("src/sample.cpp", "int sample() { return 7; }\n");
-            return state;
-        };
+        const auto stateOf = [large] { return binaryFixture(large); };
         std::optional<Replayed> state;
         runner.setup(encode.c_str(), [&] { state = stateOf(); });
         runner.bench().warmup(large ? 1 : 100).epochs(9).minEpochIterations(large ? 1 : 10);
@@ -712,6 +809,7 @@ int main(int argc, char** argv)
     runQueryBenchmarks(runner, gAllocations, gLiveBytes);
     runSessionBenchmarks(runner, gAllocations, gLiveBytes);
     binaryBenchmarks(runner);
+    nativeProtocolBenchmarks(runner);
 
     return runner.finish();
 }

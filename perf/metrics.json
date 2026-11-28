@@ -1,6 +1,18 @@
 {
   "schema": "sub0perf-metrics-spec-1",
   "metrics": {
+    "native protocol 1: bytes": {"kind": "exact", "expected": 183, "unit": "B"},
+    "native protocol 1: rows validated": {"kind": "exact", "expected": 1, "unit": "blocks"},
+    "native protocol 1 validate: allocations": {"kind": "max", "limit": 0, "unit": "n"},
+    "native protocol 1 traverse: allocations": {"kind": "max", "limit": 0, "unit": "n"},
+    "native protocol 1: native row weight": {"kind": "exact", "expected": 61, "unit": "n"},
+    "native protocol 1: portable row weight": {"kind": "exact", "expected": 61, "unit": "n"},
+    "native protocol 4800: bytes": {"kind": "exact", "expected": 559593, "unit": "B"},
+    "native protocol 4800: rows validated": {"kind": "exact", "expected": 4800, "unit": "blocks"},
+    "native protocol 4800 validate: allocations": {"kind": "max", "limit": 0, "unit": "n"},
+    "native protocol 4800 traverse: allocations": {"kind": "max", "limit": 0, "unit": "n"},
+    "native protocol 4800: native row weight": {"kind": "exact", "expected": 3829048, "unit": "n"},
+    "native protocol 4800: portable row weight": {"kind": "exact", "expected": 3829048, "unit": "n"},
     "query viewer blocks, 2e3 lines: entries": {"kind": "exact", "expected": 10, "unit": "n"},
     "query viewer blocks, 2e3 lines: visited": {"kind": "max", "limit": 25, "unit": "n"},
     "query viewer blocks, 2e3 lines: response bytes": {"kind": "max", "limit": 2200, "unit": "B"},
@@ -684,6 +696,73 @@
           "from": null,
           "to": 5000,
           "kind": "max"
+        }
+      }
+    },
+    {
+      "date": "2026-11-28",
+      "commit": "59d151efc053bb0f9fff340839c1d8632baa8a39",
+      "reason": "Pin native frame sizes and row counts, require equivalent traversal, and protect allocation-free reading.",
+      "metrics": {
+        "native protocol 1: bytes": {
+          "from": null,
+          "to": 183,
+          "kind": "exact"
+        },
+        "native protocol 1: rows validated": {
+          "from": null,
+          "to": 1,
+          "kind": "exact"
+        },
+        "native protocol 1 validate: allocations": {
+          "from": null,
+          "to": 0,
+          "kind": "max"
+        },
+        "native protocol 1 traverse: allocations": {
+          "from": null,
+          "to": 0,
+          "kind": "max"
+        },
+        "native protocol 1: native row weight": {
+          "from": null,
+          "to": 61,
+          "kind": "exact"
+        },
+        "native protocol 1: portable row weight": {
+          "from": null,
+          "to": 61,
+          "kind": "exact"
+        },
+        "native protocol 4800: bytes": {
+          "from": null,
+          "to": 559593,
+          "kind": "exact"
+        },
+        "native protocol 4800: rows validated": {
+          "from": null,
+          "to": 4800,
+          "kind": "exact"
+        },
+        "native protocol 4800 validate: allocations": {
+          "from": null,
+          "to": 0,
+          "kind": "max"
+        },
+        "native protocol 4800 traverse: allocations": {
+          "from": null,
+          "to": 0,
+          "kind": "max"
+        },
+        "native protocol 4800: native row weight": {
+          "from": null,
+          "to": 3829048,
+          "kind": "exact"
+        },
+        "native protocol 4800: portable row weight": {
+          "from": null,
+          "to": 3829048,
+          "kind": "exact"
         }
       }
     }
