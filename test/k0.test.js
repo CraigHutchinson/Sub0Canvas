@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
 const M = require('../src/model.js');
 
 const tool = (name) => import(`../tools/k0/${name}.mjs`);
@@ -155,6 +156,31 @@ test('the large bundle is the reference scale, deterministic, and loads in the v
     assert.equal(blocksFor(REFERENCE.files), 20034);
 });
 
+test('both K0 fixtures provide distinct inputs for the browser interactions', async () => {
+    const { largeEntries } = await tool('gen-large');
+    const { generateMirror } = require('../tools/mirror/mirror.js');
+    const { canvasEntries } = require('../tools/mirror/outputs.js');
+    const inputs = {
+        mirror: canvasEntries(generateMirror({ seed: 1 })),
+        large: largeEntries().entries,
+    };
+    for (const [scope, entries] of Object.entries(inputs)) {
+        const { docs, problems } = M.loadEntries(entries);
+        assert.deepEqual(problems, [], scope);
+        const doc = docs[0];
+        const first = doc.turns[0];
+        const paths = Object.keys(first.files).sort();
+        const path = paths[0];
+        const folder = path.slice(0, path.lastIndexOf('/') + 1);
+        assert.ok(paths.some((other) => other !== path && other.startsWith(folder)), scope + ' has a second file in the open folder');
+        assert.ok(M.blocksOf(doc, first.turn, path).length >= 4, scope + ' has two code block targets');
+        assert.ok(doc.turnNumbers.length >= 2 && M.layerNames(doc).length >= 1, scope + ' has a turn and layer to switch to');
+        const broad = M.findBlocks(doc, 'a').length;
+        const narrowed = M.findBlocks(doc, 'ab').length;
+        assert.ok(broad > narrowed, scope + ' has distinct results for the two filter inputs');
+    }
+});
+
 test('the DevTools client: ids pair responses, errors reject, close rejects what is pending', async () => {
     const { Cdp } = await tool('cdp');
     const listeners = {};
@@ -188,4 +214,34 @@ test('the page scripts are valid JavaScript and name every scenario', async () =
     new Function(PAGE_SCRIPT);
     new Function(FIRST_VIEW_SCRIPT);
     for (const id of SCENARIOS) assert.ok(PAGE_SCRIPT.includes(`'${id}'`) || PAGE_SCRIPT.includes(`async ${id}(`), id);
+});
+
+test('the folder sample requires a freshly rendered row with the opposite expansion state', async () => {
+    const { PAGE_SCRIPT } = await tool('scenarios');
+    let expanded = true, handled = true;
+    let row;
+    const render = () => {
+        const before = expanded;
+        row = {
+            title: 'src',
+            lastElementChild: { textContent: '10' },
+            getAttribute: (name) => ({ title: 'src', 'aria-expanded': String(before) })[name],
+            click: () => { if (handled) { expanded = !before; render(); } },
+        };
+    };
+    const window = { S0View: { state: { doc: { turnNumbers: [1] } }, render } };
+    vm.runInNewContext(PAGE_SCRIPT, {
+        window,
+        document: { querySelectorAll: (selector) => selector === '.trow.dir' ? [row] : [] },
+        performance: { now: () => 1 },
+        requestAnimationFrame: (fn) => fn(),
+        setTimeout: (fn) => fn(),
+    });
+    const good = await window.__k0.run('folder-toggle', 2);
+    assert.equal(good['folder-toggle'].length, 2);
+    assert.equal(expanded, true);
+    handled = false;
+    const failed = await window.__k0.run('folder-toggle', 1);
+    assert.match(failed.error, /expected folder src expanded=false/);
+    assert.equal(failed['folder-toggle'], undefined);
 });

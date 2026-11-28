@@ -168,7 +168,7 @@ under a second and need no change.
 | keep in pre-push | all `smoke` tests; the metrics; the 2 controls; one row per layer under about 20 ms: `applyReply 10 ops`, `store emit 1e4`, `layeredJson 1 turn 2e4`, `foldRegions C++ 1e5`, `index warm resolve`, `inbox read warm`, `claims lookup 1e3 at 1e3` | cheap, wide, each guards a different layer |
 | move to the release tier | the three 200-commit history rows, `claims replay 1e5`, `store replay 1e5`, `revive scan 1e5`, `inbox cold read 1e5`, `index cold build 1e5`, `layeredJson 8 turns` | seconds per round; a regression shows in the cheaper sibling rows first |
 | added (small, fast) | 1e3-line cold index, replay and revive rows | the same regressions in milliseconds |
-| add (small, fast) | `query events page` and `query blocks` rows at 2e3 lines | query regressions at smaller scale |
+| added (small, fast) | 2e3-line `blocks` and `events` pages | query regressions at smaller scale |
 | add (test) | a `test_gate_rows` check that every timing row names its tier and that the pre-push set stays under a stated predicted cost | keeps the split from drifting |
 
 Rule: nothing is demoted without a sibling that catches the same regression at lower cost, and every demoted row still runs in the full tier. What needs Sub0Perf (to raise there, not build here): a per-row tier declaration in the benchmark metadata, so the
@@ -187,6 +187,18 @@ Sub0Perf also runs the timing gate for pre-push and the local full performance t
 `run --filter '1e3 lines'` with the benchmark executable and a samples file. The runner interleaves rows and checks machine conditions.
 Host timing comparisons cover the new rows once that host has a steady baseline for them. Per-row quick/full selection and moving the
 larger rows to the full tier still depend on Sub0Perf's tier metadata.
+
+### Viewer performance and receiving tests
+
+| Viewer path | Evidence today | Check at the receiving slice |
+|---|---|---|
+| Browse a static snapshot | K0 measures tree expansion, file opens, block selection, turn changes, layer navigation and filtering at both reference scales. Each sample requires the expected rendered state after the interaction. The Node suite checks history, anchors and snapshot loading. | V1a measures bounded tree and outline windows at the same scale, including the retained selection when a range beyond it changes. |
+| Open file text by content id | Sub0Perf checks response bytes and visits for a cached id and a first 4 KiB chunk. The query contract checks that the cached revision stays usable while a newer revision still returns its text. | V1a measures cached and fetched open-to-paint separately. Run the same revision and scope checks through the Web transport and an in-process native caller. |
+| Follow index and review activity | Sub0Perf checks a ten-entry index event page and store polls at the tip and one event behind. The query contract covers reconnecting from a checkpoint position, advancing through byte-bounded pages while writes arrive, and polling once caught up. | V1a plus Fabric W4 measures peer-event-to-paint and checks that a slow reader can recover without duplicate patches or moving the active selection. |
+| Review, edit and validate | The current model tests cover anchor fan-out, linked previews and history. The backend session tests cover pinned views, refresh forms and guarded edits. | V1–V3 run a real review round covering comment, reply, resolve, reconnect and guarded edit. V4–V5 add checks and a second actor. Follow the receiving cases in [the coverage brief](sessions/cpp-coverage-follow-up.md). |
+
+The six Sub0Perf rows share the `query viewer` filter. Their deterministic limits run in every tier. Host baselines enable timing comparisons.
+The browser still measures input to paint through K0. It does not exercise the planned transport or native view.
 
 ## Which rungs a change needs
 

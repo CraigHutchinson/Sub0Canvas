@@ -6,6 +6,7 @@
 #include "bench_runner.hpp"
 
 #include "bench/corpus.hpp"
+#include "sub0canvas/content_id.hpp"
 #include "sub0canvas/doc_layers.hpp"
 #include "sub0canvas/query.hpp"
 #include "sub0canvas/store.hpp"
@@ -14,6 +15,7 @@
 #include <cstdio>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <print>
 #include <string>
 #include <vector>
@@ -41,19 +43,19 @@ std::string pad(int n, int width = 4)
     return std::string(static_cast<std::size_t>(width) - std::min<std::size_t>(s.size(), static_cast<std::size_t>(width)), '0') + s;
 }
 
-/// The 1e5-line corpus as a served document: files, the index over them, and an issues layer with one item per block, half of them tests.
+/// A seeded corpus as a served document: files, the index over them, and an issues layer with one item per block, half of them tests.
 struct Served
 {
     BlockIndex index;
     std::unique_ptr<Store> store;
     QueryDocument doc;
-    std::string largestPath, firstFolder;
+    std::string largestPath, largestTextId, firstFolder;
     std::size_t files = 0, blocks = 0, largestBlocks = 0, largestBytes = 0;
-    Served() : store(std::make_unique<Store>([] { StoreOptions o; o.writer = {"bench", "w-1"}; return o; }())), doc(&index, store.get())
+    explicit Served(std::size_t lines) : store(std::make_unique<Store>([] { StoreOptions o; o.writer = {"bench", "w-1"}; return o; }())), doc(&index, store.get())
     {
         bench::CorpusSpec spec;
         spec.seed = 1;
-        spec.targetLines = 100'000;
+        spec.targetLines = lines;
         auto corpus = bench::generateCorpus(spec);
         if (!corpus) { std::println(stderr, "corpus: {}", corpus.error()); std::exit(2); }
         for (const auto& [path, text] : corpus->files) {
@@ -64,7 +66,12 @@ struct Served
             if (!code) continue;
             index.update(path, text);
             const std::size_t n = index.blocks(path).size();
-            if (n > largestBlocks) { largestBlocks = n; largestPath = path; largestBytes = text.size(); }
+            if (n > largestBlocks) {
+                largestBlocks = n;
+                largestPath = path;
+                largestBytes = text.size();
+                largestTextId = contentId(text);
+            }
         }
         std::vector<LayerItem> items;
         for (const Block* b : index.all()) {
@@ -86,6 +93,60 @@ struct Served
         doc.setLayerMeta("issues", {"Issues", "Failing tests, one per block", "bench"});
     }
 };
+
+const Served& largeDocument()
+{
+    static const Served served(100'000);
+    return served;
+}
+
+/// Rows matching an outline window, event polling and a file opened by content id. Setup stays outside each timed request.
+void viewerQueries(sub0bench::BenchRunner& runner)
+{
+    const auto measure = [&](const char* name, const Served& (*fixture)(), auto makeRequest) {
+        std::optional<QueryServer> server;
+        std::string request;
+        runner.setup(name, [&] {
+            const auto& served = fixture();
+            server.emplace(served.doc);
+            request = makeRequest(served);
+        });
+        Once once;
+        runner.run(name, [&] {
+            QueryStats stats;
+            auto reply = server->handle(request, &stats);
+            once([&] {
+                const std::string prefix = std::string(name) + ": ";
+                runner.metric((prefix + "entries").c_str(), static_cast<double>(stats.entries), "n");
+                runner.metric((prefix + "visited").c_str(), static_cast<double>(stats.visited), "n", MetricKind::max);
+                runner.metric((prefix + "response bytes").c_str(), static_cast<double>(stats.responseBytes), "B", MetricKind::max);
+            });
+            ankerl::nanobench::doNotOptimizeAway(reply);
+        });
+    };
+    const auto smallDocument = +[]() -> const Served& {
+        static const Served served(2'000);
+        return served;
+    };
+    measure("query viewer blocks, 2e3 lines", smallDocument, [](const Served& served) {
+        return R"({"op":"blocks","path":")" + served.largestPath + R"(","limit":10})";
+    });
+    measure("query viewer index events, 2e3 lines", smallDocument, [](const Served&) {
+        return R"({"op":"events","from":20,"limit":10})";
+    });
+    measure("query viewer store poll, caught up", largeDocument, [](const Served& served) {
+        return R"({"op":"events","source":"store","from":)" + std::to_string(served.store->eventCount()) + "}";
+    });
+    measure("query viewer store poll, one new event", largeDocument, [](const Served& served) {
+        return R"({"op":"events","source":"store","from":)" + std::to_string(served.store->eventCount() - 1) + "}";
+    });
+    measure("query viewer text, cached by id", largeDocument, [](const Served& served) {
+        return R"({"op":"file","textId":")" + served.largestTextId + R"(","have":[")" + served.largestTextId + R"("]})";
+    });
+    measure("query viewer text, first chunk by id", largeDocument, [](const Served& served) {
+        return R"({"op":"file","textId":")" + served.largestTextId + R"(","maxBytes":4096})";
+    });
+}
 
 /// The shapes K0 timed (docs/K0.md): 1,588 files in one folder, and 1,590 files in 159 folders of ten.
 struct K0Shapes
@@ -169,7 +230,7 @@ void runQueryBenchmarks(sub0bench::BenchRunner& runner, const std::size_t& alloc
     // The 1e5-line corpus: a root listing, a folder, the blocks of one file, a deep layer page, a filtered one, events, a text.
     {
         heavy(1);
-        static Served served;
+        const auto& served = largeDocument();
         const QueryServer server(served.doc);
         Once once;
         runner.run("query setup, the served 1e5-line corpus (documents only)", [&] {
@@ -245,4 +306,6 @@ void runQueryBenchmarks(sub0bench::BenchRunner& runner, const std::size_t& alloc
             ankerl::nanobench::doNotOptimizeAway(r);
         });
     }
+    light();
+    viewerQueries(runner);
 }

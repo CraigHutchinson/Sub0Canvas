@@ -1,6 +1,24 @@
 {
   "schema": "sub0perf-metrics-spec-1",
   "metrics": {
+    "query viewer blocks, 2e3 lines: entries": {"kind": "exact", "expected": 10, "unit": "n"},
+    "query viewer blocks, 2e3 lines: visited": {"kind": "max", "limit": 25, "unit": "n"},
+    "query viewer blocks, 2e3 lines: response bytes": {"kind": "max", "limit": 2200, "unit": "B"},
+    "query viewer index events, 2e3 lines: entries": {"kind": "exact", "expected": 10, "unit": "n"},
+    "query viewer index events, 2e3 lines: visited": {"kind": "max", "limit": 10, "unit": "n"},
+    "query viewer index events, 2e3 lines: response bytes": {"kind": "max", "limit": 1600, "unit": "B"},
+    "query viewer store poll, caught up: entries": {"kind": "exact", "expected": 0, "unit": "n"},
+    "query viewer store poll, caught up: visited": {"kind": "max", "limit": 0, "unit": "n"},
+    "query viewer store poll, caught up: response bytes": {"kind": "max", "limit": 250, "unit": "B"},
+    "query viewer store poll, one new event: entries": {"kind": "exact", "expected": 1, "unit": "n"},
+    "query viewer store poll, one new event: visited": {"kind": "max", "limit": 1, "unit": "n"},
+    "query viewer store poll, one new event: response bytes": {"kind": "max", "limit": 700, "unit": "B"},
+    "query viewer text, cached by id: entries": {"kind": "exact", "expected": 0, "unit": "n"},
+    "query viewer text, cached by id: visited": {"kind": "max", "limit": 1, "unit": "n"},
+    "query viewer text, cached by id: response bytes": {"kind": "max", "limit": 250, "unit": "B"},
+    "query viewer text, first chunk by id: entries": {"kind": "exact", "expected": 1, "unit": "n"},
+    "query viewer text, first chunk by id: visited": {"kind": "max", "limit": 1, "unit": "n"},
+    "query viewer text, first chunk by id: response bytes": {"kind": "max", "limit": 5000, "unit": "B"},
     "index cold 1e3: blocks found": {"kind": "exact", "expected": 56, "unit": "blocks"},
     "index cold 1e3: allocations": {"kind": "max", "limit": 655, "unit": "n"},
     "revive scan 1e3: retired blocks": {"kind": "exact", "expected": 56, "unit": "blocks"},
@@ -568,6 +586,103 @@
         "block table 4800 decode: allocations": {
           "from": null,
           "to": 2,
+          "kind": "max"
+        }
+      }
+    },
+    {
+      "date": "2026-11-28",
+      "commit": "ae2eda3da538faed1baf288ef045df6377fa754b",
+      "reason": "Gate live viewer request page sizes, work and response bytes. Ceilings allow smaller responses and cheaper paging.",
+      "metrics": {
+        "query viewer blocks, 2e3 lines: entries": {
+          "from": null,
+          "to": 10,
+          "kind": "exact"
+        },
+        "query viewer blocks, 2e3 lines: visited": {
+          "from": null,
+          "to": 25,
+          "kind": "max"
+        },
+        "query viewer blocks, 2e3 lines: response bytes": {
+          "from": null,
+          "to": 2200,
+          "kind": "max"
+        },
+        "query viewer index events, 2e3 lines: entries": {
+          "from": null,
+          "to": 10,
+          "kind": "exact"
+        },
+        "query viewer index events, 2e3 lines: visited": {
+          "from": null,
+          "to": 10,
+          "kind": "max"
+        },
+        "query viewer index events, 2e3 lines: response bytes": {
+          "from": null,
+          "to": 1600,
+          "kind": "max"
+        },
+        "query viewer store poll, caught up: entries": {
+          "from": null,
+          "to": 0,
+          "kind": "exact"
+        },
+        "query viewer store poll, caught up: visited": {
+          "from": null,
+          "to": 0,
+          "kind": "max"
+        },
+        "query viewer store poll, caught up: response bytes": {
+          "from": null,
+          "to": 250,
+          "kind": "max"
+        },
+        "query viewer store poll, one new event: entries": {
+          "from": null,
+          "to": 1,
+          "kind": "exact"
+        },
+        "query viewer store poll, one new event: visited": {
+          "from": null,
+          "to": 1,
+          "kind": "max"
+        },
+        "query viewer store poll, one new event: response bytes": {
+          "from": null,
+          "to": 700,
+          "kind": "max"
+        },
+        "query viewer text, cached by id: entries": {
+          "from": null,
+          "to": 0,
+          "kind": "exact"
+        },
+        "query viewer text, cached by id: visited": {
+          "from": null,
+          "to": 1,
+          "kind": "max"
+        },
+        "query viewer text, cached by id: response bytes": {
+          "from": null,
+          "to": 250,
+          "kind": "max"
+        },
+        "query viewer text, first chunk by id: entries": {
+          "from": null,
+          "to": 1,
+          "kind": "exact"
+        },
+        "query viewer text, first chunk by id: visited": {
+          "from": null,
+          "to": 1,
+          "kind": "max"
+        },
+        "query viewer text, first chunk by id: response bytes": {
+          "from": null,
+          "to": 5000,
           "kind": "max"
         }
       }

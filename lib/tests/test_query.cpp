@@ -280,6 +280,13 @@ int main(int argc, char** argv)
             CHECK_EQ(revs->names("revisionId"), (Strings{"r1", "r2"}));
             const Strings textIds = revs->names("textId");
             CHECK_EQ(textIds[0], kHello);
+            const std::string gotFirst = R"("have":[")" + textIds[0] + R"("])";
+            const auto latest = ask(server, R"({"op":"file","path":"hello.txt",)" + gotFirst + "}");
+            const auto pinned = ask(server, R"({"op":"file","path":"hello.txt","revision":1,)" + gotFirst + "}");
+            CHECK(latest->ok() && !latest->has("have") && latest->str("text") == "hello world\n");
+            CHECK(pinned->ok() && pinned->root["have"].get_bool().value() && !pinned->has("text"));
+            CHECK_EQ(latest->str("textId"), textIds[1]);
+            CHECK_EQ(pinned->str("textId"), textIds[0]);
             CHECK_EQ(allPages(server, R"({"op":"revisions","path":"hello.txt","limit":1)", "revisionId"), (Strings{"r1", "r2"}));
             // A revision that does not rise, and a malformed path, are refused by the document.
             CHECK(!w.doc.addRevision("hello.txt", 2, {}, "again"));
@@ -500,6 +507,35 @@ int main(int argc, char** argv)
             CHECK(!gone->ok() && gone->errorCode() == "gone");
             auto ok2 = ask(s2, R"({"op":"events","source":"store","from":2})");
             CHECK(ok2->ok() && ok2->names("kind") == (Strings{"item.tag@1"}) && ok2->num("end") == 3);
+            // Resume from the snapshot position. A slow reader must receive each later event once even when a new event arrives between pages.
+            QueryPolicy oneEvent;
+            oneEvent.maxResponseBytes = 1;  // even an over-budget first entry is sent so the cursor advances
+            const QueryServer reconnecting(d2, oneEvent);
+            CHECK(restored.tag("k1", "v", "me"));
+            QueryStats firstPage, secondPage, poll;
+            const auto resume = [&](std::int64_t from, QueryStats& stats) {
+                return ask(reconnecting, R"({"op":"events","source":"store","from":)" + std::to_string(from) + "}", &stats);
+            };
+            const auto first = resume(2, firstPage);
+            CHECK(first->ok() && first->num("next") == 3 && first->num("end") == 4);
+            CHECK(restored.tag("k1", "w", "me"));
+            const auto second = resume(first->num("next"), secondPage);
+            const auto third = resume(second->num("next"), poll);
+            CHECK(second->ok() && second->num("next") == 4 && second->num("end") == 5);
+            CHECK(third->ok() && third->num("next") == 5 && third->num("end") == 5);
+            for (const Resp* page : {first.get(), second.get(), third.get()}) {
+                CHECK_EQ(page->names("subject"), (Strings{"k1"}));
+                CHECK_EQ(page->names("kind"), (Strings{"item.tag@1"}));
+            }
+            CHECK_EQ(first->entries().at(0)["payload"]["tag"].get_string().value(), std::string_view{"u"});
+            CHECK_EQ(second->entries().at(0)["payload"]["tag"].get_string().value(), std::string_view{"v"});
+            CHECK_EQ(third->entries().at(0)["payload"]["tag"].get_string().value(), std::string_view{"w"});
+            CHECK_EQ(firstPage.visited, std::size_t{1});
+            CHECK_EQ(secondPage.visited, std::size_t{1});
+            CHECK_EQ(poll.visited, std::size_t{1});
+            const auto idle = resume(third->num("next"), poll);
+            CHECK(idle->ok() && idle->num("next") == 5 && idle->entries().size() == 0);
+            CHECK_EQ(poll.visited, std::size_t{0});
         }
         {
             // R-AUTH-16: every failure is a structured error, in the same envelope, naming the operation and echoing the id when they are known.
