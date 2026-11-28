@@ -62,6 +62,33 @@ the installed Clang 21.1.8 plus standard library cannot find `<meta>` in C++26 m
 this host. GCC 15.2 also built a C++26-mode peer without reflection. It exchanged byte-identical frames with the C++23 peer in both directions.
 The reflection assertions still need a run on a capable toolchain. [GCC C++ standards support](https://gcc.gnu.org/projects/cxx-status.html)
 
+## WebAssembly viewer proving ground
+
+Use the HTTP-served viewer as a second consumer of the protocol. Start with an opt-in, read-only outline window over a block-table fixture generated
+by the existing Git CLI. Load a small wasm32 module only for that route. Reuse the C++23 frame validator and block-table reader, with the reader
+build separated from Git, replay and encoding if necessary. The existing JSON snapshot still opens from disk or HTTP.
+
+WebAssembly numeric loads and stores are little-endian, but the C++ layout is selected by the wasm toolchain. Require the normal v1 fingerprint
+match for the fixed-width records. Exercise the host-generated frame in both a native reader and the Wasm reader. Keep C++26 reflection as a host
+build check. No C++ pointers or library object representations cross the JavaScript boundary.
+[WebAssembly core specification](https://webassembly.github.io/spec/core/syntax/instructions.html)
+
+Use a narrow C ABI to allocate and release the input, validate it once, and read a bounded row window. Return numeric coordinates and offsets into
+the module's byte arena. JavaScript keeps the frame alive until the window is rendered, creates fresh typed-array views after calls that can grow
+memory, and releases the frame when replaced. Use an ES module loaded by the experimental route. Serve the binary as `application/wasm` and
+fall back to JSON when module initialization or frame validation fails.
+[Emscripten memory and JavaScript interop](https://emscripten.org/docs/porting/connecting_cpp_and_javascript/Interacting-with-code.html)
+[Emscripten modularized output](https://emscripten.org/docs/compiling/Modularized-Output.html)
+
+- **Protocol proof.** In Node, check the same Git frame against the native and Wasm readers. Include a pinned revision, the first and last row windows,
+  non-ASCII text, an incompatible fingerprint and truncated input. Add browser checks for load failure, JSON fallback and selection after changing windows.
+- **Performance proof.** Keep Sub0Perf as the gate for shared codec work, bytes and allocations. Extend K0 to compare the same rendered outline window
+  through JavaScript and Wasm at one row and 4,800 rows. Use the same binary input for the decoder comparison. Report cold fetch and instantiation,
+  input copy, validation, page extraction, and input-to-paint separately. Record module size and peak memory. Consider making the module a default
+  only if the browser gains survive the copy and startup costs.
+- **Local feasibility.** Clang 21 accepts a wasm32 syntax probe and Node exposes WebAssembly. The installed environment lacks Emscripten and the
+  wasm32 C++ headers needed by the reader. The viewer integration and browser timings await a Wasm SDK.
+
 ## Use and verification
 
 In process, use **writeNativeBlockTable** for an owned frame or **readNativeBlockTable** for an allocation-free validated view. Keep the input buffer alive and unchanged while using the view or any of its strings. Each indexed lookup copies a fixed record and borrows the strings. Parsing checks the complete frame, record counts, flags, references and coordinates.
