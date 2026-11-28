@@ -9,6 +9,7 @@
 #include <cstring>
 #include <optional>
 #include <span>
+#include <string_view>
 #include <type_traits>
 
 namespace sub0protocol {
@@ -23,20 +24,25 @@ class Field
 {
 public:
     template<RecordInteger T>
-    consteval Field(std::uint32_t id, std::size_t offset, T Record::*) : id_(id), offset_(offset), width_(sizeof(T)) {}
+    consteval Field(std::uint32_t id, std::size_t offset, T Record::*, std::string_view name = {}) : id_(id), offset_(offset), width_(sizeof(T)), name_(name) {}
 
     [[nodiscard]] constexpr std::uint32_t id() const { return id_; }
     [[nodiscard]] constexpr std::size_t offset() const { return offset_; }
     [[nodiscard]] constexpr std::size_t width() const { return width_; }
+    [[nodiscard]] constexpr std::string_view name() const { return name_; }
 
 private:
     std::uint32_t id_;
     std::size_t offset_;
     std::size_t width_;
+    std::string_view name_;
 };
 
 template<class Record, RecordInteger T>
-consteval Field<Record> field(std::uint32_t id, std::size_t offset, T Record::* member) { return {id, offset, member}; }
+consteval Field<Record> field(std::uint32_t id, std::size_t offset, T Record::* member, std::string_view name = {})
+{
+    return {id, offset, member, name};
+}
 
 struct Padding {
     std::size_t offset;
@@ -92,6 +98,10 @@ public:
     }
 
     [[nodiscard]] constexpr std::uint64_t fingerprint() const { return fingerprint_; }
+
+    /// Metadata for compile-time checks. Field names are verifier inputs and are not hashed.
+    [[nodiscard]] constexpr const auto& fields() const { return fields_; }
+    [[nodiscard]] constexpr const auto& padding() const { return padding_; }
 
     /// Encode one record. Implicit padding never reads bytes from the source object.
     void write(std::span<std::byte, sizeof(T)> out, const T& value) const

@@ -47,16 +47,20 @@ canonical padding and matching descriptors. Durable storage additionally needs a
 `memcpy` reader and field-level validation for received bytes. The same checks also apply to frames read back from a file.
 [C++ working draft, layout queries](https://eel.is/c++draft/meta.reflection.layout)
 
-**First proof.** Keep the production codec and public headers on C++23. Add a separate verification target once a supported toolchain is available.
-A configure-time compile probe should exercise `<meta>`, member enumeration and layout queries. Compile the verifier against the same declarations
-as the codec. Require identical metadata, fingerprints and encoded bytes for all three Canvas records and a padded fixture. Test that a missing
-registration, changed offset or type, and padding drift fail verification. Then cross-read frames in both directions between the C++23 and C++26
-builds. A reflected verifier that produces the same descriptors requires no wire version bump.
+**Build integration.** Configure with `-DSUB0CANVAS_VERIFY_REFLECTION=ON` using CMake 3.25 or newer and a reflection-capable toolchain. The configure probe
+compiles actual layout queries. The verifier compiles as C++26 against the same declarations as the C++23 codec and checks all three Canvas
+records, a padded fixture, and deliberately incorrect registrations. Its compile-time assertions run when building the library or
+`Sub0Canvas_Bench`. GCC uses `-freflection` by default. Override compiler switches through `SUB0CANVAS_REFLECTION_FLAGS`.
+
+With tests enabled, CTest builds a second peer in C++26 from the same codec sources. Both peers write identical frames and read each other's
+output. Sub0Perf also pins both 32-bit halves of the v1 fingerprint, so the existing benchmark rejects a wire change even if the encoded length
+stays the same. The default build keeps reflection off and keeps the library and public headers on C++23.
 
 **Toolchain evidence.** GCC documents reflection in GCC 16 with `-std=c++26 -freflection`. The installed GCC 15.2 rejects `-freflection`, and
 the installed Clang 21.1.8 plus standard library cannot find `<meta>` in C++26 mode. The C++23 padded fixture produced the same fingerprint
 (`7ffc62bec6b52fe6`) and bytes (`09 00 00 00 54 00 00 00`) with both installed compilers on Linux x86-64. That proves this layout agrees on
-this host. The reflected verifier still needs a C++26 build. [GCC C++ standards support](https://gcc.gnu.org/projects/cxx-status.html)
+this host. GCC 15.2 also built a C++26-mode peer without reflection. It exchanged byte-identical frames with the C++23 peer in both directions.
+The reflection assertions still need a run on a capable toolchain. [GCC C++ standards support](https://gcc.gnu.org/projects/cxx-status.html)
 
 ## Use and verification
 

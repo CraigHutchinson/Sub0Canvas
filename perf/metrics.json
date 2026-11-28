@@ -1,6 +1,8 @@
 {
   "schema": "sub0perf-metrics-spec-1",
   "metrics": {
+    "native protocol v1: fingerprint low": {"kind": "exact", "expected": 906796549, "unit": "n"},
+    "native protocol v1: fingerprint high": {"kind": "exact", "expected": 3510053877, "unit": "n"},
     "native protocol 1: bytes": {"kind": "exact", "expected": 183, "unit": "B"},
     "native protocol 1: rows validated": {"kind": "exact", "expected": 1, "unit": "blocks"},
     "native protocol 1 validate: allocations": {"kind": "max", "limit": 0, "unit": "n"},
@@ -762,6 +764,23 @@
         "native protocol 4800: portable row weight": {
           "from": null,
           "to": 3829048,
+          "kind": "exact"
+        }
+      }
+    },
+    {
+      "date": "2026-11-28",
+      "commit": "15673eb3cb747c1788fe00186d51eed6b45aad30",
+      "reason": "Protect the v1 wire layout fingerprint while adding the C++26 reflection verifier.",
+      "metrics": {
+        "native protocol v1: fingerprint low": {
+          "from": null,
+          "to": 906796549,
+          "kind": "exact"
+        },
+        "native protocol v1: fingerprint high": {
+          "from": null,
+          "to": 3510053877,
           "kind": "exact"
         }
       }

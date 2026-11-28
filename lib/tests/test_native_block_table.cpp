@@ -3,6 +3,7 @@
 #include "sub0platform/testing/check.hpp"
 
 #include <algorithm>
+#include <fstream>
 
 using namespace sub0canvas;
 using namespace sub0protocol;
@@ -56,10 +57,39 @@ void put32(std::vector<std::byte>& bytes, std::size_t offset, std::uint32_t n)
     }
 }
 
+// The same test peer is compiled with both language modes. Use a deterministic frame that exercises each record type.
+int exchange(std::string_view action, const char* path)
+{
+    Replayed fixture;
+    fixture.revision = "indexed";
+    fixture.ordinal = 2;
+    fixture.historyCut = true;
+    fixture.unknown.push_back({"missing", "z.cpp"});
+    fixture.index.update("a.cpp", "int a() { return 1; }\nint b() { return 2; }\n");
+    const auto expected = writeNativeBlockTable("requested", fixture);
+    if (!expected) return 1;
+    const auto count = static_cast<std::streamsize>(expected->size());
+    if (action == "--write") {
+        std::ofstream out(path, std::ios::binary);
+        out.write(reinterpret_cast<const char*>(expected->data()), count);
+        out.close();
+        return !out;
+    }
+    if (action != "--read") return 2;
+    std::ifstream in(path, std::ios::binary);
+    std::vector<std::byte> bytes(expected->size());
+    if (!in.read(reinterpret_cast<char*>(bytes.data()), count) || in.peek() != std::char_traits<char>::eof() || bytes != *expected)
+        return 1;
+    const auto table = readNativeBlockTable(bytes);
+    return !table || table->blockCount() != 2 || table->unknownCount() != 1 || table->requestedRevision() != "requested";
+}
+
 }  // namespace
 
-int main()
+int main(int argc, char** argv)
 {
+    if (argc == 3) return exchange(argv[1], argv[2]);
+    if (argc != 1) return 2;
     if (!nativeSupported) {
         CHECK(hasError(writeNativeBlockTable("tip", Replayed{}), Error::unsupportedPlatform));
         CHECK(hasError(readNativeBlockTable({}), Error::unsupportedPlatform));
@@ -91,8 +121,8 @@ int main()
     const auto oldTable = readBlockTable(*old);
     CHECK(oldTable);
     if (!oldTable) return 1;
-    std::vector<std::byte> unaligned{std::byte{}};
-    unaligned.insert(unaligned.end(), bytes->begin(), bytes->end());
+    std::vector<std::byte> unaligned(bytes->size() + 1);
+    std::ranges::copy(*bytes, unaligned.begin() + 1);
     const auto table = readNativeBlockTable(std::span{unaligned}.subspan(1));
     CHECK(table && table->requestedRevision() == oldTable->requestedRevision && table->indexedRevision() == oldTable->indexedRevision);
     if (!table) return 1;

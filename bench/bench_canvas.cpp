@@ -429,7 +429,19 @@ void nativeProtocolBenchmarks(sub0bench::BenchRunner& runner)
         runner.run(encode.c_str(), [&] {
             const auto output = writeNativeBlockTable("requested", *state);
             if (!output) { std::println(stderr, "native protocol encode: {}", sub0protocol::describe(output.error())); std::exit(2); }
-            encodeMetrics([&] { runner.metric((prefix + ": bytes").c_str(), static_cast<double>(output->size()), "B"); });
+            encodeMetrics([&] {
+                runner.metric((prefix + ": bytes").c_str(), static_cast<double>(output->size()), "B");
+                if (!large) {
+                    // The two 32-bit halves are exact in Sub0Perf's numeric representation.
+                    for (std::size_t word = 0; word < 2; ++word) {
+                        std::uint32_t value = 0;
+                        for (std::size_t byte = 0; byte < 4; ++byte)
+                            value |= std::to_integer<std::uint32_t>((*output)[24 + word * 4 + byte]) << (8 * byte);
+                        runner.metric(word == 0 ? "native protocol v1: fingerprint low" : "native protocol v1: fingerprint high",
+                                      static_cast<double>(value), "n");
+                    }
+                }
+            });
             ankerl::nanobench::doNotOptimizeAway(output);
         });
 

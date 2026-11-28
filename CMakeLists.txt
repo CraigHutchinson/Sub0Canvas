@@ -11,6 +11,21 @@ option(SUB0CANVAS_BUILD_IO "Build the native Git source and file log" ${SUB0CANV
 option(SUB0CANVAS_BUILD_TESTING "Build Sub0Canvas's tests" ${SUB0CANVAS_TOP_LEVEL})
 option(SUB0CANVAS_BUILD_BENCHMARKS "Build the scale harness (bench/): the synthetic corpus generator and the benchmarks (Sub0Canvas_Bench)" ${SUB0CANVAS_TOP_LEVEL})
 
+option(SUB0CANVAS_VERIFY_REFLECTION "Verify native protocol records with C++26 reflection" OFF)
+if(SUB0CANVAS_VERIFY_REFLECTION)
+  if(CMAKE_VERSION VERSION_LESS 3.25)
+    message(FATAL_ERROR "SUB0CANVAS_VERIFY_REFLECTION requires CMake 3.25 or newer for C++26.")
+  endif()
+  set(reflectionDefault "")
+  if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    set(reflectionDefault "-freflection")
+  endif()
+  set(SUB0CANVAS_REFLECTION_FLAGS "${reflectionDefault}" CACHE STRING "Compiler flags for the C++26 reflection verifier")
+  separate_arguments(reflectionFlags NATIVE_COMMAND "${SUB0CANVAS_REFLECTION_FLAGS}")
+  include(cmake/protocol_reflection.cmake)
+  sub0canvas_check_protocol_reflection()
+endif()
+
 if(SUB0CANVAS_TOP_LEVEL)
   set(CMAKE_CXX_STANDARD 23)
   set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -46,6 +61,15 @@ target_compile_features(sub0canvas PUBLIC cxx_std_23)
 target_include_directories(sub0canvas PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/lib/include PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/lib/src)
 target_compile_options(sub0canvas PRIVATE ${SUB0CANVAS_STRICT})
 target_link_libraries(sub0canvas PUBLIC sub0canvas_protocol PRIVATE simdjson::simdjson)
+
+if(SUB0CANVAS_VERIFY_REFLECTION)
+  add_library(sub0canvas_protocol_reflection OBJECT lib/tests/test_protocol_reflection.cpp)
+  set_target_properties(sub0canvas_protocol_reflection PROPERTIES CXX_STANDARD 26 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS NO)
+  target_include_directories(sub0canvas_protocol_reflection PRIVATE lib/src protocol)
+  target_compile_options(sub0canvas_protocol_reflection PRIVATE ${SUB0CANVAS_STRICT} ${reflectionFlags})
+  target_link_libraries(sub0canvas_protocol_reflection PRIVATE sub0canvas_protocol)
+  add_dependencies(sub0canvas sub0canvas_protocol_reflection)
+endif()
 
 # The command line (app/): the I/O the pure library may not do, such as reading a git repository for `sub0canvas snapshot`.
 # The Git source and the file log (app/) are also available to a native host embedding the backend.
@@ -156,6 +180,20 @@ if(SUB0CANVAS_BUILD_TESTING)
     endif()
     add_test(NAME ${name} COMMAND ${name} ${args})
   endforeach()
+  if(SUB0CANVAS_VERIFY_REFLECTION)
+    set_target_properties(test_native_block_table PROPERTIES CXX_STANDARD 23 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS NO)
+    # Compile the actual codec and frame implementation in C++26 for the second wire peer.
+    add_executable(test_native_protocol_cxx26 lib/tests/test_native_block_table.cpp lib/src/native_block_table.cpp protocol/frame.cpp)
+    set_target_properties(test_native_protocol_cxx26 PROPERTIES CXX_STANDARD 26 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS NO)
+    target_compile_options(test_native_protocol_cxx26 PRIVATE ${SUB0CANVAS_STRICT} ${reflectionFlags})
+    target_link_libraries(test_native_protocol_cxx26 PRIVATE sub0canvas Sub0Platform::sub0platform)
+    add_test(NAME test_native_protocol_cxx26 COMMAND test_native_protocol_cxx26)
+    if(CMAKE_CXX_BYTE_ORDER STREQUAL "LITTLE_ENDIAN")
+      add_test(NAME test_native_protocol_parity COMMAND ${CMAKE_COMMAND}
+               -DPEER23=$<TARGET_FILE:test_native_block_table> -DPEER26=$<TARGET_FILE:test_native_protocol_cxx26>
+               -P ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_native_protocol_parity.cmake)
+    endif()
+  endif()
   # The corpus generator's test: determinism, counts, the blocks the library finds in what it generates (bench/corpus.hpp).
   add_executable(test_corpus lib/tests/test_corpus.cpp)
   target_compile_options(test_corpus PRIVATE ${SUB0CANVAS_STRICT} -g)
