@@ -189,9 +189,9 @@ int main(int argc, char** argv)
             CHECK_EQ(std::string{std::string_view{(*it)["kind"]}}, std::string{"file"});
             CHECK_EQ((*it)["bytes"].get_int64().value(), 8);
             CHECK_EQ((*it)["lines"].get_int64().value(), 1);
-            CHECK_EQ((*it)["revisionId"].get_string().value(), std::string_view{"r1"});
+            CHECK((*it)["revisionId"].get_string().value() == std::string_view{"r1"});
             const std::string readMeId = contentId("read me\n");
-            CHECK_EQ((*it)["textId"].get_string().value(), std::string_view{readMeId});
+            CHECK((*it)["textId"].get_string().value() == std::string_view{readMeId});
 
             // Paging: the pages of src/b, followed by their cursors, are exactly the sorted list; the page size is the request's, clamped to the policy's.
             Strings want;
@@ -468,7 +468,7 @@ int main(int argc, char** argv)
             CHECK_EQ(all->num("end"), 4);
             CHECK_EQ(all->num("next"), 4);
             CHECK_EQ(all->names("carry"), (Strings{"added", "added", "added", "merged"}));
-            CHECK_EQ(all->entries().at(3)["id"].get_string().value(), std::string_view{w.index.events()[3].id});   // the retired fn2, merged into a survivor
+            CHECK(all->entries().at(3)["id"].get_string().value() == std::string_view{w.index.events()[3].id});   // the retired fn2, merged into a survivor
             auto tail = ask(server, R"({"op":"events","from":3})");
             CHECK_EQ(tail->names("carry"), (Strings{"merged"}));
             CHECK_EQ(tail->num("from"), 3);
@@ -497,7 +497,7 @@ int main(int argc, char** argv)
             auto se = ask(server, R"({"op":"events","source":"store"})");
             CHECK_EQ(se->num("end"), 2);
             CHECK_EQ(se->names("kind"), (Strings{"item.put@1", "item.tag@1"}));
-            CHECK_EQ(se->entries().at(1)["subject"].get_string().value(), std::string_view{"k1"});
+            CHECK(se->entries().at(1)["subject"].get_string().value() == std::string_view{"k1"});
             Store restored([] { StoreOptions o; o.writer = {"proj", "w-2"}; return o; }());
             CHECK(restored.restore(w.store.checkpoint()).has_value());
             (void)restored.tag("k1", "u", "me");
@@ -527,9 +527,9 @@ int main(int argc, char** argv)
                 CHECK_EQ(page->names("subject"), (Strings{"k1"}));
                 CHECK_EQ(page->names("kind"), (Strings{"item.tag@1"}));
             }
-            CHECK_EQ(first->entries().at(0)["payload"]["tag"].get_string().value(), std::string_view{"u"});
-            CHECK_EQ(second->entries().at(0)["payload"]["tag"].get_string().value(), std::string_view{"v"});
-            CHECK_EQ(third->entries().at(0)["payload"]["tag"].get_string().value(), std::string_view{"w"});
+            CHECK(first->entries().at(0)["payload"]["tag"].get_string().value() == std::string_view{"u"});
+            CHECK(second->entries().at(0)["payload"]["tag"].get_string().value() == std::string_view{"v"});
+            CHECK(third->entries().at(0)["payload"]["tag"].get_string().value() == std::string_view{"w"});
             CHECK_EQ(firstPage.visited, std::size_t{1});
             CHECK_EQ(secondPage.visited, std::size_t{1});
             CHECK_EQ(poll.visited, std::size_t{1});
@@ -643,7 +643,7 @@ int main(int argc, char** argv)
             // `info` reports the policy it enforces.
             auto info = ask(QueryServer(w.doc, *p), R"({"op":"info"})");
             CHECK_EQ(info->root["policy"]["tree"]["max"].get_int64().value(), 20);
-            CHECK_EQ(info->root["policy"]["unknownFields"].get_string().value(), std::string_view{"reject"});
+            CHECK(info->root["policy"]["unknownFields"].get_string().value() == std::string_view{"reject"});
         }
 
         // R-AUTH-17 (review D11): the bundle is "every query answered at once". For every turn of every mock attempt, the document is rebuilt from the

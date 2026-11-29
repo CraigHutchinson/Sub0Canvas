@@ -44,7 +44,13 @@ if(NOT TARGET simdjson::simdjson)
     OPTIONS "SIMDJSON_DEVELOPER_MODE OFF")
 endif()
 
-set(SUB0CANVAS_STRICT -Wall -Wextra -Werror)
+if(MSVC)
+  set(SUB0CANVAS_STRICT /W3 /WX /utf-8 /external:anglebrackets /external:W0)
+  set(SUB0CANVAS_TEST_DEBUG /Z7)
+else()
+  set(SUB0CANVAS_STRICT -Wall -Wextra -Werror)
+  set(SUB0CANVAS_TEST_DEBUG -g)
+endif()
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
   # As in Sub0Squad: GCC 15's -Warray-bounds fires inside simdjson's json_escape.h after inlining, and -Wformat-truncation on small line-number buffers.
   list(APPEND SUB0CANVAS_STRICT -Wno-error=array-bounds -Wno-error=format-truncation)
@@ -177,10 +183,12 @@ if(SUB0CANVAS_BUILD_TESTING)
       GIT_TAG ${SUB0_PIN_Sub0Platform}
       SOURCE_SUBDIR cpp)
   endif()
+  include(${CMAKE_CURRENT_LIST_DIR}/cmake/platform_msvc.cmake)
+  sub0canvas_fix_platform_msvc()
   # Requirement tests (docs/REQUIREMENTS.md): each names the requirements it checks; doc_driver.hpp keeps them independent of the library's internals.
   foreach(name test_edits test_doc_layers test_views test_outline test_canvas_model test_golden_replay test_replies test_turn_control test_revision_index test_store test_claims test_inbox test_file_log test_query test_views_sessions test_hunks test_block_table test_native_block_table test_git_source)
     add_executable(${name} lib/tests/${name}.cpp)
-    target_compile_options(${name} PRIVATE ${SUB0CANVAS_STRICT} -g)
+    target_compile_options(${name} PRIVATE ${SUB0CANVAS_STRICT} ${SUB0CANVAS_TEST_DEBUG})
     target_include_directories(${name} PRIVATE lib/tests)
     target_link_libraries(${name} PRIVATE sub0canvas simdjson::simdjson Sub0Platform::sub0platform)
     if(name STREQUAL "test_canvas_model")
@@ -222,22 +230,22 @@ if(SUB0CANVAS_BUILD_TESTING)
   endif()
   # The corpus generator's test: determinism, counts, the blocks the library finds in what it generates (bench/corpus.hpp).
   add_executable(test_corpus lib/tests/test_corpus.cpp)
-  target_compile_options(test_corpus PRIVATE ${SUB0CANVAS_STRICT} -g)
+  target_compile_options(test_corpus PRIVATE ${SUB0CANVAS_STRICT} ${SUB0CANVAS_TEST_DEBUG})
   target_link_libraries(test_corpus PRIVATE sub0canvas sub0canvas_bench_corpus simdjson::simdjson Sub0Platform::sub0platform)
   add_test(NAME test_corpus COMMAND test_corpus)
   # The shared generator (bench/rng.hpp): pinned outputs captured from the corpus's own generator before it moved.
   add_executable(test_rng lib/tests/test_rng.cpp)
-  target_compile_options(test_rng PRIVATE ${SUB0CANVAS_STRICT} -g)
+  target_compile_options(test_rng PRIVATE ${SUB0CANVAS_STRICT} ${SUB0CANVAS_TEST_DEBUG})
   target_link_libraries(test_rng PRIVATE sub0canvas_rng Sub0Platform::sub0platform)
   add_test(NAME test_rng COMMAND test_rng)
   # The compact, lazy block index (S1): birth ids, the text-source seam, the revive probe, the per-blob analysis. It uses the corpus's edit stream as its history.
   add_executable(test_block_index lib/tests/test_block_index.cpp)
-  target_compile_options(test_block_index PRIVATE ${SUB0CANVAS_STRICT} -g)
+  target_compile_options(test_block_index PRIVATE ${SUB0CANVAS_STRICT} ${SUB0CANVAS_TEST_DEBUG})
   target_link_libraries(test_block_index PRIVATE sub0canvas sub0canvas_bench_corpus simdjson::simdjson Sub0Platform::sub0platform)
   add_test(NAME test_block_index COMMAND test_block_index)
   # The source-anchor resolver (B4): truth from the mock attempts (fixtures/mock) and the corpus's edit stream, so it links the corpus generator too.
   add_executable(test_resolver lib/tests/test_resolver.cpp)
-  target_compile_options(test_resolver PRIVATE ${SUB0CANVAS_STRICT} -g)
+  target_compile_options(test_resolver PRIVATE ${SUB0CANVAS_STRICT} ${SUB0CANVAS_TEST_DEBUG})
   target_include_directories(test_resolver PRIVATE lib/tests)
   target_link_libraries(test_resolver PRIVATE sub0canvas sub0canvas_bench_corpus simdjson::simdjson Sub0Platform::sub0platform)
   add_test(NAME test_resolver COMMAND test_resolver ${CMAKE_CURRENT_SOURCE_DIR}/fixtures)
@@ -291,9 +299,9 @@ if(SUB0CANVAS_BUILD_TESTING)
     list(APPEND consumerOptions -DCPM_SOURCE_CACHE=${CPM_SOURCE_CACHE})                # the global cache, never one under out/ or build/
   endif()
   add_test(NAME test_consumer_mock_squad
-    COMMAND ${CMAKE_CTEST_COMMAND} --build-and-test ${CMAKE_CURRENT_SOURCE_DIR}/consumer/mock_squad ${CMAKE_CURRENT_BINARY_DIR}/consumer_mock_squad
-            --build-generator ${CMAKE_GENERATOR} --build-makeprogram ${CMAKE_MAKE_PROGRAM} --build-noclean
+    COMMAND ${CMAKE_CTEST_COMMAND} --build-and-test ${CMAKE_CURRENT_SOURCE_DIR}/consumer/mock_squad "${CMAKE_CURRENT_BINARY_DIR}/consumer_mock_squad_${CMAKE_GENERATOR}"
+            --build-generator ${CMAKE_GENERATOR} --build-makeprogram ${CMAKE_MAKE_PROGRAM} --build-noclean --build-config $<CONFIG>
             --build-options ${consumerOptions}
-            --test-command ${CMAKE_CTEST_COMMAND} --output-on-failure)
+            --test-command ${CMAKE_CTEST_COMMAND} -C $<CONFIG> --output-on-failure)
   set_tests_properties(test_consumer_mock_squad PROPERTIES LABELS full TIMEOUT 900)
 endif()
