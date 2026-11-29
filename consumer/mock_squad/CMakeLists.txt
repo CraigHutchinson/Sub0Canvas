@@ -23,8 +23,17 @@ if(NOT TARGET Sub0Platform::sub0platform)
     SOURCE_SUBDIR cpp)
 endif()
 
-# The consumer's own warnings policy, as the squad's (GCC style).
-set(MOCK_SQUAD_STRICT -Wall -Wextra -Werror)
+include(${MOCK_SQUAD_REPO}/cmake/platform_msvc.cmake)
+sub0canvas_fix_platform_msvc()
+
+# The consumer compiles with warnings as errors on both compiler families.
+if(MSVC)
+  set(MOCK_SQUAD_STRICT /W3 /WX /utf-8 /external:anglebrackets /external:W0)
+  set(MOCK_SQUAD_TEST_DEBUG /Z7)
+else()
+  set(MOCK_SQUAD_STRICT -Wall -Wextra -Werror)
+  set(MOCK_SQUAD_TEST_DEBUG -g)
+endif()
 
 add_library(mock_squad_lib STATIC src/scenario.cpp src/gate.cpp src/loop.cpp src/record.cpp)
 target_include_directories(mock_squad_lib PUBLIC include)
@@ -51,7 +60,11 @@ get_directory_property(MOCK_SQUAD_LIBRARY_VERSION DIRECTORY ${Sub0Canvas_SOURCE_
 
 enable_testing()
 add_executable(test_consumer_contract tests/test_consumer_contract.cpp)
-target_compile_options(test_consumer_contract PRIVATE ${MOCK_SQUAD_STRICT} -g)
+target_compile_options(test_consumer_contract PRIVATE ${MOCK_SQUAD_STRICT} ${MOCK_SQUAD_TEST_DEBUG})
+if(MSVC OR (WIN32 AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang"))
+  # The version parser uses sscanf only for integers, with no string buffers.
+  target_compile_definitions(test_consumer_contract PRIVATE _CRT_SECURE_NO_WARNINGS)
+endif()
 target_compile_definitions(test_consumer_contract PRIVATE
   MOCK_SQUAD_WERROR=1                                          # the options above carry -Werror: check (a) compiles under them
   MOCK_SQUAD_LIBRARY_VERSION="${MOCK_SQUAD_LIBRARY_VERSION}"

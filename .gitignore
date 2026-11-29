@@ -5,3 +5,6 @@ out/
 build-local-*/
 .ci/last-*.json
 .claude/worktrees/
+
+# Machine-specific CMake presets
+CMakeUserPresets.json
