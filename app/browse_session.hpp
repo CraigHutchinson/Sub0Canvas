@@ -1,0 +1,89 @@
+#pragma once
+
+#include "git_source.hpp"
+
+#include <cstddef>
+#include <cstdint>
+#include <expected>
+#include <list>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace sub0canvas::io {
+
+using app::GitAccess;
+
+enum class BrowseError { openUnavailable, invalidPath, folderUnavailable, cursorPastFolder };
+enum class BrowseFileStatus { text, binary, oversized, unavailable };
+
+/// One immediate child of a repository folder.
+struct BrowseEntry {
+    std::string name;
+    bool folder;
+};
+
+/// Children in name order, with a continuation cursor scoped to the folder and revision.
+struct BrowsePage {
+    std::vector<BrowseEntry> entries;
+    std::optional<std::uint64_t> next;
+};
+
+/// An owned outline block with one-based, inclusive source lines.
+struct BrowseBlock {
+    std::string id, name, signature;
+    int first, last;
+};
+
+/// A pinned file result. Text and blocks are populated only for supported text files.
+struct BrowseFile {
+    std::string path;
+    BrowseFileStatus status = BrowseFileStatus::unavailable;
+    std::size_t bytes = 0;
+    std::string text;
+    std::vector<BrowseBlock> blocks;
+};
+
+/// Git subprocess count and file lookup counts for the current session.
+struct BrowseStats {
+    std::size_t gitCommands, oidReads, pathReads;
+};
+
+/// Read-only access to a local Git revision. Call a session from one thread at a time. Results own their data.
+class BrowseSession
+{
+public:
+    /// Resolve the revision once. An explicitly selected libgit2 backend must be available.
+    [[nodiscard]] static std::expected<BrowseSession, BrowseError> open(std::string repo, const std::string& revision,
+                                                                       GitAccess access = GitAccess::cli);
+    BrowseSession(const BrowseSession&) = delete;
+    BrowseSession& operator=(const BrowseSession&) = delete;
+    BrowseSession(BrowseSession&&) = default;
+    BrowseSession& operator=(BrowseSession&&) = default;
+
+    /// The resolved commit. The view is valid until the session is moved or destroyed.
+    [[nodiscard]] std::string_view revision() const { return revision_; }
+    /// Check repository-relative path syntax. The empty path denotes the root folder.
+    [[nodiscard]] static bool validPath(std::string_view path);
+    /// Return up to 128 children. Use zero to start paging a folder.
+    [[nodiscard]] std::expected<BrowsePage, BrowseError> tree(std::string_view path, std::uint64_t cursor = 0);
+    /// Read a file and its outline. Binary and oversized files report their size without returning a preview.
+    [[nodiscard]] std::expected<BrowseFile, BrowseError> file(std::string_view path);
+    /// Counters for tracing the work performed by this session.
+    [[nodiscard]] BrowseStats stats() const;
+
+private:
+    using Folder = std::pair<std::string, std::vector<app::GitEntry>>;
+
+    BrowseSession(app::GitSource source, std::string revision);
+    [[nodiscard]] const std::vector<app::GitEntry>* cachedFolder(std::string_view path);
+
+    app::GitSource source_;
+    std::string revision_;
+    std::list<Folder> folders_;
+    std::size_t oidReads_ = 0, pathReads_ = 0;
+};
+
+}  // namespace sub0canvas::io

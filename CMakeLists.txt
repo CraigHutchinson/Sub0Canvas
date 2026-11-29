@@ -81,7 +81,7 @@ endif()
 # The command line (app/): the I/O the pure library may not do, such as reading a git repository for `sub0canvas snapshot`.
 # The Git source and the file log (app/) are also available to a native host embedding the backend.
 if(SUB0CANVAS_TOP_LEVEL OR SUB0CANVAS_BUILD_TESTING OR SUB0CANVAS_BUILD_IO)
-  add_library(sub0canvas_io STATIC app/file_log.cpp app/git_source.cpp)
+  add_library(sub0canvas_io STATIC app/browse_session.cpp app/file_log.cpp app/git_source.cpp)
   add_library(sub0canvas::io ALIAS sub0canvas_io)
   target_compile_features(sub0canvas_io PUBLIC cxx_std_23)
   target_include_directories(sub0canvas_io PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/app PRIVATE lib/src)   # lib/src: json_util.hpp

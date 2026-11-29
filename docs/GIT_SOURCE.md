@@ -41,6 +41,10 @@ object ID when it already has the listing. When a folder ages out, a file can st
 above the current 256 KiB reply budget and binary files get a status instead of a text preview. These view ranges are for the pinned file
 projection. History identity remains with `RevisionIndex`.
 
+Native hosts can include `browse_session.hpp` and link `sub0canvas::io` for the same operations. A `sub0canvas::io::BrowseSession`
+owns its Git reader, resolves the revision on open, and returns owned tree pages, file text and block ranges. Call it from a session worker.
+The JSONL worker serializes those results for the browser.
+
 Enable the optional CPM-pinned libgit2 1.9.4 build and run the browser walk as follows.
 
 ```sh
