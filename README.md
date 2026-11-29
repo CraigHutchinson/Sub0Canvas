@@ -1,17 +1,19 @@
 # Sub0Canvas
 
-A library and a viewer for **layered documents**: a codebase held as revisioned files, seen through any number of layers (code, gate issues,
-review notes, prose per function, decisions, pull requests, or anything else). Its first producer and consumer is
-[Sub0Squad](https://github.com/CraigHutchinson/Sub0Squad)'s canvas worker; the design ahead (AGENTS.md) makes it the place where agents, people and
-sources such as git and GitHub meet. Each layer binds to **stable block ids**, never to line
-numbers. Lines are resolved only when the view renders.
+Sub0Canvas is a C++ library and a set of viewers for revisioned source and **layered documents**. In a layered document, diagnostics, review notes
+and other items attach to stable block IDs and resolve to source lines at the selected turn. Its first producer and consumer is
+[Sub0Squad](https://github.com/CraigHutchinson/Sub0Squad).
 
-It is a static web app with no build step and no dependencies. Open `index.html`, then open an attempt directory, drop its files on the page, or load
-the demo.
+- **Explore layers and history.** Open `index.html` in a browser, then load the demo, drop files onto the page, or open an attempt directory.
+- **Browse a local Git revision.** Start the [Web Git browser](#viewing-a-local-git-repository) or build the [optional Qt viewer](#optional-native-desktop-viewer).
 
-![One issue anchored at eight call sites, stepping through the anchors, with a batch fix preview](docs/screenshots/one-to-many.png)
+![Native Qt viewer browsing Sub0Canvas, with lib/src/query.cpp open and the pageSize block highlighted at lines 372–384](docs/screenshots/desktop-git.png)
 
-## What you can do with it
+The native viewer browsing the full Sub0Canvas tree at `0994ada`, a revision with 668 committed files.
+
+## Web viewer for layered documents
+
+![The Web demo shows an issue with eight anchors and a batch fix preview](docs/screenshots/one-to-many.png)
 
 | | |
 |---|---|
@@ -57,9 +59,11 @@ canvas/<flat>.r<N>      every revision's text ('/' in the path flattened to '_')
 
 ```jsonc
 {"schema":"layered-doc-1","turn":3,
- "files":{"src/parser.cpp":{"revision":5,"text":"..."}},
+ "files":{"src/parser.cpp":{"revision":5,"revisionId":"r5","textId":"text-5"}},
+ "texts":{"text-5":"..."},
  "blocks":[{"id":"b2","path":"src/parser.cpp","name":"Parser::parseNumber","signature":"int Parser::parseNumber()","first":42,"last":47}],
  "retired":[{"id":"b1","path":"src/parser.cpp","name":"isDigit","mergedInto":"b2"}],          // "" = its items are orphans
+ "eventsFrom":4,
  "events":[{"carry":"merged","id":"b1","path":"src/parser.cpp","name":"isDigit","detail":"b2"}], // since the previous turn
  "layers":{"issues":[{"number":1,"kind":"warning","title":"...","detail":"...",
                       "anchors":[{"blockId":"b4","path":"src/parser.cpp","line":18,"confidence":"exact"}]}]}}
@@ -70,7 +74,7 @@ Loose turn files (dropped without their folders) also load. Malformed files are 
 
 ### Optional fields the viewer understands
 
-The library's producer (`layeredJson`, `sub0canvas snapshot`) writes the rows marked *written*; the viewer reads every row and works without any of them. A file in the first version's shape (numbers, inline texts, cumulative events) still loads:
+The library's producer (`layeredJson`, `sub0canvas snapshot`) writes the rows marked *written*; the viewer reads every row and works without any of them. The browser also accepts the demo's older inline texts and cumulative event lists.
 
 | Field | Where | Purpose |
 |---|---|---|
@@ -78,8 +82,8 @@ The library's producer (`layeredJson`, `sub0canvas snapshot`) writes the rows ma
 | `column` | anchor | *Written* when the compiler names it. Keeps several sites on one line apart (three `peek()` calls in one `while`). |
 | `endLine`, `endColumn` | anchor | *Written* when the diagnostic gives a range (`col-endcol`, or a `^~~~` underline): the end, the column just past the last character. |
 | `revisionId` | file | *Written.* The revision as an opaque string (`r<n>` unless the producer names another; `sub0canvas snapshot` writes the commit). `revision` (the number) is still written; a file with only the id is numbered by the order its ids first appear. |
-| `textId`, `texts` | file, turn | *Written.* `textId` is the text's git blob id. Texts are never inline: the turn's `texts` table holds each text the earlier turns did not carry. |
-| `eventsFrom` | turn | *Written.* The position in the whole log where this turn's `events` start: `events` are per turn. A cumulative list (no `eventsFrom`, or `eventsFrom` 0 in every turn) is read as per turn too. Read the block event history by concatenating the turn slices in order. |
+| `textId`, `texts` | file, turn | *Written.* `textId` identifies the text by content. Writers send each text in the `texts` table when it first appears in the bundle. |
+| `eventsFrom` | turn | *Written.* The position in the whole log where this turn's `events` start: `events` are per turn. The reader normalizes cumulative lists to turn slices before building block history. |
 | `policies` | turn | *Written* when the producer names them: `{role: name@version}` of what made the turn. |
 | `layerMeta` | turn | *Written.* `{layer: {label, description, producer}}`; the library describes `issues`, the caller any other. |
 | `fix` | item, or an anchor to override the item's | `{"kind":"regex","pattern","replacement","flags","summary"}`: a proposed fix to apply at every anchor. |
@@ -92,7 +96,7 @@ npm test             # node:test, no dependencies (Node 20+)
 npm run fixtures     # regenerate every generated fixture (fixtures:demo, fixtures:mirror; fixtures/README.md)
 npm run serve        # http://127.0.0.1:8765 (only needed where a browser refuses scripts from file://, or for ?bundle=<url>: a JSON
                      # array of {path, text} the page loads at start, as `npm run mirror -- canvas` writes)
-node tools/screenshots.mjs   # regenerate docs/screenshots with headless Edge or Chrome
+node tools/screenshots.mjs   # regenerate the Web demo screenshots with headless Edge or Chrome
 ```
 
 | Path | What it is |
@@ -105,7 +109,13 @@ node tools/screenshots.mjs   # regenerate docs/screenshots with headless Edge or
 
 The page uses classic scripts, not ES modules, so it runs when opened straight from disk. The demo is bundled into `fixtures/demo.js` for the same reason.
 
-## Viewing a local git repository
+## Viewing a local Git repository
+
+Build the C++ targets and run `npm run serve`, then open [the Git browser](http://127.0.0.1:8765/git-browser.html?repo=self&rev=HEAD).
+It pins one commit, loads folders and files on demand, and can expand individual source blocks. Add `&backend=libgit2` if that backend
+is enabled in the build. `self` is the repository serving this checkout.
+
+### Export a scoped history to the layered Web viewer
 
 `sub0canvas snapshot` (built with the library, `app/`) turns the recent history of part of a local repository into a bundle the viewer opens:
 one turn per commit that touched the pathspec, the library's block identities carried across them, and a `commits` layer anchoring each commit to
@@ -131,7 +141,15 @@ cmake --build --preset default --target sub0canvas_desktop
 ```
 
 Open a repository with **Browse…** or enter a local path and revision. Expand a folder to load its files. Select a file to see its source
-and block outline, then select a block to jump to its lines. See [native desktop browsing](docs/GIT_SOURCE.md#native-desktop-viewer) for shortcuts and tests.
+and block outline, then select a block to jump to its lines. The app can also use the Git CLI when built without libgit2.
+See [native desktop browsing](docs/GIT_SOURCE.md#native-desktop-viewer) for shortcuts and tests.
+
+<details>
+<summary>Watch folder expansion and block navigation</summary>
+
+![An eight-second walkthrough expands lib/src, opens query.cpp, highlights its pageSize function, then jumps to the Architecture heading in docs/AUTHORING.md](docs/screenshots/desktop-git-walk.gif)
+
+</details>
 
 ## The C++ library (`lib/`)
 

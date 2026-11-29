@@ -15,7 +15,8 @@ Released: **v0.4.0** (the full tier green); Sub0Squad pins v0.3.0 and takes the 
 | git document source, per-scope `RevisionIndex`, `sub0canvas history`, `sub0canvas snapshot` | [BACKBONE.md](BACKBONE.md) section 6, [SCALE.md](SCALE.md) 6.2 |
 | the query layer `query-1` (pure, no transport) | [QUERY.md](QUERY.md) |
 | views and sessions: pinned and tip workers, four refresh forms, containment | [VIEWS.md](VIEWS.md) section 8 |
-| the viewer (static page, `npm test`) and its interactivity benchmark | [README.md](../README.md), [K0.md](K0.md) |
+| Web layer viewer and interactive demo | [README.md](../README.md#web-viewer-for-layered-documents), [K0.md](K0.md) |
+| Web Git browser and optional Qt desktop viewer for pinned revisions | [GIT_SOURCE.md](GIT_SOURCE.md#pinned-browse-sessions), [desktop walkthrough](../README.md#optional-native-desktop-viewer) |
 | the mock squad: a consumer project over the public API, 22 scenarios, the consumer contract | [MOCK_SQUAD.md](MOCK_SQUAD.md) |
 | the scale harness (seeded corpus, `Sub0Canvas_Bench`, deterministic metrics in every tier, timing local) | [TESTING.md](TESTING.md), [SCALE.md](SCALE.md) 6.0 |
 | the synthetic mirror (an invented project, its truth and edge cases) | [MIRROR.md](MIRROR.md) |

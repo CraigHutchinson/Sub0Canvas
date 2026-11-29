@@ -34,7 +34,8 @@ and an adapter comparison that can distinguish Git walking, object reads, and re
 
 ## Pinned browse sessions
 
-`git-browser.html` opens a local, read-only worker pinned to one resolved commit. The root and each expanded folder are requested as
+With the C++ app built and `npm run serve` running, open [the Web Git browser](http://127.0.0.1:8765/git-browser.html?repo=self&rev=HEAD).
+`git-browser.html` opens a local, read-only worker pinned to one resolved commit. The URL accepts `repo`, `rev` and `backend=libgit2`. The root and each expanded folder are requested as
 immediate-child pages. Opening a file requests its committed text and block ranges together. Expanding a block uses the text already in
 the page. The browser closes its worker when it leaves. Each worker retains up to 32 recently used folder listings and reads blobs by
 object ID when it already has the listing. When a folder ages out, a file can still be read from its path at the pinned revision. Text files
@@ -60,6 +61,12 @@ paths. The control repeats the same interactions with captured responses already
 the walk. Reports are written to `out/wasm/git-walk.json` with the pinned revision, raw samples, response sizes and subprocess counts.
 
 ## Native desktop viewer
+
+![Native desktop viewer with query.cpp open and the selected block highlighted](screenshots/desktop-git.png)
+
+The [walkthrough](screenshots/desktop-git-walk.gif) records the native viewer at Sub0Canvas commit `0994ada` (668 committed files).
+It expands `lib/src`, shows the `pageSize` signature and source range in `query.cpp`, then selects the Architecture heading
+in `docs/AUTHORING.md`. The capture uses the native renderer and libgit2.
 
 The Qt 6 Widgets viewer links `sub0canvas::io` directly. It prefers libgit2 when enabled and available, and can use the Git CLI otherwise.
 The status line shows the selected backend and the pinned commit. Reopen the ref to see a new tip. The viewer reads committed files.

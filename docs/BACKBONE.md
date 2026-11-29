@@ -388,11 +388,12 @@ public:
 
 ### Git replay and frontends
 
-The shipped frontend is the static Web viewer. It loads `layered-doc-1` JSON bundles from disk or the local server. Keep JSON as an interchange
-format for the viewer, tools and external clients. A native OS frontend can link the C++ backend and query a scoped, immutable `Replayed` state
-through `RevisionIndex`. Build with `SUB0CANVAS_BUILD_IO=ON` and link `sub0canvas::io` for the native `GitSource`. The host can use the typed
-blocks and load the text on demand through `DocumentSource`. Its toolkit and UI thread stay outside
-the backend. It can own the index on one worker and pass pinned read results to the UI.
+The static Web viewer loads `layered-doc-1` JSON bundles from disk or the local server. JSON is the interchange format for layered documents,
+tools and external clients. The [Web and native Git viewers](GIT_SOURCE.md#pinned-browse-sessions) browse committed trees, files and blocks
+at one pinned revision. The native Qt viewer calls the typed `BrowseSession` API in `sub0canvas::io` from a worker outside the UI thread.
+
+Native hosts can build with `SUB0CANVAS_BUILD_IO=ON` and link `sub0canvas::io` for `GitSource` and `BrowseSession`. For cross-revision
+block identity and history, a host can also query scoped `Replayed` state through `RevisionIndex` and retrieve texts through `DocumentSource`.
 
 The binary proof uses the same Git source, replay and block identities as `history --blocks`. Run the two commands against this repository's
 `app` directory at the same revision. `history --blocks-binary` bypasses JSON serialization and returns one live block table. The C++ reader allocates
