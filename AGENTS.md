@@ -91,7 +91,7 @@ The same table and rule are to be shared through the Sub0Perf / Sub0Platform too
 
 ## Code style
 
-* C++23, `-Wall -Wextra -Werror` (GCC-style flags; there is no MSVC leg).
+* C++23, `-Wall -Wextra -Werror` with GCC and Clang, `/W3 /WX` with MSVC. The hosted Windows leg uses MinGW; MSVC is checked locally.
 * camelCase for functions and variables, PascalCase for types, `kName` for constants; `#pragma once`; Doxygen `///` on every public declaration,
   saying what it is for and its contract, not restating the name.
 * **Deterministic output** (docs/MOCK_SQUAD.md section 8): no `<random>` (engines, distributions, `std::shuffle`) outside `app/` and no `std::hash` in output paths: use `bench/rng.hpp` and a fixed hash; one generator
@@ -123,6 +123,7 @@ assistant's local memory, a chat, a session card). When the owner gives a new st
   build or release gates) and **performance at the core** (scale is a design input; the budgets in SCALE.md and the review's section 5 apply to
   every new module).
 * **Report faithfully**: regressions named, skipped steps said, numbers with their noise. Never throw work away.
+* **Be critical of the design as you employ it**: as work uses the existing design, note the defects, smells, seams that resist extension, and determinism or performance risks you meet. Keep a log of work done, issues faced, and the areas that are related to — but not directly relevant to — the current work that could do with improvement. The log is a per-session working-notes file in [docs/sessions/](docs/sessions/README.md), committed with the work and deleted at close in the same change as the brief it accompanies, with the surviving evidence moved into RESUME, BACKLOG and the design doc. Fix in the same change the improvements that belong to the current work; the rest become their own briefs, pointed at from the backlog.
 * **CI**: smoke on every push and pull request; the full tier on `v*` tags, `ci:full`, dispatch and a change-gated weekly run. **Never dispatch the
   full tier after a routine push**: verify locally (`ctest --preset quick`, or `full`) and check only the smoke run after pushing. Full runs are for
   releases and version bumps; the one exception is a change that only another platform can prove (a Windows runner's behaviour): batch such

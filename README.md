@@ -137,6 +137,8 @@ cmake --build --preset default
 ctest --preset quick
 ```
 
+On Windows, select the `default` configure preset in VS Code. To change generators or compilers in an existing build directory, run **CMake: Delete Cache and Reconfigure** first.
+
 To consume the library from another CMake project, pin it to a tag:
 
 ```cmake

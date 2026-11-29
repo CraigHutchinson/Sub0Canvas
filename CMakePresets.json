@@ -1,40 +1,93 @@
 {
   "version": 3,
-  "cmakeMinimumRequired": { "major": 3, "minor": 24, "patch": 0 },
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 24,
+    "patch": 0
+  },
   "configurePresets": [
     {
       "name": "default",
       "displayName": "Default (Release)",
       "binaryDir": "${sourceDir}/build/default",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      },
+      "description": "Release build using the platform default generator; override it when configuring a fresh build tree."
+    },
+    {
+      "name": "debug",
+      "displayName": "Debug",
+      "inherits": "default",
+      "binaryDir": "${sourceDir}/build/debug",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
     }
   ],
   "buildPresets": [
-    { "name": "default", "configurePreset": "default" }
+    {
+      "name": "default",
+      "configurePreset": "default",
+      "configuration": "Release"
+    },
+    {
+      "name": "debug",
+      "configurePreset": "debug",
+      "configuration": "Debug"
+    }
   ],
   "testPresets": [
     {
       "name": "default",
       "configurePreset": "default",
-      "output": { "outputOnFailure": true }
+      "configuration": "Release",
+      "output": {
+        "outputOnFailure": true
+      }
     },
     {
       "name": "quick",
       "displayName": "Smoke tier: everything except tests labelled full or timing",
       "inherits": "default",
-      "filter": { "exclude": { "label": "full|timing" } }
+      "filter": {
+        "exclude": {
+          "label": "full|timing"
+        }
+      }
     },
     {
       "name": "full",
       "displayName": "Full tier: every test, smoke and full, never the timing run",
       "inherits": "default",
-      "filter": { "exclude": { "label": "timing" } }
+      "filter": {
+        "exclude": {
+          "label": "timing"
+        }
+      }
     },
     {
       "name": "timing",
       "displayName": "Timing: the local benchmark run (Sub0Canvas_Bench_check); never in CI, mains power, quiet machine",
       "inherits": "default",
-      "filter": { "include": { "label": "timing" } }
+      "filter": {
+        "include": {
+          "label": "timing"
+        }
+      }
+    },
+    {
+      "name": "debug",
+      "configurePreset": "debug",
+      "configuration": "Debug",
+      "output": {
+        "outputOnFailure": true
+      },
+      "filter": {
+        "exclude": {
+          "label": "full|timing"
+        }
+      }
     }
   ]
 }
