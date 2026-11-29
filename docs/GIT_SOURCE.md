@@ -59,6 +59,20 @@ paint every 64 blocks. Folder and file actions each wait for the next painted fr
 paths. The control repeats the same interactions with captured responses already in browser memory. It issues no browse requests during
 the walk. Reports are written to `out/wasm/git-walk.json` with the pinned revision, raw samples, response sizes and subprocess counts.
 
+## Native desktop viewer
+
+The Qt 6 Widgets viewer links `sub0canvas::io` directly. It prefers libgit2 when enabled and available, and can use the Git CLI otherwise.
+The status line shows the selected backend and the pinned commit. Reopen the ref to see a new tip. The viewer reads committed files.
+
+The three panes resize independently via splitters. Expand folders using the arrow keys or the disclosure control. A folder with another
+page shows **Load more…**, which responds to click or Enter. Select files with the arrow keys or mouse. Select a block to jump to its
+line range or expand it to reveal its signature. **Ctrl+O** opens the repository picker. Binaries and files over 256 KiB show their status
+and size in the source pane.
+
+The [optional build](../README.md#optional-native-desktop-viewer) has no effect on headless builds. Run
+`ctest --test-dir build/default -R '^test_desktop$'` after building with tests enabled. The smoke test exercises the Qt event loop offscreen,
+including page boundaries, revision pinning, Unicode and CRLF source, rapid selection and reopen, and shutdown with a folder request queued.
+
 ## Exhaustive walk baseline and optimization
 
 Firefox 161 on Linux x86-64 walked all 655 regular files and 137 folders of Sub0Canvas at `ea86888`, checking 2,750 block expansions per arm.

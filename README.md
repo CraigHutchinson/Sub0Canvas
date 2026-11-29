@@ -120,6 +120,19 @@ build/default/sub0canvas snapshot --repo ../SomeRepo --history 8 -- src/parser >
 is this one, and others are registered locally in `.git/sub0canvas/repos.json` (`{"name": "path"}`) or `SUB0CANVAS_REPOS`, so a private
 repository's location never enters this tree.
 
+### Optional native desktop viewer
+
+Install Qt 6.4 or newer with Widgets development files, then enable the CMake target. Set `CMAKE_PREFIX_PATH` if Qt is outside the system search path.
+
+```sh
+cmake --preset default -DSUB0CANVAS_BUILD_DESKTOP=ON -DSUB0CANVAS_USE_LIBGIT2=ON
+cmake --build --preset default --target sub0canvas_desktop
+./build/default/sub0canvas-desktop /path/to/repository HEAD
+```
+
+Open a repository with **Browse…** or enter a local path and revision. Expand a folder to load its files. Select a file to see its source
+and block outline, then select a block to jump to its lines. See [native desktop browsing](docs/GIT_SOURCE.md#native-desktop-viewer) for shortcuts and tests.
+
 ## The C++ library (`lib/`)
 
 The canvas tooling that writes `layered-doc-1` lives here too, as a C++23 static library, `sub0canvas::sub0canvas`. It works on its own and does not depend on Sub0Squad. Sub0Squad is its first consumer.
