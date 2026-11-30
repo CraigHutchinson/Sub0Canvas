@@ -7,6 +7,7 @@
 // block counts, bytes written, heap bytes and allocations counted by the replaced operator new below) judged against perf/metrics.json by the `_metrics` test,
 // which runs in every tier. Metrics are registered inside the workloads, once per process: `--metrics-only` and `--smoke` run each workload once.
 #define ANKERL_NANOBENCH_IMPLEMENT
+#include "bench_support.hpp"
 #include "bench_runner.hpp"
 
 #include "bench/corpus.hpp"
@@ -84,17 +85,7 @@ void runSessionBenchmarks(sub0bench::BenchRunner& runner, const std::size_t& all
 
 namespace {
 
-/// Runs `body` once per process however often the workload repeats (a metric is a fact, not a rate; timed iterations do not recompute it).
-struct Once
-{
-    bool done = false;
-    void operator()(const std::function<void()>& body)
-    {
-        if (done) return;
-        done = true;
-        body();
-    }
-};
+using benchsupport::Once;
 
 bool isCode(const std::string& path) { return path.ends_with(".cpp") || path.ends_with(".hpp") || path.ends_with(".py"); }
 

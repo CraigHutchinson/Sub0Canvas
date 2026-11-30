@@ -1,6 +1,7 @@
 #include "sub0canvas/store.hpp"
 
 #include "json_util.hpp"
+#include "projection.hpp"
 
 #include <algorithm>
 #include <array>
@@ -133,15 +134,7 @@ Anchor::Confidence parseConfidence(std::string_view c)
     return Anchor::Confidence::none;
 }
 
-std::string_view confidenceName(Anchor::Confidence c)
-{
-    switch (c) {
-        case Anchor::Confidence::exact: return "exact";
-        case Anchor::Confidence::suspect: return "suspect";
-        case Anchor::Confidence::none: break;
-    }
-    return "none";
-}
+using projection::confidenceName;
 
 void writeAnchors(json::Writer& w, const std::vector<Anchor>& anchors)
 {

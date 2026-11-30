@@ -2,6 +2,7 @@
 // not depend on how many claims the store holds (a hash lookup on the target's key, then the claims on that one target), replaying 1e5 claims, and block claims
 // following merges. Compiled into Sub0Canvas_Bench (bench_canvas.cpp calls `runClaimsBenchmarks` and owns the counting operator new). Everything is generated from
 // loops and arithmetic: the same bytes on every machine, and every instant is a number (no clock).
+#include "bench_support.hpp"
 #include "bench_runner.hpp"
 
 #include "sub0canvas/claims.hpp"
@@ -56,17 +57,7 @@ const MemoryLog& sharedLog()
     return *log;
 }
 
-struct Once
-{
-    bool done = false;
-    template <class F>
-    void operator()(F&& body)
-    {
-        if (done) return;
-        done = true;
-        body();
-    }
-};
+using benchsupport::Once;
 
 }  // namespace
 

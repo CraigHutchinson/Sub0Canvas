@@ -13,6 +13,7 @@
 ///   * carries are the FORMAT's names ("kept", "renamed", ...: docs/LAYERED_DOCUMENT.md), not the C++ enum;
 ///   * renderings a model sees are returned as text, and tests pin them exactly only where the text is itself the requirement (REQUIREMENTS.md, R-REN).
 #include "sub0canvas/doc_layers.hpp"
+#include "test_support.hpp"
 
 #include <map>
 #include <optional>
@@ -21,6 +22,8 @@
 #include <vector>
 
 namespace req {
+
+using testsupport::carryName;
 
 using sub0canvas::Anchor;
 using sub0canvas::LayerItem;
@@ -34,21 +37,6 @@ struct Span
 };
 
 /// The format's name of a carry (docs/LAYERED_DOCUMENT.md, "carry"): what the interchange file and the viewer use.
-inline std::string carryName(sub0canvas::Carry c)
-{
-    using sub0canvas::Carry;
-    switch (c) {
-        case Carry::kept: return "kept";
-        case Carry::resigned: return "resigned";
-        case Carry::renamed: return "renamed";
-        case Carry::revived: return "revived";
-        case Carry::added: return "added";
-        case Carry::retired: return "retired";
-        case Carry::merged: return "merged";
-    }
-    return "?";
-}
-
 /// The last component of a qualified name (`Parser::term` -> `term`).
 inline std::string leafOf(const std::string& name)
 {

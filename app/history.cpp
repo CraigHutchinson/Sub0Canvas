@@ -42,19 +42,7 @@ template <class... A> void eprintln(std::format_string<A...> f, A&&... a)
     std::exit(2);
 }
 
-const char* carryName(Carry c)
-{
-    switch (c) {
-        case Carry::kept: return "kept";
-        case Carry::resigned: return "resigned";
-        case Carry::renamed: return "renamed";
-        case Carry::revived: return "revived";
-        case Carry::added: return "added";
-        case Carry::retired: return "retired";
-        case Carry::merged: return "merged";
-    }
-    return "?";
-}
+using projection::carryName;
 
 struct Options
 {

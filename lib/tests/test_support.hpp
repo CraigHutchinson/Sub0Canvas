@@ -1,6 +1,9 @@
 #pragma once
 /// @file test_support.hpp
 /// The helpers the C++ tests share, once (tests only; the library's own text helpers are lib/src/scan.hpp).
+#include "sub0canvas/doc_layers.hpp"
+#include "sub0canvas/event.hpp"
+
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -32,6 +35,28 @@ inline std::string slurpLf(const std::filesystem::path& p)
     return t;
 }
 
+/// The format's names for a carry and a confidence, spelt here independently of the library (like `splitLines`).
+inline std::string carryName(sub0canvas::Carry c)
+{
+    using sub0canvas::Carry;
+    switch (c) {
+        case Carry::kept: return "kept";
+        case Carry::resigned: return "resigned";
+        case Carry::renamed: return "renamed";
+        case Carry::revived: return "revived";
+        case Carry::added: return "added";
+        case Carry::retired: return "retired";
+        case Carry::merged: return "merged";
+    }
+    return "?";
+}
+
+inline std::string confidenceName(sub0canvas::Anchor::Confidence c)
+{
+    using Confidence = sub0canvas::Anchor::Confidence;
+    return c == Confidence::exact ? "exact" : c == Confidence::suspect ? "suspect" : "none";
+}
+
 /// The lines of `text` by `std::getline`, written independently of the library's `scan::splitLines` so that tests of the library do not rest on it.
 inline Strings splitLines(const std::string& text)
 {
@@ -39,6 +64,14 @@ inline Strings splitLines(const std::string& text)
     std::istringstream in(text);
     for (std::string l; std::getline(in, l);) v.push_back(l);
     return v;
+}
+
+/// One `eventJson` line per event: how the log tests compare two logs.
+inline std::string lines(const std::vector<sub0canvas::Event>& events)
+{
+    std::string out;
+    for (const sub0canvas::Event& e : events) out += sub0canvas::eventJson(e) + '\n';
+    return out;
 }
 
 /// Each line followed by '\n'.

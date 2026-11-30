@@ -128,4 +128,11 @@ std::string_view keyOf(F& field) { std::string_view k = field.unescaped_key(); r
 template <class V>
 std::string toString(V&& v) { std::string_view sv = v.get_string(); return std::string{sv}; }
 
+/// Gives each string of the array `values` to `insert`.
+template <class Array>
+void readStrings(Array values, const auto& insert)
+{
+    for (auto element : values) insert(toString(element));
+}
+
 }  // namespace sub0canvas::json

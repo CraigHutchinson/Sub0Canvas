@@ -3,6 +3,7 @@
 // a 1,588-file folder, 1,590 files in 159 folders); the timing rows are the same requests as a local run. The response sizes are the budget's input: a folder expands in
 // 50 ms only if its listing is a few hundred kilobytes and parses in a few milliseconds (docs/QUERY.md section 9). Compiled into Sub0Canvas_Bench (bench_canvas.cpp
 // calls `runQueryBenchmarks` and owns the counting operator new). Everything is generated from loops and a seeded corpus: the same bytes on every machine.
+#include "bench_support.hpp"
 #include "bench_runner.hpp"
 
 #include "bench/corpus.hpp"
@@ -26,16 +27,7 @@ using sub0bench::MetricKind;
 
 namespace {
 
-struct Once
-{
-    bool done = false;
-    void operator()(const std::function<void()>& body)
-    {
-        if (done) return;
-        done = true;
-        body();
-    }
-};
+using benchsupport::Once;
 
 std::string pad(int n, int width = 4)
 {

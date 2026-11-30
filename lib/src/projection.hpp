@@ -11,6 +11,10 @@
 
 namespace sub0canvas::projection {
 
+/// The format's name for how a block carried over, and for how sure an anchor is.
+[[nodiscard]] std::string_view carryName(Carry carry);
+[[nodiscard]] std::string_view confidenceName(Anchor::Confidence confidence);
+
 /// A block: `{id, path, name, signature, first, last}`. Never its token sets.
 void writeBlock(json::Writer& w, const Block& b);
 /// One line of the index's history: `{turn, carry, id, path, name, detail}`.

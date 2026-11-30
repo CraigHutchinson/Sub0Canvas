@@ -22,9 +22,31 @@
 
 namespace sub0canvas {
 
+std::string_view projection::carryName(Carry c)
+{
+    switch (c) {
+    case Carry::kept: return "kept";
+    case Carry::resigned: return "resigned";
+    case Carry::renamed: return "renamed";
+    case Carry::revived: return "revived";
+    case Carry::added: return "added";
+    case Carry::retired: return "retired";
+    case Carry::merged: return "merged";
+    }
+    return "?";
+}
+
+std::string_view projection::confidenceName(Anchor::Confidence c)
+{
+    return c == Anchor::Confidence::exact ? "exact" : c == Anchor::Confidence::suspect ? "suspect" : "none";
+}
+
 namespace {
 
+using projection::carryName;
+using projection::confidenceName;
 using scan::splitLines;
+using scan::splitViews;
 
 constexpr double kRenameJaccard = 0.5;    ///< body similarity at which an unmatched block is the same block renamed
 constexpr double kReviveJaccard = 0.8;    ///< body similarity at which a new block brings back a retired id (a block written again)
@@ -41,25 +63,6 @@ std::string lower(std::string s)
 {
     for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     return s;
-}
-
-const char* carryName(Carry c)
-{
-    switch (c) {
-    case Carry::kept: return "kept";
-    case Carry::resigned: return "resigned";
-    case Carry::renamed: return "renamed";
-    case Carry::revived: return "revived";
-    case Carry::added: return "added";
-    case Carry::retired: return "retired";
-    case Carry::merged: return "merged";
-    }
-    return "?";
-}
-
-const char* confidenceName(Anchor::Confidence c)
-{
-    return c == Anchor::Confidence::exact ? "exact" : c == Anchor::Confidence::suspect ? "suspect" : "none";
 }
 
 /// Numbered lines `from..to` of `text` (clamped), at most `maxLines`.
@@ -174,19 +177,6 @@ inline void idChars(Hash key, char (&buf)[13])
         key = key << 4 | static_cast<Hash>(d);
     }
     return key;
-}
-
-/// `text` split at '\n' exactly as `std::getline` does (a final newline adds no empty line); views into `text`.
-[[nodiscard]] std::vector<std::string_view> splitViews(std::string_view text)
-{
-    std::vector<std::string_view> out;
-    for (std::size_t pos = 0; pos < text.size();) {
-        const auto e = text.find('\n', pos);
-        if (e == std::string_view::npos) { out.push_back(text.substr(pos)); break; }
-        out.push_back(text.substr(pos, e - pos));
-        pos = e + 1;
-    }
-    return out;
 }
 
 /// `collapse(lines joined by "\n")` of the lines `from..to` (1-based) into `out`, without building the joined text: whitespace runs become one space, trailing

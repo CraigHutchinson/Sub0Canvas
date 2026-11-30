@@ -2,6 +2,7 @@
 // (`historyBenchmarks`). Library only: a synthetic DocumentSource over the seeded corpus and its edit stream, so the 200-commit history is the same on every machine
 // and no git runs. The deterministic metrics say that cost followed the changes (R-SCALE-1, R-SCALE-9): one `BlockIndex::update` per path a commit changed, a scope
 // replays only the commits that touched it, a checkpoint bounds a replay; the timing rows are measured locally only.
+#include "bench_support.hpp"
 #include "bench_runner.hpp"
 
 #include "bench/corpus.hpp"
@@ -140,12 +141,7 @@ struct HistoryFixture
 
 HistoryFixture& history200() { static HistoryFixture h(20'000, kCommits); return h; }
 
-/// Runs `body` once per process however often the workload repeats (a metric is a fact, not a rate).
-struct Once
-{
-    bool done = false;
-    void operator()(const std::function<void()>& body) { if (!done) { done = true; body(); } }
-};
+using benchsupport::Once;
 
 }  // namespace
 

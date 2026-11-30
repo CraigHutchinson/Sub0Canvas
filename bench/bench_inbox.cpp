@@ -1,6 +1,7 @@
 // Inbox benchmarks (slice B2, docs/BACKBONE.md section 3.4; R-BB-4): 1e5 events and 1e3 subscriptions, and the cost of reading an inbox against the events it returns,
 // not the log's length. Compiled into Sub0Canvas_Bench (bench_canvas.cpp calls `runInboxBenchmarks` and owns the counting operator new, so the counters are passed
 // in). Everything is generated from loops and arithmetic: the same bytes on every machine.
+#include "bench_support.hpp"
 #include "bench_runner.hpp"
 
 #include "sub0canvas/inbox.hpp"
@@ -58,16 +59,7 @@ std::unique_ptr<Store> makeStore()
     return s;
 }
 
-struct Once
-{
-    bool done = false;
-    void operator()(const std::function<void()>& body)
-    {
-        if (done) return;
-        done = true;
-        body();
-    }
-};
+using benchsupport::Once;
 
 }  // namespace
 

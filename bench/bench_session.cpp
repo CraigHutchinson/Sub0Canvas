@@ -1,6 +1,7 @@
 // Session and view benchmarks (docs/VIEWS.md; R-PIN-6, R-PIN-7, R-PIN-9): what a refresh costs against what changed in scope (events visited, bytes per form), the bound
 // on a brief, views per session under the default quota, and the replay of 1e4 events that include sessions and views. Compiled into Sub0Canvas_Bench
 // (bench_canvas.cpp calls `runSessionBenchmarks`). Everything is generated from loops: the same bytes on every machine.
+#include "bench_support.hpp"
 #include "bench_runner.hpp"
 
 #include "sub0canvas/session.hpp"
@@ -16,16 +17,7 @@ using namespace sub0canvas;
 
 namespace {
 
-struct Once
-{
-    bool done = false;
-    void operator()(const std::function<void()>& body)
-    {
-        if (done) return;
-        done = true;
-        body();
-    }
-};
+using benchsupport::Once;
 
 /// A file of `functions` small functions, each three lines: the blocks a refresh names.
 std::string fileOf(int functions)

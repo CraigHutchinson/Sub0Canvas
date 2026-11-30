@@ -2,6 +2,7 @@
 // of a 1e5-line seeded corpus, resolved after 20 commits of its edit stream. The metrics are deterministic (the outcome counts, the candidates examined per
 // resolution, the allocations per resolution) and gate in every tier; the two timed rows (cold: a fresh resolver, files prepared on first use; warm: a resolver whose
 // files are prepared) are local only. Compiled into Sub0Canvas_Bench (bench_canvas.cpp calls `runResolverBenchmarks` and owns the counting operator new).
+#include "bench_support.hpp"
 #include "bench_runner.hpp"
 
 #include "bench/corpus.hpp"
@@ -88,17 +89,7 @@ World& world()
     return *w;
 }
 
-struct Once
-{
-    bool done = false;
-    template <class F>
-    void operator()(F&& body)
-    {
-        if (done) return;
-        done = true;
-        body();
-    }
-};
+using benchsupport::Once;
 
 }  // namespace
 

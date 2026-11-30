@@ -10,6 +10,7 @@
 #include "sub0canvas/block_table.hpp"
 #include "sub0canvas/git_plumbing.hpp"
 #include "sub0canvas/revision_index.hpp"
+#include "test_support.hpp"
 
 #include <simdjson.h>
 
@@ -28,24 +29,11 @@
 
 using namespace sub0canvas;
 using namespace std::literals;
+using testsupport::carryName;
 namespace fs = std::filesystem;
 using fixture::FixtureSource;
 
 namespace {
-
-std::string carryName(Carry c)
-{
-    switch (c) {
-        case Carry::kept: return "kept";
-        case Carry::resigned: return "resigned";
-        case Carry::renamed: return "renamed";
-        case Carry::revived: return "revived";
-        case Carry::added: return "added";
-        case Carry::retired: return "retired";
-        case Carry::merged: return "merged";
-    }
-    return "?";
-}
 
 // ---- the hand-checked truth ----------------------------------------------------------------------------------------------------------------------------
 

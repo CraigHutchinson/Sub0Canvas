@@ -43,19 +43,13 @@ std::string subscribePayload(const std::string& owner, const SubscriptionQuery& 
     return w.take();
 }
 
-template <class Array>
-void readStrings(Array arr, const auto& insert)
-{
-    for (auto el : arr) insert(json::toString(el));
-}
-
 void readQuery(simdjson::ondemand::value v, SubscriptionQuery& q)
 {
     q.hiddenTagPrefixes.clear();   // a payload that names none means none; the default only applies to a query made in code
     for (auto f : v.get_object()) {
         const std::string_view k = json::keyOf(f);
         auto fv = f.value();
-        auto into = [&](Query::NameSet& set) { readStrings(fv.get_array(), [&](std::string s) { set.insert(std::move(s)); }); };
+        auto into = [&](Query::NameSet& set) { json::readStrings(fv.get_array(), [&](std::string s) { set.insert(std::move(s)); }); };
         if (k == "layers") into(q.layers);
         else if (k == "kinds") into(q.kinds);
         else if (k == "tags") into(q.tags);
@@ -65,7 +59,7 @@ void readQuery(simdjson::ondemand::value v, SubscriptionQuery& q)
         else if (k == "paths") into(q.paths);
         else if (k == "events") into(q.events);
         else if (k == "text") q.text = json::toString(fv);
-        else if (k == "hiddenTagPrefixes") readStrings(fv.get_array(), [&](std::string s) { q.hiddenTagPrefixes.push_back(std::move(s)); });
+        else if (k == "hiddenTagPrefixes") json::readStrings(fv.get_array(), [&](std::string s) { q.hiddenTagPrefixes.push_back(std::move(s)); });
     }
 }
 

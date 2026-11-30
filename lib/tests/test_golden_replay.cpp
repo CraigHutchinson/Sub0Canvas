@@ -26,6 +26,7 @@
 
 namespace fs = std::filesystem;
 using namespace req;
+using testsupport::confidenceName;
 using testsupport::slurp;
 
 namespace {
@@ -41,16 +42,6 @@ int num(simdjson::dom::element e, std::string_view key)
     int64_t v = 0;
     if (e[key].get_int64().get(v)) return 0;
     return static_cast<int>(v);
-}
-
-const char* confidenceName(Anchor::Confidence c)
-{
-    switch (c) {
-        case Anchor::Confidence::exact: return "exact";
-        case Anchor::Confidence::suspect: return "suspect";
-        case Anchor::Confidence::none: return "none";
-    }
-    return "?";
 }
 
 /// The recorded-to-replayed identity correspondence: must stay one to one across the whole attempt.

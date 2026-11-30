@@ -5,12 +5,14 @@
 #include "sub0canvas/doc_layers.hpp"
 #include "sub0canvas/event.hpp"
 #include "sub0canvas/store.hpp"
+#include "test_support.hpp"
 
 #include <algorithm>
 #include <string>
 #include <vector>
 
 using namespace sub0canvas;
+using testsupport::lines;
 
 namespace {
 
@@ -40,13 +42,6 @@ Event putEvent(const std::string& ns, const std::string& writer, std::uint64_t l
     e.subject = key;
     e.payload = R"({"layer":"issues","source":"s","kind":"error","title":")" + title + R"(","detail":""})";
     return e;
-}
-
-std::string lines(const std::vector<Event>& events)
-{
-    std::string out;
-    for (const Event& e : events) out += eventJson(e) + "\n";
-    return out;
 }
 
 /// A note kind registered from outside the core, as B2 and B3 will: its own file, its own state, no edit to store.cpp.

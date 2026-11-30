@@ -1,6 +1,7 @@
 // Store benchmarks (slice B1, docs/BACKBONE.md section 4; budgets: docs/SCALE.md and the review's section 5): replaying 1e5 events, appending in order (O(1)), a
 // re-derived layer's cost against the items that changed, and heap per item. Compiled into Sub0Canvas_Bench (bench_canvas.cpp calls `runStoreBenchmarks` and owns the
 // counting operator new, so the counters are passed in). Everything is generated from loops and arithmetic: the same bytes on every machine.
+#include "bench_support.hpp"
 #include "bench_runner.hpp"
 
 #include "sub0canvas/event.hpp"
@@ -67,16 +68,7 @@ const MemoryLog& sharedLog()
     return *log;
 }
 
-struct Once
-{
-    bool done = false;
-    void operator()(const std::function<void()>& body)
-    {
-        if (done) return;
-        done = true;
-        body();
-    }
-};
+using benchsupport::Once;
 
 }  // namespace
 

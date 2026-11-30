@@ -16,6 +16,7 @@
 #include <vector>
 
 using namespace sub0canvas;
+using testsupport::lines;
 
 namespace {
 
@@ -66,13 +67,6 @@ std::vector<std::string> keysOf(const Inbox& in)
 }
 
 using testsupport::Strings;
-
-std::string lines(const std::vector<Event>& events)
-{
-    std::string out;
-    for (const Event& e : events) out += eventJson(e) + "\n";
-    return out;
-}
 
 }  // namespace
 
