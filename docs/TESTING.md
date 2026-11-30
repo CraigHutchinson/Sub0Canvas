@@ -60,6 +60,41 @@ npm test                      # the viewer's tests alone
 python ../CraigHutchinson.github/tools/ci/local_ci.py --level quick   # the declared local checks (.ci/local.json), all local compilers
 ```
 
+### Area gates
+
+The library's modules ([MODULES.md](MODULES.md); the list is `cmake/modules.cmake`) are also the areas of the tests and of the timing gate.
+
+**Always on, in the build and the quick tier** (so the pre-push gate and CI smoke hold them): the `sub0canvas_closure_<module>` programs (the build),
+`check_modules` and `check_bench_areas`. Each library test links only its module (and its `TEST_DEPENDS`) and is labelled `area-<module>` beside its tier;
+the tests of `app/` are `area-app`.
+
+**For one change**, the area gate works out what it owes from the files changed since `origin/main` (committed, uncommitted and new):
+
+```bash
+cmake -P tools/area_gate.cmake                      # build, then the tests of the changed modules, of every module that uses them, and of app
+cmake -DPLAN=ON -DBENCH=ON -P tools/area_gate.cmake # only say what would run
+cmake -DBENCH=ON -P tools/area_gate.cmake           # also time the changed modules' own benchmark rows
+cmake --build build/default --target gate_store     # one named module's tests; gate_store_bench times its rows
+ctest --test-dir build/default -L area-store        # only that module's own tests
+```
+
+`-DSINCE=<ref>` takes another base, `-DAREAS="store;query"` names the modules, `-DDEPENDENTS=ON` also times the rows of every module that uses the changed
+ones, and `-DTESTS=OFF` times only. A change to something every module shares (`cmake/`, `CMakeLists.txt`, `bench/`, `perf/metrics.json`) selects them all.
+
+| | tests | timing |
+|---|---|---|
+| what is selected | the changed modules and **their users**, since an interface change breaks users | the changed modules' **own** rows: a user's code has not changed |
+| how it is judged | ctest | Sub0Perf's `auto` per row filter: interleaved rounds against this platform's committed baseline, under the machine lease, deferred on battery |
+| where it runs | anywhere | locally only, never in CI |
+
+A row the platform's baseline does not hold is measured and cannot be judged, so the gate prints how many of the selected rows it judged: read that
+line with the verdict.
+
+A module with no benchmark rows of its own (`blocks`, `layers`) says so; a change to how it performs is timed with `-DDEPENDENTS=ON`. `identity`,
+`replies`, `store`, `document`, `table_reader`, `history`, `query` and `review` have rows. The area timing gate is run by hand before a push; the
+pre-push hook keeps Sub0Perf's own quick gate, which rotates through all rows within a time budget and cannot yet be told which areas changed
+([DECISIONS.md](DECISIONS.md) section 9).
+
 ### Optional targets no default build covers
 
 The presets leave these off, so a green tier says nothing about them. After a change to `app/`, `protocol/`, the block tables or the helpers they share, check
@@ -72,7 +107,8 @@ the ones it can reach, each in its own build directory.
 | [C++26 reflection verifier](NATIVE_PROTOCOL.md#c26-reflection-investigation) | `-DSUB0CANVAS_VERIFY_REFLECTION=ON` | compile-time assertions, `test_native_protocol_cxx26`, `test_native_protocol_parity` | a compiler with C++26 `<meta>` |
 | [Wasm reader](NATIVE_PROTOCOL.md#webassembly-viewer-proving-ground) | `-DSUB0CANVAS_WASM_COMPILER=<em++>` | the parity case in `test/wasm.test.js`, skipped while `out/wasm` lacks the module; `wasm/browser.mjs` by hand | Emscripten; Firefox and geckodriver for the browser harness |
 
-Without Emscripten, `wasm/reader.cpp` still compiles as a 32-bit native program with `build.sh`'s sources and include paths, and its C interface can be compared
+Every build with tests also compiles `wasm/reader.cpp` natively against its one module (`sub0canvas_wasm_reader_check`), which catches a broken include or
+interface. Without Emscripten, it also compiles as a 32-bit native program with `build.sh`'s sources and include paths, and its C interface can be compared
 with `native_block_reader` row for row. That checks the C++ at wasm32's pointer width, not the module, its loader or memory growth.
 
 ## The golden fixtures (L1)
@@ -197,7 +233,7 @@ under a second and need no change.
 | add (test) | a `test_gate_rows` check that every timing row names its tier and that the pre-push set stays under a stated predicted cost | keeps the split from drifting |
 
 Rule: nothing is demoted without a sibling that catches the same regression at lower cost, and every demoted row still runs in the full tier. What needs Sub0Perf (to raise there, not build here): a per-row tier declaration in the benchmark metadata, so the
-split is data and not a `--filter` in a hook; a corpus cache across rounds; a cap on confirmation wall-clock for the quick level, with the rest deferred to the full tier and reported; parallel rows. The open steps are in [BACKLOG.md](BACKLOG.md).
+split is data and not a `--filter` in a hook; a way to give the gate rows it must measure (the changed modules' rows, `cmake/modules.cmake`); a corpus cache across rounds; a cap on confirmation wall-clock for the quick level, with the rest deferred to the full tier and reported; parallel rows. The open steps are in [BACKLOG.md](BACKLOG.md).
 
 ### Small and large backend rows
 
@@ -230,6 +266,8 @@ The six Sub0Perf rows share the `query viewer` filter. Their deterministic limit
 The browser still measures input to paint through K0. It does not exercise the planned transport or native view.
 
 ## Which rungs a change needs
+
+Which tests and benchmark rows that is follows from the modules touched ([Area gates](#area-gates)).
 
 | change | L0 | L1 | L2 | L3 | L4 |
 |---|---|---|---|---|---|

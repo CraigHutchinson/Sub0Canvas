@@ -208,7 +208,7 @@ not isolate projection cost. The format is described in [BACKBONE.md](BACKBONE.m
 
 ### 6.3 Built and measured: the compact, lazy block index (S1, 2026-11-24)
 
-What `BlockIndex` is now (`lib/src/doc_layers.cpp`, `doc_layers.hpp`), against the numbers of section 6.0 (same corpus, same machine and baseline, mains power; A/B against the pre-change build, two to three interleaved runs each, so read to a few percent):
+What `BlockIndex` is now (`lib/src/block_index.cpp`, `block_index.hpp`), against the numbers of section 6.0 (same corpus, same machine and baseline, mains power; A/B against the pre-change build, two to three interleaved runs each, so read to a few percent):
 
 | what | before | after |
 |---|---|---|

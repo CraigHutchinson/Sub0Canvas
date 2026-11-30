@@ -67,8 +67,8 @@ set(removedPattern "(^|[^A-Za-z0-9_])(${publicPattern}|${privatePattern})([^A-Za
 set(homes
   "eprintln@void eprintln[ ]*[(]@app/cli_util.hpp"
   "fail@noreturn<RB><RB> void fail[ ]*[(]@app/cli_util.hpp,app/cli_util.cpp"
-  "carryName@(string|string_view|char[ ]*[*])[ ]+(projection::)?carryName[ ]*[(]@lib/src/doc_layers.cpp,lib/tests/test_support.hpp"
-  "confidenceName@(string|string_view|char[ ]*[*])[ ]+(projection::)?confidenceName[ ]*[(]@lib/src/doc_layers.cpp,lib/tests/test_support.hpp"
+  "carryName@(string|string_view|char[ ]*[*])[ ]+(projection::)?carryName[ ]*[(]@lib/src/block_index.cpp,lib/src/block_json.hpp,lib/tests/test_support.hpp"
+  "confidenceName@(string|string_view|char[ ]*[*])[ ]+(projection::)?confidenceName[ ]*[(]@lib/src/layer.cpp,lib/src/layer_json.hpp,lib/tests/test_support.hpp"
   "splitViews@(vector<[A-Za-z:_]+>|Strings)[ ]+splitViews[ ]*[(]@lib/src/scan.hpp"
   "splitLines@(vector<[A-Za-z:_]+>|Strings)[ ]+splitLines[ ]*[(]@lib/src/scan.hpp,lib/tests/test_support.hpp"
   "joinLines@string[ ]+joinLines[ ]*[(]@lib/src/scan.hpp,lib/tests/test_support.hpp"

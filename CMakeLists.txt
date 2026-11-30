@@ -60,15 +60,9 @@ endif()
 # Transport-independent record and frame primitives, kept separate for possible extraction.
 add_subdirectory(protocol)
 
-# The library: folded views and READ requests (outline), search/replace and line edits (edits), the revisioned canvas and its transactions (canvas),
-# stable block ids and layers (doc_layers), the event envelope and log seam (event) and the store core folded from events (store).
-add_library(sub0canvas STATIC lib/src/outline.cpp lib/src/blocks.cpp lib/src/edits.cpp lib/src/canvas.cpp lib/src/doc_layers.cpp lib/src/content_id.cpp lib/src/turn_control.cpp
-            lib/src/git_plumbing.cpp lib/src/revision_index.cpp lib/src/block_table.cpp lib/src/native_block_table.cpp lib/src/read_native_block_table.cpp lib/src/event.cpp lib/src/store.cpp lib/src/claims.cpp lib/src/inbox.cpp lib/src/anchor.cpp lib/src/resolver.cpp lib/src/query.cpp lib/src/view.cpp lib/src/session.cpp lib/src/hunks.cpp)
-add_library(sub0canvas::sub0canvas ALIAS sub0canvas)
-target_compile_features(sub0canvas PUBLIC cxx_std_23)
-target_include_directories(sub0canvas PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/lib/include PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/lib/src)
-target_compile_options(sub0canvas PRIVATE ${SUB0CANVAS_STRICT})
-target_link_libraries(sub0canvas PUBLIC sub0canvas_protocol PRIVATE simdjson::simdjson)
+# The library, as modules: cmake/modules.cmake lists them, their files and what each may use (docs/MODULES.md). Each is a target of its own;
+# sub0canvas::sub0canvas, what a consumer links, is all of them.
+include(${CMAKE_CURRENT_LIST_DIR}/cmake/module_targets.cmake)
 
 if(SUB0CANVAS_VERIFY_REFLECTION)
   add_library(sub0canvas_protocol_reflection OBJECT lib/tests/test_protocol_reflection.cpp)
@@ -76,7 +70,7 @@ if(SUB0CANVAS_VERIFY_REFLECTION)
   target_include_directories(sub0canvas_protocol_reflection PRIVATE lib/src protocol)
   target_compile_options(sub0canvas_protocol_reflection PRIVATE ${SUB0CANVAS_STRICT} ${reflectionFlags})
   target_link_libraries(sub0canvas_protocol_reflection PRIVATE sub0canvas_protocol)
-  add_dependencies(sub0canvas sub0canvas_protocol_reflection)
+  add_dependencies(sub0canvas_table_reader sub0canvas_protocol_reflection)
 endif()
 
 # The command line (app/): the I/O the pure library may not do, such as reading a git repository for `sub0canvas snapshot`.
@@ -227,17 +221,34 @@ if(SUB0CANVAS_BUILD_TESTING)
   endif()
   include(${CMAKE_CURRENT_LIST_DIR}/cmake/platform_msvc.cmake)
   sub0canvas_fix_platform_msvc()
+  sub0canvas_add_closure_checks()
+  # The Wasm reader builds only with Emscripten (SUB0CANVAS_WASM_COMPILER). Compiled natively against its one module, a header change that breaks it fails
+  # every build. This proves the source and its includes, not the module, its loader or the 32-bit layout.
+  add_library(sub0canvas_wasm_reader_check OBJECT wasm/reader.cpp)
+  target_link_libraries(sub0canvas_wasm_reader_check PRIVATE sub0canvas::table_reader)
+  # A library test links its module of cmake/modules.cmake (and the module's declared TEST_DEPENDS, which may name a module declared later) and nothing else
+  # of the library, so the build proves that is enough for what it checks; a test of app/ links sub0canvas_io. Each carries the label area-<module> (area-app) beside its tier, for the area gates (tools/area_gate.cmake).
+  function(sub0canvas_link_test_area name)
+    get_property(area GLOBAL PROPERTY SUB0CANVAS_AREA_${name})
+    if(area)
+      get_property(uses GLOBAL PROPERTY SUB0CANVAS_TEST_DEPENDS_${area})
+      list(TRANSFORM uses PREPEND sub0canvas_)
+      target_link_libraries(${name} PRIVATE sub0canvas_${area} ${uses})
+    else()
+      set(area app)
+      target_link_libraries(${name} PRIVATE sub0canvas_io)
+    endif()
+    set_property(GLOBAL APPEND PROPERTY SUB0CANVAS_AREA_TESTS "${name}=${area}")
+  endfunction()
   # Requirement tests (docs/REQUIREMENTS.md): each names the requirements it checks; doc_driver.hpp keeps them independent of the library's internals.
   foreach(name test_edits test_doc_layers test_views test_outline test_canvas_model test_golden_replay test_replies test_turn_control test_revision_index test_store test_claims test_inbox test_file_log test_query test_views_sessions test_hunks test_block_table test_native_block_table test_git_source test_cli_util)
     add_executable(${name} lib/tests/${name}.cpp)
     target_compile_options(${name} PRIVATE ${SUB0CANVAS_STRICT} ${SUB0CANVAS_TEST_DEBUG})
     target_include_directories(${name} PRIVATE lib/tests)
-    target_link_libraries(${name} PRIVATE sub0canvas simdjson::simdjson Sub0Platform::sub0platform)
+    target_link_libraries(${name} PRIVATE simdjson::simdjson Sub0Platform::sub0platform)
+    sub0canvas_link_test_area(${name})
     if(name STREQUAL "test_canvas_model")
       target_include_directories(${name} PRIVATE lib/src)   # scan.hpp: its line helpers are checked against the tests' independent ones
-    endif()
-    if(name STREQUAL "test_file_log" OR name STREQUAL "test_git_source" OR name STREQUAL "test_cli_util")
-      target_link_libraries(${name} PRIVATE sub0canvas_io)
     endif()
     if(name STREQUAL "test_canvas_model" OR name STREQUAL "test_inbox")
       target_link_libraries(${name} PRIVATE sub0canvas_rng)   # the shared deterministic generator (bench/rng.hpp), not <random>
@@ -273,7 +284,8 @@ if(SUB0CANVAS_BUILD_TESTING)
   # The corpus generator's test: determinism, counts, the blocks the library finds in what it generates (bench/corpus.hpp).
   add_executable(test_corpus lib/tests/test_corpus.cpp)
   target_compile_options(test_corpus PRIVATE ${SUB0CANVAS_STRICT} ${SUB0CANVAS_TEST_DEBUG})
-  target_link_libraries(test_corpus PRIVATE sub0canvas sub0canvas_bench_corpus simdjson::simdjson Sub0Platform::sub0platform)
+  target_link_libraries(test_corpus PRIVATE sub0canvas_bench_corpus simdjson::simdjson Sub0Platform::sub0platform)
+  sub0canvas_link_test_area(test_corpus)
   add_test(NAME test_corpus COMMAND test_corpus)
   # The shared generator (bench/rng.hpp): pinned outputs captured from the corpus's own generator before it moved.
   add_executable(test_rng lib/tests/test_rng.cpp)
@@ -283,13 +295,15 @@ if(SUB0CANVAS_BUILD_TESTING)
   # The compact, lazy block index (S1): birth ids, the text-source seam, the revive probe, the per-blob analysis. It uses the corpus's edit stream as its history.
   add_executable(test_block_index lib/tests/test_block_index.cpp)
   target_compile_options(test_block_index PRIVATE ${SUB0CANVAS_STRICT} ${SUB0CANVAS_TEST_DEBUG})
-  target_link_libraries(test_block_index PRIVATE sub0canvas sub0canvas_bench_corpus simdjson::simdjson Sub0Platform::sub0platform)
+  target_link_libraries(test_block_index PRIVATE sub0canvas_bench_corpus simdjson::simdjson Sub0Platform::sub0platform)
+  sub0canvas_link_test_area(test_block_index)
   add_test(NAME test_block_index COMMAND test_block_index)
   # The source-anchor resolver (B4): truth from the mock attempts (fixtures/mock) and the corpus's edit stream, so it links the corpus generator too.
   add_executable(test_resolver lib/tests/test_resolver.cpp)
   target_compile_options(test_resolver PRIVATE ${SUB0CANVAS_STRICT} ${SUB0CANVAS_TEST_DEBUG})
   target_include_directories(test_resolver PRIVATE lib/tests)
-  target_link_libraries(test_resolver PRIVATE sub0canvas sub0canvas_bench_corpus simdjson::simdjson Sub0Platform::sub0platform)
+  target_link_libraries(test_resolver PRIVATE sub0canvas_bench_corpus simdjson::simdjson Sub0Platform::sub0platform)
+  sub0canvas_link_test_area(test_resolver)
   add_test(NAME test_resolver COMMAND test_resolver ${CMAKE_CURRENT_SOURCE_DIR}/fixtures)
   # The determinism rules on the C++ text (tools/check_cxx_rules.cmake; AGENTS.md Code style): no <random> outside app/, no std::hash in lib/src, no new snprintf, one
   # generator draw per statement. A script run by cmake itself: no dependency, quick tier.
@@ -299,6 +313,14 @@ if(SUB0CANVAS_BUILD_TESTING)
   # One current account (tools/check_one_account.cmake; AGENTS.md Code style): removed symbols stay removed, a shared helper has one home, committed fixtures are in
   # the one layered-doc-1 shape, no option is unused. Quick tier.
   add_test(NAME check_one_account COMMAND ${CMAKE_COMMAND} -DREPO=${CMAKE_CURRENT_SOURCE_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_one_account.cmake)
+  # Module boundaries (cmake/modules.cmake, docs/MODULES.md): every file under lib/ is in one module, a module includes only what it declares, the dependencies
+  # have no cycle. The link half is the sub0canvas_closure_<module> programs the build makes.
+  add_test(NAME check_modules COMMAND ${CMAKE_COMMAND} -DREPO=${CMAKE_CURRENT_SOURCE_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_modules.cmake)
+  if(TARGET Sub0Canvas_Bench)
+    # Every benchmark row belongs to exactly one module, so an area's timing gate cannot silently miss a row.
+    add_test(NAME check_bench_areas COMMAND ${CMAKE_COMMAND} -DREPO=${CMAKE_CURRENT_SOURCE_DIR} -DBENCH_EXE=$<TARGET_FILE:Sub0Canvas_Bench>
+             -P ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_modules.cmake)
+  endif()
   # The viewer's tests (test/*.test.js: the model and the demo fixtures) run under node when it is installed, so CI covers both halves.
   find_program(SUB0CANVAS_NODE node)
   if(SUB0CANVAS_NODE)
@@ -334,6 +356,25 @@ if(SUB0CANVAS_BUILD_TESTING)
   if(TEST Sub0Canvas_K0_timing)
     set_tests_properties(Sub0Canvas_K0_timing PROPERTIES LABELS timing)
   endif()
+
+  get_property(sub0canvasAreaTests GLOBAL PROPERTY SUB0CANVAS_AREA_TESTS)
+  foreach(entry IN LISTS sub0canvasAreaTests)
+    string(REPLACE "=" ";" entry "${entry}")
+    list(GET entry 0 test)
+    list(GET entry 1 area)
+    set_property(TEST ${test} APPEND PROPERTY LABELS area-${area})
+  endforeach()
+  # The area gates (docs/TESTING.md, "Area gates"): `gate_<module>` builds, then runs the tests of the module and of every module that uses it;
+  # `gate_<module>_bench` times the module's own benchmark rows against this platform's baseline (local only, mains power, under the machine lease).
+  set(areaGate ${CMAKE_COMMAND} -DREPO=${CMAKE_CURRENT_SOURCE_DIR} -DBUILD=${CMAKE_BINARY_DIR} -DCTEST=${CMAKE_CTEST_COMMAND})
+  foreach(module IN LISTS SUB0CANVAS_MODULES)
+    add_custom_target(gate_${module} COMMAND ${areaGate} -DAREAS=${module} -P ${CMAKE_CURRENT_SOURCE_DIR}/tools/area_gate.cmake USES_TERMINAL VERBATIM)
+    add_custom_target(gate_${module}_bench COMMAND ${areaGate} -DAREAS=${module} -DBENCH=ON -DTESTS=OFF -P ${CMAKE_CURRENT_SOURCE_DIR}/tools/area_gate.cmake
+                      USES_TERMINAL VERBATIM)
+    if(TARGET Sub0Canvas_Bench)
+      add_dependencies(gate_${module}_bench Sub0Canvas_Bench)
+    endif()
+  endforeach()
 
   # The consumer rung (docs/MOCK_SQUAD.md, docs/TESTING.md): consumer/mock_squad is a separate CMake project that fetches this checkout through CPM, exactly as
   # Sub0Squad does, and links only the public target. `ctest --build-and-test` configures, builds and runs it; CPM_Sub0Canvas_SOURCE points it at this source tree,

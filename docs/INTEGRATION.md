@@ -87,6 +87,16 @@ v0.5.0 is a breaking tag for Sub0Squad. This is what changed since v0.4.0; Sub0S
   * `briefJson(delta, budget)` (view.hpp): `renderDelta` with `DeltaForm::brief` gives the same body.
   * `BlockIndex::setAnalysisCacheLimit` and `BlockIndexStats::analysisHits`: the opt-in analysis cache had no caller. A cache shared across clones is a later design (SCALE.md, A19).
 
+## Next release breaking: the module split (2026-11-30)
+
+No function, type or behaviour is removed, and output is byte for byte the same. What a consumer can notice at the first tag that carries it:
+
+* `sub0canvas::sub0canvas` is now an interface target over one static target per module ([MODULES.md](MODULES.md)). Linking it is unchanged; code that
+  took the library file itself (`$<TARGET_FILE:sub0canvas>`) or set compile options on the target must name the modules.
+* Headers include less: `store.hpp`, `claims.hpp`, `revision_index.hpp`, `anchor.hpp`, `resolver.hpp` and `view.hpp` no longer bring in `doc_layers.hpp`.
+  A file that used `layeredJson`, `parseIssues` or the layer rendering through one of them includes `doc_layers.hpp` itself.
+* New headers: `block_index.hpp`, `layer.hpp`, `block_row.hpp`, `native_block_reader.hpp`. `doc_layers.hpp` and `native_block_table.hpp` include what left them.
+
 ## Coordination
 
 * The tier 0 engine (a local 35B behind llama-server on `127.0.0.1:8092`) is shared between sessions. Never restart or retune it, and never start a

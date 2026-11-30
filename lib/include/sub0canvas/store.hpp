@@ -3,7 +3,7 @@
 // Every change is an event; a store is rebuilt by replaying events merged by `(lamport, writer)`, and replay equals the live store byte for byte in its
 // snapshot (R-BB-1). Pure: time and persistence come in through `StoreOptions` (R-BB-7). New event kinds are added by registering a reducer in a
 // `ReducerRegistry`, in a file of their own (B2: subscriptions, B3: claims and notes); this header and store.cpp are not edited for them.
-#include "sub0canvas/doc_layers.hpp"
+#include "sub0canvas/layer.hpp"
 #include "sub0canvas/event.hpp"
 
 #include <any>

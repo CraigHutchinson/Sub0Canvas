@@ -1,4 +1,4 @@
-#include "sub0canvas/native_block_table.hpp"
+#include "sub0canvas/native_block_reader.hpp"
 #include "native_block_records.hpp"
 
 namespace sub0canvas {

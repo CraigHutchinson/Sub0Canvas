@@ -1,7 +1,7 @@
 #include "sub0canvas/store.hpp"
 
 #include "json_util.hpp"
-#include "projection.hpp"
+#include "layer_json.hpp"
 
 #include <algorithm>
 #include <array>

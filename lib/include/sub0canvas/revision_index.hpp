@@ -17,7 +17,7 @@
 ///   * Ids are local to a replay (a scope's line): two scopes give different ids for one function, and a method that takes two scopes refuses to mix them.
 ///   * A file whose text is unknown (a missing object) keeps its blocks as of the last known text and is listed in `Replayed::unknown`: the view renders.
 
-#include "sub0canvas/doc_layers.hpp"
+#include "sub0canvas/block_index.hpp"
 #include "sub0canvas/source.hpp"
 
 #include <cstddef>

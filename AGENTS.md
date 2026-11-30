@@ -37,13 +37,14 @@ hold up on codebases of billions of lines.
 | [docs/USE_CASES.md](docs/USE_CASES.md) | who it is for and what each use case demands |
 | [docs/TESTING.md](docs/TESTING.md) | the proving ladder and the testing requirements |
 | [docs/INTEGRATION.md](docs/INTEGRATION.md) | how a change reaches Sub0Squad: a tag here, a pull request there |
-| [docs/MODULES.md](docs/MODULES.md) | which parts stand alone, what couples the rest, and when one moves out of this repository |
+| [docs/MODULES.md](docs/MODULES.md) | the modules, the boundary rules the build enforces, and when one moves out of this repository |
 | [README.md](README.md) | the viewer, the input format, building and consuming the library |
 
 ## Layout
 
-* `lib/include/sub0canvas/*.hpp`, `lib/src/*.cpp`: the C++23 library, target `sub0canvas::sub0canvas`, namespace `sub0canvas`. Pure: no I/O, no threads, no clock
-  reads, no environment. `lib/src/*.hpp` are private.
+* `lib/include/sub0canvas/*.hpp`, `lib/src/*.cpp`: the C++23 library, namespace `sub0canvas`. Pure: no I/O, no threads, no clock reads, no environment.
+  `lib/src/*.hpp` are private. It is a set of modules, one target each ([docs/MODULES.md](docs/MODULES.md); the list is `cmake/modules.cmake`);
+  `sub0canvas::sub0canvas`, what a consumer links, is all of them.
 * `protocol/`: `sub0canvas_protocol`, the transport-independent record and frame codec ([docs/NATIVE_PROTOCOL.md](docs/NATIVE_PROTOCOL.md); its own MIT `LICENSE`).
 * `lib/tests/`: C++ tests, one executable per area, those of `app/` included. Requirement tests go through `doc_driver.hpp` so they survive architectural change
   (TESTING.md). The helper is Sub0Platform's `sub0platform/testing/check.hpp`, fetched for the tests only.
@@ -53,7 +54,7 @@ hold up on codebases of billions of lines.
 * `index.html`, `git-browser.html`, `src/`: the static viewer (no build step, no dependencies) and the Git browser page (served by `npm run serve`). `test/*.test.js`:
   the node tests of the viewer and the tools (ctest `test_viewer`).
 * `tools/`: the viewer's tools (`gen-fixtures`, `serve`, `browse`, `screenshots`, `scale-check`); `git-fixture.mjs` (the invented 200-commit repository, captured in
-  `fixtures/git`); `mirror/` ([docs/MIRROR.md](docs/MIRROR.md), `npm run mirror -- <mode>`); `k0/` ([docs/K0.md](docs/K0.md), label `timing`, budgets and baselines in
+  `fixtures/git`); `check_modules.cmake` and `area_gate.cmake` (module boundaries and area gates, [docs/TESTING.md](docs/TESTING.md)); `mirror/` ([docs/MIRROR.md](docs/MIRROR.md), `npm run mirror -- <mode>`); `k0/` ([docs/K0.md](docs/K0.md), label `timing`, budgets and baselines in
   `perf/k0/`); `gold/` (the local-only extraction, output under `out/gold/`); `format/` (the format's content ids); `check_*.cmake` (the quick-tier rule checks).
 * `wasm/`: the opt-in Wasm reader experiment, built when `SUB0CANVAS_WASM_COMPILER` is set (NATIVE_PROTOCOL.md).
 * `bench/`: the scale harness ([docs/SCALE.md](docs/SCALE.md) 6.0; [docs/TESTING.md](docs/TESTING.md), "Performance"): `corpus.*` (the seeded corpus and edit stream,
@@ -78,6 +79,7 @@ cmake --preset default -G Ninja -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ 
 cmake --build --preset default
 ctest --preset quick      # what the pre-push gate and CI smoke run (the benchmark metrics included); ctest --preset full for everything but timing
 ctest --preset timing     # the local timing run (mains power, quiet machine); never in CI
+cmake -P tools/area_gate.cmake   # the area gate for what changed since origin/main (docs/TESTING.md, "Area gates")
 npm test                  # the viewer alone
 ```
 
@@ -140,6 +142,10 @@ assistant's local memory, a chat, a session card). When the owner gives a new st
   titles or links, in files, commit messages or anything posted. Their code, and anything derived from it that is not anonymised, is never uploaded.
   Private proving grounds publish anonymised numbers only (R-CHG-9). The owner's
   clone carries a local-only guard for this (under `.git/`, never tracked); if a commit or edit is refused by it, rephrase, never bypass it.
+* **The modules are part of the design** (2026-11-30, [docs/MODULES.md](docs/MODULES.md)): every library file, test and benchmark row belongs to one module
+  of `cmake/modules.cmake`; a new file is listed in the change that adds it. A new dependency between modules is a design change: say why in the commit, and
+  never add one only to make a build pass. Before a push, run the area gate for what changed, tests and, for a change to a timed module, its benchmark rows
+  (`-DBENCH=ON`; [docs/TESTING.md](docs/TESTING.md), "Area gates"); a skipped or deferred timing run is said so.
 * **Judge every design on three axes together** (2026-11-23): **data-driven** (behaviour in policies and formats a client may supply, not
   hard-coded), **extensible** (a seam with more than one implementation proved, even if the extra ones are proofs of concept run only as
   build or release gates) and **performance at the core** (scale is a design input; the budgets in SCALE.md and the review's section 5 apply to

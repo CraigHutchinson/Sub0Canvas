@@ -12,7 +12,8 @@
 #include "sub0canvas/anchor.hpp"
 #include "sub0canvas/canvas.hpp"
 #include "sub0canvas/claims.hpp"
-#include "sub0canvas/doc_layers.hpp"
+#include "sub0canvas/block_index.hpp"
+#include "sub0canvas/layer.hpp"
 #include "sub0canvas/inbox.hpp"
 #include "sub0canvas/store.hpp"
 

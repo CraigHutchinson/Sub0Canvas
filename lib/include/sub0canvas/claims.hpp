@@ -14,7 +14,7 @@
 // The rules the client may supply are data: `ClaimPolicy` (per mode: exclusive or shared, whether it holds the item, default and maximum ttl, and whether a
 // file claim covers the file's block claims), with a JSON form (`parseClaimPolicy`). The same policy must be given to the registry and to the callers that
 // write, as the fold is what enforces it.
-#include "sub0canvas/doc_layers.hpp"
+#include "sub0canvas/block_index.hpp"
 #include "sub0canvas/event.hpp"
 #include "sub0canvas/store.hpp"
 

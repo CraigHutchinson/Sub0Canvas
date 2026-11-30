@@ -1,0 +1,97 @@
+# The library's modules: THE list of what belongs to which module and what each may use (docs/MODULES.md holds the design and why). Plain calls of
+# sub0canvas_module(), so that the build (cmake/module_targets.cmake), the boundary check (tools/check_modules.cmake) and the area gate
+# (tools/area_gate.cmake) read one account; each defines the function for itself.
+#
+#   sub0canvas_module(<name>
+#     SOURCES <file>...   in lib/src (none: a header-only module)
+#     HEADERS <file>...   in lib/include/sub0canvas (public) or lib/src (private)
+#     DEPENDS <name>...   the modules it may include and link directly ("protocol" is protocol/); what they depend on comes with them
+#     TESTS   <name>...   lib/tests/<name>.cpp, linked against this module alone: a test that needs more belongs to a module higher up
+#     TEST_DEPENDS <name>...  further modules those tests use, for the cases that check behaviour across modules (the module itself may not)
+#     BENCH   <text>...   benchmark row filters (Sub0Canvas_Bench --filter): every row belongs to exactly one module
+#     EXTERNAL <target>...) third-party targets its sources use
+#
+# A new file under lib/ must be listed here. A new DEPENDS is a design change: say why in the commit.
+
+sub0canvas_module(support
+  HEADERS hash.hpp json_util.hpp scan.hpp
+  EXTERNAL simdjson::simdjson)
+
+sub0canvas_module(blocks
+  SOURCES blocks.cpp
+  HEADERS blocks.hpp
+  DEPENDS support)
+
+sub0canvas_module(replies
+  SOURCES outline.cpp edits.cpp canvas.cpp turn_control.cpp
+  HEADERS outline.hpp edits.hpp canvas.hpp turn_control.hpp
+  DEPENDS blocks support
+  TESTS test_edits test_outline test_canvas_model test_replies test_turn_control test_views
+  TEST_DEPENDS identity
+  BENCH "foldRegions" "applyReply")
+
+sub0canvas_module(log
+  SOURCES event.cpp
+  HEADERS event.hpp
+  DEPENDS support)
+
+sub0canvas_module(layers
+  SOURCES layer.cpp
+  HEADERS layer.hpp layer_json.hpp
+  DEPENDS support)
+
+sub0canvas_module(store
+  SOURCES store.cpp inbox.cpp
+  HEADERS store.hpp inbox.hpp
+  DEPENDS log layers support
+  TESTS test_store test_inbox
+  TEST_DEPENDS document
+  BENCH "store replay" "store emit" "store putLayer" "store snapshotJson" "inbox ")
+
+sub0canvas_module(identity
+  SOURCES block_index.cpp hunks.cpp content_id.cpp
+  HEADERS block_index.hpp hunks.hpp content_id.hpp block_json.hpp
+  DEPENDS blocks support
+  TESTS test_block_index test_corpus
+  TEST_DEPENDS replies
+  BENCH "index cold" "index incremental" "index warm" "revive scan")
+
+sub0canvas_module(document
+  SOURCES layer_text.cpp snapshot.cpp
+  HEADERS doc_layers.hpp projection.hpp
+  DEPENDS identity layers store replies support
+  TESTS test_doc_layers test_golden_replay test_hunks
+  BENCH "layeredJson")
+
+sub0canvas_module(git
+  SOURCES git_plumbing.cpp
+  HEADERS source.hpp git_plumbing.hpp
+  DEPENDS support)
+
+sub0canvas_module(table_reader
+  SOURCES read_native_block_table.cpp
+  HEADERS block_row.hpp native_block_reader.hpp native_block_records.hpp
+  DEPENDS protocol
+  BENCH "native protocol")
+
+sub0canvas_module(history
+  SOURCES revision_index.cpp block_table.cpp native_block_table.cpp
+  HEADERS revision_index.hpp block_table.hpp native_block_table.hpp
+  DEPENDS identity git table_reader support
+  TESTS test_revision_index test_block_table test_native_block_table
+  TEST_DEPENDS replies document
+  BENCH "history " "block table")
+
+sub0canvas_module(query
+  SOURCES query.cpp
+  HEADERS query.hpp
+  DEPENDS document store support
+  TESTS test_query
+  BENCH "query ")
+
+sub0canvas_module(review
+  SOURCES anchor.cpp resolver.cpp claims.cpp view.cpp session.cpp
+  HEADERS anchor.hpp resolver.hpp claims.hpp view.hpp session.hpp
+  DEPENDS identity layers log store history git replies support
+  TESTS test_claims test_resolver test_views_sessions
+  BENCH "claims " "resolver " "session ")

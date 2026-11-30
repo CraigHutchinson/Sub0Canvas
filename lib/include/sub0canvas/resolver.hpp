@@ -20,7 +20,8 @@
 /// (`CanvasDocument`) and for git or any `DocumentSource` history (`HistoryDocument`, over the `RevisionIndex`).
 
 #include "sub0canvas/anchor.hpp"
-#include "sub0canvas/doc_layers.hpp"
+#include "sub0canvas/block_index.hpp"
+#include "sub0canvas/layer.hpp"
 #include "sub0canvas/revision_index.hpp"
 #include "sub0canvas/source.hpp"
 

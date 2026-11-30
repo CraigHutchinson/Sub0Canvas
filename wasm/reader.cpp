@@ -1,8 +1,12 @@
 // One frame per Wasm instance. JavaScript owns handles to offsets in this instance's memory.
-#include "sub0canvas/native_block_table.hpp"
+#include "sub0canvas/native_block_reader.hpp"
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <vector>
 
 namespace {
 std::vector<std::byte> bytes;

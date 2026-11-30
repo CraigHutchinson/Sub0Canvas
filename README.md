@@ -158,7 +158,7 @@ See [native desktop browsing](docs/GIT_SOURCE.md#native-desktop-viewer) for shor
 
 ## The C++ library (`lib/`)
 
-The canvas tooling that writes `layered-doc-1` lives here too, as a C++23 static library, `sub0canvas::sub0canvas`. It works on its own and does not depend on Sub0Squad. Sub0Squad is its first consumer.
+The canvas tooling that writes `layered-doc-1` lives here too, as a C++23 library, `sub0canvas::sub0canvas` (one static target per module, [docs/MODULES.md](docs/MODULES.md)). It works on its own and does not depend on Sub0Squad. Sub0Squad is its first consumer.
 
 | Header | What it is |
 |---|---|

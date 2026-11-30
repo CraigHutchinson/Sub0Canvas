@@ -1,6 +1,6 @@
 # The layered document: one canvas, many views, bound by stable block identities
 
-Status: **built** in this library (slices 1 and 2, then the compact index of S1) (`lib/include/sub0canvas/doc_layers.hpp`, `lib/src/doc_layers.cpp`, `test_doc_layers`): the block index,
+Status: **built** in this library (slices 1 and 2, then the compact index of S1) (`lib/include/sub0canvas/doc_layers.hpp`; the sources by module, [MODULES.md](MODULES.md), `test_doc_layers`): the block index,
 the issues layer, its summary, detail, inline detail and the `layered-doc-1` writer. The review and prose layers, and everything in
 [BACKBONE.md](BACKBONE.md), are design. This document moved here from Sub0Squad's `docs/LAYERED_DOCUMENT.md` on 2026-11-18; Sub0Squad keeps only the
 squad's integration and its tier 0 measurements (summarised at the end and linked).
@@ -74,7 +74,7 @@ A whole-file rewrite is not a special case. Signatures carry most blocks; names 
 rewrite that moves `factorial` to the top, changes `call`'s parameters and renames `term` to `multiplicative` in one step: every id survives.
 
 The order is deliberate. A signature is exact and cheap. A unique name is next best, because a model rarely renames and re-signs at once. Similarity is last,
-because two short functions can look alike. The thresholds are named constants in `lib/src/doc_layers.cpp`, and bodies of fewer than three tokens are never
+because two short functions can look alike. The thresholds are named constants in `lib/src/block_index.cpp`, and bodies of fewer than three tokens are never
 compared.
 
 ### Orphans

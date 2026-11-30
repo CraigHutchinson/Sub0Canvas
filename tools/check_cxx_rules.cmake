@@ -2,7 +2,7 @@
 # Run by the quick-tier ctest `check_cxx_rules`, or by hand:   cmake -DREPO=<repo root> -P tools/check_cxx_rules.cmake
 #
 #   1. no `std::mt19937`, `std::shuffle`, `std::random_device` or `<random>` outside app/ (their distributions and shuffle are implementation-defined: use bench/rng.hpp);
-#   2. no `std::hash<` in lib/src (implementation-defined: libstdc++ and libc++ differ; use the fixed hash in doc_layers.cpp or the content id);
+#   2. no `std::hash<` in lib/src (implementation-defined: libstdc++ and libc++ differ; use the fixed hash in hash.hpp or the content id);
 #   3. no `snprintf` or `sprintf` in lib/ and bench/ (`std::format` instead; the allowlist below is empty since slice B3);
 #   4. no statement in bench/ or lib/tests with two draws from a generator (`.below(`, `.range(`, `.percent(`, `.skewed(`, `.uniform(`, `.next(`) in one unsequenced
 #      expression: an argument list or an operator chain (unspecified evaluation order; docs/MOCK_SQUAD.md section 8). Draws in different declarators (`T a = r.f(), b = r.f();`),

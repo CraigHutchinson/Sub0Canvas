@@ -163,7 +163,7 @@ session has the same views and positions it had; quotas refuse with a structured
 ## 8. As built (2026-11-24)
 
 Files: `lib/include/sub0canvas/view.hpp` and `session.hpp`, `lib/src/view.cpp` and `session.cpp`, `lib/tests/test_views_sessions.cpp`, `bench/bench_session.cpp`; requirements R-PIN-1..13 in
-[REQUIREMENTS.md](REQUIREMENTS.md). Built on public APIs only (`Canvas`, `applyReply`, `Store`, `InboxReader`, the resolver); nothing in `doc_layers.cpp` or the block index was touched.
+[REQUIREMENTS.md](REQUIREMENTS.md). Built on public APIs only (`Canvas`, `applyReply`, `Store`, `InboxReader`, the resolver); nothing in the block index was touched.
 
 * **Records are events.** `view.put@1` and `session.put@1` carry the whole record (an upsert, last in merge order wins); `registerViewReducers` folds them into `ViewsState` and adds the
   subscription reducers if the registry has none. `LogViewStore` is the one `ViewStore`. Pending edits and presence are the session's memory, never the log's, so a resumed session has its

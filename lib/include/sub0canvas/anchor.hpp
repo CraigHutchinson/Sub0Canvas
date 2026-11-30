@@ -7,7 +7,8 @@
 /// Named `SourceAnchor` because `Anchor` (doc_layers.hpp) is the layer item's resolved place; the resolver (resolver.hpp) turns the one into the other's fields.
 /// Pure data and pure functions, no I/O.
 
-#include "sub0canvas/doc_layers.hpp"
+#include "sub0canvas/block_index.hpp"
+#include "sub0canvas/layer.hpp"
 
 #include <string>
 #include <string_view>

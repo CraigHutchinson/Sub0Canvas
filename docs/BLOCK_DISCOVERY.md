@@ -15,7 +15,7 @@ it, and every later use case (history, PR comments, an editor's margin) inherits
 ## 2. Today's limits, measured
 
 `foldRegions(text, bool python, bool all)` is a line heuristic: braces for C-like text, `def` and indentation for Python. The language is a `bool`,
-chosen by `isPythonPath` (a `.py` suffix), and threaded through five call sites (`outline.cpp`, `canvas.cpp`, `doc_layers.cpp` twice, the public
+chosen by `isPythonPath` (a `.py` suffix), and threaded through five call sites (`outline.cpp`, `canvas.cpp`, `layer_text.cpp` and `block_index.cpp`, the public
 API). A probe against the v0.2.1 library (2026-11-18, `foldRegions(text, python, true)`) gave:
 
 | input | found | what is wrong |

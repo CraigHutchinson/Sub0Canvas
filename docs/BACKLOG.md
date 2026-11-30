@@ -71,8 +71,8 @@ Phase 2 is sequential (each slice is used before the next is built). The rest of
     e. Retire `cmake/platform_msvc.cmake`: raise the Sub0Platform issue (item 3 names the `strerror` half), bump the pin, delete the adapter.
     f. The tests of `app/` leave the requirement-test loop in `CMakeLists.txt`.
     g. Design documents' opening status paragraphs shrink to one word and a date; their built-lists duplicate RESUME (BACKBONE section 2 included).
-18. **Module boundaries** ([MODULES.md](MODULES.md) section 5, in its order; each its own change, golden bytes, metrics and the timing gate unchanged): (1) targets
-    and slice tests for block discovery, replies and the block-table reader; (2) layer data out of `doc_layers`; (3) the snapshot writer, rendering and diagnostic
-    parser out of `doc_layers.cpp`; (4) block-table rows without the index header; (5) one batch blob reader in `app/`, before 17d.
+18. **Modules, what is left** ([MODULES.md](MODULES.md); the targets, boundary checks and area gates are built; each step its own change): (a) one batch blob
+    reader in `app/`, before 17d; (b) public headers that still include more of the library than they use, found by reading them against their module's
+    `DEPENDS`; (c) raise in Sub0Perf a way to give its gate the rows it must measure, then decide the push-time area timing ([DECISIONS.md](DECISIONS.md) section 9).
 19. **macOS** (desired, postponed by the owner 2026-11-30; v0.5.0 was tagged without it): port Sub0Platform's POSIX sources, which are Linux-only, replace `std::views::enumerate` where Apple's libc++ lacks it, then turn the hosted
     leg on with a runner label that is still served. What failed is in [TESTING.md](TESTING.md#legs-outside-the-full-tier).

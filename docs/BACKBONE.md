@@ -47,6 +47,9 @@ Three limits shape everything below:
 
 ## 3. The mechanisms
 
+The code that carries them is split into modules whose boundaries the build enforces ([MODULES.md](MODULES.md)): a new mechanism names its module and what
+it uses before it is built, and the three axes (data-driven, extensible, performance at the core) are judged per module, with its own tests and timing rows.
+
 Seven mechanisms, each small, each usable without the others. The names in `code` are the proposed C++ types (namespace `sub0canvas`).
 
 ### 3.1 Items with a source, state and tags
