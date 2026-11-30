@@ -66,12 +66,12 @@ private:
     mutable std::set<std::string> boundary_;   ///< the commits a shallow clone cut off (its `shallow` file)
 };
 
-/// Runs `git -C repo <args>` through the shell (stdin from `stdinFile` when given): the output, or nullopt when git could not run or exited non-zero.
 /// Whether an argument may reach the shell `runGit` uses: not empty, and without a character that could leave its quotes or chain a command (refused rather than
 /// escaped for two shells).
 [[nodiscard]] bool shellSafe(const std::string& value);
 
-/// The one process runner of the command line; `args` must already be shell-safe (`pathspecArgs`).
+/// The one process runner of the command line: `git -C repo <args>` through the shell (stdin from `stdinFile` when given), the output, or nullopt when git
+/// could not run or exited non-zero. `args` must already be shell-safe (`pathspecArgs`).
 [[nodiscard]] std::optional<std::string> runGit(const std::string& repo, const std::string& args, const std::string& stdinFile = {});
 
 /// The pathspec arguments of a scope: ` -- "a" "b"`; empty for the whole tree. nullopt when an entry holds a character the shell cannot be trusted with.
