@@ -7,16 +7,6 @@ Stress the history and the viewer with one real extraction instead of fixed-size
 
 Second product, same session: a codified anonymiser. It reads an extraction and writes a mirror that keeps the organisation of the work (tree, spans, which commit and pull request touched which blocks and hunks, the similarity between a block's versions) and none of the work (identifiers, strings, comments, subjects, authors become placeholder text). Only the mirror may be stored or committed; the extraction stays in git-ignored `out/` and is deleted after use.
 
-## Left
-1. **Pick the area by churn, not by size.** A whole-bundle snapshot grows as files times turns, so choose a narrow hot subtree (hundreds of files, a hundred or more turns) over a wide cold one. The first count of per-directory churn over 30 days is slow on a monorepo; run it once and keep the numbers.
-2. **A scope that extends back in time.** `sub0canvas snapshot` takes `--history N` today. Add a way to grow the window dynamically (older revisions on demand, by date or count) so a view can start recent and reach back, without re-reading what it already holds. Conceptually the turns begin at the first commit; in practice the window is bounded and the viewer says where it stops.
-3. **Compact unchanged history.** A turn repeats every file; as turns grow the list must not. Carry only what changed (the per-turn `eventsFrom` and files by content id are in [SCALE.md](../SCALE.md) 6.1, point 2) and fold runs of turns that did not touch the selected block or area into one entry.
-4. **Block-to-commit tracing.** From a block, list the commits that changed it, in order, and where a commit changed only a sub-range of the block, the range. Today a commit anchors to the whole block (`commits` layer) and an event says `edited` without a span; hunk ranges are the missing datum.
-5. **A pull request layer.** From local git alone: the pull request number, branch and merge subject in a merge commit's header. From the forge, read-only through the logged-in `gh` CLI into `out/`: title, body, comment and review counts, review threads anchored to files and lines. Anchor each review thread to the blocks at the commit it was made on. Forge calls carry only repository and pull request numbers; the owner approves the first run.
-6. **A tracker layer.** Bug tickets are where a failure is described by its evidence: a log line or stack trace, a symptom message, the files and functions named in it, the versions affected and the ports (the same fix backported to other lines). Read them through the owner's tracker connector (read-only, into `out/`), search by the area's paths and symbols and by the messages that recur, and anchor each ticket to blocks three ways: a stack frame or file:line that resolves to a block at the revision the ticket names (the source-anchor resolver in [BACKBONE.md](../BACKBONE.md) handles a moved block), a quoted symbol or message that a block's text contains, and the commits and pull requests that reference the ticket key. Keep the evidence structured (frames as path, symbol, line; message templates with their variable parts masked), so tickets that share a message or a frame group together and a block shows every ticket that has hit it. A ticket's claim about the code can be wrong (a note that a function is unreachable on a path where the source says otherwise); keep the claim and the checked outcome apart, as in [sessions/canvas-prose-verification.md](canvas-prose-verification.md). The tracker's names, keys and links never enter this tree.
-7. **The anonymiser.** One deterministic, seeded pass: file and directory names, identifiers, strings and comments become generated word soup of the same length and token shape; line counts, block spans, nesting, and the Jaccard similarity of a block's versions are preserved so reconciliation behaves as it did on the original; commit subjects, pull request titles, bodies, comments and authors become placeholder text with the same graph (who touched what, in which order, which review thread sits on which block); tracker keys become generated keys, stack frames keep their depth and resolve to the mirror's blocks, and message templates keep their shape and recurrence counts. A leak check runs over the mirror with the local private-terms guard before anything is written outside `out/`. Success is measured, not asserted: the library's block counts, event kinds and fan-out on the mirror match the extraction to within a stated tolerance.
-8. **Gate on shape.** Record the extraction's numbers (files, turns, blocks, commits per block, hunks per block, pull requests, threads, tickets per block, frames per ticket) and the mirror's, and add the mirror's counts as the representative minimums for `tools/scale-check.mjs`, so a later build is judged against a realistic size.
-
 ## Done means
 * One command makes the extraction of a named area and window into `out/`, and the viewer opens it on the latest turn with a block's commit list, the changed sub-ranges and the pull request layer.
 * The measured table (snapshot time and memory, bundle size, viewer parse, heap, click latency in a foreground window, DOM nodes) is in [SCALE.md](../SCALE.md) under profile B, numbers only.
@@ -29,5 +19,152 @@ Second product, same session: a codified anonymiser. It reads an extraction and 
 * Click timing is only valid in a foreground window; a throttled pane steps in whole seconds.
 * `gh` is logged in to the owner's forge host with repository scope; use read-only calls, and keep the responses in `out/`.
 
-## First numbers and follow-ups
-A first library-block measurement of the 30-day hot set, and the follow-ups it raised (why a third of hunks sit outside every block; the design options), are in [scale-dataset-plan.md](scale-dataset-plan.md) section 14. Left from this brief: the cause table for outside hunks, compact turns, the adapters.
+AGENTS.md says nothing leaves the machine, so every agent stage below runs on a local model by default, and the pipeline must finish with no agent at all.
+
+## 1. Goals
+
+* **G-A**: one command extracts a named area and window of profile B into git-ignored `out/gold/<run>/`. Every stage writes a manifest (input hashes, output hashes, counts, tool versions, timings), so a run resumes and can be purged on demand.
+* **G-B**: a separate program builds a synthetic git repository, forge JSON, tracker JSON and a viewer bundle from a committed profile and a seed. Its metrics match gold within the tolerances in section 6, and it scales or focuses by parameter.
+* **G-C**: the library and viewer slices this work exposes, each shippable alone and judged on gold locally and on the replica in CI.
+
+## 2. Architecture
+
+```
+profile B --(git, forge CLI read-only, tracker read-only)--> tools/gold/ --> out/gold/<run>/ (raw, joined, anchored, measured)
+                                                                   | distil (deterministic) + leak check + owner review
+                                                                   v
+                                                fixtures/profile/b-<n>.json   (the only thing that leaves out/)
+                                                                   |
+tools/replica/ (seed, --scale, --focus) --> out/replica/<seed>/ repository + forge.json + tracker.json --> sub0canvas snapshot --> bundle
+                                                                   |
+                                        tools/shape/ (neutral measurer: bundle -> metrics.json), used by both sides
+```
+
+* **Separate programs.** `tools/gold/` and `tools/replica/` share only `tools/profile/schema.js` (the closed schema and its fixed bucket edges) and the neutral `tools/shape/` measurer, which reads bundles only. A quick-tier test scans imports and fails if either side imports the other. `tools/replica/` may reuse the mirror's lexicon and its fast-import writer.
+* **Paths.** gold refuses an `--out` outside `out/gold/`. The area is an alias that `repos.json` resolves, so no private path reaches argv history or a committed script. The extractor is generic and names nothing private.
+* **Same pipeline on both sides.** The replica goes through the real `sub0canvas snapshot` and the library, so block counts and event kinds measure the product, not the generator.
+
+## 3. Profile schema (`replica-profile-1`)
+
+* **Closed.** Numbers, and strings drawn from enums the schema declares. No free strings, no hashes (salted ones too: equality across profiles and dictionary attacks on short identifiers leak), no per-file records. Bucket edges are fixed in the schema (log2 for sizes, steps of 0.05 for ratios), never derived from data.
+* **k-anonymity.** A bin below k (default 5) merges into its neighbour. The top bin is open-ended (`>=4096`). Counts above 100 round to 2 significant figures. Time is relative days only.
+* **Sections.**
+  * `tree`: depth histogram, files per directory, kind mix (braces-code, indent-code, text, sidecar, binary).
+  * `files`: lines, blocks per file.
+  * `blocks`: span lines, nesting depth, children, signature token count.
+  * `commits`: count, files, blocks and hunks per commit, inter-arrival, merge fraction.
+  * `blockHistory`: commits per block, hunks per edit, partial-edit fraction (hunk inside the block, not the whole block), hunk span as a fraction of the block, Jaccard of consecutive versions, event-kind counts (born, edited, moved, renamed, merged, retired, revived), co-touched blocks per commit.
+  * `prs`: commits per PR, threads per PR, comments per thread, thread-anchored fraction, PRs per block, body length.
+  * `tickets`: frames per ticket, frame depth, template recurrence, tickets per block, anchor-kind counts (frame, symbol, ref), claim outcomes (confirmed, refuted, unchecked), ports.
+  * `workPatterns`: the procedural model of how people work in the area, not what they wrote. Rework (a block edited again within 1, 7 and 30 days of its last edit; edit-then-revert pairs; a retire followed by a revive), overlap and conflict (blocks touched by two or more open changes at once; merge-time conflict fraction; rebase-forced re-edits), access (which fraction of blocks take which fraction of edits, a Zipf-like exponent per file kind; a hot-core versus long-tail split; a time-of-week activity shape), coupling (blocks co-edited with the same partner across commits; file pairs that change together), review rework (commits added after a review thread opened, threads that cause an edit to the thread's block), and defect feedback (a ticket followed by an edit to the blocks its frames name, with the lag in days). All are fitted distributions with fixed parameter ranges, not event lists.
+  * `text`: token-length and line-length histograms, comment fraction.
+  * `targets`: the gold metrics the replica must hit at scale 1.
+* The replica is the stronger anonymisation path because it needs no event list: the work patterns above are fitted once from gold and the replica re-creates the rework, conflict and access behaviour by simulation (section 5). The exact ordinal skeleton (which commit hit which block, in order) is a fingerprint and stays in `out/`, driving local replay only.
+
+## 4. Gold stages (`node tools/gold/run.mjs --area <alias> --since <date> [--stage X] [--resume]`)
+
+| stage | kind | input | output | acceptance |
+|---|---|---|---|---|
+| G0 churn census | det | git log, 30 days, `--name-only` | churn.tsv (directory, commits, files) | run once and kept; an area with 100 or more commits and 300 to 3,000 files |
+| G1 history | det | area, window | commits.ndjson (first parent, merges, parsed merge header: PR number, branch) | count equals `git rev-list --count`; every merge header parsed or listed |
+| G2 replay + hunk join | det | `sub0canvas snapshot` blocks per turn; `git diff -U0` | block-events.ndjson with block-relative hunk spans | every hunk lands in a block or an explicit between-blocks bucket; totals reconcile with the diff's line counts |
+| G3 forge fetch | det | PR numbers from G1 | raw/gh/*.json (pull, reviews, review comments with path, line, commit) | owner approves the first run; calls carry only repository and PR numbers; rate-limited; cached |
+| G3a thread digest | agent (optional) | one thread's JSON | `{prRef, threadId, topic enum, summary <= 300 chars}` | schema-valid; used in the gold viewer only, never in the profile |
+| G4 tracker fetch and parse | det | keys found in commits and PRs; area symbols and paths | tickets.ndjson; frames (path, symbol, line); templates (numbers, hex, paths, quotes masked) | every key in a commit or PR is fetched or listed as unreachable |
+| G4a evidence consolidation | agent | a group of raw messages or traces the regex parse left ambiguous | `{groupId, template, memberIds[], frames[]}` | the template's regex matches every member; each frame's path exists at the named revision; otherwise rejected and the deterministic grouping stands |
+| G5 anchoring | det | frames, symbols, refs, `RevisionIndex` | anchors.ndjson `{ticket, block, via, revision}`, ambiguous.ndjson | a frame resolves through the source-anchor resolver; a symbol only on an exact substring of the block's text |
+| G5a ambiguity and claims | agent | ticket text plus candidate block ids and texts | `{ticket, choice: candidate id or none, claims: [{kind enum, block, quote}]}` | the choice is one of the candidates; each quote is a substring of the ticket; a claim's outcome is set later by deterministic checks, never by the agent |
+| G6 bundle and measure | det | G2 to G5 | gold.bundle.json, metrics.json (counts, histograms), K0 samples | scale-check passes the new minimums; the viewer opens on the latest turn |
+| G7 distil and leak check | det | metrics, histograms | profile candidate | every check in section 7 passes; the owner reviews the diff before it is copied to `fixtures/` |
+
+Starting point: `tools/gold/run.mjs` (G0, G1 and a first cut of G2), pinned by `test/gold.test.js`; its cost is in [SCALE.md](../SCALE.md) 6.4. Cost rule: one batched
+git walk per stage, pathspecs split only to fit a command line.
+
+**Git settings.** Every git call in the gold stages and in `sub0canvas` runs with `diff.renameLimit=32767` (git's maximum), passed per command and never written to a user's config, because above 1,000 files git skips rename detection and a moved file reads as a delete plus an add. The census found commits large enough to trip it.
+
+**Agent contract.** Prompt templates are versioned files in `tools/gold/prompts/` and hold no private text; private text enters only as the record at run time. Cache key: sha256 of stage, template hash, record hash, model id and parameters, stored in `out/gold/cache/agent/`, so a rerun is byte-identical; a miss with `--no-agent` uses the deterministic fallback. Agent output reaches the profile only as counts (group sizes, anchor kinds, claim outcomes).
+
+## 5. Replicator (`node tools/replica/cli.js --profile <f> --seed N [--scale s] [--focus area|change:<shape>|window:<days>|ticket:<shape>]`)
+
+* **R1 tree and blocks.** Brace-language word soup in which only an allowlist of language keywords survives, so the braces provider finds the intended blocks. Spans and nesting come from the histograms.
+* **R2 history, as a simulation of work.** Synthetic authors pick blocks by the fitted access distribution, open changes that overlap in time, rework their own blocks at the fitted lags, revert, rebase and conflict at the fitted rates, and fix ticketed blocks after the fitted delay. Rework, overlap, conflict and co-edit counts therefore arise from the model and are measured against gold, instead of being copied from it. Each commit is planned as (blocks, hunks, block-relative spans). An edit is built to reach a target Jaccard (swap k of n tokens). Merge commits carry synthetic PR headers.
+* **R3 forge and tracker JSON.** The raw shapes of G3 and G4. Threads anchor to block lines at the commit; tickets carry frames that resolve to synthetic blocks, templates with recurrence counts, generated keys, and claims with planted refutations.
+* **R4 subsetting.** `--scale` multiplies files and commits. `--focus` keeps the neighbourhood: the blocks a change, ticket or window touched, plus their history back to the start of the window. Profile targets scale linearly (`scaleTargets()` in the schema module).
+
+## 6. Tolerances (replica at scale 1 against gold locally, against `targets` in CI)
+
+* Totals (files, blocks, commits, PRs, tickets): within 10%.
+* Event-kind shares: within 3 percentage points.
+* Histograms (commits per block, hunks per block, fan-out, frames per ticket): total variation distance at most 0.10, and p50 and p90 within 15%.
+* The top bucket of commits per block is occupied.
+* Viewer: DOM nodes within 15% and bundle bytes within 20% (deterministic); parse time and click latency within 30% (local only, same host, foreground window).
+
+## 7. Anonymisation enforcement
+
+1. **Local private-terms guard** on commit, commit message and push (already wired). G7 writes the area's distinctive identifiers (tokens of 5 or more characters absent from a public English and keyword list, the most frequent N) to a local-only directory the guard also reads.
+2. **Deliberately excessive masking.** The anonymiser does not try to keep text plausible. Every identifier, string, comment, path segment, commit subject, ticket title and author is replaced by a seeded random word from the replica lexicon (one consistent map per run, so renames and moves still line up); language keywords that are not needed to find blocks are replaced as well, so the code's intent is not recoverable from its vocabulary. Only the structure the library reads survives: braces and indentation, line counts, spans, nesting, token counts and the similarity between versions. The map is discarded after the run.
+2b. **Leak scanner** (`tools/leak/scan.js`) over every artifact bound outside `out/`: (a) schema-closed validation, any non-enum string fails; (b) the guard's text mode; (c) every token of 4 or more characters comes from the replica lexicon or the keyword allowlist, and any hit against the gold token set fails; (d) no bin below k; (e) a re-identification probe: the profile's joint (lines bin, blocks bin, depth) matches at least k gold files, and no 8-gram of gold line lengths appears in replica files; (f) no number above 100 with more than 2 significant figures.
+3. **One gate out of `out/`.** `gold export-profile` is the only command that writes outside it; it runs the scanner and prints a diff for the owner. In CI the gold token set is absent, so only (a), (c) against the lexicon, and (d) apply.
+4. **Program separation**: the import test of section 2, and a CI check that `tools/replica` never reads `out/gold`.
+
+## 8. Library and viewer slices (S up to 1 day, M 2 to 4 days, L 1 to 2 weeks)
+
+| slice | what | size | depends on |
+|---|---|---|---|
+| X2 compact turns | snapshot writes per-turn `eventsFrom` and texts by content id end to end; the viewer folds runs of turns that did not touch the selection | M | none |
+| X3 block-to-commit trace | the inspector lists a block's commits in order with changed sub-ranges (hunk ranges are built) | S-M | none |
+| X4 scope growth | `--since`/`--until`, `--history` above 200, `snapshot --extend <bundle> --older N` appends older turns without re-reading | L | X2, the replay-root id problem (section 11) |
+| X5a PR layer, local | merge header to a PR item (number, branch, subject) anchored to footprint blocks | S | none |
+| X5b PR layer, forge | review threads anchored to blocks at their commit through the resolver | M | X5a, G3 raw shape |
+| X6 tracker layer | frames and templates, three anchor kinds, claim against checked outcome | L | G4/G5 schema, resolver |
+| X7 foreground latency | K0 over a bundle with a foreground-window check; numbers by scope size only | S | none |
+| X8 scale-check | minimums from the profile (multi-commit blocks, partial-edit fraction, PRs, threads, tickets per block); `--profile <f> --scale s` | S | profile v0 |
+
+## 9. Order and parallel sessions
+
+* **Day 0 to 1** (owner's machine, private access): G0, G1, G2 with the deterministic hunk join; no library change needed.
+* **In parallel**: schema and leak scanner (starting from a profile hand-filled with the mirror's numbers); replica R1 to R2 against that draft; X2 and X5a, independent slices.
+* **Week 1**: G6 and G7 produce profile v0; the replica tunes to tolerance on tree, blocks and history; X3; X8.
+* **Week 2**: G3, then X5b and R3 forge; G4 and G5, then X6 and R3 tracker; the agent stages G3a, G4a, G5a land last and stay optional.
+* **Week 2 to 3**: X4 (riskiest, its own session); X7 at gold scale.
+* Gold stages run only in the owner's session on the owner's machine. Every other session works from the committed profile and the replica and never sees private data.
+
+## 10. CI gating
+
+* **Quick tier** (every push, under 60 s): schema and leak test over `fixtures/profile`; the import-separation test; the replica at `--scale 0.05`, seed 1 (about 60 files, about 30 turns); `sub0canvas snapshot`; `scale-check --profile --scale 0.05`; `loadEntries` and the latest-turn default; byte-identical regeneration of a small pinned replica fixture.
+* **Full tier** (release tags): the replica at scale 1 and one `--focus ticket` subset; gate the deterministic metrics against `targets` within the tolerances. Timing is never gated in CI.
+* **Local release check** (owner): gold and replica side by side through K0 in a foreground window; numbers by scope size only go to SCALE.md 6.1.
+
+## 11. Risks
+
+* **Back-extension changes block ids.** Ids are birth hashes local to a replay root, so extending a scope back re-roots it and renames every block. X4 needs a fixed root plus a prepended segment with an id-carry map, or a reroot with a remap table; decide inside X4 and test on the git fixture first.
+* **A month may still be flat.** If commits per block stays mostly 1, the stress is absent. Measure first; widen to 90 days or a hotter area.
+* **Word soup may fold differently from real code.** Keep keywords and brace structure; compare block counts per file kind, not only in total.
+* **Jaccard targeting on tiny blocks** has coarse steps; accept bucket-level agreement.
+* **Local model quality and throughput** on long threads and traces: agents are optional and cached; measure hit and reject rates.
+* **Windows git process cost** (about 0.1 s each): use one long-lived `cat-file --batch` and batched `diff -U0`.
+* **Disk**: whole bundles grow as files times turns (213 MB at 8 turns, 1,590 files). Do X2 before a month of turns, or cap turns in G6 until then.
+* **Residual identification by numbers** ([SCALE.md](../SCALE.md) section 8): rounding, k-merging and the probe reduce it and do not prove it away; hence D2.
+
+## 12. Decisions (taken by judgement; the owner may overturn any)
+
+* **D1.** Agent stages run on a local model only; no hosted assistant reads `out/gold`. Everything also runs with no agent at all.
+* **D2.** Commit the fitted profile only (histograms at k=5 and the work-pattern parameters). The ordinal skeleton never leaves `out/`, because the replica regenerates the patterns by simulation.
+* **D3.** First area: the most active directory by 30-day churn that has 100 or more commits and 300 to 3,000 files, named by alias in the untracked `repos.json`. The first forge and tracker fetch is still the owner's approval, asked at the point it runs.
+* **D4.** The private-terms extension writes to the local guard automatically, and the owner sees the term count and the guard's first hits on the next commit.
+
+## 13. First three steps (each yields numbers within a day)
+
+1. **Census and area.** Run G0 and G1; pick the area. Record commits, files, merges with PR headers and their share.
+2. **Hunk-join prototype (G2).** Join `git diff -U0` hunks to block spans from snapshot turns over the week already measured, then over 30 days. Report the commits-per-block histogram, multi-commit blocks, partial-edit fraction and hunks per edit. If multi-commit blocks stay below about 100, change the area or window before building anything else.
+3. **Profile schema v0, leak scanner v0, replica R1 to R2.** Include one work-pattern measure (rework within 7 days) in the first profile so the simulation is tested from the start. Run them on those histograms; compare block counts and commits-per-block distance between gold and replica at scale 1 and 0.05; run the leak scan on the profile.
+
+## 14. Follow-ups from the first measurement, in order
+
+The measurement is [SCALE.md](../SCALE.md) 6.4.
+
+1. **Say why a hunk is outside.** Extend `diffHunks` from `{total, outside}` to a count per cause: file added or deleted, inside an added block, between blocks (gap), before the first block, after the last block, and in a file where block discovery found no block. Cheap, in the library, and it turns the 32% into a table. Then classify the gap text with the heuristic in `hunkKind`.
+2. **Decide the design response from that table.** Candidates: a file-level "header" pseudo-block (include and using lines, preprocessor, file comments); a "globals" pseudo-block per file for top-level declarations; attaching a leading comment to the block it documents; counting gap hunks on the file in the commits layer so a commit's footprint stays complete. Choose by the share each recovers; none before the numbers.
+3. **Compact turns (X2)** so `--history` can pass 150 and the sample can be repeated on a month.
+4. **Adapters** ([ADAPTERS.md](../ADAPTERS.md)) replace the gold forge and tracker stages.
+5. **Keep the heuristic honest:** `sample` is a bounded text probe (`--stage sample`, defaults 60 files, 400 commits, 240 seconds, partial output still classified); it is not the measure of record.

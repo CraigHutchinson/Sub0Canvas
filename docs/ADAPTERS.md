@@ -63,7 +63,7 @@ The viewer and every query degrade the same way: a layer that has no source is a
 * A forge or tracker item is stored with its source namespace; duplicates across sources are linked, never merged (BACKBONE rule 3).
 
 ### 6. What this changes for the scale work
-* The gold pipeline's census and hunk walks stay as measurement tools. Its forge and tracker stages (G3/G4 in [scale-dataset-plan.md](sessions/scale-dataset-plan.md))
+* The gold pipeline's census and hunk walks stay as measurement tools. Its forge and tracker stages (G3/G4 in [scale-extraction.md](sessions/scale-extraction.md))
   are replaced by the adapters: the extraction becomes `sub0canvas snapshot` with layers on, and the pipeline only measures the bundle it produces.
 * The anonymiser and the synthetic replica work on the layered document, after the adapters, so they need no knowledge of any source; an adapter's raw
   output is never stored outside `out/`.

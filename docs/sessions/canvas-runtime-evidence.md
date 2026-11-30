@@ -1,6 +1,6 @@
 # Follow-up session for runtime evidence on canvas
 
-[Backlog](../BACKLOG.md) item 14 · [Layers](../LAYERED_DOCUMENT.md) · [B0 format work](b0-format-catch-up.md)
+[Backlog](../BACKLOG.md) item 14 · [Layers](../LAYERED_DOCUMENT.md) · [Format release work](../BACKLOG.md) (item 2)
 
 ## Goal
 

@@ -237,6 +237,17 @@ Not changed: the rules and their tie orders (by id, and by path then position), 
 
 Remaining against section 4: per-user, per-blob sharing across clones (A19: the analysis cache is per index and off by default); LSH or an inverted index for the merge pass (S2); expiry of retired blocks after a horizon (the retired set and its postings only grow); S0's 10^7 and 10^9 line runs.
 
+### 6.4 Measured: block-level edits on profile B (2026-11-27)
+
+Numbers only. The follow-ups they raised are in [sessions/scale-extraction.md](sessions/scale-extraction.md) section 14. The first gold stages took 3 git calls and
+about 4 minutes over a 371-file set; one snapshot per file took over a minute each.
+
+**G2 on library blocks** (362 files of the 30-day hot set, 150 first-parent turns each, 4 snapshot slices): 1,093 blocks edited at least once; 168 by two or more commits, 40 by three or more, at most 9 on one block; 1,357 edit events, 96.6% of them partial (the hunks cover less than the whole block). Of 10,219 diff hunks, 3,300 (32%) touch no block present at both revisions. The git function-name proxy had counted 1,618 functions hit by two or more commits over the full 30 days; the difference is mostly the window (150 turns) and first-parent turns, which fold a merged branch's commits into one.
+
+**Outside-block hunks are a design signal, not noise.** They are the changes the block model has no place for. A bounded sample (60 files at a fixed stride, 400 commits, one git walk, text-only classification, 2,792 hunks) cannot separate "outside every block" from "inside a large block", because that needs the library's spans. What it does show by text alone: 8% of hunks are comment-only, 4% include or using lines, 1% preprocessor lines, 1% scope or type lines, so about 14% are shapes that sit outside a function by nature; headers carry the most comment and preprocessor hunks (about 20% of header hunks are one of the two); about 75% sit after a named function in git's header, which is where in-block edits and between-block edits look the same. Treat the 32% as an upper bound for that group until the library reports the cause.
+
+A second sample through the library (20 files, 60 turns) did not finish inside its 200 second budget and was stopped, so the cause of each outside hunk is still open. The slice runs of 56 to 93 files and 150 turns take minutes each; whole-bundle growth (files times turns) is the cost, which is what compact turns remove.
+
 ## 7. Proving at scale
 
 | rung | data | what it proves |

@@ -29,7 +29,7 @@ It does not decide how use cases are built on the mechanisms (a scheduler's poli
 
 ## 2. The model as it stands
 
-| concept | today (v0.2.x) | where |
+| concept | as designed (built state: [RESUME.md](RESUME.md)) | where |
 |---|---|---|
 | document | a set of files, each with a linear revision history | `canvas.hpp` (`Canvas`) |
 | block | a function-like region with a stable id, carried through edits by signature, name, then body similarity; retired, merged or revived | `doc_layers.hpp` (`BlockIndex`) |
@@ -108,17 +108,9 @@ struct Link {                      // to another item
 
 One append-only log per document: every change to the backbone is an event, and every view, inbox and replay is derived from the log.
 
-```cpp
-struct Event {
-    std::uint64_t seq;             // dense, monotonic within the log: the cursor
-    std::string kind;              // see the table
-    std::string source;            // which adapter or actor
-    std::string actor;             // who: "squad/worker/app#2", "person/craig", "github/user/x"
-    std::string subject;           // an item key, a block id, a path, a claim id
-    std::string time;              // ISO 8601, for display only: order is seq
-    std::string data;              // JSON object, kind-specific (the new state, the tag, the old name)
-};
-```
+The envelope as built is `Event` in [event.hpp](../lib/include/sub0canvas/event.hpp): `kind` (`name@version`), `writer`, `lamport`, `subject`, `time` (display
+only), `payload`, and `extra`, kept verbatim (A7). It has no `seq` and no `type` (A22): order is lamport then writer (`eventOrder`), and a reader's position is an
+index into one log (`EventSource::since(from)`).
 
 | kind | subject | data |
 |---|---|---|
@@ -138,7 +130,7 @@ Rules:
   written from the store. A store is rebuilt by replaying the log.
 * **Per-turn or cumulative?** The two documents disagree today: Sub0Squad's LAYERED_DOCUMENT.md says the turn file's `events` is cumulative, while this
   viewer assumes per turn (and strips a repeated prefix). Decision proposed: the **log is cumulative** (it is the log); a turn file's `events` holds
-  **only the events since the previous snapshot**, with `eventsFrom` giving the first `seq`. A reader that wants all of it reads the log.
+  **only the events since the previous snapshot**, with `eventsFrom` giving the first log position. A reader that wants all of it reads the log.
 * The log does not replace Sub0Squad's journal (section 8): the journal records the squad's *decisions* about jobs; the backbone log records changes to
   *layers*. Where one causes the other, the event's `data` carries the other's id, so the two can be joined, never merged.
 
@@ -257,7 +249,7 @@ class Log {                                                     // the persisten
 public:
     virtual ~Log() = default;
     virtual void append(const Event&) = 0;
-    [[nodiscard]] virtual std::vector<Event> since(std::uint64_t seq) const = 0;
+    [[nodiscard]] virtual std::vector<Event> since(std::uint64_t from) const = 0;   // a position in this log, not a field of the event (A22)
 };
 // MemoryLog (tests, the squad's per-attempt use) and FileLog (NDJSON, canvas-events-1, torn final line discarded on open, as Sub0Squad's journal does).
 ```
@@ -268,7 +260,7 @@ Rules:
    already owns its journal, and it avoids file locking across platforms.
 2. **The core stays pure.** No sockets, no threads, no clock reads, no environment. Time and I/O come in through `Log`, `Clock` and the adapters.
 3. **Deterministic replay.** The same log gives the same store, so a view can be reproduced offline, and a test can be a log file.
-4. **Bounded growth.** Snapshots (`store.snapshot()` written beside the log at a `seq`) let a reader skip the prefix; the log is never rewritten.
+4. **Bounded growth.** Snapshots (`store.snapshot()` written beside the log at a log position) let a reader skip the prefix; the log is never rewritten.
 
 ## 5. Sources: the adapter interfaces
 
@@ -426,7 +418,7 @@ meant. A new schema name is used only if a field changes meaning, and none does.
 | `sources` | top level | `{name: {kind, capabilities, cursor}}` | sources |
 | `revisions` | top level | `[{id, parents, author, time, message}]` for history views | sources |
 | `claims` | top level | the live claims at the snapshot | backbone |
-| `eventsFrom` | top level | the first `seq` in `events` (section 3.3) | backbone |
+| `eventsFrom` | top level | the first log position in `events` (section 3.3) | backbone |
 | `index.root` | top level | the revision a replay started from (section 6) | sources |
 
 Two smaller fixes the viewer asked for are adopted: turn files are written with `\n` line endings (they already are), and revision text files escape

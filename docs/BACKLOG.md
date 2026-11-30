@@ -1,11 +1,11 @@
 # Backlog
 
-Status: living (2026-11-25). One ordered list of what is left; an item that is done leaves the list (git history and the tags keep it, [RESUME.md](RESUME.md) says what exists). Each item names its slice
+Status: living (2026-11-30). One ordered list of what is left; an item that is done leaves the list (git history and the tags keep it, [RESUME.md](RESUME.md) says what exists). Each item names its slice
 ([BACKBONE.md](BACKBONE.md) section 10, [AUTHORING.md](AUTHORING.md) section 7, [BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) section 5, [CHANGE_VIEWS.md](CHANGE_VIEWS.md) section 8) and the requirements it must meet are in
 [REQUIREMENTS.md](REQUIREMENTS.md). Why each choice was made: [DECISIONS.md](DECISIONS.md).
 
 ```
- now: cleanup to one format ─▶ v0.5.0 ─▶ Sub0Squad PR            phase 2: the authoring tool           phase 3: history and scale        phase 4: widening
+ now: cleanup to one format ─▶ v0.5.0 ─▶ Sub0Squad PR            phase 2: agent review 01-08 first     phase 3: history and scale        phase 4: widening
  gate and test audit (parallel)                                  V1a page ─▶ V1 comments ─▶ V2         S2 ─▶ P0 ─▶ P1, P2                V3-V5, G2-G5, P3-P5
  Fabric W3 ─▶ W4 ─▶ W5, W6 ─▶ W7  (other repositories)           inbox and sync = acceptance round     S3 real repositories, S4 shards   D2, D3, E1, C1
  mock-squad and views leftovers (parallel)                       D1 conformance corpus
@@ -20,6 +20,8 @@ Phase 2 is sequential (each slice is used before the next is built). The rest of
 2. **v0.5.0, then the Sub0Squad PR** (the tag needs the owner's go-ahead; one hosted full-tier run first, and once before a release the MSVC, macOS and sanitizer legs, which have never run). The PR: pin bump; `SnapshotSpec` (per-turn events, texts by id), `revisionFileName`
    (`%2F` names), `issuesLayerMeta`, `applyEdits` returning `std::expected`, the changed item keys; the first `layeredJson` call and the inline shape are gone. Owner-run, not for an agent: a real attempt with compiler diagnostics at several places, re-captured through the
    new writer to replace `fixtures/golden` (R-U1-4); the T0 comparison on the new pin (`half-written`, `undeclared-member`; needs the shared engine); Sub0Squad's adoption items ([MOCK_SQUAD.md](MOCK_SQUAD.md) section 7 is the feed-back list).
+   Done means: a real attempt's `layers/` opens in the viewer with *Trace across turns* following an issue by `id`, and README's "Optional fields" table says which
+   fields the producer writes.
 3. **The gate and the test audit** ([TESTING.md](TESTING.md), "What a push waits for"): measure the runtime of each ctest test and benchmark row on a quiet machine (`ctest --preset quick --output-junit`, one quick `auto --report-only`); add the
    `test_gate_rows` tier test. The [viewer coverage table](TESTING.md#viewer-performance-and-receiving-tests) records the small query rows, bounded live-view requests and receiving checks.
    Sub0Perf checks deterministic metrics for the [small index, replay, revive and binary codec rows](TESTING.md#small-and-large-backend-rows).
@@ -42,7 +44,7 @@ Phase 2 is sequential (each slice is used before the next is built). The rest of
 9. **Block discovery D1, D2** ([BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 2.1 lists the open D0 faults): the conformance corpus per language with hand-checked outlines; data formats (YAML, JSON, XML, Markdown); the policy that skips unnamed nodes; `index.outliners` in the snapshot, one reviewed batch
    with the format change.
 10. **S1's last 120 bytes and S2** ([SCALE.md](SCALE.md) 6.3): 319 B per block against the 200 B target (an expected failure in `perf/metrics.json`): the event log behind a cursor, the public `Block`'s id and signature strings; the merge pass over live blocks; sketches and per-path checkpoints; the per-user
-    cache shared across clones (A19); expiry of retired blocks; `layeredJson` and the query `events` page are a few percent slower since the id width grew. **S0's rest**: 10^7 and streamed 10^9 lines, profile B in the benchmarks, change sets with known lineage, the index's identities against the truth.
+    cache shared across clones (A19); expiry of retired blocks; `layeredJson` and the query `events` page are a few percent slower since the id width grew. **S0's rest** ([sessions/s0-scale-harness.md](sessions/s0-scale-harness.md)): 10^7 and streamed 10^9 lines, profile B in the benchmarks, change sets with known lineage, the index's identities against the truth.
     B1's rest: compact the item itself (interned writers, sources and layers; an out-of-line transition; ~200 B needs a columnar layout), extension-state checkpoints for the B2/B3 reducers, a lamport-keyed tail for a merged multi-writer log.
 11. **G1's rest and P0-P2**: scale the [local Git browse session and libgit2 comparison](GIT_SOURCE.md) to wider repositories and complete the persistent CLI control; the truth on real histories (S3: sibling projects and the Linux kernel; the owner approves each download); persisted checkpoints (needs a `BlockIndex` reader, distinct from the [binary live block table](BACKBONE.md#git-replay-and-frontends)); a stopping revision on `history`; branch-to-main `carry` with `mergeBase`. Then **P0** changes from local git
     (footprints at block level, hunk fingerprints, stacks; S0's change sets as truth), **P1, P2** overlap, conflict and lineage (carved-from, supersedes, integrates, depends-on, ports; spike coverage), checked also on the owner's private reference topic, numbers only. First the change-view gaps the mirror
@@ -61,4 +63,14 @@ Phase 2 is sequential (each slice is used before the next is built). The rest of
     [requirement](sessions/canvas-source-addressing.md#clone-a-viewpoint-at-a-pinned-revision)); V3-V5 (edits and suggestions, checks and push, a second actor); D3 tree-sitter (languages chosen by S3's numbers); S3 large public repositories, S3-private (the budgets on the measured work-dominated monorepo, numbers only); S4 the sharded
     store; G2-G5 (GitHub items, issues and project items, events and subscriptions, write-back); P3-P5 (change views in the authoring tool, forge and tracker sources, topic inboxes and carve-out proposals); M1, a live sandbox for the mirror (parked: a local forge, a forge-CLI stand-in, or a live test repository
     through `github --execute`, [MIRROR.md](MIRROR.md)); E1 an editor served by the same `serve`; C1 collaborative review; a SARIF export of the issues layer (R-EXP-1); the policy registry and loader (BACKBONE.md 14.4) when the first policy needs a second arm.
-16. **One unbounded extraction and its anonymised mirror (low priority)** ([sessions/scale-extraction.md](sessions/scale-extraction.md)): a month of one active area of the private monorepo with its pull requests, comments and reviews, as the scale stress for the history and the viewer (a block's commits, the changed sub-ranges, compacted unchanged turns, a scope that reaches back in time); a seeded anonymiser that keeps the organisation of the work and replaces its content with placeholder text, so a representative mirror can be stored. S3-private's measurement, numbers only.
+16. **One unbounded extraction and its anonymised mirror (low priority)** ([sessions/scale-extraction.md](sessions/scale-extraction.md)): a month of one active area of the private monorepo with its pull requests, comments and reviews, as the scale stress for the history and the viewer (a block's commits, the changed sub-ranges, compacted unchanged turns, a scope that reaches back in time); a seeded anonymiser that keeps the organisation of the work and replaces its content with placeholder text, so a representative mirror can be stored. S3-private's measurement, numbers only. Adapters design: [ADAPTERS.md](ADAPTERS.md).
+17. **Consolidation, from the 2026-11-30 review** (each its own change, in this order):
+    a. `app::runGit` and the tools' git runners clear the inherited `GIT_*` variables for the child, since `-C <repo>` is always explicit; proof: `test_git_source`
+       passes under a bogus `GIT_DIR` without ctest's reset. Agent review package 04 needs it: an inherited `GIT_DIR` must never redirect a ref write.
+    b. The family's pre-push template gets the same `unset`, and `hook_check.py` checks for it (the CI-standards repository).
+    c. One response envelope for `query-1`, `browse` and `review-1` (a DECISIONS row), and `app/` stops including the private `lib/src` headers; with agent review 02.
+    d. The process runner moves to Sub0Platform's argv-based one (standard input by pipe, standard error kept), which removes the shell-character refusal; after
+       agent review 04.
+    e. Retire `cmake/platform_msvc.cmake`: raise the Sub0Platform issue (item 3 names the `strerror` half), bump the pin, delete the adapter.
+    f. The tests of `app/` leave the requirement-test loop in `CMakeLists.txt`.
+    g. Design documents' opening status paragraphs shrink to one word and a date; their built-lists duplicate RESUME (BACKBONE section 2 included).

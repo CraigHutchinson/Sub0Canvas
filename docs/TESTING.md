@@ -153,7 +153,7 @@ gcc 14 (Linux CI, `-Werror`), clang 19 with libstdc++ (Linux CI), MinGW gcc 16 (
 `move_only_function`. **Not** on gcc 14 or clang 19 with libstdc++ 14: `flat_map`/`flat_set` and `mdspan` (libstdc++ 15 and later), so they stay unused until the floor rises, then guarded by `__cpp_lib_flat_map`; `std::generator` is partial on clang 19.
 Hot paths measured by the performance gate (the JSON writers, projection, event and store snapshots, claims, query, view, session, resolver, inbox, the `BlockIndex` update path, the corpus emission order) are not rewritten with views or ranges
 without an interleaved A/B on a quiet machine, and the byte-exact writers never; public `std::function` signatures (`Clock`, `Reducer`) stay (`move_only_function` would make `Store` non-copyable for every consumer). The determinism rules are enforced
-by `tools/check_cxx_rules.cmake` (AGENTS.md, "Code style"). The MSVC, macOS and sanitizer legs of the full tier have never run: run them once before a release.
+by `tools/check_cxx_rules.cmake` (AGENTS.md, "Code style").
 
 ## What a push waits for (the gate's cost, static audit of 2026-11-24)
 

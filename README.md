@@ -107,7 +107,7 @@ node tools/screenshots.mjs   # regenerate the Web demo screenshots with headless
 | `tools/mirror/` | The synthetic mirror: a seeded, invented project with real-world repository shape, a topic of pull requests and its exact truth, as a git repository, a canvas, a data source or a forge plan ([docs/MIRROR.md](docs/MIRROR.md)). `npm run mirror -- <mode>`. |
 | `test/` | Model tests against the demo, plus a check that the committed fixtures match the generator. |
 
-The page uses classic scripts, not ES modules, so it runs when opened straight from disk. The demo is bundled into `fixtures/demo.js` for the same reason.
+The page uses classic scripts, not ES modules, so it runs when opened straight from disk. (The Git browser page, `git-browser.html`, is served and uses an ES module.) The demo is bundled into `fixtures/demo.js` for the same reason.
 
 ## Viewing a local Git repository
 
@@ -129,6 +129,11 @@ build/default/sub0canvas snapshot --repo ../SomeRepo --history 8 -- src/parser >
 `http://127.0.0.1:8765/?bundle=%2Fsnapshot%3Frepo%3Dself%26paths%3Dlib%2Fsrc`. Repositories are named, never given by path in a request: `self`
 is this one, and others are registered locally in `.git/sub0canvas/repos.json` (`{"name": "path"}`) or `SUB0CANVAS_REPOS`, so a private
 repository's location never enters this tree.
+
+### Native block table from Git
+
+`sub0canvas history --repo . --max 10 --blocks-binary -- app` writes a versioned binary table of live blocks to standard output.
+The same command with `--blocks` writes the JSON history view. See [Git replay and frontends](docs/BACKBONE.md#git-replay-and-frontends).
 
 ### Optional native desktop viewer
 
@@ -177,14 +182,10 @@ CPMAddPackage(NAME Sub0Canvas GIT_REPOSITORY https://github.com/CraigHutchinson/
 target_link_libraries(my_target PRIVATE sub0canvas::sub0canvas)
 ```
 
-`ctest --preset quick` runs the library's tests and, when node is installed, the viewer's (`test_viewer`); `ctest --preset full` adds any test
-labelled `full` (none yet). The golden fixtures (`fixtures/golden/`, real Sub0Squad output) are checked by the viewer's tests.
+`ctest --preset quick` runs the library's tests and, when node is installed, the viewer's (`test_viewer`); `ctest --preset full` adds the tests
+labelled `full` (the consumer rung, `test_consumer_mock_squad`). The golden fixtures (`fixtures/golden/`, real Sub0Squad output) are checked by the viewer's tests.
 
-**CI** follows the family strategy (CraigHutchinson/.github `docs/ci-strategy.md`): the smoke tier (`ci.yml`, one Linux job) on every push to `main`
-and every pull request, documentation-only changes skipped; the full tier (`ci-full.yml`: Linux GCC and Clang, Windows MinGW-w64) on `v*` and
-`milestone/*` tags, by dispatch, on a pull request labelled `ci:full`, and weekly only if `main` changed. Locally: activate the pre-push gate once
-per clone with `git config core.hooksPath .githooks` (it checks private names, builds and runs the quick tier), prove it with
-`python ../CraigHutchinson.github/tools/ci/hook_check.py --repo .`, and run `.ci/local.json` with that repository's `tools/ci/local_ci.py`.
+**CI** and the local pre-push gate follow the family strategy; the tiers and triggers are in [AGENTS.md](AGENTS.md), "Rules", and in the workflow headers.
 
 When the consumer already provides `simdjson::simdjson`, that target is reused. For local development, set `CPM_Sub0Canvas_SOURCE` (the consumer's package name) to a checkout.
 
@@ -195,8 +196,3 @@ The library came from Sub0Squad (imported from its commit d54758f on 2026-11-17)
 Start with [AGENTS.md](AGENTS.md) (working here: layout, style, rules) and [docs/RESUME.md](docs/RESUME.md) (where it stands).
 
 Every document, with what it holds, is listed once: in [AGENTS.md](AGENTS.md), "What this is".
-
-### Native block table from Git
-
-`sub0canvas history --repo . --max 10 --blocks-binary -- app` writes a versioned binary table of live blocks to standard output.
-The same command with `--blocks` writes the JSON history view. See [Git replay and frontends](docs/BACKBONE.md#git-replay-and-frontends).

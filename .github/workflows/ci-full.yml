@@ -2,7 +2,7 @@ name: CI full
 
 # Full tier (CraigHutchinson/.github docs/ci-strategy.md): `ctest --preset full`, every test except the label timing (wall-clock runs are local only), on Linux GCC and Clang, and on Windows with
 # MinGW-w64 UCRT (the shared workflow's windows-toolchain: mingw-ucrt), the toolchain Sub0Squad (the library's first consumer) builds it with on Windows. MSVC is supported locally; the shared MSVC leg
-# remains off. No macOS leg yet (not verified there). Triggers: release tags (a v0.2.x tag is the
+# remains off. No macOS leg yet (not verified there). Triggers: release tags (a `v*` tag is the
 # release check before Sub0Squad's pin moves), manual dispatch, a pull request labelled ci:full, and a weekly run that is skipped when main
 # has not changed since the last successful full run. Honours CI_MODE (off | smoke | full) and ci:skip.
 
