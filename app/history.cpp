@@ -1,7 +1,7 @@
 // `sub0canvas history`: the identity history of blocks across a repository's commits (docs/BACKBONE.md section 6, "As built (G1)"), through the git DocumentSource and the
 // library's RevisionIndex. Read-only and local.
 //
-//   sub0canvas history --repo DIR [--rev REV] [--max N] [--checkpoint N] [--no-follow] [--name NAME]... [--blocks | --blocks-binary | --blocks-native] [--] SCOPE...
+//   sub0canvas history --repo DIR [--rev REV] [--max N] [--checkpoint N] [--no-follow] [--name NAME]... [--blocks | --blocks-binary | --blocks-native | --blocks-json] [--] SCOPE...
 //
 // SCOPE is one or more files or directories (a view is scoped, never the whole repository). Writes one JSON object to stdout: the revision, whether the history is
 // cut (a shallow clone), every (revision, path) git could not supply, the replay's counters, the git commands run, and for each --name the ids of the blocks of
@@ -13,6 +13,7 @@
 #include <sub0canvas/native_block_table.hpp>
 
 #include "json_util.hpp"
+#include "projection.hpp"
 
 #include <cstdio>
 #include <cstdlib>
@@ -59,7 +60,7 @@ struct Options
 {
     std::string repo, rev = "HEAD";
     std::size_t max = 0, checkpoint = 50;
-    bool follow = true, blocks = false, binary = false, native = false;
+    bool follow = true, blocks = false, binary = false, native = false, outlineJson = false;
     std::vector<std::string> names;
     Scope scope;
 };
@@ -82,8 +83,11 @@ Options parse(int argc, char** argv)
         else if (a == "--blocks") o.blocks = true;
         else if (a == "--blocks-binary") o.binary = true;
         else if (a == "--blocks-native") o.native = true;
+        else if (a == "--blocks-json") o.outlineJson = true;
         else fail("unknown option " + a);
     }
+    if (o.outlineJson && (o.blocks || o.binary || o.native || !o.names.empty()))
+        fail("--blocks-json cannot be combined with --blocks, --blocks-binary, --blocks-native or --name");
     if (o.native && (o.blocks || o.binary || !o.names.empty())) fail("--blocks-native cannot be combined with --blocks, --blocks-binary or --name");
     if (o.binary && (o.blocks || !o.names.empty())) fail("--blocks-binary cannot be combined with --blocks or --name");
     if (o.repo.empty()) fail("history needs --repo DIR");
@@ -127,6 +131,19 @@ int historyCommand(int argc, char** argv)
         const auto bytes = writeNativeBlockTable(*revision, **state);
         if (!bytes) fail(std::string(sub0protocol::describe(bytes.error())));
         return writeBinary(bytes->data(), bytes->size());
+    }
+    if (o.outlineJson) {
+        const auto& replay = **state;
+        json::Writer out;
+        out.beginObject().kv("requested", *revision).kv("indexed", replay.revision).kv("ordinal", replay.ordinal)
+            .kvBool("historyCut", replay.historyCut).key("unknown").beginArray();
+        for (const auto& unknown : replay.unknown)
+            out.beginObject().kv("revision", unknown.revision).kv("path", unknown.path).endObject();
+        out.endArray().key("blocks").beginArray();
+        for (const Block* block : replay.index.all()) projection::writeBlock(out, *block);
+        out.endArray().endObject();
+        const auto text = out.take();
+        return writeBinary(text.data(), text.size());
     }
     if (o.binary) {
         const auto bytes = writeBlockTable(*revision, **state);

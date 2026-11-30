@@ -1,0 +1,118 @@
+# Local Git source and outline delivery
+
+The loopback viewer can now request a live outline from a named local Git repository. Both formats use the same `GitSource` and
+`RevisionIndex`. The JSON arm uses the same block projection as query and snapshot. The binary arm uses the native protocol.
+
+```text
+/outline?repo=self&paths=app,lib/src&rev=<commit>&history=10&format=json
+/outline?repo=self&paths=app,lib/src&rev=<commit>&history=10&format=native
+```
+
+The endpoint looks up repositories through the existing named allowlist. It requires relative, non-root paths, bounds the history window to
+200 commits and caps responses at 64 MiB. It reports producer time with `Server-Timing`. The viewer can pass either URL as its `frame`
+parameter and choose `decoder=json`, `decoder=js` or `decoder=wasm`. The Node test checks full parity at a pinned revision, including
+signatures, revision metadata and scope. The Git source test checks raw blob bytes, non-document objects and unavailable revisions.
+
+```sh
+GECKODRIVER=/path/to/geckodriver FIREFOX=/path/to/firefox node wasm/browser.mjs --git
+```
+
+## First live baseline
+
+The loopback run pinned Sub0Canvas at `147851e`, scoped to `app` and `lib/src`, and replayed 10 commits. It produced 643 blocks from 60 file
+reads. Git ran two revision probes, one scoped log, four diffs, one tree listing and two blob batches. Firefox 161 recorded 21 fresh navigations
+per format.
+
+| Decoder | Response bytes | Git producer p50 | First paint p50 / p95 |
+|---|---:|---:|---:|
+| JSON | 120,731 | 45.62 ms | 62 / 70 ms |
+| JavaScript binary | 91,199 | 45.73 ms | 62 / 74 ms |
+| Wasm | 91,199 | 45.63 ms | 63 / 71 ms |
+
+This scope makes Git production the main measured cost. Keep the viewer default decision open for larger repositories, real HTTP compression,
+and an adapter comparison that can distinguish Git walking, object reads, and replay.
+
+## Pinned browse sessions
+
+With the C++ app built and `npm run serve` running, open [the Web Git browser](http://127.0.0.1:8765/git-browser.html?repo=self&rev=HEAD).
+`git-browser.html` opens a local, read-only worker pinned to one resolved commit. The URL accepts `repo`, `rev` and `backend=libgit2`. The root and each expanded folder are requested as
+immediate-child pages. Opening a file requests its committed text and block ranges together. Expanding a block uses the text already in
+the page. The browser closes its worker when it leaves. Each worker retains up to 32 recently used folder listings and reads blobs by
+object ID when it already has the listing. When a folder ages out, a file can still be read from its path at the pinned revision. Text files
+above the current 256 KiB reply budget and binary files get a status instead of a text preview. These view ranges are for the pinned file
+projection. History identity remains with `RevisionIndex`.
+
+Native hosts can include `browse_session.hpp` and link `sub0canvas::io` for the same operations. A `sub0canvas::io::BrowseSession`
+owns its Git reader, resolves the revision on open, and returns owned tree pages, file text and block ranges. Call it from a session worker.
+The JSONL worker serializes those results for the browser.
+
+Enable the optional CPM-pinned libgit2 1.9.4 build and run the browser walk as follows.
+
+```sh
+cmake --preset default -DSUB0CANVAS_USE_LIBGIT2=ON
+cmake --build --preset default
+SUB0CANVAS_WALK_REV=ea86888 SUB0CANVAS_WALK_MODES=cli,libgit2,prefetch,control GECKODRIVER=/path/to/geckodriver FIREFOX=/path/to/firefox node wasm/browser.mjs --walk
+```
+
+The benchmark opens a session, checks that the root has painted, and drives the displayed folder, file and block buttons. It expands every
+folder and clicks every committed regular file once. It opens and folds every exposed block, forces layout for each expansion, and samples a
+paint every 64 blocks. Folder and file actions each wait for the next painted frame. An independent Git tree listing checks the exact set of
+paths. The control repeats the same interactions with captured responses already in browser memory. It issues no browse requests during
+the walk. Reports are written to `out/wasm/git-walk.json` with the pinned revision, raw samples, response sizes and subprocess counts.
+
+## Native desktop viewer
+
+![Native desktop viewer with query.cpp open and the selected block highlighted](screenshots/desktop-git.png)
+
+The [walkthrough](screenshots/desktop-git-walk.gif) records the native viewer at Sub0Canvas commit `0994ada` (668 committed files).
+It expands `lib/src`, shows the `pageSize` signature and source range in `query.cpp`, then selects the Architecture heading
+in `docs/AUTHORING.md`. The capture uses the native renderer and libgit2.
+
+The Qt 6 Widgets viewer links `sub0canvas::io` directly. It prefers libgit2 when enabled and available, and can use the Git CLI otherwise.
+The status line shows the selected backend and the pinned commit. Reopen the ref to see a new tip. The viewer reads committed files.
+
+The three panes resize independently via splitters. Expand folders using the arrow keys or the disclosure control. A folder with another
+page shows **Load more…**, which responds to click or Enter. Select files with the arrow keys or mouse. Select a block to jump to its
+line range or expand it to reveal its signature. **Ctrl+O** opens the repository picker. Binaries and files over 256 KiB show their status
+and size in the source pane.
+
+The [optional build](../README.md#optional-native-desktop-viewer) has no effect on headless builds. Run
+`ctest --test-dir build/default -R '^test_desktop$'` after building with tests enabled. The smoke test exercises the Qt event loop offscreen,
+including page boundaries, revision pinning, Unicode and CRLF source, rapid selection and reopen, and shutdown with a folder request queued.
+
+## Exhaustive walk baseline and optimization
+
+Firefox 161 on Linux x86-64 walked all 655 regular files and 137 folders of Sub0Canvas at `ea86888`, checking 2,750 block expansions per arm.
+These are sampled-paint runs. The walk time starts after the root has painted. File backend times measure from the local HTTP request
+entering the worker queue to the reply. The browser painted each file and folder and sampled one paint per 64 block expansions.
+
+| Mode | Walk | Backend file p50 / p95 | File paint p95 | Git subprocesses |
+|---|---:|---:|---:|---:|
+| Initial Git CLI | 14.06 s | 1.81 / 2.22 ms | 18 ms | 794 |
+| Initial libgit2 | 13.90 s | 0.124 / 0.527 ms | 18 ms | 1 |
+| Optimized Git CLI | 13.98 s | 1.78 / 2.18 ms | 18 ms | 794 |
+| Optimized libgit2 | 14.06 s | 0.105 / 0.519 ms | 18 ms | 0 |
+| Optimized libgit2 with one-file lookahead | 13.89 s | 0.094 / 0.522 ms | 18 ms | 0 |
+| Captured responses, no backend requests | 13.89 s | — | 18 ms | 0 |
+
+The bounded folder cache increased object-ID file reads from 436 to 643. Native revision resolution removed the remaining Git subprocess.
+The non-prefetched libgit2 walk was 1.2% above its measured rendering control. The difference between the live arms was small relative to
+frame timing variation. Keep lookahead opt-in. File and outline fetches already fit inside most of the display-frame interval on this machine.
+Set `SUB0CANVAS_WALK_BLOCK_PAINT=1` to wait for a painted frame on every block expansion. The separate all-paint run visited the same 655 files
+and 137 folders and painted all 2,750 expanded blocks. The best non-speculative libgit2 path took 59.106 s. The in-memory control took
+59.017 s, an 89 ms gap across the entire walk (0.15%). Both recorded 18 ms at p95 for file opens and block paints. This establishes the
+rendering floor for this interaction sequence and host. It does not settle JSON versus Wasm delivery for wider live views.
+
+## libgit2 split
+
+The optional libgit2 backend opens SHA-1 repositories, resolves commits, and reads committed tree entries and blobs in process.
+HTTPS, SSH and nanosecond worktree timestamps are disabled in this read-only build. Bare repositories can use the same API. The existing
+CLI remains the default and owns scoped history and rename/copy detection. Git's scoped history can use commit-graph changed-path Bloom
+filters. A replacement history walk needs its own parity and scaling result.
+[libgit2 repository opening](https://libgit2.org/docs/reference/main/repository/git_repository_open_ext.html)
+[libgit2 rename and copy options](https://libgit2.org/docs/reference/main/diff/git_diff_find_options.html)
+
+The two object backends share the file and tree response contract and the block renderer. Tests verify raw bytes, unknown objects, pinned
+revisions, and matching HTTP replies. The live walk exercises packed objects in this checkout. The unit fixture also covers loose objects.
+Persistent `git cat-file` remains a control for installations that use the CLI. Wider trees, partial clones, other object formats and
+transport compression still need their own comparisons before a viewer default changes.

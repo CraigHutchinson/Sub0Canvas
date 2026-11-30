@@ -13,20 +13,29 @@ export function gitFrame(executable, repo, scope) {
     return execFileSync(executable, ['history', '--repo', repo, '--rev', revision, '--max', '5', '--blocks-native', '--', scope], opts);
 }
 
-export function makeFrames(executable) {
+export function makeFrames(executable, { includeReference = false } = {}) {
     const repo = mkdtempSync(join(tmpdir(), 'sub0canvas-wasm-'));
     try {
         git(repo, 'init', '-q');
         mkdirSync(join(repo, 'small'));
         mkdirSync(join(repo, 'large'));
-        const code = (rows) => Array.from({ length: rows }, (_, i) => 'int row' + i + '() { return ' + i + '; }\n').join('');
+        const code = (rows, from = 0) => Array.from({ length: rows }, (_, j) => 'int row' + (from + j) + '() { return ' + (from + j) + '; }\n').join('');
         writeFileSync(join(repo, 'small', 'café.cpp'), code(1));
         writeFileSync(join(repo, 'large', 'café.cpp'), code(4800));
+        if (includeReference) {
+            for (let file = 0; file < 160; file++) {
+                const folder = join(repo, 'reference', 'module' + Math.floor(file / 10));
+                mkdirSync(folder, { recursive: true });
+                writeFileSync(join(folder, 'café' + file + '.cpp'), code(125, file * 125));
+            }
+        }
         git(repo, 'add', '.');
         const stamp = '2020-01-01T00:00:00Z';
         execFileSync('git', ['-C', repo, '-c', 'user.name=Canvas Fixture', '-c', 'user.email=fixture@example.test', '-c', 'commit.gpgsign=false',
             'commit', '-qm', 'Wasm block tables'], { ...opts, env: { ...process.env, GIT_AUTHOR_DATE: stamp, GIT_COMMITTER_DATE: stamp } });
-        return { one: gitFrame(executable, repo, 'small'), large: gitFrame(executable, repo, 'large') };
+        const frames = { one: gitFrame(executable, repo, 'small'), large: gitFrame(executable, repo, 'large') };
+        if (includeReference) frames.reference = gitFrame(executable, repo, 'reference');
+        return frames;
     } finally {
         rmSync(repo, { recursive: true, force: true });
     }

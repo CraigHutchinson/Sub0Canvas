@@ -25,16 +25,34 @@ test('outline loading bounds the frame and keeps its JSON fallback on the viewer
     assert.equal(canceled, true);
 });
 
+test('JSON outline validates its projection before exposing row windows', async () => {
+    const { openJSON } = await import('../wasm/json.mjs');
+    const row = { id: 'b1', path: 'src/café.cpp', name: 'test', signature: 'int test()', first: 1, last: 2 };
+    const projection = { requested: 'a', indexed: 'a', ordinal: 0, historyCut: false, unknown: [], blocks: [row] };
+    const encode = (value) => Buffer.from(JSON.stringify(value));
+    const table = openJSON(encode(projection));
+    assert.equal(table.count, 1);
+    assert.deepEqual(table.window(0, 1), [row]);
+    assert.deepEqual(table.window(1, 0), []);
+    assert.throws(() => table.window(1, 1), RangeError);
+    assert.throws(() => openJSON(encode({ ...projection, blocks: [{ ...row, last: 0 }] })), /invalid JSON block row/);
+    assert.throws(() => openJSON(encode({ ...projection, unknown: [null] })), /invalid JSON block object/);
+});
+
 test('Wasm validates Git frames and agrees with native and JavaScript across row windows', { skip: !hasFixtures && 'build the SDK module and native CLI/reader' }, async () => {
     const { createReader, WINDOW } = await import('../wasm/reader.mjs');
     const { openReference } = await import('../wasm/reference.mjs');
+    const { openJSON } = await import('../wasm/json.mjs');
     const { gitFrame, makeFrames } = await import('../wasm/fixtures.mjs');
     const { one, large } = makeFrames(exe);
     const repoFrame = gitFrame(exe, root, 'app');
     const reader = await createReader();
     try {
         for (const [bytes, expected] of [[one, 1], [large, 4800], [repoFrame, null]]) {
-            const rows = JSON.parse(execFileSync(native, [], { input: bytes, maxBuffer: 16 * 1024 * 1024 })).blocks;
+            const json = execFileSync(native, [], { input: bytes, maxBuffer: 16 * 1024 * 1024 });
+            const rows = JSON.parse(json).blocks;
+            const jsonTable = openJSON(json);
+            assert.equal(jsonTable.count, rows.length);
             if (expected !== null) {
                 assert.equal(rows.length, expected);
                 assert.match(rows[0].path, /café\.cpp$/);
@@ -47,6 +65,7 @@ test('Wasm validates Git frames and agrees with native and JavaScript across row
                 const count = Math.min(rows.length - first, WINDOW);
                 assert.deepEqual(reader.window(first, count), rows.slice(first, first + count));
                 assert.deepEqual(reference.window(first, count), rows.slice(first, first + count));
+                assert.deepEqual(jsonTable.window(first, count), rows.slice(first, first + count));
             }
             assert.deepEqual(reader.window(rows.length, 0), []);
             assert.throws(() => reader.window(rows.length, 1), RangeError);

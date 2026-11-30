@@ -8,6 +8,8 @@ if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
   set(SUB0CANVAS_TOP_LEVEL ON)
 endif()
 option(SUB0CANVAS_BUILD_IO "Build the native Git source and file log" ${SUB0CANVAS_TOP_LEVEL})
+option(SUB0CANVAS_BUILD_DESKTOP "Build the optional Qt 6 desktop Git viewer" OFF)
+option(SUB0CANVAS_USE_LIBGIT2 "Build the optional read-only libgit2 Git adapter" OFF)
 option(SUB0CANVAS_BUILD_TESTING "Build Sub0Canvas's tests" ${SUB0CANVAS_TOP_LEVEL})
 option(SUB0CANVAS_BUILD_BENCHMARKS "Build the scale harness (bench/): the synthetic corpus generator and the benchmarks (Sub0Canvas_Bench)" ${SUB0CANVAS_TOP_LEVEL})
 
@@ -79,20 +81,42 @@ endif()
 
 # The command line (app/): the I/O the pure library may not do, such as reading a git repository for `sub0canvas snapshot`.
 # The Git source and the file log (app/) are also available to a native host embedding the backend.
-if(SUB0CANVAS_TOP_LEVEL OR SUB0CANVAS_BUILD_TESTING OR SUB0CANVAS_BUILD_IO)
-  add_library(sub0canvas_io STATIC app/file_log.cpp app/git_source.cpp)
+if(SUB0CANVAS_TOP_LEVEL OR SUB0CANVAS_BUILD_TESTING OR SUB0CANVAS_BUILD_IO OR SUB0CANVAS_BUILD_DESKTOP)
+  add_library(sub0canvas_io STATIC app/browse_session.cpp app/file_log.cpp app/git_source.cpp)
   add_library(sub0canvas::io ALIAS sub0canvas_io)
   target_compile_features(sub0canvas_io PUBLIC cxx_std_23)
   target_include_directories(sub0canvas_io PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/app PRIVATE lib/src)   # lib/src: json_util.hpp
   target_compile_options(sub0canvas_io PRIVATE ${SUB0CANVAS_STRICT})
   target_link_libraries(sub0canvas_io PUBLIC sub0canvas PRIVATE simdjson::simdjson)
+  if(SUB0CANVAS_USE_LIBGIT2)
+    include(${CMAKE_CURRENT_LIST_DIR}/cmake/get_cpm.cmake)
+    CPMAddPackage(NAME libgit2
+      GITHUB_REPOSITORY libgit2/libgit2
+      GIT_TAG v1.9.4
+      OPTIONS "BUILD_SHARED_LIBS OFF" "BUILD_TESTS OFF" "BUILD_CLI OFF" "BUILD_EXAMPLES OFF"
+              "USE_HTTPS OFF" "USE_SSH OFF" "USE_NSEC OFF")
+    target_compile_definitions(sub0canvas_io PUBLIC SUB0CANVAS_HAS_LIBGIT2=1)
+    target_include_directories(sub0canvas_io SYSTEM PRIVATE "${libgit2_SOURCE_DIR}/include" "${libgit2_BINARY_DIR}/gen_headers")
+    target_link_libraries(sub0canvas_io PRIVATE libgit2package)
+  endif()
 endif()
 if(SUB0CANVAS_TOP_LEVEL)
-  add_executable(sub0canvas_app app/sub0canvas.cpp app/history.cpp)
+  add_executable(sub0canvas_app app/sub0canvas.cpp app/history.cpp app/browse.cpp)
   set_target_properties(sub0canvas_app PROPERTIES OUTPUT_NAME sub0canvas)
   target_compile_options(sub0canvas_app PRIVATE ${SUB0CANVAS_STRICT})
   target_include_directories(sub0canvas_app PRIVATE lib/src)     # json_util.hpp: one JSON writer for the library and its tools
   target_link_libraries(sub0canvas_app PRIVATE sub0canvas sub0canvas_io simdjson::simdjson)
+endif()
+
+if(SUB0CANVAS_BUILD_DESKTOP)
+  find_package(Qt6 6.4 REQUIRED COMPONENTS Widgets)
+  add_library(sub0canvas_desktop_ui STATIC app/desktop_viewer.cpp)
+  target_link_libraries(sub0canvas_desktop_ui PUBLIC sub0canvas::io Qt6::Widgets)
+  target_compile_options(sub0canvas_desktop_ui PRIVATE ${SUB0CANVAS_STRICT})
+  add_executable(sub0canvas_desktop app/desktop_main.cpp)
+  target_link_libraries(sub0canvas_desktop PRIVATE sub0canvas_desktop_ui)
+  target_compile_options(sub0canvas_desktop PRIVATE ${SUB0CANVAS_STRICT})
+  set_target_properties(sub0canvas_desktop PROPERTIES OUTPUT_NAME sub0canvas-desktop)
 endif()
 
 set(SUB0CANVAS_WASM_COMPILER "" CACHE FILEPATH "Optional path to Emscripten em++ for the viewer experiment")
@@ -102,9 +126,9 @@ if(SUB0CANVAS_WASM_COMPILER)
     COMMAND ${CMAKE_COMMAND} -E env "EMXX=${SUB0CANVAS_WASM_COMPILER}" "${SUB0CANVAS_WASM_BASH}" "${CMAKE_CURRENT_SOURCE_DIR}/wasm/build.sh"
     VERBATIM)
   find_program(SUB0CANVAS_NODE node)
-  if(SUB0CANVAS_NODE AND TARGET sub0canvas_app)
+  if(SUB0CANVAS_NODE AND TARGET sub0canvas_app AND SUB0CANVAS_BUILD_TESTING)
     add_custom_target(Sub0Canvas_Wasm_bench
-      COMMAND ${CMAKE_COMMAND} -E env "SUB0CANVAS_EXE=$<TARGET_FILE:sub0canvas_app>" "${SUB0CANVAS_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/wasm/bench.mjs"
+      COMMAND ${CMAKE_COMMAND} -E env "SUB0CANVAS_EXE=$<TARGET_FILE:sub0canvas_app>" "SUB0CANVAS_NATIVE_READER=$<TARGET_FILE:native_block_reader>" "${SUB0CANVAS_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/wasm/bench.mjs"
       DEPENDS Sub0Canvas_Wasm sub0canvas_app USES_TERMINAL VERBATIM)
   endif()
 endif()
@@ -161,6 +185,15 @@ endif()
 
 if(SUB0CANVAS_BUILD_TESTING)
   enable_testing()
+
+  if(TARGET sub0canvas_desktop_ui)
+    find_package(Qt6 6.4 REQUIRED COMPONENTS Test)
+    add_executable(test_desktop lib/tests/test_desktop.cpp)
+    target_link_libraries(test_desktop PRIVATE sub0canvas_desktop_ui Qt6::Test)
+    target_compile_options(test_desktop PRIVATE ${SUB0CANVAS_STRICT})
+    add_test(NAME test_desktop COMMAND test_desktop)
+    set_tests_properties(test_desktop PROPERTIES LABELS smoke TIMEOUT 45 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+  endif()
   # The test helper (sub0platform/testing/check.hpp) comes from Sub0Platform. Only the tests link it: the library and the viewer gain no dependency.
   # The ref is in cmake/sub0_deps_pinned.cmake; CPM_Sub0Platform_SOURCE (a local checkout) overrides it.
   if(NOT TARGET Sub0Platform::sub0platform)
@@ -255,6 +288,9 @@ if(SUB0CANVAS_BUILD_TESTING)
       target_compile_options(native_block_reader PRIVATE ${SUB0CANVAS_STRICT})
       target_include_directories(native_block_reader PRIVATE lib/src)
       target_link_libraries(native_block_reader PRIVATE sub0canvas simdjson::simdjson)
+      if(TARGET Sub0Canvas_Wasm_bench)
+        add_dependencies(Sub0Canvas_Wasm_bench native_block_reader)
+      endif()
       set_tests_properties(test_viewer PROPERTIES ENVIRONMENT "SUB0CANVAS_EXE=$<TARGET_FILE:sub0canvas_app>;SUB0CANVAS_NATIVE_READER=$<TARGET_FILE:native_block_reader>")
     endif()
     # K0, the viewer's interactivity timing (docs/K0.md): headless Edge or Chrome over DevTools, local only, label timing (set below, so quick and full exclude

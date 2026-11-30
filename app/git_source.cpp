@@ -10,6 +10,10 @@
 #include <random>
 #include <sstream>
 
+#ifdef SUB0CANVAS_HAS_LIBGIT2
+#include <git2.h>
+#endif
+
 #ifdef _WIN32
 #define popen _popen
 #define pclose _pclose
@@ -67,7 +71,174 @@ std::optional<std::string> runGit(const std::string& repo, const std::string& ar
     return out;
 }
 
-GitSource::GitSource(std::string repo) : repo_(std::move(repo)) {}
+#ifdef SUB0CANVAS_HAS_LIBGIT2
+namespace {
+
+template<class T, void (*Free)(T*)>
+using GitPtr = std::unique_ptr<T, decltype(Free)>;
+
+struct GitRuntime {
+    bool ready = git_libgit2_init() > 0;
+    ~GitRuntime() { if (ready) git_libgit2_shutdown(); }
+};
+
+}  // namespace
+
+struct GitSource::NativeGit {
+    explicit NativeGit(git_repository* repository) : repo(repository, git_repository_free) {}
+
+    std::optional<std::string> resolve(const std::string& revision) const
+    {
+        git_object* raw = nullptr;
+        if (git_revparse_single(&raw, repo.get(), (revision + "^{commit}").c_str()) != 0) return std::nullopt;
+        const GitPtr<git_object, git_object_free> object(raw, git_object_free);
+        char oid[GIT_OID_SHA1_HEXSIZE + 1];
+        git_oid_tostr(oid, sizeof(oid), git_object_id(object.get()));
+        return std::string(oid);
+    }
+
+    const git_tree* root(const std::string& revision)
+    {
+        if (tree && treeRevision == revision) return tree.get();
+        git_oid oid{};
+        const bool pinned = revision.size() == GIT_OID_SHA1_HEXSIZE && git_oid_fromstr(&oid, revision.c_str()) == 0;
+        git_object* rawObject = nullptr;
+        if (!pinned && git_revparse_single(&rawObject, repo.get(), (revision + "^{commit}").c_str()) != 0) return nullptr;
+        const GitPtr<git_object, git_object_free> object(rawObject, git_object_free);
+        git_commit* rawCommit = nullptr;
+        if (git_commit_lookup(&rawCommit, repo.get(), pinned ? &oid : git_object_id(object.get())) != 0) return nullptr;
+        const GitPtr<git_commit, git_commit_free> commit(rawCommit, git_commit_free);
+        git_tree* rawTree = nullptr;
+        if (git_commit_tree(&rawTree, commit.get()) != 0) return nullptr;
+        tree.reset(rawTree);
+        treeRevision = pinned ? revision : std::string{};
+        return tree.get();
+    }
+
+    std::vector<FileText> read(const std::vector<FileRef>& refs)
+    {
+        std::vector<FileText> out;
+        out.reserve(refs.size());
+        for (const auto& ref : refs) {
+            if (ref.revision.find_first_of("\r\n:") != ref.revision.npos || ref.revision.contains('\0')
+                || ref.path.find_first_of("\r\n") != ref.path.npos || ref.path.contains('\0')) {
+                out.push_back(FileText::unknown());
+                continue;
+            }
+            const auto* at = root(ref.revision);
+            git_tree_entry* rawEntry = nullptr;
+            if (at == nullptr || git_tree_entry_bypath(&rawEntry, at, ref.path.c_str()) != 0) {
+                out.push_back(FileText::unknown());
+                continue;
+            }
+            const GitPtr<git_tree_entry, git_tree_entry_free> entry(rawEntry, git_tree_entry_free);
+            if (git_tree_entry_type(entry.get()) != GIT_OBJECT_BLOB) {
+                out.push_back(FileText::missing());
+                continue;
+            }
+            out.push_back(blob(*git_tree_entry_id(entry.get())));
+        }
+        return out;
+    }
+
+    FileText blob(const git_oid& oid) const
+    {
+        git_blob* raw = nullptr;
+        if (git_blob_lookup(&raw, repo.get(), &oid) != 0) return FileText::unknown();
+        const GitPtr<git_blob, git_blob_free> blob(raw, git_blob_free);
+        const auto size = git_blob_rawsize(blob.get());
+        if (size == 0) return FileText::known({});
+        return FileText::known(std::string(static_cast<const char*>(git_blob_rawcontent(blob.get())), static_cast<std::size_t>(size)));
+    }
+
+    std::optional<std::vector<GitEntry>> children(const std::string& revision, const std::string& folder)
+    {
+        const git_tree* at = root(revision);
+        if (!at) return std::nullopt;
+        GitPtr<git_tree, git_tree_free> subtree(nullptr, git_tree_free);
+        if (!folder.empty()) {
+            git_tree_entry* rawEntry = nullptr;
+            if (git_tree_entry_bypath(&rawEntry, at, folder.c_str()) != 0) return std::nullopt;
+            const GitPtr<git_tree_entry, git_tree_entry_free> entry(rawEntry, git_tree_entry_free);
+            if (git_tree_entry_type(entry.get()) != GIT_OBJECT_TREE) return std::nullopt;
+            git_tree* raw = nullptr;
+            if (git_tree_lookup(&raw, repo.get(), git_tree_entry_id(entry.get())) != 0) return std::nullopt;
+            subtree.reset(raw);
+            at = subtree.get();
+        }
+        std::vector<GitEntry> out;
+        const auto count = git_tree_entrycount(at);
+        out.reserve(count);
+        for (std::size_t i = 0; i < count; ++i) {
+            const auto* entry = git_tree_entry_byindex(at, i);
+            const auto mode = git_tree_entry_filemode(entry);
+            if (mode != GIT_FILEMODE_TREE && mode != GIT_FILEMODE_BLOB && mode != GIT_FILEMODE_BLOB_EXECUTABLE) continue;
+            char oid[GIT_OID_SHA1_HEXSIZE + 1];
+            git_oid_tostr(oid, sizeof(oid), git_tree_entry_id(entry));
+            out.push_back({git_tree_entry_name(entry), oid, mode == GIT_FILEMODE_TREE});
+        }
+        return out;
+    }
+
+    GitPtr<git_repository, git_repository_free> repo;
+    GitPtr<git_tree, git_tree_free> tree{nullptr, git_tree_free};
+    std::string treeRevision;
+};
+#endif
+
+GitSource::GitSource(std::string repo, GitAccess access) : repo_(std::move(repo))
+{
+#ifdef SUB0CANVAS_HAS_LIBGIT2
+    if (access == GitAccess::libgit2) {
+        static const GitRuntime runtime;
+        git_repository* opened = nullptr;
+        if (runtime.ready && git_repository_open_ext(&opened, repo_.c_str(), 0, nullptr) == 0) {
+            if (git_repository_oid_type(opened) == GIT_OID_SHA1) native_ = std::make_shared<NativeGit>(opened);
+            else git_repository_free(opened);
+        }
+    }
+#else
+    (void)access;
+#endif
+}
+
+std::optional<std::vector<GitEntry>> GitSource::children(const std::string& revision, const std::string& folder) const
+{
+    if (!safe(revision) || (!folder.empty() && !safe(folder))) return std::nullopt;
+    std::optional<std::vector<GitEntry>> out;
+#ifdef SUB0CANVAS_HAS_LIBGIT2
+    if (native_) out = native_->children(revision, folder);
+    else
+#endif
+    {
+        const auto raw = run("ls-tree -z " + quote(revision + ":" + folder));
+        if (!raw) return std::nullopt;
+        const auto entries = gp::parseTree(*raw);
+        if (!entries) return std::nullopt;
+        out.emplace();
+        for (const auto& entry : *entries) {
+            if (entry.type == "tree" || entry.mode == "100644" || entry.mode == "100755")
+                out->push_back({entry.path, entry.oid, entry.type == "tree"});
+        }
+    }
+    if (out) std::ranges::sort(*out, {}, &GitEntry::name);
+    return out;
+}
+
+FileText GitSource::blob(const std::string& oid) const
+{
+    if ((oid.size() != 40 && oid.size() != 64) || oid.find_first_not_of("0123456789abcdef") != std::string::npos)
+        return FileText::unknown();
+#ifdef SUB0CANVAS_HAS_LIBGIT2
+    if (native_) {
+        git_oid id{};
+        if (git_oid_fromstr(&id, oid.c_str()) == 0) return native_->blob(id);
+        return FileText::unknown();
+    }
+#endif
+    auto raw = run("cat-file blob " + oid);
+    return raw ? FileText::known(std::move(*raw)) : FileText::unknown();
+}
 
 std::optional<std::string> GitSource::run(const std::string& args, const std::string& stdinFile) const
 {
@@ -131,6 +302,9 @@ std::optional<std::vector<PathChange>> GitSource::changes(const std::string& par
 
 std::vector<FileText> GitSource::read(const std::vector<FileRef>& refs) const
 {
+#ifdef SUB0CANVAS_HAS_LIBGIT2
+    if (native_) return native_->read(refs);
+#endif
     std::vector<FileText> out(refs.size());   // every answer starts unknown
     for (std::size_t from = 0; from < refs.size(); from += kBatch) {
         const std::size_t to = std::min(refs.size(), from + kBatch);
@@ -151,9 +325,9 @@ std::vector<FileText> GitSource::read(const std::vector<FileRef>& refs) const
         const auto raw = run("cat-file --batch", list.string());
         std::filesystem::remove(list);
         if (!raw) continue;
-        const auto texts = gp::parseCatFileBatch(*raw, sent.size());
+        auto texts = gp::parseCatFileBatch(*raw, sent.size());
         if (!texts) continue;
-        for (std::size_t k = 0; k < sent.size(); ++k) out[at[k]] = (*texts)[k];
+        for (std::size_t k = 0; k < sent.size(); ++k) out[at[k]] = std::move((*texts)[k]);
     }
     return out;
 }
@@ -185,6 +359,14 @@ std::optional<std::string> GitSource::resolve(const std::string& name) const
 {
     if (!safe(name)) return std::nullopt;
     if (verifiedCommits_.contains(name)) return name;
+#ifdef SUB0CANVAS_HAS_LIBGIT2
+    if (native_) {
+        if (auto id = native_->resolve(name)) {
+            verifiedCommits_.insert(*id);
+            return id;
+        }
+    }
+#endif
     auto raw = run(std::format("rev-parse --verify --quiet --end-of-options \"{}^{{commit}}\"", name));   // quoted: ^ is cmd.exe's escape character
     std::optional<std::string> id;
     if (raw) {

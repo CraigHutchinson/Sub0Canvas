@@ -168,9 +168,11 @@ A scenario is a file of steps, each an actor and a command, with assertions on v
 Scenarios are the L2 rung of TESTING.md for this track: deterministic (a passed clock, seeded ids), byte-compared views, hand-checked truth. A scenario
 with two people and an agent is how C1 (multi-user review) is tested long before two real people use it.
 
-The current frontend is the Web viewer. It exchanges JSON bundles and can use the live query protocol as it lands. A native OS frontend may
-link the C++ backend and use typed views directly. The binary block table is available when exchanging a scoped result across a process or file
-boundary. See [Git replay and frontends](BACKBONE.md#git-replay-and-frontends).
+The [Web viewer](../README.md#web-viewer-for-layered-documents) opens JSON bundles and provides the layer, anchor and history workflows.
+A separate [Web Git browser](GIT_SOURCE.md#pinned-browse-sessions) opens pinned Git revisions for read-only file and block navigation.
+The [native Qt viewer](GIT_SOURCE.md#native-desktop-viewer) also browses pinned revisions through the typed C++ session API. These Git viewers
+provide the browse workflow that precedes the authoring slices below. The binary block table is a scoped read projection for exchange across
+a process or file boundary. See [Git replay and frontends](BACKBONE.md#git-replay-and-frontends).
 
 ## 7. Slices
 

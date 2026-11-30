@@ -1,3 +1,4 @@
+#include "browse_session.hpp"
 #include "git_source.hpp"
 #include "sub0canvas/resolver.hpp"
 #include "sub0platform/testing/check.hpp"
@@ -24,24 +25,105 @@ int main(int argc, char** argv)
     };
     CHECK(git("init --quiet"));
     write(1);
-    CHECK(git("add a.cpp b.cpp"));
+    fs::create_directories(repo / "assets");
+    const std::string raw{"a\0b\r\n", 5};
+    {
+        std::ofstream blob(repo / "assets" / "raw.bin", std::ios::binary);
+        blob.write(raw.data(), static_cast<std::streamsize>(raw.size()));
+    }
+    {
+        std::ofstream oversized(repo / "assets" / "large.txt", std::ios::binary);
+        oversized << std::string(256 * 1024 + 1, 'x');
+    }
+    fs::create_directories(repo / "wide");
+    for (int i = 100; i <= 228; ++i) {
+        std::ofstream entry(repo / "wide" / std::to_string(i));
+    }
+    CHECK(git("add a.cpp b.cpp assets wide"));
     CHECK(git("-c user.name=Test -c user.email=test@example.test commit --quiet -m first"));
     app::GitSource source(repo.string());
     const auto first = source.resolve("HEAD");
     CHECK(first.has_value());
     CHECK(!source.resolve("later"));
+    if (!first) return finish();
+    const auto texts = source.read({{*first, "assets/raw.bin"}, {*first, "assets"}, {std::string(40, '0'), "a.cpp"}, {*first, "assets/raw.bin"}});
+    CHECK(texts.size() == 4);
+    if (texts.size() == 4) {
+        CHECK(texts[0].presence == Presence::present && texts[0].text == raw);
+        CHECK(texts[1].presence == Presence::absent);
+        CHECK(texts[2].presence == Presence::unknown);
+        CHECK(texts[3].presence == Presence::present && texts[3].text == raw);
+    }
     RevisionIndex index(source);
     const Scope scope{"a.cpp", "b.cpp"};
     HistoryDocument pinned(index, source, scope, "HEAD");
     CHECK(pinned.revision() == *first);
     CHECK(pinned.text("a.cpp").text && pinned.text("a.cpp").text->contains("return 1"));
+    auto browse = io::BrowseSession::open(repo.string(), "HEAD");
+    CHECK(browse.has_value() && browse->revision() == *first);
+    CHECK(io::BrowseSession::open(repo.string(), "missing-ref").error_or(io::BrowseError::invalidPath)
+          == io::BrowseError::openUnavailable);
     write(2);
     CHECK(git("add a.cpp b.cpp"));
     CHECK(git("-c user.name=Test -c user.email=test@example.test commit --quiet -m second"));
     CHECK(git("branch later"));
     const auto second = source.resolve("HEAD");
     CHECK(second.has_value() && second != first);
+    if (!second) return finish();
     CHECK(source.resolve("later") == second);
+    const auto checkBrowse = [&](io::BrowseSession& session) {
+        CHECK(session.revision() == *first);
+        const auto uncached = session.file("a.cpp");
+        CHECK(uncached && uncached->status == io::BrowseFileStatus::text && uncached->text.contains("return 1"));
+        const auto root = session.tree("");
+        CHECK(root && root->entries.size() == 4 && !root->next);
+        const auto cached = session.file("a.cpp");
+        CHECK(cached && cached->blocks.size() == 1 && cached->blocks.front().first == 1 && cached->blocks.front().last == 1);
+        CHECK(uncached && cached && !uncached->blocks.empty() && !cached->blocks.empty()
+              && uncached->blocks.front().id == cached->blocks.front().id);
+        const auto page = session.tree("wide");
+        CHECK(page && page->entries.size() == 128 && page->entries.front().name == "100" && page->next == 128);
+        if (page && page->next) {
+            const auto tail = session.tree("wide", *page->next);
+            CHECK(tail && tail->entries.size() == 1 && tail->entries.front().name == "228" && !tail->next);
+        }
+        CHECK(session.tree("wide", 130).error_or(io::BrowseError::invalidPath) == io::BrowseError::cursorPastFolder);
+        CHECK(session.tree("missing").error_or(io::BrowseError::invalidPath) == io::BrowseError::folderUnavailable);
+        CHECK(session.tree("../wide").error_or(io::BrowseError::folderUnavailable) == io::BrowseError::invalidPath);
+        CHECK(session.file("").error_or(io::BrowseError::openUnavailable) == io::BrowseError::invalidPath);
+        const auto binary = session.file("assets/raw.bin");
+        CHECK(binary && binary->status == io::BrowseFileStatus::binary && binary->bytes == raw.size() && binary->text.empty());
+        const auto large = session.file("assets/large.txt");
+        CHECK(large && large->status == io::BrowseFileStatus::oversized && large->bytes == 256 * 1024 + 1 && large->text.empty());
+        const auto missing = session.file("missing");
+        CHECK(missing && missing->status == io::BrowseFileStatus::unavailable);
+        const auto stats = session.stats();
+        CHECK(stats.pathReads >= 1 && stats.oidReads >= 1);
+    };
+    if (browse) checkBrowse(*browse);
+#ifdef SUB0CANVAS_HAS_LIBGIT2
+    app::GitSource direct(repo.string(), app::GitAccess::libgit2);
+    CHECK(direct.hasNativeAccess());
+    CHECK(direct.resolve("HEAD") == second && direct.resolve(*first) == first);
+    const auto directReads = direct.read({{*first, "assets/raw.bin"}, {*first, "assets"}, {std::string(40, '0'), "a.cpp"}, {*second, "a.cpp"}});
+    CHECK(directReads.size() == 4);
+    if (directReads.size() == 4) {
+        CHECK(directReads[0].presence == Presence::present && directReads[0].text == raw);
+        CHECK(directReads[1].presence == Presence::absent);
+        CHECK(directReads[2].presence == Presence::unknown);
+        CHECK(directReads[3].presence == Presence::present && directReads[3].text.contains("return 2"));
+    }
+    CHECK(direct.commands().empty());
+    auto nativeBrowse = io::BrowseSession::open(repo.string(), *first, app::GitAccess::libgit2);
+    CHECK(nativeBrowse.has_value());
+    if (nativeBrowse) {
+        checkBrowse(*nativeBrowse);
+        CHECK(nativeBrowse->stats().gitCommands == 0);
+    }
+#else
+    CHECK(io::BrowseSession::open(repo.string(), *first, app::GitAccess::libgit2).error_or(io::BrowseError::invalidPath)
+          == io::BrowseError::openUnavailable);
+#endif
     CHECK(pinned.text("b.cpp").text && pinned.text("b.cpp").text->contains("return 1"));
     HistoryDocument tip(index, source, scope, "HEAD");
     CHECK(tip.text("b.cpp").text && tip.text("b.cpp").text->contains("return 2"));

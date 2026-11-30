@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Local Git browser</title>
+<link rel="stylesheet" href="src/styles.css">
+<main>
+  <h1>Local Git browser</h1>
+  <p id="browse-status" role="status">Opening Git session…</p>
+  <nav aria-label="Repository folders"><ul id="browse-tree"></ul></nav>
+  <section id="browse-file" aria-label="Open file"></section>
+</main>
+<script type="module" src="src/git-browser.mjs"></script>
+</html>
