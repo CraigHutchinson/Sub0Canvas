@@ -1,8 +1,9 @@
-// K0's view of the machine: where the browser is, whether the machine is on mains power and quiet, and the host alias the record is named by.
+// K0's view of the machine: where the browser is, whether the machine is on mains power and quiet, and the platform name the record goes by.
 // The probes are separate from the decisions (`decide`) so the rules are unit-tested without a machine (test/k0.test.js).
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { cpus, hostname, platform, release, arch } from 'node:os';
+import { cpus, platform, release, arch } from 'node:os';
+import { thisPlatform } from '../platform-id.mjs';
 
 /** The browser candidates, in the order tools/screenshots.mjs tries them (the pattern this follows): an argument, BROWSER, then the usual places. */
 export function browserCandidates(arg, env = process.env) {
@@ -13,8 +14,8 @@ export function browserCandidates(arg, env = process.env) {
 
 export const findBrowser = (arg, env = process.env, exists = existsSync) => browserCandidates(arg, env).find((p) => exists(p)) ?? null;
 
-/** The baseline name: SUB0PERF_HOST, or the pre-rename SUB0MATH_PERF_HOST (this repository is public, so no real host names are committed), else the lower-case host name. */
-export const hostAlias = (env = process.env, host = hostname()) => (env.SUB0PERF_HOST || host).toLowerCase();
+/** The baseline name: SUB0PERF_HOST, else the platform id (tools/platform-id.mjs); never the machine's own name, since this repository is public. */
+export const hostAlias = (env = process.env, id = thisPlatform()) => (env.SUB0PERF_HOST || id).toLowerCase();
 
 /**
  * Mains or battery from what a probe read. `battery` is `{present, discharging}`; a machine with no battery is on mains. Windows BatteryStatus 1 is

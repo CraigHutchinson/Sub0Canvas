@@ -88,5 +88,5 @@ The next tag is a breaking one for Sub0Squad. Every removed or changed public sy
 * The tier 0 engine (a local 35B behind llama-server on `127.0.0.1:8092`) is shared between sessions. Never restart or retune it, and never start a
   second server on its port. Coordinate A/B runs with whoever owns it.
 * Run long A/Bs from a dedicated git worktree of Sub0Squad, so other sessions' rebuilds cannot replace the program mid-run.
-* Owner's standing rules apply in both repositories: nothing leaves the machine (no frontier model), ask before downloads, installs or credentials,
+* Owner's standing rules apply in both repositories: ask before downloads, installs or credentials,
   commit as you go, confirm before pushing, never force-push or skip hooks.

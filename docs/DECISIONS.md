@@ -104,12 +104,23 @@ canvas model check (`test_views`, `test_canvas_model`). **Stays in Sub0Squad**: 
 | The remaining `std::optional` to `std::expected` conversions (`parseTargetKind`, `parseState`, `parseDeltaForm`, `holderOf`, `conflictSince`, `textAtPin`, `DocumentSource::changes`/`resolve`, `RevisionIndex::carry`) | each has one failure cause today and callers that already hold the reason; converting breaks a signature | the owner, one function per change |
 | Whether the mock-squad consumer test moves from `full` to `smoke` | about 32 s the first run, 1.3 s after | the owner |
 | Block-list shape in the viewer, event-log window, policy registry | the register in BACKBONE.md 14.3 | by K0's numbers and the first policy that needs a second arm |
-| May annotation refs be pushed to a public remote | not yet (local and local-bare-remote only) / push with a content guard in the pre-push gate | the owner, before agent review package 08; the private-name check reads branch commits, not these refs |
+
+### Provisional choices (open for reassessment)
+
+Work goes on with the choice in the second column (AGENTS.md: do not stop at an open question). Each stays open until the evidence in the last column exists.
+
+| question | provisional choice | for it, and against | the other arm: for it, and against | what settles it |
+|---|---|---|---|---|
+| Where is the git-ref log built first? ([BACKLOG.md](BACKLOG.md) items 6 and 7) | in `app/`, behind the contract suite; moved into Sub0Fabric at W6 | for: agent review uses it now. Against: one move later | in Sub0Fabric first. For: no move. Against: agent review waits for W6, and the design has no user while it is made | the size of the diff that moves it at W6, with the contract suite unchanged |
+| What names the annotation document, and where do reader cursors go? | committed `.sub0canvas/config.json`, else `main`; `sub.*` events only in the never-pushed namespace | for: every clone agrees. Against: a repository that wants two documents must configure it | the repository folder's name. For: no file. Against: two clones in differently named folders hold two documents | package 08's two clones (in differently named folders); the first repository that needs a second document; a reader who wants one cursor on two devices (reopens the cursor half) |
+| May annotation refs be pushed to a public remote? | no: local and local-bare-remote only | for: nothing is published by accident; the private-name check reads branch commits, not these refs. Against: no sharing between machines through the forge | push behind a content guard in the pre-push gate. For: sharing with no server. Against: published text cannot be recalled; the guard does not exist and the forge is not known to accept the refs | a real round that needs a second machine, after the guard has tests; the push itself is the owner's to confirm |
+| Are timing baselines committed, and what names them? | committed from the main checkout, named by platform specification (`tools/platform-id.mjs`) | for: the accepted-change log survives and travels to every clone; Sub0Perf's gate turns itself on where a committed baseline matches; no machine name is published. Against: the numbers mean nothing on other hardware; the CPU model is published; two machines of one specification, or two compilers on one, share a file | local-only, untracked. For: nothing about the machine is published. Against: a new clone has no gate and no history; accepted regressions lose their reviewed reason | a second platform that records baselines; a comparison across compilers on one platform (the replay row read -61.6% on the first gate after build/default went from MSVC to GCC; the cause is not established); Sub0Perf recording the toolchain and owning the naming rule |
+| May a hosted assistant run the optional agent stages over a private extraction? ([scale-extraction.md](sessions/scale-extraction.md) D1) | no: a local model, or no agent | for: closed-source text is never uploaded. Against: local quality and throughput are unmeasured | a hosted model. For: likely better digests and claims. Against: uploads closed-source text, which AGENTS.md forbids | the local model's reject rate on the first extraction; only the owner can change the upload rule |
 
 ## 10. Agent review (2026-11-30)
 
-From a review of the first agent command-line plan against the code. The contracts are in [AGENT_REVIEW.md](AGENT_REVIEW.md); the work and the owner's questions in
-[sessions/agent-review/](sessions/agent-review/README.md). The rows marked *recommended* wait for the owner's answer there.
+From a review of the first agent command-line plan against the code. The contracts are in [AGENT_REVIEW.md](AGENT_REVIEW.md); the work is in
+[sessions/agent-review/](sessions/agent-review/README.md). The rows marked *provisional* are in section 9's table of choices open for reassessment.
 
 | decision | reason | seam |
 |---|---|---|
@@ -119,5 +130,5 @@ From a review of the first agent command-line plan against the code. The contrac
 | Authored comments are put one at a time (`Store::putItem`), keyed by writer and log position | `putLayer` reconciles a layer and would close every other open comment; a hash with numbers removed would merge different comments | the request's `key` |
 | Per-writer cursors come before any cross-device use | a late event can sort below a single lamport cursor and never be delivered | `sub.ack@2` |
 | The agent command line runs ahead of V1a and V1, opening the log itself | the owner approved the full command line with the git-ref backend; AUTHORING section 3 already allows the direct mode | `serve` wraps the same handler |
-| *Recommended:* the git-ref log is built in `app/` first and lifted into Sub0Fabric at W6 | it has a user now; the contract suite makes the move checkable | the contract suite |
-| *Recommended:* the document name is committed configuration (else `main`), and `sub.*` events go only to the never-pushed namespace | a folder name differs between clones; cursors are per-reader state (section 2) and no per-user state directory exists yet | `.sub0canvas/config.json` |
+| *Provisional:* the git-ref log is built in `app/` first and lifted into Sub0Fabric at W6 | it has a user now; the contract suite makes the move checkable | the contract suite |
+| *Provisional:* the document name is committed configuration (else `main`), and `sub.*` events go only to the never-pushed namespace | a folder name differs between clones; cursors are per-reader state (section 2) and no per-user state directory exists yet | `.sub0canvas/config.json` |

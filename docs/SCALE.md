@@ -115,7 +115,7 @@ Timing is measured locally only (the family rule) and judged against a per-host 
 
 ### 6.0 Measured on the synthetic corpus (2026-11-23, S0 step 3 in part)
 
-`Sub0Canvas_Bench` on the seeded profile A corpus ([bench/corpus.hpp](../bench/corpus.hpp), seed 1), library only, one machine (baseline `croglegion`: Windows 11,
+`Sub0Canvas_Bench` on the seeded profile A corpus ([bench/corpus.hpp](../bench/corpus.hpp), seed 1), library only, one machine (baseline `windows-x64-intel-core-ultra-9-275hx-24t`: Windows 11,
 MinGW-w64 GCC 16.2, Release, mains power, load 5-6%, 5 interleaved rounds, noise 0.2% to 4%). Not yet measured: 10^7 and 10^9 lines (the stream exists; the benchmark does not use it),
 profile B, a real repository. Medians:
 
@@ -184,7 +184,7 @@ The design that follows is [AUTHORING.md](AUTHORING.md) section 3.1; the slice i
 
 ### 6.2 Measured: the revision index (G1, 2026-11-24)
 
-`RevisionIndex` (per-scope first-parent replay, checkpoints every 50 revisions) on the synthetic stream of S0's corpus: 200 commits over 2e4 lines (58 files, 507 changed paths), no git, one machine (baseline `croglegion`, Windows 11,
+`RevisionIndex` (per-scope first-parent replay, checkpoints every 50 revisions) on the synthetic stream of S0's corpus: 200 commits over 2e4 lines (58 files, 507 changed paths), no git, one machine (baseline `windows-x64-intel-core-ultra-9-275hx-24t`, Windows 11,
 MinGW-w64 GCC 16.2, Release, interleaved rounds, noise 0.4% to 1.3%; the timing rows are new and not yet in the baseline file). Deterministic facts gate in every tier (`perf/metrics.json`, `history ...` keys).
 
 | what | result | against the budget |
@@ -208,7 +208,7 @@ not isolate projection cost. The format is described in [BACKBONE.md](BACKBONE.m
 
 ### 6.3 Built and measured: the compact, lazy block index (S1, 2026-11-24)
 
-What `BlockIndex` is now (`lib/src/doc_layers.cpp`, `doc_layers.hpp`), against the numbers of section 6.0 (same corpus, same machine and baseline `croglegion`, mains power; A/B against the pre-change build, two to three interleaved runs each, so read to a few percent):
+What `BlockIndex` is now (`lib/src/doc_layers.cpp`, `doc_layers.hpp`), against the numbers of section 6.0 (same corpus, same machine and baseline, mains power; A/B against the pre-change build, two to three interleaved runs each, so read to a few percent):
 
 | what | before | after |
 |---|---|---|

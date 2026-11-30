@@ -1,7 +1,7 @@
 # Follow-up session: git-ref segments
 
 Backlog: items 7 and 6 (W6). Design: [AGENT_REVIEW.md](../../AGENT_REVIEW.md) sections 4 and 5; [DECISIONS.md](../../DECISIONS.md) sections 2 and 10. Package 04 of
-[the agent review work](README.md). Needs package 03 and the owner's answer to question 1 there.
+[the agent review work](README.md). Needs package 03.
 
 ## Goal
 The git-ref backend of the event log: one segment per writer, one commit per batch, no network.

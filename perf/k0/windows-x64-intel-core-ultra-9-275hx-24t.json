@@ -1,6 +1,6 @@
 {
  "format": "k0-baseline-1",
- "host": "croglegion",
+ "host": "windows-x64-intel-core-ultra-9-275hx-24t",
  "machine": {
   "system": "win32 10.0.26320",
   "arch": "x64",

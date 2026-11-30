@@ -160,8 +160,21 @@ if(SUB0CANVAS_BUILD_BENCHMARKS)
     GIT_TAG ${SUB0_PIN_Sub0Perf}
     DOWNLOAD_ONLY YES)
   # No benchmark run after every build (run the targets deliberately). The pre-push gate follows Sub0Perf's default (SUB0PERF_GIT_HOOKS=AUTO, set -DSUB0PERF_GIT_HOOKS=OFF to skip it): installed
-  # only from the main checkout, where this machine has a committed baseline (perf/baselines/<host>.json; SUB0PERF_HOST names another host), never on CI.
+  # only from the main checkout, where this platform has a committed baseline (perf/baselines/<id>.json; SUB0PERF_HOST names another), never on CI.
   set(SUB0PERF_ON_BUILD "OFF" CACHE STRING "")
+  # Baselines are named by the platform's specification, never by the machine's name: this repository is public (tools/platform-id.mjs). Without Node the name
+  # says only the system and architecture, so no baseline of another specification is picked up. An earlier -D, cache entry or environment variable wins.
+  if(NOT DEFINED SUB0PERF_HOST AND NOT DEFINED ENV{SUB0PERF_HOST})
+    find_program(SUB0CANVAS_NODE node)
+    set(sub0canvasPlatformId "")
+    if(SUB0CANVAS_NODE)
+      execute_process(COMMAND ${SUB0CANVAS_NODE} ${CMAKE_CURRENT_LIST_DIR}/tools/platform-id.mjs OUTPUT_VARIABLE sub0canvasPlatformId)
+    endif()
+    if(NOT sub0canvasPlatformId)
+      string(TOLOWER "${CMAKE_SYSTEM_NAME}-${CMAKE_SYSTEM_PROCESSOR}-unspecified" sub0canvasPlatformId)
+    endif()
+    set(SUB0PERF_HOST "${sub0canvasPlatformId}" CACHE STRING "Baseline name in perf/baselines/")
+  endif()
   include("${Sub0Perf_SOURCE_DIR}/cmake/Sub0Perf.cmake")
   # The repository hook also invokes the gate in clones where AUTO did not install a timing config.
   file(WRITE "${CMAKE_BINARY_DIR}/sub0perf_platform_dir.txt" "${SUB0PERF_PLATFORM_PYTHON}")

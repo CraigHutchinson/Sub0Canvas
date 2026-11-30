@@ -1,7 +1,7 @@
 # Follow-up session: `sub0canvas review`
 
 Backlog: item 7. Design: [AGENT_REVIEW.md](../../AGENT_REVIEW.md) sections 3, 5 and 7. Package 06 of [the agent review work](README.md). Needs packages 01, 04 and
-05, and the owner's answer to question 2 there.
+05.
 
 ## Goal
 The command line over the handler and the git-ref log, then one real review round on this repository, in one clone, with nothing pushed.

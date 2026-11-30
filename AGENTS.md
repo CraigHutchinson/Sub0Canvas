@@ -58,8 +58,8 @@ hold up on codebases of billions of lines.
 * `bench/`: the scale harness ([docs/SCALE.md](docs/SCALE.md) 6.0; [docs/TESTING.md](docs/TESTING.md), "Performance"): `corpus.*` (the seeded corpus and edit stream,
   tested by `test_corpus`), `rng.hpp` (the one deterministic generator), `bench_*.cpp` (the rows of `Sub0Canvas_Bench`, run through Sub0Perf). Option
   `SUB0CANVAS_BUILD_BENCHMARKS`.
-* `perf/`: `metrics.json` (the deterministic metrics, judged in every tier by `Sub0Canvas_Bench_metrics` and `_smoke`); `baselines/<host>.json` and `k0/<host>.json`
-  (one machine's timings; the host is an alias, `SUB0PERF_HOST`; a public repository carries no real host names).
+* `perf/`: `metrics.json` (the deterministic metrics, judged in every tier by `Sub0Canvas_Bench_metrics` and `_smoke`); `baselines/<id>.json` and `k0/<id>.json`
+  (timings of one platform, named by its specification, `tools/platform-id.mjs`; a public repository carries no machine names).
 * `consumer/mock_squad/`: a separate CMake project that fetches this checkout through CPM as Sub0Squad does and links only the public target
   ([docs/MOCK_SQUAD.md](docs/MOCK_SQUAD.md)); run as `test_consumer_mock_squad` (label `full`).
 * `fixtures/`: test data by kind, each with its origin, checking test and refresh command in [fixtures/README.md](fixtures/README.md).
@@ -120,7 +120,10 @@ The same table and rule are to be shared through the Sub0Perf / Sub0Platform too
 This list is complete. Everything an agent or a person needs to work here is in this repository; nothing depends on notes kept outside it (an
 assistant's local memory, a chat, a session card). When the owner gives a new standing instruction, add it here in the same change.
 
-* **Nothing leaves the machine**: no frontier model, no uploading of code or data. Ask before downloads, installs or credentials.
+* **Ask before downloads, installs or credentials.**
+* **Do not stop at an open question** (2026-11-30): take the best-judgment choice, record it as provisional in [DECISIONS.md](docs/DECISIONS.md) section 9 with each
+  arm's pros and cons and the real data or use case that would settle it, and reassess it when that exists; where one must be settled to go on, measure the arms
+  (an A/B). What these rules reserve for the owner (pushing, publishing, downloads, installs, credentials) still waits.
 * **Commit as you go** to `main` (fetch, rebase, build, test); **confirm with the owner before pushing**; never force-push or skip hooks. Work in your own full
   clone, never a linked worktree or a checkout another session holds (never stash, reset or switch branches in one); commit only your own files. Commit as the
   owner's GitHub identity already set in the clone, with a `Co-Authored-By` trailer for the agent.
@@ -129,7 +132,8 @@ assistant's local memory, a chat, a session card). When the owner gives a new st
   unmerged work only.
 * **This is a public repository: never name or link a private repository** (the pre-push gate checks, `private_names.py`). **Closed-source
   codebases used as references are described by their shape and numbers only**: never their name, owner, internal tools, tracker keys, paths,
-  titles or links, in files, commit messages or anything posted. Private proving grounds publish anonymised numbers only (R-CHG-9). The owner's
+  titles or links, in files, commit messages or anything posted. Their code, and anything derived from it that is not anonymised, is never uploaded.
+  Private proving grounds publish anonymised numbers only (R-CHG-9). The owner's
   clone carries a local-only guard for this (under `.git/`, never tracked); if a commit or edit is refused by it, rephrase, never bypass it.
 * **Judge every design on three axes together** (2026-11-23): **data-driven** (behaviour in policies and formats a client may supply, not
   hard-coded), **extensible** (a seam with more than one implementation proved, even if the extra ones are proofs of concept run only as

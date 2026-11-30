@@ -486,7 +486,7 @@
     {
       "date": "2026-11-25",
       "commit": "bef8aa12d88cde62aeda674f1ae65a223ac1bed5",
-      "reason": "cleanup slice 5: the cumulative and inline layeredJson arms are removed with SnapshotSpec::textsById (one format: texts by id, per-turn events); the 1-turn row now writes the one format, so its output bytes move. Rows removed by hand (the tooling has no removal): 'layeredJson 8 turns 2e4 cumulative: allocations' (max 2518), 'bytes, cumulative events, inline texts' (6377890), 'bytes, per-turn events, inline texts' (5570170), 'bytes, cumulative events, texts by id' (3020511); and from perf/baselines/croglegion.json the timing row 'layeredJson 8 turns 2e4 lines, cumulative events and inline texts'",
+      "reason": "cleanup slice 5: the cumulative and inline layeredJson arms are removed with SnapshotSpec::textsById (one format: texts by id, per-turn events); the 1-turn row now writes the one format, so its output bytes move. Rows removed by hand (the tooling has no removal): 'layeredJson 8 turns 2e4 cumulative: allocations' (max 2518), 'bytes, cumulative events, inline texts' (6377890), 'bytes, per-turn events, inline texts' (5570170), 'bytes, cumulative events, texts by id' (3020511); and from the platform's timing baseline the row 'layeredJson 8 turns 2e4 lines, cumulative events and inline texts'",
       "metrics": {
         "layeredJson 1 turn 2e4: output bytes": {
           "from": 795317,

@@ -14,12 +14,12 @@ Second product, same session: a codified anonymiser. It reads an extraction and 
 * The faults found are in the backlog as items, each with the number that exposed it.
 
 ## Environment and constraints
-* The owner's standing rules ([AGENTS.md](../../AGENTS.md)): a public repository never names the private one; its location stays in untracked `.git/sub0canvas/repos.json`; nothing leaves the machine; confirm before pushing.
+* The owner's standing rules ([AGENTS.md](../../AGENTS.md)): a public repository never names the private one; its location stays in untracked `.git/sub0canvas/repos.json`; its code and data are never uploaded; confirm before pushing.
 * Build with GCC 14 or later (the code uses `<print>`); the Strawberry GCC 13 cannot. Use short build paths on Windows.
 * Click timing is only valid in a foreground window; a throttled pane steps in whole seconds.
 * `gh` is logged in to the owner's forge host with repository scope; use read-only calls, and keep the responses in `out/`.
 
-AGENTS.md says nothing leaves the machine, so every agent stage below runs on a local model by default, and the pipeline must finish with no agent at all.
+The extraction is closed-source data, so every agent stage below runs on a local model (D1, provisional), and the pipeline must finish with no agent at all.
 
 ## 1. Goals
 
@@ -148,7 +148,7 @@ git walk per stage, pathspecs split only to fit a command line.
 
 ## 12. Decisions (taken by judgement; the owner may overturn any)
 
-* **D1.** Agent stages run on a local model only; no hosted assistant reads `out/gold`. Everything also runs with no agent at all.
+* **D1** (provisional, [DECISIONS.md](../DECISIONS.md) section 9). Agent stages run on a local model only; no hosted assistant reads `out/gold`. Everything also runs with no agent at all.
 * **D2.** Commit the fitted profile only (histograms at k=5 and the work-pattern parameters). The ordinal skeleton never leaves `out/`, because the replica regenerates the patterns by simulation.
 * **D3.** First area: the most active directory by 30-day churn that has 100 or more commits and 300 to 3,000 files, named by alias in the untracked `repos.json`. The first forge and tracker fetch is still the owner's approval, asked at the point it runs.
 * **D4.** The private-terms extension writes to the local guard automatically, and the owner sees the term count and the guard's first hits on the next commit.

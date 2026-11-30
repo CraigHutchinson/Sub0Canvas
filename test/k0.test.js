@@ -127,7 +127,12 @@ test('the machine rules: battery skips, a busy machine skips, force measures and
     const t = (i) => ({ times: { user: i, sys: 0, idle: 0 } });
     assert.equal(busyFraction([{ times: { user: 0, sys: 0, idle: 0 } }], [{ times: { user: 25, sys: 0, idle: 75 } }]), 0.25);
     assert.equal(hostAlias({ SUB0PERF_HOST: 'Some-Host' }, 'ANYTHING'), 'some-host');
-    assert.equal(hostAlias({}, 'My-PC'), 'my-pc');
+    assert.equal(hostAlias({}, 'linux-x64-some-cpu-8t'), 'linux-x64-some-cpu-8t');
+    const { platformId } = await import('../tools/platform-id.mjs');
+    assert.equal(platformId({ system: 'win32', arch: 'x64', cpu: 'Intel(R) Core(TM) i7-8700 CPU @ 3.20GHz', logicalCpus: 12 }), 'windows-x64-intel-core-i7-8700-12t');
+    assert.equal(platformId({ system: 'linux', arch: 'x64', cpu: 'AMD EPYC 7763 64-Core Processor', logicalCpus: 8 }), 'linux-x64-amd-epyc-7763-8t');
+    assert.equal(platformId({ system: 'darwin', arch: 'arm64', cpu: '', logicalCpus: 10 }), 'macos-arm64-unknown-cpu-10t');
+    assert.ok(hostAlias({}).endsWith('t'), 'the default names this platform, not the machine');
     assert.equal(findBrowser(undefined, {}, () => false), null, 'no browser: the runner skips, it does not fail');
     assert.equal(findBrowser('/x/browser', {}, (p) => p === '/x/browser'), '/x/browser');
     assert.equal(browserCandidates('/a', { BROWSER: '/b' })[1], '/b');
