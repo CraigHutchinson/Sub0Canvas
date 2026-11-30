@@ -104,3 +104,20 @@ canvas model check (`test_views`, `test_canvas_model`). **Stays in Sub0Squad**: 
 | The remaining `std::optional` to `std::expected` conversions (`parseTargetKind`, `parseState`, `parseDeltaForm`, `holderOf`, `conflictSince`, `textAtPin`, `DocumentSource::changes`/`resolve`, `RevisionIndex::carry`) | each has one failure cause today and callers that already hold the reason; converting breaks a signature | the owner, one function per change |
 | Whether the mock-squad consumer test moves from `full` to `smoke` | about 32 s the first run, 1.3 s after | the owner |
 | Block-list shape in the viewer, event-log window, policy registry | the register in BACKBONE.md 14.3 | by K0's numbers and the first policy that needs a second arm |
+| May annotation refs be pushed to a public remote | not yet (local and local-bare-remote only) / push with a content guard in the pre-push gate | the owner, before agent review package 08; the private-name check reads branch commits, not these refs |
+
+## 10. Agent review (2026-11-30)
+
+From a review of the first agent command-line plan against the code. The contracts are in [AGENT_REVIEW.md](AGENT_REVIEW.md); the work and the owner's questions in
+[sessions/agent-review/](sessions/agent-review/README.md). The rows marked *recommended* wait for the owner's answer there.
+
+| decision | reason | seam |
+|---|---|---|
+| A git-ref segment is a chain of commits, one per batch, at a fixed ref depth with encoded names | a ref to a blob cannot move on a remote without force, keeps no history and has no `<ref>:<path>`; section 5 already forbids a commit per event; a `/` in a name would nest one document's refs in another's | the `Log` interface and its contract suite |
+| A writer is `{clone id, actor}`; the actor is also recorded as data | one actor on two devices would otherwise be two writers on one segment | `WriterId` |
+| Review commands are a pure `review-1` handler in the library; the command line and `serve` both call it | R-AUTH-5 asks for the same commands; logic behind argv could not be reused or tested in-process | `ReviewCommands::handle` |
+| Authored comments are put one at a time (`Store::putItem`), keyed by writer and log position | `putLayer` reconciles a layer and would close every other open comment; a hash with numbers removed would merge different comments | the request's `key` |
+| Per-writer cursors come before any cross-device use | a late event can sort below a single lamport cursor and never be delivered | `sub.ack@2` |
+| The agent command line runs ahead of V1a and V1, opening the log itself | the owner approved the full command line with the git-ref backend; AUTHORING section 3 already allows the direct mode | `serve` wraps the same handler |
+| *Recommended:* the git-ref log is built in `app/` first and lifted into Sub0Fabric at W6 | it has a user now; the contract suite makes the move checkable | the contract suite |
+| *Recommended:* the document name is committed configuration (else `main`), and `sub.*` events go only to the never-pushed namespace | a folder name differs between clones; cursors are per-reader state (section 2) and no per-user state directory exists yet | `.sub0canvas/config.json` |

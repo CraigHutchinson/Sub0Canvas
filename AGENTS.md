@@ -17,6 +17,7 @@ hold up on codebases of billions of lines.
 | [docs/LAYERED_DOCUMENT.md](docs/LAYERED_DOCUMENT.md) | block identity, layers, the issues layer, formats, prior art (built) |
 | [docs/DIRECTION.md](docs/DIRECTION.md) | the owner's direction (2026-11-17), verbatim, that BACKBONE.md answers |
 | [docs/BACKBONE.md](docs/BACKBONE.md) | the design ahead: state, events, subscriptions, claims, adapters, history, scale, the ordered slices; section 14: the later use cases, amendments, the register of open decisions, policies as data |
+| [docs/AGENT_REVIEW.md](docs/AGENT_REVIEW.md) | the agent's review commands (`review-1`) and the git-ref log: design, with its work packages |
 | [docs/AUTHORING.md](docs/AUTHORING.md) | the viewer becoming an authoring tool (the first use case to invest in): concise views, the server, comments and inboxes, scenarios, slices V0-V5 |
 | [docs/QUERY.md](docs/QUERY.md) | the live-views query protocol `query-1` (V1a-q, built): operations, bounds, cursors, the policy as data, one projection with the bundle |
 | [docs/SCALE.md](docs/SCALE.md) | scale, its one home: two target profiles (billions of lines; a work-dominated private monorepo, measured), requirements, design, indexes, budgets |

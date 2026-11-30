@@ -188,5 +188,8 @@ Each slice is used (by the owner, on this repository) before the next is built.
 | **V4** checks and push | the command allowlist, the `checks` layer, commit, push behind confirmation | scenario with a failing then passing test; a push refused without confirmation |
 | **V5** a second actor | presence from claims (B3), two sessions on one document, scenarios with two people and an agent | C1's check, as a scenario |
 
+**Order change (2026-11-30)**: the agent half of V2 (the review commands, the git-ref log and `sub0canvas review`) runs ahead of V1a and V1 as the
+[agent review work](sessions/agent-review/README.md); its design is [AGENT_REVIEW.md](AGENT_REVIEW.md). The V2 check above, with the owner commenting in the viewer, stays after V1.
+
 V0-V2 pull forward the parts of B1, B2, B4, D2 and E1 they need, and nothing else. They are proved on the owner's own use before Sub0Squad depends on
 them (INTEGRATION.md: library work the squad does not consume needs no Sub0Squad PR).

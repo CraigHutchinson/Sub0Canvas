@@ -9,6 +9,13 @@ The project's state is in [../RESUME.md](../RESUME.md) and [../BACKLOG.md](../BA
 2. **Pick up**: work from it. Ask the owner where it is unclear rather than guessing.
 3. **Close**: on close, move the evidence (numbers, decisions, what was left) to its design doc, RESUME or BACKLOG, then delete the brief in the same change. Git history and the tags keep it.
 
+## Work packages and working notes
+
+* A piece of work too large for one session is a folder: a `README.md` with the order, what each package needs, the model that suits it and the questions for the
+  owner, and one brief per package (first: [agent-review/](agent-review/README.md)). Contracts the packages share live in a design doc, not in the briefs.
+* The working notes AGENTS.md asks for are not a brief: a file named `<task>-notes.md` beside the briefs, holding the log. It is deleted at close, in the same change,
+  after what survives has moved to RESUME, BACKLOG and the design docs.
+
 ## Template
 
 ```markdown
@@ -33,6 +40,7 @@ Backlog: <item>. Design: <BACKBONE.md section and slice>.
 
 | Brief | Task |
 |---|---|
+| [agent-review/](agent-review/README.md) | The agent takes part in a review round: review commands, git-ref log, `sub0canvas review` (eight packages) |
 | [desktop-viewers.md](desktop-viewers.md) | Share the Git browse API and deliver native and scriptable Python viewers |
 | [cpp-coverage-follow-up.md](cpp-coverage-follow-up.md) | Close current C++ review gaps and prove the planned backend contracts |
 | [s0-scale-harness.md](s0-scale-harness.md) | S0: the sizes beyond 10^5 lines, profile B, change sets, the index against the truth |
