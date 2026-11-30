@@ -65,8 +65,8 @@ python ../CraigHutchinson.github/tools/ci/local_ci.py --level quick   # the decl
 The library's modules ([MODULES.md](MODULES.md); the list is `cmake/modules.cmake`) are also the areas of the tests and of the timing gate.
 
 **Always on, in the build and the quick tier** (so the pre-push gate and CI smoke hold them): the `sub0canvas_closure_<module>` programs (the build),
-`check_modules` and `check_bench_areas`. Each library test links only its module (and its `TEST_DEPENDS`) and is labelled `area-<module>` beside its tier;
-the tests of `app/` are `area-app`.
+`check_modules` and `check_bench_areas`. Each library test links only its module (and its `TEST_DEPENDS`) and is labelled `area:<module>` beside its tier;
+the tests of `app/` are `area:app`.
 
 **For one change**, the area gate works out what it owes from the files changed since `origin/main` (committed, uncommitted and new):
 
@@ -75,7 +75,7 @@ cmake -P tools/area_gate.cmake                      # build, then the tests of t
 cmake -DPLAN=ON -DBENCH=ON -P tools/area_gate.cmake # only say what would run
 cmake -DBENCH=ON -P tools/area_gate.cmake           # also time the changed modules' own benchmark rows
 cmake --build build/default --target gate_store     # one named module's tests; gate_store_bench times its rows
-ctest --test-dir build/default -L area-store        # only that module's own tests
+ctest --test-dir build/default -L area:store        # only that module's own tests
 ```
 
 `-DSINCE=<ref>` takes another base, `-DAREAS="store;query"` names the modules, `-DDEPENDENTS=ON` also times the rows of every module that uses the changed

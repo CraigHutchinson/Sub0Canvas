@@ -103,8 +103,9 @@ tail -n 3 "$log"
 # timing configuration passes. Never override Sub0Perf's battery detection here.
 record="$builddir/sub0perf_tooling_dir.txt"
 platform_record="$builddir/sub0perf_platform_dir.txt"
-if [ -f "$record" ]; then
-    tooling="$(cat "$record")"
+tooling="${SUB0PERF_TOOLING_DIR:-}"
+if [ -z "$tooling" ] && [ -f "$record" ]; then tooling="$(cat "$record")"; fi
+if [ -n "$tooling" ]; then
     if [ -z "${SUB0PERF_PLATFORM_DIR:-}" ] && [ -f "$platform_record" ]; then
         export SUB0PERF_PLATFORM_DIR="$(cat "$platform_record")"
     fi

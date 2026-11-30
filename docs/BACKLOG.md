@@ -79,5 +79,5 @@ Phase 2 is sequential (each slice is used before the next is built). The rest of
 20. **The Sub0 substrate and reuse** ([review, 2026-11-30](reviews/2026-11-30-fabric-substrate.md); [DECISIONS.md](DECISIONS.md) section 11): the shared contracts are
     **settled** in Sub0Fabric ([CONTRACTS.md](https://github.com/CraigHutchinson/Sub0Fabric/blob/main/docs/CONTRACTS.md)), and its [adoption plan](https://github.com/CraigHutchinson/Sub0Fabric/blob/main/docs/BACKLOG.md) names every package and its owner. Sub0Canvas's are the agent review
     packages (item 7), and after them: `events` over the store paged by frontier, so a late event shifts no page (E7, its A6); and `app/` on Sub0Fabric's store, with a
-    one-time converter, retiring `FileLog` (A7). Also open here: test labels `area:<name>`, the family's form, for `area-<module>` (the review's S14). The first
+    one-time converter, retiring `FileLog` (A7). The first
     thing to do is elsewhere: one Sub0Platform tag pinned across the family (P1).

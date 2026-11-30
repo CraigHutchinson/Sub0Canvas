@@ -142,6 +142,11 @@ assistant's local memory, a chat, a session card). When the owner gives a new st
   titles or links, in files, commit messages or anything posted. Their code, and anything derived from it that is not anonymised, is never uploaded.
   Private proving grounds publish anonymised numbers only (R-CHG-9). The owner's
   clone carries a local-only guard for this (under `.git/`, never tracked); if a commit or edit is refused by it, rephrase, never bypass it.
+* **The family's conventions apply** (2026-11-30): [CI strategy](https://github.com/CraigHutchinson/.github/blob/main/docs/ci-strategy.md) (local first; smoke and full tiers through
+  the shared workflows, pinned by commit; `.ci/local.json`; the self-tested pre-push hook; timing local only; the `ci:*` labels), the
+  [decision records](https://github.com/CraigHutchinson/.github/blob/main/docs/decisions/README.md) (Sub0Perf for performance, one machine lease for timed work) and the
+  [forge rule](https://github.com/CraigHutchinson/.github/blob/main/docs/forge.md). Test labels are one tier plus `area:<name>`. Follow them; a departure is recorded with its reason, and a
+  change to a convention is made there first.
 * **The shared contracts are Sub0Fabric's** (2026-11-30, [its CONTRACTS.md](https://github.com/CraigHutchinson/Sub0Fabric/blob/main/docs/CONTRACTS.md)): record bytes, the log, both cursors, stream names, the git ref
   store and the request envelope. Do not define a second one here; change the contract and its vectors there first ([docs/DECISIONS.md](docs/DECISIONS.md) section 11).
 * **The modules are part of the design** (2026-11-30, [docs/MODULES.md](docs/MODULES.md)): every library file, test and benchmark row belongs to one module

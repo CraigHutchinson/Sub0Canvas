@@ -227,7 +227,7 @@ if(SUB0CANVAS_BUILD_TESTING)
   add_library(sub0canvas_wasm_reader_check OBJECT wasm/reader.cpp)
   target_link_libraries(sub0canvas_wasm_reader_check PRIVATE sub0canvas::table_reader)
   # A library test links its module of cmake/modules.cmake (and the module's declared TEST_DEPENDS, which may name a module declared later) and nothing else
-  # of the library, so the build proves that is enough for what it checks; a test of app/ links sub0canvas_io. Each carries the label area-<module> (area-app) beside its tier, for the area gates (tools/area_gate.cmake).
+  # of the library, so the build proves that is enough for what it checks; a test of app/ links sub0canvas_io. Each carries the label area:<module> (area:app) beside its tier, for the area gates (tools/area_gate.cmake).
   function(sub0canvas_link_test_area name)
     get_property(area GLOBAL PROPERTY SUB0CANVAS_AREA_${name})
     if(area)
@@ -362,7 +362,7 @@ if(SUB0CANVAS_BUILD_TESTING)
     string(REPLACE "=" ";" entry "${entry}")
     list(GET entry 0 test)
     list(GET entry 1 area)
-    set_property(TEST ${test} APPEND PROPERTY LABELS area-${area})
+    set_property(TEST ${test} APPEND PROPERTY LABELS area:${area})
   endforeach()
   # The area gates (docs/TESTING.md, "Area gates"): `gate_<module>` builds, then runs the tests of the module and of every module that uses it;
   # `gate_<module>_bench` times the module's own benchmark rows against this platform's baseline (local only, mains power, under the machine lease).
