@@ -28,7 +28,8 @@ Designed, not built: the authoring tool beyond the snapshot ([AUTHORING.md](AUTH
 
 ## Next
 
-The [agent review](sessions/agent-review/README.md) packages 02 and 03 can start now (the cleanup did package 01). The Sub0Squad PR is backlog item 2.
+The [agent review](sessions/agent-review/README.md) packages 01 and 02 can start now; 03 waits for one Sub0Platform tag across the family. The shared log, cursor and
+envelope contracts they build to are settled ([DECISIONS.md](DECISIONS.md) section 11; backlog item 20). The Sub0Squad PR is backlog item 2.
 Start the next session at [BACKLOG.md](BACKLOG.md).
 
 ## Known gaps

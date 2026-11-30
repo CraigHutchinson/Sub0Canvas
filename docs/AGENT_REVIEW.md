@@ -1,7 +1,10 @@
 # Agent review: the review commands and the git-ref log
 
 Status: **design** (2026-11-30). Nothing here is built. This is the one home of the contracts the [agent review work packages](sessions/agent-review/README.md) share. When a part
-is built, its section gains an "As built" paragraph. It is the agent half of the V2 slice ([AUTHORING.md](AUTHORING.md) section 7); requirements R-AUTH-1 to R-AUTH-5
+is built, its section gains an "As built" paragraph.
+
+The log, the cursors, the stream names, the git ref store and the request envelope are **shared contracts that Sub0Fabric owns**
+([CONTRACTS.md](https://github.com/CraigHutchinson/Sub0Fabric/blob/main/docs/CONTRACTS.md); clause ids below are its). This page says what is Sub0Canvas's own and how the contracts are used here. It is the agent half of the V2 slice ([AUTHORING.md](AUTHORING.md) section 7); requirements R-AUTH-1 to R-AUTH-5
 ([REQUIREMENTS.md](REQUIREMENTS.md)); decisions [DECISIONS.md](DECISIONS.md) section 10.
 
 ## 1. What it is for
@@ -19,18 +22,18 @@ replies, sets states and acknowledges, and the events travel in the repository's
 ## 2. The command protocol: `review-1`
 
 `ReviewCommands` (`lib/include/sub0canvas/review_commands.hpp`) is pure, like `query-1` ([QUERY.md](QUERY.md)): a JSON request in, a JSON response out, over a `Store`.
-No I/O, no clock, no environment. The envelope is `query-1`'s: `{"schema":"review-1","op":..,"id":..}` in; `ok`, `op`, `id`, `at{storeHead,storeEvents}` and either the
-payload or `error{code,field,message}` out. Never an exception or an empty reply.
+No I/O, no clock, no environment. The envelope is the shared one (contract section 7, E1 to E6), from the module of package 01 that `query-1` uses too: the
+schema is `review-1` and `at` is `{storeHead,storeEvents}`.
 
 | op | request members | answer |
 |---|---|---|
-| `subscribe` | `sub` (id), `owner`, `query?`, `cursor?` | the subscription as stored. `query` uses the `SubscriptionQuery` member names (`hiddenTagPrefixes` among them) |
+| `subscribe` | `sub` (id), `owner`, `query?`, `from?` (`start`, the default, or `now`) | the subscription as stored. `query` uses the `SubscriptionQuery` member names (`hiddenTagPrefixes` among them) |
 | `unsubscribe` | `sub` | `existed` |
 | `comment` | `title`, `body`, `anchor?` (a `SourceAnchor` object), `key?`, `format?` | `key`, `outcome`: `created`, `updated`, `unchanged` |
 | `reply` | `to` (a key), `body`, `title?`, `key?` | `key`, `outcome`. The item and its `repliesTo` link are one batch |
 | `state` | `key`, `state`, `reason` (required for `done` and `dropped`) | `key`, `state`, `changed` |
-| `acknowledge` | `sub`, `upTo` (the value an `inbox` answer gave) | `moved` |
-| `inbox` | `sub`, `limit?`, `detail?` | summary first (counts and one line per item), the first `limit` items in full with key, state, anchored text and thread links, `next`, `upTo` (R-AUTH-1) |
+| `acknowledge` | `sub`, `frontier` (the value an `inbox` answer gave) | `moved` |
+| `inbox` | `sub`, `limit?`, `detail?` | summary first (counts and one line per item), the first `limit` items in full with key, state, anchored text and thread links, `next`, `frontier` (R-AUTH-1) |
 
 The handler is built with the **actor** it acts as (`person/<name>`, `agent/<name>`). The actor is passed to `setState` and `link` and recorded in item data.
 
@@ -55,32 +58,32 @@ linked worktrees of a clone share the id.
 
 ## 5. The git-ref log
 
-The log of A17 and A18 ([BACKBONE.md](BACKBONE.md) section 14.2), in `app/` beside `FileLog`, written to lift into Sub0Fabric's git-ref store (backlog item 6, W6).
+The log of A17 and A18 ([BACKBONE.md](BACKBONE.md) section 14.2): the contract's `fabric-ref-1` backend ([contract](https://github.com/CraigHutchinson/Sub0Fabric/blob/main/docs/CONTRACTS.md) sections 5 and 6), built first in
+`app/` beside `FileLog` and moved into Sub0Fabric later (decided, [DECISIONS.md](DECISIONS.md) section 11). The commit's tree, the name encoding, compare-and-swap
+and the fixed commit identity are the contract's. Sub0Canvas's own part:
 
-* **Refs**, at a fixed depth: `refs/sub0canvas/<document>/<home>/<actor>` (shared) and `refs/sub0canvas-local/<document>/<home>/<actor>` (private). Each component
-  is encoded: bytes in `[a-z0-9-]` stand, every other byte (upper case, `_`, `/`, `.` included) is `_` and two lower-case hex digits. So no component adds depth,
-  and no two names collide on a case-insensitive file system.
-* **One commit per batch** ([DECISIONS.md](DECISIONS.md) section 5: never one per event). The tree holds `header.json` (the `canvas-events-1` header line) and
-  `events.ndjson` (only this batch's lines, byte for byte as `FileLog` writes them); the parent is the segment's previous tip. History is append-only and checkable,
-  an append costs the batch, and the ref moves forward, so it pushes and fetches without force. A ref pointing at a blob can do neither.
-* **Writing** is `git hash-object -w`, `mktree`, `commit-tree` (with a fixed tool identity passed by `-c`, so no personal name or address enters the segment), then
-  `git update-ref <ref> <new> <old>`: a compare-and-swap that refuses a lost update. This swap is the integrity guarantee.
-* **Reading** is `git for-each-ref` at the exact depth over both namespaces, then per segment `git rev-list --reverse` and one `git cat-file --batch` for every
-  `<commit>:events.ndjson`. A whole line that is not an event is an error. A segment is an `EventSource` whose positions are dense.
-* **Both namespaces are always replayed.** A private flag only selects where new events go; replaying one namespace would let a writer reuse a lamport value, and
-  `merge` would drop one of the two events.
-* **A lock** per document and writer in the git common directory (`sub0canvas/`), using Sub0Platform's `FileLock` (released by the operating system if the process
-  dies), serialises one writer's read-modify-write. Reading takes no lock.
-* **Per-reader state stays private**: `sub.*` events (subscriptions and cursors) always go to the private namespace (A17: per-reader state is not shared).
+* **Two stores** (C5): the prefixes `refs/sub0canvas/<document>` (shared) and `refs/sub0canvas-local/<document>` (private), the document encoded like any name.
+  `meta` in `segment.json` holds the document and the producers, what the `canvas-events-1` header line held.
+* **Both stores are always replayed.** A private flag only selects where new events go; replaying one would let a writer reuse a lamport value (W2), and `merge`
+  would drop one of the two events.
+* **A consistent cut** (C3): a replay reads the tips of both stores, reads them again, and uses them only when the two readings agree.
+* **One lock** per document and writer in the git common directory (`sub0canvas/`), using Sub0Platform's `FileLock` (released by the operating system if the
+  process dies), held across both stores for a read, stamp and append (W1, W2). Reading takes no lock. A lost compare-and-swap is a refusal: replay, stamp again.
+* **Atomicity** is `whole` (L11): an item and its `repliesTo` link are one batch and arrive together.
+* **Git** is driven by `git hash-object -w`, `mktree`, `commit-tree` (the tool identity passed by `-c`) and `git update-ref <ref> <new> <old>`; reading is
+  `git for-each-ref` at the exact depth, `git rev-list`, and one `git cat-file --batch`.
+* **Per-reader state stays private**: `sub.*` events (subscriptions and acknowledgements) always go to the private store (A17).
 * **The tool never touches the network.** It neither fetches nor pushes. Whether annotation refs are ever pushed to a public remote is open
   ([DECISIONS.md](DECISIONS.md) section 9): the pre-push private-name check reads branch commits, not these refs, so a content check must exist first.
 * **The document name** is `--doc`, else `document` in the committed `.sub0canvas/config.json`, else `main`. A folder name would give two clones two documents.
 
-## 6. Cursors with several writers
+## 6. Acknowledgement with several writers
 
-`sub.ack@1` stores one lamport value. A comment made on another device without having seen this one's events can sort below an acknowledged cursor and never appear
-([inbox.hpp](../lib/include/sub0canvas/inbox.hpp) says so). Cross-device use needs a per-writer frontier first: kind `sub.ack@2`, payload `{upTo, frontier}`, where
-`frontier` lists each writer's highest seen lamport; `Inbox` returns it, `acknowledge` takes it, `InboxReader` filters per writer, and `@1` stays readable.
+`sub.ack@1` stores one lamport value. A comment made on another device without having seen this one's events can sort below it and never appear
+([inbox.hpp](../lib/include/sub0canvas/inbox.hpp) says so). An acknowledgement becomes a **frontier** (`frontier-1`, contract section 4, C1 to C4): kind
+`sub.ack@2`, payload `{"sub":..,"frontier":{..frontier-1..}}`. `Inbox` returns the frontier of **all** the events the store held when it answered (C4),
+`acknowledge` takes it, frontiers of one subscription join (C2), and `InboxReader` filters per writer. A `sub.ack@1` still replays: its `upTo` is a floor under
+every writer; a `sub.ack@2` sets no floor. It comes before the review commands, so `review-1` never ships the single value.
 
 ## 7. The command line
 

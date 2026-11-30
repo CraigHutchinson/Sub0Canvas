@@ -10,7 +10,7 @@ The command line over the handler and the git-ref log, then one real review roun
 Read first: `app/cli_util.hpp` and the headers packages 04 and 05 made; `app/sub0canvas.cpp` (dispatch); `app/history.cpp` (a `RevisionIndex` built through `GitSource`);
 `lib/include/sub0canvas/anchor.hpp` (`makeLineAnchor`); `lib/tests/test_git_source.cpp`.
 
-* `app/review_cli.{hpp,cpp}`: argv to request, and `--stdin` for JSON lines. A mutating command takes the lock, replays both namespaces, runs the handler over a store
+* `app/review_cli.{hpp,cpp}`: argv to request, and `--stdin` for JSON lines. A mutating command takes the writer's lock (one, across both namespaces), replays both as one consistent cut, runs the handler over a store
   whose sink is a `MemoryLog`, then calls `appendBatch` per namespace (`sub.*` to the private one). A reading command takes no lock and writes nothing.
 * `--anchor path:line` (design section 3), refusing a path with uncommitted changes.
 * README: a short usage section. AGENT_REVIEW.md: "As built".

@@ -129,6 +129,23 @@ Waves 0 and 4 touch build files only and can run beside the others.
 4. **The JSON helper.** Recommend leaving three copies until C6 is done: about 100 lines each, and sharing them means a new dependency edge for little gain.
    Platform is an operating-system layer and should not gain simdjson.
 
-## 8. Progress
+## 8. Second pass: the contracts settled (2026-11-30)
+
+The owner agreed section 7's four recommendations ([DECISIONS.md](../DECISIONS.md) section 11). The contracts now live in Sub0Fabric's
+[CONTRACTS.md](https://github.com/CraigHutchinson/Sub0Fabric/blob/main/docs/CONTRACTS.md), with its modules' responsibilities, and the plan of section 6 with owners and finish tests in its
+[BACKLOG.md](https://github.com/CraigHutchinson/Sub0Fabric/blob/main/docs/BACKLOG.md). Writing the contract as code and running it changed this review:
+
+| # | what changed |
+|---|---|
+| C2 | **Wrong as written.** "One cursor and one text form" joined two things. `cursor-1` is a position in one store; `frontier-1`, the highest lamport seen per writer, is what an acknowledgement records. One writer's shared and private stores have separate positions, and a conversion voids positions |
+| S16 (High, found by the suite) | Sub0Fabric's refused batch left its earlier records buffered, and the next append wrote them. Fixed there |
+| S17 (Medium, found by the suite) | A Fabric cursor ahead of its store read as empty, so later records would be passed over. Fixed there |
+| S18 (Medium, from reading, confirmed by test) | Fabric's folder names kept upper case, so two writers could share a folder where case does not count. One encoding now names folders and refs |
+| S19 (High, design) | The planned git ref log's compare-and-swap guards one ref. One writer's two stores need one lock, or two processes can stamp one lamport value; and a reader of both needs a consistent cut, or its frontier can cover an event it never saw. Both are now in the contract and in packages 04 and 06 |
+| order | Per-writer acknowledgement (package 07) now precedes the review commands (05), and the envelope is a package of its own (01) |
+
+Not done by this pass: the envelope module, Canvas's logs behind the suite, the git ref store, a Sub0Platform tag, a Sub0Fabric tag.
+
+## 9. Progress
 
 Status is in [BACKLOG.md](../BACKLOG.md) item 20, its one home.

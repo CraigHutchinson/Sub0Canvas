@@ -3,7 +3,7 @@
   "version": "0.5.0",
   "description": "Sub0Canvas: a library and viewer for layered documents, a codebase seen through layers bound to stable block ids. This package holds the viewer, its tests and tools.",
   "private": true,
-  "license": "UNLICENSED",
+  "license": "MIT",
   "scripts": {
     "test": "node --test \"test/*.test.js\"",
     "fixtures": "npm run fixtures:demo && npm run fixtures:mirror",

@@ -142,6 +142,8 @@ assistant's local memory, a chat, a session card). When the owner gives a new st
   titles or links, in files, commit messages or anything posted. Their code, and anything derived from it that is not anonymised, is never uploaded.
   Private proving grounds publish anonymised numbers only (R-CHG-9). The owner's
   clone carries a local-only guard for this (under `.git/`, never tracked); if a commit or edit is refused by it, rephrase, never bypass it.
+* **The shared contracts are Sub0Fabric's** (2026-11-30, [its CONTRACTS.md](https://github.com/CraigHutchinson/Sub0Fabric/blob/main/docs/CONTRACTS.md)): record bytes, the log, both cursors, stream names, the git ref
+  store and the request envelope. Do not define a second one here; change the contract and its vectors there first ([docs/DECISIONS.md](docs/DECISIONS.md) section 11).
 * **The modules are part of the design** (2026-11-30, [docs/MODULES.md](docs/MODULES.md)): every library file, test and benchmark row belongs to one module
   of `cmake/modules.cmake`; a new file is listed in the change that adds it. A new dependency between modules is a design change: say why in the commit, and
   never add one only to make a build pass. Before a push, run the area gate for what changed, tests and, for a change to a timed module, its benchmark rows

@@ -196,3 +196,7 @@ The library came from Sub0Squad (imported from its commit d54758f on 2026-11-17)
 Start with [AGENTS.md](AGENTS.md) (working here: layout, style, rules) and [docs/RESUME.md](docs/RESUME.md) (where it stands).
 
 Every document, with what it holds, is listed once: in [AGENTS.md](AGENTS.md), "What this is".
+
+## Licence
+
+MIT, see [LICENSE.md](LICENSE.md). `protocol/` also carries its own copy ([protocol/LICENSE](protocol/LICENSE)), so it can be taken on its own.

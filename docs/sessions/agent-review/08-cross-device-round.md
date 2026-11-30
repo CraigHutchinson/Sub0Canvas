@@ -1,7 +1,7 @@
 # Follow-up session: the review round across two clones
 
 Backlog: item 7. Design: [AGENT_REVIEW.md](../../AGENT_REVIEW.md) sections 5 and 6; [AUTHORING.md](../../AUTHORING.md) section 1. Package 08 of
-[the agent review work](README.md). Needs packages 06 and 07.
+[the agent review work](README.md). Needs package 06 (07 is behind it, through 05).
 
 ## Goal
 Show that a comment made in one clone reaches an agent working in another, then close the agent review work.
