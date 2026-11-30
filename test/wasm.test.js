@@ -3,12 +3,13 @@ const assert = require('node:assert/strict');
 const { existsSync } = require('node:fs');
 const { execFileSync } = require('node:child_process');
 const { join } = require('node:path');
+const { builtTool } = require('./support.js');
 
 const root = join(__dirname, '..');
-const exe = process.env.SUB0CANVAS_EXE || join(root, 'build', 'default', 'sub0canvas');
-const native = process.env.SUB0CANVAS_NATIVE_READER || join(root, 'build', 'default', 'native_block_reader');
+const exe = builtTool('sub0canvas', 'SUB0CANVAS_EXE');
+const native = builtTool('native_block_reader', 'SUB0CANVAS_NATIVE_READER');
 const hasWasm = existsSync(join(root, 'out', 'wasm', 'reader.wasm')) && existsSync(join(root, 'out', 'wasm', 'reader.mjs'));
-const hasFixtures = hasWasm && existsSync(exe) && existsSync(native);
+const hasFixtures = hasWasm && Boolean(exe) && Boolean(native);
 
 test('outline loading bounds the frame and keeps its JSON fallback on the viewer origin', async () => {
     const { fallbackURL, readFrameResponse, sameOriginURL } = await import('../wasm/outline.mjs');

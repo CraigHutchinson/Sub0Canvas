@@ -9,10 +9,10 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
+const { builtTool } = require('./support.js');
 
 const root = path.join(__dirname, '..');
-const exe = [process.env.SUB0CANVAS_EXE, path.join(root, 'build', 'default', 'sub0canvas.exe'), path.join(root, 'build', 'default', 'sub0canvas')]
-    .find((p) => p && fs.existsSync(p));
+const exe = builtTool('sub0canvas', 'SUB0CANVAS_EXE');
 const hasGit = spawnSync('git', ['--version']).status === 0;
 const skip = (!exe && 'sub0canvas is not built') || (!hasGit && 'git is not installed');
 const truth = JSON.parse(fs.readFileSync(path.join(root, 'fixtures', 'scenarios', 'g1-tinycalc', 'truth.json'), 'utf8'));
@@ -151,8 +151,7 @@ test('portable binary blocks agree with Git history on Sub0Canvas itself', { ski
     assert.deepEqual(run('--blocks-binary').stdout, binary.stdout, 'same replay produces the same bytes');
 });
 
-const nativeReader = [process.env.SUB0CANVAS_NATIVE_READER, path.join(root, 'build', 'default', 'native_block_reader.exe'),
-    path.join(root, 'build', 'default', 'native_block_reader')].find((p) => p && fs.existsSync(p));
+const nativeReader = builtTool('native_block_reader', 'SUB0CANVAS_NATIVE_READER');
 
 test('a separate C++ process reads native Git history from a pinned Sub0Canvas commit', {
     skip: skip || (!nativeReader && 'the C++ reader is not built') || (os.endianness() !== 'LE' && 'native layout requires little-endian'),

@@ -1,13 +1,13 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { existsSync } = require('node:fs');
 const { spawn, execFileSync } = require('node:child_process');
 const { once } = require('node:events');
 const { join } = require('node:path');
+const { builtTool } = require('./support.js');
 
 const root = join(__dirname, '..');
-const exe = process.env.SUB0CANVAS_EXE || join(root, 'build', 'default', 'sub0canvas');
-const native = process.env.SUB0CANVAS_NATIVE_READER || join(root, 'build', 'default', 'native_block_reader');
+const exe = builtTool('sub0canvas', 'SUB0CANVAS_EXE');
+const native = builtTool('native_block_reader', 'SUB0CANVAS_NATIVE_READER');
 
 async function startServer(t) {
     const server = spawn(process.execPath, ['tools/serve.mjs', '0'], {
@@ -26,7 +26,7 @@ async function startServer(t) {
 }
 
 test('live Git outlines have matching JSON and native frames for a pinned scope', {
-    skip: (!existsSync(exe) || !existsSync(native)) && 'build the native CLI and reader',
+    skip: (!exe || !native) && 'build the native CLI and reader',
 }, async (t) => {
     const origin = await startServer(t);
     const revision = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
@@ -55,7 +55,7 @@ test('live Git outlines have matching JSON and native frames for a pinned scope'
 });
 
 test('Git browsing pins a revision and returns identical folder and file pages across installed adapters', {
-    skip: !existsSync(exe) && 'build the native CLI',
+    skip: !exe && 'build the native CLI',
 }, async (t) => {
     const origin = await startServer(t);
     const head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();

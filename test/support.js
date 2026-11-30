@@ -18,4 +18,10 @@ function readTree(dir) {
     return Object.fromEntries(readEntries(dir).map((e) => [e.path, e.text]));
 }
 
-module.exports = { readEntries, readTree };
+/** A built tool: the path `variable` names (CTest sets it), else the default build's, with or without `.exe`. Undefined when it is not built. */
+function builtTool(name, variable) {
+    const dir = path.join(__dirname, '..', 'build', 'default');
+    return [process.env[variable], path.join(dir, `${name}.exe`), path.join(dir, name)].find((p) => p && fs.existsSync(p));
+}
+
+module.exports = { readEntries, readTree, builtTool };

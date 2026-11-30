@@ -7,10 +7,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const M = require('../src/model.js');
+const { builtTool } = require('./support.js');
 
 const root = path.join(__dirname, '..');
-const exe = [process.env.SUB0CANVAS_EXE, path.join(root, 'build', 'default', 'sub0canvas.exe'), path.join(root, 'build', 'default', 'sub0canvas')]
-    .find((p) => p && fs.existsSync(p));
+const exe = builtTool('sub0canvas', 'SUB0CANVAS_EXE');
 
 test('a snapshot of this repository loads in the viewer', { skip: !exe && 'sub0canvas is not built' }, () => {
     const r = spawnSync(exe, ['snapshot', '--repo', root, '--history', '4', '--', 'lib/src'], { encoding: 'utf8', maxBuffer: 1 << 28 });

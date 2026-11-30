@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
+const { builtTool } = require('./support.js');
 
 const load = () => Promise.all([import('../tools/gold/run.mjs'), import('../tools/git-fixture.mjs')]);
 
@@ -58,8 +59,7 @@ test('census, hunks and join over the fixture: batched git calls, manifests, and
     const direct = execFileSync('git', ['-C', repo, 'log', '--no-merges', '-M', '-p', '-U0', '--format=', '--', ...set], { encoding: 'utf8', maxBuffer: 1 << 28 })
         .split('\n').filter((l) => l.startsWith('@@')).length;
     assert.equal(m.hunks, direct, 'the join sees every hunk git reports');
-    const exe = [process.env.SUB0CANVAS_EXE, path.join(__dirname, '..', 'build', 'default', 'sub0canvas.exe'), path.join(__dirname, '..', 'build', 'default', 'sub0canvas')]
-        .find((p) => p && fs.existsSync(p));
+    const exe = builtTool('sub0canvas', 'SUB0CANVAS_EXE');
     if (exe) {
         process.env.SUB0CANVAS_EXE = exe;
         const { blocks } = await import('../tools/gold/run.mjs');
