@@ -111,7 +111,7 @@ The same table and rule are to be shared through the Sub0Perf / Sub0Platform too
 * **Deterministic output** (docs/MOCK_SQUAD.md section 8): no `<random>` (engines, distributions, `std::shuffle`) outside `app/` and no `std::hash` in output paths: use `bench/rng.hpp` and a fixed hash; one generator
   draw per statement, never two in an argument list or operator chain. `tools/check_cxx_rules.cmake` (the quick-tier test `check_cxx_rules`) enforces this.
 * **One current account.** One `layered-doc-1` shape in every writer, fixture and reader, with no compatibility readers or options; one copy of each helper; no
-  dead code, stubs or unused options. A removed public symbol is listed under "v0.5.0 breaking" in [INTEGRATION.md](docs/INTEGRATION.md) and added to
+  dead code, stubs or unused options. A removed public symbol is listed under the next release's "breaking" heading in [INTEGRATION.md](docs/INTEGRATION.md) and added to
   `tools/check_one_account.cmake` (the quick-tier test `check_one_account`), as is a new shared helper's home.
 * `[[nodiscard]]` on functions whose result matters; `std::format` and `std::print`; `std::expected` for fallible operations in new code.
 * Line length about 160; comments explain why, and cite the doc section a rule comes from.
@@ -128,7 +128,8 @@ assistant's local memory, a chat, a session card). When the owner gives a new st
 * **Do not stop at an open question** (2026-11-30): take the best-judgment choice, record it as provisional in [DECISIONS.md](docs/DECISIONS.md) section 9 with each
   arm's pros and cons and the real data or use case that would settle it, and reassess it when that exists; where one must be settled to go on, measure the arms
   (an A/B). What these rules reserve for the owner (pushing, publishing, downloads, installs, credentials) still waits.
-* **Commit as you go** to `main` (fetch, rebase, build, test); **confirm with the owner before pushing**; never force-push or skip hooks. Work in your own full
+* **Commit as you go** to `main` (fetch, rebase, build, test); **confirm with the owner before pushing**; never force-push or skip hooks. **Version tags have standing permission** (2026-11-30): create and push them as needed, once the release checks
+  in [INTEGRATION.md](docs/INTEGRATION.md) pass; this does not cover other pushes, merges or moving a pushed tag. Work in your own full
   clone, never a linked worktree or a checkout another session holds (never stash, reset or switch branches in one); commit only your own files. Commit as the
   owner's GitHub identity already set in the clone, with a `Co-Authored-By` trailer for the agent.
 * **Clean up as you go** (standing permission): once work is merged, superseded or obsolete, delete its branches (local and remote), worktrees and

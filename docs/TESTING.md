@@ -288,3 +288,14 @@ These are compiler-reported execution counts. They say where tests ran and do no
 ## Scale-run minimums
 
 A scale run of the viewer is only evidence when the bundle is representative. `tools/scale-check.mjs BUNDLE` fails a bundle below one working week of a busy subtree: at least 20 turns, 1,000 files and 10,000 blocks at the last turn, one commits item per turn, and a viewer that opens on the latest turn (a missing `turn` parameter once opened every snapshot on its base commit). Run it on a locally made bundle before reading any timing from it (`sub0canvas snapshot --history 21 --max-files 1500 -- <subtrees>`); the unit test pins the gate on this repository's own history with smaller counts.
+
+## Legs outside the full tier
+
+The hosted full tier is Linux GCC and Clang and Windows MinGW. Three more legs were run once, from a throwaway branch, for v0.5.0 (2026-11-30):
+
+* **MSVC** (`windows-2022`, the shared workflow's `windows-toolchain: msvc`): passed.
+* **ASan and UBSan** (Linux GCC 14): `cmake --preset ci-asan`, then `cmake --build --preset ci-asan` and `ctest --preset ci-asan`. Passed after two fixes: a response freed under a range-for in
+  `test_query` (GCC 14 ends such a temporary early), and the benchmark's counting allocator missing the `nothrow` forms. The preset keeps GCC's `maybe-uninitialized` from being an error: with ASan it
+  fires falsely inside `std::regex`.
+* **macOS** (`macos-15`, Apple Clang): **does not build.** Sub0Platform's POSIX sources are Linux-only (`pipe2`, `accept4`, `sys/epoll.h`, `sys/prctl.h`, `st_mtim`, `fdatasync`, `ucred`, `O_PATH`), and
+  `std::views::enumerate` (`app/sub0canvas.cpp`, `test_block_index`) is missing from Apple's libc++. No test ran there. The shared workflow's `macos-14` runner label is no longer served.

@@ -4,7 +4,7 @@ Status: living. Rewritten at the end of each working session. What is next is [B
 
 ## What exists
 
-Released: **v0.4.0** (the full tier green); Sub0Squad pins v0.3.0 and takes the next tag through a pull request ([INTEGRATION.md](INTEGRATION.md)). `main` is v0.4.0 plus the C++23 adoption, the one-format cleanup (one `layered-doc-1` shape, one copy of each helper, guarded by `check_one_account`; the golden fixtures are converted, not verbatim), the native block-table protocol and its Wasm proof, the Git browse session (Web, optional libgit2, optional Qt viewer), and local MSVC and Windows Clang builds.
+Released: **v0.5.0** (the full tier green: Linux GCC and Clang, Windows MinGW); Sub0Squad pins v0.3.0 and takes v0.5.0 through a pull request ([INTEGRATION.md](INTEGRATION.md)). It is v0.4.0 plus the C++23 adoption, the one-format cleanup (one `layered-doc-1` shape, one copy of each helper, guarded by `check_one_account`; the golden fixtures are converted, not verbatim), the native block-table protocol and its Wasm proof, the Git browse session (Web, optional libgit2, optional Qt viewer), and local MSVC and Windows Clang builds.
 
 | area | design doc |
 |---|---|
@@ -27,7 +27,7 @@ Designed, not built: the authoring tool beyond the snapshot ([AUTHORING.md](AUTH
 
 ## Next
 
-The [agent review](sessions/agent-review/README.md) packages 02 and 03 can start now (the cleanup did package 01). v0.5.0 and the Sub0Squad PR are backlog item 2.
+The [agent review](sessions/agent-review/README.md) packages 02 and 03 can start now (the cleanup did package 01). The Sub0Squad PR is backlog item 2.
 Start the next session at [BACKLOG.md](BACKLOG.md).
 
 ## Known gaps
@@ -36,7 +36,7 @@ Start the next session at [BACKLOG.md](BACKLOG.md).
 * Heap per block is 319 B against the 200 B target (an expected failure in `perf/metrics.json`); `BlockIndex` has no reader, so checkpoints are not persisted.
 * Block discovery: the open faults are listed in [BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 2.1; Markdown ATX headings have blocks. YAML, JSON and XML providers remain planned.
 * The gate cannot judge the rows added since the last re-record, and a confirmed regression makes a push slow ([TESTING.md](TESTING.md), "What a push waits for").
-* MSVC and Windows Clang are built locally only; the hosted full tier has not run MSVC, macOS or the sanitizers. `cmake/platform_msvc.cmake` patches the pinned Sub0Platform until its pin supports MSVC.
+* The hosted full tier has no MSVC, sanitizer or macOS leg. Run once for v0.5.0 (2026-11-30): MSVC passed; ASan and UBSan passed after two fixes (a test and the benchmark allocator); **macOS does not build** ([TESTING.md](TESTING.md), "Legs outside the full tier"). `cmake/platform_msvc.cmake` patches the pinned Sub0Platform until its pin supports MSVC.
 
 ## Where things are
 

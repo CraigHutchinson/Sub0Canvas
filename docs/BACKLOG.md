@@ -5,7 +5,7 @@ Status: living (2026-11-30). One ordered list of what is left; an item that is d
 [REQUIREMENTS.md](REQUIREMENTS.md). Why each choice was made: [DECISIONS.md](DECISIONS.md).
 
 ```
- now: v0.5.0 ─▶ Sub0Squad PR                                     phase 2: agent review 02-08 first     phase 3: history and scale        phase 4: widening
+ now: Sub0Squad PR on v0.5.0                                     phase 2: agent review 02-08 first     phase 3: history and scale        phase 4: widening
  gate and test audit (parallel)                                  V1a page ─▶ V1 comments ─▶ V2         S2 ─▶ P0 ─▶ P1, P2                V3-V5, G2-G5, P3-P5
  Fabric W3 ─▶ W4 ─▶ W5, W6 ─▶ W7  (other repositories)           inbox and sync = acceptance round     S3 real repositories, S4 shards   D2, D3, E1, C1
  mock-squad and views leftovers (parallel)                       D1 conformance corpus
@@ -15,7 +15,7 @@ Phase 2 is sequential (each slice is used before the next is built). The rest of
 
 ## Ordered list
 
-2. **v0.5.0, then the Sub0Squad PR** (the tag needs the owner's go-ahead; one hosted full-tier run first, and once before a release the MSVC, macOS and sanitizer legs, which have never run). The squad's side of this, file by file, with its later phases (the store, then orchestration), is the migration plan in its [canvas-backbone-adoption brief](https://github.com/CraigHutchinson/Sub0Squad/blob/main/docs/sessions/canvas-backbone-adoption.md); keep the two in step. `main` no longer compiles with Sub0Squad `5ebbf54` (measured 2026-11-30: `layeredJson`, and `applyEdits` twice), and its `fork.cpp` and portal still read `_` revision names, which no compiler reports. The PR: pin bump; `SnapshotSpec` (per-turn events, texts by id), `revisionFileName`
+2. **The Sub0Squad PR on v0.5.0.** The squad's side of this, file by file, with its later phases (the store, then orchestration), is the migration plan in its [canvas-backbone-adoption brief](https://github.com/CraigHutchinson/Sub0Squad/blob/main/docs/sessions/canvas-backbone-adoption.md); keep the two in step. `main` no longer compiles with Sub0Squad `5ebbf54` (measured 2026-11-30: `layeredJson`, and `applyEdits` twice), and its `fork.cpp` and portal still read `_` revision names, which no compiler reports. The PR: pin bump; `SnapshotSpec` (per-turn events, texts by id), `revisionFileName`
    (`%2F` names), `issuesLayerMeta`, `applyEdits` returning `std::expected`, the changed item keys; the first `layeredJson` call and the inline shape are gone. Owner-run, not for an agent: a real attempt with compiler diagnostics at several places, re-captured through the
    new writer to replace `fixtures/golden` (R-U1-4); the T0 comparison on the new pin (`half-written`, `undeclared-member`; needs the shared engine); Sub0Squad's adoption items ([MOCK_SQUAD.md](MOCK_SQUAD.md) section 7 is the feed-back list).
    Done means: a real attempt's `layers/` opens in the viewer with *Trace across turns* following an issue by `id`, and README's table of fields beyond the basics says which

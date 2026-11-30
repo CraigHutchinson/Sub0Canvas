@@ -8,7 +8,7 @@ the ladder in [TESTING.md](TESTING.md), and only then integrated, one iteration 
 
 ## How Sub0Squad consumes the library
 
-* `cmake/dependencies.cmake` pins a tag: `CPMAddPackage(NAME Sub0Canvas GIT_REPOSITORY https://github.com/CraigHutchinson/Sub0Canvas.git GIT_TAG v0.4.0)`, the newest tag on GitHub (never a tag that is not pushed).
+* `cmake/dependencies.cmake` pins a tag: `CPMAddPackage(NAME Sub0Canvas GIT_REPOSITORY https://github.com/CraigHutchinson/Sub0Canvas.git GIT_TAG v0.5.0)`, the newest tag on GitHub (never a tag that is not pushed).
 * **Pinning the library.** Release builds pin a tag (`GIT_TAG v0.x.y`), never a branch or a bare SHA. During development, track the latest by pointing `CPM_Sub0Canvas_SOURCE` at a sibling checkout (above); the override beats the pin, so configure once without it before pushing a pin. This repository's own dependencies follow the same rule (AGENTS.md "Dependencies"); the helper is to move to the shared Sub0Perf / Sub0Platform tooling for Sub0Fabric and Sub0Squad.
 * `include/sub0squad/{outline,edits,canvas,doc_layers}.hpp` are forwarding headers (`using namespace sub0canvas`), so squad code is unchanged.
 * What stays in Sub0Squad: the canvas loop (`src/canvas_agent.cpp`: `layeredVerdict`, READ ISSUE, the `SUB0SQUAD_ISSUE_LAYER` and
@@ -54,7 +54,7 @@ squashed away, and links between the PR, the tag and the doc section that record
 
 ## v0.5.0 breaking (what Sub0Squad changes when it takes the next tag)
 
-The next tag is a breaking one for Sub0Squad. Every removed or changed public symbol is listed here in the change that makes it; nothing is kept for compatibility.
+v0.5.0 is a breaking tag for Sub0Squad. This is what changed since v0.4.0; Sub0Squad pins v0.3.0, so its pull request takes v0.4.0's changes with it. After v0.5.0, every removed or changed public symbol is listed under the next release's own heading, in the change that makes it; nothing is kept for compatibility.
 
 * **`[[nodiscard]]` on the public value-returning API (C++23 adoption B1/B2, 2026-11-24)**: `expireDue`, `emitBlockCarries`, `emitBlockCarry`, `addNote`, `registerSubscriptionReducers`, `registerViewReducers`, `QueryDocument::addRevision`,
   `StoreState::{create, addLink, removeLink}`, `ReducerRegistry::add`, `Store::{append, emit, putLayer, matches}` and `Workspace::sweep` now warn when the result is dropped, so a consumer built with `-Werror` fails until it uses the result or writes `(void)`.
