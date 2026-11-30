@@ -442,7 +442,8 @@ int main(int argc, char** argv)
             (void)w.store.putLayer("issues", "squad/gate", [&] { auto more = items; more.push_back(item("issues/new", "error", "appended")); return more; }());
             (void)w.store.setState("issues/001", ItemState::dropped, "me", "x");
             Strings rest;
-            for (simdjson::dom::element e : ask(server, R"({"op":"layer","layer":"issues","limit":50,"cursor":")" + resume + R"("})")->entries()) rest.emplace_back(std::string_view{e["id"]});
+            const auto tail = ask(server, R"({"op":"layer","layer":"issues","limit":50,"cursor":")" + resume + R"("})");   // named: gcc 14 ends a range-for temporary early
+            for (simdjson::dom::element e : tail->entries()) rest.emplace_back(std::string_view{e["id"]});
             Strings expectRest;
             for (int i = 30; i < 40; ++i) if (i != 35) expectRest.push_back("issues/" + pad(i, 3));
             expectRest.push_back("issues/new");
