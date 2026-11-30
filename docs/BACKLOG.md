@@ -76,3 +76,6 @@ Phase 2 is sequential (each slice is used before the next is built). The rest of
     `DEPENDS`; (c) raise in Sub0Perf a way to give its gate the rows it must measure, then decide the push-time area timing ([DECISIONS.md](DECISIONS.md) section 9).
 19. **macOS** (desired, postponed by the owner 2026-11-30; v0.5.0 was tagged without it): port Sub0Platform's POSIX sources, which are Linux-only, replace `std::views::enumerate` where Apple's libc++ lacks it, then turn the hosted
     leg on with a runner label that is still served. What failed is in [TESTING.md](TESTING.md#legs-outside-the-full-tier).
+20. **The Sub0 substrate and reuse** ([review, 2026-11-30](reviews/2026-11-30-fabric-substrate.md): not started; its section 7 holds four owner decisions, with a recommendation each).
+    Read it before agent-review packages 03 to 07: they would build a second log contract, cursor and request envelope beside Sub0Fabric's (S1, S2, S5). Canvas's own
+    small fix from it: test labels `area:<name>`, the family's form, for `area-<module>` (S14).
