@@ -220,8 +220,8 @@ symbols; each of its rules was seen to fail on a broken copy of the tree when it
 
 The unit tests are not the cost: every smoke test takes milliseconds (the slowest, `test_viewer`, about 70 ms). A push waits for the build and the performance gate. Sub0Perf's quick level has a 90 s budget, but a regression is confirmed in full even if that
 overruns it (4 more rounds), and every round of a 1e5-line row rebuilds its corpus; the heavy rows are history replay (485 ms per iteration), claims replay 1e5 (278 ms), store replay 1e5 (104 ms), revive scan 1e5 (79 ms) and the cold index builds, so a push that
-trips a confirmation takes tens of minutes. The other side: the baseline has 32 rows and 2 pairs, and the rows added since the last re-record (the S1 `query` rows and others) are not in it, so the gate cannot judge them (inconclusive) until a deliberate full
-steady re-baseline. `layeredJson`, `snapshotJson` and the events page share the JSON writer, so one regression shows in all three and pays three confirmations. The deterministic metrics (`perf/metrics.json`, about 150 rows) already catch format and size drift in
+trips a confirmation takes tens of minutes. The other side, at this audit: the baseline lacked the rows added since its last re-record (the S1 `query` rows and others), so the gate could not judge them; they have since been added ([Baseline coverage](#baseline-coverage-2026-11-30)).
+`layeredJson`, `snapshotJson` and the events page share the JSON writer, so one regression shows in all three and pays three confirmations. The deterministic metrics (`perf/metrics.json`, about 150 rows) already catch format and size drift in
 under a second and need no change.
 
 | move | rows or tests | why |
@@ -234,6 +234,23 @@ under a second and need no change.
 
 Rule: nothing is demoted without a sibling that catches the same regression at lower cost, and every demoted row still runs in the full tier. What needs Sub0Perf (to raise there, not build here): a per-row tier declaration in the benchmark metadata, so the
 split is data and not a `--filter` in a hook; a way to give the gate rows it must measure (the changed modules' rows, `cmake/modules.cmake`); a corpus cache across rounds; a cap on confirmation wall-clock for the quick level, with the rest deferred to the full tier and reported; parallel rows. The open steps are in [BACKLOG.md](BACKLOG.md).
+
+### Baseline coverage (2026-11-30)
+
+The `windows-x64-intel-core-ultra-9-275hx-24t` baseline holds 65 of the 69 timing rows, and 2 pairs. The 34 rows it lacked were added from two full runs pooled to 10 rounds; no earlier value moved
+(the file's `accepted` log). The gate measures these four and does not judge them:
+
+| row | why it is left out |
+|---|---|
+| `query setup, the served 1e5-line corpus (documents only)` | the row times an empty call (about 0.05 ns): its work runs once ([trap 4](#traps-read-before-writing-tests-generators-or-benchmarks)) |
+| `query blocks of the largest file 1e5 lines` | noisy: 5.5% spread over the 10 rounds, limit 5% |
+| `query layer page of 50 at item 4,000` | noisy: 7.3% over the 10 rounds, flagged in both runs |
+| `block table decode, one row` | two timing levels (about 38 and 44 ns) over the 10 rounds |
+
+Some added rows sit near the limit: eight were flagged noisy or bimodal in one or both five-round runs and were steady over the pooled 10. In the area gate run that followed,
+`query events page of 200` and `query viewer store poll, one new event` were inconclusive (7.0%).
+Many rows that were already in the baseline now measure far faster than their recorded values (the first run read 12 as improved, by 12% to 97%), so for those the gate passes a
+slowdown that stays under the old value. Moving them is a separate, deliberate `accept`.
 
 ### Small and large backend rows
 

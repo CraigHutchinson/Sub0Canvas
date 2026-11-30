@@ -172,6 +172,176 @@
       "median_ns": 12690903.819,
       "cv": 0.0325,
       "rounds": 5
+    },
+    "index cold build 1e3 lines": {
+      "median_ns": 245241.387,
+      "cv": 0.0067,
+      "rounds": 10
+    },
+    "revive scan 1e3 lines, copy of the retired index only": {
+      "median_ns": 21521.405,
+      "cv": 0.034,
+      "rounds": 10
+    },
+    "revive scan 1e3 lines, update of a file of novel blocks": {
+      "median_ns": 172496.473,
+      "cv": 0.0309,
+      "rounds": 10
+    },
+    "history replay, 20 commits over 1e3 lines": {
+      "median_ns": 2130891.729,
+      "cv": 0.0143,
+      "rounds": 10
+    },
+    "resolver cold, 2000 anchors at 1e5 lines": {
+      "median_ns": 9989435.945,
+      "cv": 0.0108,
+      "rounds": 10
+    },
+    "resolver warm, x2000 resolves at 1e5 lines": {
+      "median_ns": 4109221.334,
+      "cv": 0.0091,
+      "rounds": 10
+    },
+    "query tree flat folder of 1,588 files, one page of 2,000": {
+      "median_ns": 195111.967,
+      "cv": 0.0145,
+      "rounds": 10
+    },
+    "query tree flat folder of 1,588 files, one page of 500": {
+      "median_ns": 63312.937,
+      "cv": 0.0097,
+      "rounds": 10
+    },
+    "query tree folder of 159 folders": {
+      "median_ns": 16309.7,
+      "cv": 0.0212,
+      "rounds": 10
+    },
+    "query tree root 1e5 lines": {
+      "median_ns": 523.729,
+      "cv": 0.0215,
+      "rounds": 10
+    },
+    "query tree one folder 1e5 lines": {
+      "median_ns": 3820.605,
+      "cv": 0.0106,
+      "rounds": 10
+    },
+    "query layer page of 50, filtered to one kind in two": {
+      "median_ns": 9564.905,
+      "cv": 0.0252,
+      "rounds": 10
+    },
+    "query events page of 200": {
+      "median_ns": 10812.037,
+      "cv": 0.0373,
+      "rounds": 10
+    },
+    "query file the largest text 1e5 lines": {
+      "median_ns": 11022.583,
+      "cv": 0.0498,
+      "rounds": 10
+    },
+    "query refused request (a structured error)": {
+      "median_ns": 2231.979,
+      "cv": 0.0153,
+      "rounds": 10
+    },
+    "query viewer blocks, 2e3 lines": {
+      "median_ns": 1297.668,
+      "cv": 0.0344,
+      "rounds": 10
+    },
+    "query viewer index events, 2e3 lines": {
+      "median_ns": 1047.262,
+      "cv": 0.0192,
+      "rounds": 10
+    },
+    "query viewer store poll, caught up": {
+      "median_ns": 578.45,
+      "cv": 0.0178,
+      "rounds": 10
+    },
+    "query viewer store poll, one new event": {
+      "median_ns": 741.547,
+      "cv": 0.0229,
+      "rounds": 10
+    },
+    "query viewer text, cached by id": {
+      "median_ns": 668.176,
+      "cv": 0.0165,
+      "rounds": 10
+    },
+    "query viewer text, first chunk by id": {
+      "median_ns": 1588.336,
+      "cv": 0.0142,
+      "rounds": 10
+    },
+    "session refresh of a tip view (50 blocks, 20 edits, 100 events in scope of 1e4)": {
+      "median_ns": 101348.392,
+      "cv": 0.0275,
+      "rounds": 10
+    },
+    "session replay of 1e4 events (sessions, views and item events)": {
+      "median_ns": 8442323.06,
+      "cv": 0.0228,
+      "rounds": 10
+    },
+    "block table encode, one row": {
+      "median_ns": 190.313,
+      "cv": 0.0327,
+      "rounds": 10
+    },
+    "block table encode, 4,800 rows": {
+      "median_ns": 197346.24,
+      "cv": 0.0376,
+      "rounds": 10
+    },
+    "block table decode, 4,800 rows": {
+      "median_ns": 42919.381,
+      "cv": 0.0284,
+      "rounds": 10
+    },
+    "native protocol encode, one row": {
+      "median_ns": 96.6,
+      "cv": 0.0361,
+      "rounds": 10
+    },
+    "native protocol validate, one row": {
+      "median_ns": 25.238,
+      "cv": 0.0162,
+      "rounds": 10
+    },
+    "native protocol validate and traverse, one row": {
+      "median_ns": 23.32,
+      "cv": 0.024,
+      "rounds": 10
+    },
+    "native protocol control portable decode and traverse, one row": {
+      "median_ns": 37.79,
+      "cv": 0.0474,
+      "rounds": 10
+    },
+    "native protocol encode, 4,800 rows": {
+      "median_ns": 190779.887,
+      "cv": 0.029,
+      "rounds": 10
+    },
+    "native protocol validate, 4,800 rows": {
+      "median_ns": 9659.297,
+      "cv": 0.0264,
+      "rounds": 10
+    },
+    "native protocol validate and traverse, 4,800 rows": {
+      "median_ns": 23256.453,
+      "cv": 0.0167,
+      "rounds": 10
+    },
+    "native protocol control portable decode and traverse, 4,800 rows": {
+      "median_ns": 46959.465,
+      "cv": 0.0362,
+      "rounds": 10
     }
   },
   "pairs": {
@@ -194,6 +364,183 @@
       "commit": "d44de5cc06baf37a0334b7e5fa57802276452b81",
       "reason": "re-baseline after the D0 scan rewrite (foldRegions -35% C++, -58% Python) and the G1, B1, B2, B3 and B1b benchmarks",
       "benchmarks": "all (re-recorded)"
+    },
+    {
+      "date": "2026-11-30",
+      "commit": "ab67a0a9172e10b271a98b4f062430addb4a7bde",
+      "reason": "add the rows this platform had no baseline for; no existing value moved. Two steady full runs of all 69 rows (5 interleaved rounds each) pooled to 10 rounds. Left out as unsteady: 'query blocks of the largest file 1e5 lines' (cv 5.5%), 'query layer page of 50 at item 4,000' (cv 7.3%), 'block table decode, one row' (bimodal, 38 and 44 ns). Left out because it times an empty call: 'query setup, the served 1e5-line corpus (documents only)'.",
+      "benchmarks": {
+        "index cold build 1e3 lines": {
+          "from_ns": null,
+          "to_ns": 245241.387,
+          "change": null
+        },
+        "revive scan 1e3 lines, copy of the retired index only": {
+          "from_ns": null,
+          "to_ns": 21521.405,
+          "change": null
+        },
+        "revive scan 1e3 lines, update of a file of novel blocks": {
+          "from_ns": null,
+          "to_ns": 172496.473,
+          "change": null
+        },
+        "history replay, 20 commits over 1e3 lines": {
+          "from_ns": null,
+          "to_ns": 2130891.729,
+          "change": null
+        },
+        "resolver cold, 2000 anchors at 1e5 lines": {
+          "from_ns": null,
+          "to_ns": 9989435.945,
+          "change": null
+        },
+        "resolver warm, x2000 resolves at 1e5 lines": {
+          "from_ns": null,
+          "to_ns": 4109221.334,
+          "change": null
+        },
+        "query tree flat folder of 1,588 files, one page of 2,000": {
+          "from_ns": null,
+          "to_ns": 195111.967,
+          "change": null
+        },
+        "query tree flat folder of 1,588 files, one page of 500": {
+          "from_ns": null,
+          "to_ns": 63312.937,
+          "change": null
+        },
+        "query tree folder of 159 folders": {
+          "from_ns": null,
+          "to_ns": 16309.7,
+          "change": null
+        },
+        "query tree root 1e5 lines": {
+          "from_ns": null,
+          "to_ns": 523.729,
+          "change": null
+        },
+        "query tree one folder 1e5 lines": {
+          "from_ns": null,
+          "to_ns": 3820.605,
+          "change": null
+        },
+        "query layer page of 50, filtered to one kind in two": {
+          "from_ns": null,
+          "to_ns": 9564.905,
+          "change": null
+        },
+        "query events page of 200": {
+          "from_ns": null,
+          "to_ns": 10812.037,
+          "change": null
+        },
+        "query file the largest text 1e5 lines": {
+          "from_ns": null,
+          "to_ns": 11022.583,
+          "change": null
+        },
+        "query refused request (a structured error)": {
+          "from_ns": null,
+          "to_ns": 2231.979,
+          "change": null
+        },
+        "query viewer blocks, 2e3 lines": {
+          "from_ns": null,
+          "to_ns": 1297.668,
+          "change": null
+        },
+        "query viewer index events, 2e3 lines": {
+          "from_ns": null,
+          "to_ns": 1047.262,
+          "change": null
+        },
+        "query viewer store poll, caught up": {
+          "from_ns": null,
+          "to_ns": 578.45,
+          "change": null
+        },
+        "query viewer store poll, one new event": {
+          "from_ns": null,
+          "to_ns": 741.547,
+          "change": null
+        },
+        "query viewer text, cached by id": {
+          "from_ns": null,
+          "to_ns": 668.176,
+          "change": null
+        },
+        "query viewer text, first chunk by id": {
+          "from_ns": null,
+          "to_ns": 1588.336,
+          "change": null
+        },
+        "session refresh of a tip view (50 blocks, 20 edits, 100 events in scope of 1e4)": {
+          "from_ns": null,
+          "to_ns": 101348.392,
+          "change": null
+        },
+        "session replay of 1e4 events (sessions, views and item events)": {
+          "from_ns": null,
+          "to_ns": 8442323.06,
+          "change": null
+        },
+        "block table encode, one row": {
+          "from_ns": null,
+          "to_ns": 190.313,
+          "change": null
+        },
+        "block table encode, 4,800 rows": {
+          "from_ns": null,
+          "to_ns": 197346.24,
+          "change": null
+        },
+        "block table decode, 4,800 rows": {
+          "from_ns": null,
+          "to_ns": 42919.381,
+          "change": null
+        },
+        "native protocol encode, one row": {
+          "from_ns": null,
+          "to_ns": 96.6,
+          "change": null
+        },
+        "native protocol validate, one row": {
+          "from_ns": null,
+          "to_ns": 25.238,
+          "change": null
+        },
+        "native protocol validate and traverse, one row": {
+          "from_ns": null,
+          "to_ns": 23.32,
+          "change": null
+        },
+        "native protocol control portable decode and traverse, one row": {
+          "from_ns": null,
+          "to_ns": 37.79,
+          "change": null
+        },
+        "native protocol encode, 4,800 rows": {
+          "from_ns": null,
+          "to_ns": 190779.887,
+          "change": null
+        },
+        "native protocol validate, 4,800 rows": {
+          "from_ns": null,
+          "to_ns": 9659.297,
+          "change": null
+        },
+        "native protocol validate and traverse, 4,800 rows": {
+          "from_ns": null,
+          "to_ns": 23256.453,
+          "change": null
+        },
+        "native protocol control portable decode and traverse, 4,800 rows": {
+          "from_ns": null,
+          "to_ns": 46959.465,
+          "change": null
+        }
+      }
     }
   ]
 }

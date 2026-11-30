@@ -23,9 +23,9 @@ Phase 2 is sequential (each slice is used before the next is built). The rest of
 3. **The gate and the test audit** ([TESTING.md](TESTING.md), "What a push waits for"): measure the runtime of each ctest test and benchmark row on a quiet machine (`ctest --preset quick --output-junit`, one quick `auto --report-only`); add the
    `test_gate_rows` tier test. The [viewer coverage table](TESTING.md#viewer-performance-and-receiving-tests) records the small query rows, bounded live-view requests and receiving checks.
    Sub0Perf checks deterministic metrics for the [small index, replay, revive and binary codec rows](TESTING.md#small-and-large-backend-rows).
-   Add host timing baselines in a deliberate steady run with an `accepted` log entry. Raise per-row tiers, corpus caching, the confirmation cap and parallel rows
+   The Windows host's [timing baseline covers 65 of 69 rows](TESTING.md#baseline-coverage-2026-11-30). Raise per-row tiers, corpus caching, the confirmation cap and parallel rows
    in Sub0Perf. Move the heavy rows to the full tier when Sub0Perf supports the tier declaration.
-   Re-baseline the S1, `query` and `session` rows at the same time (the gate cannot judge them today). File the Sub0Platform issue for the `strerror` clang failure.
+   Still unjudged: three unsteady rows, to be made steady and then added, and `query setup`, which times an empty call and needs its row fixed or dropped. Re-accept the earlier rows that now measure far faster than recorded. File the Sub0Platform issue for the `strerror` clang failure.
    The [C++ coverage audit](TESTING.md#c-coverage-audit-2026-11-28) records the current findings. Settle the receiving checks at their slices using the [follow-up brief](sessions/cpp-coverage-follow-up.md).
 4. **Mock-squad leftovers** ([MOCK_SQUAD.md](MOCK_SQUAD.md) section 4.1): a pinned actor's reads show the pin; an `advance` that lands edits through the loop; views with claims; fork; atomic land over two base revisions; `advance` with a moved held block; the inbox half of B2.
    Regenerate `fixtures/mock` only for an intended byte change, with an "identical modulo" check.

@@ -185,7 +185,7 @@ The design that follows is [AUTHORING.md](AUTHORING.md) section 3.1; the slice i
 ### 6.2 Measured: the revision index (G1, 2026-11-24)
 
 `RevisionIndex` (per-scope first-parent replay, checkpoints every 50 revisions) on the synthetic stream of S0's corpus: 200 commits over 2e4 lines (58 files, 507 changed paths), no git, one machine (baseline `windows-x64-intel-core-ultra-9-275hx-24t`, Windows 11,
-MinGW-w64 GCC 16.2, Release, interleaved rounds, noise 0.4% to 1.3%; the timing rows are new and not yet in the baseline file). Deterministic facts gate in every tier (`perf/metrics.json`, `history ...` keys).
+MinGW-w64 GCC 16.2, Release, interleaved rounds, noise 0.4% to 1.3%; the rows were new at the time of this measurement). Deterministic facts gate in every tier (`perf/metrics.json`, `history ...` keys).
 
 | what | result | against the budget |
 |---|---|---|
