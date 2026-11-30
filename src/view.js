@@ -173,7 +173,7 @@
         const groups = M.duplicateGroups(state.doc, state.turn, layer);
         return groups.find((g) => unifiedKey(layer, g) === state.unified) || null;
     }
-    const unifiedKey = (layer, group) => `${layer}#unified:${group.map((it) => it.id || it.number).join('+')}`;
+    const unifiedKey = (layer, group) => `${layer}#unified:${group.map((it) => it.id).join('+')}`;
 
     const blockLabel = (b) => (b ? `${b.name}` : '');
     const linesLabel = (r) => (r.first === r.last ? `line ${r.first}` : `lines ${r.first}-${r.last}`);
@@ -506,7 +506,7 @@
     function tracePanel(layer, item) {
         const trace = M.itemTrace(state.doc, layer, item);
         return h('div', { class: 'trace' },
-            h('div', { class: 'muted' }, `Matched across turns by ${item.id ? `id "${item.id}"` : 'kind and title (no id)'}`),
+            h('div', { class: 'muted' }, `Matched across turns by id "${item.id}"`),
             h('div', { class: 'tracerow' }, trace.map((t) => h('button', { class: `tracecell ${t.item ? 'has' : 'gone'} ${t.turn === state.turn ? 'on' : ''}`,
                                                               onclick: () => set({ turn: t.turn }) },
                 h('div', null, `turn ${t.turn}`),

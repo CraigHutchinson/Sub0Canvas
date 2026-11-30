@@ -120,10 +120,10 @@ Status: living (2026-11-18). The catalogue the tests check. Use cases are in [US
 | id | requirement | status | check |
 |---|---|---|---|
 | R-FMT-1 | A snapshot is valid JSON with the schema name, the turn, each file's text and revision, the blocks, their history and every layer's items and anchors. | built | `test_doc_layers`, `test/golden.test.js` |
-| R-FMT-2 | The format grows only additively: an old reader ignores new fields; an old file means what it meant. | built (as a rule) | `test/model.test.js` (loose files, cumulative events), `test/mock.test.js` (the string-only shape) |
+| R-FMT-2 | Within `layered-doc-1` the format grows additively: a reader ignores fields it does not know. Older shapes are not read. | built (as a rule) | `test/model.test.js` (validation), `check_one_account` (committed fixtures) |
 | R-FMT-3 | A snapshot writes each item's `id`, each anchor's `column` and range where known, a `layerMeta` entry for the issues, each file's `revisionId` and `textId`, and the `policies` that made it. | built | `test_doc_layers`, `test/mock.test.js` |
 | R-FMT-4 | A snapshot's `events` are those since the previous one, `eventsFrom` says where they start in the log, and concatenating the turns gives the block events in order. | built | `test_doc_layers`, `test/mock.test.js` |
-| R-FMT-5 | Texts can travel by content id: a text is carried once per document, a snapshot alone carries what it needs, and the viewer reads them as inline texts; 8 turns cost a few times one. | built | `test_doc_layers`, `test/mock.test.js` (g7: 2.5x) |
+| R-FMT-5 | Texts can travel by content id: a text is carried once per document, a snapshot alone carries what it needs, and the viewer resolves them from any turn of the document; 8 turns cost a few times one. | built | `test_doc_layers`, `test/mock.test.js` (g7: 2.5x) |
 
 ### The use case end to end (R-U1)
 
@@ -143,7 +143,7 @@ Status: living (2026-11-18). The catalogue the tests check. Use cases are in [US
 | R-VWR-3 | A block's identity history across turns: kept, renamed, re-signed, merged, retired, revived; orphans listed and reattached on revival. | built | `test/model.test.js` |
 | R-VWR-4 | Code to layers and back: everything attached to a block, and one item fanned out to all its anchors in stepping order. | built | `test/model.test.js` |
 | R-VWR-5 | An item is traced across turns by its id, not its title. | built | `test/model.test.js` |
-| R-VWR-6 | Cumulative and per-turn events both read as per-turn. | built | `test/model.test.js` |
+| R-VWR-6 | Events are read in `eventsFrom` order; a gap or an overlap is reported. | built | `test/mock.test.js` |
 | R-VWR-7 | Real producer output validates, every item has a stable id, and every block anchor resolves to a live block. | built | `test/golden.test.js` |
 
 ## Sub0Squad's use, mapped (the coverage audit of 2026-11-18)

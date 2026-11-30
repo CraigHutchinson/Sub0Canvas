@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Generates the demo attempt in the `layered-doc-1` interchange format that Sub0Squad's canvas writes per turn:
-//   fixtures/demo/attempt-1/layers/turn-N.json, canvas.json, canvas/<flat path>.r<N>
+//   fixtures/demo/attempt-1/layers/turn-N.json, canvas.json, canvas/<path, with %2F>.r<N>
 // and fixtures/demo.js, the same files bundled for the viewer's built-in demo (a page opened from file:// cannot fetch).
 //
 // The story covers what the layered document has to survive: a SYMBOL edit (kept), a batch regex fix applied at every anchor of a 1-N issue, a rename,

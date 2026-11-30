@@ -36,7 +36,7 @@ Rules:
 2. **Rebase, never merge silently.** An edit made against revision r when the file is at r+k is rebased when its span does not overlap what changed
    since; otherwise it is refused with the overlapping edit named.
 3. **History is never rewritten.** A revert is a new revision. `logJson()` (`{"files":{path:rev},"log":[{path,by,revision,base,from,to,delta}]}`)
-   is what a viewer reads to say who changed what; the viewer also reads each revision's text from `canvas/<flat>.r<N>` files the consumer writes.
+   is what a viewer reads to say who changed what; the viewer also reads each revision's text from `canvas/<path>.r<N>` files the consumer writes.
 
 ## The reply forms (`parseCanvasReply`)
 

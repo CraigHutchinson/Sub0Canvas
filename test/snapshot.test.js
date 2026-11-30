@@ -62,7 +62,8 @@ test('edited events carry block-relative hunk ranges and the turn reconciles wit
         const git = (...args) => spawnSync('git', ['-C', repo, ...args], { encoding: 'utf8', maxBuffer: 1 << 28 });
         const r = spawnSync(exe, ['snapshot', '--repo', repo, '--rev', 'main', '--history', '40', '--', 'src/'], { encoding: 'utf8', maxBuffer: 1 << 28 });
         assert.equal(r.status, 0, r.stderr);
-        const { docs, problems } = M.loadEntries(JSON.parse(r.stdout));
+        const bundle = JSON.parse(r.stdout);
+        const { docs, problems } = M.loadEntries(bundle);
         assert.deepEqual(problems, []);
         const turns = docs[0].turns;
         const shas = git('rev-list', '--first-parent', '--max-count=40', 'main', '--', 'src/').stdout.trim().split('\n').reverse();
@@ -92,7 +93,7 @@ test('edited events carry block-relative hunk ranges and the turn reconciles wit
         }
         assert.ok(placed > 0, 'some commit edited a block');
         assert.ok(partial > 0, 'the viewer tells a partial edit from a rewrite');
-        assert.deepEqual(M.validateTurn(turns[1]), []);
+        for (const e of bundle.filter((e) => e.path.startsWith('layers/'))) assert.deepEqual(M.validateTurn(JSON.parse(e.text)), [], e.path);
     } finally {
         fs.rmSync(dir, { recursive: true, force: true });
     }

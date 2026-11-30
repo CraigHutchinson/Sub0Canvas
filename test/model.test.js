@@ -20,7 +20,7 @@ test('the demo loads as one attempt of four turns without problems', () => {
     assert.equal(doc.name, 'attempt-1');
     assert.deepEqual(doc.turnNumbers, [1, 2, 3, 4]);
     assert.deepEqual(doc.paths, ['src/main.cpp', 'src/parser.cpp', 'tests/test_parser.cpp']);
-    for (const t of doc.turns) assert.deepEqual(M.validateTurn(t), [], `turn ${t.turn}`);
+    for (const e of entries.filter((e) => e.path.includes('/layers/'))) assert.deepEqual(M.validateTurn(JSON.parse(e.text)), [], e.path);
 });
 
 test('layers are whatever the files hold, in first-seen order', () => {
@@ -153,10 +153,12 @@ test('duplicates are grouped and unify into one report with the union of anchors
 });
 
 test('validation names what is wrong', () => {
-    assert.deepEqual(M.validateTurn({ schema: 'layered-doc-1', turn: 1, files: {}, blocks: [], layers: {} }), []);
+    assert.deepEqual(M.validateTurn({ schema: 'layered-doc-1', turn: 1, files: {}, blocks: [], eventsFrom: 0, layers: {} }), []);
     const errs = M.validateTurn({ schema: 'x', turn: 'a', files: { a: { text: 'x', revision: 1 } }, blocks: [{ id: 'b1', path: 'a', first: 5, last: 2 }],
                                   events: [{ carry: 'moved', id: 'b1' }], layers: { issues: [{}] } });
-    assert.equal(errs.length, 5, errs.join('\n'));
+    // The schema, the turn, a file of an older shape (no textId, no revisionId, an inline text), no eventsFrom, the block's lines, the carry, and an item with
+    // neither an id nor anchors.
+    assert.equal(errs.length, 10, errs.join('\n'));
 });
 
 test('loose turn files without folders still load', () => {

@@ -54,36 +54,36 @@ The viewer reads what Sub0Squad's canvas writes in each attempt directory (`<hom
 ```
 layers/turn-N.json      one snapshot per turn
 canvas.json             the revision log  {"files":{path:rev},"log":[{path,by,revision,base,from,to,delta}]}
-canvas/<flat>.r<N>      every revision's text ('/' in the path flattened to '_')
+canvas/<path>.r<N>      every revision's text (in the name, '%' is written '%25' and '/' is written '%2F')
 ```
 
 ```jsonc
 {"schema":"layered-doc-1","turn":3,
  "files":{"src/parser.cpp":{"revision":5,"revisionId":"r5","textId":"text-5"}},
- "texts":{"text-5":"..."},
+ "texts":{"text-5":"..."},                                                                  // each text once per attempt, by its content id
  "blocks":[{"id":"b2","path":"src/parser.cpp","name":"Parser::parseNumber","signature":"int Parser::parseNumber()","first":42,"last":47}],
  "retired":[{"id":"b1","path":"src/parser.cpp","name":"isDigit","mergedInto":"b2"}],          // "" = its items are orphans
  "eventsFrom":4,
- "events":[{"carry":"merged","id":"b1","path":"src/parser.cpp","name":"isDigit","detail":"b2"}], // since the previous turn
- "layers":{"issues":[{"number":1,"kind":"warning","title":"...","detail":"...",
+ "events":[{"turn":3,"carry":"merged","id":"b1","path":"src/parser.cpp","name":"isDigit","detail":"b2"}], // since the previous turn
+ "layers":{"issues":[{"id":"issues/warning/3f","number":1,"kind":"warning","title":"...","detail":"...",
                       "anchors":[{"blockId":"b4","path":"src/parser.cpp","line":18,"confidence":"exact"}]}]}}
 ```
 
 You can open a whole workflow folder. Each directory that holds `layers/turn-N.json` becomes its own document, and you pick one from the drop-down.
 Loose turn files (dropped without their folders) also load. Malformed files are listed at the top of the page instead of stopping the load.
 
-### Optional fields the viewer understands
+### The fields beyond the basics
 
-The library's producer (`layeredJson`, `sub0canvas snapshot`) writes the rows marked *written*; the viewer reads every row and works without any of them. The browser also accepts the demo's older inline texts and cumulative event lists.
+The library's producer (`layeredJson`, `sub0canvas snapshot`) writes the rows marked *written*; the viewer reads every row. The rows it needs are in the shape above; the others are optional.
 
 | Field | Where | Purpose |
 |---|---|---|
-| `id` | layer item | *Written.* A stable item identity across turns. It enables *Trace across turns* and merge bookkeeping. Without it, items are matched by kind and title. |
+| `id` | layer item | *Written, required.* A stable item identity across turns: *Trace across turns* and merge bookkeeping rest on it. |
 | `column` | anchor | *Written* when the compiler names it. Keeps several sites on one line apart (three `peek()` calls in one `while`). |
 | `endLine`, `endColumn` | anchor | *Written* when the diagnostic gives a range (`col-endcol`, or a `^~~~` underline): the end, the column just past the last character. |
-| `revisionId` | file | *Written.* The revision as an opaque string (`r<n>` unless the producer names another; `sub0canvas snapshot` writes the commit). `revision` (the number) is still written; a file with only the id is numbered by the order its ids first appear. |
-| `textId`, `texts` | file, turn | *Written.* `textId` identifies the text by content. Writers send each text in the `texts` table when it first appears in the bundle. |
-| `eventsFrom` | turn | *Written.* The position in the whole log where this turn's `events` start: `events` are per turn. The reader normalizes cumulative lists to turn slices before building block history. |
+| `revisionId` | file | *Written, required*, with `revision` (the number). The revision as an opaque string (`r<n>` unless the producer names another; `sub0canvas snapshot` writes the commit). |
+| `textId`, `texts` | file, turn | *Written, required.* `textId` identifies the text by content. Writers send each text in the `texts` table when it first appears in the bundle. |
+| `eventsFrom` | turn | *Written, required.* The position in the whole log where this turn's `events` start: `events` are per turn. The viewer reports a gap. |
 | `policies` | turn | *Written* when the producer names them: `{role: name@version}` of what made the turn. |
 | `layerMeta` | turn | *Written.* `{layer: {label, description, producer}}`; the library describes `issues`, the caller any other. |
 | `fix` | item, or an anchor to override the item's | `{"kind":"regex","pattern","replacement","flags","summary"}`: a proposed fix to apply at every anchor. |

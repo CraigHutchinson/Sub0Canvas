@@ -128,9 +128,8 @@ Rules:
 
 * **The log is the truth for the backbone; snapshots are views.** `layers/turn-N.json` stays as the snapshot a viewer reads without replaying, and is
   written from the store. A store is rebuilt by replaying the log.
-* **Per-turn or cumulative?** The two documents disagree today: Sub0Squad's LAYERED_DOCUMENT.md says the turn file's `events` is cumulative, while this
-  viewer assumes per turn (and strips a repeated prefix). Decision proposed: the **log is cumulative** (it is the log); a turn file's `events` holds
-  **only the events since the previous snapshot**, with `eventsFrom` giving the first log position. A reader that wants all of it reads the log.
+* **Per turn.** The **log is cumulative** (it is the log); a turn file's `events` holds **only the events since the previous snapshot**, with `eventsFrom` giving
+  the first log position. A reader that wants all of it reads the log.
 * The log does not replace Sub0Squad's journal (section 8): the journal records the squad's *decisions* about jobs; the backbone log records changes to
   *layers*. Where one causes the other, the event's `data` carries the other's id, so the two can be joined, never merged.
 
@@ -403,8 +402,8 @@ allocation-free borrowed reader for in-process and local process use.
 
 ## 7. The format
 
-`layered-doc-1` stays, extended **additively**: an old reader ignores what it does not know; an old file has none of the new fields and means what it
-meant. A new schema name is used only if a field changes meaning, and none does.
+`layered-doc-1` stays, and has one shape: a reader ignores what it does not know, and an older shape is not read ([LAYERED_DOCUMENT.md](LAYERED_DOCUMENT.md)).
+A new schema name is used only if a field changes meaning.
 
 | field | on | meaning | requested by |
 |---|---|---|---|
@@ -422,7 +421,7 @@ meant. A new schema name is used only if a field changes meaning, and none does.
 | `index.root` | top level | the revision a replay started from (section 6) | sources |
 
 Two smaller fixes the viewer asked for are adopted: turn files are written with `\n` line endings (they already are), and revision text files escape
-`/` as `%2F` instead of `_` (an old name with `_` is still read).
+`/` as `%2F` and `%` as `%25`.
 
 Snapshot bundles carry block events in their turn slices. The store's event log is a separate persistence format.
 

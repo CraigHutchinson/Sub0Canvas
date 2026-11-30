@@ -223,14 +223,17 @@ There are two audiences, and they get two formats:
 
 ```
 {"schema":"layered-doc-1","turn":N,
- "files":{"<path>":{"revision":n,"text":"..."}},
+ "files":{"<path>":{"revision":n,"revisionId":"...","textId":"..."}},
+ "texts":{"<textId>":"..."},
  "blocks":[{"id","path","name","signature","first","last"}],
  "retired":[{"id","path","name","mergedInto"}],
+ "eventsFrom":N,
  "events":[{"turn","carry","id","path","name","detail"}],
  "layers":{"issues":[{"id","number","kind","title","detail","anchors":[{"blockId","path","line","confidence"}]}]}}
 ```
 
-`events` is the index's whole log up to this turn (cumulative; each event carries its turn, so a reader takes `turn == N` for one turn's changes).
+`events` holds the index's events since the snapshot before, and `eventsFrom` is the position in the whole log where they start. A text is carried in `texts` by the
+first snapshot that holds it, once per attempt.
 `retired` is the set retired as of this turn. An item's `id` is stable across turns while its `number` is not: `issues/test/<name>` for a failing test,
 `issues/<kind>/<hash of the message without numbers>` for a diagnostic. An anchor's `line` is in the revision given in `files` for that turn.
 

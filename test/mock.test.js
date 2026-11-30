@@ -1,6 +1,6 @@
 // The viewer against the mock squad's attempts (fixtures/mock, docs/MOCK_SQUAD.md section 4, MS1 = B0): every attempt the reference loop persists opens in the
-// model with no problems, an item is followed across turns by its `id` while its title changes, per-turn and cumulative events read the same, texts sent once by
-// content id read as inline ones, and an attempt of eight turns costs a few times one turn, not eight.
+// model with no problems, an item is followed across turns by its `id` while its title changes, its per-turn events follow one another, texts are sent once by
+// content id, and an attempt of eight turns costs a few times one turn, not eight.
 //
 // The attempts are generated (consumer/mock_squad, `mock_squad --update`) and checked there against the scenarios' hand-written expectations; this file checks what
 // only the viewer's side can: that the files it is given are the format it reads.
@@ -67,7 +67,7 @@ for (const name of names) {
     });
 }
 
-test('mock g4: an item is traced across turns by its id while its title changes (title matching would lose it)', () => {
+test('mock g4: an item is traced across turns by its id while its title changes', () => {
     const { doc } = load('g4-rename-resign-move');
     assert.equal(doc.turns.length, 4);
     const first = doc.turns[0].layers.issues[0];
@@ -76,10 +76,6 @@ test('mock g4: an item is traced across turns by its id while its title changes 
     assert.ok(trace.every((x) => x.item && x.item.id === first.id), 'found at every turn, by id');
     const titles = new Set(trace.map((x) => x.item.title));
     assert.ok(titles.size >= 3, `the title changed across the turns (${[...titles].join(' | ')})`);
-    // The same trace by title, as a producer without ids leaves it: the item is lost where its title moved (the line number is in the title).
-    const noId = { ...first, id: undefined };
-    const byTitle = M.itemTrace(doc, 'issues', noId);
-    assert.ok(byTitle.some((x) => !x.item), 'matching by title loses the item');
     // The anchor names the block by identity: one block through a re-signing and a move of its neighbours, at its own columns.
     assert.ok(trace.every((x) => x.fan.anchors[0].anchor.blockId === first.anchors[0].blockId));
     assert.ok(trace.every((x) => x.fan.anchors[0].anchor.column === 28 && x.fan.anchors[0].anchor.endColumn === 34), 'the range of the identifier survives');
@@ -116,7 +112,7 @@ test('mock: per-turn events are contiguous and read in order', () => {
     assert.ok(attemptsWithEvents >= 15);
 });
 
-test('mock g7: texts by content id read as inline texts, are carried once, and eight turns cost a few times one', (t) => {
+test('mock g7: texts by content id are carried once, and eight turns cost a few times one', (t) => {
     const name = 'g7-eight-turns-texts-by-id';
     const raws = rawTurns(name);
     assert.equal(raws.length, 8, 'eight turn files');
@@ -142,27 +138,30 @@ test('mock g7: texts by content id read as inline texts, are carried once, and e
     assert.ok(byId * 2 < inline, 'sending each text once more than halves the attempt');
 });
 
-test('the viewer reads a producer that gives only opaque revision ids and content ids', () => {
-    const base = { schema: 'layered-doc-1', blocks: [], retired: [], events: [], layers: {} };
+test('the viewer finds %2F revision files, and reports a missing text and a gap in the events', () => {
+    const base = { schema: 'layered-doc-1', blocks: [], retired: [], eventsFrom: 0, events: [], layers: {} };
     const a = 'int a() { return 1; }\n', b = 'int a() { return 2; }\n';
+    const file = (revision, text) => ({ revision, revisionId: `r${revision}`, textId: blobId(text) });
     const turns = [
-        { ...base, turn: 0, files: { 'x/y.cpp': { revisionId: 'c9f1', textId: blobId(a) } }, texts: { [blobId(a)]: a } },
-        { ...base, turn: 1, files: { 'x/y.cpp': { revisionId: 'd02e', textId: blobId(b) } }, texts: { [blobId(b)]: b } },
-        { ...base, turn: 2, files: { 'x/y.cpp': { revisionId: 'd02e', textId: blobId(b) } } },   // nothing new: refers to a text the turn before carried
+        { ...base, turn: 0, files: { 'x/y%z.cpp': file(1, a) }, texts: { [blobId(a)]: a } },
+        { ...base, turn: 1, files: { 'x/y%z.cpp': file(2, b) }, texts: { [blobId(b)]: b } },
+        { ...base, turn: 2, files: { 'x/y%z.cpp': file(2, b) } },   // nothing new: refers to a text the turn before carried
     ];
     const es = [...turns.map((t) => ({ path: `att/layers/turn-${t.turn}.json`, text: JSON.stringify(t) })),
-        { path: 'att/canvas/x%2Fy.cpp.r1', text: a }, { path: 'att/canvas/x%2Fy.cpp.r2', text: b }];
+        { path: 'att/canvas/x%2Fy%25z.cpp.r1', text: a }, { path: 'att/canvas/x%2Fy%25z.cpp.r2', text: b }];
     const { docs, problems } = M.loadEntries(es);
     assert.deepEqual(problems, []);
     const doc = docs[0];
-    assert.deepEqual(doc.turns.map((t) => t.files['x/y.cpp'].revision), [1, 2, 2], 'numbers follow the order the ids first appear in');
-    assert.deepEqual(doc.turns.map((t) => t.files['x/y.cpp'].text), [a, b, b]);
-    assert.deepEqual(doc.revisions['x/y.cpp'], { 1: a, 2: b }, 'a revision file named with %2F is found, as one named with _ is');
+    assert.deepEqual(doc.turns.map((t) => t.files['x/y%z.cpp'].text), [a, b, b]);
+    assert.deepEqual(doc.revisions['x/y%z.cpp'], { 1: a, 2: b });
+    const gap = M.loadEntries([{ path: 'att/layers/turn-1.json', text: JSON.stringify({ ...base, turn: 1, files: {}, eventsFrom: 3 }) }]);
+    assert.equal(gap.problems.length, 1);
+    assert.match(gap.problems[0], /events start at 3/);
     // A text no turn carries is reported, not fatal.
-    const lost = M.loadEntries([{ path: 'att/layers/turn-0.json', text: JSON.stringify({ ...base, turn: 0, files: { 'x.cpp': { revisionId: 'r', textId: 'f'.repeat(40) } } }) }]);
+    const lost = M.loadEntries([{ path: 'att/layers/turn-0.json', text: JSON.stringify({ ...base, turn: 0, files: { 'x.cpp': { revision: 1, revisionId: 'r1', textId: 'f'.repeat(40) } } }) }]);
     assert.equal(lost.problems.length, 1);
     assert.match(lost.problems[0], /no turn carries the text/);
     assert.equal(lost.docs[0].turns[0].files['x.cpp'].text, '');
-    // Validation says what is missing when a file has neither shape.
-    assert.deepEqual(M.validateTurn({ ...base, turn: 0, files: { 'x.cpp': {} } }).length, 2);
+    // Validation says what a file entry lacks.
+    assert.deepEqual(M.validateTurn({ ...base, turn: 0, files: { 'x.cpp': {} } }).length, 3);
 });

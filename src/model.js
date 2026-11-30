@@ -3,12 +3,12 @@
 // Input is a set of files from one or more attempt directories, as Sub0Squad's canvas writes them:
 //   <attempt>/layers/turn-N.json   one `layered-doc-1` snapshot per turn (files, live blocks, retired ids, id events, layers)
 //   <attempt>/canvas.json          the revision log {files:{path:rev}, log:[{path,by,revision,base,from,to,delta}]}
-//   <attempt>/canvas/<flat>.r<N>   every revision's text ('/' in the path flattened to '_')
+//   <attempt>/canvas/<path>.r<N>   every revision's text, the path with '%' as '%25' and '/' as '%2F'
 // Layers are freeform: whatever keys `layers` holds. "code" is not a layer of the file; it is the files and blocks themselves.
 //
-// Both shapes of the format are read (docs/BACKBONE.md section 7, additive): a file's `revision` number and/or its opaque string `revisionId`; its inline `text`
-// and/or a `textId` naming a text in some turn's `texts` table (each text sent once per attempt); `events` cumulative or, with `eventsFrom`, only the events
-// from that position of the log on (a producer that writes `eventsFrom` and a cumulative list is read the same); `policies` and `layerMeta` beside the layers.
+// One shape is read (docs/LAYERED_DOCUMENT.md). A file names its revision (`revision`, a number, and `revisionId`, the producer's opaque name) and its text by
+// content id (`textId`), which some turn's `texts` table carries, each text once per attempt. A turn holds the events since the one before, from position
+// `eventsFrom` of the log. Every layer item has an `id`. `policies` and `layerMeta` stand beside the layers; unknown fields are allowed.
 //
 // Works as a classic browser script (window.S0Model) and as a CommonJS module (require('./model.js')).
 
@@ -34,11 +34,13 @@
         need(Number.isInteger(t.turn), 'turn is not an integer');
         need(t.files && typeof t.files === 'object', 'files is missing');
         for (const [p, f] of Object.entries(t.files || {})) {
-            need(f && (typeof f.text === 'string' || typeof f.textId === 'string'), `files["${p}"] needs a text or a textId`);
-            need(f && (Number.isInteger(f.revision) || typeof f.revisionId === 'string'), `files["${p}"] needs a revision number or a revisionId`);
+            need(typeof f?.textId === 'string', `files["${p}"] has no textId`);
+            need(Number.isInteger(f?.revision), `files["${p}"] has no revision number`);
+            need(typeof f?.revisionId === 'string', `files["${p}"] has no revisionId`);
+            need(f?.text === undefined, `files["${p}"] has an inline text: texts travel by id in "texts"`);
         }
         need(t.texts === undefined || (t.texts && typeof t.texts === 'object' && !Array.isArray(t.texts)), 'texts is not an object');
-        need(t.eventsFrom === undefined || (Number.isInteger(t.eventsFrom) && t.eventsFrom >= 0), 'eventsFrom is not a non-negative integer');
+        need(Number.isInteger(t.eventsFrom) && t.eventsFrom >= 0, 'eventsFrom is not a non-negative integer');
         need(t.policies === undefined || (t.policies && typeof t.policies === 'object' && !Array.isArray(t.policies)), 'policies is not an object');
         need(t.layerMeta === undefined || (t.layerMeta && typeof t.layerMeta === 'object' && !Array.isArray(t.layerMeta)), 'layerMeta is not an object');
         need(Array.isArray(t.blocks), 'blocks is not an array');
@@ -64,6 +66,7 @@
         for (const [name, items] of Object.entries(t.layers || {})) {
             if (!Array.isArray(items)) { errors.push(`layer "${name}" is not an array`); continue; }
             items.forEach((it, i) => {
+                need(typeof it.id === 'string' && it.id !== '', `${name}[${i}] has no id`);
                 need(Array.isArray(it.anchors), `${name}[${i}] has no anchors array`);
                 for (const a of it.anchors || [])
                     need(a.confidence === undefined || CONFIDENCES.includes(a.confidence), `${name}[${i}] anchor has unknown confidence "${a.confidence}"`);
@@ -122,15 +125,14 @@
     function buildDoc(g, problems = []) {
         const turns = g.turns.sort((a, b) => a.turn - b.turn);
         resolveTexts(turns, problems, g.key);
-        numberRevisions(turns);
-        perTurnEvents(turns);
+        checkEventOrder(turns, problems, g.key);
         const paths = new Set(turns.flatMap((t) => Object.keys(t.files)));
         if (g.canvas?.files) for (const p of Object.keys(g.canvas.files)) paths.add(p);
-        // Revision texts: map each flattened name back to a path we know ('/' -> '_' is lossy, so match against the known paths).
+        // Revision texts: map each file name back to a path.
         const revisions = {};
-        const unflatten = new Map([...paths].flatMap((p) => [[p.replace(/\//g, '_'), p], [p.replace(/\//g, '%2F'), p]]));   // the old '_' and the new '%2F' names
+        const pathOfName = new Map([...paths].map((p) => [p.replace(/%/g, '%25').replace(/\//g, '%2F'), p]));
         for (const r of g.revisionFiles) {
-            const path = unflatten.get(r.flat) ?? r.flat;
+            const path = pathOfName.get(r.flat) ?? r.flat;
             (revisions[path] ??= {})[r.revision] = r.text;
         }
         for (const t of turns) for (const [p, f] of Object.entries(t.files)) (revisions[p] ??= {})[f.revision] ??= f.text;
@@ -141,7 +143,7 @@
             log: g.canvas?.log || [],
             layerMeta: Object.assign({}, ...turns.map((t) => t.layerMeta || {})),
             policies: turns.length ? turns[turns.length - 1].policies || {} : {},
-            events: turns.flatMap((t) => t.events),   // the whole log, whichever shape the turns carried it in
+            events: turns.flatMap((t) => t.events),   // the whole log
             revisions,
             paths: [...paths].sort(),
         };
@@ -150,68 +152,31 @@
     }
 
     /**
-     * Texts by content id: every file's text, from its inline `text` or the `texts` table of any turn of the attempt (a turn carries only the texts the earlier
-     * ones did not). A file whose id no turn carries is reported and shown empty, never fatal.
+     * Texts by content id: every file's text, from the `texts` table of any turn of the attempt (a turn carries only the texts the earlier ones did not). A file
+     * whose id no turn carries is reported and shown empty, never fatal.
      */
     function resolveTexts(turns, problems, key) {
-        const table = new Map();
-        for (const t of turns) {
-            for (const [id, text] of Object.entries(t.texts || {})) table.set(id, text);
-            for (const f of Object.values(t.files)) if (typeof f.text === 'string' && typeof f.textId === 'string') table.set(f.textId, f.text);
-        }
+        const table = new Map(turns.flatMap((t) => Object.entries(t.texts || {})));
         for (const t of turns) {
             const files = {};
             for (const [p, f] of Object.entries(t.files)) {
-                let text = f.text;
-                if (typeof text !== 'string') {
-                    text = table.get(f.textId);
-                    if (text === undefined) { problems.push(`${key ? key + '/' : ''}turn ${t.turn}: no turn carries the text ${f.textId} of ${p}`); text = ''; }
-                }
+                let text = table.get(f.textId);
+                if (text === undefined) { problems.push(`${key ? key + '/' : ''}turn ${t.turn}: no turn carries the text ${f.textId} of ${p}`); text = ''; }
                 files[p] = { ...f, text };
             }
             t.files = files;
         }
     }
 
-    /** A producer that gives only opaque revision ids has no numbers: each path's distinct ids, in turn order, are its revisions 1, 2, ... */
-    function numberRevisions(turns) {
-        const order = new Map();   // path -> ids in first-seen order
-        for (const t of turns)
-            for (const [p, f] of Object.entries(t.files)) {
-                if (typeof f.revisionId !== 'string') { f.revisionId = `r${f.revision}`; continue; }
-                if (Number.isInteger(f.revision)) continue;
-                const ids = order.get(p) || [];
-                if (!ids.includes(f.revisionId)) ids.push(f.revisionId);
-                order.set(p, ids);
-                f.revision = ids.indexOf(f.revisionId) + 1;
-            }
-    }
-
-    /**
-     * Each turn's events as what happened since the previous turn. With `eventsFrom` (a position in the producer's log) a repeated prefix is dropped by position
-     * (a cumulative list with eventsFrom 0 and a true slice read the same); without it, by comparing with the turn before.
-     */
-    function perTurnEvents(turns) {
-        if (turns.length && turns.every((t) => Number.isInteger(t.eventsFrom))) {
-            let carried = 0;
-            for (const t of turns) {
-                const end = t.eventsFrom + t.events.length;
-                t.events = t.events.slice(Math.max(0, carried - t.eventsFrom));
-                carried = Math.max(carried, end);
-            }
-            return;
-        }
-        stripCumulativeEvents(turns);
-    }
-
-    /** Events are meant to be what happened since the previous turn. If a producer writes them cumulatively, drop the prefix the last turn had. */
-    function stripCumulativeEvents(turns) {
-        for (let i = turns.length - 1; i > 0; --i) {
-            const prev = turns[i - 1].events, cur = turns[i].events;
-            if (prev.length && cur.length >= prev.length && prev.every((e, k) => sameEvent(e, cur[k]))) turns[i].events = cur.slice(prev.length);
+    /** Each turn's events start where the turn before ended. A gap or an overlap (a missing turn file, say) is reported, never fatal. */
+    function checkEventOrder(turns, problems, key) {
+        let end = 0;
+        for (const t of turns) {
+            if (Number.isInteger(t.eventsFrom) && t.eventsFrom !== end)
+                problems.push(`${key ? key + '/' : ''}turn ${t.turn}: its events start at ${t.eventsFrom}, the turns before it end at ${end}`);
+            end = (t.eventsFrom ?? end) + t.events.length;
         }
     }
-    const sameEvent = (a, b) => a.carry === b.carry && a.id === b.id && a.name === b.name && a.detail === b.detail && a.path === b.path;
 
     // ---- the index ----------------------------------------------------------------------------------------------------------------------------------
 
@@ -390,10 +355,8 @@
         };
     }
 
-    /** A stable key for an item across turns: its `id` when the producer gives one, else layer + kind + normalised title. */
-    function itemKey(layer, item) {
-        return item.id ? `${layer}#${item.id}` : `${layer}~${item.kind || ''}~${normaliseTitle(item.title || '')}`;
-    }
+    /** A stable key for an item across turns: its layer and its `id`. */
+    const itemKey = (layer, item) => `${layer}#${item.id}`;
     const normaliseTitle = (s) => s.toLowerCase().replace(/[^a-z0-9_]+/g, ' ').trim();
 
     /** One item followed through every turn: [{turn, item|null, fan}] — when it appeared, changed anchors, or went away (fixed). */
@@ -522,7 +485,7 @@
                 if (!seen.has(k)) { seen.add(k); anchors.push(a); }
             }
         return {
-            id: `unified:${items.map((it) => it.id || it.number).join('+')}`,
+            id: `unified:${items.map((it) => it.id).join('+')}`,
             number: items[0].number,
             kind: items[0].kind,
             title: items[0].title,
