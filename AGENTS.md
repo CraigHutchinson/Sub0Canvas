@@ -37,6 +37,7 @@ hold up on codebases of billions of lines.
 | [docs/USE_CASES.md](docs/USE_CASES.md) | who it is for and what each use case demands |
 | [docs/TESTING.md](docs/TESTING.md) | the proving ladder and the testing requirements |
 | [docs/INTEGRATION.md](docs/INTEGRATION.md) | how a change reaches Sub0Squad: a tag here, a pull request there |
+| [docs/MODULES.md](docs/MODULES.md) | which parts stand alone, what couples the rest, and when one moves out of this repository |
 | [README.md](README.md) | the viewer, the input format, building and consuming the library |
 
 ## Layout

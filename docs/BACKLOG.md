@@ -71,3 +71,6 @@ Phase 2 is sequential (each slice is used before the next is built). The rest of
     e. Retire `cmake/platform_msvc.cmake`: raise the Sub0Platform issue (item 3 names the `strerror` half), bump the pin, delete the adapter.
     f. The tests of `app/` leave the requirement-test loop in `CMakeLists.txt`.
     g. Design documents' opening status paragraphs shrink to one word and a date; their built-lists duplicate RESUME (BACKBONE section 2 included).
+18. **Module boundaries** ([MODULES.md](MODULES.md) section 5, in its order; each its own change, golden bytes, metrics and the timing gate unchanged): (1) targets
+    and slice tests for block discovery, replies and the block-table reader; (2) layer data out of `doc_layers`; (3) the snapshot writer, rendering and diagnostic
+    parser out of `doc_layers.cpp`; (4) block-table rows without the index header; (5) one batch blob reader in `app/`, before 17d.
