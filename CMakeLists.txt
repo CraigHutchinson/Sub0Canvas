@@ -280,9 +280,6 @@ if(SUB0CANVAS_BUILD_TESTING)
   if(SUB0CANVAS_NODE)
     file(GLOB viewerTests CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/test/*.test.js)
     add_test(NAME test_viewer COMMAND ${SUB0CANVAS_NODE} --test ${viewerTests} WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
-    # The tests build temporary git repositories. A git hook (the pre-push gate) runs with GIT_DIR and friends set, which in a linked worktree point at the
-    # worktree's own git directory and break every `git -C <temp>` below; the tests must not inherit them.
-    set_tests_properties(test_viewer PROPERTIES ENVIRONMENT_MODIFICATION "GIT_DIR=unset:;GIT_WORK_TREE=unset:;GIT_INDEX_FILE=unset:;GIT_PREFIX=unset:;GIT_COMMON_DIR=unset:")
     if(SUB0CANVAS_TOP_LEVEL)
       add_executable(native_block_reader lib/tests/native_block_reader.cpp)
       target_compile_options(native_block_reader PRIVATE ${SUB0CANVAS_STRICT})
@@ -300,6 +297,11 @@ if(SUB0CANVAS_BUILD_TESTING)
   else()
     message(STATUS "Sub0Canvas: node not found; the viewer's tests (test_viewer) are not registered")
   endif()
+  # Every test runs with no inherited git repository (the reset is at the end of this block). A git hook (the pre-push gate) exports GIT_DIR and friends;
+  # test_git_source, the viewer's tests and the consumer rung run git in temporary repositories, and from a linked worktree an inherited GIT_DIR sends
+  # their writes into this repository. check_git_env_isolated proves the reset: it sets GIT_DIR and fails if its process still sees it.
+  add_test(NAME check_git_env_isolated COMMAND ${CMAKE_COMMAND} -E environment)
+  set_tests_properties(check_git_env_isolated PROPERTIES ENVIRONMENT "GIT_DIR=${CMAKE_CURRENT_BINARY_DIR}/no-such-git-dir" FAIL_REGULAR_EXPRESSION "GIT_DIR=")
   # Test tiers (CraigHutchinson/.github docs/ci-strategy.md): every test is fast, so all are smoke; `ctest --preset quick` excludes the labels
   # full and timing (the timing test is local only). A long suite added later is labelled full.
   get_property(sub0canvasTests DIRECTORY PROPERTY TESTS)
@@ -325,4 +327,8 @@ if(SUB0CANVAS_BUILD_TESTING)
             --build-options ${consumerOptions}
             --test-command ${CMAKE_CTEST_COMMAND} -C $<CONFIG> --output-on-failure)
   set_tests_properties(test_consumer_mock_squad PROPERTIES LABELS full TIMEOUT 900)
+  # Applied last so that it reaches every test registered above.
+  get_property(sub0canvasAllTests DIRECTORY PROPERTY TESTS)
+  set_tests_properties(${sub0canvasAllTests} PROPERTIES ENVIRONMENT_MODIFICATION
+    "GIT_DIR=unset:;GIT_WORK_TREE=unset:;GIT_INDEX_FILE=unset:;GIT_PREFIX=unset:;GIT_COMMON_DIR=unset:;GIT_OBJECT_DIRECTORY=unset:;GIT_ALTERNATE_OBJECT_DIRECTORIES=unset:")
 endif()
