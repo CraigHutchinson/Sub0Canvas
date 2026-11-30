@@ -2,7 +2,7 @@
 // through the library the way the squad's canvas loop feeds it, turn by turn, and what comes out must AGREE with what the squad recorded:
 //   * the same blocks per file (name and lines),
 //   * identities that correspond one to one: an id the squad recorded at two turns maps to one id here at both (ids are compared, never spelled),
-//   * the same identity history per turn (carry and which block),
+//   * the same identity history per turn (carry and which block), each snapshot carrying only its own turn's events (`eventsFrom`),
 //   * the same issues: keys in order, kinds, and each anchor on the block of the same name with the same confidence (or the same loose line).
 // This is the U1 use case end to end on real data, and it does not care how the library stores anything: a store fed by events (B1), a compact index
 // (S1) or other ids must still agree. When the producer's output changes ON PURPOSE, re-capture the fixtures (fixtures/golden/README.md).
@@ -72,6 +72,8 @@ int replayAttempt(const fs::path& dir)
     IdMap ids;
     simdjson::dom::parser parser;
     int checkedItems = 0;
+    std::map<std::string, std::string> texts;   // by textId: every text the attempt has carried so far
+    std::int64_t eventsSoFar = 0;
     for (const auto& [turnNo, file] : turns) {
         const std::string json = slurp(file);
         simdjson::dom::element t;
@@ -82,7 +84,14 @@ int replayAttempt(const fs::path& dir)
         d.turn(turnNo);
         simdjson::dom::object files;
         CHECK(!t["files"].get_object().get(files));
-        for (auto [path, f] : files) d.write(std::string{path}, str(f, "text"));
+        simdjson::dom::object fresh;
+        if (!t["texts"].get_object().get(fresh))
+            for (auto [id, text] : fresh) texts.emplace(std::string{id}, std::string{std::string_view{text}});
+        for (auto [path, f] : files) {
+            const auto text = texts.find(str(f, "textId"));
+            if (text == texts.end()) { std::fprintf(stderr, "%s: no turn carries the text of %s\n", where.c_str(), std::string{path}.c_str()); CHECK(false); continue; }
+            d.write(std::string{path}, text->second);
+        }
 
         // R-U1-1: the same blocks, by name and lines; R-U1-2: identities correspond one to one.
         std::map<std::string, std::string> recordedName;   // recorded id -> name
@@ -102,12 +111,18 @@ int replayAttempt(const fs::path& dir)
             if (got != want) { std::fprintf(stderr, "%s: the blocks of %s differ\n", where.c_str(), path.c_str()); CHECK(false); }
         }
 
-        // R-U1-3: the identity history of this turn (whether the file holds per-turn or cumulative events, the turn's own are compared).
+        // R-U1-3: the identity history of this turn. `eventsFrom` is where the previous turn's events ended, and every event here is this turn's.
         std::vector<std::pair<std::string, std::string>> wantEvents, gotEvents;
         simdjson::dom::array events;
-        if (!t["events"].get_array().get(events))
-            for (auto e : events)
-                if (num(e, "turn") == turnNo) wantEvents.push_back({str(e, "carry"), str(e, "id")});
+        std::int64_t eventsFrom = -1;
+        CHECK(!t["eventsFrom"].get_int64().get(eventsFrom));
+        CHECK_EQ(eventsFrom, eventsSoFar);
+        CHECK(!t["events"].get_array().get(events));
+        for (auto e : events) {
+            CHECK_EQ(num(e, "turn"), turnNo);
+            wantEvents.push_back({str(e, "carry"), str(e, "id")});
+        }
+        eventsSoFar += static_cast<std::int64_t>(wantEvents.size());
         for (const auto& e : d.historyOfTurn(turnNo)) {
             const auto back = ids.back.find(e.id);
             gotEvents.push_back({e.carry, back == ids.back.end() ? "(unmapped " + e.id + ")" : back->second});
@@ -133,7 +148,7 @@ int replayAttempt(const fs::path& dir)
         std::size_t i = 0;
         for (auto it : recorded) {
             const LayerItem& g = got[i++];
-            const std::string key = str(it, "id").empty() ? str(it, "key") : str(it, "id");
+            const std::string key = str(it, "id");
             if (g.key != key || g.kind != str(it, "kind")) { std::fprintf(stderr, "%s: issue %zu is %s, recorded %s\n", where.c_str(), i, g.key.c_str(), key.c_str()); CHECK(false); continue; }
             simdjson::dom::array anchors;
             CHECK(!it["anchors"].get_array().get(anchors));

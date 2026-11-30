@@ -32,7 +32,7 @@ for (const name of attempts) {
             const issues = t.layers.issues || [];
             assert.ok(issues.length > 0, `${name}/${f} has issues`);
             for (const it of issues) {
-                assert.ok(typeof (it.id || it.key) === 'string' && (it.id || it.key).startsWith('issues/'), `${name}/${f} item ${it.number} has a stable id`);
+                assert.ok(typeof it.id === 'string' && it.id.startsWith('issues/'), `${name}/${f} item ${it.number} has a stable id`);
                 for (const a of it.anchors) if (a.blockId) assert.ok(live.has(a.blockId), `${name}/${f} anchor ${a.blockId} is live`);
             }
         }
