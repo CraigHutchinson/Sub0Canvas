@@ -1,0 +1,50 @@
+// The command line's shared error, argument and output helpers (cli_util.hpp).
+#include "cli_util.hpp"
+
+#include "git_source.hpp"
+
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#endif
+
+namespace sub0canvas::app {
+
+void fail(std::string message, int code)
+{
+    throw CliError{code, std::move(message)};
+}
+
+std::optional<Args::Arg> Args::next()
+{
+    while (next_ < argc_) {
+        std::string a = argv_[next_++];
+        if (!operandsOnly_ && a == "--") { operandsOnly_ = true; continue; }
+        const bool operand = operandsOnly_ || a.empty() || a[0] != '-';
+        return Arg{std::move(a), operand};
+    }
+    return std::nullopt;
+}
+
+std::expected<std::string, CliError> Args::value(const std::string& option)
+{
+    if (next_ >= argc_) return std::unexpected(CliError{kUsageError, option + " needs a value"});
+    return std::string{argv_[next_++]};
+}
+
+std::expected<void, CliError> requireSafe(const std::string& what, const std::string& value)
+{
+    if (shellSafe(value)) return {};
+    return std::unexpected(CliError{kUsageError, std::format("{} contains a character this tool does not pass to git: {}", what, value)});
+}
+
+bool setBinaryStdout()
+{
+#ifdef _WIN32
+    return _setmode(_fileno(stdout), _O_BINARY) != -1;
+#else
+    return true;
+#endif
+}
+
+}  // namespace sub0canvas::app

@@ -1,0 +1,69 @@
+// The command line's shared helpers (app/cli_util.hpp): the argument walk, both exit codes, and that a failure is a value or a throw, never the end of the process.
+#include "sub0platform/testing/check.hpp"
+
+#include "cli_util.hpp"
+
+#include <string>
+#include <vector>
+
+using namespace sub0canvas::app;
+
+int main()
+{
+    {
+        const char* argv[] = {"sub0canvas", "history", "--repo", "r", "a.cpp", "", "--max", "--", "--", "--not-an-option"};
+        Args args(10, argv, 2);
+        std::vector<std::string> seen;
+        while (const auto a = args.next()) {
+            if (!a->operand) {
+                const auto value = args.value(a->text);
+                CHECK(value.has_value());
+                seen.push_back(a->text + "=" + *value);
+            } else seen.push_back("operand " + a->text);
+        }
+        // An option's value is taken as it is, even "--"; the next "--" ends the options.
+        const std::vector<std::string> expected{"--repo=r", "operand a.cpp", "operand ", "--max=--", "operand --not-an-option"};
+        CHECK(seen == expected);
+    }
+    {
+        const char* argv[] = {"sub0canvas", "snapshot", "--repo"};
+        Args args(3, argv, 2);
+        const auto a = args.next();
+        CHECK(a.has_value() && !a->operand);
+        const auto value = args.value("--repo");
+        CHECK(!value.has_value());
+        CHECK_EQ(value.error().code, kUsageError);
+        CHECK_EQ(value.error().message, std::string{"--repo needs a value"});
+        CHECK(!args.next().has_value());
+    }
+    {
+        CHECK(requireSafe("--rev", "HEAD~2").has_value());
+        for (const char* bad : {"", "a;b", "a|b", "a\nb", "\"a\"", "$(a)"}) {
+            const auto refused = requireSafe("--rev", bad);
+            CHECK(!refused.has_value());
+            CHECK_EQ(refused.error().code, 2);
+        }
+        const auto named = requireSafe("a path", "a&b");
+        CHECK_EQ(named.error().message, std::string{"a path contains a character this tool does not pass to git: a&b"});
+    }
+    {
+        int code = 0;
+        std::string message;
+        try {
+            fail("could not do it", kOperationalError);
+        } catch (const CliError& e) {
+            code = e.code;
+            message = e.message;
+        }
+        CHECK_EQ(code, 1);
+        CHECK_EQ(message, std::string{"could not do it"});
+        code = 0;
+        try {
+            orFail(requireSafe("--repo", "a;b"));
+        } catch (const CliError& e) {
+            code = e.code;
+        }
+        CHECK_EQ(code, 2);
+    }
+    return finish();
+}

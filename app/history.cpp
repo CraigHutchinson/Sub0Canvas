@@ -6,6 +6,7 @@
 // SCOPE is one or more files or directories (a view is scoped, never the whole repository). Writes one JSON object to stdout: the revision, whether the history is
 // cut (a shallow clone), every (revision, path) git could not supply, the replay's counters, the git commands run, and for each --name the ids of the blocks of
 // that name at REV with their events, each event beside its revision and that commit's subject. `--blocks` lists the live blocks at REV.
+#include "cli_util.hpp"
 #include "git_source.hpp"
 
 #include <print>
@@ -22,25 +23,9 @@
 #include <string>
 #include <vector>
 
-#ifdef _WIN32
-#include <fcntl.h>
-#include <io.h>
-#endif
-
 namespace sub0canvas::app {
 
 namespace {
-
-template <class... A> void eprintln(std::format_string<A...> f, A&&... a)
-{
-    std::println(stderr, f, std::forward<A>(a)...);
-}
-
-[[noreturn]] void fail(const std::string& message)
-{
-    eprintln("sub0canvas: {}", message);
-    std::exit(2);
-}
 
 using projection::carryName;
 
@@ -56,12 +41,11 @@ struct Options
 Options parse(int argc, char** argv)
 {
     Options o;
-    bool rest = false;
-    for (int i = 2; i < argc; ++i) {
-        const std::string a = argv[i];
-        auto next = [&]() -> std::string { if (i + 1 >= argc) fail(a + " needs a value"); return argv[++i]; };
-        if (rest || a.empty() || a[0] != '-') o.scope.push_back(a);
-        else if (a == "--") rest = true;
+    Args args(argc, argv, 2);
+    while (const auto arg = args.next()) {
+        const std::string& a = arg->text;
+        auto next = [&] { return orFail(args.value(a)); };
+        if (arg->operand) o.scope.push_back(a);
         else if (a == "--repo") o.repo = next();
         else if (a == "--rev") o.rev = next();
         else if (a == "--max") o.max = std::stoul(next());
@@ -80,21 +64,14 @@ Options parse(int argc, char** argv)
     if (o.binary && (o.blocks || !o.names.empty())) fail("--blocks-binary cannot be combined with --blocks or --name");
     if (o.repo.empty()) fail("history needs --repo DIR");
     if (o.scope.empty()) fail("history needs at least one path: an identity history is scoped, never the whole repository");
-    // Arguments reach a shell (popen): refuse every character that could leave its quotes or chain a command, rather than escape for two shells.
-    const auto requireSafe = [](const std::string& what, const std::string& value) {
-        if (value.empty() || value.find_first_of("\"'`$;&|<>^%!\r\n") != std::string::npos) fail(std::format("{} contains a character this tool does not pass to git: {}", what, value));
-    };
-    requireSafe("--repo", o.repo);
-    requireSafe("--rev", o.rev);
-    for (const auto& p : o.scope) requireSafe("a path", p);
+    orFail(requireSafe("--repo", o.repo));
+    orFail(requireSafe("--rev", o.rev));
+    for (const auto& p : o.scope) orFail(requireSafe("a path", p));
     return o;
 }
 
 int writeBinary(const void* bytes, std::size_t size)
 {
-#ifdef _WIN32
-    if (_setmode(_fileno(stdout), _O_BINARY) == -1) fail("could not set binary output mode");
-#endif
     if (std::fwrite(bytes, 1, size, stdout) != size || std::fflush(stdout) != 0) fail("could not write the block table");
     return 0;
 }

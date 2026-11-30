@@ -9,16 +9,15 @@ Start one with: "Read `docs/sessions/agent-review/<file>.md` and do it." Each pa
 
 | package | needs | model |
 |---|---|---|
-| [01-cli-helpers.md](01-cli-helpers.md): shared command-line helpers | none | Sonnet |
 | [02-library-seams.md](02-library-seams.md): `putItem`, public query and anchor JSON | none | Sonnet |
 | [03-log-contract.md](03-log-contract.md): one log contract suite, one event codec | none | Sonnet |
 | [04-git-ref-log.md](04-git-ref-log.md): git-ref segments | 03 | Opus designs and reviews, Sonnet builds |
 | [05-review-commands.md](05-review-commands.md): the pure `review-1` handler | 02 | Sonnet, Opus reviews |
-| [06-review-cli.md](06-review-cli.md): the command line and the round on one clone | 01, 04, 05 | Sonnet |
+| [06-review-cli.md](06-review-cli.md): the command line and the round on one clone | 04, 05 | Sonnet |
 | [07-writer-cursors.md](07-writer-cursors.md): per-writer cursors | 05 | Opus designs and reviews, Sonnet builds |
 | [08-cross-device-round.md](08-cross-device-round.md): the round across two clones | 06, 07 | Sonnet, with the owner |
 
-01, 02 and 03 touch different files and can run in separate clones at the same time. Haiku does the gathering inside any package (finding call sites, listing tests).
+02 and 03 touch different files and can run in separate clones at the same time. Haiku does the gathering inside any package (finding call sites, listing tests).
 
 ## Open choices
 

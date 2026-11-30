@@ -1,13 +1,13 @@
 # Follow-up session: `sub0canvas review`
 
-Backlog: item 7. Design: [AGENT_REVIEW.md](../../AGENT_REVIEW.md) sections 3, 5 and 7. Package 06 of [the agent review work](README.md). Needs packages 01, 04 and
+Backlog: item 7. Design: [AGENT_REVIEW.md](../../AGENT_REVIEW.md) sections 3, 5 and 7. Package 06 of [the agent review work](README.md). Needs packages 04 and
 05.
 
 ## Goal
 The command line over the handler and the git-ref log, then one real review round on this repository, in one clone, with nothing pushed.
 
 ## Left
-Read first: the headers packages 01, 04 and 05 made; `app/sub0canvas.cpp` (dispatch); `app/history.cpp` (a `RevisionIndex` built through `GitSource`);
+Read first: `app/cli_util.hpp` and the headers packages 04 and 05 made; `app/sub0canvas.cpp` (dispatch); `app/history.cpp` (a `RevisionIndex` built through `GitSource`);
 `lib/include/sub0canvas/anchor.hpp` (`makeLineAnchor`); `lib/tests/test_git_source.cpp`.
 
 * `app/review_cli.{hpp,cpp}`: argv to request, and `--stdin` for JSON lines. A mutating command takes the lock, replays both namespaces, runs the handler over a store

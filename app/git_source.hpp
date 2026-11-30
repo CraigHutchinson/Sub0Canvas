@@ -67,6 +67,10 @@ private:
 };
 
 /// Runs `git -C repo <args>` through the shell (stdin from `stdinFile` when given): the output, or nullopt when git could not run or exited non-zero.
+/// Whether an argument may reach the shell `runGit` uses: not empty, and without a character that could leave its quotes or chain a command (refused rather than
+/// escaped for two shells).
+[[nodiscard]] bool shellSafe(const std::string& value);
+
 /// The one process runner of the command line; `args` must already be shell-safe (`pathspecArgs`).
 [[nodiscard]] std::optional<std::string> runGit(const std::string& repo, const std::string& args, const std::string& stdinFile = {});
 

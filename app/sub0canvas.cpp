@@ -7,11 +7,11 @@
 // the commits, and a `commits` layer anchors each commit to the blocks it changed. Each turn carries only the events since the one before (`eventsFrom`) and each
 // text once under its content id (`texts`). Nothing is written to disk or copied out of the
 // repository beyond the bundle on stdout, whose size the limits bound (docs/AUTHORING.md section 2: a view is bounded by attention, not data).
-#include <print>
 #include <sub0canvas/content_id.hpp>
 #include <sub0canvas/doc_layers.hpp>
 #include <sub0canvas/hunks.hpp>
 
+#include "cli_util.hpp"
 #include "git_source.hpp"
 #include "json_util.hpp"
 #include "scan.hpp"
@@ -31,20 +31,12 @@
 #include <string>
 #include <vector>
 
-#ifdef _WIN32
-#include <fcntl.h>
-#include <io.h>
-#endif
-
 namespace {
 
 using namespace sub0canvas;
 
-/// One line to stderr.
-template <class... A> void eprintln(std::format_string<A...> f, A&&... a)
-{
-    std::println(stderr, f, std::forward<A>(a)...);
-}
+using app::eprintln;
+using app::fail;
 
 struct Options
 {
@@ -53,19 +45,6 @@ struct Options
     std::size_t maxFiles = 150, maxFileBytes = 200000;
     std::vector<std::string> pathspecs;
 };
-
-[[noreturn]] void fail(const std::string& message)
-{
-    eprintln("sub0canvas: {}", message);
-    std::exit(2);
-}
-
-/// Arguments reach a shell (popen): refuse every character that could leave its quotes or chain a command, rather than escape for two shells.
-void requireSafe(const std::string& what, const std::string& value)
-{
-    if (value.empty() || value.find_first_of("\"'`$;&|<>^%!\r\n") != std::string::npos)
-        fail(std::format("{} contains a character this tool does not pass to git: {}", what, value));
-}
 
 std::string git(const Options& o, const std::string& args, const std::string& stdinFile = {})
 {
@@ -308,12 +287,11 @@ int snapshot(const Options& o)
 Options parse(int argc, char** argv)
 {
     Options o;
-    bool rest = false;
-    for (int i = 2; i < argc; ++i) {
-        const std::string a = argv[i];
-        auto next = [&]() -> std::string { if (i + 1 >= argc) fail(a + " needs a value"); return argv[++i]; };
-        if (rest || a.empty() || a[0] != '-') o.pathspecs.push_back(a);
-        else if (a == "--") rest = true;
+    app::Args args(argc, argv, 2);
+    while (const auto arg = args.next()) {
+        const std::string& a = arg->text;
+        auto next = [&] { return app::orFail(args.value(a)); };
+        if (arg->operand) o.pathspecs.push_back(a);
         else if (a == "--repo") o.repo = next();
         else if (a == "--rev") o.rev = next();
         else if (a == "--history") o.history = std::stoi(next());
@@ -324,9 +302,9 @@ Options parse(int argc, char** argv)
     if (o.repo.empty()) fail("snapshot needs --repo DIR");
     if (o.pathspecs.empty()) fail("snapshot needs at least one pathspec: a view is scoped, never the whole repository");
     if (o.history < 1 || o.history > 200) fail("--history is 1..200");
-    requireSafe("--repo", o.repo);
-    requireSafe("--rev", o.rev);
-    for (const auto& p : o.pathspecs) requireSafe("a pathspec", p);
+    app::orFail(app::requireSafe("--repo", o.repo));
+    app::orFail(app::requireSafe("--rev", o.rev));
+    for (const auto& p : o.pathspecs) app::orFail(app::requireSafe("a pathspec", p));
     return o;
 }
 
@@ -336,6 +314,9 @@ namespace sub0canvas::app { int historyCommand(int argc, char** argv); int brows
 
 int main(int argc, char** argv)
 {
+    namespace app = sub0canvas::app;
+    using app::eprintln;
+    using app::fail;
     const std::string command = argc < 2 ? std::string{} : argv[1];
     if (command != "snapshot" && command != "history" && command != "browse") {
         eprintln("usage: sub0canvas snapshot --repo DIR [--rev REV] [--history N] [--max-files N] [--max-file-bytes N] [--] PATHSPEC...");
@@ -343,10 +324,13 @@ int main(int argc, char** argv)
         eprintln("       sub0canvas browse REPO REV cli|libgit2");
         return 2;
     }
-#ifdef _WIN32
-    _setmode(_fileno(stdout), _O_BINARY);   // the output is bytes: no CRLF translation
-#endif
-    if (command == "browse") return sub0canvas::app::browseCommand(argc, argv);
-    if (command == "history") return sub0canvas::app::historyCommand(argc, argv);
-    return snapshot(parse(argc, argv));
+    try {
+        if (!app::setBinaryStdout()) fail("could not set binary output mode");   // the output is bytes
+        if (command == "browse") return sub0canvas::app::browseCommand(argc, argv);
+        if (command == "history") return sub0canvas::app::historyCommand(argc, argv);
+        return snapshot(parse(argc, argv));
+    } catch (const app::CliError& error) {
+        eprintln("sub0canvas: {}", error.message);
+        return error.code;
+    }
 }

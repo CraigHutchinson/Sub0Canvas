@@ -25,21 +25,20 @@ namespace {
 
 namespace gp = sub0canvas::gitplumbing;
 
-/// Arguments reach a shell (popen): refuse every character that could leave its quotes or chain a command, rather than escape for two shells.
-bool safe(const std::string& s) { return !s.empty() && s.find_first_of("\"'`$;&|<>^%!\r\n") == std::string::npos; }
-
 std::string quote(const std::string& s) { return "\"" + s + "\""; }
 
 constexpr std::size_t kBatch = 2000;   ///< objects per `cat-file --batch` process
 
 }  // namespace
 
+bool shellSafe(const std::string& s) { return !s.empty() && s.find_first_of("\"'`$;&|<>^%!\r\n") == std::string::npos; }
+
 std::optional<std::string> pathspecArgs(const Scope& scope)
 {
     if (scope.empty()) return std::string{};
     std::string out = " --";
     for (const auto& p : scope) {
-        if (!safe(p)) return std::nullopt;
+        if (!shellSafe(p)) return std::nullopt;
         out += " " + quote(p);
     }
     return out;
@@ -49,7 +48,7 @@ std::optional<std::string> runGit(const std::string& repo, const std::string& ar
 {
     // The rename limit is git's maximum: above git's default of 1000 files a large commit silently skips rename detection and every moved file looks
     // like a delete plus an add, which breaks block identity across the move.
-    if (!safe(repo) || (!stdinFile.empty() && !safe(stdinFile))) return std::nullopt;
+    if (!shellSafe(repo) || (!stdinFile.empty() && !shellSafe(stdinFile))) return std::nullopt;
     // Constrain the child only. A native host may have its own Git subprocesses.
 #ifdef _WIN32
     std::string cmd = R"(set "GIT_NO_LAZY_FETCH=1" && set "GIT_TERMINAL_PROMPT=0" && set "GIT_OPTIONAL_LOCKS=0" && )";
@@ -204,7 +203,7 @@ GitSource::GitSource(std::string repo, GitAccess access) : repo_(std::move(repo)
 
 std::optional<std::vector<GitEntry>> GitSource::children(const std::string& revision, const std::string& folder) const
 {
-    if (!safe(revision) || (!folder.empty() && !safe(folder))) return std::nullopt;
+    if (!shellSafe(revision) || (!folder.empty() && !shellSafe(folder))) return std::nullopt;
     std::optional<std::vector<GitEntry>> out;
 #ifdef SUB0CANVAS_HAS_LIBGIT2
     if (native_) out = native_->children(revision, folder);
@@ -268,7 +267,7 @@ History GitSource::history(const std::string& to, const Scope& scope, std::size_
 {
     History out;
     const auto spec = pathspecArgs(scope);
-    if (!safe(to) || !spec) return out;
+    if (!shellSafe(to) || !spec) return out;
     const auto command = [&](const char* renames) {
         return std::format("log --first-parent --diff-merges=first-parent {} --name-status -z \"--format={}\"{} {}{}", renames, gp::kLogFormat,
                            limit == 0 ? std::string{} : std::format(" -n {}", limit), to, *spec);
@@ -291,7 +290,7 @@ History GitSource::history(const std::string& to, const Scope& scope, std::size_
 
 std::optional<std::vector<PathChange>> GitSource::changes(const std::string& parent, const std::string& revision) const
 {
-    if (!safe(parent) || !safe(revision)) return std::nullopt;
+    if (!shellSafe(parent) || !shellSafe(revision)) return std::nullopt;
     auto raw = run(std::format("diff-tree -r -M -C --name-status -z {} {}", parent, revision));
     if (!raw) raw = run(std::format("diff-tree -r --no-renames --name-status -z {} {}", parent, revision));
     if (!raw) return std::nullopt;
@@ -335,7 +334,7 @@ std::vector<FileText> GitSource::read(const std::vector<FileRef>& refs) const
 Listing GitSource::list(const std::string& revision, const Scope& scope) const
 {
     const auto spec = pathspecArgs(scope);
-    if (!safe(revision) || !spec) return {};
+    if (!shellSafe(revision) || !spec) return {};
     const auto raw = run(std::format("ls-tree -r -z {}{}", revision, *spec));
     if (!raw) return {};
     const auto entries = gp::parseTree(*raw);
@@ -348,7 +347,7 @@ Listing GitSource::list(const std::string& revision, const Scope& scope) const
 
 std::optional<std::string> GitSource::subject(const std::string& revision) const
 {
-    if (!safe(revision)) return std::nullopt;
+    if (!shellSafe(revision)) return std::nullopt;
     auto raw = run(std::format("show -s \"--format=%s\" {}", revision));
     if (!raw) return std::nullopt;
     while (!raw->empty() && (raw->back() == '\n' || raw->back() == '\r')) raw->pop_back();
@@ -357,7 +356,7 @@ std::optional<std::string> GitSource::subject(const std::string& revision) const
 
 std::optional<std::string> GitSource::resolve(const std::string& name) const
 {
-    if (!safe(name)) return std::nullopt;
+    if (!shellSafe(name)) return std::nullopt;
     if (verifiedCommits_.contains(name)) return name;
 #ifdef SUB0CANVAS_HAS_LIBGIT2
     if (native_) {

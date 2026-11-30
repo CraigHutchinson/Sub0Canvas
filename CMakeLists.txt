@@ -82,7 +82,7 @@ endif()
 # The command line (app/): the I/O the pure library may not do, such as reading a git repository for `sub0canvas snapshot`.
 # The Git source and the file log (app/) are also available to a native host embedding the backend.
 if(SUB0CANVAS_TOP_LEVEL OR SUB0CANVAS_BUILD_TESTING OR SUB0CANVAS_BUILD_IO OR SUB0CANVAS_BUILD_DESKTOP)
-  add_library(sub0canvas_io STATIC app/browse_session.cpp app/file_log.cpp app/git_source.cpp)
+  add_library(sub0canvas_io STATIC app/browse_session.cpp app/cli_util.cpp app/file_log.cpp app/git_source.cpp)
   add_library(sub0canvas::io ALIAS sub0canvas_io)
   target_compile_features(sub0canvas_io PUBLIC cxx_std_23)
   target_include_directories(sub0canvas_io PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/app PRIVATE lib/src)   # lib/src: json_util.hpp
@@ -220,7 +220,7 @@ if(SUB0CANVAS_BUILD_TESTING)
   include(${CMAKE_CURRENT_LIST_DIR}/cmake/platform_msvc.cmake)
   sub0canvas_fix_platform_msvc()
   # Requirement tests (docs/REQUIREMENTS.md): each names the requirements it checks; doc_driver.hpp keeps them independent of the library's internals.
-  foreach(name test_edits test_doc_layers test_views test_outline test_canvas_model test_golden_replay test_replies test_turn_control test_revision_index test_store test_claims test_inbox test_file_log test_query test_views_sessions test_hunks test_block_table test_native_block_table test_git_source)
+  foreach(name test_edits test_doc_layers test_views test_outline test_canvas_model test_golden_replay test_replies test_turn_control test_revision_index test_store test_claims test_inbox test_file_log test_query test_views_sessions test_hunks test_block_table test_native_block_table test_git_source test_cli_util)
     add_executable(${name} lib/tests/${name}.cpp)
     target_compile_options(${name} PRIVATE ${SUB0CANVAS_STRICT} ${SUB0CANVAS_TEST_DEBUG})
     target_include_directories(${name} PRIVATE lib/tests)
@@ -228,7 +228,7 @@ if(SUB0CANVAS_BUILD_TESTING)
     if(name STREQUAL "test_canvas_model")
       target_include_directories(${name} PRIVATE lib/src)   # scan.hpp: its line helpers are checked against the tests' independent ones
     endif()
-    if(name STREQUAL "test_file_log" OR name STREQUAL "test_git_source")
+    if(name STREQUAL "test_file_log" OR name STREQUAL "test_git_source" OR name STREQUAL "test_cli_util")
       target_link_libraries(${name} PRIVATE sub0canvas_io)
     endif()
     if(name STREQUAL "test_canvas_model" OR name STREQUAL "test_inbox")
