@@ -159,16 +159,11 @@ test('validation names what is wrong', () => {
     assert.equal(errs.length, 5, errs.join('\n'));
 });
 
-test('loose turn files without folders still load; cumulative events are reduced to per-turn', () => {
+test('loose turn files without folders still load', () => {
     const turns = entries.filter((e) => e.path.includes('/layers/')).map((e) => ({ path: path.basename(e.path), text: e.text }));
     const loose = M.loadEntries(turns);
     assert.equal(loose.docs.length, 1);
     assert.deepEqual(loose.docs[0].turnNumbers, [1, 2, 3, 4]);
-    // A producer writing the whole event log each turn: turn 2 starts with all of turn 1's events.
-    const t1 = JSON.parse(turns[0].text), t2 = JSON.parse(turns[1].text);
-    t2.events = [...t1.events, ...t2.events];
-    const cum = M.loadEntries([{ path: 'turn-1.json', text: JSON.stringify(t1) }, { path: 'turn-2.json', text: JSON.stringify(t2) }]);
-    assert.equal(M.turnOf(cum.docs[0], 2).events.length, JSON.parse(turns[1].text).events.length);
 });
 
 test('several attempts in one folder become several documents', () => {

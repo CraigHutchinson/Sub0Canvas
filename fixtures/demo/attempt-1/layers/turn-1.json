@@ -4,16 +4,24 @@
  "files": {
   "src/parser.cpp": {
    "revision": 1,
-   "text": "#include \"parser.hpp\"\n#include <cstdlib>\n\nstatic bool isDigit(char c)\n{\n    return c >= '0' && c <= '9';\n}\n\nint Parser::number()\n{\n    int start = pos_;\n    while (pos_ < src_.size() && isDigit(src_[pos_])) ++pos_;\n    return atoi(src_.substr(start, pos_ - start).c_str());\n}\n\nint Parser::factor()\n{\n    if (peek() == '(') {\n        ++pos_;\n        int v = expr();\n        ++pos_;\n        return v;\n    }\n    return number();\n}\n\nint Parser::term()\n{\n    int v = factor();\n    while (peek() == '*' || peek() == '/' || peek() == '%') {\n        char op = src_[pos_++];\n        int rhs = factor();\n        if (op == '*') v *= rhs;\n        else if (op == '/') v /= rhs;\n        else v = v % rhs;\n    }\n    return v;\n}\n\nint Parser::expr()\n{\n    int v = term();\n    while (peek() == '+' || peek() == '-') {\n        char op = src_[pos_++];\n        int rhs = term();\n        v = op == '+' ? v + rhs : v - rhs;\n    }\n    return v;\n}\n"
+   "revisionId": "r1",
+   "textId": "7afde7c898e27a5d3ec84bfd1bbdc4d5a6adb429"
   },
   "src/main.cpp": {
    "revision": 1,
-   "text": "#include \"parser.hpp\"\n#include <cstdio>\n#include <iostream>\n\nvoid printResult(int v)\n{\n    std::printf(\"= %d\\n\", v);\n}\n\nint main(int argc, char** argv)\n{\n    if (argc < 2) return 1;\n    Parser p(argv[1]);\n    printResult(p.expr());\n    return 0;\n}\n"
+   "revisionId": "r1",
+   "textId": "f7dbda4db262a66264eac97ff047e968f87a18d9"
   },
   "tests/test_parser.cpp": {
    "revision": 1,
-   "text": "#include \"parser.hpp\"\n#include <cassert>\n\nvoid testPrecedence()\n{\n    Parser p(\"2+3*4\");\n    assert(p.expr() == 14);\n    assert(p.peek() == '\\0');\n}\n\nvoid testModulo()\n{\n    Parser p(\"7%3\");\n    assert(p.expr() == 1);\n    assert(p.peek() == '\\0');\n}\n"
+   "revisionId": "r1",
+   "textId": "1ccad8ddad6932daeec8c80f8987e82814252cf0"
   }
+ },
+ "texts": {
+  "7afde7c898e27a5d3ec84bfd1bbdc4d5a6adb429": "#include \"parser.hpp\"\n#include <cstdlib>\n\nstatic bool isDigit(char c)\n{\n    return c >= '0' && c <= '9';\n}\n\nint Parser::number()\n{\n    int start = pos_;\n    while (pos_ < src_.size() && isDigit(src_[pos_])) ++pos_;\n    return atoi(src_.substr(start, pos_ - start).c_str());\n}\n\nint Parser::factor()\n{\n    if (peek() == '(') {\n        ++pos_;\n        int v = expr();\n        ++pos_;\n        return v;\n    }\n    return number();\n}\n\nint Parser::term()\n{\n    int v = factor();\n    while (peek() == '*' || peek() == '/' || peek() == '%') {\n        char op = src_[pos_++];\n        int rhs = factor();\n        if (op == '*') v *= rhs;\n        else if (op == '/') v /= rhs;\n        else v = v % rhs;\n    }\n    return v;\n}\n\nint Parser::expr()\n{\n    int v = term();\n    while (peek() == '+' || peek() == '-') {\n        char op = src_[pos_++];\n        int rhs = term();\n        v = op == '+' ? v + rhs : v - rhs;\n    }\n    return v;\n}\n",
+  "f7dbda4db262a66264eac97ff047e968f87a18d9": "#include \"parser.hpp\"\n#include <cstdio>\n#include <iostream>\n\nvoid printResult(int v)\n{\n    std::printf(\"= %d\\n\", v);\n}\n\nint main(int argc, char** argv)\n{\n    if (argc < 2) return 1;\n    Parser p(argv[1]);\n    printResult(p.expr());\n    return 0;\n}\n",
+  "1ccad8ddad6932daeec8c80f8987e82814252cf0": "#include \"parser.hpp\"\n#include <cassert>\n\nvoid testPrecedence()\n{\n    Parser p(\"2+3*4\");\n    assert(p.expr() == 14);\n    assert(p.peek() == '\\0');\n}\n\nvoid testModulo()\n{\n    Parser p(\"7%3\");\n    assert(p.expr() == 1);\n    assert(p.peek() == '\\0');\n}\n"
  },
  "blocks": [
   {
@@ -90,8 +98,10 @@
   }
  ],
  "retired": [],
+ "eventsFrom": 0,
  "events": [
   {
+   "turn": 1,
    "carry": "added",
    "id": "b1",
    "path": "src/parser.cpp",
@@ -99,6 +109,7 @@
    "detail": ""
   },
   {
+   "turn": 1,
    "carry": "added",
    "id": "b2",
    "path": "src/parser.cpp",
@@ -106,6 +117,7 @@
    "detail": ""
   },
   {
+   "turn": 1,
    "carry": "added",
    "id": "b3",
    "path": "src/parser.cpp",
@@ -113,6 +125,7 @@
    "detail": ""
   },
   {
+   "turn": 1,
    "carry": "added",
    "id": "b4",
    "path": "src/parser.cpp",
@@ -120,6 +133,7 @@
    "detail": ""
   },
   {
+   "turn": 1,
    "carry": "added",
    "id": "b5",
    "path": "src/parser.cpp",
@@ -127,6 +141,7 @@
    "detail": ""
   },
   {
+   "turn": 1,
    "carry": "added",
    "id": "b6",
    "path": "src/main.cpp",
@@ -134,6 +149,7 @@
    "detail": ""
   },
   {
+   "turn": 1,
    "carry": "added",
    "id": "b7",
    "path": "src/main.cpp",
@@ -141,6 +157,7 @@
    "detail": ""
   },
   {
+   "turn": 1,
    "carry": "added",
    "id": "b8",
    "path": "tests/test_parser.cpp",
@@ -148,6 +165,7 @@
    "detail": ""
   },
   {
+   "turn": 1,
    "carry": "added",
    "id": "b9",
    "path": "tests/test_parser.cpp",

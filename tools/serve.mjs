@@ -15,29 +15,16 @@
 // enters this public tree.
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { join, normalize, extname, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { spawn, execFileSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { browseRoutes } from './browse.mjs';
+import { repositories } from './repos.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const port = Number(process.env.PORT ?? process.argv[2] ?? 8765);
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.wasm': 'application/wasm', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml' };
-
-function repositories() {
-    const repos = { self: root };
-    try {
-        const common = resolve(root, execFileSync('git', ['-C', root, 'rev-parse', '--git-common-dir'], { encoding: 'utf8' }).trim());
-        const file = join(common, 'sub0canvas', 'repos.json');
-        if (existsSync(file)) Object.assign(repos, JSON.parse(readFileSync(file, 'utf8')));
-    } catch { /* not a git checkout: only `self` */ }
-    for (const pair of (process.env.SUB0CANVAS_REPOS ?? '').split(';').filter(Boolean)) {
-        const at = pair.indexOf('=');
-        if (at > 0) repos[pair.slice(0, at)] = pair.slice(at + 1);
-    }
-    return repos;
-}
 
 function executable() {
     const candidates = [process.env.SUB0CANVAS_EXE, join(root, 'build', 'default', 'sub0canvas.exe'), join(root, 'build', 'default', 'sub0canvas')];

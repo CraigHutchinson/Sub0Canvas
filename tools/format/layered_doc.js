@@ -12,4 +12,14 @@ function blobId(text) {
     return gitObjectId('blob', Buffer.from(text, 'utf8'));
 }
 
-module.exports = { gitObjectId, blobId };
+/** A turn's entry for one file: its revision number, the producer's name for that revision and its text's id. */
+function fileRef(revision, textId) {
+    return { revision, revisionId: `r${revision}`, textId };
+}
+
+/** The name of a file's text at a revision under `canvas/`: `<path>.r<N>`, with `%` as `%25` and `/` as `%2F` (the library's `revisionFileName`). */
+function revisionFileName(path, revision) {
+    return `${path.replaceAll('%', '%25').replaceAll('/', '%2F')}.r${revision}`;
+}
+
+module.exports = { gitObjectId, blobId, fileRef, revisionFileName };

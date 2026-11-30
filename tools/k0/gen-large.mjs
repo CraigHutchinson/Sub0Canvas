@@ -1,6 +1,10 @@
 // A large generated subtree for K0: the reference scale of docs/AUTHORING.md section 3.2 and SCALE.md section 6.1 (1,590 files, about 20,000 blocks), as a
 // layered-doc-1 bundle the viewer loads with ?bundle=. Deterministic (no randomness, no clock), invented code, no relation to any real codebase.
 // Texts travel by id (`texts`, `textId`) as a producer at scale would send them, so a three-turn bundle costs the changed files, not three copies.
+import { createRequire } from 'node:module';
+
+const { blobId, fileRef } = createRequire(import.meta.url)('../format/layered_doc.js');
+
 export const REFERENCE = { files: 1590, turns: 3 };
 
 const MODULES = ['core', 'engine', 'io', 'net', 'ui', 'tools', 'store', 'sync'];
@@ -55,20 +59,20 @@ export function largeEntries({ files = REFERENCE.files, turns = REFERENCE.turns,
         review: Array.from({ length: 120 }, (_, n) => ({ id: `note-${n + 1}`, number: n + 1, title: `Note ${n + 1}`, detail: 'Check this block.', anchors: anchorsOf(n, 97) })),
     };
     const entries = [];
-    const texts = {};
+    const baseIds = base.map((f) => blobId(f.text));
     for (let t = 1; t <= turns; t++) {
-        const turnFiles = {};
-        // Every 20th file changes per turn after the first: a new revision (a trailing comment line; the blocks are unchanged).
+        const turnFiles = {}, texts = {};
+        // Every 20th file changes per turn after the first: a new revision (a trailing comment line; the blocks are unchanged). The first turn carries every
+        // text, a later one only the texts it changed.
         for (let i = 0; i < files; i++) {
             const f = base[i];
             const changedNow = t > 1 && i % 20 === 0;
-            const textId = `t${i}-${changedNow ? t : 1}`;
-            if (!(textId in texts)) texts[textId] = changedNow ? `${f.text}// turn ${t}\n` : f.text;
-            turnFiles[f.path] = { revision: changedNow ? t : 1, textId };
+            const text = changedNow ? `${f.text}// turn ${t}\n` : f.text;
+            const textId = changedNow ? blobId(text) : baseIds[i];
+            if (t === 1 || changedNow) texts[textId] = text;
+            turnFiles[f.path] = fileRef(changedNow ? t : 1, textId);
         }
-        const turn = { schema: 'layered-doc-1', turn: t, revision: `k0-${t}`, files: turnFiles, blocks: allBlocks, retired: [], events: [], layers };
-        if (t === 1) turn.texts = { ...texts };
-        else turn.texts = Object.fromEntries(Object.entries(texts).filter(([, v]) => v.endsWith(`// turn ${t}\n`)));
+        const turn = { schema: 'layered-doc-1', turn: t, files: turnFiles, texts, blocks: allBlocks, retired: [], eventsFrom: 0, events: [], layers };
         entries.push({ path: `${name}/layers/turn-${t}.json`, text: JSON.stringify(turn) });
     }
     entries.push({ path: `${name}/canvas.json`, text: JSON.stringify({ files: {}, log: [] }) });

@@ -4,6 +4,7 @@
 'use strict';
 
 const { applyOp, locate } = require('./mirror.js');
+const { fileRef, revisionFileName } = require('../format/layered_doc.js');
 
 // ---- local: git fast-import ------------------------------------------------------------------------------------------------------------------------
 
@@ -62,12 +63,14 @@ function canvasEntries(m, { name = `mirror-seed-${m.seed}` } = {}) {
     const revisions = new Map();                     // path -> {rev, blob}
     const canvasLog = [];
     let prevBlocks = new Map();
+    const textsCarried = new Set();
+    let eventsCarried = 0;
     const weeks = 8;
     for (let w = 0; w < weeks; w++) {
         const cutoff = w === weeks - 1 ? end : start + w * 7 * DAY;   // weekly, the last turn at the window's end
         const tipCommit = mainCommits.filter((c) => c.time <= cutoff).at(-1);
         const tree = tipCommit.tree;
-        const files = {}, blocks = [], live = new Map();
+        const files = {}, texts = {}, blocks = [], live = new Map();
         // The topic's files as they are now: a moved file or block is followed by its blocks, not by its old path.
         const topicPaths = new Set([...topicFiles].filter((p) => tree.has(p)));
         for (const b of topicBlocks) { const p = locate(tree, '', b); if (p) topicPaths.add(p); }
@@ -80,10 +83,11 @@ function canvasEntries(m, { name = `mirror-seed-${m.seed}` } = {}) {
                 const rev = (prev?.rev ?? 0) + 1;
                 revisions.set(p, { rev, blob: r.blob });
                 const text = r.bytes.toString('utf8');
-                entries.push({ path: `${name}/canvas/${p.replace(/\//g, '%2F')}.r${rev}`, text });
+                entries.push({ path: `${name}/canvas/${revisionFileName(p, rev)}`, text });
                 canvasLog.push({ path: p, by: w === 0 ? 'trunk' : `trunk ${tipCommit.sha.slice(0, 10)}`, revision: rev, base: rev - 1, from: 1, to: text.split('\n').length - 1, delta: 0 });
             }
-            files[p] = { revision: revisions.get(p).rev, text: r.bytes.toString('utf8') };
+            files[p] = fileRef(revisions.get(p).rev, r.blob);
+            if (!textsCarried.has(r.blob)) { textsCarried.add(r.blob); texts[r.blob] = r.bytes.toString('utf8'); }
             for (const b of f.blocks) {
                 const [first, last] = r.spans[b.id];
                 const blk = { id: b.id, path: p, name: b.name, signature: b.sig, first, last };
@@ -139,7 +143,9 @@ function canvasEntries(m, { name = `mirror-seed-${m.seed}` } = {}) {
         const topics = Object.entries(topicCounts).map(([k, c], i) => ({ id: `topic/${k}`, number: i + 1, kind: 'topic', title: `${k}: ${Object.entries(c).map(([s, n]) => `${n} ${s}`).join(', ')}`,
             detail: (m.state.issues.find((x) => x.key === k)?.title) ?? '', anchors: [] }));
         const review = m.state.reviews.filter((r) => Date.parse(r.at) / 1000 <= cutoff).map((r, i) => ({ id: `review/${r.pull}/${i}`, number: i + 1, kind: r.state, title: `#${r.pull}: ${r.body}`, detail: `${r.author} on ${r.path}`, anchors: anchor(r.blockId) }));
-        const turn = { schema: 'layered-doc-1', turn: w, revision: tipCommit.sha, files, blocks, retired, events, layers: { changes, topics, spikes, review } };
+        const turn = { schema: 'layered-doc-1', turn: w, files, ...(Object.keys(texts).length ? { texts } : {}), blocks, retired, eventsFrom: eventsCarried,
+            events: events.map((e) => ({ turn: w, ...e })), layers: { changes, topics, spikes, review } };
+        eventsCarried += events.length;
         entries.push({ path: `${name}/layers/turn-${w}.json`, text: JSON.stringify(turn, null, 1) + '\n' });
     }
     const filesNow = Object.fromEntries([...revisions].map(([p, r]) => [p, r.rev]));

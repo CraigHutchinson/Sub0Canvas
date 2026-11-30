@@ -4,32 +4,18 @@
 //   node tools/gold/run.mjs --alias NAME --since "30 days ago" [--stage census|hunks|join|all] [--min-touches N] [--run ID] [--force]
 // Git cost rules: each stage is one batched git walk (pathspecs are split only to fit the command line, never one process per file or commit),
 // and every call carries the maximum rename limit so a large commit keeps its renames.
-import { spawn, execFileSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { repositories } from '../repos.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const GIT_SETTINGS = ['-c', 'core.quotepath=off', '-c', 'diff.renameLimit=32767'];
 export const CODE = /\.(cpp|h|hpp|c|cc|mm|cs|js|ts|py|shader|cginc|hlsl|java|kt|swift|rs|go)$/;
 const CMD_BUDGET = 24000;   // characters of pathspec per git call: Windows allows about 32k on a command line
-
-/** The alias table: this checkout as `self`, `.git/sub0canvas/repos.json`, then SUB0CANVAS_REPOS (`name=path;...`). */
-export function repositories() {
-    const repos = { self: root };
-    try {
-        const common = path.resolve(root, execFileSync('git', ['-C', root, 'rev-parse', '--git-common-dir'], { encoding: 'utf8' }).trim());
-        const file = path.join(common, 'sub0canvas', 'repos.json');
-        if (fs.existsSync(file)) Object.assign(repos, JSON.parse(fs.readFileSync(file, 'utf8')));
-    } catch { /* not a checkout */ }
-    for (const pair of (process.env.SUB0CANVAS_REPOS ?? '').split(';').filter(Boolean)) {
-        const at = pair.indexOf('=');
-        if (at > 0) repos[pair.slice(0, at)] = pair.slice(at + 1);
-    }
-    return repos;
-}
 
 /** Splits pathspecs into batches that each fit one command line. */
 export function chunkPaths(paths, budget = CMD_BUDGET) {
