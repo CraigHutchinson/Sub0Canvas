@@ -136,19 +136,16 @@ characters a piece, 10 being the limit): a message that quotes it is not stable 
 is two revisions in the log. No library bug was found. Not built, from section 2: B2, B4-B7, B10, B11, B13-B18 and G3, G5; the split and merge steps of G4 (a rename, a re-signing and a move
 are there); `flap=<seed>` in the gate; the folded view the next message carries.
 
-## 7. What to feed back to the Sub0Squad session (2026-11-24)
+## 7. What to feed back to the Sub0Squad session (checked 2026-11-30)
 
-1. **The adoption is not closed**: the squad's adoption commits and the T0 comparison (`half-written`, `undeclared-member`, owner-run) are outstanding; one
-   `test_canvas_agent` failure was seen once and never captured.
-2. **B0 adoption**: move to `SnapshotSpec` (per-turn events, texts by id: 34% of today's bytes at 8 turns), use `%2F` revision-file naming (`_` maps
-   `src/a_b.cpp` and `src_a/b.cpp` to one name), and capture one real attempt with compiler diagnostics (R-U1-4).
-3. **Section 6's questions**: which loop parts become generic library code (the guard allowance, `keptFileMadeWhole`, best-revision restore, the outcome
-   vocabulary), a library-owned `attemptRecord`, one `.squad` scenario file read by `fake::Engine` too, the gate's text formats, the compile-key digit collapse.
-4. **The log module (Fabric)**: freeze `journal-1`'s tests as the behaviour to preserve; check its `seq` and `type` field names against the Canvas event
-   fields; writer ids become composite `{namespace, writer}`; the portal's work registry is the merged reader's source list; the per-attempt segment
-   option stays off by default.
-5. **HTTP**: reconcile the squad's decision on Boost.Beast with the review's D10 (lift the portal's server and the engine client onto Platform `net`).
-6. **Portal step 1**: Sub0Canvas will define a URL or view-spec scheme for deep links; the optional Node viewer reads the single projection definition (D11).
+The squad's migration plan, with its phases and the exact changes for the next pin, is its [canvas-backbone-adoption brief](https://github.com/CraigHutchinson/Sub0Squad/blob/main/docs/sessions/canvas-backbone-adoption.md). What it must carry from here:
+
+1. **Phase 1 is on its `main`** (pin `v0.3.0`, no copies left). Open: the T0 comparison (`half-written`, `undeclared-member`, owner-run); one `test_canvas_agent` failure was seen once and never captured.
+2. **Phase 2 (v0.5.0)**: `SnapshotSpec` (per-turn events, texts by id: 34% of the earlier shape's bytes at 8 turns), `%2F` revision-file names in every writer and reader, and one real attempt with compiler diagnostics (R-U1-4).
+3. **Section 6's questions** (open): which loop parts become generic library code (the guard allowance, `keptFileMadeWhole`, best-revision restore, the outcome vocabulary), a library-owned `attemptRecord`, one `.squad` scenario file read by `fake::Engine` too, the gate's text formats, the compile-key digit collapse.
+4. **The log module (Fabric)**: freeze `journal-1`'s tests as the behaviour to preserve; check its `seq` and `type` field names against the Canvas event fields; writer ids become composite `{namespace, writer}`; the portal's work registry is the merged reader's source list; the per-attempt segment option stays off by default.
+5. **HTTP** (decided, [DECISIONS.md](DECISIONS.md)): one seam in Fabric's transport; first the squad's HTTP/1.1 lifted onto Platform `net`, then Boost.Beast behind the same seam.
+6. **Portal**: Sub0Canvas will define a URL or view-spec scheme for deep links; the optional Node viewer reads the single projection definition.
 7. **Sub0Platform**: Canvas `app/` and `serve` become its second C++ consumer (proc, file, net).
 
 ## 8. Determinism across compilers (issue 4, 2026-11-24)
