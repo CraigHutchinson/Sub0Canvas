@@ -140,6 +140,15 @@ Metric kinds in `perf/metrics.json`: `exact` for what must not move (counts, byt
 MSVC's differ by up to 2x here), so their ceilings are the larger of the two plus 25%, heap bytes plus 10%: they catch a blow-up, not a drift; the timing rows catch the drift.
 The `max` metric `index cold 1e5: live heap bytes per block` is an **xfail** against SCALE.md's 200 bytes until S1; when it starts to pass the check says so and the xfail goes.
 
+**One timing run at a time on a machine.** Sub0Perf's machine lease keeps Canvas's timing from overlapping another repository's runs or an inference run that
+holds the lease shared. A refused command names the holder and what frees it; deterministic metrics and the smoke run take no lease.
+
+| Timing entry point | Takes the lease |
+|---|---|
+| `_check`, `_compare` and `_baseline` targets, `ctest --preset timing`'s benchmark run, the pre-push gate, the full tier's `perf` step | yes, in Sub0Perf's commands |
+| `ctest --preset timing`'s K0 run and the `Sub0Canvas_Wasm_bench` target | yes, through `bench_check.py timed-exec` (CMakeLists.txt) when Sub0Perf is configured |
+| By hand: `node tools/k0/run.mjs`, `node wasm/browser.mjs`, `node wasm/bench.mjs`, `Sub0Canvas_Bench` itself | **no**. Prefix the command with `python <Sub0Perf>/tools/perf/bench_check.py timed-exec --`, with `SUB0PERF_PLATFORM_DIR` set (a build directory records both in `sub0perf_tooling_dir.txt` and `sub0perf_platform_dir.txt`) |
+
 ```bash
 export SUB0PERF_OUTPUT=brief                           # one verdict line per command (the improve loop is Sub0Perf docs/PERF_LOOP.md)
 ctest --preset quick                                    # includes the metrics and the smoke run

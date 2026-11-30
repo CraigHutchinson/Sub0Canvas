@@ -119,20 +119,6 @@ if(SUB0CANVAS_BUILD_DESKTOP)
   set_target_properties(sub0canvas_desktop PROPERTIES OUTPUT_NAME sub0canvas-desktop)
 endif()
 
-set(SUB0CANVAS_WASM_COMPILER "" CACHE FILEPATH "Optional path to Emscripten em++ for the viewer experiment")
-if(SUB0CANVAS_WASM_COMPILER)
-  find_program(SUB0CANVAS_WASM_BASH bash REQUIRED)
-  add_custom_target(Sub0Canvas_Wasm ALL
-    COMMAND ${CMAKE_COMMAND} -E env "EMXX=${SUB0CANVAS_WASM_COMPILER}" "${SUB0CANVAS_WASM_BASH}" "${CMAKE_CURRENT_SOURCE_DIR}/wasm/build.sh"
-    VERBATIM)
-  find_program(SUB0CANVAS_NODE node)
-  if(SUB0CANVAS_NODE AND TARGET sub0canvas_app AND SUB0CANVAS_BUILD_TESTING)
-    add_custom_target(Sub0Canvas_Wasm_bench
-      COMMAND ${CMAKE_COMMAND} -E env "SUB0CANVAS_EXE=$<TARGET_FILE:sub0canvas_app>" "SUB0CANVAS_NATIVE_READER=$<TARGET_FILE:native_block_reader>" "${SUB0CANVAS_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/wasm/bench.mjs"
-      DEPENDS Sub0Canvas_Wasm sub0canvas_app USES_TERMINAL VERBATIM)
-  endif()
-endif()
-
 # The scale harness (bench/, docs/TESTING.md "The synthetic corpus"): the corpus generator is pure and links nothing; the tests use it as the truth for block identity.
 if(SUB0CANVAS_BUILD_TESTING OR SUB0CANVAS_BUILD_BENCHMARKS)
   add_library(sub0canvas_bench_corpus STATIC bench/corpus.cpp)
@@ -179,6 +165,14 @@ if(SUB0CANVAS_BUILD_BENCHMARKS)
   # The repository hook also invokes the gate in clones where AUTO did not install a timing config.
   file(WRITE "${CMAKE_BINARY_DIR}/sub0perf_platform_dir.txt" "${SUB0PERF_PLATFORM_PYTHON}")
 
+  # Timing runs that are not Sub0Perf's own (K0, the Wasm benchmark) start through its `timed-exec`, which holds the machine lease around the command, so no two
+  # timing runs on one machine overlap; it names the holder when it cannot. Without Sub0Perf's tooling they start directly.
+  find_package(Python3 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    set(SUB0CANVAS_TIMED ${CMAKE_COMMAND} -E env "SUB0PERF_PLATFORM_DIR=${SUB0PERF_PLATFORM_PYTHON}" ${Python3_EXECUTABLE}
+        ${Sub0Perf_SOURCE_DIR}/tools/perf/bench_check.py timed-exec --)
+  endif()
+
   sub0perf_add_benchmark(Sub0Canvas_Bench bench/bench_canvas.cpp bench/bench_history.cpp bench/bench_store.cpp bench/bench_claims.cpp bench/bench_inbox.cpp bench/bench_resolver.cpp bench/bench_query.cpp bench/bench_session.cpp METRICS perf/metrics.json SMOKE_TEST)
   target_include_directories(Sub0Canvas_Bench PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
   target_compile_options(Sub0Canvas_Bench PRIVATE ${SUB0CANVAS_STRICT})
@@ -193,6 +187,20 @@ if(SUB0CANVAS_BUILD_BENCHMARKS)
   if(SUB0CANVAS_BUILD_TESTING AND TARGET Sub0Canvas_Bench_check)
     add_test(NAME Sub0Canvas_Bench_timing COMMAND ${CMAKE_COMMAND} --build ${CMAKE_BINARY_DIR} --target Sub0Canvas_Bench_check)
     set_tests_properties(Sub0Canvas_Bench_timing PROPERTIES LABELS timing TIMEOUT 3600 RUN_SERIAL TRUE)
+  endif()
+endif()
+
+set(SUB0CANVAS_WASM_COMPILER "" CACHE FILEPATH "Optional path to Emscripten em++ for the viewer experiment")
+if(SUB0CANVAS_WASM_COMPILER)
+  find_program(SUB0CANVAS_WASM_BASH bash REQUIRED)
+  add_custom_target(Sub0Canvas_Wasm ALL
+    COMMAND ${CMAKE_COMMAND} -E env "EMXX=${SUB0CANVAS_WASM_COMPILER}" "${SUB0CANVAS_WASM_BASH}" "${CMAKE_CURRENT_SOURCE_DIR}/wasm/build.sh"
+    VERBATIM)
+  find_program(SUB0CANVAS_NODE node)
+  if(SUB0CANVAS_NODE AND TARGET sub0canvas_app AND SUB0CANVAS_BUILD_TESTING)
+    add_custom_target(Sub0Canvas_Wasm_bench
+      COMMAND ${SUB0CANVAS_TIMED} ${CMAKE_COMMAND} -E env "SUB0CANVAS_EXE=$<TARGET_FILE:sub0canvas_app>" "SUB0CANVAS_NATIVE_READER=$<TARGET_FILE:native_block_reader>" "${SUB0CANVAS_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/wasm/bench.mjs"
+      DEPENDS Sub0Canvas_Wasm sub0canvas_app USES_TERMINAL VERBATIM)
   endif()
 endif()
 
@@ -308,7 +316,7 @@ if(SUB0CANVAS_BUILD_TESTING)
     endif()
     # K0, the viewer's interactivity timing (docs/K0.md): headless Edge or Chrome over DevTools, local only, label timing (set below, so quick and full exclude
     # it). It prints a line beginning "SKIP timing" and exits 0 on battery, on a busy machine or without a browser; ctest then reports it skipped.
-    add_test(NAME Sub0Canvas_K0_timing COMMAND ${SUB0CANVAS_NODE} tools/k0/run.mjs WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+    add_test(NAME Sub0Canvas_K0_timing COMMAND ${SUB0CANVAS_TIMED} ${SUB0CANVAS_NODE} tools/k0/run.mjs WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
     set_tests_properties(Sub0Canvas_K0_timing PROPERTIES TIMEOUT 3600 RUN_SERIAL TRUE SKIP_REGULAR_EXPRESSION "^SKIP timing")
   else()
     message(STATUS "Sub0Canvas: node not found; the viewer's tests (test_viewer) are not registered")
