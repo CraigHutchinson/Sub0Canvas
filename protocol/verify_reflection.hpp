@@ -20,6 +20,12 @@ consteval bool reflectionMatches(const Layout<T, Fields, Pads>& layout)
     const auto members = meta::nonstatic_data_members_of(^^T, access);
     if (members.size() != Fields || !meta::bases_of(^^T, access).empty()) return false;
 
+    // The wire's field types, through local aliases: `^^` cannot name `std::uint8_t` itself where the library brings it in by a using-declaration.
+    using U8 = std::uint8_t;
+    using U16 = std::uint16_t;
+    using U32 = std::uint32_t;
+    using U64 = std::uint64_t;
+
     const auto size = meta::size_of(^^T);
     auto fingerprint = mixLayout(mixLayout(mixLayout(mixLayout(layoutSeed, size), meta::alignment_of(^^T)), Fields), Pads);
     std::array<bool, sizeof(T)> occupied{};
@@ -33,8 +39,7 @@ consteval bool reflectionMatches(const Layout<T, Fields, Pads>& layout)
         registered[i] = true;
         const auto member = members[i];
         const auto type = meta::dealias(meta::type_of(member));
-        if (type != meta::dealias(^^std::uint8_t) && type != meta::dealias(^^std::uint16_t)
-            && type != meta::dealias(^^std::uint32_t) && type != meta::dealias(^^std::uint64_t)) return false;
+        if (type != meta::dealias(^^U8) && type != meta::dealias(^^U16) && type != meta::dealias(^^U32) && type != meta::dealias(^^U64)) return false;
         const auto offset = meta::offset_of(member);
         const auto width = meta::size_of(member);
         if (offset.bits != 0 || offset.bytes < 0 || static_cast<std::size_t>(offset.bytes) != field.offset() || width != field.width())

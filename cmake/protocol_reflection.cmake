@@ -14,7 +14,7 @@ function(sub0canvas_check_protocol_reflection)
       const auto context = access_context::unchecked();
       const auto fields = nonstatic_data_members_of(^^Probe, context);
       return fields.size() == 1 && !members_of(^^Probe, context).empty() && bases_of(^^Probe, context).empty() && has_identifier(fields[0])
-        && identifier_of(fields[0]) == "field" && !is_bit_field(fields[0]) && dealias(type_of(fields[0])) == ^^unsigned
+        && identifier_of(fields[0]) == "field" && !is_bit_field(fields[0]) && dealias(type_of(fields[0])) == (^^unsigned)
         && offset_of(fields[0]).bytes == 0 && offset_of(fields[0]).bits == 0
         && size_of(fields[0]) == sizeof(unsigned) && alignment_of(^^Probe) == alignof(Probe);
     }

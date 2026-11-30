@@ -60,7 +60,12 @@ stays the same. The default build keeps reflection off and keeps the library and
 the installed Clang 21.1.8 plus standard library cannot find `<meta>` in C++26 mode. The C++23 padded fixture produced the same fingerprint
 (`7ffc62bec6b52fe6`) and bytes (`09 00 00 00 54 00 00 00`) with both installed compilers on Linux x86-64. That proves this layout agrees on
 this host. GCC 15.2 also built a C++26-mode peer without reflection. It exchanged byte-identical frames with the C++23 peer in both directions.
-The reflection assertions still need a run on a capable toolchain. [GCC C++ standards support](https://gcc.gnu.org/projects/cxx-status.html)
+[GCC C++ standards support](https://gcc.gnu.org/projects/cxx-status.html)
+
+**Run, 2026-11-30:** GCC 16.2.0 (WinLibs, Windows x86-64) with `-freflection`. The probe and the verifier each needed one correction first: a bare
+`== ^^unsigned &&` parses as a reference type, and GCC refuses `^^` on `std::uint8_t`, which libstdc++ brings in by a using-declaration. Every compile-time
+assertion then held, the rejected layouts included; the C++23 and C++26 peers wrote and read the same frames, and one `--blocks-native` frame hashed the same as
+the default build's. The option is off by default and no hosted job turns it on, so run it by hand after a change to `protocol/` or the wire records.
 
 ## WebAssembly viewer proving ground
 
