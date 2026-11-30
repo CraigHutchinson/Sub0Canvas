@@ -5,7 +5,7 @@ the git document source and revision index, the query layer, views and sessions;
 (sections 9 and 10 list each slice). Section 14 checks the design against the later use cases, lists the amendments that found, and keeps the register of open decisions; the authoring tool
 ([AUTHORING.md](AUTHORING.md)) is the first use case to invest in, and block discovery has its own design ([BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md)). Written 2026-11-17 from the owner's direction
 ([DIRECTION.md](DIRECTION.md), originally Sub0Squad's `docs/LAYERED_DOCUMENT.md`; the sections "Direction: Sub0Canvas as the squad's backbone" and "Sources"), the slice 1 and slice 2 code in `lib/`,
-the viewer in `src/`, and the viewer's schema requests in [the README](../README.md#optional-fields-the-viewer-understands).
+the viewer in `src/`, and the viewer's schema requests in [the README](../README.md#the-fields-beyond-the-basics).
 
 ## 1. What this document decides
 

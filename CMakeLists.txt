@@ -288,6 +288,9 @@ if(SUB0CANVAS_BUILD_TESTING)
   add_test(NAME check_cxx_rules COMMAND ${CMAKE_COMMAND} -DREPO=${CMAKE_CURRENT_SOURCE_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_cxx_rules.cmake)
   # The dependency-reference rule (tools/check_deps_policy.cmake; AGENTS.md "Dependencies"): no raw 40-hex GIT_TAG outside cmake/sub0_deps_pinned.cmake. Quick tier.
   add_test(NAME check_deps_policy COMMAND ${CMAKE_COMMAND} -DREPO=${CMAKE_CURRENT_SOURCE_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_deps_policy.cmake)
+  # One current account (tools/check_one_account.cmake; AGENTS.md Code style): removed symbols stay removed, a shared helper has one home, committed fixtures are in
+  # the one layered-doc-1 shape, no option is unused. Quick tier.
+  add_test(NAME check_one_account COMMAND ${CMAKE_COMMAND} -DREPO=${CMAKE_CURRENT_SOURCE_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_one_account.cmake)
   # The viewer's tests (test/*.test.js: the model and the demo fixtures) run under node when it is installed, so CI covers both halves.
   find_program(SUB0CANVAS_NODE node)
   if(SUB0CANVAS_NODE)

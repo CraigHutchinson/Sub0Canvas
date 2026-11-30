@@ -5,7 +5,7 @@ Status: living (2026-11-30). One ordered list of what is left; an item that is d
 [REQUIREMENTS.md](REQUIREMENTS.md). Why each choice was made: [DECISIONS.md](DECISIONS.md).
 
 ```
- now: cleanup to one format ─▶ v0.5.0 ─▶ Sub0Squad PR            phase 2: agent review 01-08 first     phase 3: history and scale        phase 4: widening
+ now: v0.5.0 ─▶ Sub0Squad PR                                     phase 2: agent review 02-08 first     phase 3: history and scale        phase 4: widening
  gate and test audit (parallel)                                  V1a page ─▶ V1 comments ─▶ V2         S2 ─▶ P0 ─▶ P1, P2                V3-V5, G2-G5, P3-P5
  Fabric W3 ─▶ W4 ─▶ W5, W6 ─▶ W7  (other repositories)           inbox and sync = acceptance round     S3 real repositories, S4 shards   D2, D3, E1, C1
  mock-squad and views leftovers (parallel)                       D1 conformance corpus
@@ -15,11 +15,10 @@ Phase 2 is sequential (each slice is used before the next is built). The rest of
 
 ## Ordered list
 
-1. **Cleanup to one current account (in progress).** One `layered-doc-1` shape in every writer, fixture and reader (no compatibility readers or options); one copy of each helper; dead code, stubs and unused CMake options removed; a quick-tier guard so none of it comes back. Every removed public symbol is listed under "v0.5.0 breaking" in [INTEGRATION.md](INTEGRATION.md). Golden fixtures stop being verbatim until the re-capture below (their README says so).
 2. **v0.5.0, then the Sub0Squad PR** (the tag needs the owner's go-ahead; one hosted full-tier run first, and once before a release the MSVC, macOS and sanitizer legs, which have never run). The PR: pin bump; `SnapshotSpec` (per-turn events, texts by id), `revisionFileName`
    (`%2F` names), `issuesLayerMeta`, `applyEdits` returning `std::expected`, the changed item keys; the first `layeredJson` call and the inline shape are gone. Owner-run, not for an agent: a real attempt with compiler diagnostics at several places, re-captured through the
    new writer to replace `fixtures/golden` (R-U1-4); the T0 comparison on the new pin (`half-written`, `undeclared-member`; needs the shared engine); Sub0Squad's adoption items ([MOCK_SQUAD.md](MOCK_SQUAD.md) section 7 is the feed-back list).
-   Done means: a real attempt's `layers/` opens in the viewer with *Trace across turns* following an issue by `id`, and README's "Optional fields" table says which
+   Done means: a real attempt's `layers/` opens in the viewer with *Trace across turns* following an issue by `id`, and README's table of fields beyond the basics says which
    fields the producer writes.
 3. **The gate and the test audit** ([TESTING.md](TESTING.md), "What a push waits for"): measure the runtime of each ctest test and benchmark row on a quiet machine (`ctest --preset quick --output-junit`, one quick `auto --report-only`); add the
    `test_gate_rows` tier test. The [viewer coverage table](TESTING.md#viewer-performance-and-receiving-tests) records the small query rows, bounded live-view requests and receiving checks.
@@ -38,7 +37,7 @@ Phase 2 is sequential (each slice is used before the next is built). The rest of
    **W6** Canvas events on Fabric, the git-ref store (lifted from the one the agent review work builds in `app/`) and the git-notes and SQLite proofs of concept beside the directory store (one store contract suite for all); **W7** the viewer shell integration (view definitions as data, work items as items, the optional Node viewer from the shared projection).
 7. **V1a, the live views** ([AUTHORING.md](AUTHORING.md) section 3.1; K0 shows 8 of 10 interactions breach their budget on 1,590 files): the `serve` process and its transports over the built query layer; the page's JS windowing and keyed patches (the file tree on demand, file content
    on demand, the block list in its chosen shape, scoped and windowed), until `node tools/k0/run.mjs` reports PASS and its baseline is re-recorded; a store-side index so a selective layer filter costs its matches; a text backing from git. The [Wasm outline experiment](NATIVE_PROTOCOL.md#webassembly-viewer-proving-ground) proved native/Wasm reader parity and stays opt-in after the browser comparison. Then **V1 comments** (comment, reply and resolve from the page, over the review command handler) and the rest of **V2**; acceptance is a real review round on this repository's docs, recorded as a scenario (the scenario runner of [AUTHORING.md](AUTHORING.md) section 6 is part of it).
-   **First, and alongside V1a: the [agent review work](sessions/agent-review/README.md)**, eight packages ([AGENT_REVIEW.md](AGENT_REVIEW.md)): the review commands, per-writer cursors, the git-ref log backend and `sub0canvas review`.
+   **First, and alongside V1a: the [agent review work](sessions/agent-review/README.md)**, seven packages left ([AGENT_REVIEW.md](AGENT_REVIEW.md)): the review commands, per-writer cursors, the git-ref log backend and `sub0canvas review`.
 8. **V0 completion** ([sessions/v0-worktree-snapshot.md](sessions/v0-worktree-snapshot.md)): finish Markdown blocks (Setext and nested section scopes) and render them in the viewer, the worktree's uncommitted state as a last turn, merge commits titled by the change they merge.
 9. **Block discovery D1, D2** ([BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 2.1 lists the open D0 faults): the conformance corpus per language with hand-checked outlines; data formats (YAML, JSON, XML, Markdown); the policy that skips unnamed nodes; `index.outliners` in the snapshot, one reviewed batch
    with the format change.
