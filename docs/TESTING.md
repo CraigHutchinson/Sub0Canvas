@@ -60,6 +60,21 @@ npm test                      # the viewer's tests alone
 python ../CraigHutchinson.github/tools/ci/local_ci.py --level quick   # the declared local checks (.ci/local.json), all local compilers
 ```
 
+### Optional targets no default build covers
+
+The presets leave these off, so a green tier says nothing about them. After a change to `app/`, `protocol/`, the block tables or the helpers they share, check
+the ones it can reach, each in its own build directory.
+
+| Target | Turn it on | What then checks it | Needs |
+|---|---|---|---|
+| [Qt desktop viewer](GIT_SOURCE.md#native-desktop-viewer) | `-DSUB0CANVAS_BUILD_DESKTOP=ON -DCMAKE_PREFIX_PATH=<Qt>`, Qt's `bin` on `PATH` | `test_desktop`, offscreen; `SUB0CANVAS_DESKTOP_TEST_SCREENSHOT=<file.png>` saves what it drew | Qt 6.4 or later, built by the same compiler (an `msvc2022_64` kit with the Visual Studio generator) |
+| [libgit2 Git adapter](GIT_SOURCE.md#libgit2-split) | `-DSUB0CANVAS_USE_LIBGIT2=ON` | `test_git_source`, `test_viewer`, `test_desktop` | CPM downloads libgit2 the first time |
+| [C++26 reflection verifier](NATIVE_PROTOCOL.md#c26-reflection-investigation) | `-DSUB0CANVAS_VERIFY_REFLECTION=ON` | compile-time assertions, `test_native_protocol_cxx26`, `test_native_protocol_parity` | a compiler with C++26 `<meta>` |
+| [Wasm reader](NATIVE_PROTOCOL.md#webassembly-viewer-proving-ground) | `-DSUB0CANVAS_WASM_COMPILER=<em++>` | the parity case in `test/wasm.test.js`, skipped while `out/wasm` lacks the module; `wasm/browser.mjs` by hand | Emscripten; Firefox and geckodriver for the browser harness |
+
+Without Emscripten, `wasm/reader.cpp` still compiles as a 32-bit native program with `build.sh`'s sources and include paths, and its C interface can be compared
+with `native_block_reader` row for row. That checks the C++ at wasm32's pointer width, not the module, its loader or memory growth.
+
 ## The golden fixtures (L1)
 
 `fixtures/golden/` holds producer output captured from real Sub0Squad runs; its README says which run and build, and what a one-off conversion to the current format changed. Two tests read it:
