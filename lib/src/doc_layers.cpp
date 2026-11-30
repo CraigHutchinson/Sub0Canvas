@@ -325,14 +325,6 @@ using Tokens = std::vector<Hash>;
 
 namespace {
 
-/// A file's blocks, as `update` found them and a copy of the cache may hold them (ids not yet assigned).
-struct Analysis
-{
-    std::uint32_t pathId = 0;
-    Hash textId = 0;
-    std::vector<LiveBlock> blocks;
-};
-
 /// The compact history record of one event: the strings are interned, and the id and any block named in `detail` are keys.
 struct Ev
 {
@@ -505,9 +497,6 @@ struct BlockIndex::State
     std::unordered_multimap<Hash, Hash> bySignature;                // hash(signature, name) -> retired key
     std::unordered_map<std::uint32_t, std::vector<Hash>> postings;  // token rank -> retired keys whose revive prefix holds it
     std::deque<Ev> events;   // chunked: no doubling slack on a log that only grows
-    std::unordered_map<Hash, std::shared_ptr<const Analysis>> cache;
-    std::deque<Hash> cacheOrder;
-    std::size_t cacheLimit = 0;
     BlockIndexStats stats;
 
     [[nodiscard]] static Hash signatureKey(std::string_view signature, std::string_view name) { return hashView(name, hashView(signature, 0x516)); }
@@ -630,12 +619,6 @@ void BlockIndex::setTextSource(const TextSource* source)
     if (source != nullptr) for (auto& f : s_->files) { f.retainedText.clear(); f.retainedText.shrink_to_fit(); }
 }
 
-void BlockIndex::setAnalysisCacheLimit(std::size_t files)
-{
-    s_->cacheLimit = files;
-    while (s_->cacheOrder.size() > files) { s_->cache.erase(s_->cacheOrder.front()); s_->cacheOrder.pop_front(); }
-}
-
 BlockIndexStats BlockIndex::stats() const { return s_->stats; }
 std::size_t BlockIndex::liveCount() const { return s_->liveBlocks; }
 std::size_t BlockIndex::retiredCount() const { return s_->retired.size(); }
@@ -662,52 +645,38 @@ void BlockIndex::update(const std::string& path, const std::string& text)
     const bool hadOld = S.files[f].indexed;
     const Hash oldTextId = S.files[f].textId;
 
-    // ---- the new text's blocks: the analysis of a blob is reused when this (path, content id) was folded before ----
+    // ---- the new text's blocks ----
     const auto lines = splitViews(text);
-    const Hash cacheKey = mix64(tid ^ (static_cast<Hash>(pathId) * kMul));
     std::vector<LiveBlock> fresh;
-    if (const auto hit = S.cacheLimit > 0 ? S.cache.find(cacheKey) : S.cache.end(); hit != S.cache.end() && hit->second->pathId == pathId && hit->second->textId == tid) {
-        ++S.stats.analysisHits;
-        fresh = hit->second->blocks;
-    } else {
-        ++S.stats.parses;
-        std::string scratch;
-        const auto& languages = S.languages ? *S.languages : defaultLanguages();
-        const auto outline = languages.outline(path, text);
-        const auto count = [](auto&& self, const std::vector<OutlineNode>& nodes) -> std::size_t {
-            std::size_t size = nodes.size();
-            for (const auto& node : nodes) if (!node.children.empty()) size += self(self, node.children);
-            return size;
-        };
-        fresh.reserve(count(count, outline.nodes));
-        const auto add = [&](auto&& self, const OutlineNode& node) -> void {
-            if (node.first < 1 || node.nameLine < node.first || node.last < node.nameLine ||
-                static_cast<std::size_t>(node.last) > lines.size()) return;
-            LiveBlock b;
-            b.path = pathView;
-            b.name = pool.internView(node.qualifiedName);
-            b.first = node.first;
-            b.last = node.last;
-            b.sigLine = node.nameLine;
-            collapseLines(lines, b.sigLine, b.sigLine, scratch);
-            b.signature = pool.internView(scratch);
-            for (int k = b.first; k <= b.last; ++k)
-                if (k > b.sigLine || b.first == b.last) scanTokens(lines[static_cast<std::size_t>(k) - 1], [&](std::string_view t) { b.bloom.add(hashView(t, kTokenSeed)); });
-            collapseLines(lines, b.first, b.last, scratch);
-            b.bodyHash = hashView(scratch);
-            fresh.push_back(std::move(b));
-            for (const auto& child : node.children) self(self, child);
-        };
-        for (const auto& node : outline.nodes) add(add, node);
-        if (S.cacheLimit > 0) {
-            auto entry = std::make_shared<Analysis>();
-            entry->pathId = pathId;
-            entry->textId = tid;
-            entry->blocks = fresh;
-            if (S.cache.emplace(cacheKey, std::move(entry)).second) S.cacheOrder.push_back(cacheKey);
-            while (S.cacheOrder.size() > S.cacheLimit) { S.cache.erase(S.cacheOrder.front()); S.cacheOrder.pop_front(); }
-        }
-    }
+    ++S.stats.parses;
+    std::string scratch;
+    const auto& languages = S.languages ? *S.languages : defaultLanguages();
+    const auto outline = languages.outline(path, text);
+    const auto count = [](auto&& self, const std::vector<OutlineNode>& nodes) -> std::size_t {
+        std::size_t size = nodes.size();
+        for (const auto& node : nodes) if (!node.children.empty()) size += self(self, node.children);
+        return size;
+    };
+    fresh.reserve(count(count, outline.nodes));
+    const auto add = [&](auto&& self, const OutlineNode& node) -> void {
+        if (node.first < 1 || node.nameLine < node.first || node.last < node.nameLine ||
+            static_cast<std::size_t>(node.last) > lines.size()) return;
+        LiveBlock b;
+        b.path = pathView;
+        b.name = pool.internView(node.qualifiedName);
+        b.first = node.first;
+        b.last = node.last;
+        b.sigLine = node.nameLine;
+        collapseLines(lines, b.sigLine, b.sigLine, scratch);
+        b.signature = pool.internView(scratch);
+        for (int k = b.first; k <= b.last; ++k)
+            if (k > b.sigLine || b.first == b.last) scanTokens(lines[static_cast<std::size_t>(k) - 1], [&](std::string_view t) { b.bloom.add(hashView(t, kTokenSeed)); });
+        collapseLines(lines, b.first, b.last, scratch);
+        b.bodyHash = hashView(scratch);
+        fresh.push_back(std::move(b));
+        for (const auto& child : node.children) self(self, child);
+    };
+    for (const auto& node : outline.nodes) add(add, node);
 
     std::vector<LiveBlock> old = std::move(S.files[f].blocks);
     S.files[f].blocks.clear();

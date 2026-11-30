@@ -196,20 +196,6 @@ int main()
         CHECK_EQ(orphaned, trials / 2);
     }
 
-    // The per-blob analysis: the same text at the same path again (a revert) is not folded again, and the ids come out as they would have.
-    {
-        BlockIndex x;
-        x.setAnalysisCacheLimit(8);
-        const std::string a = "int f(int x)\n{\n    return x;\n}\n", b = "int f(int x)\n{\n    return x + 1;\n}\n";
-        x.update("p.cpp", a);
-        x.update("p.cpp", b);
-        const std::size_t parses = x.stats().parses;
-        x.update("p.cpp", a);
-        CHECK_EQ(x.stats().parses, parses);
-        CHECK_EQ(x.stats().analysisHits, std::size_t{1});
-        CHECK_EQ(x.liveCount(), std::size_t{1});
-    }
-
     // Literals are read back from the text, per block, in file order.
     {
         BlockIndex x;

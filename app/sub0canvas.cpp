@@ -34,8 +34,6 @@
 #ifdef _WIN32
 #include <fcntl.h>
 #include <io.h>
-#define popen _popen
-#define pclose _pclose
 #endif
 
 namespace {

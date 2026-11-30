@@ -118,7 +118,6 @@ private:
 struct BlockIndexStats
 {
     std::size_t parses = 0;             ///< files folded into blocks (`foldRegionsFor` calls)
-    std::size_t analysisHits = 0;       ///< updates served from the per-blob analysis cache without folding
     std::size_t textFetches = 0;        ///< texts read back from the source (or the retained texts) because a rule needed them
     std::size_t reviveCandidates = 0;   ///< retired blocks compared exactly during revive probes (a probe never scans every retired block)
     std::size_t mergeCandidates = 0;    ///< live blocks whose tokens were read back to confirm a merge (the rest were excluded by their filters)
@@ -165,10 +164,6 @@ public:
     /// The content id of a text: a 64-bit hash that is the same on every machine and run (never `std::hash`), what `TextSource` is asked for and what a file's blocks are
     /// keyed by.
     [[nodiscard]] static std::uint64_t textId(std::string_view text);
-    /// Keep the analysis (the folded blocks, their spans, hashes and filters) of up to `files` distinct (path, content id) pairs, so a text indexed again (a revert, a
-    /// branch or clone that holds the same blob) is not folded again. 0 (the default) keeps none; each kept entry is about the size of its blocks.
-    void setAnalysisCacheLimit(std::size_t files);
-
     /// The live block of that id, or of the block it was merged into; nullptr when the id is retired without a successor (its items are orphans).
     [[nodiscard]] const Block* resolve(const std::string& id) const;
     /// The innermost live block of `path` that holds `line`, or nullptr (text outside every block).

@@ -780,15 +780,6 @@ std::string renderForm(const Delta& d, DeltaForm form, DeltaForm requested, cons
 
 }  // namespace
 
-std::string briefJson(const Delta& delta, const DeltaBudget& budget)
-{
-    json::Writer w;
-    w.beginObject();
-    writeBriefMembers(w, delta, budget);
-    w.endObject();
-    return w.take();
-}
-
 RenderedDelta renderDelta(const Delta& delta, DeltaForm form, const DeltaBudget& budget, const Compactor& compactor, const CompactPolicy& policy)
 {
     // The ladder towards brief: each step is a whole form, never a diff cut short.

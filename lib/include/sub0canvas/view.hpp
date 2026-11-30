@@ -359,8 +359,6 @@ struct RenderedDelta
     std::size_t events = 0, files = 0;   ///< what the delta held (the measure of the refresh's cost), whichever form was delivered
 };
 
-/// The counts-and-keys header (the `brief` form's body), as JSON; bounded by `budget` whatever the size of the edits.
-[[nodiscard]] std::string briefJson(const Delta& delta, const DeltaBudget& budget);
 /// Renders `delta` in `form` (nested: elided, compacted and full each carry the brief), degrading towards `brief` while it exceeds `budget.maxChars`.
 [[nodiscard]] RenderedDelta renderDelta(const Delta& delta, DeltaForm form, const DeltaBudget& budget, const Compactor& compactor, const CompactPolicy& policy);
 
