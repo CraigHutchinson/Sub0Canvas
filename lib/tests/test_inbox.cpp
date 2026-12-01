@@ -100,7 +100,8 @@ int main()
         CHECK(*acknowledge(s, "agent-a", a->upTo));
         CHECK(reader.inbox("agent-a")->events.empty());
         CHECK(reader.inbox("agent-a")->items.empty());
-        CHECK_EQ(findSubscription(s, "agent-a")->cursor, std::uint64_t{6});
+        CHECK_EQ(findSubscription(s, "agent-a")->seen.seen({"proj", "w-1"}), std::uint64_t{6});
+        CHECK_EQ(findSubscription(s, "agent-a")->cursor, std::uint64_t{0});   // an acknowledgement sets no floor
 
         // A change to b only (a review note arriving too, which agent-a did not subscribe to): exactly the one event, once.
         (void)s.putLayer("review", "person/craig", {mk("r1", "note one"), mk("r2", "note two")});
@@ -131,7 +132,7 @@ int main()
         CHECK(!*acknowledge(s, "w", first.upTo));           // again: nothing
         CHECK(!*acknowledge(s, "w", 1));                    // an older position: nothing, the cursor never moves back
         CHECK_EQ(s.events().size(), after);
-        CHECK_EQ(findSubscription(s, "w")->cursor, first.upTo);
+        CHECK(findSubscription(s, "w")->seen == first.frontier);
         CHECK(!acknowledge(s, "w", s.head() + 1).has_value());    // beyond the head: it would hide events not yet made
         CHECK(!acknowledge(s, "ghost", 1).has_value());
         CHECK(!inbox(s, "ghost").has_value());
@@ -140,7 +141,7 @@ int main()
         // The same id again replaces the query and keeps the cursor.
         SubscriptionQuery review = layerQuery("review");
         CHECK(subscribe(s, "w", "worker", review).has_value());
-        CHECK_EQ(findSubscription(s, "w")->cursor, first.upTo);
+        CHECK(findSubscription(s, "w")->seen == first.frontier);
         CHECK(findSubscription(s, "w")->query.layers.contains("review"));
         CHECK(!findSubscription(s, "w")->query.layers.contains("issues"));
         // A new subscription may start at the head: it sees only what comes next.
@@ -262,7 +263,7 @@ int main()
         replayed.replay(log);
         CHECK_EQ(replayed.snapshotJson(), live.snapshotJson());
         CHECK_EQ(lines(inbox(replayed, "w")->events), liveInbox);
-        CHECK_EQ(findSubscription(replayed, "w")->cursor, findSubscription(live, "w")->cursor);
+        CHECK(findSubscription(replayed, "w")->seen == findSubscription(live, "w")->seen);
         CHECK(findSubscription(replayed, "gone") == nullptr);
         CHECK_EQ(findSubscription(replayed, "v")->owner, std::string("viewer"));
 
@@ -274,13 +275,16 @@ int main()
         Store viaLines(options());
         viaLines.merge(shuffled);
         CHECK_EQ(lines(inbox(viaLines, "w")->events), liveInbox);
-        CHECK_EQ(findSubscription(viaLines, "w")->cursor, findSubscription(live, "w")->cursor);
+        CHECK(findSubscription(viaLines, "w")->seen == findSubscription(live, "w")->seen);
 
-        // The acknowledge payload, byte for byte: the position is a lamport value, here the head (3) when "w" acknowledged.
+        // The acknowledge payload, byte for byte: the frontier of the one writer, here its value (3) when "w" acknowledged.
         const Event* ack = nullptr;
-        for (const Event& e : log.events()) if (e.kind == "sub.ack@1") ack = &e;
+        for (const Event& e : log.events()) if (e.kind == "sub.ack@2") ack = &e;
         CHECK(ack != nullptr);
-        if (ack) { CHECK_EQ(ack->payload, std::string(R"({"upTo":3})")); CHECK_EQ(ack->subject, std::string("w")); }
+        if (ack) {
+            CHECK_EQ(ack->payload, std::string(R"({"sub":"w","frontier":{"format":"frontier-1","writers":[{"namespace":"proj","writer":"w-1","lamport":3}]}})"));
+            CHECK_EQ(ack->subject, std::string("w"));
+        }
     }
     {
         // Unsubscribed kinds survive replay (R-BB-9): a store with no subscription reducers keeps the three kinds, byte for byte, as unknown; a reader that
@@ -296,16 +300,16 @@ int main()
         old.replay(log);
         CHECK_EQ(lines(old.events()), lines(log.events()));
         CHECK_EQ(old.state().unknownKinds.at("sub.subscribe@1"), std::size_t{1});
-        CHECK_EQ(old.state().unknownKinds.at("sub.ack@1"), std::size_t{1});
+        CHECK_EQ(old.state().unknownKinds.at("sub.ack@2"), std::size_t{1});
         CHECK_EQ(old.state().unknownKinds.at("x.custom@1"), std::size_t{1});
         CHECK(findSubscription(old, "w") == nullptr);
 
         // A store built later with the reducers reads what the old one held.
         Store newer(options());
         newer.merge(old.events());
-        CHECK_EQ(findSubscription(newer, "w")->cursor, std::uint64_t{2});
+        CHECK_EQ(findSubscription(newer, "w")->seen.seen({"proj", "w-1"}), std::uint64_t{2});
         // The subscription on issues does not see the custom event (it is about no item); one that names the kind does, verbatim.
-        CHECK(inbox(newer, "w")->events.empty());   // cursor 2: only the custom event and the ack are later
+        CHECK(inbox(newer, "w")->events.empty());   // acknowledged up to 2: only the custom event and the ack are later
         SubscriptionQuery named;
         named.events = {"x.custom"};
         CHECK(subscribe(newer, "named", "o", named).has_value());
@@ -419,6 +423,63 @@ int main()
         in = reader.inbox("one");
         CHECK_EQ(in->events.size(), std::size_t{1});
         CHECK_EQ(reader.lastCandidates(), std::size_t{1});
+    }
+    {
+        // A late event from another writer is delivered, and once (Fabric contract C1 to C4): its lamport value is below what was already acknowledged.
+        //   log: 1-3 put a b c (w-1)   4 subscribe   then the inbox is acknowledged, and only afterwards does w-2's item at lamport 2 arrive.
+        Store s(options());
+        (void)s.putLayer("issues", "squad/gate", {mk("a", "a"), mk("b", "b"), mk("c", "c")});
+        CHECK(subscribe(s, "w", "worker", layerQuery("issues")).has_value());
+        InboxReader reader(s);
+        const Inbox first = *reader.inbox("w");
+        CHECK_EQ(kindsOf(first), (Strings{"item.put@1 a", "item.put@1 b", "item.put@1 c"}));
+        CHECK(*acknowledge(s, "w", first.frontier));
+        CHECK(reader.inbox("w")->events.empty());
+
+        Store elsewhere(options(nullptr, "w-2"));
+        (void)elsewhere.emit("x.note@1", "elsewhere", "{}");                   // lamport 1
+        (void)elsewhere.putLayer("issues", "person/p", {mk("late", "late")});   // lamport 2: below the head here
+        s.merge(elsewhere.events());
+        Inbox second = *reader.inbox("w");
+        CHECK_EQ(kindsOf(second), (Strings{"item.put@1 late"}));
+        CHECK_EQ(second.frontier.seen({"proj", "w-2"}), std::uint64_t{2});
+        // The earlier frontier cannot cover what it never saw, so acknowledging it again changes nothing.
+        CHECK(!*acknowledge(s, "w", first.frontier));
+        CHECK_EQ(kindsOf(*reader.inbox("w")), (Strings{"item.put@1 late"}));
+        CHECK(*acknowledge(s, "w", second.frontier));
+        CHECK(reader.inbox("w")->events.empty());
+
+        // A frontier beyond what is held would hide events not yet received.
+        Frontier ahead;
+        ahead.raise({"proj", "w-2"}, 9);
+        CHECK(!acknowledge(s, "w", ahead).has_value());
+
+        // "From now" is the store's frontier: an older event of a writer not yet received is still delivered.
+        CHECK(subscribe(s, "now", "worker", layerQuery("issues"), s.frontier()).has_value());
+        CHECK(inbox(s, "now")->events.empty());
+        Store third(options(nullptr, "w-3"));
+        (void)third.putLayer("issues", "person/q", {mk("older", "older")});    // lamport 1
+        s.merge(third.events());
+        CHECK_EQ(kindsOf(*inbox(s, "now")), (Strings{"item.put@1 older"}));
+    }
+    {
+        // An old log's one-value acknowledgement replays as a floor under every writer.
+        Store s(options());
+        (void)s.putLayer("issues", "squad/gate", {mk("a", "a"), mk("b", "b")});
+        CHECK(subscribe(s, "w", "worker", layerQuery("issues")).has_value());
+        (void)s.emit("sub.ack@1", "w", R"({"upTo":2})");
+        CHECK_EQ(findSubscription(s, "w")->cursor, std::uint64_t{2});
+        CHECK(inbox(s, "w")->events.empty());
+        // A subscription query round-trips through its JSON form.
+        SubscriptionQuery q = layerQuery("review");
+        q.paths = {"src/"};
+        q.events = {"item.put"};
+        q.hiddenTagPrefixes = {"private/"};
+        const std::string text = subscriptionQueryJson(q);
+        const auto back = parseSubscriptionQuery(text);
+        CHECK(back.has_value());
+        if (back) CHECK_EQ(subscriptionQueryJson(*back), text);
+        CHECK(!parseSubscriptionQuery("[1]").has_value());
     }
     return finish();
 }

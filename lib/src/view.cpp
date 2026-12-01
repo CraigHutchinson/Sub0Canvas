@@ -1,5 +1,6 @@
 #include "sub0canvas/view.hpp"
 
+#include "anchor_json.hpp"
 #include "json_util.hpp"
 #include "scan.hpp"
 #include "sub0canvas/content_id.hpp"
@@ -116,15 +117,6 @@ void writeScope(json::Writer& w, const SubscriptionQuery& q)
     w.endArray().endObject();
 }
 
-void writeAnchor(json::Writer& w, const SourceAnchor& a)
-{
-    w.beginObject()
-        .kv("path", a.path).kv("revision", a.revision).kv("quote", a.quote).kv("prefix", a.prefix).kv("suffix", a.suffix)
-        .kv("line", a.line).kv("column", a.column).kv("endLine", a.endLine).kv("endColumn", a.endColumn)
-        .kv("blockId", a.blockId).kv("textId", a.textId)
-        .endObject();
-}
-
 void writeWriter(json::Writer& w, const WriterId& id) { w.beginObject().kv("namespace", id.ns).kv("writer", id.writer).endObject(); }
 
 void readScope(simdjson::ondemand::value v, SubscriptionQuery& q)
@@ -144,25 +136,6 @@ void readScope(simdjson::ondemand::value v, SubscriptionQuery& q)
         else if (k == "events") into(q.events);
         else if (k == "text") q.text = json::toString(fv);
         else if (k == "hiddenTagPrefixes") json::readStrings(fv.get_array(), [&](std::string s) { q.hiddenTagPrefixes.push_back(std::move(s)); });
-    }
-}
-
-void readAnchor(simdjson::ondemand::value v, SourceAnchor& a)
-{
-    for (auto f : v.get_object()) {
-        const std::string_view k = json::keyOf(f);
-        auto fv = f.value();
-        if (k == "path") a.path = json::toString(fv);
-        else if (k == "revision") a.revision = json::toString(fv);
-        else if (k == "quote") a.quote = json::toString(fv);
-        else if (k == "prefix") a.prefix = json::toString(fv);
-        else if (k == "suffix") a.suffix = json::toString(fv);
-        else if (k == "line") a.line = static_cast<int>(fv.get_int64());
-        else if (k == "column") a.column = static_cast<int>(fv.get_int64());
-        else if (k == "endLine") a.endLine = static_cast<int>(fv.get_int64());
-        else if (k == "endColumn") a.endColumn = static_cast<int>(fv.get_int64());
-        else if (k == "blockId") a.blockId = json::toString(fv);
-        else if (k == "textId") a.textId = json::toString(fv);
     }
 }
 

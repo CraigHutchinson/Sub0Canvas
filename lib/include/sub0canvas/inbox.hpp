@@ -4,10 +4,10 @@
 // `sub.unsubscribe@1` and `sub.ack@1`, folded by reducers that `registerSubscriptionReducers` adds to a `ReducerRegistry` (store.hpp is not edited for them), so a
 // replay gives the same subscriptions and cursors as the live store. Delivery is pull: nothing here calls a subscriber, owns a thread or reads a clock (R-BB-7).
 //
-// Positions. An event's position is its lamport value: the store holds events in `(lamport, writer)` order, a store stamps its own writes max(seen) + 1, and the
-// lamport survives every replay, which an index into the merged vector would not. A cursor is therefore "everything up to this lamport value has been seen".
-// For one writer that is exact. When several writers' segments merge, an event another writer made earlier but delivered late can sort below a cursor that has
-// already moved past it, and the inbox will not show it; closing that gap (per-writer cursors) belongs to the slice that merges writers (V1, A15).
+// What has been seen. An acknowledgement records a FRONTIER (`frontier-1`: the highest lamport value per writer; Sub0Fabric docs/CONTRACTS.md section 4), so an
+// event another writer made earlier but delivered late is still delivered, even when it sorts below events already seen. A subscription also has a floor (`cursor`,
+// one lamport value): everything at or below it counts as seen for every writer. The floor is what `subscribe`'s position and an old log's `sub.ack@1` set; a
+// `sub.ack@2` sets none. A frontier holds one entry per writer ever acknowledged, so an acknowledgement's size grows with the writers, not with the events.
 #include "sub0canvas/store.hpp"
 
 #include <cstdint>
@@ -39,7 +39,10 @@ struct Subscription
 {
     std::string id, owner;
     SubscriptionQuery query;
-    std::uint64_t cursor = 0;   ///< the lamport value acknowledged: events after it are unseen
+    std::uint64_t cursor = 0;   ///< the floor: every writer's events up to this lamport value are seen
+    Frontier seen;              ///< per writer, the highest lamport value acknowledged (`sub.ack@2`)
+    /// True when `e` has been seen: at or below the floor, or covered by the frontier.
+    [[nodiscard]] bool covers(const Event& e) const { return e.lamport <= cursor || seen.covers(e); }
 };
 
 /// What matched since a subscription's cursor.
@@ -47,7 +50,8 @@ struct Inbox
 {
     std::vector<LayerItem> items;   ///< the items the matching events are about that still match now, as they are now, ordered by layer then first-put order; `number` is their place in the layer
     std::vector<Event> events;      ///< the matching events, in merge order, verbatim
-    std::uint64_t upTo = 0;         ///< what acknowledging this inbox moves the cursor to: the store's head when it was read
+    std::uint64_t upTo = 0;         ///< the store's head when it was read: the one-position form of `frontier`, good while no event arrives in between
+    Frontier frontier;              ///< what to acknowledge: of ALL the events the store held when it was read, matching or not (C4)
 };
 
 /// The subscriptions as the reducers fold them; `StoreState::ext<SubscriptionState>()`.
@@ -58,9 +62,10 @@ struct SubscriptionState
 
 inline constexpr std::string_view kSubscribeKind = "sub.subscribe@1";
 inline constexpr std::string_view kUnsubscribeKind = "sub.unsubscribe@1";
-inline constexpr std::string_view kAckKind = "sub.ack@1";
+inline constexpr std::string_view kAckKind = "sub.ack@2";    ///< payload `{"sub":..,"frontier":{frontier-1}}`
+inline constexpr std::string_view kAckKind1 = "sub.ack@1";   ///< payload `{"upTo":n}`: replayed as a floor, no longer written
 
-/// Adds the reducers of the three subscription kinds to `registry`. Call it where the store is made, once per registry. False when one of the kinds already had
+/// Adds the reducers of the subscription kinds to `registry`. Call it where the store is made, once per registry. False when one of the kinds already had
 /// a reducer (nothing registered for it then).
 [[nodiscard]] bool registerSubscriptionReducers(ReducerRegistry& registry);
 
@@ -69,12 +74,23 @@ inline constexpr std::string_view kAckKind = "sub.ack@1";
 /// has no subscription reducers (the event would be kept but never applied).
 [[nodiscard]] std::expected<void, std::string> subscribe(Store& store, const std::string& id, const std::string& owner, const SubscriptionQuery& query,
                                                          std::uint64_t cursor = 0);
+/// The same, starting at a frontier: `store.frontier()` is "from now" with several writers, so an older event not yet received is still delivered.
+[[nodiscard]] std::expected<void, std::string> subscribe(Store& store, const std::string& id, const std::string& owner, const SubscriptionQuery& query,
+                                                         const Frontier& from, std::uint64_t cursor = 0);
 /// Ends a subscription (an event); true when it existed, false (and no event) when not.
 [[nodiscard]] std::expected<bool, std::string> unsubscribe(Store& store, const std::string& id);
-/// Moves the cursor of `id` to `position` (an event). True when it moved; false, with no event, when the cursor is already at or past `position`, so
-/// acknowledging twice, or an old position again, changes nothing. Errors: an unknown subscription; a position beyond `store.head()` (it would hide events
-/// not yet made).
+/// Joins `seen` into what `id` has seen (an event, `sub.ack@2`; C2). True when it moved; false, with no event, when it adds nothing, so acknowledging twice,
+/// or an older frontier, changes nothing. Pass the `frontier` of the inbox that was read. Errors: an unknown subscription; a value above what the store holds of
+/// that writer (it would hide events not yet received).
+[[nodiscard]] std::expected<bool, std::string> acknowledge(Store& store, const std::string& id, const Frontier& seen);
+/// "Everything up to this lamport value": acknowledges `store.frontierUpTo(position)`, taken NOW. Use it only when nothing has arrived since the inbox was
+/// read; otherwise pass the inbox's `frontier`. Errors: as above, and a position beyond `store.head()`.
 [[nodiscard]] std::expected<bool, std::string> acknowledge(Store& store, const std::string& id, std::uint64_t position);
+
+/// A subscription's query as the JSON object `sub.subscribe@1` carries, and back (unknown members are ignored; a query that names no
+/// `hiddenTagPrefixes` hides nothing, as in a stored event). The error names the first problem.
+[[nodiscard]] std::string subscriptionQueryJson(const SubscriptionQuery& query);
+[[nodiscard]] std::expected<SubscriptionQuery, std::string> parseSubscriptionQuery(std::string_view json);
 
 /// The subscription `id`, or null.
 [[nodiscard]] const Subscription* findSubscription(const Store& store, std::string_view id);

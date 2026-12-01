@@ -4,6 +4,7 @@
 #include "layer_json.hpp"
 
 #include <algorithm>
+#include <limits>
 #include <array>
 #include <format>
 #include <iterator>
@@ -769,6 +770,32 @@ PutResult Store::putLayer(const std::string& layer, const std::string& source, c
         }
     }
     return r;
+}
+
+std::expected<PutOutcome, std::string> Store::putItem(const std::string& layer, const std::string& source, const ItemInput& in)
+{
+    const std::string& key = in.item.key;
+    if (key.empty()) return std::unexpected("an item needs a key");
+    const StoredItem* cur = state_.find(key);
+    if (cur != nullptr && sameContent(*cur, layer, source, in)) return PutOutcome::unchanged;
+    if (!in.data.empty() && !isJsonObject(in.data)) return std::unexpected("the item's data is not a JSON object");
+    const bool isNew = cur == nullptr;
+    (void)emit(std::string{kPut}, key, putPayload(layer, source, in));
+    return isNew ? PutOutcome::created : PutOutcome::updated;
+}
+
+Frontier Store::frontier() const { return frontierUpTo(std::numeric_limits<std::uint64_t>::max()); }
+
+Frontier Store::frontierUpTo(std::uint64_t position) const
+{
+    Frontier out;
+    for (const auto& [writer, runs] : seen_.runs_) {
+        auto after = runs.upper_bound(position);   // the first run starting past `position`: the one before it holds the highest value at or below it
+        if (after == runs.begin()) continue;
+        --after;
+        out.raise(writer, std::min(after->second, position));
+    }
+    return out;
 }
 
 PutResult Store::putLayer(const std::string& layer, const std::string& source, const std::vector<LayerItem>& items)

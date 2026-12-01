@@ -10,6 +10,7 @@
 #include "sub0canvas/block_index.hpp"
 #include "sub0canvas/layer.hpp"
 
+#include <expected>
 #include <string>
 #include <string_view>
 
@@ -39,5 +40,10 @@ struct SourceAnchor
 /// Anchor the whole of line `line` (its text without the newline), the common case of a compiler diagnostic or a review comment on one line.
 [[nodiscard]] SourceAnchor makeLineAnchor(const std::string& path, const std::string& revision, std::string_view text, int line, const BlockIndex* index = nullptr,
                                           std::size_t contextChars = 24);
+
+/// An anchor as the JSON object the log carries (every member, in a fixed order), and back: unknown members are ignored; an anchor must name a path. The error
+/// names the first problem.
+[[nodiscard]] std::string sourceAnchorJson(const SourceAnchor& anchor);
+[[nodiscard]] std::expected<SourceAnchor, std::string> parseSourceAnchor(std::string_view json);
 
 }  // namespace sub0canvas

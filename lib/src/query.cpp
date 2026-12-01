@@ -1,6 +1,7 @@
 // The query layer (docs/QUERY.md): parse a request, answer one bounded page, write the response through the shared projection (projection.hpp).
 #include "sub0canvas/query.hpp"
 
+#include "envelope.hpp"
 #include "json_util.hpp"
 #include "projection.hpp"
 #include "sub0canvas/content_id.hpp"
@@ -17,14 +18,12 @@ using json::Writer;
 
 std::int64_t num(std::size_t v) { return static_cast<std::int64_t>(v); }
 
-/// A request or policy member that cannot be used: the error's code, the member, and what is wrong.
-struct BadField
-{
-    std::string code, field, message;
-};
+using envelope::Failure;
+using envelope::stringList;
+using envelope::stringValue;
 
 constexpr std::string_view kOps = "info, tree, file, revisions, blocks, layers, layer, events";
-constexpr std::size_t kMaxUnknownEchoed = 16, kMaxUnknownNameChars = 64, kMaxFilterValues = 64;
+constexpr std::size_t kMaxFilterValues = 64;
 
 // ---- the policy --------------------------------------------------------------------------------------------------------------------------------------------
 
@@ -36,7 +35,7 @@ std::string_view unknownName(UnknownFields u)
 std::size_t sizeOf(simdjson::ondemand::value v, const std::string& field)
 {
     std::int64_t n = 0;
-    if (v.get_int64().get(n) != simdjson::SUCCESS || n < 1) throw BadField{"bad-policy", field, "must be a whole number of at least 1"};
+    if (v.get_int64().get(n) != simdjson::SUCCESS || n < 1) throw Failure{"bad-policy", field, "must be a whole number of at least 1"};
     return static_cast<std::size_t>(n);
 }
 
@@ -52,14 +51,14 @@ std::expected<QueryPolicy, std::string> parseQueryPolicy(std::string_view text)
                 simdjson::ondemand::value v = field.value();
                 auto page = [&](QueryPolicy::Page& pg) {
                     simdjson::ondemand::object o;
-                    if (v.get_object().get(o) != simdjson::SUCCESS) throw BadField{"bad-policy", key, "must be an object {default, max}"};
+                    if (v.get_object().get(o) != simdjson::SUCCESS) throw Failure{"bad-policy", key, "must be an object {default, max}"};
                     for (auto f : o) {
                         const std::string k{json::keyOf(f)};
                         if (k == "default") pg.defaultItems = sizeOf(f.value(), key + ".default");
                         else if (k == "max") pg.maxItems = sizeOf(f.value(), key + ".max");
-                        else throw BadField{"bad-policy", key + "." + k, "unknown member"};
+                        else throw Failure{"bad-policy", key + "." + k, "unknown member"};
                     }
-                    if (pg.defaultItems > pg.maxItems) throw BadField{"bad-policy", key, "default is above max"};
+                    if (pg.defaultItems > pg.maxItems) throw Failure{"bad-policy", key, "default is above max"};
                 };
                 if (key == "tree") page(p.tree);
                 else if (key == "blocks") page(p.blocks);
@@ -74,24 +73,24 @@ std::expected<QueryPolicy, std::string> parseQueryPolicy(std::string_view text)
                 else if (key == "maxScan") p.maxScan = sizeOf(v, key);
                 else if (key == "unknownFields") {
                     std::string_view s;
-                    if (v.get_string().get(s) != simdjson::SUCCESS) throw BadField{"bad-policy", key, "must be a string"};
+                    if (v.get_string().get(s) != simdjson::SUCCESS) throw Failure{"bad-policy", key, "must be a string"};
                     if (s == "ignore") p.unknownFields = UnknownFields::ignore;
                     else if (s == "echo") p.unknownFields = UnknownFields::echo;
                     else if (s == "reject") p.unknownFields = UnknownFields::reject;
-                    else throw BadField{"bad-policy", key, "must be ignore, echo or reject"};
+                    else throw Failure{"bad-policy", key, "must be ignore, echo or reject"};
                 } else if (key == "hiddenTagPrefixes") {
                     simdjson::ondemand::array arr;
-                    if (v.get_array().get(arr) != simdjson::SUCCESS) throw BadField{"bad-policy", key, "must be an array of strings"};
+                    if (v.get_array().get(arr) != simdjson::SUCCESS) throw Failure{"bad-policy", key, "must be an array of strings"};
                     p.hiddenTagPrefixes.clear();
                     for (auto item : arr) {
                         std::string_view s;
-                        if (item.get_string().get(s) != simdjson::SUCCESS) throw BadField{"bad-policy", key, "must be an array of strings"};
+                        if (item.get_string().get(s) != simdjson::SUCCESS) throw Failure{"bad-policy", key, "must be an array of strings"};
                         p.hiddenTagPrefixes.emplace_back(s);
                     }
-                } else throw BadField{"bad-policy", key, "unknown member"};
+                } else throw Failure{"bad-policy", key, "unknown member"};
             }
         });
-    } catch (const BadField& b) {
+    } catch (const Failure& b) {
         return std::unexpected(b.field + ": " + b.message);
     } catch (const simdjson::simdjson_error& e) {
         return std::unexpected(std::string{"not a JSON object: "} + simdjson::error_message(e.error()));
@@ -216,48 +215,20 @@ struct Filter
     std::string text;
 };
 
-struct Request
+struct Request : envelope::Common
 {
-    std::string op, idJson, path, cursor, textId, layer, source = "index";
+    std::string path, cursor, textId, layer, source = "index";
     std::optional<std::int64_t> limit, revision, offset, from, maxBytes;
-    std::vector<std::string> have, unknown;
+    std::vector<std::string> have;
     Filter filter;
     bool count = false;
     bool hasPath = false;
 };
 
-std::vector<std::string> stringList(simdjson::ondemand::value v, const std::string& field, std::size_t most)
-{
-    std::vector<std::string> out;
-    simdjson::ondemand::array arr;
-    if (v.get_array().get(arr) != simdjson::SUCCESS) throw BadField{"bad-request", field, "must be an array of strings"};
-    for (auto item : arr) {
-        std::string_view s;
-        if (item.get_string().get(s) != simdjson::SUCCESS) throw BadField{"bad-request", field, "must be an array of strings"};
-        if (out.size() >= most) throw BadField{"bad-request", field, "too many values (at most " + std::to_string(most) + ")"};
-        out.emplace_back(s);
-    }
-    return out;
-}
-
-std::string stringValue(simdjson::ondemand::value v, const std::string& field)
-{
-    std::string_view s;
-    if (v.get_string().get(s) != simdjson::SUCCESS) throw BadField{"bad-request", field, "must be a string"};
-    return std::string{s};
-}
-
-std::int64_t whole(simdjson::ondemand::value v, const std::string& field)
-{
-    std::int64_t n = 0;
-    if (v.get_int64().get(n) != simdjson::SUCCESS || n < 0) throw BadField{"bad-request", field, "must be a whole number, zero or more"};
-    return n;
-}
-
 void parseFilter(simdjson::ondemand::value v, Filter& f, std::vector<std::string>& unknown)
 {
     simdjson::ondemand::object o;
-    if (v.get_object().get(o) != simdjson::SUCCESS) throw BadField{"bad-request", "query", "must be an object"};
+    if (v.get_object().get(o) != simdjson::SUCCESS) throw Failure{"bad-request", "query", "must be an object"};
     for (auto field : o) {
         const std::string key{json::keyOf(field)};
         simdjson::ondemand::value fv = field.value();
@@ -270,45 +241,27 @@ void parseFilter(simdjson::ondemand::value v, Filter& f, std::vector<std::string
     }
 }
 
-/// Parses `text` into a request. The errors it throws are `BadField`s; a malformed document is a `simdjson_error`.
+/// Parses `text` into a request. The errors it throws are `Failure`s; a malformed document is a `simdjson_error`.
 Request parseRequest(std::string_view text)
 {
     Request r;
-    json::withObject(text, [&](simdjson::ondemand::object& obj) {
-        for (auto field : obj) {
-            const std::string key{json::keyOf(field)};
-            simdjson::ondemand::value v = field.value();
-            if (key == "schema") {
-                if (const std::string s = stringValue(v, key); s != kQuerySchema) throw BadField{"unsupported-schema", key, "this server speaks " + std::string{kQuerySchema} + ", not " + s};
-            } else if (key == "op") r.op = stringValue(v, key);
-            else if (key == "id") {
-                Writer w;
-                simdjson::ondemand::json_type t{};
-                if (v.type().get(t) != simdjson::SUCCESS) throw BadField{"bad-request", key, "must be a string or a whole number"};
-                std::string_view s;
-                std::int64_t n = 0;
-                if (t == simdjson::ondemand::json_type::string && v.get_string().get(s) == simdjson::SUCCESS) w.str(s);
-                else if (t == simdjson::ondemand::json_type::number && v.get_int64().get(n) == simdjson::SUCCESS) w.num(n);
-                else throw BadField{"bad-request", key, "must be a string or a whole number"};
-                r.idJson = w.take();
-            } else if (key == "path") { r.path = stringValue(v, key); r.hasPath = true; }
-            else if (key == "cursor") r.cursor = stringValue(v, key);
-            else if (key == "limit") r.limit = whole(v, key);
-            else if (key == "revision") r.revision = whole(v, key);
-            else if (key == "offset") r.offset = whole(v, key);
-            else if (key == "from") r.from = whole(v, key);
-            else if (key == "maxBytes") r.maxBytes = whole(v, key);
-            else if (key == "textId") r.textId = stringValue(v, key);
-            else if (key == "layer") r.layer = stringValue(v, key);
-            else if (key == "source") r.source = stringValue(v, key);
-            else if (key == "have") r.have = stringList(v, key, std::size_t{1} << 20);
-            else if (key == "count") {
-                bool b = false;
-                if (v.get_bool().get(b) != simdjson::SUCCESS) throw BadField{"bad-request", key, "must be true or false"};
-                r.count = b;
-            } else if (key == "query") parseFilter(v, r.filter, r.unknown);
-            else r.unknown.push_back(key);
-        }
+    envelope::parse(text, kQuerySchema, r, [&](const std::string& key, simdjson::ondemand::value v) {
+        auto whole = [&] { return envelope::wholeValue(v, key); };
+        if (key == "path") { r.path = stringValue(v, key); r.hasPath = true; }
+        else if (key == "cursor") r.cursor = stringValue(v, key);
+        else if (key == "limit") r.limit = whole();
+        else if (key == "revision") r.revision = whole();
+        else if (key == "offset") r.offset = whole();
+        else if (key == "from") r.from = whole();
+        else if (key == "maxBytes") r.maxBytes = whole();
+        else if (key == "textId") r.textId = stringValue(v, key);
+        else if (key == "layer") r.layer = stringValue(v, key);
+        else if (key == "source") r.source = stringValue(v, key);
+        else if (key == "have") r.have = stringList(v, key, std::size_t{1} << 20);
+        else if (key == "count") r.count = envelope::boolValue(v, key);
+        else if (key == "query") parseFilter(v, r.filter, r.unknown);
+        else return false;
+        return true;
     });
     return r;
 }
@@ -325,23 +278,6 @@ struct Ctx
     Writer w;
 };
 
-struct Failure
-{
-    std::string code, field, message;
-};
-
-std::string errorResponse(const std::string& op, const std::string& idJson, const Failure& f)
-{
-    Writer w;
-    w.beginObject().kv("schema", kQuerySchema).kvBool("ok", false);
-    if (!op.empty()) w.kv("op", op);
-    if (!idJson.empty()) w.kvRaw("id", idJson);
-    w.key("error").beginObject().kv("code", f.code);
-    if (!f.field.empty()) w.kv("field", f.field);
-    w.kv("message", f.message).endObject().endObject();
-    return w.take();
-}
-
 /// The position the answer was computed at: the document's generation, the index's event count and the store's head and event count (those that are attached).
 void writeAt(Ctx& c)
 {
@@ -353,51 +289,20 @@ void writeAt(Ctx& c)
 
 void begin(Ctx& c)
 {
-    c.w.beginObject().kv("schema", kQuerySchema).kvBool("ok", true).kv("op", c.req.op);
-    if (!c.req.idJson.empty()) c.w.kvRaw("id", c.req.idJson);
+    envelope::open(c.w, kQuerySchema, c.req);
     writeAt(c);
 }
 
-void finish(Ctx& c)
-{
-    if (c.policy.unknownFields == UnknownFields::echo && !c.req.unknown.empty()) {
-        c.w.key("unknownFields").beginArray();
-        for (std::size_t i = 0; i < c.req.unknown.size() && i < kMaxUnknownEchoed; ++i) c.w.str(c.req.unknown[i].substr(0, kMaxUnknownNameChars));
-        c.w.endArray();
-    }
-    c.w.endObject();
-}
+void finish(Ctx& c) { envelope::close(c.w, c.req, c.policy.unknownFields == UnknownFields::echo); }
 
 /// The page size of a request: its `limit` clamped to the policy's maximum (the response says it was), the policy's default when none is named.
-std::size_t pageSize(Ctx& c, const QueryPolicy::Page& page)
-{
-    std::size_t n = page.defaultItems;
-    bool clamped = false;
-    if (c.req.limit) {
-        if (*c.req.limit < 1) throw Failure{"bad-request", "limit", "must be at least 1"};
-        n = static_cast<std::size_t>(*c.req.limit);
-        if (n > page.maxItems) { n = page.maxItems; clamped = true; }
-    }
-    c.w.kv("limit", num(n));
-    if (clamped) c.w.kvBool("clamped", true);
-    return n;
-}
+std::size_t pageSize(Ctx& c, const QueryPolicy::Page& page) { return envelope::pageLimit(c.w, c.req.limit, page.defaultItems, page.maxItems); }
 
 bool full(Ctx& c) { return c.w.view().size() >= c.policy.maxResponseBytes; }
 
-void nextCursor(Ctx& c, const std::optional<std::string>& cursor)
-{
-    c.w.key("next");
-    if (cursor) c.w.str(*cursor); else c.w.null();
-}
+void nextCursor(Ctx& c, const std::optional<std::string>& cursor) { envelope::next(c.w, cursor); }
 
-std::size_t cursorNumber(const std::string& cursor)
-{
-    std::size_t n = 0;
-    const auto [end, ec] = std::from_chars(cursor.data(), cursor.data() + cursor.size(), n);
-    if (cursor.empty() || ec != std::errc{} || end != cursor.data() + cursor.size()) throw Failure{"bad-cursor", "cursor", "not a cursor this server issued"};
-    return n;
-}
+std::size_t cursorNumber(const std::string& cursor) { return envelope::tokenNumber(cursor); }
 
 const std::string& needPath(const Ctx& c)
 {
@@ -729,18 +634,18 @@ std::string QueryServer::handle(std::string_view requestText, QueryStats* stats)
         return response;
     };
     if (requestText.size() > policy_.maxRequestBytes)
-        return out(errorResponse({}, {}, {"too-large", "", "the request is " + std::to_string(requestText.size()) + " bytes; at most " + std::to_string(policy_.maxRequestBytes)}));
+        return out(envelope::errorResponse(kQuerySchema, {}, {}, {"too-large", "", "the request is " + std::to_string(requestText.size()) + " bytes; at most " + std::to_string(policy_.maxRequestBytes)}));
     Request req;
     try {
         req = parseRequest(requestText);
-    } catch (const BadField& b) {
-        return out(errorResponse({}, {}, {b.code, b.field, b.message}));
+    } catch (const Failure& b) {
+        return out(envelope::errorResponse(kQuerySchema, {}, {}, {b.code, b.field, b.message}));
     } catch (const simdjson::simdjson_error& e) {
-        return out(errorResponse({}, {}, {"bad-request", "", std::string{"not a JSON object: "} + simdjson::error_message(e.error())}));
+        return out(envelope::errorResponse(kQuerySchema, {}, {}, {"bad-request", "", std::string{"not a JSON object: "} + simdjson::error_message(e.error())}));
     }
-    if (req.op.empty()) return out(errorResponse({}, req.idJson, {"bad-request", "op", "required; one of " + std::string{kOps}}));
+    if (req.op.empty()) return out(envelope::errorResponse(kQuerySchema, {}, req.idJson, {"bad-request", "op", "required; one of " + std::string{kOps}}));
     if (policy_.unknownFields == UnknownFields::reject && !req.unknown.empty())
-        return out(errorResponse(req.op, req.idJson, {"unknown-field", req.unknown.front(), "this server does not know the member (policy: reject)"}));
+        return out(envelope::errorResponse(kQuerySchema, req.op, req.idJson, {"unknown-field", req.unknown.front(), "this server does not know the member (policy: reject)"}));
     Ctx c{document_, policy_, req, st, {}};
     try {
         if (req.op == "info") opInfo(c);
@@ -751,10 +656,10 @@ std::string QueryServer::handle(std::string_view requestText, QueryStats* stats)
         else if (req.op == "layers") opLayers(c);
         else if (req.op == "layer") opLayer(c);
         else if (req.op == "events") opEvents(c);
-        else return out(errorResponse(req.op, req.idJson, {"unknown-op", "op", "one of " + std::string{kOps}}));
+        else return out(envelope::errorResponse(kQuerySchema, req.op, req.idJson, {"unknown-op", "op", "one of " + std::string{kOps}}));
     } catch (const Failure& f) {
         st = {};
-        return out(errorResponse(req.op, req.idJson, f));
+        return out(envelope::errorResponse(kQuerySchema, req.op, req.idJson, f));
     }
     return out(c.w.take());
 }

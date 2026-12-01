@@ -1,6 +1,9 @@
 #include "sub0canvas/anchor.hpp"
 
+#include "anchor_json.hpp"
+
 #include <algorithm>
+#include <format>
 #include <vector>
 
 namespace sub0canvas {
@@ -70,6 +73,56 @@ SourceAnchor makeLineAnchor(const std::string& path, const std::string& revision
     std::size_t end = static_cast<std::size_t>(l) < starts.size() ? starts[static_cast<std::size_t>(l)] - 1 : text.size() - (!text.empty() && text.back() == '\n' ? 1 : 0);
     if (end > begin && text[end - 1] == '\r') --end;
     return makeSourceAnchor(path, revision, text, l, 1, l, static_cast<int>(end - begin) + 1, index, contextChars);
+}
+
+void writeAnchor(json::Writer& w, const SourceAnchor& a)
+{
+    w.beginObject()
+        .kv("path", a.path).kv("revision", a.revision).kv("quote", a.quote).kv("prefix", a.prefix).kv("suffix", a.suffix)
+        .kv("line", a.line).kv("column", a.column).kv("endLine", a.endLine).kv("endColumn", a.endColumn)
+        .kv("blockId", a.blockId).kv("textId", a.textId)
+        .endObject();
+}
+
+void readAnchor(simdjson::ondemand::value v, SourceAnchor& a)
+{
+    for (auto f : v.get_object()) {
+        const std::string_view k = json::keyOf(f);
+        auto fv = f.value();
+        if (k == "path") a.path = json::toString(fv);
+        else if (k == "revision") a.revision = json::toString(fv);
+        else if (k == "quote") a.quote = json::toString(fv);
+        else if (k == "prefix") a.prefix = json::toString(fv);
+        else if (k == "suffix") a.suffix = json::toString(fv);
+        else if (k == "line") a.line = static_cast<int>(fv.get_int64());
+        else if (k == "column") a.column = static_cast<int>(fv.get_int64());
+        else if (k == "endLine") a.endLine = static_cast<int>(fv.get_int64());
+        else if (k == "endColumn") a.endColumn = static_cast<int>(fv.get_int64());
+        else if (k == "blockId") a.blockId = json::toString(fv);
+        else if (k == "textId") a.textId = json::toString(fv);
+    }
+}
+
+std::string sourceAnchorJson(const SourceAnchor& anchor)
+{
+    json::Writer w;
+    writeAnchor(w, anchor);
+    return w.take();
+}
+
+std::expected<SourceAnchor, std::string> parseSourceAnchor(std::string_view text)
+{
+    SourceAnchor a;
+    try {
+        json::PooledParser parser;
+        simdjson::padded_string padded{text};
+        auto doc = (*parser).iterate(padded);
+        readAnchor(doc.get_value(), a);
+    } catch (const simdjson::simdjson_error& e) {
+        return std::unexpected(std::format("not a source anchor: {}", e.what()));
+    }
+    if (a.path.empty()) return std::unexpected("a source anchor names a path");
+    return a;
 }
 
 }  // namespace sub0canvas

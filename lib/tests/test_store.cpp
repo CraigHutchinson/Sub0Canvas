@@ -627,5 +627,37 @@ int main()
         spec.store = nullptr;
         CHECK_EQ(layeredJson(spec, index), plain);   // a query without a store changes nothing
     }
+    {
+        // putItem puts ONE item: two calls with one source leave both open (putLayer would have closed the first), and each outcome is reported.
+        MemoryLog log;
+        StoreOptions o;
+        o.sink = &log;
+        Store s(o);
+        ItemInput first, second;
+        first.item.key = "one";
+        first.item.title = "first";
+        second.item.key = "two";
+        second.item.title = "second";
+        CHECK(s.putItem("review", "agent/a", first).value() == PutOutcome::created);
+        CHECK(s.putItem("review", "agent/a", second).value() == PutOutcome::created);
+        CHECK(s.item("one")->state == ItemState::open);
+        CHECK(s.item("two")->state == ItemState::open);
+        const std::size_t events = s.events().size();
+        CHECK(s.putItem("review", "agent/a", first).value() == PutOutcome::unchanged);
+        CHECK_EQ(s.events().size(), events);
+        CHECK(s.setState("one", ItemState::done, "person/p", "fixed").value());
+        first.item.detail = "edited";
+        CHECK(s.putItem("review", "agent/a", first).value() == PutOutcome::updated);
+        CHECK(s.item("one")->state == ItemState::done);   // never reopened by itself
+        ItemInput bad;
+        CHECK(!s.putItem("review", "agent/a", bad).has_value());
+        bad.item.key = "bad";
+        bad.data = "[1]";
+        CHECK(!s.putItem("review", "agent/a", bad).has_value());
+        CHECK(s.item("bad") == nullptr);
+        Store replayed;
+        replayed.replay(log);
+        CHECK_EQ(replayed.snapshotJson(), s.snapshotJson());
+    }
     return finish();
 }

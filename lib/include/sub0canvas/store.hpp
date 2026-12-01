@@ -5,6 +5,7 @@
 // `ReducerRegistry`, in a file of their own (B2: subscriptions, B3: claims and notes); this header and store.cpp are not edited for them.
 #include "sub0canvas/layer.hpp"
 #include "sub0canvas/event.hpp"
+#include "sub0canvas/frontier.hpp"
 
 #include <any>
 #include <cstdint>
@@ -166,6 +167,9 @@ struct Query
     std::vector<std::string> hiddenTagPrefixes{"private/"};
 };
 
+/// What a `putItem` did.
+enum class PutOutcome { created, updated, unchanged };
+
 /// What a `putLayer` did: the events it cost are `added + changed + reopened + vanished`; an unchanged item costs none.
 struct PutResult
 {
@@ -225,6 +229,9 @@ public:
     /// Nothing is deleted. Keys must be unique within `items`. Cost: events for the items that changed, plus one pass over the layer.
     [[nodiscard]] PutResult putLayer(const std::string& layer, const std::string& source, const std::vector<ItemInput>& items);
     [[nodiscard]] PutResult putLayer(const std::string& layer, const std::string& source, const std::vector<LayerItem>& items);
+    /// Puts ONE item (an authored comment, a reply): at most one `item.put@1`. Unlike `putLayer` it looks for no vanished siblings and never changes a
+    /// state, so putting one comment cannot close another. Errors: an empty key; a `data` that is not a JSON object.
+    [[nodiscard]] std::expected<PutOutcome, std::string> putItem(const std::string& layer, const std::string& source, const ItemInput& item);
     /// Sets an item's state; `actor` names who (required). True when an event was made, false when the item already had that state.
     [[nodiscard]] std::expected<bool, std::string> setState(const std::string& key, ItemState state, const std::string& actor, const std::string& reason = {});
     /// Adds a tag (lower-case `[a-z0-9-/]`, 3.1). True when an event was made, false when the item already had it.
@@ -250,6 +257,11 @@ public:
     [[nodiscard]] std::size_t droppedLate() const { return droppedLate_; }
     /// The lamport value of the last event in merge order (0 when empty).
     [[nodiscard]] std::uint64_t head() const { return eventCount_ == 0 ? 0 : headLamport_; }
+    /// What this store holds, as a frontier: per writer, the highest lamport value folded (clause C4 of Fabric's contract: of ALL the events held).
+    [[nodiscard]] Frontier frontier() const;
+    /// The same, counting only values at or below `position`: what "everything up to this lamport value" means for the events held NOW. An event that
+    /// arrives later is not covered, whatever its lamport value, unless its writer already has a higher one here.
+    [[nodiscard]] Frontier frontierUpTo(std::uint64_t position) const;
     /// The state so far as a checkpoint, so a later reader can `restore` it and replay only the tail of the log.
     [[nodiscard]] Checkpoint checkpoint() const;
     /// Replaces everything (state, events held, what was seen) with a checkpoint's. Restore, then `replay(source, checkpoint.events)` equals a full replay byte

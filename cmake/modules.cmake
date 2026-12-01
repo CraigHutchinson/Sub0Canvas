@@ -17,6 +17,13 @@ sub0canvas_module(support
   HEADERS hash.hpp json_util.hpp scan.hpp
   EXTERNAL simdjson::simdjson)
 
+sub0canvas_module(envelope
+  SOURCES envelope.cpp
+  HEADERS envelope.hpp
+  DEPENDS support
+  EXTERNAL simdjson::simdjson
+  TESTS test_envelope)
+
 sub0canvas_module(blocks
   SOURCES blocks.cpp
   HEADERS blocks.hpp
@@ -31,8 +38,8 @@ sub0canvas_module(replies
   BENCH "foldRegions" "applyReply")
 
 sub0canvas_module(log
-  SOURCES event.cpp
-  HEADERS event.hpp
+  SOURCES event.cpp frontier.cpp
+  HEADERS event.hpp frontier.hpp
   DEPENDS support)
 
 sub0canvas_module(layers
@@ -85,13 +92,13 @@ sub0canvas_module(history
 sub0canvas_module(query
   SOURCES query.cpp
   HEADERS query.hpp
-  DEPENDS document store support
+  DEPENDS document store envelope support
   TESTS test_query
   BENCH "query ")
 
 sub0canvas_module(review
   SOURCES anchor.cpp resolver.cpp claims.cpp view.cpp session.cpp
-  HEADERS anchor.hpp resolver.hpp claims.hpp view.hpp session.hpp
+  HEADERS anchor.hpp anchor_json.hpp resolver.hpp claims.hpp view.hpp session.hpp
   DEPENDS identity layers log store history git replies support
   TESTS test_claims test_resolver test_views_sessions
   BENCH "claims " "resolver " "session ")

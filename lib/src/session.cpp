@@ -159,7 +159,7 @@ Result<std::string> Session::openView(const OpenSpec& spec)
     rec.budget = spec.budget;
     rec.compactBy = spec.compactBy;
     rec.notify = spec.notify;
-    if (auto s = sub0canvas::subscribe(ws_.store_, viewSub(rec.id), id_, rec.scope, ws_.store_.head()); !s) return fail("bad-request", s.error());
+    if (auto s = sub0canvas::subscribe(ws_.store_, viewSub(rec.id), id_, rec.scope, ws_.store_.frontier()); !s) return fail("bad-request", s.error());
     save(rec);
     return rec.id;
 }
@@ -563,7 +563,10 @@ Result<ForkResult> Session::fork(const std::string& view, const ForkOptions& opt
         h.key = fresh;
     }
     const Subscription* parentSub = findSubscription(ws_.store_, viewSub(view));
-    if (auto s = sub0canvas::subscribe(ws_.store_, viewSub(child.id), id_, child.scope, parentSub != nullptr ? parentSub->cursor : ws_.store_.head()); !s)
+    // A fork has seen what its parent has seen.
+    const Frontier seen = parentSub != nullptr ? parentSub->seen : ws_.store_.frontier();
+    const std::uint64_t floor = parentSub != nullptr ? parentSub->cursor : 0;
+    if (auto s = sub0canvas::subscribe(ws_.store_, viewSub(child.id), id_, child.scope, seen, floor); !s)
         return fail("bad-request", s.error());
     save(child);
     Runtime& rt = runtime(child.id);
@@ -722,7 +725,7 @@ Result<std::string> Session::subscribe(const SubscriptionQuery& query)
     std::size_t free = 0;
     for (const Subscription* s : subscriptionsOf(ws_.store_, id_)) free += s->id.starts_with(id_ + "/s") ? 1 : 0;
     const std::string id = std::format("{}/s{}", id_, free + 1);
-    if (auto s = sub0canvas::subscribe(ws_.store_, id, id_, query, ws_.store_.head()); !s) return fail("bad-request", s.error());
+    if (auto s = sub0canvas::subscribe(ws_.store_, id, id_, query, ws_.store_.frontier()); !s) return fail("bad-request", s.error());
     return id;
 }
 

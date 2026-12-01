@@ -22,11 +22,9 @@ void writeSet(json::Writer& w, std::string_view key, const Query::NameSet& set)
     w.endArray();
 }
 
-std::string subscribePayload(const std::string& owner, const SubscriptionQuery& q, std::uint64_t cursor)
+void writeQuery(json::Writer& w, const SubscriptionQuery& q)
 {
-    json::Writer w;
-    w.beginObject().kv("owner", owner).kv("cursor", static_cast<std::int64_t>(cursor));
-    w.key("query").beginObject();
+    w.beginObject();
     writeSet(w, "layers", q.layers);
     writeSet(w, "kinds", q.kinds);
     writeSet(w, "tags", q.tags);
@@ -39,7 +37,17 @@ std::string subscribePayload(const std::string& owner, const SubscriptionQuery& 
     w.key("hiddenTagPrefixes").beginArray();
     for (const std::string& p : q.hiddenTagPrefixes) w.str(p);
     w.endArray();
-    w.endObject().endObject();
+    w.endObject();
+}
+
+std::string subscribePayload(const std::string& owner, const SubscriptionQuery& q, std::uint64_t cursor, const Frontier& from)
+{
+    json::Writer w;
+    w.beginObject().kv("owner", owner).kv("cursor", static_cast<std::int64_t>(cursor));
+    if (!from.empty()) w.kvRaw("frontier", from.toJson());
+    w.key("query");
+    writeQuery(w, q);
+    w.endObject();
     return w.take();
 }
 
@@ -83,6 +91,7 @@ void reduceSubscribe(StoreState& s, const Event& e)
     if (e.subject.empty()) { ++s.skipped; return; }
     Subscription sub;
     sub.id = e.subject;
+    bool badFrontier = false;
     if (!readPayload(s, e, [&](simdjson::ondemand::object& obj) {
             for (auto f : obj) {
                 const std::string_view k = json::keyOf(f);
@@ -90,8 +99,13 @@ void reduceSubscribe(StoreState& s, const Event& e)
                 if (k == "owner") sub.owner = json::toString(v);
                 else if (k == "cursor") sub.cursor = v.get_uint64();
                 else if (k == "query") readQuery(v.value(), sub.query);
+                else if (k == "frontier") {
+                    auto parsed = Frontier::fromJson(std::string_view{v.raw_json()});
+                    if (parsed) sub.seen = std::move(*parsed); else badFrontier = true;
+                }
             }
         })) return;
+    if (badFrontier) { ++s.skipped; return; }
     auto& subs = s.ext<SubscriptionState>().subscriptions;
     const auto it = subs.find(sub.id);
     if (it == subs.end()) { subs.emplace(sub.id, std::move(sub)); return; }
@@ -101,7 +115,7 @@ void reduceSubscribe(StoreState& s, const Event& e)
 
 void reduceUnsubscribe(StoreState& s, const Event& e) { s.ext<SubscriptionState>().subscriptions.erase(e.subject); }
 
-void reduceAck(StoreState& s, const Event& e)
+void reduceAck1(StoreState& s, const Event& e)
 {
     std::uint64_t upTo = 0;
     if (!readPayload(s, e, [&](simdjson::ondemand::object& obj) {
@@ -113,6 +127,19 @@ void reduceAck(StoreState& s, const Event& e)
     it->second.cursor = std::max(it->second.cursor, upTo);   // monotone: replay order cannot move a cursor back
 }
 
+void reduceAck(StoreState& s, const Event& e)
+{
+    std::string text;
+    if (!readPayload(s, e, [&](simdjson::ondemand::object& obj) {
+            for (auto f : obj) if (json::keyOf(f) == "frontier") text = std::string{std::string_view{f.value().raw_json()}};
+        })) return;
+    const auto parsed = Frontier::fromJson(text);
+    auto& subs = s.ext<SubscriptionState>().subscriptions;
+    const auto it = subs.find(e.subject);
+    if (!parsed || it == subs.end()) { ++s.skipped; return; }
+    it->second.seen.join(*parsed);   // C2: acknowledgements made apart combine in any order
+}
+
 }  // namespace
 
 bool registerSubscriptionReducers(ReducerRegistry& registry)
@@ -120,15 +147,43 @@ bool registerSubscriptionReducers(ReducerRegistry& registry)
     const bool a = registry.add(std::string{kSubscribeKind}, reduceSubscribe);
     const bool b = registry.add(std::string{kUnsubscribeKind}, reduceUnsubscribe);
     const bool c = registry.add(std::string{kAckKind}, reduceAck);
-    return a && b && c;
+    const bool d = registry.add(std::string{kAckKind1}, reduceAck1);
+    return a && b && c && d;
+}
+
+std::string subscriptionQueryJson(const SubscriptionQuery& query)
+{
+    json::Writer w;
+    writeQuery(w, query);
+    return w.take();
+}
+
+std::expected<SubscriptionQuery, std::string> parseSubscriptionQuery(std::string_view text)
+{
+    SubscriptionQuery query;
+    try {
+        json::PooledParser parser;
+        simdjson::padded_string padded{text};
+        auto doc = (*parser).iterate(padded);
+        readQuery(doc.get_value(), query);
+    } catch (const simdjson::simdjson_error& e) {
+        return std::unexpected(std::format("not a subscription query: {}", e.what()));
+    }
+    return query;
 }
 
 // ---- the mutations and lookups -----------------------------------------------------------------------------------------------------------------------
 
 std::expected<void, std::string> subscribe(Store& store, const std::string& id, const std::string& owner, const SubscriptionQuery& query, std::uint64_t cursor)
 {
+    return subscribe(store, id, owner, query, Frontier{}, cursor);
+}
+
+std::expected<void, std::string> subscribe(Store& store, const std::string& id, const std::string& owner, const SubscriptionQuery& query, const Frontier& from,
+                                           std::uint64_t cursor)
+{
     if (id.empty() || owner.empty()) return std::unexpected("a subscription names its id and its owner");
-    (void)store.emit(std::string{kSubscribeKind}, id, subscribePayload(owner, query, cursor));
+    (void)store.emit(std::string{kSubscribeKind}, id, subscribePayload(owner, query, cursor, from));
     if (findSubscription(store, id) == nullptr)   // the event is kept in the log either way (A7)
         return std::unexpected(std::format("{} has no reducer: call registerSubscriptionReducers where the store is made", kSubscribeKind));
     return {};
@@ -141,16 +196,29 @@ std::expected<bool, std::string> unsubscribe(Store& store, const std::string& id
     return true;
 }
 
-std::expected<bool, std::string> acknowledge(Store& store, const std::string& id, std::uint64_t position)
+std::expected<bool, std::string> acknowledge(Store& store, const std::string& id, const Frontier& seen)
 {
     const Subscription* sub = findSubscription(store, id);
     if (sub == nullptr) return std::unexpected(std::format("no subscription {}", id));
-    if (position > store.head()) return std::unexpected(std::format("position {} is beyond the log's head {}", position, store.head()));
-    if (position <= sub->cursor) return false;
+    const Frontier held = store.frontier();
+    bool moves = false;
+    for (const auto& [writer, lamport] : seen.writers()) {
+        if (lamport > held.seen(writer))
+            return std::unexpected(std::format("{}/{} {} is beyond what the log holds of that writer ({})", writer.ns, writer.writer, lamport, held.seen(writer)));
+        moves = moves || lamport > std::max(sub->cursor, sub->seen.seen(writer));
+    }
+    if (!moves) return false;
     json::Writer w;
-    w.beginObject().kv("upTo", static_cast<std::int64_t>(position)).endObject();
+    w.beginObject().kv("sub", id).kvRaw("frontier", seen.toJson()).endObject();
     (void)store.emit(std::string{kAckKind}, id, w.take());
     return true;
+}
+
+std::expected<bool, std::string> acknowledge(Store& store, const std::string& id, std::uint64_t position)
+{
+    if (findSubscription(store, id) == nullptr) return std::unexpected(std::format("no subscription {}", id));
+    if (position > store.head()) return std::unexpected(std::format("position {} is beyond the log's head {}", position, store.head()));
+    return acknowledge(store, id, store.frontierUpTo(position));
 }
 
 const Subscription* findSubscription(const Store& store, std::string_view id)
@@ -239,7 +307,7 @@ bool readPlacement(const Event& e, Placement& out)
     }
 }
 
-bool isSubscriptionKind(std::string_view kind) { return kind == kSubscribeKind || kind == kUnsubscribeKind || kind == kAckKind; }
+bool isSubscriptionKind(std::string_view kind) { return kind == kSubscribeKind || kind == kUnsubscribeKind || kind == kAckKind || kind == kAckKind1; }
 
 }  // namespace
 
@@ -255,6 +323,7 @@ struct InboxReader::Impl
     std::vector<std::uint32_t> placementOf;     ///< per event position: its placement, or kNoVersion
     std::unordered_map<std::string, std::uint32_t, StringHash, std::equal_to<>> current;   ///< item key to its latest placement
     StringBuckets byLayer, byBlock, byKind, byKindName;
+    std::map<WriterId, Bucket> byWriter;        ///< each writer's positions: where its first unseen event is
     std::map<std::string, Bucket, std::less<>> byPath;
     std::size_t candidates = 0;
 
@@ -270,6 +339,7 @@ struct InboxReader::Impl
         byBlock.clear();
         byKind.clear();
         byKindName.clear();
+        byWriter.clear();
         byPath.clear();
     }
 
@@ -295,6 +365,7 @@ struct InboxReader::Impl
             if (it != current.end()) pl = it->second;
         }
         placementOf.push_back(pl);
+        byWriter[e.writer].push_back(p);
         byKind[e.kind].push_back(p);
         {   // a probe by view first: the name is copied into a key only the first time it is seen
             const std::string_view name = splitKind(e.kind).name;
@@ -393,17 +464,23 @@ std::expected<Inbox, std::string> InboxReader::inbox(std::string_view id)
     if (sub == nullptr) return std::unexpected(std::format("no subscription {}", id));
     impl_->sync();
     const std::vector<Event>& ev = store.events();
-    const auto firstIt = std::partition_point(ev.begin(), ev.end(), [&](const Event& e) { return e.lamport <= sub->cursor; });
-    const auto first = static_cast<std::uint32_t>(firstIt - ev.begin());
+    // The first position any writer has an unseen event at: with one writer, exactly the first unseen event.
+    auto first = static_cast<std::uint32_t>(ev.size());
+    for (const auto& [writer, positions] : impl_->byWriter) {
+        const std::uint64_t bound = std::max(sub->cursor, sub->seen.seen(writer));
+        const auto unseen = std::partition_point(positions.begin(), positions.end(), [&](std::uint32_t at) { return ev[at].lamport <= bound; });
+        if (unseen != positions.end()) first = std::min(first, *unseen);
+    }
     const Bucket candidates = impl_->candidatesFor(sub->query, first);
     impl_->candidates = candidates.size();
 
     Inbox out;
     out.upTo = store.head();
+    out.frontier = store.frontier();
     std::unordered_set<std::string_view> seen;
     std::vector<const StoredItem*> touched;
     for (const std::uint32_t pos : candidates) {
-        if (!impl_->matches(sub->query, pos)) continue;
+        if (sub->covers(ev[pos]) || !impl_->matches(sub->query, pos)) continue;
         out.events.push_back(ev[pos]);
         const StoredItem* it = store.item(ev[pos].subject);
         if (it != nullptr && seen.insert(it->item.key).second) touched.push_back(it);
