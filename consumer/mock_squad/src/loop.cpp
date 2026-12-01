@@ -236,7 +236,7 @@ private:
     }
 
     /// The first line of every persisted `canvas-events-1` segment: the schema, this scenario's document and the producer.
-    std::string eventsHeader() const { return "{\"schema\":\"canvas-events-1\",\"document\":" + jsonString(s_.name) + ",\"producers\":{\"mock-squad\":\"1\"}}\n"; }
+    std::string eventsHeader() const { return eventsHeaderLine(s_.name, {{"mock-squad", "1"}}) + '\n'; }
 
     /// The store's events as the persisted segment (`canvas-events-1`: the header line, then one event per line) and its snapshot; then the proofs a consumer
     /// relies on: the persisted lines, read back and replayed, give the live snapshot byte for byte (R-BB-1), and so does a store restored from the checkpoint
