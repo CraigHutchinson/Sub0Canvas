@@ -33,6 +33,8 @@ Designed, not built: the authoring tool beyond the snapshot ([AUTHORING.md](AUTH
 [backbone plan](https://github.com/CraigHutchinson/Sub0Squad/blob/main/docs/sessions/canvas-backbone-adoption.md) (backlog item 2 here); the viewer part is the front door (backlog item 1,
 [brief](sessions/canvas-front-door.md)), and none of it is built.
 
+**Later on 2026-12-01 (pushed):** a page's inline script is script, so an `.html` or `.htm` outline gets script placeholders, not C++ ones (`lib/src/outline.cpp`); a symbol edit whose signature carries the indentation but whose closing line does not no longer lands its first line twice indented (`lib/src/canvas.cpp`); both are pinned in `lib/tests`. The design for finding blocks by content in mixed-language files, and discovery that arrives in pieces with the view first, is [BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 4.8 (backlog order of work D4; design only). On the Squad side the canvas loop now writes a per-attempt store log and the daemon projects the work graph as an `orchestration` layer, both behind `SUB0SQUAD_STORE=1` and off by default; no viewer reads them yet (front door, item 1).
+
 What is left of the [agent review](sessions/agent-review/README.md) is four packages; 03, 05 and 06 can start now. The shared log, cursor and
 envelope contracts they build to are settled ([DECISIONS.md](DECISIONS.md) section 11; backlog item 20). The Sub0Squad PR is backlog item 2.
 Start the next session at [BACKLOG.md](BACKLOG.md).
