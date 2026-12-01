@@ -122,7 +122,9 @@ TxResult Canvas::apply(const Transaction& tx)
                     const std::string extra = want.substr(closing.size());
                     for (auto& l : s.repl) if (!trimmedEmpty(l)) l = extra + l;
                 }
-                if (opening.size() != closing.size()) *first = want + first->substr(opening.size());   // the stray first line, set where the block now starts
+                // the stray first line, set where the block now starts. Its own indentation is measured now: the shift above may already have moved it, and
+                // cutting by the size it had before left it indented twice.
+                if (opening.size() != closing.size()) *first = want + first->substr(first->find_first_not_of(" \t"));
             }
         }
         spans.push_back(std::move(s));

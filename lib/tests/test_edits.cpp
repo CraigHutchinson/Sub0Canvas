@@ -100,6 +100,11 @@ int main()
             // Already right: nothing moves.
             auto same = cv.apply({"m.cpp", 3, "w5", {{CanvasOp::Kind::replaceSymbol, 0, 0, "g", "    int g()\n    {\n        return 4;\n    }"}}});
             CHECK(same.ok && cv.text("m.cpp") == "struct P {\n    int g()\n    {\n        return 4;\n    }\n};\n");
+            // The signature already at the block's indentation but the body and the closing line from column 0 (the shape a section writer's reply takes in a
+            // page's script): the whole block moves once, the first line not twice (Sub0Squad GW27 (c): `init` landed eight columns in, not four).
+            cv.addFile("p.html", "<script>\n    function g() {\n        return 1;\n    }\n</script>\n");
+            auto page = cv.apply({"p.html", 1, "w5", {{CanvasOp::Kind::replaceSymbol, 0, 0, "g", "    function g() {\n    return 2;\n}"}}});
+            CHECK(page.ok && cv.text("p.html") == "<script>\n    function g() {\n        return 2;\n    }\n</script>\n");
             // A function that does not exist yet is added (at the end of the file, after a blank line), not refused.
             auto added = cv.apply({"f.cpp", 2, "w5", {{CanvasOp::Kind::replaceSymbol, 0, 0, "nope", "int nope() { return 0; }"}}});
             CHECK(added.ok && cv.text("f.cpp") == "int a() { return 1; }\ndouble f(double x) { return x; }\nint z;\n\nint nope() { return 0; }\n");
