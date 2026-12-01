@@ -75,7 +75,7 @@ private:
     std::shared_ptr<const OutlineProvider> fallback_;
 };
 
-/// `braces@3`: the brace heuristic for C-like text (C, C++, JavaScript, TypeScript, Rust, Go, Java, C#, ...).
+/// `braces@4`: the brace heuristic for C-like text (C, C++, JavaScript, TypeScript, Rust, Go, Java, C#, ...).
 [[nodiscard]] const OutlineProvider& bracesProvider();
 /// `indent@2`: the `def` and indentation heuristic for Python.
 [[nodiscard]] const OutlineProvider& indentProvider();

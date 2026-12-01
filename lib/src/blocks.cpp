@@ -211,10 +211,76 @@ std::string signatureName(View line)
             }
         }
     }
-    if (id.empty() || id == "function" || id == "async") {
+    if (id.empty() || id == "function" || id == "async" || (id.ends_with(':') && !id.ends_with("::"))) {   // `onClose: (` is a property, not a name `onClose:`
         if (const View named = assignedName(line.substr(0, paren)); !named.empty()) return std::string(named);
     }
     return std::string(id);
+}
+
+/// Whether a line is a whole definition: a parameter list, what a language writes between it and the body (qualifiers, a return type, `throws`, an arrow), then
+/// a brace pair, empty or not, that ends the line (a `;` or `,` and a `//` comment may follow). What the body holds never decides it. An operator between the
+/// list and the body (`make() || {}`) or a brace glued to a name (`y_{}`) is an expression, not a body. A member initialiser list is not read yet
+/// (docs/DECISIONS.md section 9).
+bool definesOnOneLine(View line)
+{
+    const auto first = firstNonBlank(line);
+    if (first == View::npos || line[first] == ':' || line[first] == ',') return false;   // the continuation of an initialiser list
+    // The body: the last brace pair outside all brackets, and where the code ends.
+    std::size_t bodyOpen = View::npos, bodyClose = View::npos, open = View::npos, end = line.size();
+    int brackets = 0, braces = 0;
+    char quote = 0;
+    for (std::size_t i = 0; i < end; ++i) {
+        const char c = line[i];
+        if (quote) { if (c == '\\') ++i; else if (c == quote) quote = 0; continue; }
+        if (c == '"' || c == '\'' || c == '`') quote = c;
+        else if (c == '/' && i + 1 < line.size() && line[i + 1] == '/') end = i;
+        else if (c == '(' || c == '[') ++brackets;
+        else if (c == ')' || c == ']') --brackets;
+        else if (c == '{') { if (braces++ == 0 && brackets == 0) open = i; }
+        else if (c == '}') { if (--braces == 0 && brackets == 0) { bodyOpen = open; bodyClose = i; } }
+    }
+    if (brackets != 0 || braces != 0 || bodyOpen == View::npos || bodyOpen == 0 || View(" \t)}>").find(line[bodyOpen - 1]) == View::npos) return false;
+    for (std::size_t i = bodyClose + 1; i < end; ++i)
+        if (line[i] != ';' && line[i] != ',' && !std::isspace(static_cast<unsigned char>(line[i]))) return false;
+    // The parameter list, and the header between it and the body.
+    std::size_t i = parameterParen(line);
+    if (i >= bodyOpen) return false;
+    int depth = 0;
+    for (quote = 0; i < bodyOpen; ++i) {
+        const char c = line[i];
+        if (quote) { if (c == '\\') ++i; else if (c == quote) quote = 0; continue; }
+        if (c == '"' || c == '\'' || c == '`') quote = c;
+        else if (c == '(') ++depth;
+        else if (c == ')' && --depth == 0) break;
+    }
+    if (i >= bodyOpen) return false;
+    View tail = line.substr(i + 1, bodyOpen - i - 1);
+    const auto start = firstNonBlank(tail);
+    if (start == View::npos) return true;
+    tail.remove_prefix(start);
+    if (View(",.)>").find(tail.front()) != View::npos) return false;
+    int angle = 0;   // only between `<>` does a comma belong to one header, not to two entries of a line
+    depth = 0;
+    for (std::size_t k = 0; k < tail.size(); ++k) {
+        const char c = tail[k], next = k + 1 < tail.size() ? tail[k + 1] : '\0';
+        if (c == '(' || c == '[' || c == '{') ++depth;
+        else if (c == ')' || c == ']' || c == '}') --depth;
+        else if (depth != 0) continue;
+        else if (c == ':' && next == ':') ++k;
+        else if (c == ':') {   // `: member(` or `: member{` is an initialiser list; `: void` is a return type
+            const auto name = tail.find_first_not_of(" \t", k + 1);
+            std::size_t e = name;
+            while (e < tail.size() && nameChar(tail[e])) ++e;
+            if (e > name && e < tail.size() && (tail[e] == '(' || tail[e] == '{')) return false;
+        }
+        else if (View("?+/%!;^~\"'`").find(c) != View::npos || ((c == '=' || c == '-') && next != '>') || (c == '|' && next == '|')) return false;
+        else if (c == '=' && firstNonBlank(tail.substr(k + 2)) != View::npos) return false;   // the body follows an arrow
+        else if (c == '=' || c == '-') ++k;   // `=>`, `->`
+        else if (c == '<') ++angle;
+        else if (c == '>') --angle;
+        else if (c == ',' && angle <= 0) return false;
+    }
+    return depth == 0;
 }
 
 /// One function-like block as the heuristics find it, before it becomes a node.
@@ -239,7 +305,7 @@ OutlineNode toNode(Found&& f, const std::vector<View>& lines)
 class BracesProvider final : public OutlineProvider
 {
 public:
-    [[nodiscard]] std::string name() const override { return "braces@3"; }
+    [[nodiscard]] std::string name() const override { return "braces@4"; }
     [[nodiscard]] Outline outline(std::string_view text) const override
     {
         const auto raw = splitViews(text);
@@ -274,8 +340,15 @@ public:
                 i = j;
                 continue;
             }
-            if (opens && d == 0 && functionLike(lines[i]) && lines[i].find('}') != View::npos && lines[i].find(';') != View::npos && lines[i].find('{') < lines[i].rfind('}'))
-                out.nodes.push_back(toNode({static_cast<int>(i) + 1, static_cast<int>(i) + 1, static_cast<int>(i) + 1, signatureName(lines[i])}, raw));   // a function written on one line
+            if (opens && d == 0) {   // braces opened and closed on this line: a function written on one line, or the body alone under its signature
+                const bool oneLine = functionLike(lines[i]) && ((lines[i].find('}') != View::npos && lines[i].find(';') != View::npos && lines[i].find('{') < lines[i].rfind('}')) || definesOnOneLine(lines[i]));
+                const bool bodyAlone = !oneLine && firstNb != View::npos && lines[i][firstNb] == '{' && i > 0 && lines[i - 1].find_first_of("{;") == View::npos && functionLike(lines[i - 1])
+                    && definesOnOneLine(std::string(lines[i - 1]) + " " + std::string(lines[i].substr(firstNb)));
+                if (oneLine || bodyAlone) {
+                    const std::size_t sig = bodyAlone ? i - 1 : i;
+                    out.nodes.push_back(toNode({static_cast<int>(sig) + 1, static_cast<int>(i) + 1, static_cast<int>(i) + 1, signatureName(lines[sig])}, raw));   // nothing to fold
+                }
+            }
             depth += d;
         }
         return out;

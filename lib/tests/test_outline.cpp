@@ -7,6 +7,7 @@
 #include "sub0canvas/outline.hpp"
 
 #include <cstdint>
+#include <print>
 #include <ranges>
 #include <string>
 #include <vector>
@@ -86,7 +87,7 @@ int main()
         CHECK(prose.nodes[0].name == "Start" && prose.nodes[0].first == 1 && prose.nodes[0].last == 5);
         CHECK(prose.nodes[1].name == "Next" && prose.nodes[1].first == 6 && prose.nodes[1].last == 7);
         CHECK(l.provider("python") != nullptr && l.provider("python")->name() == "indent@2");
-        CHECK(l.provider("")->name() == "braces@3");
+        CHECK(l.provider("")->name() == "braces@4");
         // the registry is data: a language added by a client wins by priority, and a filename beats an extension
         Languages mine;
         mine.detects("cmake", {".cmake"}, {"CMakeLists.txt"});
@@ -180,6 +181,60 @@ int main()
         const Block* onDecorator = index.at("a.py", 3);
         CHECK(onDecorator != nullptr && onDecorator->name == "term");   // a line of the decorator belongs to the block
         if (onDecorator) CHECK(onDecorator->first == 2 && onDecorator->signature == "def term(x):");
+    }
+    {   // R-BLK-3, R-BLK-11: a definition is a block whatever its body holds. A function on one line used to need a `;` on that line, so an empty body
+        // (`function none() {}`) was no block at all: not listed, not addressable by name, no identity.
+        const auto one = [](const std::string& path, const std::string& line, const std::string& name) {
+            const auto names = namesOf(path, line + "\n");
+            if (names != std::vector<std::string>{name}) std::println("one-line definition not found as `{}`: {}: {}", name, path, line);
+            return names == std::vector<std::string>{name};
+        };
+        CHECK(one("a.js", "export function none() {}", "none"));
+        CHECK(one("a.js", "export function pack() { return ''; }", "pack"));
+        CHECK(one("a.js", "export function bare() { return '' }", "bare"));        // no semicolon in the body
+        CHECK(one("a.js", "function spaced() { }   // nothing yet", "spaced"));
+        CHECK(one("a.js", "const noop = () => {}", "noop"));
+        CHECK(one("a.js", "  close() {},", "close"));                             // a method of an object literal
+        CHECK(one("a.js", "  onClose: () => {},", "onClose"));                    // a property bound to an arrow
+        CHECK(one("a.rs", "fn empty() -> HashMap<u8, u8> {}", "empty"));
+        CHECK(one("a.ts", "export function typed(a: number = 1): void {}", "typed"));
+        CHECK(one("a.cpp", "void f() {}", "f"));
+        CHECK(one("a.cpp", "void Parser::reset() const noexcept {}", "reset"));
+        CHECK(one("a.cpp", "Parser::Parser(int n) {}", "Parser"));
+        CHECK(one("a.cpp", "auto make() -> std::vector<int> { }", "make"));
+        CHECK(one("a.rs", "pub fn none<T>(x: T) -> Option<T> {}", "none"));
+        CHECK(one("a.go", "func None() {}", "None"));
+        CHECK(one("a.go", "func (p *Parser) Reset() {}", "Reset"));
+        CHECK(one("a.java", "public void close() throws IOException {}", "close"));
+        CHECK(one("a.py", "def f(): pass", "f"));
+        CHECK(one("a.py", "def g(): ...", "g"));
+        // the brace on a line of its own, opened and closed there
+        CHECK_EQ(namesOf("a.cpp", "void f()\n{}\nvoid g()\n{ }\n"), (std::vector<std::string>{"f", "g"}));
+        CHECK_EQ(namesOf("a.cpp", "int one()\n{ return 1; }\n"), std::vector<std::string>{"one"});
+
+        // lines that end in braces but define nothing
+        for (const char* line : {"foo(a, {})", "const o = make() || {}", "const o = make() ?? {}", "const o = make() ? a : {}", "#define NOOP() {}",
+                                 "    : Base(x) {}", "    , other_(y) {}", "    x_(), y_{}", "// void c() {}", "/* void d() {} */", "const s = \"f() {}\"",
+                                 "if (x) {}", "while (next()) {}", "for (;;) {}", "    value(Type{}", "foo().bar {}", "run(), {}",
+                                 "  now: () => 0, stop: () => {},", "setup(a), teardown {}"}) {
+            const auto names = namesOf("a.cpp", std::string(line) + "\n");
+            if (!names.empty()) std::println("not a definition, reported as `{}`: {}", names.front(), line);
+            CHECK(names.empty());
+        }
+        CHECK(namesOf("a.cpp", "Parser::Parser()\n    : n_(0)\n{}\n").empty());   // not named after the member initialiser
+        // Provisional (docs/DECISIONS.md section 9): a one-line constructor with a member initialiser list and no `;` is not yet a block. The recorded
+        // producer output holds one (test_golden_replay), so finding it waits for the re-capture.
+        CHECK(namesOf("a.cpp", "    Parser(const std::string& s, bool d) : s_(s), d_{d} {}\n").empty());
+        CHECK(namesOf("a.cpp", "    Handle(Handle&& o) noexcept : h_(o.release()) {}\n").empty());
+        CHECK(one("a.cpp", "auto name() const -> std::string {}", "name"));
+
+        // The list of definitions (`all`) has them; the editor's folds do not: there is nothing to hide.
+        const std::string js = "export function none() {}\nexport function pack() { return ''; }\n";
+        const auto all = foldRegions(js, false, true);
+        CHECK_EQ(all.size(), static_cast<std::size_t>(2));
+        if (all.size() == 2) CHECK(all[0].name == "none" && all[0].first == 1 && all[0].bodyFrom == 1 && all[0].bodyTo == 1 && all[1].first == 2);
+        CHECK(foldRegions(js, false).empty());
+        CHECK(foldRegions("void f()\n{}\n", false).empty());
     }
     return finish();
 }

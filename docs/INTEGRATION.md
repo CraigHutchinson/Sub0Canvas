@@ -107,6 +107,14 @@ No function, type or behaviour is removed, and output is byte for byte the same.
   `sourceAnchorJson`, `parseSourceAnchor`, the `review-1` handler (`review_commands.hpp`) and the modules `envelope` and `commands`.
 * The command line gained `sub0canvas review`. `sub0canvas_io` now links Sub0Platform.
 
+## Next release: one-line definitions (2026-12-01)
+
+* **Behaviour change: `braces@4`** ([BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 2.1). A function written on one line is a block whether or not its line holds a `;`
+  (`function none() {}`, `void f() {}`), and so is a body opened and closed on the line under its signature. `foldRegions(text, python, true)`,
+  `foldRegionsFor`, `SYMBOL name` and the block index now see them, so a file that has one gains a block and an identity. Folded views select the same
+  regions as before. A property bound to a function is named without the colon. Not yet: a one-line constructor with a member initialiser list and no `;`
+  ([DECISIONS.md](DECISIONS.md) section 9). No public symbol changes.
+
 ## Coordination
 
 * The tier 0 engine (a local 35B behind llama-server on `127.0.0.1:8092`) is shared between sessions. Never restart or retune it, and never start a
