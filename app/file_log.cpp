@@ -57,14 +57,7 @@ std::expected<FileLogHeader, std::string> parseHeader(std::string_view line)
 
 std::string fileLogHeaderLine(const FileLogHeader& header)
 {
-    json::Writer w;
-    w.beginObject().kv("schema", kSchema).kv("document", header.document);
-    w.key("producers").beginObject();
-    for (const auto& [tool, version] : header.producers) w.kv(tool, version);
-    w.endObject();
-    if (!header.extra.empty()) w.raw(header.extra);
-    w.endObject();
-    return w.take();
+    return eventsHeaderLine(header.document, header.producers, header.extra);
 }
 
 namespace {

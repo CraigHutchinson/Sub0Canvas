@@ -33,6 +33,18 @@ std::string eventJson(const Event& e)
     return w.take();
 }
 
+std::string eventsHeaderLine(std::string_view document, const std::vector<std::pair<std::string, std::string>>& producers, std::string_view extra)
+{
+    json::Writer w;
+    w.beginObject().kv("schema", std::string_view{"canvas-events-1"}).kv("document", document);
+    w.key("producers").beginObject();
+    for (const auto& [tool, version] : producers) w.kv(tool, version);
+    w.endObject();
+    if (!extra.empty()) w.raw(extra);
+    w.endObject();
+    return w.take();
+}
+
 namespace {
 
 /// A raw value's text without the whitespace simdjson leaves after it.

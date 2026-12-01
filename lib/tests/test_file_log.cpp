@@ -65,6 +65,9 @@ int main()
     const Event second = ev(2, "item.tag@1", "k", R"({"tag":"y"})");
     const std::string headerLine = R"({"schema":"canvas-events-1","document":"calc","producers":{"sub0canvas":"0.3.0","mock":"1"}})";
     const std::string line1 = R"({"kind":"item.tag@1","writer":{"namespace":"proj","writer":"w-1"},"lamport":1,"subject":"k","time":"2026-11-24T10:00:00Z","payload":{"tag":"x"}})";
+    // The library's one header writer (the log below and Sub0Squad's file sink both use it): the same bytes, names escaped.
+    CHECK_EQ(eventsHeaderLine("calc", {{"sub0canvas", "0.3.0"}, {"mock", "1"}}), headerLine);
+    CHECK(eventsHeaderLine("a\"b\\c", {{"t", "1"}}).contains(R"("document":"a\"b\\c")"));
 
     {
         // A new file: the header with producer versions, then one line per event, each ended by a newline.

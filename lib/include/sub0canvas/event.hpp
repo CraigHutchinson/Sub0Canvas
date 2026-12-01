@@ -7,6 +7,7 @@
 #include <expected>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace sub0canvas {
@@ -48,6 +49,10 @@ struct KindRef
 /// One event as a compact JSON object: `kind, writer{namespace,writer}, lamport, subject, time, payload`, then any `extra` members. Payload and extra are
 /// written as they are held, so `parseEvent(eventJson(e))` equals `e` and a line this function wrote parses and writes back byte for byte.
 [[nodiscard]] std::string eventJson(const Event& e);
+
+/// The first line of a `canvas-events-1` file, without its newline: `{"schema":"canvas-events-1","document":<document>,"producers":{<tool>:<version>,...}}`, then `extra`
+/// (header members as raw JSON members, kept as they were read) when given. The one writer of the header: names are escaped here, so no caller builds it by hand.
+[[nodiscard]] std::string eventsHeaderLine(std::string_view document, const std::vector<std::pair<std::string, std::string>>& producers, std::string_view extra = {});
 
 /// Read one event from a JSON object. The fields `kind`, `writer` (an object with `namespace` and `writer`) and `lamport` are required; `subject`, `time` and
 /// `payload` default to empty (payload `{}`). A member this version does not know is kept in `extra`; the payload is kept as its own text. The error names the
