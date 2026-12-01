@@ -223,6 +223,31 @@ Two consequences:
 R-BLK-11 and R-BLK-12 (REQUIREMENTS.md) state this as checks: the same text gives the same outline and the same identities whatever view is asked for,
 and no view request changes the document or its history.
 
+### 4.8 One file, several languages; and discovery that arrives in pieces (owner, 2026-12-01; design only, nothing built)
+
+**Mixed-language files.** An HTML page is markup with JavaScript, CSS and other languages inside it (`<script>`, `<style>`, inline `style=` and `on...=`
+attributes, JSON data blocks, templates). Its blocks are found by **content**, not only by the extension: the outline of a page is the element tree, and
+each embedded region is handed to the provider of its own language (an injection, as Markdown's fenced code already is in 4.4), so a `<style>` rule, a
+script function and a markup element are all blocks with stable identities and qualified names (`#app/script[1]/render`, `#app/style[1]/.counter`).
+Two consequences follow. A `<style>` block is addressable, so a writer can own it as a section, which is what the page skeleton lacks today (Sub0Squad
+GW27 (a): the style is an empty comment nobody is asked to write). And `expandSkeleton` (4.7's caller) chooses the placeholder language **per region**,
+not per file extension: the C++ fault that built a script outline for `.html` (rows 102 and 103 of Sub0Squad's INTERVENTIONS) is the extension-only
+choice, and region-by-content is the lasting mend. The same applies to a Markdown file with fenced code, a Vue or Svelte single-file component, and a
+JSON-in-script block.
+
+**Incremental, prioritised discovery.** A large repository opened for the first time cannot wait for every file to be parsed. Discovery is **asynchronous
+and incremental**, and ordered by what is in view:
+1. the root structure first: the directory tree and each file's language, then each file's top-level blocks;
+2. blocks in or near the current view(s) (an open file, the files around the cursor or the selected block, the files a writer holds) are parsed ahead of
+   the rest, and then outward: a block's children, then the neighbours, then the rest of the tree by distance from the views;
+3. a view that moves re-prioritises the queue; work already done is kept (an outline is a pure function of the text, so a finished one is cached by the file's
+   content id and never recomputed);
+4. a consumer sees every block as `pending`, `partial` or `complete` with the provider that produced it, so a half-discovered tree is honest about itself
+   and a later provider or a deeper pass changes spans by the reconciliation of 4.6, never silently.
+The core stays pure and synchronous per file; the scheduling (the queue, the priorities, the threads) is a separate layer over `OutlineProvider`, and a
+caller may still ask for one file's outline now. Whether the scheduler lives in the library or in a consumer is open; it is needed first by the viewer
+over a large new git project and by the portal's file views.
+
 ## 5. Order of work
 
 1. **D0, the seam** (no new dependency): `OutlineNode`, `Outline`, `OutlineProvider`, `Languages`; today's heuristics as `braces@1` and `indent@1`;
@@ -234,6 +259,8 @@ and no view request changes the document or its history.
    only when it scores at least as well as the one it replaces.
 3. **D2, data formats and declarative definitions**: the dedicated providers of 4.4 and the definition reader of 4.3.
 4. **D3, tree-sitter** (after the owner's answer and S3's numbers): the optional target, languages chosen by measurement.
+5. **D4, regions and incremental discovery** (4.8; later, after the store phase): embedded-language regions in HTML first (script, style, inline
+   attributes), the per-region skeleton placeholder, then the prioritised discovery queue with `pending`, `partial` and `complete` states.
 
 D0 should land **before S1 and G1** build further on `foldRegions`: both replay many files and would carry today's faults into history.
 
