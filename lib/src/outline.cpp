@@ -88,7 +88,8 @@ Skeleton expandSkeleton(const std::string& declared, const std::string& path)
     Skeleton out;
     const bool python = isPythonPath(path);
     const auto ext = path.rfind('.') == std::string::npos ? std::string{} : path.substr(path.rfind('.'));
-    const bool script = ext == ".js" || ext == ".mjs" || ext == ".ts";
+    // A page's inline script is script: the placeholder must not bring a C++ include above the doctype (Squad smoke rung S1).
+    const bool script = ext == ".js" || ext == ".mjs" || ext == ".ts" || ext == ".html" || ext == ".htm";
     const bool cpp = !python && !script;
     const auto lines = splitLines(declared);
     struct Decl { std::size_t line; std::string indent, signature, name; };

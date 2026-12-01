@@ -59,6 +59,11 @@ int main()
         CHECK(!cpp.text.contains("double term();"));
         const Skeleton js = expandSkeleton("@@ export function evaluate(expr) {\n", "src/calc.js");
         CHECK_EQ(js.text, std::string("export function evaluate(expr) {\n    throw new Error('not implemented: evaluate');\n}\n"));
+        // A page's inline script is script: no C++ include above the doctype, no prototypes, no std::logic_error (Squad smoke rung S1, local2's index page).
+        const Skeleton page = expandSkeleton("<!doctype html>\n<script>\n  @@ function render()\n</script>\n", "index.html");
+        CHECK_EQ(page.text, std::string("<!doctype html>\n<script>\n  function render() {\n      throw new Error('not implemented: render');\n  }\n</script>\n"));
+        CHECK_EQ(page.sections.size(), std::size_t{1});
+        CHECK(!expandSkeleton("@@ function f()\n", "a.htm").text.contains("std::"));
         CHECK(expandSkeleton("x = 1\n@@ compute the total\n", "a.py").error.contains("line 2 is not a function signature"));
         CHECK(expandSkeleton("@@ def f(a)\n@@ def f(b)\n", "a.py").error.contains("declared twice"));
         CHECK(expandSkeleton("x = 1\n", "a.py").sections.empty() && expandSkeleton("x = 1\n", "a.py").text == "x = 1\n");
