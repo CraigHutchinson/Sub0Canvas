@@ -1,0 +1,57 @@
+# Follow-up session: the Canvas as the front door (the next milestone for the full backbone integration)
+
+Backlog: item 1. Design (why, and the whole plan across repositories): Sub0Squad's
+[canvas-front-door.md](https://github.com/CraigHutchinson/Sub0Squad/blob/main/docs/sessions/canvas-front-door.md). **This brief holds Sub0Canvas's work items
+and their status**; if the two lists differ, this one is current. Planned 2026-12-01; nothing of it is built.
+
+## Goal
+
+The viewer becomes the front door to a workflow: a **shell** that a consumer extends with **data** (pages, panels, view specs, commands, live feeds) and serves
+through a **provider**. A reader can follow a chosen worker, see layers drawn by view specs (the task graph among them), and see which links between layers are
+stale or broken. Forward only: no loader or fallback for formats from before this. The core stays free of I/O, and the shell names no consumer.
+
+Standing of the plan: the owner calls it the next milestone. Of the design's eight owner decisions one is answered (deep links, FD13); the other seven are open,
+and the plan is carried on their recommendations until then. The rest of the owner's order for other work is not changed by this brief.
+
+## Left
+
+Sizes: small (Haiku-class), medium (Sonnet-class). Each item is a change of its own, with its test seen failing first. Phases are the design's.
+
+| # | Work item | Size | Test seen failing first | Phase | Status |
+|---|---|---|---|---|---|
+| FD1a | **Mountable shell:** a composable entry page, a router over the URL, panes mounted into a host instead of one global state on fixed ids | medium | a host page mounts the shell without `fixtures/demo.js` | F1 | open |
+| FD1b | **Keyed patching** of the code and inspector panes | medium | an update leaves scroll, folds and typed text where they were | F1 | open |
+| FD2 | **Provider seam:** a static provider (an opened folder; the folder filter in `src/view.js` drops every other file today, and `?bundle=` needs a served page) and an HTTP one: manifest, documents, changes after a frontier, a typed state read, commands, connection state. A snapshot sequence that is not `turn-N` alone (a turn is one model call, and a producer rewrites its snapshot within it) | medium | a fixture provider appends a snapshot and an event after load and the page shows them without reload | F1 | open |
+| FD3 | **`activity.touch@1`** (the design, section 4.2): writer and reader with conformance vectors, the projection of touches per subject (C++), the selector over targets | medium | the vectors round-trip; a two-lane fixture gives each lane its own newest focus | F1 | open |
+| FD4 | **Follow** (4.3): following, held, pinned, free; active now; dwell policy as data; the URL form with a frontier | medium | following lane A, an event of lane B moves nothing; a click holds and counts; a late event changes nothing under a pin | F1 | open |
+| FD5 | **Extension registry:** `extension-1` as data, pages and panels composed of shell renderers, a fixture extension, a check that the shell code (`src/`, `index.html`) names no consumer. **Starts by settling the contract's home** with Fabric W7 and the panel contract in [MODULES.md](../MODULES.md) | medium | the fixture's page and panel appear with it and are absent without it | F1 | open |
+| E7 | `events` over the store resumes by frontier (backlog item 20, Fabric's adoption plan A6; A5 is built) | as there | a late event is neither repeated nor skipped between pages | F1 | open |
+| FD12 | **Hidden tags apply to `events`** and to anything the changes operation serves; today `events` writes every store event verbatim | small | a private item's put appears in no reply to a reader whose policy hides it | F1 | open |
+| FD6 | **Commands:** schema and class, the shell's forms and confirmations, request ids, the shared envelope, structured refusals | medium | a `spend` command cannot be sent without the shell's confirmation | F2 (answering), F4 | open |
+| FD7 | **Layers in full:** state, tags, links and data on layer items in the one projection (snapshot and `query-1`), a backlinks operation, any layer drawn from its `layerMeta` | medium | a bundle with a `deficiencies` layer shows state and links | F2 | open |
+| FD8a | **`view-spec-1`**, the renderer registry, `list@1` and a table, budgets | medium | one fixture draws by spec; an unknown renderer falls back and says so | F2 | open |
+| FD8b | **`graph@1`** (the compound layered layout, placed from structure alone), badges and live marks | medium | one orchestration fixture draws as a list and as a graph; a status change moves no node | F3 | open |
+| FD9 | **Link health** (6.3): `item.link@2` with `seen` (a content id over the target fields the kind's policy names), restatement, `putLinks`, `link-policy-1`, the health derived in C++, the report | medium | a change of a named field reads stale; a change of `data` or state leaves it ok; a target outside scope reads elsewhere, not missing; replay equals live | F3 | open |
+| FD11 | **A store item's anchor can name its document and carry a source anchor** | medium | an item anchored in one document resolves, or reads orphaned, in another; never to a block that only shares the id | F3 | open |
+| FD10 | **People:** a writer and actor filter in `SubscriptionQuery` (or [VIEWS.md](../VIEWS.md) corrected), the first `PresenceProvider`, `presence@1` with its time to live; claims stay a source of presence | medium | an inbox selects one actor's events; presence expires and never reaches the log | F5 | open |
+| FD13 | **Deep links for sharing context** ([MOCK_SQUAD.md](../MOCK_SQUAD.md) 7 item 6): a documented, stable link to a document, turn, block, layer item or frontier that any tool, message or document can carry, and that says what it cannot resolve. Builds on FD1a's router and FD4's URL form | small | a link made outside the viewer opens the named block and item; one whose target is gone says so and opens nothing else in its place | no phase gate; provisionally after F1 | open |
+
+**FD13 is kept open on purpose** (owner, 2026-12-01: "keep this open as deep links for sharing context is of value for other work, so its not dropped, just
+reprioritised"). The recorded portal order put deep links first; the shell now comes first ([DECISIONS.md](../DECISIONS.md) section 5).
+
+**How this sits with other items.** FD1a and FD1b are page work of V1a (backlog item 7), pulled forward; the rest of V1a's windowing is needed by phase F5, or
+sooner if the K0 budgets on a followed document say so. FD2's HTTP provider shares its transport with Fabric W4. Live following needs E7.
+
+**First slice, F1a:** a hand-written fixture of one run with two concurrent lanes (snapshots and touches, appended while the page is open) and a fixture
+extension, with FD1a to FD5, E7 and FD12, and no consumer. The consumer's half is in the design, section 9.
+
+## Done means
+
+For F1a: each F1 row's test passes after being seen failing; the fixture shows follow, hold, pin and return to latest; an opened folder replays it with no
+server; without the extension the folder opens in the plain viewer; the shell-code name check is in the suite. For the milestone: the design's phases F1 to F5.
+On close of each phase, move what holds into the design documents here and shorten this brief.
+
+## Environment and constraints
+
+[AGENTS.md](../../AGENTS.md) ("Rules"). In particular: no dependencies and no build in the viewer; the library core does no I/O; one implementation of the
+store's rules, in C++; one current account of each format; the repository is public.

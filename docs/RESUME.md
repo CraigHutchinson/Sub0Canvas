@@ -29,6 +29,9 @@ Designed, not built: the authoring tool beyond the snapshot ([AUTHORING.md](AUTH
 
 ## Next
 
+**The next milestone for the full backbone integration (owner, 2026-12-01): the Canvas as the front door** (backlog item 1, [brief](sessions/canvas-front-door.md));
+nothing of it is built.
+
 What is left of the [agent review](sessions/agent-review/README.md) is four packages; 03, 05 and 06 can start now. The shared log, cursor and
 envelope contracts they build to are settled ([DECISIONS.md](DECISIONS.md) section 11; backlog item 20). The Sub0Squad PR is backlog item 2.
 Start the next session at [BACKLOG.md](BACKLOG.md).

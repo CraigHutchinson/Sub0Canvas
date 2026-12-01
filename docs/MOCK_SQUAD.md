@@ -145,7 +145,7 @@ The squad's migration plan, with its phases and the exact changes for the next p
 3. **Section 6's questions** (open): which loop parts become generic library code (the guard allowance, `keptFileMadeWhole`, best-revision restore, the outcome vocabulary), a library-owned `attemptRecord`, one `.squad` scenario file read by `fake::Engine` too, the gate's text formats, the compile-key digit collapse.
 4. **The log module (Fabric)**: freeze `journal-1`'s tests as the behaviour to preserve; check its `seq` and `type` field names against the Canvas event fields; writer ids become composite `{namespace, writer}`; the portal's work registry is the merged reader's source list; the per-attempt segment option stays off by default.
 5. **HTTP** (decided, [DECISIONS.md](DECISIONS.md)): one seam in Fabric's transport; first the squad's HTTP/1.1 lifted onto Platform `net`, then Boost.Beast behind the same seam.
-6. **Portal**: Sub0Canvas will define a URL or view-spec scheme for deep links; the optional Node viewer reads the single projection definition.
+6. **Portal**: Sub0Canvas will define a URL or view-spec scheme for deep links (open, reprioritised: FD13 of [the front door brief](sessions/canvas-front-door.md)); the optional Node viewer reads the single projection definition.
 7. **Sub0Platform**: Canvas `app/` and `serve` become its second C++ consumer (proc, file, net).
 
 ## 8. Determinism across compilers (issue 4, 2026-11-24)
