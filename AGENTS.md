@@ -130,10 +130,12 @@ assistant's local memory, a chat, a session card). When the owner gives a new st
 * **Do not stop at an open question** (2026-11-30): take the best-judgment choice, record it as provisional in [DECISIONS.md](docs/DECISIONS.md) section 9 with each
   arm's pros and cons and the real data or use case that would settle it, and reassess it when that exists; where one must be settled to go on, measure the arms
   (an A/B). What these rules reserve for the owner (pushing, publishing, downloads, installs, credentials) still waits.
-* **Commit as you go** to `main` (fetch, rebase, build, test); **confirm with the owner before pushing**; never force-push or skip hooks. **Version tags have standing permission** (2026-11-30): create and push them as needed, once the release checks
-  in [INTEGRATION.md](docs/INTEGRATION.md) pass; this does not cover other pushes, merges or moving a pushed tag. Work in your own full
-  clone, never a linked worktree or a checkout another session holds (never stash, reset or switch branches in one); commit only your own files. Commit as the
-  owner's GitHub identity already set in the clone, with a `Co-Authored-By` trailer for the agent.
+* **Commit as you go** to `main` (fetch, rebase, build, test); **pushing and merging done work is permitted** (owner, 2026-12-01: "Remember standing rule that
+  pushing and merging done work is permitted for all Sub0 projects"): once work is done and its checks pass, push and merge it without asking, then say what
+  went where; never force-push or skip hooks. **Version tags have standing permission** (2026-11-30): create and push them as needed, once the release checks in
+  [INTEGRATION.md](docs/INTEGRATION.md) pass; this does not cover moving a pushed tag. Work in your own full clone, never a linked worktree or a checkout
+  another session holds (never stash, reset or switch branches in one); commit only your own files. Commit as the owner's GitHub identity already set in the
+  clone, with a `Co-Authored-By` trailer for the agent.
 * **Clean up as you go** (standing permission): once work is merged, superseded or obsolete, delete its branches (local and remote), worktrees and
   stale folders (old run data under `out/`) without asking, after checking that it really is merged or superseded. "Never throw work away" protects unique,
   unmerged work only.

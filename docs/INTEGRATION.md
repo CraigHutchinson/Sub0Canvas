@@ -121,4 +121,4 @@ No function, type or behaviour is removed, and output is byte for byte the same.
   second server on its port. Coordinate A/B runs with whoever owns it.
 * Run long A/Bs from a dedicated git worktree of Sub0Squad, so other sessions' rebuilds cannot replace the program mid-run.
 * Owner's standing rules apply in both repositories: ask before downloads, installs or credentials,
-  commit as you go, confirm before pushing, never force-push or skip hooks.
+  commit as you go, push and merge done work, never force-push or skip hooks.

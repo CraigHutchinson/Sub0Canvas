@@ -148,7 +148,7 @@ command allowlist) is committed under `.sub0canvas/`, like any project configura
 * **Test and validate**: a button runs a command from an allowlist in the repository (`.sub0canvas/commands.json`: name, argv, working directory;
   no free-form shell). Output is parsed by the same issue parser (R-ISS) into the `checks` layer.
 * **Commit and push**: the tool shows the diff since the last commit and the checks' state. Commit is local. **Push asks for explicit confirmation
-  every time** (AGENTS.md: confirm before pushing; never force-push or skip hooks), and runs the repository's pre-push gate like any push.
+  every time** (this is the person's push button; the tool never force-pushes or skips hooks), and runs the repository's pre-push gate like any push.
 * **Respond on GitHub** (G5): later, through `WriteSink`, always behind confirmation. Nothing leaves the machine before that slice, by construction.
 
 ## 6. Scripted scenarios: the tests, and the way to multi-user

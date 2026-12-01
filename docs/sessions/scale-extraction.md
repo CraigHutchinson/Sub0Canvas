@@ -14,7 +14,7 @@ Second product, same session: a codified anonymiser. It reads an extraction and 
 * The faults found are in the backlog as items, each with the number that exposed it.
 
 ## Environment and constraints
-* The owner's standing rules ([AGENTS.md](../../AGENTS.md)): a public repository never names the private one; its location stays in untracked `.git/sub0canvas/repos.json`; its code and data are never uploaded; confirm before pushing.
+* The owner's standing rules ([AGENTS.md](../../AGENTS.md)): a public repository never names the private one; its location stays in untracked `.git/sub0canvas/repos.json`; its code and data are never uploaded; push and merge done work.
 * Build with GCC 14 or later (the code uses `<print>`); the Strawberry GCC 13 cannot. Use short build paths on Windows.
 * Click timing is only valid in a foreground window; a throttled pane steps in whole seconds.
 * `gh` is logged in to the owner's forge host with repository scope; use read-only calls, and keep the responses in `out/`.
