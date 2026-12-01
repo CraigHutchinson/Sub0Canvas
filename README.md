@@ -156,6 +156,21 @@ See [native desktop browsing](docs/GIT_SOURCE.md#native-desktop-viewer) for shor
 
 </details>
 
+## Agent review from the command line
+
+`sub0canvas review` lets a person or an agent take part in a review round in one repository, with no server: comment on a committed line, read what is new,
+reply, set states and acknowledge. The events are kept in git refs (`refs/sub0canvas/`, and `refs/sub0canvas-local/` for what must never be pushed). The
+command never fetches or pushes, and git's default refspecs carry neither.
+
+```bash
+build/default/sub0canvas review comment --as person/owner --anchor lib/src/store.cpp:12 --body "Why is this a copy?"
+build/default/sub0canvas review subscribe --as agent/reviewer --sub reviewer
+build/default/sub0canvas review inbox --as agent/reviewer --sub reviewer
+```
+
+`sub0canvas review --help` lists every command and is written to be enough for an agent on its own ([the agent smoke](docs/TESTING.md#the-agent-smoke)). The
+design and what is built are in [docs/AGENT_REVIEW.md](docs/AGENT_REVIEW.md).
+
 ## The C++ library (`lib/`)
 
 The canvas tooling that writes `layered-doc-1` lives here too, as a C++23 library, `sub0canvas::sub0canvas` (one static target per module, [docs/MODULES.md](docs/MODULES.md)). It works on its own and does not depend on Sub0Squad. Sub0Squad is its first consumer.

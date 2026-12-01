@@ -274,11 +274,11 @@ its slice is built.
 
 | id | requirement | serves | slice |
 |---|---|---|---|
-| R-AUTH-1 | Every view is bounded by attention, not data: it takes a scope and a budget and returns a summary with counts, the first few in full, and cursors for the rest; nothing loads a whole log or history. | U7, U4, U2 | V0-V2; the query half built at V1a-q (`test_query`: scoped, bounded answers, nodes visited as a metric) |
+| R-AUTH-1 | Every view is bounded by attention, not data: it takes a scope and a budget and returns a summary with counts, the first few in full, and cursors for the rest; nothing loads a whole log or history. | U7, U4, U2 | V0-V2; the query half built at V1a-q (`test_query`: scoped, bounded answers, nodes visited as a metric); the review inbox and list are paged (`test_review_commands`) |
 | R-AUTH-2 | Opening the tool shows what needs the reader (their inbox, changes since they last looked); history is a drill-down. | U7 | V2 |
 | R-AUTH-3 | A comment is anchored to a block and to the selected text; after edits it stays on the right text or is shown outdated, never moved silently. | U7, U6 | V1, V3; the resolver half is B4, built (`test_resolver`: whitespace, similar text and a rewritten block are flagged, the context pair tells equal quotes apart) |
-| R-AUTH-4 | A thread is items linked to the comment; addressing (`done`) and accepting (`verified`) are state changes that name their actor and reason. | U7, U6 | V1 |
-| R-AUTH-5 | An agent reads its inbox and replies through the same commands a person's page uses; no agent-specific mechanism. | U7, U2 | V2 |
+| R-AUTH-4 | A thread is items linked to the comment; addressing (`done`) and accepting (`verified`) are state changes that name their actor and reason. | U7, U6 | V1; the command half is built (`test_review_commands`) |
+| R-AUTH-5 | An agent reads its inbox and replies through the same commands a person's page uses; no agent-specific mechanism. | U7, U2 | V2; the handler and the agent's command line are built (`test_review_commands`, `test_review_cli`, the [agent smoke](TESTING.md#the-agent-smoke)); a page calling the same handler is not |
 | R-AUTH-6 | Saving from the page is a transaction against the revision shown: a concurrent edit is rebased or refused, never overwritten. | U7, U6 | V3 |
 | R-AUTH-7 | Only allowlisted local commands run from the tool; their results become a checks layer. | U7 | V4 |
 | R-AUTH-8 | A push happens only after an explicit confirmation each time, and through the repository's own gate. | U7 | V4 |

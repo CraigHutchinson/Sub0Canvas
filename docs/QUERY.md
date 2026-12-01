@@ -10,6 +10,9 @@ no I/O: the stdio and HTTP transports (D7) and the page's windowing (V1a-page) c
 
 ## 1. Envelope
 
+The envelope is the shared one (Sub0Fabric [CONTRACTS.md](https://github.com/CraigHutchinson/Sub0Fabric/blob/main/docs/CONTRACTS.md) section 7), implemented once
+by the `envelope` module, which [`review-1`](AGENT_REVIEW.md) uses too. What follows is how `query-1` fills it.
+
 Request: one JSON object. `op` is required; `schema` (if present) must be `"query-1"`; `id` (a string or a whole number) is echoed.
 
 Success: `{"schema":"query-1","ok":true,"op":"tree","id":..,"at":{..}, ...payload..., "unknownFields":[..]}`.

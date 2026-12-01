@@ -13,9 +13,10 @@ In dependency order: a module uses only modules above it.
 |---|---|---|
 | `protocol` (`protocol/`) | transport-independent records and frames | nothing |
 | `support` | private helpers: lines, JSON writing and reading, the one hash | simdjson |
+| `envelope` | the request and response envelope every command protocol shares (Sub0Fabric contract section 7); private | `support` |
 | `blocks` | finding the blocks of a file, behind the language provider seam | `support` |
 | `replies` | folded views and read requests, edits, the revisioned canvas, turn control: what a model reads and writes | `blocks` |
-| `log` | the event envelope and the log seam (amendment A18) | `support` |
+| `log` | the event envelope, the log seam (amendment A18) and the acknowledgement frontier | `support` |
 | `layers` | layer data (an item and its places) and its JSON | `support` |
 | `store` | the state folded from events, and inboxes over it | `log`, `layers` |
 | `identity` | block identity over revisions (`BlockIndex`), diff hunks, content ids | `blocks` |
@@ -23,8 +24,9 @@ In dependency order: a module uses only modules above it.
 | `git` | parsing git's output, and the document source seam | `support` |
 | `table_reader` | reading the native block table | `protocol` |
 | `history` | the per-scope revision index, and writing the block tables | `identity`, `git`, `table_reader` |
-| `query` | the `query-1` protocol over a document and a store | `document`, `store` |
+| `query` | the `query-1` protocol over a document and a store | `document`, `envelope`, `store` |
 | `review` | anchors, the resolver, claims, views and sessions | `identity`, `layers`, `log`, `store`, `history`, `git`, `replies` |
+| `commands` | the `review-1` protocol over a store ([AGENT_REVIEW.md](AGENT_REVIEW.md)) | `envelope`, `store`, `layers`, `identity`, `review` |
 
 `app/` (the I/O: `sub0canvas_io`) sits above all of them. `sub0canvas::sub0canvas`, what a consumer links, is every module together, so a consumer does
 not choose; one that wants a part links `sub0canvas::<module>`.
@@ -78,7 +80,7 @@ gives the isolation without the cost of versions, pins and releases.
 |---|---|---|
 | `blocks` with `replies` (about 2,000 lines) | Sub0Squad's main use of the library (its sources reach `outline`, `canvas` and `edits` far more than `doc_layers`) | no move planned: it came here from Sub0Squad and is this product |
 | `protocol` with `table_reader` | self-contained | a second repository needs the frames |
-| The git-ref log store (being built in `app/`) | behind the store contract suite | Sub0Fabric W6, as planned |
+| The git-ref log store (built in `app/`) | behind the store contract suite | Sub0Fabric W6, as planned |
 | Process and file mechanics | use Sub0Platform's | already there |
 | Browser timing probes and the platform naming rule | stay | a second repository times pages, or names baselines on a public repository: then Sub0Perf |
 | `log` | stays: the core never links Sub0Fabric, which proves the envelope as a record shape in its own tests (DECISIONS section 5) | |

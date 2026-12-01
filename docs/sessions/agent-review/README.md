@@ -9,20 +9,15 @@ Start one with: "Read `docs/sessions/agent-review/<file>.md` and do it." Each pa
 
 | package | needs | model |
 |---|---|---|
-| [01-request-envelope.md](01-request-envelope.md): the request envelope as a module | none | Sonnet, Opus reviews |
-| [02-library-seams.md](02-library-seams.md): `putItem`, public query and anchor JSON | none | Sonnet |
-| [03-log-contract.md](03-log-contract.md): the shared log contract and vectors, one event codec | one Sub0Platform tag across the family (below) | Sonnet |
-| [04-git-ref-log.md](04-git-ref-log.md): the git ref store | 03 | Opus designs and reviews, Sonnet builds |
-| [07-writer-cursors.md](07-writer-cursors.md): per-writer acknowledgement | 03 | Opus designs and reviews, Sonnet builds |
-| [05-review-commands.md](05-review-commands.md): the pure `review-1` handler | 01, 02, 07 | Sonnet, Opus reviews |
-| [06-review-cli.md](06-review-cli.md): the command line and the round on one clone | 04, 05 | Sonnet |
+| [03-log-contract.md](03-log-contract.md): `FileLog` on the shared codec and the atomic batch | none | Sonnet |
+| [05-review-commands.md](05-review-commands.md): the review cost metrics | none | Sonnet |
+| [06-review-cli.md](06-review-cli.md): block ids in anchors, and a real round on this repository | none | Sonnet |
 | [08-cross-device-round.md](08-cross-device-round.md): the round across two clones | 06 | Sonnet, with the owner |
 
-The numbers are names, not the order: **07 now runs before 05**. The contracts are Sub0Fabric's, and its [adoption plan](https://github.com/CraigHutchinson/Sub0Fabric/blob/main/docs/BACKLOG.md) holds the
-packages of the whole family, with their owners: 01, 03, 04, 05 and 07 here are its A1, A2, A3, A4 and A5. 03 needs its P1: Sub0Fabric and Sub0Canvas pin
-different Sub0Platform commits, and CPM would silently build one of them against the other's.
-
-01 and 02 touch different files and can run in separate clones at the same time. Haiku does the gathering inside any package (finding call sites, listing tests).
+The numbers are names, not the order; 01, 02, 04 and 07 are done. The contracts are Sub0Fabric's, and its [adoption plan](https://github.com/CraigHutchinson/Sub0Fabric/blob/main/docs/BACKLOG.md) holds the
+packages of the whole family, with their owners: 01, 03, 04, 05 and 07 here are its A1, A2, A3, A4 and A5. The contract suite did not need its P1 (one Sub0Platform
+tag across the family): the tests compile Fabric's pure sources and link nothing else of it. P1 is still needed before Sub0Canvas links Fabric. Haiku does the
+gathering inside any package (finding call sites, listing tests).
 
 ## Open choices
 

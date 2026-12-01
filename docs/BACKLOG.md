@@ -5,7 +5,7 @@ Status: living (2026-11-30). One ordered list of what is left; an item that is d
 [REQUIREMENTS.md](REQUIREMENTS.md). Why each choice was made: [DECISIONS.md](DECISIONS.md).
 
 ```
- now: Sub0Squad PR on v0.5.0                                     phase 2: agent review 02-08 first     phase 3: history and scale        phase 4: widening
+ now: Sub0Squad PR on v0.5.0                                     phase 2: agent review rest first      phase 3: history and scale        phase 4: widening
  gate and test audit (parallel)                                  V1a page ─▶ V1 comments ─▶ V2         S2 ─▶ P0 ─▶ P1, P2                V3-V5, G2-G5, P3-P5
  Fabric W3 ─▶ W4 ─▶ W5, W6 ─▶ W7  (other repositories)           inbox and sync = acceptance round     S3 real repositories, S4 shards   D2, D3, E1, C1
  mock-squad and views leftovers (parallel)                       D1 conformance corpus
@@ -34,10 +34,10 @@ Phase 2 is sequential (each slice is used before the next is built). The rest of
 6. **Sub0Fabric** (its own repository; F0 is lifted and CI is green): W2's rest (the read-only Sub0Log codec adapter, the budgets as benchmarks), **W3** the `query-1` protocol and the projection shared with `layeredJson`, with transport-independent contract tests;
    **W4** the transports: the `IHttpFront` / `IHttpClient` seam, implementation A (Sub0Squad's HTTP/1.1 lifted onto Platform `net`, plus SSE), implementation B (Boost.Beast), the HTTP/2 route ([DECISIONS.md](DECISIONS.md) section 9); Canvas itself stays free of I/O (R-BB-7);
    **W5** Sub0Squad's journal onto Fabric behind an option off by default (frames against lines: `lines` is the journal-1 file unchanged, `frames` is checksummed), the work overview reading through the merged reader, a deep link from a portal row to its canvas view;
-   **W6** Canvas events on Fabric, the git-ref store (lifted from the one the agent review work builds in `app/`) and the git-notes and SQLite proofs of concept beside the directory store (one store contract suite for all); **W7** the viewer shell integration (view definitions as data, work items as items, the optional Node viewer from the shared projection).
+   **W6** Canvas events on Fabric, the git-ref store (lifted from the one built in `app/`) and the git-notes and SQLite proofs of concept beside the directory store (one store contract suite for all); **W7** the viewer shell integration (view definitions as data, work items as items, the optional Node viewer from the shared projection).
 7. **V1a, the live views** ([AUTHORING.md](AUTHORING.md) section 3.1; K0 shows 8 of 10 interactions breach their budget on 1,590 files): the `serve` process and its transports over the built query layer; the page's JS windowing and keyed patches (the file tree on demand, file content
    on demand, the block list in its chosen shape, scoped and windowed), until `node tools/k0/run.mjs` reports PASS and its baseline is re-recorded; a store-side index so a selective layer filter costs its matches; a text backing from git. The [Wasm outline experiment](NATIVE_PROTOCOL.md#webassembly-viewer-proving-ground) proved native/Wasm reader parity and stays opt-in after the browser comparison. Then **V1 comments** (comment, reply and resolve from the page, over the review command handler) and the rest of **V2**; acceptance is a real review round on this repository's docs, recorded as a scenario (the scenario runner of [AUTHORING.md](AUTHORING.md) section 6 is part of it).
-   **First, and alongside V1a: the [agent review work](sessions/agent-review/README.md)**, seven packages left ([AGENT_REVIEW.md](AGENT_REVIEW.md)): the review commands, per-writer cursors, the git-ref log backend and `sub0canvas review`.
+   **First, and alongside V1a: the rest of the [agent review work](sessions/agent-review/README.md)** ([AGENT_REVIEW.md](AGENT_REVIEW.md); `sub0canvas review` is built): block ids in command-line anchors and a real round on this repository, `FileLog` on the shared codec, the review cost metrics, and the round across two clones.
 8. **V0 completion** ([sessions/v0-worktree-snapshot.md](sessions/v0-worktree-snapshot.md)): finish Markdown blocks (Setext and nested section scopes) and render them in the viewer, the worktree's uncommitted state as a last turn, merge commits titled by the change they merge.
 9. **Block discovery D1, D2** ([BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 2.1 lists the open D0 faults): the conformance corpus per language with hand-checked outlines; data formats (YAML, JSON, XML, Markdown); the policy that skips unnamed nodes; `index.outliners` in the snapshot, one reviewed batch
    with the format change.
@@ -62,12 +62,10 @@ Phase 2 is sequential (each slice is used before the next is built). The rest of
     through `github --execute`, [MIRROR.md](MIRROR.md)); E1 an editor served by the same `serve`; C1 collaborative review; a SARIF export of the issues layer (R-EXP-1); the policy registry and loader (BACKBONE.md 14.4) when the first policy needs a second arm.
 16. **One unbounded extraction and its anonymised mirror (low priority)** ([sessions/scale-extraction.md](sessions/scale-extraction.md)): a month of one active area of the private monorepo with its pull requests, comments and reviews, as the scale stress for the history and the viewer (a block's commits, the changed sub-ranges, compacted unchanged turns, a scope that reaches back in time); a seeded anonymiser that keeps the organisation of the work and replaces its content with placeholder text, so a representative mirror can be stored. S3-private's measurement, numbers only. Adapters design: [ADAPTERS.md](ADAPTERS.md).
 17. **Consolidation, from the 2026-11-30 review** (each its own change, in this order):
-    a. `app::runGit` and the tools' git runners clear the inherited `GIT_*` variables for the child, since `-C <repo>` is always explicit; proof: `test_git_source`
-       passes under a bogus `GIT_DIR` without ctest's reset. Agent review package 04 needs it: an inherited `GIT_DIR` must never redirect a ref write.
+    a. The tools' JavaScript git runners clear the inherited `GIT_*` variables for the child, as `app::runGit` does and `tools/agent-smoke` does for its own.
     b. The family's pre-push template gets the same `unset`, and `hook_check.py` checks for it (the CI-standards repository).
-    c. One response envelope for `query-1`, `browse` and `review-1` (a DECISIONS row), and `app/` stops including the private `lib/src` headers; with agent review 02.
-    d. The process runner moves to Sub0Platform's argv-based one (standard input by pipe, standard error kept), which removes the shell-character refusal; after
-       agent review 04.
+    c. `browse` answers in the shared envelope that `query-1` and `review-1` use (a DECISIONS row), and `app/` stops including the private `lib/src` headers.
+    d. The process runner moves to Sub0Platform's argv-based one (standard input by pipe, standard error kept), which removes the shell-character refusal.
     e. Retire `cmake/platform_msvc.cmake`: raise the Sub0Platform issue (item 3 names the `strerror` half), bump the pin, delete the adapter.
     f. The tests of `app/` leave the requirement-test loop in `CMakeLists.txt`.
     g. Design documents' opening status paragraphs shrink to one word and a date; their built-lists duplicate RESUME (BACKBONE section 2 included).
@@ -80,4 +78,4 @@ Phase 2 is sequential (each slice is used before the next is built). The rest of
     **settled** in Sub0Fabric ([CONTRACTS.md](https://github.com/CraigHutchinson/Sub0Fabric/blob/main/docs/CONTRACTS.md)), and its [adoption plan](https://github.com/CraigHutchinson/Sub0Fabric/blob/main/docs/BACKLOG.md) names every package and its owner. Sub0Canvas's are the agent review
     packages (item 7), and after them: `events` over the store paged by frontier, so a late event shifts no page (E7, its A6); and `app/` on Sub0Fabric's store, with a
     one-time converter, retiring `FileLog` (A7). The first
-    thing to do is elsewhere: one Sub0Platform tag pinned across the family (P1).
+    thing to do before Canvas links Fabric is elsewhere: one Sub0Platform tag pinned across the family (P1).

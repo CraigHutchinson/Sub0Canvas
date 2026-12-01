@@ -143,6 +143,22 @@ says, and the persisted attempt with `fixtures/mock/<name>/`. Those expectations
 cites; a regenerated attempt proves only the writer's bytes. The proof that the scenarios are real is a mutation: break one library rule (make
 `applyReply` non-atomic, accept a stale conflict, stop carrying identity through a rename) and a scenario goes red. Do it again when a scenario changes.
 
+## The agent smoke
+
+Can an agent that has only a short prompt and `sub0canvas review --help` finish a review round? `tools/agent-smoke/smoke.mjs setup` makes a scratch repository
+with one source file and four comments by the owner, each calling for something different: fix a bug and commit it; answer a question and change nothing; leave
+a decision to the owner (`held`); and refuse a report the code already handles (`dropped`). `check` judges the result from the log and from git, never from what the
+worker says it did: one reply a comment, the expected states each with a reason, the bug fixed in a commit, no other code or file changed, no remote added and an
+empty inbox after acknowledgement.
+
+* **In ctest** (`test_agent_smoke`, no model): `selftest` shows that the checker fails a round nobody did and passes a scripted worker's.
+* **With a model** (by hand): `setup --exe <sub0canvas> --dir <new directory outside this checkout>`, give the printed prompt to the agent and nothing else, then
+  `check` with the same two arguments.
+* **Results** (2026-12-01, Claude Haiku 5.5 at low effort, three fresh repositories): 3 of 3 passed, each in about 30 s with 5 to 8 tool calls. One of the three
+  also tried an unrelated tool of its host, which was refused and touched nothing the check reads. The check does not judge calls outside the repository.
+* **What this does not show:** one round of four short comments that say plainly what they want; no second round, no paged inbox, no refused request to recover
+  from, no other model. Three runs do not give a failure rate.
+
 ## The synthetic corpus (L3, S0)
 
 A generator (`bench/corpus.hpp`, built; its test is `test_corpus`) produces a project of any size on the fly from a seed: files in a directory tree, functions with realistic

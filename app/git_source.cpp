@@ -29,6 +29,11 @@ std::string quote(const std::string& s) { return "\"" + s + "\""; }
 
 constexpr std::size_t kBatch = 2000;   ///< objects per `cat-file --batch` process
 
+/// What git sets to say which repository, index or object store a child works on.
+constexpr const char* kRepositoryVariables[] = {"GIT_DIR",        "GIT_WORK_TREE",        "GIT_INDEX_FILE",
+                                                "GIT_PREFIX",     "GIT_COMMON_DIR",       "GIT_OBJECT_DIRECTORY",
+                                                "GIT_NAMESPACE",  "GIT_ALTERNATE_OBJECT_DIRECTORIES"};
+
 }  // namespace
 
 bool shellSafe(const std::string& s) { return !s.empty() && s.find_first_of("\"'`$;&|<>^%!\r\n") == std::string::npos; }
@@ -50,10 +55,16 @@ std::optional<std::string> runGit(const std::string& repo, const std::string& ar
     // like a delete plus an add, which breaks block identity across the move.
     if (!shellSafe(repo) || (!stdinFile.empty() && !shellSafe(stdinFile))) return std::nullopt;
     // Constrain the child only. A native host may have its own Git subprocesses.
+    // `repo` alone says which repository: a git hook, or a tool run from one, exports GIT_DIR and friends, which would win over `-C` and send a ref write
+    // into another repository. `unset` and an empty `set` take them away from the child.
 #ifdef _WIN32
-    std::string cmd = R"(set "GIT_NO_LAZY_FETCH=1" && set "GIT_TERMINAL_PROMPT=0" && set "GIT_OPTIONAL_LOCKS=0" && )";
+    std::string cmd;
+    for (const char* name : kRepositoryVariables) cmd += std::format("set \"{}=\" & ", name);   // `&`: unsetting an unset name reports failure
+    cmd += R"(set "GIT_NO_LAZY_FETCH=1" && set "GIT_TERMINAL_PROMPT=0" && set "GIT_OPTIONAL_LOCKS=0" && )";
 #else
-    std::string cmd = "GIT_NO_LAZY_FETCH=1 GIT_TERMINAL_PROMPT=0 GIT_OPTIONAL_LOCKS=0 ";
+    std::string cmd = "unset";
+    for (const char* name : kRepositoryVariables) cmd += std::format(" {}", name);
+    cmd += "; GIT_NO_LAZY_FETCH=1 GIT_TERMINAL_PROMPT=0 GIT_OPTIONAL_LOCKS=0 ";
 #endif
     for (const auto& [name, value] : environment) {
         if (!shellSafe(name) || !shellSafe(value)) return std::nullopt;

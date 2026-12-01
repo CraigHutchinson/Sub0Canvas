@@ -161,7 +161,8 @@ int main(int argc, char** argv)
             Event e;
             e.writer = {str(c["namespace"].value()), str(c["writer"].value())};
             e.lamport = c["lamport"].get_uint64().value();
-            CHECK_EQ(f->covers(e), c["covered"].get_bool().value());
+            const bool covered = c["covered"].get_bool().value();   // a copy: CHECK_EQ binds references, and value() answers into a temporary
+            CHECK_EQ(f->covers(e), covered);
         }
         for (const simdjson::dom::element text : doc["refused"].get_array()) CHECK(!Frontier::fromJson(str(text)).has_value());
     }

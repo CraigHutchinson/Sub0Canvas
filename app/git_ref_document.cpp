@@ -81,14 +81,14 @@ std::expected<GitRefDocument, std::string> GitRefDocument::open(const std::strin
                           GitRefLog(repo, "refs/sub0canvas-local/" + encoded, text));
 }
 
-std::expected<WriterId, std::string> GitRefDocument::writer(const std::string& actor)
+std::expected<WriterId, std::string> GitRefDocument::writer(const std::string& actor, bool create)
 {
     auto read = [&] {
         const auto out = runGit(repo_, "config --local --get sub0canvas.cloneId");   // exit 1, so nullopt, when it is not set
         return out ? trimmed(*out) : std::string{};
     };
     std::string id = read();
-    if (id.empty()) {
+    if (id.empty() && create) {
         // Made once: two first commands at the same time must not each write their own.
         auto held = takeLock(std::filesystem::path(commonDir_) / "sub0canvas" / "clone-id.lock", std::chrono::seconds{10});
         if (!held) return std::unexpected(held.error());

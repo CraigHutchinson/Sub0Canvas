@@ -1,4 +1,4 @@
-# Where Sub0Canvas stands (2026-11-30)
+# Where Sub0Canvas stands (2026-12-01)
 
 Status: living. Rewritten at the end of each working session. What is next is [BACKLOG.md](BACKLOG.md); why things are as they are is [DECISIONS.md](DECISIONS.md); a task with its own brief is in [sessions/](sessions/README.md).
 
@@ -20,20 +20,22 @@ Released: **v0.5.0** (the full tier green: Linux GCC and Clang, Windows MinGW); 
 | the native block-table protocol (`sub0canvas_protocol`), the Wasm reader proof, the opt-in C++26 verifier | [NATIVE_PROTOCOL.md](NATIVE_PROTOCOL.md) |
 | the mock squad: a consumer project over the public API, 22 scenarios, the consumer contract | [MOCK_SQUAD.md](MOCK_SQUAD.md) |
 | the library as modules the build enforces, with area test and timing gates | [MODULES.md](MODULES.md), [TESTING.md](TESTING.md) "Area gates" |
+| agent review: `sub0canvas review`, the `review-1` handler, per-writer acknowledgement and the `fabric-ref-1` git ref store, proved by Sub0Fabric's contract suite; a Claude Haiku 5.5 low-effort worker completed the [agent smoke](TESTING.md#the-agent-smoke) 3 of 3 times | [AGENT_REVIEW.md](AGENT_REVIEW.md) |
 | the scale harness (seeded corpus, `Sub0Canvas_Bench`, deterministic metrics in every tier, timing local) | [TESTING.md](TESTING.md), [SCALE.md](SCALE.md) 6.0 |
 | the synthetic mirror (an invented project, its truth and edge cases) | [MIRROR.md](MIRROR.md) |
 | requirements and the proving ladder | [REQUIREMENTS.md](REQUIREMENTS.md), [TESTING.md](TESTING.md) |
 
-Designed, not built: the authoring tool beyond the snapshot ([AUTHORING.md](AUTHORING.md)), change views ([CHANGE_VIEWS.md](CHANGE_VIEWS.md)), the agent review ([AGENT_REVIEW.md](AGENT_REVIEW.md)), GitHub and the other adapters, the channel and presence ([VIEWS.md](VIEWS.md)), Sub0Fabric's transports.
+Designed, not built: the authoring tool beyond the snapshot ([AUTHORING.md](AUTHORING.md)), change views ([CHANGE_VIEWS.md](CHANGE_VIEWS.md)), GitHub and the other adapters, the channel and presence ([VIEWS.md](VIEWS.md)), Sub0Fabric's transports.
 
 ## Next
 
-The [agent review](sessions/agent-review/README.md) packages 01 and 02 can start now; 03 waits for one Sub0Platform tag across the family. The shared log, cursor and
+What is left of the [agent review](sessions/agent-review/README.md) is four packages; 03, 05 and 06 can start now. The shared log, cursor and
 envelope contracts they build to are settled ([DECISIONS.md](DECISIONS.md) section 11; backlog item 20). The Sub0Squad PR is backlog item 2.
 Start the next session at [BACKLOG.md](BACKLOG.md).
 
 ## Known gaps
 
+* Agent review is proved on temporary repositories on one Windows machine with Clang: not yet pushed, so no CI leg (GCC, Linux) has built it, and no real round on this repository has run. Command-line anchors carry no block id.
 * No golden attempt has compiler diagnostics at several places, so the golden replay checks test failures only (R-U1-4); the owner-run re-capture replaces the golden fixtures.
 * Heap per block is 319 B against the 200 B target (an expected failure in `perf/metrics.json`); `BlockIndex` has no reader, so checkpoints are not persisted.
 * Block discovery: the open faults are listed in [BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 2.1; Markdown ATX headings have blocks. YAML, JSON and XML providers remain planned.

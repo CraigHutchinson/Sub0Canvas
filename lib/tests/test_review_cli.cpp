@@ -1,0 +1,169 @@
+// `sub0canvas review` as built (docs/AGENT_REVIEW.md section 7), run as a process on a temporary repository: exit codes, which store each command writes and by
+// how many commits, what a read leaves alone, the held lock and the anchor rule. What the operations answer is test_review_commands' to check.
+#include "sub0platform/testing/check.hpp"
+#include "git_ref_document.hpp"
+#include "temp_repo.hpp"
+#include "test_support.hpp"
+
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <string>
+
+#ifndef _WIN32
+#include <sys/wait.h>
+#endif
+
+using namespace sub0canvas;
+namespace fs = std::filesystem;
+
+namespace {
+
+using testsupport::slurp;
+
+struct Ran
+{
+    int code = -1;
+    std::string out, err;
+};
+
+void put(const fs::path& file, const std::string& text) { std::ofstream(file, std::ios::binary) << text; }
+
+bool contains(const std::string& text, const std::string& part) { return text.find(part) != std::string::npos; }
+
+struct Cli
+{
+    std::string exe, repo;
+    fs::path scratch;
+
+    [[nodiscard]] Ran operator()(const std::string& args, const std::string& stdinText = {}) const
+    {
+        const fs::path in = scratch / "stdin.txt", out = scratch / "stdout.txt", err = scratch / "stderr.txt";
+        put(in, stdinText);
+        std::string command = "\"" + exe + "\" review " + args + " --repo \"" + repo + "\" <\"" + in.string() + "\" >\"" + out.string() + "\" 2>\"" + err.string() + "\"";
+#ifdef _WIN32
+        command = "\"" + command + "\"";   // cmd.exe takes the outer pair off
+#endif
+        int status = std::system(command.c_str());
+#ifndef _WIN32
+        status = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+#endif
+        return {status, slurp(out), slurp(err)};
+    }
+};
+
+/// Sets, or with an empty value removes, a variable of this process, which the commands it starts inherit.
+void setEnvironment(const char* name, const std::string& value)
+{
+#ifdef _WIN32
+    _putenv_s(name, value.c_str());
+#else
+    if (value.empty()) unsetenv(name);
+    else setenv(name, value.c_str(), 1);
+#endif
+}
+
+/// The commits of every ref under `prefix`, one writer a ref.
+int commits(const testsupport::TempRepo& repo, const std::string& prefix)
+{
+    const std::string count = repo.out("rev-list --count --glob=" + prefix + "/*");
+    return count.empty() ? 0 : std::stoi(count);
+}
+
+}  // namespace
+
+int main(int argc, char** argv)
+{
+    if (argc != 3) return 2;
+    const fs::path root = fs::absolute(argv[1]);
+    fs::create_directories(root);
+    const testsupport::TempRepo repo(root / "work");
+    CHECK(repo.git("config core.autocrlf false"));
+    const Cli cli{fs::absolute(argv[2]).string(), repo.path(), root};
+    put(fs::path(repo.path()) / "calc.txt", "one\ntwo\nthree\n");
+    CHECK(repo.git("add calc.txt"));
+    CHECK(repo.git("-c user.name=t -c user.email=t@example.test commit --quiet -m one"));
+    const auto shared = [&] { return commits(repo, "refs/sub0canvas/main"); };
+    const auto local = [&] { return commits(repo, "refs/sub0canvas-local/main"); };
+
+    {   // reading writes nothing, not even the clone's id
+        CHECK_EQ(cli("list --as agent/a").code, 0);
+        CHECK_EQ(repo.out("for-each-ref refs/sub0canvas refs/sub0canvas-local"), std::string{});
+        CHECK_EQ(repo.out("config --local --default none --get sub0canvas.cloneId"), std::string("none"));
+    }
+    {   // help, and a request that cannot be made: exit 2, nothing written
+        const Ran help = cli("--help");
+        CHECK_EQ(help.code, 0);
+        CHECK(contains(help.out, "usage: sub0canvas review"));
+        CHECK_EQ(cli("comment --body x").code, 2);                       // no --as
+        CHECK_EQ(cli("comment --as agent/a --body x --nope y").code, 2);   // unknown option
+        const Ran bad = cli("state --as agent/a --key nope --state done");
+        CHECK_EQ(bad.code, 2);
+        CHECK(contains(bad.out, R"("ok":false)") && contains(bad.out, R"("field":"reason")"));
+        const Ran mangled = cli("acknowledge --as agent/a --sub s --frontier {oops");
+        CHECK_EQ(mangled.code, 2);
+        CHECK(contains(mangled.err, "--frontier is not a JSON object"));
+        CHECK_EQ(shared() + local(), 0);
+    }
+    {   // an anchor names a committed line: a changed file is refused, and so are a missing file and line
+        const Ran made = cli("comment --as person/owner --body look --anchor calc.txt:2");
+        CHECK_EQ(made.code, 0);
+        CHECK(contains(made.out, R"("ok":true)"));
+        CHECK_EQ(shared(), 1);
+        CHECK_EQ(cli("comment --as person/owner --body look --anchor calc.txt:9").code, 2);
+        CHECK_EQ(cli("comment --as person/owner --body look --anchor none.txt:1").code, 2);
+        put(fs::path(repo.path()) / "calc.txt", "one\nTWO\nthree\n");
+        const Ran dirty = cli("comment --as person/owner --body again --anchor calc.txt:2");
+        CHECK_EQ(dirty.code, 2);
+        CHECK(contains(dirty.err, "uncommitted"));
+        CHECK_EQ(shared(), 1);
+    }
+    {   // one commit per command per store: a subscription is the reader's own (private), a reply is shared
+        CHECK_EQ(cli("subscribe --as agent/a --sub s").code, 0);
+        CHECK_EQ(shared(), 1);
+        CHECK_EQ(local(), 1);
+        const Ran inbox = cli("inbox --as agent/a --sub s");
+        CHECK_EQ(inbox.code, 0);
+        CHECK_EQ(shared() + local(), 2);
+        const std::size_t frontier = inbox.out.find(R"("frontier":)");
+        CHECK(frontier != std::string::npos);
+        if (frontier != std::string::npos) {
+            put(root / "frontier.json", inbox.out.substr(frontier + 11, inbox.out.rfind('}') - frontier - 11));
+            CHECK_EQ(cli("acknowledge --as agent/a --sub s --frontier-file \"" + (root / "frontier.json").string() + "\"").code, 0);
+            CHECK_EQ(local(), 2);
+            CHECK(contains(cli("inbox --as agent/a --sub s").out, R"("counts":{"items":0,)"));
+        }
+        CHECK_EQ(cli("comment --as agent/a --body private --local").code, 0);
+        CHECK_EQ(shared(), 1);
+        CHECK_EQ(local(), 3);
+    }
+    {   // --stdin: one response a line, and the worst exit code of them
+        const Ran two = cli("--stdin --as agent/b", "{\"op\":\"comment\",\"body\":\"from stdin\"}\n{\"op\":\"nothing\"}\n");
+        CHECK_EQ(two.code, 2);
+        CHECK(contains(two.out, R"("op":"comment")") && contains(two.out, R"("ok":false)"));
+        CHECK_EQ(shared(), 2);
+    }
+    {   // run from a git hook, which exports GIT_DIR: --repo still says which repository is written
+        const testsupport::TempRepo other(root / "other");
+        setEnvironment("GIT_DIR", (fs::path(other.path()) / ".git").string());
+        CHECK_EQ(cli("comment --as agent/hook --body hooked").code, 0);
+        setEnvironment("GIT_DIR", {});
+        CHECK_EQ(shared(), 3);
+        CHECK_EQ(other.out("for-each-ref"), std::string{});
+        CHECK_EQ(other.out("config --local --default none --get sub0canvas.cloneId"), std::string("none"));
+    }
+    {   // another process holds the writer's lock: exit 1, the message names the lock, nothing is written; another writer is not held up
+        auto document = app::GitRefDocument::open(repo.path());
+        CHECK(document.has_value());
+        if (document) {
+            const auto held = document->lock("agent/a");
+            CHECK(held.has_value());
+            const Ran blocked = cli("comment --as agent/a --body waiting");
+            CHECK_EQ(blocked.code, 1);
+            CHECK(contains(blocked.err, ".agent%2Fa.lock") || contains(blocked.err, ".lock"));
+            CHECK_EQ(cli("comment --as agent/c --body free").code, 0);
+            CHECK_EQ(shared(), 4);
+        }
+    }
+    return finish();
+}

@@ -97,6 +97,16 @@ No function, type or behaviour is removed, and output is byte for byte the same.
   A file that used `layeredJson`, `parseIssues` or the layer rendering through one of them includes `doc_layers.hpp` itself.
 * New headers: `block_index.hpp`, `layer.hpp`, `block_row.hpp`, `native_block_reader.hpp`. `doc_layers.hpp` and `native_block_table.hpp` include what left them.
 
+## Next release: agent review (2026-12-01)
+
+* **Behaviour change: acknowledgement is per writer** ([AGENT_REVIEW.md](AGENT_REVIEW.md) section 6). A new acknowledgement is a `sub.ack@2` event carrying a
+  frontier; `Subscription` gained `seen` and `covers(event)`, its `cursor` is now only the floor that a `sub.ack@1` leaves, and `Inbox` gained `frontier`. An
+  event that arrives late from another writer is now delivered. `sub.ack@1` logs still replay. A consumer that compared event bytes, or read `cursor` as "how
+  far this subscription has read", changes; two committed mock-squad fixtures changed for this and nothing else.
+* Additive: `Store::putItem`, `Store::frontier`, `Store::frontierUpTo`, `Store::writer`, `Frontier`, `subscriptionQueryJson`, `parseSubscriptionQuery`,
+  `sourceAnchorJson`, `parseSourceAnchor`, the `review-1` handler (`review_commands.hpp`) and the modules `envelope` and `commands`.
+* The command line gained `sub0canvas review`. `sub0canvas_io` now links Sub0Platform.
+
 ## Coordination
 
 * The tier 0 engine (a local 35B behind llama-server on `127.0.0.1:8092`) is shared between sessions. Never restart or retune it, and never start a

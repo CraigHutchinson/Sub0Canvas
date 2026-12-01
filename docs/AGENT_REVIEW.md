@@ -1,7 +1,8 @@
 # Agent review: the review commands and the git-ref log
 
-Status: **design** (2026-11-30). Nothing here is built. This is the one home of the contracts the [agent review work packages](sessions/agent-review/README.md) share. When a part
-is built, its section gains an "As built" paragraph.
+Status: **built through the command line** (design 2026-11-30, built 2026-12-01). Not yet done: a review round on this repository, the round across two clones, and
+what the [remaining work packages](sessions/agent-review/README.md) list. This is the one home of the contracts they share. Each built section has an "As built"
+paragraph, which is current where it differs from the design above it.
 
 The log, the cursors, the stream names, the git ref store and the request envelope are **shared contracts that Sub0Fabric owns**
 ([CONTRACTS.md](https://github.com/CraigHutchinson/Sub0Fabric/blob/main/docs/CONTRACTS.md); clause ids below are its). This page says what is Sub0Canvas's own and how the contracts are used here. It is the agent half of the V2 slice ([AUTHORING.md](AUTHORING.md) section 7); requirements R-AUTH-1 to R-AUTH-5
@@ -37,6 +38,17 @@ schema is `review-1` and `at` is `{storeHead,storeEvents}`.
 
 The handler is built with the **actor** it acts as (`person/<name>`, `agent/<name>`). The actor is passed to `setState` and `link` and recorded in item data.
 
+**As built** (`review_commands.hpp`, module `commands`; `test_review_commands`):
+
+* `comment` takes `body` and may take `title` (the body's first line otherwise). `subscribe` may leave out `owner` (the actor); its default query is the `review`
+  layer. A subscription is its owner's: another actor's `subscribe`, `inbox`, `acknowledge` or `unsubscribe` is `forbidden`. The same query again answers
+  `changed:false`. `acknowledge` answers `moved`.
+* One operation was added: `list` (`limit?`, `cursor?`, `detail?`), every item of the layer with its state and replies.
+* `inbox` leaves out an item that only the reading actor touched, and counts those events as `ownEvents`.
+* A paged answer carries `next` (`"<offset>.<events held>"`; `gone` once the log has grown), and **`frontier` only with the last page**: a reader that
+  acknowledged an earlier page's frontier would mark items it was never shown as seen.
+* A member that the operation does not take, another operation's included, is `unknown-field`.
+
 ## 3. The review layer's items
 
 * Layer `review`, source `review`. `LayerItem::kind` is `comment` or `reply`. State is the store's: `open`, `held`, `done`, `verified`, `dropped`.
@@ -49,6 +61,10 @@ The handler is built with the **actor** it acts as (`person/<name>`, `agent/<nam
   `anchors` holds the matching `Anchor{blockId, path, line}` so `paths` and `blocks` subscriptions match it. A line number is never the only address. The command line
   builds the anchor from `path:line` with `makeLineAnchor` at `HEAD`, takes the block id from the revision index, and refuses a path with uncommitted changes (the
   worktree revision is not built yet, V0).
+
+**As built:** `Store::putItem`; keys are `rv-` and the first 12 hex digits of that content id (short enough to retype; a clash within one document is not
+expected, and a request's `key` overrides it). The command line leaves the anchor's **block id empty**: it does not build a revision index yet, so a `blocks`
+subscription does not match a comment made from the command line, while a `paths` one does.
 
 ## 4. Writers
 
@@ -77,6 +93,12 @@ and the fixed commit identity are the contract's. Sub0Canvas's own part:
   ([DECISIONS.md](DECISIONS.md) section 9): the pre-push private-name check reads branch commits, not these refs, so a content check must exist first.
 * **The document name** is `--doc`, else `document` in the committed `.sub0canvas/config.json`, else `main`. A folder name would give two clones two documents.
 
+**As built** (`app/git_ref_log`, `app/git_ref_document`; `test_git_ref_log`, and `test_fabric_contract`, which runs Sub0Fabric's own contract suite, event
+and frontier vectors and name rules against this code): the commit identity `sub0fabric <tool@sub0fabric.invalid>` is passed in the environment. A reply or
+state change on an item that the private store holds goes to the private store too, so nothing public refers to a private item. A segment's events are read and
+written by `app/event_log_codec`; `FileLog` does not use it yet ([package 03](sessions/agent-review/03-log-contract.md)). `sub0canvas_io` links Sub0Platform
+for `FileLock`; the library does not.
+
 ## 6. Acknowledgement with several writers
 
 `sub.ack@1` stores one lamport value. A comment made on another device without having seen this one's events can sort below it and never appear
@@ -85,11 +107,19 @@ and the fixed commit identity are the contract's. Sub0Canvas's own part:
 `acknowledge` takes it, frontiers of one subscription join (C2), and `InboxReader` filters per writer. A `sub.ack@1` still replays: its `upTo` is a floor under
 every writer; a `sub.ack@2` sets no floor. It comes before the review commands, so `review-1` never ships the single value.
 
+**As built:** `frontier.hpp` and `inbox.hpp`. `acknowledge(store, id, position)` remains and means the frontier of what the store holds up to that position,
+taken when it is called. A new subscription from `now` records the store's frontier, and a fork of a view copies its parent's.
+
 ## 7. The command line
 
 `sub0canvas review <op> [flags]` for one command and `sub0canvas review --stdin` for `review-1` JSON lines, which is `serve`'s command loop in miniature. Common
 flags: `--repo <dir>`, `--doc <name>`, `--as <actor>` (default `agent/cli`), `--local`. Output is the response JSON on stdout; messages go to stderr. Exit 0 on
 `ok`, 2 on a usage or request error, 1 on an operational one (lock held, git failure, unreadable segment). One command makes one commit per namespace it writes.
+
+**As built** (`app/review_cli.cpp`; `test_review_cli`): `--as` is **required**, with no default, because an unnamed command would be another writer whose
+events the same agent's inbox then reports as someone else's ([DECISIONS.md](DECISIONS.md) section 9). `--brief` asks for no bodies; `--body-file` and
+`--frontier-file` read a value from a file (`-` is standard input). A command that may write takes the lock; a reading one takes none and writes nothing,
+not even the clone id. `sub0canvas review --help` is written to be enough on its own: it is all the [agent smoke](TESTING.md)'s worker is given.
 
 ## 8. Not covered
 

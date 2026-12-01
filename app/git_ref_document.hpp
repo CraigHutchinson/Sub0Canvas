@@ -30,8 +30,9 @@ public:
     [[nodiscard]] const GitRefLog& shared() const { return shared_; }
     [[nodiscard]] const GitRefLog& local() const { return local_; }
 
-    /// The writer `actor` of this clone: `{cloneId, actor}`. The id is made once and kept in the clone's configuration (`sub0canvas.cloneId`).
-    [[nodiscard]] std::expected<WriterId, std::string> writer(const std::string& actor);
+    /// The writer `actor` of this clone: `{cloneId, actor}`. The id is made once and kept in the clone's configuration (`sub0canvas.cloneId`); with
+    /// `create` false (a read) nothing is written, and a clone that has no id yet answers with an empty namespace.
+    [[nodiscard]] std::expected<WriterId, std::string> writer(const std::string& actor, bool create = true);
 
     /// The one lock for `actor` on this document, held across both stores for a read, a stamp and an append. Waits up to `wait` for another holder; the error
     /// names the lock file. The operating system releases it if the process dies.
