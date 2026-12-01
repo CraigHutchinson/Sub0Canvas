@@ -1,0 +1,279 @@
+#include "git_ref_log.hpp"
+
+#include "event_log_codec.hpp"
+#include "git_source.hpp"
+#include "temp_file.hpp"
+
+#include "json_util.hpp"
+
+#include <sub0canvas/git_plumbing.hpp>
+
+#include <algorithm>
+#include <array>
+#include <format>
+#include <optional>
+
+namespace sub0canvas::app {
+
+namespace {
+
+constexpr std::string_view kFormat = "fabric-ref-1", kShape = "canvas-event-1", kOrder = "lamport";
+
+/// The fixed tool identity of every commit (the commits may be published, so never a person's name or address).
+const GitEnvironment kIdentity{{"GIT_AUTHOR_NAME", "sub0fabric"}, {"GIT_AUTHOR_EMAIL", "tool@sub0fabric.invalid"},
+                               {"GIT_COMMITTER_NAME", "sub0fabric"}, {"GIT_COMMITTER_EMAIL", "tool@sub0fabric.invalid"}};
+
+std::vector<std::string_view> lines(std::string_view text)
+{
+    std::vector<std::string_view> out;
+    for (std::size_t pos = 0; pos < text.size();) {
+        std::size_t nl = text.find('\n', pos);
+        if (nl == std::string_view::npos) nl = text.size();
+        std::string_view line = text.substr(pos, nl - pos);
+        if (!line.empty() && line.back() == '\r') line.remove_suffix(1);
+        if (!line.empty()) out.push_back(line);
+        pos = nl + 1;
+    }
+    return out;
+}
+
+bool isOid(std::string_view s)
+{
+    return (s.size() == 40 || s.size() == 64) && s.find_first_not_of("0123456789abcdef") == std::string_view::npos;
+}
+
+/// What one commit holds.
+struct Segment
+{
+    WriterId writer;
+    std::uint64_t first = 0;
+    std::vector<Event> events;
+};
+
+std::expected<Segment, std::string> parseSegment(std::string_view header, std::string_view records, const std::string& commit)
+{
+    auto damage = [&](std::string_view what) { return std::unexpected(std::format("damaged: commit {}: {}", commit, what)); };
+    Segment out;
+    bool formatOk = false, shapeOk = false, orderOk = false, haveWriter = false, haveFirst = false;
+    try {
+        json::withObject(header, [&](simdjson::ondemand::object& obj) {
+            for (auto f : obj) {
+                const std::string_view k = json::keyOf(f);
+                auto v = f.value();
+                if (k == "format") formatOk = json::toString(v) == kFormat;
+                else if (k == "shape") shapeOk = json::toString(v) == kShape;
+                else if (k == "order") orderOk = json::toString(v) == kOrder;
+                else if (k == "first") { out.first = v.get_uint64(); haveFirst = true; }
+                else if (k == "writer") {
+                    for (auto w : v.get_object()) {
+                        const std::string_view wk = json::keyOf(w);
+                        if (wk == "namespace") out.writer.ns = json::toString(w.value());
+                        else if (wk == "writer") { out.writer.writer = json::toString(w.value()); haveWriter = true; }
+                    }
+                }
+            }
+        });
+    } catch (const simdjson::simdjson_error&) {
+        return damage("segment.json is not a JSON object");
+    }
+    if (!formatOk || !shapeOk || !orderOk || !haveWriter || !haveFirst) return damage("segment.json is not a fabric-ref-1 header of canvas-event-1 records");
+    auto events = parseEventLines(records);
+    if (!events) return damage("records.ndjson " + events.error());
+    if (events->empty()) return damage("a commit without records");
+    for (const Event& e : *events)
+        if (e.writer != out.writer) return damage("a record of another writer");
+    out.events = std::move(*events);
+    return out;
+}
+
+/// `git cat-file --batch` for `<commit>:<name>` requests; every one must be a blob.
+std::expected<std::vector<std::string>, std::string> catFiles(const std::string& repo, const std::vector<std::string>& requests)
+{
+    std::string in;
+    for (const std::string& r : requests) in += r + "\n";
+    const TempFile file(in);
+    if (!file.ok()) return std::unexpected("cannot write a temporary file");
+    const auto raw = runGit(repo, "cat-file --batch", file.path());
+    if (!raw) return std::unexpected("git cat-file failed");
+    const auto parsed = gitplumbing::parseCatFileBatch(*raw, requests.size());
+    if (!parsed) return std::unexpected("git cat-file: " + parsed.error());
+    std::vector<std::string> out;
+    for (std::size_t i = 0; i < parsed->size(); ++i) {
+        const FileText& t = (*parsed)[i];
+        if (t.presence != Presence::present) return std::unexpected(std::format("damaged: {} is missing", requests[i]));
+        out.push_back(t.text);
+    }
+    return out;
+}
+
+/// `git <args>` with `input` on its standard input; the one object id it prints.
+std::expected<std::string, std::string> writeObject(const std::string& repo, const std::string& args, std::string_view input, const GitEnvironment& env = {})
+{
+    const TempFile file(input);
+    if (!file.ok()) return std::unexpected("cannot write a temporary file");
+    const auto out = runGit(repo, args, file.path(), env);
+    if (!out) return std::unexpected(std::format("git {} failed", args));
+    const auto got = lines(*out);
+    if (got.size() != 1 || !isOid(got.front())) return std::unexpected(std::format("git {} printed no object id", args));
+    return std::string{got.front()};
+}
+
+}  // namespace
+
+std::string encodeRefName(std::string_view id)
+{
+    static constexpr std::string_view kHex = "0123456789abcdef";
+    if (id.empty()) return "_";
+    auto escape = [](std::string& out, char c) {
+        const auto byte = static_cast<unsigned char>(c);
+        out += '_';
+        out += kHex[byte >> 4];
+        out += kHex[byte & 15];
+    };
+    std::string out;
+    for (const char c : id) {
+        if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-') out += c;
+        else escape(out, c);
+    }
+    // The names Windows reserves for devices, whatever the case: only the lower-case forms can reach here unescaped.
+    static constexpr std::array<std::string_view, 4> kDevices{"con", "prn", "aux", "nul"};
+    const bool numbered = out.size() == 4 && (out.starts_with("com") || out.starts_with("lpt")) && out[3] >= '0' && out[3] <= '9';
+    if (numbered || std::ranges::find(kDevices, out) != kDevices.end()) {
+        std::string escaped;
+        escape(escaped, out.front());
+        return escaped + out.substr(1);
+    }
+    return out;
+}
+
+std::string GitRefLog::refOf(const WriterId& writer) const { return prefix_ + "/" + encodeRefName(writer.ns) + "/" + encodeRefName(writer.writer); }
+
+std::expected<RefTips, std::string> GitRefLog::tips() const
+{
+    const auto out = runGit(repo_, "for-each-ref \"" + prefix_ + "/\"");
+    if (!out) return std::unexpected("git for-each-ref failed: is this a git repository?");
+    RefTips tips;
+    for (const std::string_view line : lines(*out)) {   // `<oid> <type>\t<ref>`
+        const std::size_t space = line.find(' '), tab = line.find('\t');
+        if (space == std::string_view::npos || tab == std::string_view::npos) return std::unexpected("git for-each-ref: an unexpected line");
+        const std::string_view ref = line.substr(tab + 1);
+        if (!ref.starts_with(prefix_ + "/")) continue;
+        const std::string_view below = ref.substr(prefix_.size() + 1);
+        if (std::ranges::count(below, '/') != 1) continue;   // a stream is at exactly <namespace>/<writer>
+        tips.emplace(std::string{ref}, std::string{line.substr(0, space)});
+    }
+    return tips;
+}
+
+std::expected<void, std::string> GitRefLog::append(const WriterId& writer, std::span<const Event> batch)
+{
+    if (batch.empty()) return {};
+    std::string records;
+    for (const Event& e : batch) {
+        if (e.writer != writer) return std::unexpected("refused: the batch holds another writer's event");
+        const auto line = eventLine(e);
+        if (!line) return std::unexpected("refused: " + line.error());
+        records += *line;
+    }
+    const std::string ref = refOf(writer);
+    const auto now = tips();
+    if (!now) return std::unexpected(now.error());
+    std::string parent;
+    std::uint64_t first = 0;
+    if (const auto it = now->find(ref); it != now->end()) {
+        parent = it->second;
+        const auto held = catFiles(repo_, {parent + ":segment.json", parent + ":records.ndjson"});
+        if (!held) return std::unexpected(held.error());
+        const auto segment = parseSegment((*held)[0], (*held)[1], parent);
+        if (!segment) return std::unexpected(segment.error());
+        if (segment->writer != writer) return std::unexpected(std::format("damaged: {} holds another writer's stream", ref));
+        first = segment->first + segment->events.size();
+    }
+
+    json::Writer w;
+    w.beginObject().kv("format", kFormat).kv("shape", kShape).kv("order", kOrder);
+    w.key("writer").beginObject().kv("namespace", writer.ns).kv("writer", writer.writer).endObject();
+    w.kv("first", static_cast<std::int64_t>(first));
+    if (!meta_.empty()) w.kvRaw("meta", meta_);
+    w.endObject();
+
+    const auto recordsBlob = writeObject(repo_, "hash-object -w --stdin --no-filters", records);
+    if (!recordsBlob) return std::unexpected(recordsBlob.error());
+    const auto headerBlob = writeObject(repo_, "hash-object -w --stdin --no-filters", w.take());
+    if (!headerBlob) return std::unexpected(headerBlob.error());
+    const auto tree = writeObject(repo_, "mktree",
+                                  std::format("100644 blob {}\trecords.ndjson\n100644 blob {}\tsegment.json\n", *recordsBlob, *headerBlob));
+    if (!tree) return std::unexpected(tree.error());
+    std::string commitArgs = "commit-tree " + *tree + " -m \"log batch\"";
+    if (!parent.empty()) commitArgs += " -p " + parent;
+    const auto commit = writeObject(repo_, commitArgs, "", kIdentity);
+    if (!commit) return std::unexpected(commit.error());
+
+    if (beforeSwap_) beforeSwap_();
+    // Compare-and-swap: the ref must still be where it was read (all zeros: it must not exist).
+    const std::string expected = parent.empty() ? std::string(commit->size(), '0') : parent;
+    if (!runGit(repo_, "update-ref \"" + ref + "\" " + *commit + " " + expected))
+        return std::unexpected(std::format("refused: {} moved while this batch was written: read again and retry", ref));
+    return {};
+}
+
+std::expected<std::vector<StreamRecord>, std::string> GitRefLog::readAt(const RefTips& tips, const StreamCursor& cursor) const
+{
+    // Each stream's commits, oldest first, then every file in one cat-file process.
+    std::vector<std::pair<std::string, std::vector<std::string>>> streams;
+    std::vector<std::string> requests;
+    for (const auto& [ref, tip] : tips) {
+        const auto chain = runGit(repo_, "rev-list --parents " + tip);
+        if (!chain) return std::unexpected(std::format("damaged: {}: its history cannot be read", ref));
+        std::vector<std::string> commits;
+        for (const std::string_view line : lines(*chain)) {
+            if (std::ranges::count(line, ' ') > 1) return std::unexpected(std::format("damaged: {}: a commit with two parents", ref));
+            commits.emplace_back(line.substr(0, line.find(' ')));
+        }
+        std::ranges::reverse(commits);
+        for (const std::string& c : commits) {
+            requests.push_back(c + ":segment.json");
+            requests.push_back(c + ":records.ndjson");
+        }
+        streams.emplace_back(ref, std::move(commits));
+    }
+
+    std::vector<StreamRecord> out;
+    std::map<WriterId, std::uint64_t> held;
+    if (!requests.empty()) {
+        const auto files = catFiles(repo_, requests);
+        if (!files) return std::unexpected(files.error());
+        std::size_t at = 0;
+        for (const auto& [ref, commits] : streams) {
+            std::uint64_t position = 0;
+            WriterId writer;
+            for (std::size_t i = 0; i < commits.size(); ++i, at += 2) {
+                auto segment = parseSegment((*files)[at], (*files)[at + 1], commits[i]);
+                if (!segment) return std::unexpected(segment.error());
+                if (i == 0) writer = segment->writer;
+                if (segment->writer != writer || refOf(writer) != ref) return std::unexpected(std::format("damaged: {} holds another writer's records", ref));
+                if (segment->first != position) return std::unexpected(std::format("damaged: {}: commit {} does not continue the stream", ref, commits[i]));
+                const auto seen = cursor.find(writer);
+                const std::uint64_t consumed = seen == cursor.end() ? 0 : seen->second;
+                for (Event& e : segment->events)
+                    if (++position > consumed) out.push_back({std::move(e), position});
+            }
+            held[writer] = position;
+        }
+    }
+    for (const auto& [writer, consumed] : cursor) {
+        const auto it = held.find(writer);
+        if (consumed != 0 && (it == held.end() || consumed > it->second)) return std::unexpected("the cursor is ahead of the store");
+    }
+    std::ranges::stable_sort(out, [](const StreamRecord& a, const StreamRecord& b) { return eventOrder(a.event, b.event) < 0; });
+    return out;
+}
+
+std::expected<std::vector<StreamRecord>, std::string> GitRefLog::read(const StreamCursor& cursor) const
+{
+    const auto now = tips();
+    if (!now) return std::unexpected(now.error());
+    return readAt(*now, cursor);
+}
+
+}  // namespace sub0canvas::app

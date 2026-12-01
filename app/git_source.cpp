@@ -44,7 +44,7 @@ std::optional<std::string> pathspecArgs(const Scope& scope)
     return out;
 }
 
-std::optional<std::string> runGit(const std::string& repo, const std::string& args, const std::string& stdinFile)
+std::optional<std::string> runGit(const std::string& repo, const std::string& args, const std::string& stdinFile, const GitEnvironment& environment)
 {
     // The rename limit is git's maximum: above git's default of 1000 files a large commit silently skips rename detection and every moved file looks
     // like a delete plus an add, which breaks block identity across the move.
@@ -55,6 +55,14 @@ std::optional<std::string> runGit(const std::string& repo, const std::string& ar
 #else
     std::string cmd = "GIT_NO_LAZY_FETCH=1 GIT_TERMINAL_PROMPT=0 GIT_OPTIONAL_LOCKS=0 ";
 #endif
+    for (const auto& [name, value] : environment) {
+        if (!shellSafe(name) || !shellSafe(value)) return std::nullopt;
+#ifdef _WIN32
+        cmd += "set " + quote(name + "=" + value) + " && ";
+#else
+        cmd += name + "=" + quote(value) + " ";
+#endif
+    }
     cmd += "git -C " + quote(repo) + " -c diff.renameLimit=32767 " + args;
     if (!stdinFile.empty()) cmd += " < " + quote(stdinFile);
 #ifdef _WIN32

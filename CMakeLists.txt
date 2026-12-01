@@ -76,12 +76,26 @@ endif()
 # The command line (app/): the I/O the pure library may not do, such as reading a git repository for `sub0canvas snapshot`.
 # The Git source and the file log (app/) are also available to a native host embedding the backend.
 if(SUB0CANVAS_TOP_LEVEL OR SUB0CANVAS_BUILD_TESTING OR SUB0CANVAS_BUILD_IO OR SUB0CANVAS_BUILD_DESKTOP)
-  add_library(sub0canvas_io STATIC app/browse_session.cpp app/cli_util.cpp app/file_log.cpp app/git_source.cpp)
+  # Sub0Platform: the tools in app/ take its file lock and the tests its check helper (sub0platform/testing/check.hpp). The library itself links neither. The
+  # ref is in cmake/sub0_deps_pinned.cmake; CPM_Sub0Platform_SOURCE (a local checkout) overrides it.
+  if(NOT TARGET Sub0Platform::sub0platform)
+    include(${CMAKE_CURRENT_LIST_DIR}/cmake/get_cpm.cmake)
+    include(${CMAKE_CURRENT_LIST_DIR}/cmake/sub0_deps_pinned.cmake)
+    CPMAddPackage(NAME Sub0Platform
+      GIT_REPOSITORY https://github.com/CraigHutchinson/Sub0Platform.git
+      GIT_TAG ${SUB0_PIN_Sub0Platform}
+      SOURCE_SUBDIR cpp)
+  endif()
+  include(${CMAKE_CURRENT_LIST_DIR}/cmake/platform_msvc.cmake)
+  sub0canvas_fix_platform_msvc()
+  add_library(sub0canvas_io STATIC app/browse_session.cpp app/cli_util.cpp app/event_log_codec.cpp app/file_log.cpp app/git_ref_document.cpp
+              app/git_ref_log.cpp app/git_source.cpp)
   add_library(sub0canvas::io ALIAS sub0canvas_io)
   target_compile_features(sub0canvas_io PUBLIC cxx_std_23)
   target_include_directories(sub0canvas_io PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/app PRIVATE lib/src)   # lib/src: json_util.hpp
   target_compile_options(sub0canvas_io PRIVATE ${SUB0CANVAS_STRICT})
-  target_link_libraries(sub0canvas_io PUBLIC sub0canvas PRIVATE simdjson::simdjson)
+  target_link_libraries(sub0canvas_io PUBLIC sub0canvas Sub0Platform::sub0platform PRIVATE simdjson::simdjson)
+  target_compile_definitions(sub0canvas_io PRIVATE SUB0CANVAS_VERSION="${PROJECT_VERSION}")
   if(SUB0CANVAS_USE_LIBGIT2)
     include(${CMAKE_CURRENT_LIST_DIR}/cmake/get_cpm.cmake)
     CPMAddPackage(NAME libgit2
@@ -209,18 +223,6 @@ if(SUB0CANVAS_BUILD_TESTING)
     add_test(NAME test_desktop COMMAND test_desktop)
     set_tests_properties(test_desktop PROPERTIES LABELS smoke TIMEOUT 45 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
   endif()
-  # The test helper (sub0platform/testing/check.hpp) comes from Sub0Platform. Only the tests link it: the library and the viewer gain no dependency.
-  # The ref is in cmake/sub0_deps_pinned.cmake; CPM_Sub0Platform_SOURCE (a local checkout) overrides it.
-  if(NOT TARGET Sub0Platform::sub0platform)
-    include(${CMAKE_CURRENT_LIST_DIR}/cmake/get_cpm.cmake)
-    include(${CMAKE_CURRENT_LIST_DIR}/cmake/sub0_deps_pinned.cmake)
-    CPMAddPackage(NAME Sub0Platform
-      GIT_REPOSITORY https://github.com/CraigHutchinson/Sub0Platform.git
-      GIT_TAG ${SUB0_PIN_Sub0Platform}
-      SOURCE_SUBDIR cpp)
-  endif()
-  include(${CMAKE_CURRENT_LIST_DIR}/cmake/platform_msvc.cmake)
-  sub0canvas_fix_platform_msvc()
   sub0canvas_add_closure_checks()
   # The Wasm reader builds only with Emscripten (SUB0CANVAS_WASM_COMPILER). Compiled natively against its one module, a header change that breaks it fails
   # every build. This proves the source and its includes, not the module, its loader or the 32-bit layout.
@@ -281,6 +283,30 @@ if(SUB0CANVAS_BUILD_TESTING)
                -P ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_native_protocol_parity.cmake)
     endif()
   endif()
+  # Sub0Fabric's shared contracts (its docs/CONTRACTS.md): its contract suite, vectors and pure layer, for test_fabric_contract alone. DOWNLOAD_ONLY and compiled
+  # here, so nothing of Sub0Canvas links Fabric and its other dependencies are not brought in. CPM_Sub0Fabric_SOURCE (a local checkout) overrides the pin.
+  include(${CMAKE_CURRENT_LIST_DIR}/cmake/get_cpm.cmake)
+  include(${CMAKE_CURRENT_LIST_DIR}/cmake/sub0_deps_pinned.cmake)
+  CPMAddPackage(NAME Sub0Fabric
+    GIT_REPOSITORY https://github.com/CraigHutchinson/Sub0Fabric.git
+    GIT_TAG ${SUB0_PIN_Sub0Fabric}
+    DOWNLOAD_ONLY YES)
+  file(GLOB fabricPure CONFIGURE_DEPENDS ${Sub0Fabric_SOURCE_DIR}/src/pure/*.cpp)
+  list(FILTER fabricPure EXCLUDE REGEX "/version[.]cpp$")   # needs Fabric's generated version header
+  add_library(sub0canvas_fabric_contract STATIC ${fabricPure})
+  target_compile_features(sub0canvas_fabric_contract PUBLIC cxx_std_23)
+  target_include_directories(sub0canvas_fabric_contract SYSTEM PUBLIC ${Sub0Fabric_SOURCE_DIR}/include PRIVATE ${Sub0Fabric_SOURCE_DIR}/src/pure)
+  target_compile_definitions(sub0canvas_fabric_contract PUBLIC SUB0FABRIC_CONFORMANCE_DIR="${Sub0Fabric_SOURCE_DIR}/conformance")
+  target_link_libraries(sub0canvas_fabric_contract PRIVATE simdjson::simdjson)
+  foreach(name test_fabric_contract test_git_ref_log)
+    add_executable(${name} lib/tests/${name}.cpp)
+    target_compile_options(${name} PRIVATE ${SUB0CANVAS_STRICT} ${SUB0CANVAS_TEST_DEBUG})
+    target_include_directories(${name} PRIVATE lib/tests)
+    target_link_libraries(${name} PRIVATE simdjson::simdjson Sub0Platform::sub0platform)
+    sub0canvas_link_test_area(${name})
+    add_test(NAME ${name} COMMAND ${name} ${CMAKE_CURRENT_BINARY_DIR}/${name}-repo)
+  endforeach()
+  target_link_libraries(test_fabric_contract PRIVATE sub0canvas_fabric_contract)
   # The corpus generator's test: determinism, counts, the blocks the library finds in what it generates (bench/corpus.hpp).
   add_executable(test_corpus lib/tests/test_corpus.cpp)
   target_compile_options(test_corpus PRIVATE ${SUB0CANVAS_STRICT} ${SUB0CANVAS_TEST_DEBUG})

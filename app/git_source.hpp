@@ -15,6 +15,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace sub0canvas::app {
@@ -70,9 +71,13 @@ private:
 /// escaped for two shells).
 [[nodiscard]] bool shellSafe(const std::string& value);
 
-/// The one process runner of the command line: `git -C repo <args>` through the shell (stdin from `stdinFile` when given), the output, or nullopt when git
-/// could not run or exited non-zero. `args` must already be shell-safe (`pathspecArgs`).
-[[nodiscard]] std::optional<std::string> runGit(const std::string& repo, const std::string& args, const std::string& stdinFile = {});
+/// Environment variables set for the git child alone, name and value.
+using GitEnvironment = std::vector<std::pair<std::string, std::string>>;
+
+/// The one process runner of the command line: `git -C repo <args>` through the shell (stdin from `stdinFile` when given, `environment` set for the child),
+/// the output, or nullopt when git could not run or exited non-zero. `args` must already be shell-safe (`pathspecArgs`).
+[[nodiscard]] std::optional<std::string> runGit(const std::string& repo, const std::string& args, const std::string& stdinFile = {},
+                                                const GitEnvironment& environment = {});
 
 /// The pathspec arguments of a scope: ` -- "a" "b"`; empty for the whole tree. nullopt when an entry holds a character the shell cannot be trusted with.
 [[nodiscard]] std::optional<std::string> pathspecArgs(const Scope& scope);

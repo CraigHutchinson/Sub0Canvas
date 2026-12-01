@@ -1,0 +1,156 @@
+#include "git_ref_document.hpp"
+
+#include "git_source.hpp"
+
+#include "json_util.hpp"
+
+#include <algorithm>
+#include <filesystem>
+#include <format>
+#include <random>
+#include <thread>
+
+namespace sub0canvas::app {
+
+namespace {
+
+constexpr int kCutAttempts = 20;
+
+std::string trimmed(std::string s)
+{
+    while (!s.empty() && (s.back() == '\n' || s.back() == '\r' || s.back() == ' ')) s.pop_back();
+    return s;
+}
+
+/// `document` in the committed `.sub0canvas/config.json`; empty when there is none.
+std::string committedDocument(const std::string& repo)
+{
+    const auto listed = runGit(repo, "ls-tree --name-only HEAD -- .sub0canvas/config.json");
+    if (!listed || trimmed(*listed).empty()) return {};
+    const auto text = runGit(repo, "cat-file blob HEAD:.sub0canvas/config.json");
+    if (!text) return {};
+    std::string name;
+    try {
+        json::withObject(*text, [&](simdjson::ondemand::object& obj) {
+            for (auto f : obj)
+                if (json::keyOf(f) == "document") name = json::toString(f.value());
+        });
+    } catch (const simdjson::simdjson_error&) {
+        return {};
+    }
+    return name;
+}
+
+/// Takes `path`, waiting up to `wait` while another process holds it.
+std::expected<sub0platform::FileLock, std::string> takeLock(const std::filesystem::path& path, std::chrono::milliseconds wait)
+{
+    std::error_code ec;
+    std::filesystem::create_directories(path.parent_path(), ec);
+    const auto until = std::chrono::steady_clock::now() + wait;
+    for (;;) {
+        auto taken = sub0platform::FileLock::tryExclusive(path);
+        if (!taken) return std::unexpected(std::format("cannot open the lock {}", path.string()));
+        if (taken->has_value()) return std::move(**taken);
+        if (std::chrono::steady_clock::now() >= until) return std::unexpected(std::format("another process holds the lock {}", path.string()));
+        std::this_thread::sleep_for(std::chrono::milliseconds{50});
+    }
+}
+
+}  // namespace
+
+std::expected<std::string, std::string> gitCommonDir(const std::string& repo)
+{
+    const auto out = runGit(repo, "rev-parse --git-common-dir");
+    if (!out) return std::unexpected(std::format("{} is not a git repository", repo));
+    std::filesystem::path path = trimmed(*out);
+    if (path.is_relative()) path = std::filesystem::path(repo) / path;
+    return path.lexically_normal().string();
+}
+
+std::expected<GitRefDocument, std::string> GitRefDocument::open(const std::string& repo, std::string name)
+{
+    auto common = gitCommonDir(repo);
+    if (!common) return std::unexpected(common.error());
+    if (name.empty()) name = committedDocument(repo);
+    if (name.empty()) name = "main";
+    const std::string encoded = encodeRefName(name);
+    json::Writer meta;
+    meta.beginObject().kv("document", name).key("producers").beginObject().kv("sub0canvas", SUB0CANVAS_VERSION).endObject().endObject();
+    const std::string text = meta.take();
+    return GitRefDocument(repo, std::move(*common), std::move(name), GitRefLog(repo, "refs/sub0canvas/" + encoded, text),
+                          GitRefLog(repo, "refs/sub0canvas-local/" + encoded, text));
+}
+
+std::expected<WriterId, std::string> GitRefDocument::writer(const std::string& actor)
+{
+    auto read = [&] {
+        const auto out = runGit(repo_, "config --local --get sub0canvas.cloneId");   // exit 1, so nullopt, when it is not set
+        return out ? trimmed(*out) : std::string{};
+    };
+    std::string id = read();
+    if (id.empty()) {
+        // Made once: two first commands at the same time must not each write their own.
+        auto held = takeLock(std::filesystem::path(commonDir_) / "sub0canvas" / "clone-id.lock", std::chrono::seconds{10});
+        if (!held) return std::unexpected(held.error());
+        id = read();
+        if (id.empty()) {
+            std::random_device random;
+            id = std::format("c-{:08x}{:08x}", random(), random());
+            if (!runGit(repo_, "config --local sub0canvas.cloneId " + id)) return std::unexpected("cannot keep the clone's id in the git configuration");
+        }
+    }
+    return WriterId{id, actor};
+}
+
+std::expected<sub0platform::FileLock, std::string> GitRefDocument::lock(const std::string& actor, std::chrono::milliseconds wait) const
+{
+    return takeLock(std::filesystem::path(commonDir_) / "sub0canvas" / (encodeRefName(name_) + "." + encodeRefName(actor) + ".lock"), wait);
+}
+
+std::expected<std::vector<Event>, std::string> GitRefDocument::replay(const std::function<void()>& betweenReadings)
+{
+    auto reading = [&]() -> std::expected<std::pair<RefTips, RefTips>, std::string> {
+        auto a = shared_.tips();
+        if (!a) return std::unexpected(a.error());
+        auto b = local_.tips();
+        if (!b) return std::unexpected(b.error());
+        return std::pair{std::move(*a), std::move(*b)};
+    };
+    auto before = reading();
+    if (!before) return std::unexpected(before.error());
+    for (int attempt = 0; attempt < kCutAttempts; ++attempt) {
+        if (attempt == 0 && betweenReadings) betweenReadings();
+        auto after = reading();
+        if (!after) return std::unexpected(after.error());
+        if (*after != *before) {   // something moved: these two readings are not one instant
+            before = std::move(after);
+            continue;
+        }
+        auto fromShared = shared_.readAt(after->first);
+        if (!fromShared) return std::unexpected(fromShared.error());
+        auto fromLocal = local_.readAt(after->second);
+        if (!fromLocal) return std::unexpected(fromLocal.error());
+        std::vector<Event> events;
+        events.reserve(fromShared->size() + fromLocal->size());
+        for (StreamRecord& r : *fromShared) events.push_back(std::move(r.event));
+        privateSubjects_.clear();
+        for (StreamRecord& r : *fromLocal) {
+            if (r.event.kind.starts_with("item.")) privateSubjects_.insert(r.event.subject);
+            events.push_back(std::move(r.event));
+        }
+        std::ranges::stable_sort(events, [](const Event& a, const Event& b) { return eventOrder(a, b) < 0; });
+        return events;
+    }
+    return std::unexpected("the log kept moving while it was read: try again");
+}
+
+std::expected<void, std::string> GitRefDocument::append(const WriterId& writer, const std::vector<Event>& batch, bool keepLocal)
+{
+    std::vector<Event> toShared, toLocal;
+    for (const Event& e : batch)
+        (keepLocal || e.kind.starts_with("sub.") || privateSubjects_.contains(e.subject) ? toLocal : toShared).push_back(e);
+    if (auto done = shared_.append(writer, toShared); !done) return done;
+    return local_.append(writer, toLocal);
+}
+
+}  // namespace sub0canvas::app
