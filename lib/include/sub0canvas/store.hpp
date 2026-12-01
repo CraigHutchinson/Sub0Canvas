@@ -249,6 +249,8 @@ public:
     [[nodiscard]] std::vector<Backlink> linksTo(std::string_view key) const;
     /// The 1-based place of an item in its layer (what `READ ISSUE n` names); 0 when unknown.
     [[nodiscard]] int numberOf(std::string_view key) const;
+    /// Who the events this store makes are from.
+    [[nodiscard]] const WriterId& writer() const { return options_.writer; }
     /// The held events in merge order, verbatim (unknown kinds and fields included, A7). Empty without `retainEvents`; after `restore`, only those folded since.
     [[nodiscard]] const std::vector<Event>& events() const { return events_; }
     /// The events folded, whether or not they are held: the number `events()` would have after a full replay.

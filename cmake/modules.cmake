@@ -102,3 +102,9 @@ sub0canvas_module(review
   DEPENDS identity layers log store history git replies support
   TESTS test_claims test_resolver test_views_sessions
   BENCH "claims " "resolver " "session ")
+
+sub0canvas_module(commands
+  SOURCES review_commands.cpp
+  HEADERS review_commands.hpp
+  DEPENDS envelope store layers identity review support
+  TESTS test_review_commands)
