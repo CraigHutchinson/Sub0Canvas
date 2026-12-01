@@ -1,4 +1,7 @@
-# Follow-up session: the Canvas as the front door (the next milestone for the full backbone integration)
+# Follow-up session: the Canvas viewer as the front door, the backbone of the portal view
+
+**Part of the next milestone, the Canvas backbone** (owner, 2026-12-01: "the next milestone is the Canvas backbone which includes the Canvas Viewer as the
+backbone of the portal view"). The squad's side of the whole milestone is its [backbone plan](https://github.com/CraigHutchinson/Sub0Squad/blob/main/docs/sessions/canvas-backbone-adoption.md).
 
 Backlog: item 1. Design (why, and the whole plan across repositories): Sub0Squad's
 [canvas-front-door.md](https://github.com/CraigHutchinson/Sub0Squad/blob/main/docs/sessions/canvas-front-door.md). **This brief holds Sub0Canvas's work items
@@ -10,7 +13,7 @@ The viewer becomes the front door to a workflow: a **shell** that a consumer ext
 through a **provider**. A reader can follow a chosen worker, see layers drawn by view specs (the task graph among them), and see which links between layers are
 stale or broken. Forward only: no loader or fallback for formats from before this. The core stays free of I/O, and the shell names no consumer.
 
-Standing of the plan: the owner calls it the next milestone. Of the design's eight owner decisions one is answered (deep links, FD13); the other seven are open,
+Standing of the plan: it is the viewer part of the next milestone. Of the design's eight owner decisions one is answered (deep links, FD13); the other seven are open,
 and the plan is carried on their recommendations until then. The rest of the owner's order for other work is not changed by this brief.
 
 ## Left
@@ -48,7 +51,7 @@ extension, with FD1a to FD5, E7 and FD12, and no consumer. The consumer's half i
 ## Done means
 
 For F1a: each F1 row's test passes after being seen failing; the fixture shows follow, hold, pin and return to latest; an opened folder replays it with no
-server; without the extension the folder opens in the plain viewer; the shell-code name check is in the suite. For the milestone: the design's phases F1 to F5.
+server; without the extension the folder opens in the plain viewer; the shell-code name check is in the suite. For the viewer part of the milestone: the design's phases F1 to F5.
 On close of each phase, move what holds into the design documents here and shorten this brief.
 
 ## Environment and constraints

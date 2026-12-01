@@ -40,7 +40,7 @@ Backlog: <item>. Design: <BACKBONE.md section and slice>.
 
 | Brief | Task |
 |---|---|
-| [canvas-front-door.md](canvas-front-door.md) | **The next milestone:** the viewer as the front door: shell, provider, follow, layer views, link health, deep links |
+| [canvas-front-door.md](canvas-front-door.md) | **Part of the next milestone, the Canvas backbone:** the viewer as the backbone of the portal view (the front door): shell, provider, follow, layer views, link health, deep links |
 | [agent-review/](agent-review/README.md) | The agent takes part in a review round: review commands, git-ref log, `sub0canvas review` (four packages left) |
 | [desktop-viewers.md](desktop-viewers.md) | Share the Git browse API and deliver native and scriptable Python viewers |
 | [cpp-coverage-follow-up.md](cpp-coverage-follow-up.md) | Close current C++ review gaps and prove the planned backend contracts |

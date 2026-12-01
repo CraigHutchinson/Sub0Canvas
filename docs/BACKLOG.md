@@ -5,7 +5,7 @@ Status: living (2026-11-30). One ordered list of what is left; an item that is d
 [REQUIREMENTS.md](REQUIREMENTS.md). Why each choice was made: [DECISIONS.md](DECISIONS.md).
 
 ```
- next milestone: the Canvas front door, F1 ─▶ F5 (item 1)
+ next milestone: the Canvas backbone, its viewer the backbone of the portal view (item 1: F1 ─▶ F5; with the squad's migration, item 2)
  now: Sub0Squad PR on v0.5.0                                     phase 2: agent review rest first      phase 3: history and scale        phase 4: widening
  gate and test audit (parallel)                                  V1a page ─▶ V1 comments ─▶ V2         S2 ─▶ P0 ─▶ P1, P2                V3-V5, G2-G5, P3-P5
  Fabric W3 ─▶ W4 ─▶ W5, W6 ─▶ W7  (other repositories)           inbox and sync = acceptance round     S3 real repositories, S4 shards   D2, D3, E1, C1
@@ -16,7 +16,8 @@ Phase 2 is sequential (each slice is used before the next is built). The rest of
 
 ## Ordered list
 
-1. **The next milestone for the full backbone integration: the Canvas as the front door** (owner, 2026-12-01; [brief](sessions/canvas-front-door.md), which
+1. **The next milestone is the Canvas backbone, which includes the Canvas viewer as the backbone of the portal view** (owner, 2026-12-01). The milestone is
+   wider than this item: the squad's move onto the canvas is its [backbone plan](https://github.com/CraigHutchinson/Sub0Squad/blob/main/docs/sessions/canvas-backbone-adoption.md) (item 2). This item is the viewer part, the front door ([brief](sessions/canvas-front-door.md), which
    holds the work items FD1a to FD13 and E7; the [design across repositories](https://github.com/CraigHutchinson/Sub0Squad/blob/main/docs/sessions/canvas-front-door.md)).
    The viewer becomes a shell that a consumer extends with data and serves through a provider: following a chosen worker, layer views (the task graph among
    them), link health, then commands. First: F1, following a worker, proved here on a fixture with no consumer. Forward only. **Deep links for sharing context
