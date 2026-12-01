@@ -8,9 +8,14 @@ endif()
 get_filename_component(REPO "${REPO}" ABSOLUTE)
 
 file(GLOB_RECURSE files "${REPO}/CMakeLists.txt" "${REPO}/cmake/*.cmake" "${REPO}/consumer/*CMakeLists.txt")
-list(FILTER files EXCLUDE REGEX "/(build|out|node_modules)/")
 set(violations 0)
 foreach(file IN LISTS files)
+  # Only the repository's own files: not a build tree, nor a hidden folder (CI fetches dependencies into .cache/ inside the checkout). Matched below REPO, so
+  # where the checkout itself sits cannot hide it.
+  file(RELATIVE_PATH relative "${REPO}" "${file}")
+  if(relative MATCHES "(^|/)(build|out|node_modules|\\.[^/]+)/")
+    continue()
+  endif()
   get_filename_component(base "${file}" NAME)
   if(base STREQUAL "sub0_deps_pinned.cmake")
     continue()
