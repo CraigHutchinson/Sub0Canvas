@@ -19,6 +19,27 @@ using namespace outline_cases;
 
 int main()
 {
+    {   // R-FOLD-13, R-FOLD-17, R-FOLD-27: the renderable view contains source, folds and prompts as distinct rows.
+        const std::string text = "int preface;\n// #region core\nint inner() {}\n// #endregion\nint after;\n";
+        const auto view = regionFoldView("src/main.cpp", "revision-a", text, {});
+        CHECK_EQ(view.folds.size(), static_cast<std::size_t>(1));
+        if (!view.folds.empty()) {
+            const auto& fold = view.folds.front();
+            CHECK(fold.path == "src/main.cpp" && fold.revision == "revision-a" && fold.target == "core");
+            CHECK(fold.first == 2 && fold.last == 4 && fold.level == FoldLevel::names);
+        }
+        CHECK_EQ(view.rows.size(), static_cast<std::size_t>(4));
+        if (view.rows.size() == 4) {
+            CHECK(view.rows[0].kind == FoldRowKind::source && view.rows[0].number == 1);
+            CHECK(view.rows[1].kind == FoldRowKind::fold && view.rows[1].number == 0);
+            CHECK(view.rows[2].kind == FoldRowKind::source && view.rows[2].number == 5);
+            CHECK(view.rows[3].kind == FoldRowKind::request && view.rows[3].number == 0);
+        }
+        CHECK_EQ(renderFoldView(view), std::string("   1| int preface;\n"
+                 "      ... (3 lines folded: 2-4; region core: inner)\n"
+                 "   5| int after;\n"
+                 "(to open a fold:  === READ: src/main.cpp SYMBOL <name> ===  )\n"));
+    }
     {   // The seam changes nothing today: foldRegions over the providers equals the regions of the outline for the path, whatever the view (R-BLK-11, R-BLK-12).
         for (const auto& [path, text] : samples()) {
             const bool py = isPythonPath(path);
@@ -153,6 +174,11 @@ int main()
         ask.path = "a.js";
         ask.symbol = "b";
         CHECK(answerRead(ask, two, false).find("6();") != std::string::npos);
+        ask.symbol = "b/go";
+        const auto read = answerRead(ask, two, false);
+        CHECK(read.find("6();") != std::string::npos && read.find("three();") == std::string::npos);
+        ask.symbol = "go";
+        CHECK(answerRead(ask, two, false).find("go' names more than one: a/go, b/go") != std::string::npos);
     }
     {   // memory-source-reads-and-lists: texts in hand behind the source seam; one revision, so history lists it and changes are unknown
         const MemorySource::Files files{{"src/b.py", "x = 1\n"}, {"src/a.js", "let a;\n"}, {"notes.md", "n\n"}};

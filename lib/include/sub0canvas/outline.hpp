@@ -4,7 +4,9 @@
 /// (includes, class and namespace lines, function signatures) with long bodies folded to one line that names the folded line range, and the worker asks
 /// for the lines it needs with a READ request. Language-light and deterministic: braces for C++, JavaScript and the like, indentation for Python.
 
+#include <cstddef>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "sub0canvas/blocks.hpp"
@@ -28,6 +30,43 @@ struct FoldRegion
 [[nodiscard]] std::vector<FoldRegion> foldRegionsOf(const Outline& outline, bool all = false);
 /// The regions of a file chosen by its PATH (the language is detected, BLOCK_DISCOVERY.md 4.2): what new code calls instead of `foldRegions(text, python, ...)`.
 [[nodiscard]] std::vector<FoldRegion> foldRegionsFor(const std::string& path, const std::string& text, bool all = false);
+
+/// Amount of detail a fold keeps available in the view.
+enum class FoldLevel { line, names, signatures, declarations, full };
+
+/// One fold in a pinned file. The endpoints are the inclusive source lines it hides.
+struct FoldRecord
+{
+    std::string path, revision, target, label;
+    int first = 0, last = 0;
+    FoldLevel level = FoldLevel::names;
+};
+
+enum class FoldRowKind { source, changed, fold, unchanged, removed, notice, request };
+
+/// Owned row text for source and messages. Only source and changed rows have a source line number.
+/// For a fold, foldIndex names the corresponding record. For an unchanged or removed run, count is its size.
+struct FoldRow
+{
+    FoldRowKind kind;
+    std::string text;
+    int number = 0, count = 0;
+    std::size_t foldIndex = 0;
+};
+
+/// The ordered rows a frontend renders and the address of every folded range.
+struct FoldView
+{
+    std::vector<FoldRow> rows;
+    std::vector<FoldRecord> folds;
+};
+
+/// Render the numbered and derived rows used by agent views. Frontends can consume the same rows directly.
+[[nodiscard]] std::string renderFoldView(const FoldView& view);
+
+/// Build the region preset at a caller-supplied path and revision.
+[[nodiscard]] FoldView regionFoldView(std::string_view path, std::string_view revision, const std::string& text,
+                                      const std::vector<std::string>& open);
 
 /// The file as a numbered view (`  12| code`). Whole when it fits `budget` characters; otherwise bodies are folded
 /// (`      ... (45 lines folded: 13-57; READ them to see)`), except regions that contain any of `focusLines` (lines named by a failure), which stay open

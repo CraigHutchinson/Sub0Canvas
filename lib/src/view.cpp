@@ -1,4 +1,5 @@
 #include "sub0canvas/view.hpp"
+#include "sub0canvas/outline.hpp"
 
 #include "anchor_json.hpp"
 #include "json_util.hpp"
@@ -623,7 +624,7 @@ void writeHunk(json::Writer& w, const LineHunk& h)
 /// changed line marked `+` in place of the space after the bar, a removal as one row of its own.
 std::string elidedText(const FileDelta& f, int context)
 {
-    const auto lines = splitLines(f.newText);
+    auto lines = splitLines(f.newText);
     const int n = static_cast<int>(lines.size());
     std::vector<bool> show(static_cast<std::size_t>(n) + 2, false), changed(static_cast<std::size_t>(n) + 2, false);
     std::map<int, int> removedAt;   // new line number the removal sits before to lines removed
@@ -638,24 +639,25 @@ std::string elidedText(const FileDelta& f, int context)
         } else mark(h.newFrom - context, h.newFrom - 1 + context);
         if (h.newTo < h.newFrom) removedAt[h.newFrom] += static_cast<int>(h.before.size());   // a pure deletion; a replacement shows its new lines
     }
-    std::string out;
+    FoldView view;
     const auto removal = [&](int at) {
-        if (const auto it = removedAt.find(at); it != removedAt.end()) out += std::format("      - ({} removed)\n", it->second);
+        if (const auto it = removedAt.find(at); it != removedAt.end()) view.rows.push_back({FoldRowKind::removed, {}, 0, it->second});
     };
     for (int i = 1; i <= n;) {
         if (show[static_cast<std::size_t>(i)]) {
             removal(i);
-            out += std::format("{:4}|{}{}\n", i, changed[static_cast<std::size_t>(i)] ? '+' : ' ', lines[static_cast<std::size_t>(i) - 1]);
+            const auto kind = changed[static_cast<std::size_t>(i)] ? FoldRowKind::changed : FoldRowKind::source;
+            view.rows.push_back({kind, std::move(lines[static_cast<std::size_t>(i) - 1]), i});
             ++i;
             continue;
         }
         int j = i;
         while (j <= n && !show[static_cast<std::size_t>(j)]) ++j;
-        out += std::format("      ... ({} lines)\n", j - i);
+        view.rows.push_back({FoldRowKind::unchanged, {}, 0, j - i});
         i = j;
     }
     removal(n + 1);
-    return out;
+    return renderFoldView(view);
 }
 
 void writeBriefMembers(json::Writer& w, const Delta& d, const DeltaBudget& budget)
