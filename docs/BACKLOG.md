@@ -97,3 +97,4 @@ Phase 2 is sequential (each slice is used before the next is built). The rest of
     remotely, with what confirmation (spending, off-machine and cancel among them); a record of every remote answer and command; what the transcript leaves out (secrets, hidden
     tags, a person's live position, which is never sent to a remote viewer). Until then the viewer and its commands stay on loopback. Installing or signing in to either service
     is the owner's step.
+

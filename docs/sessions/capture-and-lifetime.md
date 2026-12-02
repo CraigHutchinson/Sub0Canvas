@@ -40,3 +40,13 @@ the contract is offered to Fabric, and there is no compaction.
 
 ## Done means
 The CL tests pass; DECISIONS.md records the lifetime rules; the consumer's audit (Sub0Squad `docs/sessions/traceability-f1.md`) has a home for every record.
+
+## Corrections (Opus review, 2026-12-02): settle these before CL1
+* **Removal must not change what is kept.** Claims settle in merge order, and item, link and `block.carry` events in a child can act on parent subjects. So
+  cross-scope events are written to the parent's segment, and only a closed scope with no live claim is removed. CL3's test: the parent replays identically.
+* **A writer id is unique per segment** (per process). Replay drops a duplicate silently today, so a duplicate with different content is refused.
+* Checkpoint positions and subscription cursors count in merge order: they need per-writer frontiers, or removal invalidates them.
+* **To reconcile with DECISIONS:** a segment is per writer per document (a git ref) and segments belong to Fabric; the core does no I/O. Removing a ref frees
+  nothing until collection, and a pushed ref cannot be recalled. Bodies are named by `contentId`.
+* **People are never captured by default:** activity events come only from workers; a person's presence is never logged and where they looked is not recorded.
+* A scope is needed before any run exists (the new-project panel's conversation).
