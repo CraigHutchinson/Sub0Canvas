@@ -27,12 +27,13 @@ A promotion step copies what must outlive a scope (a verdict, a decision) to its
 
 | # | Item | Test seen failing first |
 |---|---|---|
-| CL1 | Segment header with scope and class; reading a document from several segments | two segments replay as one log, in lamport order |
+| CL1 | Segment header with scope, class and sealed state; a duplicate (writer, lamport) with different content is refused | the header round-trips, and one without the fields reads as class record, not sealed; the differing duplicate is refused, not dropped |
 | CL2 | Content-addressed body store beside the log | the same body put twice is stored once and read back by id |
 | CL3 | Scope removal with its record, dry run and refusal of a held or referenced scope | removing an attempt leaves its parent readable and saying what went |
 | CL4 | Hidden tags and removal apply to `events` and the viewer (with FD12) | a removed layer shows as removed |
+| CL5 | Post-run archive: copy a sealed scope's segments and bodies, with a manifest of content ids and sizes, into an archive that can be read back; removing the live copy is CL3's job | the run and its parent's cross-scope events replay identically from the archive; a body shared with a kept scope is copied, not moved; an interrupted archive leaves nothing that looks valid (temporary name, verified, then renamed); an unsealed segment is refused |
 
-CL1 and CL2 come before F1 writes much data. CL3 can follow.
+CL1 and CL2 come before F1 writes much data. CL3 and then CL5 follow.
 
 ## Compression and archives (owner's question, 2026-12-02; Opus review)
 The owner raised an archive backend with compression, and said disk space is not a concern for now. **Provisional:** no archive as the live store. A live
@@ -52,6 +53,15 @@ Reserve now, because they are costly to change later:
 
 Deferred: the codec, when to seal and compress, packing the body store, cold archives. A new compression library needs the owner's approval; a git-ref
 backend already stores compressed objects.
+
+## Owner's decisions (2026-12-02)
+Keep it lean; the canvas store comes before other work; support archiving after a run. So CL1 and CL2 are next; the archive is made after a run, never as the live store.
+
+**Provisional:** the archive starts with no new dependency: a verified directory, or a `git bundle` where git is already in use. The core does no I/O and
+runs no archiving tool.
+
+**First slice:** CL1's two tests, in the file log and store tests; then CL2 as a pure body-store interface with a memory implementation beside `contentId`, a
+file implementation in the application, and a test that puts a body twice, stores it once and reads it back.
 
 ## To settle
 Where the segment reader lives against Sub0Fabric's store contract (item 20); whether compaction (a summary replacing a segment) is ever wanted. Provisional:
