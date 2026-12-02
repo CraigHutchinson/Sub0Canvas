@@ -21,6 +21,7 @@ hold up on codebases of billions of lines.
 | [docs/CANVAS.md](docs/CANVAS.md) | the revisioned document: transactions, folded views, reads |
 | [docs/LAYERED_DOCUMENT.md](docs/LAYERED_DOCUMENT.md) | block identity, layers, the issues layer, `layered-doc-1`, prior art |
 | [docs/BLOCK_DISCOVERY.md](docs/BLOCK_DISCOVERY.md) | finding blocks in any language: providers, measured faults, slices D0-D3 |
+| [docs/FOLDING.md](docs/FOLDING.md) | folding as one model: targets, detail levels, policy, requests, budget, annotations, the elision syntax; the `regionView` review |
 | [docs/QUERY.md](docs/QUERY.md) | the `query-1` protocol: operations, bounds, cursors, the policy as data |
 | [docs/VIEWS.md](docs/VIEWS.md) | pinned and unpinned views, refresh forms, R-PIN-1..13 |
 | [docs/AUTHORING.md](docs/AUTHORING.md) | the viewer becoming an authoring tool: the server, comments, inboxes, scenarios, slices V0-V5 |
