@@ -30,22 +30,33 @@ sub0canvas_module(blocks
   DEPENDS support
   TESTS test_blocks)
 
-sub0canvas_module(replies
-  SOURCES outline.cpp edits.cpp canvas.cpp turn_control.cpp
-  HEADERS outline.hpp edits.hpp canvas.hpp turn_control.hpp
-  DEPENDS blocks support
-  TESTS test_edits test_outline test_canvas_model test_replies test_turn_control test_views
-  TEST_DEPENDS identity
-  BENCH "foldRegions" "applyReply")
-
-sub0canvas_module(log
-  SOURCES event.cpp frontier.cpp
-  HEADERS event.hpp frontier.hpp
-  DEPENDS support)
+sub0canvas_module(source
+  HEADERS source.hpp memory_source.hpp)
 
 sub0canvas_module(layers
   SOURCES layer.cpp
   HEADERS layer.hpp layer_json.hpp
+  DEPENDS support)
+
+sub0canvas_module(folding
+  SOURCES outline.cpp
+  HEADERS outline.hpp
+  DEPENDS blocks support source layers
+  TESTS test_folding
+  TEST_DEPENDS identity
+  BENCH "foldRegions" "marker read" "region view")
+
+sub0canvas_module(replies
+  SOURCES skeleton.cpp edits.cpp canvas.cpp turn_control.cpp
+  HEADERS skeleton.hpp edits.hpp canvas.hpp turn_control.hpp
+  DEPENDS folding blocks support
+  TESTS test_edits test_canvas_model test_replies test_turn_control test_views
+  TEST_DEPENDS identity
+  BENCH "applyReply")
+
+sub0canvas_module(log
+  SOURCES event.cpp frontier.cpp
+  HEADERS event.hpp frontier.hpp
   DEPENDS support)
 
 sub0canvas_module(store
@@ -73,8 +84,8 @@ sub0canvas_module(document
 
 sub0canvas_module(git
   SOURCES git_plumbing.cpp
-  HEADERS source.hpp git_plumbing.hpp
-  DEPENDS support)
+  HEADERS git_plumbing.hpp
+  DEPENDS source support)
 
 sub0canvas_module(table_reader
   SOURCES read_native_block_table.cpp

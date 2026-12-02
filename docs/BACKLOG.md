@@ -18,7 +18,7 @@ Phase 2 is sequential (each slice is used before the next is built). The rest of
 
 * **Folding is a core feature to make solid** (owner, 2026-12-02): one model of targets (any block or range), detail levels, a default policy, expand and
   detail requests, a deterministic budget and annotations; design in [FOLDING.md](FOLDING.md), requirements R-FOLD-1..14, slices F0-F7 (its section 9).
-  `regionView` (outline.hpp; `test_outline` `region-fold-full-file`; step K0 of Sub0Squad's
+  `regionView` (outline.hpp; `test_folding` `region-fold-full-file`; step K0 of Sub0Squad's
   [many-writers plan](https://github.com/CraigHutchinson/Sub0Squad/blob/main/docs/sessions/many-writers-after-backbone.md)) was built 2026-12-02 and nothing
   calls it yet. **First slice, F0: fix its defects** ([FOLDING.md](FOLDING.md) section 2, sixteen, each with a named test), worst first: views and claims see
   different regions; an unnamed `// #region` or a mismatched `#endregion` re-pairs markers silently; qualified and region-qualified names cannot be opened and bare

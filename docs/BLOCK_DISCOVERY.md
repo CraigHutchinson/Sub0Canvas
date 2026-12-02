@@ -35,7 +35,7 @@ API). A probe against the v0.2.1 library (2026-11-18, `foldRegions(text, python,
 ### 2.1 As built (D0, 2026-11-23)
 
 Built: `lib/include/sub0canvas/blocks.hpp`, `lib/src/blocks.cpp` (`OutlineNode`, `Outline`, `OutlineProvider`, `Languages` with detection by file name, extension, then the `#!` interpreter; the providers `braces` and `indent`; `defaultLanguages()`),
-`lib/src/scan.hpp` (shared line helpers), `foldRegionsOf` and `foldRegionsFor(path, ...)` in `outline.hpp`, `lib/tests/test_outline.cpp`. `foldRegions(text, python, all)` is a wrapper over the seam (Sub0Squad's calls build unchanged); canvas SYMBOL, the block index
+`lib/src/scan.hpp` (shared line helpers), `foldRegionsOf` and `foldRegionsFor(path, ...)` in `outline.hpp`, `lib/tests/test_folding.cpp` and `test_blocks.cpp`. `foldRegions(text, python, all)` is a wrapper over the seam (Sub0Squad's calls build unchanged); canvas SYMBOL, the block index
 and test localisation pass a path.
 
 **The seam was byte-identical.** A dump of `foldRegions` (both `all` values), `sectionView` and `foldedView` over every source, doc and fixture file of the repository (about 3 MB) was unchanged against the previous library; `test_golden_replay`, the mock fixtures,

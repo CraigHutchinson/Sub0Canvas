@@ -15,13 +15,15 @@ In dependency order: a module uses only modules above it.
 | `support` | private helpers: lines, JSON writing and reading, the one hash | simdjson |
 | `envelope` | the request and response envelope every command protocol shares (Sub0Fabric contract section 7); private | `support` |
 | `blocks` | finding the blocks of a file, behind the language provider seam, and the region markers laid over them | `support` |
-| `replies` | folded views and read requests, edits, the revisioned canvas, turn control: what a model reads and writes | `blocks` |
-| `log` | the event envelope, the log seam (amendment A18) and the acknowledgement frontier | `support` |
+| `source` | header-only: the document source seam and its in-memory implementation | nothing |
 | `layers` | layer data (an item and its places) and its JSON | `support` |
+| `folding` | fold regions, the folded views, read requests and their answers | `blocks`, `support`, `source`, `layers` |
+| `replies` | edits, skeletons, the revisioned canvas, turn control: what a model writes | `folding`, `blocks` |
+| `log` | the event envelope, the log seam (amendment A18) and the acknowledgement frontier | `support` |
 | `store` | the state folded from events, and inboxes over it | `log`, `layers` |
 | `identity` | block identity over revisions (`BlockIndex`), diff hunks, content ids | `blocks` |
 | `document` | the layers as a document: the snapshot writer, the diagnostic parser, layers rendered for a model | `identity`, `layers`, `store`, `replies` |
-| `git` | parsing git's output, and the document source seam | `support` |
+| `git` | parsing git's output | `source`, `support` |
 | `table_reader` | reading the native block table | `protocol` |
 | `history` | the per-scope revision index, and writing the block tables | `identity`, `git`, `table_reader` |
 | `query` | the `query-1` protocol over a document and a store | `document`, `envelope`, `store` |

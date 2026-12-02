@@ -4,6 +4,7 @@
 #include "sub0platform/testing/check.hpp"
 #include "sub0canvas/canvas.hpp"
 #include "sub0canvas/outline.hpp"
+#include "sub0canvas/skeleton.hpp"
 
 #include <string>
 

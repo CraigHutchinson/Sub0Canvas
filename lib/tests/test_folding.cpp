@@ -4,6 +4,7 @@
 #include "sub0platform/testing/check.hpp"
 #include "sub0canvas/blocks.hpp"
 #include "sub0canvas/doc_layers.hpp"
+#include "sub0canvas/memory_source.hpp"
 #include "sub0canvas/outline.hpp"
 #include "outline_cases.hpp"
 
@@ -152,6 +153,22 @@ int main()
         ask.path = "a.js";
         ask.symbol = "b";
         CHECK(answerRead(ask, two, false).find("6();") != std::string::npos);
+    }
+    {   // memory-source-reads-and-lists: texts in hand behind the source seam; one revision, so history lists it and changes are unknown
+        const MemorySource::Files files{{"src/b.py", "x = 1\n"}, {"src/a.js", "let a;\n"}, {"notes.md", "n\n"}};
+        const MemorySource source(files);
+        const auto id = source.resolve("worktree");
+        CHECK(id && !source.resolve("HEAD"));
+        const Listing all = source.list("worktree", {}), under = source.list("worktree", {"src"});
+        CHECK(all.known && all.paths == (std::vector<std::string>{"notes.md", "src/a.js", "src/b.py"}));
+        CHECK(under.paths == (std::vector<std::string>{"src/a.js", "src/b.py"}));
+        CHECK(!source.list("other", {}).known);
+        const auto read = source.read({{"worktree", "src/a.js"}, {"worktree", "gone"}, {"other", "src/a.js"}});
+        CHECK(read.size() == 3 && read[0].presence == Presence::present && read[0].text == "let a;\n");
+        CHECK(read.size() == 3 && read[1].presence == Presence::absent && read[2].presence == Presence::unknown);
+        const History h = source.history("worktree", {"src"}, 0);
+        CHECK(h.commits.size() == 1 && h.commits[0].changes.size() == 2 && !h.cut);
+        CHECK(!source.changes("worktree", "worktree"));
     }
     return finish();
 }

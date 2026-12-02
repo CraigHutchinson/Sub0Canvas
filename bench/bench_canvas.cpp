@@ -15,6 +15,7 @@
 #include "sub0canvas/native_block_table.hpp"
 #include "sub0canvas/canvas.hpp"
 #include "sub0canvas/doc_layers.hpp"
+#include "sub0canvas/markers.hpp"
 #include "sub0canvas/outline.hpp"
 
 #include <algorithm>
@@ -717,6 +718,34 @@ int main(int argc, char** argv)
                 runner.metric("foldRegions Python 1e5: regions", static_cast<double>(regions), "n");
             });
             ankerl::nanobench::doNotOptimizeAway(regions);
+        });
+    }
+
+    // The marker reader and the region view over the C++ files of the 1e5 corpus as one page, each file its own region.
+    {
+        heavy(11);
+        bench.minEpochIterations(3);
+        const auto page = [] {
+            static const std::string text = [] {
+                const Fixture& f = fixture1e5();
+                std::string out;
+                std::size_t k = 0;
+                for (const auto& path : f.cppPaths) {
+                    out += "// #region f" + std::to_string(k++) + "\n" + f.corpus.files.at(path);
+                    if (!out.ends_with('\n')) out += '\n';
+                    out += "// #endregion\n";
+                }
+                return out;
+            }();
+            return &text;
+        };
+        runner.run("marker read, 1e5 C++ lines in regions", [&] {
+            const Outline o = nestInMarkerRegions({}, *page(), "page.cpp");
+            ankerl::nanobench::doNotOptimizeAway(o.nodes.size());
+        });
+        runner.run("region view, 1e5 C++ lines in regions, one open", [&] {
+            const std::string view = regionView("page.cpp", *page(), {"f1"});
+            ankerl::nanobench::doNotOptimizeAway(view.size());
         });
     }
 
