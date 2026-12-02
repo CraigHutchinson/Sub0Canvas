@@ -47,6 +47,10 @@ one test (`region-fold-full-file`, `lib/tests/test_outline.cpp:277-296`), which 
 Worst, in order: 1 (two region sets), 2 and 3 (silent re-pairing, which moves claim boundaries), 5 and 6 (cannot name what to open), 4 (most languages
 have no regions), 8 (contradicts R-VIEW-2).
 
+**As fixed (2026-12-02, slice F0):** defects 1 to 6, 8 to 14 are fixed and tested (`test_outline`, `test_claims`). Left: 7 in part (a region written outside the
+one its dotted name puts it in is now reported; claims still nest by name), 15 for the older views, 16 (folds as data, slice F1). Known limits of the marker
+reader: a `/*` inside a script regular expression opens a comment to it, and multi-line strings of languages other than script and Python are not followed.
+
 ## 3. What the outline providers can supply today (verified in `lib/src/blocks.cpp`)
 
 | fact a summary needs | `braces@4` (C-like) | `indent@2` (Python) | `markdown@1` | marker regions |
@@ -262,11 +266,12 @@ Each: test written first and seen failing; quick tier green; no consumer change 
 | **F0** | Fix the section 2 defects: one marker reader for views and claims (comment styles, unnamed and named ends, name = first word, comments and strings skipped, duplicates and mismatches reported, no dropped node); `regionView` opens qualified and region-qualified names, refuses ambiguous ones, never folds under three lines, folds Python bodies whole, caps labels, reports `partial`, ends with the request footer; `answerRead` reads a region by name | the sixteen named in section 2 (`test_claims` for `region-set-same-for-every-caller` and `region-nesting-dotted-agrees-with-position`); `region-fold-full-file` changed for defect 8 | none: `regionView` has no caller; claims change only for texts with the faulty markers |
 | **F1** | A view returns its folds as data beside the text; the fold line pinned as an R-REN rendering | `fold-view-structured-matches-text` | none (additive); Sub0Squad's `compactFolds` moves to the data behind its `SUB0SQUAD_FOLDS` |
 | **F2** | Container nodes (class, struct, namespace, enum; Python `class`), access sections, declarations without bodies, boilerplate ranges, from the heuristic providers (`braces@5`, `indent@3`) | `container-nodes-identities-unchanged` (the identity index and `foldRegions` byte-identical over the repository, as D0's dump) | none, gated by the byte-identical dump |
-| **F3** | `foldView(path, text, spec)` with the five levels and the two requests; the three existing views become presets of it | `fold-levels-superset`, `more-raises-one-level`, `fold-never-moves-a-block` | none in Canvas; Sub0Squad behind `SUB0SQUAD_FOLDS=levels` |
+| **F3** | `foldView(path, text, spec)` with the five levels and the two requests; the three existing views become presets of it | `fold-levels-superset`, `more-raises-one-level`, `fold-never-moves-a-block`, `file-target-line-and-names` (section 11.8) | none in Canvas; Sub0Squad behind `SUB0SQUAD_FOLDS=levels` |
 | **F4** | The deterministic budget picker | `fold-budget-deterministic` (same bytes twice, fits whenever the all-floor view fits, reports otherwise) | none |
 | **F5** | Policy as data and in-text annotations on markers | `fold-policy-precedence` | none |
 | **F6** | Store annotations and volatile regions anchored by `SourceAnchor` | `anchored-annotation-follows-edit`, `volatile-region-folds-like-marker` (`test_claims`: claimable) | consumer side `SUB0SQUAD_STORE=1` |
 | **F7** | The syntax comparison of section 5 (Sub0Squad dogfood job); the offline token table here | offline: a `Sub0Canvas_Bench` metrics row per syntax and level; online: the squad's paired-seed scenario | `SUB0SQUAD_FOLDS=<arm>` |
+| **F8** | One surface: folder and file as targets, runs, path-qualified addresses, the tree order, file summaries (section 11) | `test_outline` `surface-view-runs-and-addresses`, `surface-view-deterministic-order`, `surface-file-summary-stale-marked`; metric `surface-view-cost-proportional` | none in Canvas (a new function); Sub0Squad behind `SUB0SQUAD_FOLDS=surface`; the viewer as a view definition |
 
 ## 10. Prior art (searched 2026-12-02)
 
@@ -295,3 +300,182 @@ each arm must be checked in the view actually sent.
   skeletons).
 * No published comparison of elision markers, of detail levels against a token budget, or of models copying markers into edits was found. The search was short:
   that is not proof there is none.
+
+## 11. One surface: the project as a flattened view
+
+The owner's words (2026-12-02, verbatim):
+
+> We also should include an expanded view for the canvas, but to be considered if it fits now or later. This is that the canvas is a singular surface, files
+> are part of that surface and not swperate canvas entities. So what I mean is that a view of a single file in a project would also include the other files in
+> that project, just folded down to just the filename or folder, potentially with file summaries. So for multi file workflows the canvas view would have the
+> files the agent is working on expanded in view and the files in-between folded via virtual blocks for compactness and so forth. It's similar to the viewer
+> where you select a file to view, but as a flattened canvas, same content, just unified view.
+
+Read as: **folder** and **file** are fold targets above the ones of 4.1, with the same levels; the task's files are open and everything else folds to its name
+(and a summary when there is one); consecutive files the task does not touch collapse into one derived line; the content is what the viewer's tree and file pane
+show, in one column. Nothing in the document changes: the surface is a view (R-FOLD-1).
+
+**Clarified by the owner (2026-12-02):** "this means the multi file and single file canvas view that the squad uses is somewhat very similar." So there is
+**one view**, over a set of files, and a single file is that set with one member. This brings one part of the surface forward from F8: **F3's `foldView` takes a
+list of files from the start** (each fold record already carries its path, 11.8), and the squad calls it the same way for one file or several. Folder targets,
+collapsed runs and summaries stay in F8. Where the sections below say a view of one file is built first, read it as a list of one.
+
+### 11.0 Removing what the one view replaces
+
+Owner, same day: keep a clean ship and remove tech debt as the backbone improves. Each removal belongs to the slice that makes it possible:
+
+| replaced | by | slice |
+|---|---|---|
+| `foldedView`, `sectionView`, `regionView` as separate renderers | presets of `foldView`, then the callers move and the three functions go | F3, removed once Sub0Squad has moved |
+| the `bool python` parameters and `isPythonPath` callers | the language chosen from the path | F3 |
+| Sub0Squad's regex over the fold line (`compactFolds`) | folds returned as data | F1 |
+
+### 11.1 What exists (verified in code at `4a17ff0`)
+
+| part | state | where |
+|---|---|---|
+| many files in one canvas | built: per-file revisions and transactions, `paths()` sorted by full path, `files()` | `canvas.hpp:28-34`, `:63-91` (`:81`, `:83`) |
+| a folder tree with counts | built in the query layer: `Folder` keeps subfolders, files and `filesBelow` as files are added, so a listing never counts what it does not list | `query.hpp:83-88`, `query.cpp:165` |
+| paged folder listing | built: `tree` answers folders then files by name, cursor the last name, page sizes as policy, `visited` as the cost metric | `query.cpp:330-375`, `query.hpp:45`, `:129-132` |
+| a scope of many files at one position | built: `pinAtTip(canvas, prefixes)` pins every file under the prefixes, one override per file; `inScope`; a view's `scope` | `view.hpp:35-49`, `:55`, `:111` |
+| reads | one path at a time (`Session::read`); a READ of a path alone answers the outline | `session.hpp:204`, `outline.hpp:46-52` |
+| folded views | one file each (`foldedView`, `sectionView`, `regionView`) | `outline.hpp:35`, `:39`, `:44` |
+| claims | on a file or `path#region`; `applyWithinClaims` checks one transaction, one file | `claims.hpp:39-41`, `:122` |
+| a view over many files | **not built** (CANVAS.md "Not built": a cross-file outline) | |
+
+So the tree, the per-file pins and the per-file views exist; what is missing is one rendering that walks the tree and calls the per-file view for each open file.
+
+### 11.2 Folder and file as targets
+
+They nest above the targets of 4.1: folder, then file, then region, namespace and class, then function. Same five levels, each a superset of the one below:
+
+| level | folder | file |
+|---|---|---|
+| **L0 line** | `src/net/  14 files` | `src/net/http.cpp  412 lines` |
+| **L1 names** | L0 plus its children's names, subfolders first, capped (`+12 more`) | L0 plus its summary (11.7) and its top-level targets' names, capped: the outline as one line |
+| **L2 signatures** | each child at L1 | the top-level targets at L2 (today's `sectionView` with nothing open) |
+| **L3 declarations** | each child file at L2, subfolders at L1 | every line that is not a function body |
+| **L4 full** | opened: each child at its own policy level | the text |
+
+Opening a folder opens **one level**: its files take their own levels, so a folder at L4 never pulls a subtree's text into the view. Every ancestor folder
+of a shown file shows at least its L0 line, so the surface keeps the shape of the tree. A file header names its revision (`=== src/net/http.cpp r7 ===`).
+
+### 11.3 Runs: the files in between
+
+A **run** is a maximal sequence of consecutive siblings in one folder (11.5's order), all at L0, none named by the task or a request. It renders as one line:
+`… 37 files: a.cpp .. z.cpp (src/util/)`. A folder all of whose children would be one run shows as its own L0 line instead. A run never crosses a folder (so
+it has one address and its counts come from one folder). It is the merge step of 4.5 ("adjacent L0 siblings merge into their parent's L0") made addressable:
+derived by the view, never stored, never a block or an identity. Expanding a run lists its members at L0, paged as `tree` is.
+
+### 11.4 Addressing: names and line numbers are per file
+
+* **Addresses carry the path:** `src/net/http.cpp` a file, `src/net/` a folder (trailing slash), `src/net/http.cpp#app.core` or `#Parser::term` a target in a
+  file (the claim form, `claims.hpp:39`), `src/util/[a.cpp..z.cpp]` a run, `=== READ: path LINES a-b ===` lines. The request forms already name a path.
+* **Line numbers are the file's**, at every level, under each file header. The surface never numbers itself as a whole: a global number would move whenever an
+  earlier file changed, while transactions, revisions, claims and rebases are all per file (`canvas.hpp:28-34`).
+* **A bare name** (`startLoop`) resolves within the files shown open; if it matches in two, it is refused naming both `path#name` (R-FOLD-7 across files).
+* **The base is per file:** the view records the revision of every file it shows or names (a `Pin` with one override per file, as `pinAtTip` writes it), so an
+  edit to any of them names the revision it was shown, and a file shown only by name is still pinned.
+* **An edit by lines to a file the agent saw only folded** is refused naming the file ("READ it first"); a `SYMBOL` edit to a target named in the view is
+  allowed (owner choice 4).
+
+### 11.5 Order and determinism
+
+One total order: depth first; in each folder subfolders first, then files; names compared byte by byte. It is the order `tree` already pages in
+(`query.cpp:343-375`), so the viewer's tree and the flattened view agree. `Canvas::paths()` is plain string order (`a.txt` sorts before `a/b.cpp`) and differs:
+the surface uses the tree order, and a test pins it. Given the same tree at the pin, texts, outlines, annotations, policy, requests and budget, the bytes are
+identical (R-FOLD-9): no clock, no file-system order, no hash order.
+
+### 11.6 Budget and cost proportional to the answer
+
+* **What is touched:** the ancestors of each open target (`folder()` costs the path's depth, `query.hpp:107`), the siblings listed or counted, and the texts
+  of files shown at L1 or above. A file at L0 needs no text; a whole-folder run needs no visit below it (`filesBelow` is kept). A run inside a folder costs the
+  entries it spans; past a policy cap (as `maxScan`, `query.hpp:59`) it says `≥ n files`. Nothing walks the repository (R-SCALE-1, R-AUTH-1).
+* **The picker** is 4.5's with folder, file and run targets: open files keep at least their policy level; other files' floor is L0; the distance in the tree
+  from the open set enters the ordering key, so far folders give up detail first and the open files' neighbours last.
+* **Outlines** for files at L1 and above come from the per-content-id cache (R-SCALE-6, partly built), so a file unchanged across turns is not re-parsed.
+* **Large repositories (profile B, 440,000 files, a third sidecars):** files the classifier marks binary, sidecar or generated (R-SCALE-5) never show above
+  L0 unless asked and are counted in runs (`+147 .meta`), by a default policy rule, not code. A line-count total per folder (`linesBelow`) would need keeping
+  as `filesBelow` is; until then a folder's L0 shows files only.
+
+### 11.7 File summaries
+
+One record shape (4.6), three sources:
+
+| source | what | current when | default |
+|---|---|---|---|
+| **derived** | lines, language, the top-level names; the file's first doc comment, module docstring or first heading | always (computed from the shown text) | on |
+| **authored** | a person's line: a `summary:` field on a file-level marker in the text, or a store record | in text: as the text is; as a record: while its anchor resolves | on when present |
+| **model-written** | a store record with writer, model and the file's content id (`textId`) | only while the file's content id equals the recorded one; otherwise shown marked `summary r12` or dropped by policy | off unless the policy enables it (choice 11 of section 8) |
+
+The file's content id is the anchor for a whole-file summary: staleness is exact and costs nothing to check. Folders get derived summaries only (counts and
+child names); an authored folder summary is a store record anchored to the folder path (owner choice 6).
+
+### 11.8 What F0 to F3 must keep, so this is not precluded
+
+* **F0:** names resolve within one `(path, text)`; no region name is global across files (`path#region` stays the address); an ambiguity refusal returns its
+  candidates as data, so the surface can prefix paths.
+* **F1:** every fold record carries its `path` and the file's revision as well as `target, from, to, level, label`, even in a one-file view; the request
+  footer names the path, never "the current file".
+* **F2:** target kinds are an open set (folder, file and run are added above, never inside a provider); nothing about folders enters the outline layer.
+* **F3:** `foldView(path, text, spec)` takes levels keyed by path-qualified names; **the file itself is a target** (L0 and L1 are its header and outline
+  line); the cost of a file at each level is exposed, pure, so a cross-file picker can call it per file; line numbers stay per file. With these, F8 calls
+  `foldView` per open file unchanged.
+
+### 11.9 Recommendation: later, as F8 after F4; the four constraints of 11.8 now
+
+Later, because what a folded file shows is F3's levels and how much fits is F4's picker: built before them, the surface would carry its own budget that F4
+replaces. Nor is it on the critical path: Sub0Squad's many-writer plan puts one document per directive (`design-first.md` 3.8), and its K3 leaves file items
+unchanged, so multi-file canvas workflows arrive after M1. The constraints of 11.8 cost nothing in F0 to F3 and keep F8 additive.
+
+**F8:** `surfaceView(source, pin, spec)` over a small source interface (a folder lookup, a text by path and revision, a cached outline) that `QueryDocument`
+implements, and a `Canvas` with a `Pin` through an adapter that builds the tree once (fine at run size; the query document at repository size). Tests, written
+first and seen failing: `test_outline` `surface-view-runs-and-addresses` (3 folders, 12 files; two files open in different folders show at their levels under
+headers with per-file numbers; the rest collapse to one run per folder; a READ of a run lists it; `READ path#name` in a folded file opens it; a bare name in
+two files is refused naming both; the same bytes twice) and `surface-view-deterministic-order` (`a.txt` and `a/` in the tree order, unlike `paths()`); metric
+`surface-view-cost-proportional` (10^5 files in 10^3 folders: `visited` grows with the open files and their depth, not with the file count). Switch: none in
+Canvas; Sub0Squad behind `SUB0SQUAD_FOLDS=surface`; the viewer as a view definition (backlog item 1).
+
+### 11.10 Owner choices (default in bold)
+
+| # | choice | default | alternative |
+|---|---|---|---|
+| 1 | when | **later, F8 after F4; 11.8's constraints now** | now, over today's per-file views and a separate budget |
+| 2 | order | **the tree order (folders first, byte-wise names)** | the task's files first; plain path order |
+| 3 | opening a folder | **one level** | the whole subtree |
+| 4 | a line edit to a file shown only folded | **refused, "READ it first"; a SYMBOL edit to a named target allowed** | allowed |
+| 5 | binary, sidecar and generated files | **counted in runs, never named above L0 unless asked** | hidden entirely |
+| 6 | folder summaries | **derived; authored as a store record** | a folder README's first line |
+| 7 | runs across folders | **no: a run is within one folder** | across folders |
+
+## 12. Folding as a module: where it stands and what to clean up (assessed 2026-12-02)
+
+**Can it be iterated on its own today? Only in part.** Per-test runs work (`ctest -R test_outline`), and the area gate selects by module. But folding has no
+module: the fold code sits in `replies` (`outline.cpp`, beside edits, the canvas and turn control), so a fold change selects all of `replies`' tests and its
+users; the marker reader sits in `blocks`, which has **no tests of its own**; the only benchmark row is `foldRegions` (none for the marker reader or the region
+view); and no command renders a view, so trying a syntax or a level means writing a test.
+
+What is tangled:
+
+| what | where | problem |
+|---|---|---|
+| fold regions, three view renderers, read requests and answers, skeletons, language by suffix | `outline.cpp` (411 lines) | five jobs in one file; skeletons are not folding |
+| providers, language detection, marker reader | `blocks.cpp` (715 lines) | the marker reader is a separate thing, shared with claims |
+| region and block tests in one program | `test_outline.cpp`, linked as `replies` | `blocks` is only tested through a module above it |
+| elided diff rendering | `view.cpp` (`elidedText`) | a second `...` format beside the fold line |
+| "name matches" logic | `answerRead`, `sectionView`, `regionView` | three rules for opening by name |
+| `bool python` | the older fold calls | the language is already derivable from the path |
+
+**Plan, before F1 adds more.** Each step keeps output byte-identical unless said, and removes what it replaces.
+
+| step | what | proof |
+|---|---|---|
+| M1 | `markers.cpp` / `markers.hpp` out of `blocks.cpp`, still in module `blocks`; `test_blocks` takes the outline, language and marker cases | existing cases pass unchanged; `blocks` has its own tests |
+| M2 | a module **`folding`** (`DEPENDS blocks support`): fold regions, the views, read requests and answers; `test_folding`; bench rows `foldRegions` (moved), `marker read`, `region view` | module boundary check; `ctest -L area:folding`; timing rows recorded on a quiet machine |
+| M3 | F1 in that module: a view is computed as data, then rendered by one renderer; one name resolver for views and reads; `elidedText` uses the renderer | `fold-view-structured-matches-text`; the three views' output unchanged on a corpus dump |
+| M4 | a command to render a view from a file (`sub0canvas fold <file> [--open name]`), the bench-side tool for syntax and level trials (F7) | an `app` test on a fixture |
+| then | F2, F3 (one `foldView` over a list of files), after which `foldedView`, `sectionView`, `regionView` and the `bool python` calls go once Sub0Squad has moved | section 11.0 |
+
+Skeletons (`expandSkeleton`) stay in `replies`. **Maintenance to plan in:** Sub0Squad builds against this checkout and calls `foldRegions`, `sectionView`,
+`answerRead`, `isPythonPath` and the marker reader (its `canvas_agent.cpp`, `fork.cpp`, `shared_page.cpp`), so M1 and M2 keep the public headers' names until
+it has moved, and each step is checked against its suite.

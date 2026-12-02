@@ -205,7 +205,7 @@ its slice is built.
 
 ### Folding (R-FOLD; FOLDING.md)
 
-Folding is a core feature (owner, 2026-12-02). Slices F0-F7 are FOLDING.md section 9; the defects F0 fixes are its section 2.
+Folding is a core feature (owner, 2026-12-02). Slices F0-F8 are FOLDING.md section 9; the defects F0 fixes are its section 2.
 
 | id | requirement | serves | slice | status | check |
 |---|---|---|---|---|---|
@@ -223,6 +223,13 @@ Folding is a core feature (owner, 2026-12-02). Slices F0-F7 are FOLDING.md secti
 | R-FOLD-12 | A fold never hides fewer than three lines, and never costs more than it hides (R-VIEW-2 for every view). | U1 | F0 | open (`regionView` folds one-line bodies and empty regions) | `test_outline` `region-view-never-folds-short-bodies` |
 | R-FOLD-13 | A view returns its folds as data (target, range, level, label) beside its text; the fold line and the request forms are one pinned rendering (R-REN), changed only by measurement. | U1 | F1, F7 | open (Sub0Squad parses the fold line with a regex) | `test_outline` `fold-view-structured-matches-text` |
 | R-FOLD-14 | A volatile region (a store record, not in the text) folds, opens, annotates and is claimed as a marker region is, and never becomes a block in the identity index. | U1, U5 | F6 | open | `test_outline` `volatile-region-folds-like-marker`; `test_claims` |
+| R-FOLD-15 | Folder and file are fold targets with the five levels (FOLDING.md 11.2); opening a folder opens one level; every ancestor of a shown file shows its name line. | U1, U2, U7 | F8 | open | `test_outline` `surface-view-runs-and-addresses` |
+| R-FOLD-16 | Consecutive siblings in one folder, all at the lowest level and not named by the task or a request, collapse to one run line (count, first and last name, folder); a run is derived, addressable, lists its members when expanded, and is never stored or an identity. | U1, U4 | F8 | open | `test_outline` `surface-view-runs-and-addresses` |
+| R-FOLD-17 | On a view of many files every address carries its path (`path`, `path/`, `path#target`, a run, `path LINES a-b`); line numbers are per file at every level; the view records the revision of every file it shows or names; a bare name in two files is refused naming both. | U1, U2 | F0, F1, F8 | open (views are one file each; folds carry no path) | `test_outline` `surface-view-runs-and-addresses`, `fold-view-structured-matches-text` (path and revision in each fold) |
+| R-FOLD-18 | A view of many files follows one total order (depth first, subfolders before files, byte-wise names: the `tree` order); the same inputs give the same bytes. | all | F8 | open | `test_outline` `surface-view-deterministic-order` |
+| R-FOLD-19 | A view of many files costs in proportion to its open files, their ancestors and the siblings it lists or counts; no file's text is read unless it is shown above its name line; binary, sidecar and generated files stay at the lowest level by policy. | U4 | F8 | open | metric `surface-view-cost-proportional` (`visited`, 10^5 files) |
+| R-FOLD-20 | A file summary is derived (always current), authored (text or store record) or model-written (a store record naming writer and the file's content id, off unless policy enables it); a summary whose content id differs from the file's is shown marked with its revision or dropped by policy. | U1, U7 | F8 (derived), F6 (records) | open | `test_outline` `surface-file-summary-stale-marked` |
+| R-FOLD-21 | The one-file folding of F0 to F3 keeps a view of many files additive: names resolve within one path, the file itself is a target (name line and outline line), and the cost of a file at each level is exposed as a pure function. | all | F0-F3 | open | `test_outline` `file-target-line-and-names`; `fold-view-structured-matches-text` |
 
 ### The backbone (R-BB; BACKBONE.md section 3)
 

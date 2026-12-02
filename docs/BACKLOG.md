@@ -24,12 +24,18 @@ Phase 2 is sequential (each slice is used before the next is built). The rest of
   different regions; an unnamed `// #region` or a mismatched `#endregion` re-pairs markers silently; qualified and region-qualified names cannot be opened and bare
   names are ambiguous; only `// #region` is read (no Python, C#, HTML or CSS regions); one-line bodies fold against R-VIEW-2; a region cannot be read by name.
   Then F1 (folds as data, the fold line pinned) before Sub0Squad builds on the view. The syntax comparison (F7) is a Sub0Squad dogfood job.
+* **One surface, the project as a flattened view** (owner, 2026-12-02, "now or later"): folder and file as fold targets, runs of untouched files as one line,
+  path-qualified addresses with per-file line numbers, file summaries ([FOLDING.md](FOLDING.md) section 11, R-FOLD-15..21). Recommended later, as slice F8 after
+  F4; what F0 to F3 must keep so it stays additive is its 11.8 (R-FOLD-21).
 * **A no-lost-commit check over a canvas's transaction log** (that plan's K4): every committed line is in the tip or was replaced by a later commit that touched
   it; a seeded overwrite is reported naming the commit. Beside `applyWithinClaims`.
 * **Volatile regions:** temporary, not written into the text, anchored to a line range (also inside a function), claimable like a marker region and gone with the
   run. For taking existing code and delegating areas of it, or splitting responsibility within a block. Not supported now; `anchor.hpp` is the likely base.
   Not needed until work starts from existing code. In the folding model a volatile region is an anchored store record, the same shape as an annotation
   ([FOLDING.md](FOLDING.md) 4.6, slice F6, R-FOLD-14).
+
+**Direction (owner, 2026-12-02):** one view for one file or many, and a clean ship: a slice that brings a better mechanism removes what it replaces
+([FOLDING.md](FOLDING.md) section 11).
 
 ## Ordered list
 
