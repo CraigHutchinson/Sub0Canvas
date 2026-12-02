@@ -32,6 +32,9 @@ std::expected<FileLogHeader, std::string> parseHeader(std::string_view line)
                 auto v = f.value();
                 if (key == "schema") schemaOk = json::toString(v) == kSchema;
                 else if (key == "document") h.document = json::toString(v);
+                else if (key == "scope") h.scope = json::toString(v);
+                else if (key == "class") h.retention = json::toString(v);
+                else if (key == "sealed") h.sealed = v.get_bool();
                 else if (key == "producers") {
                     for (auto p : v.get_object()) {
                         const std::string tool{json::keyOf(p)};
@@ -57,7 +60,16 @@ std::expected<FileLogHeader, std::string> parseHeader(std::string_view line)
 
 std::string fileLogHeaderLine(const FileLogHeader& header)
 {
-    return eventsHeaderLine(header.document, header.producers, header.extra);
+    json::Writer members;   // written as an object, whose braces are stripped
+    members.beginObject();
+    if (!header.scope.empty()) members.kv("scope", std::string_view{header.scope});
+    if (header.retention != "record") members.kv("class", std::string_view{header.retention});
+    if (header.sealed) members.key("sealed").raw("true");
+    members.endObject();
+    const std::string_view whole = members.view();
+    std::string extra{whole.substr(1, whole.size() - 2)};
+    if (!header.extra.empty()) extra += (extra.empty() ? "" : ",") + header.extra;
+    return eventsHeaderLine(header.document, header.producers, extra);
 }
 
 namespace {
@@ -122,6 +134,7 @@ std::expected<FileLog, std::string> FileLog::open(const std::filesystem::path& p
     if (exists) {
         auto s = scan(path);
         if (!s) return std::unexpected(s.error());
+        if (s->header.sealed) return std::unexpected(std::format("{} is sealed: it can be read, not appended to", path.string()));
         if (s->torn != 0) {
             std::filesystem::resize_file(path, s->whole, ec);   // cut back to the last whole line so the next append starts clean
             if (ec) return std::unexpected(std::format("cannot cut the torn tail of {}: {}", path.string(), ec.message()));

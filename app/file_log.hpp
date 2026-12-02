@@ -24,6 +24,10 @@ struct FileLogHeader
     std::string document;                                          ///< what the events are about (a project, an attempt)
     std::vector<std::pair<std::string, std::string>> producers;    ///< tool name to version, in the order given
     std::string extra;                                             ///< header members this version does not know, as raw JSON members, kept and written back
+    // The segment's lifetime (docs/sessions/capture-and-lifetime.md). A member at its default is not written, so a header without them reads the same.
+    std::string scope{};                                           ///< what the segment belongs to (project, run, task, attempt); empty: not stated
+    std::string retention = "record";                              ///< `class` in the file: record, artefact or scratch
+    bool sealed = false;                                           ///< no more will be written: `open` refuses it, `read` does not
 };
 
 /// An append-only event log in a file. Opening an existing file reads it (discarding a torn tail); opening a missing or empty one writes the header. `append`
@@ -33,7 +37,8 @@ class FileLog final : public Log
 {
 public:
     /// Opens `path` for appending. For a new file `header` is written; for an existing one it is read and `header` is ignored (`header()` is the file's).
-    /// The error names the first problem: an unreadable file, a first line that is not a canvas-events-1 header, a whole line that is not an event.
+    /// The error names the first problem: an unreadable file, a first line that is not a canvas-events-1 header, a whole line that is not an event, a
+    /// sealed log.
     [[nodiscard]] static std::expected<FileLog, std::string> open(const std::filesystem::path& path, FileLogHeader header = {});
 
     /// Reads a log without opening it for writing (a reader that must not touch the file): the header and every whole event.

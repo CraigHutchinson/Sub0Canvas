@@ -510,6 +510,7 @@ std::expected<void, std::string> Store::restore(const Checkpoint& cp)
     headWriter_ = baseWriter_ = meta.headWriter;
     eventCount_ = meta.events;
     droppedLate_ = 0;
+    conflicts_ = 0;
     return {};
 }
 
@@ -602,9 +603,15 @@ void Store::rebuild()
     for (const Event& held : events_) fold(held);
 }
 
+void Store::countIfConflicting(const Event& e)
+{
+    const auto it = std::lower_bound(events_.begin(), events_.end(), e, [](const Event& a, const Event& b) { return eventOrder(a, b) < 0; });
+    if (it != events_.end() && eventOrder(*it, e) == 0 && *it != e) ++conflicts_;
+}
+
 bool Store::append(const Event& e)
 {
-    if (seen_.contains(e.writer, e.lamport)) return false;
+    if (seen_.contains(e.writer, e.lamport)) { countIfConflicting(e); return false; }
     if (afterHead(e)) {
         accept(e);
     } else {
@@ -622,19 +629,28 @@ void Store::merge(std::vector<Event> batch)
 {
     const auto before = [](const Event& a, const Event& b) { return eventOrder(a, b) < 0; };
     std::stable_sort(batch.begin(), batch.end(), before);
-    batch.erase(std::unique(batch.begin(), batch.end(), [](const Event& a, const Event& b) { return eventOrder(a, b) == 0; }), batch.end());
-    batch.erase(std::remove_if(batch.begin(), batch.end(), [&](const Event& e) { return seen_.contains(e.writer, e.lamport); }), batch.end());
+    // The first delivery of a writer and lamport wins (the sort is stable); a later one that differs is counted, never folded.
+    batch.erase(std::unique(batch.begin(), batch.end(), [&](const Event& a, const Event& b) {
+        if (eventOrder(a, b) != 0) return false;
+        if (a != b && !seen_.contains(a.writer, a.lamport)) ++conflicts_;   // one already seen is compared with the held event below
+        return true;
+    }), batch.end());
+    batch.erase(std::remove_if(batch.begin(), batch.end(), [&](const Event& e) {
+        if (!seen_.contains(e.writer, e.lamport)) return false;
+        countIfConflicting(e);
+        return true;
+    }), batch.end());
     if (batch.empty()) return;
     const auto firstAfter = std::partition_point(batch.begin(), batch.end(), [&](const Event& e) { return !afterHead(e); });   // sorted: the late ones come first
     if (firstAfter == batch.begin() || !options_.retainEvents) {
-        droppedLate_ += static_cast<std::size_t>(firstAfter - batch.begin());   // without held events there is nothing to fold a late one in among
+        droppedLate_ += static_cast<std::uint32_t>(firstAfter - batch.begin());   // without held events there is nothing to fold a late one in among
         if (options_.retainEvents) events_.reserve(events_.size() + batch.size());
         for (auto it = firstAfter; it != batch.end(); ++it) accept(std::move(*it));
         return;
     }
     if (base_) {   // what sorts before the restored checkpoint is inside it already, and cannot be placed
         const auto keep = std::partition_point(batch.begin(), batch.end(), [&](const Event& e) { return beforeBase(e); });
-        droppedLate_ += static_cast<std::size_t>(keep - batch.begin());
+        droppedLate_ += static_cast<std::uint32_t>(keep - batch.begin());
         batch.erase(batch.begin(), keep);
     }
     for (const Event& e : batch) { seen_.insert(e.writer, e.lamport); ++eventCount_; }

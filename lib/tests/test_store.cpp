@@ -90,6 +90,25 @@ int main()
         CHECK(eventOrder(a, b) < 0 && eventOrder(b, c) < 0 && eventOrder(c, d) < 0 && eventOrder(a, a) == 0);
     }
     {
+        // CL1: a second event with a held writer and lamport but different content is refused and counted, not silently dropped; the same event again is not.
+        const Event first = putEvent("p", "w1", 1, "k", "A"), other = putEvent("p", "w1", 1, "k", "B");
+        Store s;
+        CHECK(s.append(first));
+        CHECK(!s.append(first));
+        s.merge({first});
+        CHECK_EQ(s.conflicts(), std::size_t{0});
+        CHECK(!s.append(other));
+        CHECK_EQ(s.conflicts(), std::size_t{1});
+        s.merge({other});
+        CHECK_EQ(s.conflicts(), std::size_t{2});
+        CHECK_EQ(s.item("k")->item.title, std::string("A"));
+        CHECK_EQ(s.eventCount(), std::uint64_t{1});
+        Store batch;
+        batch.merge({first, other, first});
+        CHECK_EQ(batch.conflicts(), std::size_t{1});
+        CHECK_EQ(batch.item("k")->item.title, std::string("A"));
+    }
+    {
         // R-BB-2, R-BB-3: a re-derived issues layer over 5 turns. Hand-written truth, by turn:
         //   1: A B C offered        -> three opens                                  (3 events: 3 puts)
         //   2: A C                  -> B vanished: done by the source               (1 event)

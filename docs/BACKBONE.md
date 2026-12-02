@@ -428,7 +428,7 @@ Two smaller fixes the viewer asked for are adopted: turn files are written with 
 Snapshot bundles carry block events in their turn slices. The store's event log is a separate persistence format.
 
 **The event log file**, `events.ndjson`, schema `canvas-events-1`: one `Event` per line, as section 3.3, first line
-`{"schema":"canvas-events-1","document":"..."}`. A torn final line is discarded on open.
+`{"schema":"canvas-events-1","document":"..."}`, with `scope`, `class` and `sealed` where they are not the default (empty, `record`, false). A torn final line is discarded on open.
 
 **SARIF export** of the issues layer (results with locations; `partialFingerprints` = the item key) remains a cheap later step for CI viewers.
 

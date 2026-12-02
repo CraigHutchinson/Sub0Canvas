@@ -150,6 +150,34 @@ int main()
         }
     }
     {
+        // CL1 (docs/sessions/capture-and-lifetime.md): the header states the segment's scope, retention class and whether it is sealed, and they round-trip.
+        FileLogHeader h{"calc", {}, {}};
+        h.scope = "proj/run-1";
+        h.retention = "scratch";
+        h.sealed = true;
+        const std::string line = sub0canvas::app::fileLogHeaderLine(h);
+        CHECK_EQ(line, std::string(R"({"schema":"canvas-events-1","document":"calc","producers":{},"scope":"proj/run-1","class":"scratch","sealed":true})"));
+        spit(dir / "sealed.ndjson", line + "\n" + line1 + "\n");
+        const auto log = FileLog::read(dir / "sealed.ndjson");
+        CHECK(log.has_value());
+        if (log) {
+            CHECK_EQ(log->header().scope, std::string("proj/run-1"));
+            CHECK_EQ(log->header().retention, std::string("scratch"));
+            CHECK(log->header().sealed);
+            CHECK(log->header().extra.empty());
+        }
+        // A sealed segment is not appended to.
+        CHECK(!FileLog::open(dir / "sealed.ndjson").has_value());
+        // A header without them (every log written before): no scope, class record, not sealed.
+        const auto old = FileLog::read(file);
+        CHECK(old.has_value());
+        if (old) {
+            CHECK(old->header().scope.empty());
+            CHECK_EQ(old->header().retention, std::string("record"));
+            CHECK(!old->header().sealed);
+        }
+    }
+    {
         // R-BB-1 over a real file: a store writing through a FileLog, and a store that only reads the file afterwards, hold the same snapshot; so does a store
         // that does not keep its events, and one restored from a checkpoint and caught up from the file's tail (B1b).
         fs::remove(dir / "store.ndjson");

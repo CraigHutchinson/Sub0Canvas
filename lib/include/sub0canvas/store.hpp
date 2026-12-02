@@ -218,7 +218,7 @@ public:
     /// Merges foreign or replayed events: sorted, de-duplicated, folded once. Not forwarded to the sink.
     void merge(std::vector<Event> events);
     /// Appends one event as given (its writer and lamport are the caller's) and forwards it to the sink. Returns false when an event with that writer and
-    /// lamport is already held.
+    /// lamport is already held; if its content differs from the held one it is also counted in `conflicts()`.
     [[nodiscard]] bool append(const Event& e);
     /// Makes an event of this store's writer with the next lamport value, appends it and returns it (valid until the next call that adds an event).
     [[nodiscard]] const Event& emit(std::string kind, std::string subject, std::string payload);
@@ -257,6 +257,10 @@ public:
     [[nodiscard]] std::uint64_t eventCount() const { return eventCount_; }
     /// Late events dropped because `retainEvents` is off or they precede a restored checkpoint (see `StoreOptions::retainEvents`).
     [[nodiscard]] std::size_t droppedLate() const { return droppedLate_; }
+    /// Events refused by `append`, `merge` or `replay` because a different event with the same writer and lamport came first: two writers share an id, or a
+    /// log was altered. Counted per delivery. Only a held event can be compared, so a store without `retainEvents`, and the part before a restored
+    /// checkpoint, cannot tell a different event from a repeat.
+    [[nodiscard]] std::size_t conflicts() const { return conflicts_; }
     /// The lamport value of the last event in merge order (0 when empty).
     [[nodiscard]] std::uint64_t head() const { return eventCount_ == 0 ? 0 : headLamport_; }
     /// What this store holds, as a frontier: per writer, the highest lamport value folded (clause C4 of Fabric's contract: of ALL the events held).
@@ -287,6 +291,7 @@ private:
         std::map<WriterId, std::map<std::uint64_t, std::uint64_t>> runs_;   ///< writer to run start to run end (inclusive)
     };
 
+    void countIfConflicting(const Event& e);          ///< for an event whose writer and lamport were seen: compares it with the held one, if held
     void fold(const Event& e);
     void rebuild();                                  ///< resets to the restored checkpoint (or empty) and folds the held events
     void accept(const Event& e);                     ///< folds an event that sorts after everything folded, and notes it (copied if events are held)
@@ -306,7 +311,8 @@ private:
     std::optional<Checkpoint> base_;   ///< the restored checkpoint: what a rebuild starts from
     WriterId headWriter_, baseWriter_;
     std::uint64_t headLamport_ = 0, baseLamport_ = 0, eventCount_ = 0;
-    std::size_t droppedLate_ = 0;
+    std::uint32_t droppedLate_ = 0;   ///< 32 bits each, so the two counters cost one word (the lean store budget is exact)
+    std::uint32_t conflicts_ = 0;
     std::uint64_t epoch_ = 0;     ///< putLayer calls so far: the mark for `touchedBy`
 };
 
