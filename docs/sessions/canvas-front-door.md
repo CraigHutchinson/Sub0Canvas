@@ -13,8 +13,11 @@ The viewer becomes the front door to a workflow: a **shell** that a consumer ext
 through a **provider**. A reader can follow a chosen worker, see layers drawn by view specs (the task graph among them), and see which links between layers are
 stale or broken. Forward only: no loader or fallback for formats from before this. The core stays free of I/O, and the shell names no consumer.
 
-Standing of the plan: it is the viewer part of the next milestone. Of the design's eight owner decisions one is answered (deep links, FD13); the other seven are open,
-and the plan is carried on their recommendations until then. The rest of the owner's order for other work is not changed by this brief.
+Standing of the plan: it is the viewer part of the next milestone. All eight of the design's owner decisions are answered (2026-12-02; the design, section 11), and F1 may start.
+Those that shape the items here: the viewer may control runs on loopback (F2, F4), with a new-project panel where the prompt is iterated with a scoping agent session worker
+(not yet an item); the consumer's old portal is replaced in F1, so its run, home, evidence and engine views are missing until F2; a person's live position is published by
+default, on this machine only, never logged (F5); the first-party squad extension may run script in the shell (to be designed before the first such script; FD5 stays data
+only); where a person looked is not recorded. The rest of the owner's order for other work is not changed by this brief.
 
 ## Left
 
