@@ -30,16 +30,9 @@ bool safeScope(std::string_view scope)
     }
 }
 
-struct Read
+std::expected<ScopeContents, std::string> readRoot(const fs::path& root, std::string_view scope)
 {
-    std::vector<ScopeSegment> removed;
-    std::vector<Event> kept;
-    std::uint64_t head = 0;   ///< the highest lamport value seen anywhere
-};
-
-std::expected<Read, std::string> readRoot(const fs::path& root, std::string_view scope)
-{
-    Read out;
+    ScopeContents out;
     const std::string inside = std::string{scope} + "/";
     std::error_code ec;
     std::vector<fs::path> files;
@@ -62,7 +55,7 @@ std::expected<Read, std::string> readRoot(const fs::path& root, std::string_view
         if (events.size() != log->size()) return std::unexpected(std::format("{} could not be read whole", name));
         for (const Event& e : events) out.head = std::max(out.head, e.lamport);
         if (!goes) {
-            out.kept.insert(out.kept.end(), std::make_move_iterator(events.begin()), std::make_move_iterator(events.end()));
+            out.others.insert(out.others.end(), std::make_move_iterator(events.begin()), std::make_move_iterator(events.end()));
             continue;
         }
         const std::string at = file.parent_path().lexically_relative(root).generic_string();
@@ -70,12 +63,14 @@ std::expected<Read, std::string> readRoot(const fs::path& root, std::string_view
         std::error_code sizeError;
         const std::uintmax_t bytes = fs::file_size(file, sizeError);
         if (sizeError) return std::unexpected(std::format("{}: {}", name, sizeError.message()));
-        out.removed.push_back({name, at, log->header().sealed, static_cast<std::uint64_t>(bytes), std::move(events)});
+        out.segments.push_back({name, at, log->header().sealed, static_cast<std::uint64_t>(bytes), std::move(events)});
     }
     return out;
 }
 
-std::expected<Read, std::string> readFor(const fs::path& root, std::string_view scope)
+}  // namespace
+
+std::expected<ScopeContents, std::string> readScope(const fs::path& root, std::string_view scope)
 {
     if (!safeScope(scope)) return std::unexpected(std::format("'{}' is not a scope name", scope));
     if (parentScope(scope).empty()) return std::unexpected("a root scope is not removed: there is no parent to record it");
@@ -84,22 +79,20 @@ std::expected<Read, std::string> readFor(const fs::path& root, std::string_view 
     return readRoot(root, scope);
 }
 
-}  // namespace
-
 std::expected<RemovalPlan, std::string> planRemoval(const fs::path& root, std::string_view scope, Instant now)
 {
-    auto read = readFor(root, scope);
+    auto read = readScope(root, scope);
     if (!read) return std::unexpected(read.error());
-    return planScopeRemoval(scope, read->removed, read->kept, now);
+    return planScopeRemoval(scope, read->segments, read->others, now);
 }
 
 std::expected<RemovalPlan, std::string> removeScope(const fs::path& root, std::string_view scope, std::string_view reason, const WriterId& self, Instant now,
                                                     std::string time)
 {
     if (!safePart(self.writer)) return std::unexpected(std::format("'{}' cannot name a segment", self.writer));
-    auto read = readFor(root, scope);
+    auto read = readScope(root, scope);
     if (!read) return std::unexpected(read.error());
-    RemovalPlan plan = planScopeRemoval(scope, read->removed, read->kept, now);
+    RemovalPlan plan = planScopeRemoval(scope, read->segments, read->others, now);
     if (!plan.allowed()) return plan;
     const std::string parent = parentScope(scope);
     {

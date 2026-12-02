@@ -1,6 +1,6 @@
 # Follow-up session: capture everything, and give it a lifetime
 
-Status: brief and design, 2026-12-02; built so far: CL1 (file log and store), CL2 and the first slice of CL3. Backlog: item 1, needed by F1.
+Status: brief and design, 2026-12-02; built so far: CL1 (file log and store), CL2, and first slices of CL3 and CL5. Backlog: item 1, needed by F1.
 
 ## Goal
 As the backbone, the canvas can capture every step a consumer takes, including model requests and replies, and can later remove an area, a task or a project's
@@ -49,6 +49,12 @@ event names a body yet, nothing removes or lists bodies (CL3, CL5), and a put is
 that is not a segment and a header stating another scope are errors. **Not covered:** nothing stops a writer still writing (nothing seals), no body is swept,
 no git-ref backend, no promotion step, no viewer; every segment under the root is read for each plan. **Provisional:** a link out of the removed scope to a
 kept item does not refuse.
+
+**CL5, first slice, as built (2026-12-02):** `app::sealScope` rewrites each header as sealed, keeping the event lines byte for byte. `app::archiveScope` copies
+a sealed scope into a directory: its segments, `parent.ndjson` (other scopes' events on its subjects), the bodies the caller names, and `manifest.json`
+(`canvas-archive-1`, each file's content id and size), built at a temporary name, read back, then renamed. `app::readArchive` checks every named file.
+**Not covered:** no event kind names a body, so the caller lists them; nothing stops a writer during sealing; no flush to disk before the rename; no
+`git bundle` form; no command line.
 
 ## Compression and archives (owner's question, 2026-12-02; Opus review)
 The owner raised an archive backend with compression, and said disk space is not a concern for now. **Provisional:** no archive as the live store. A live

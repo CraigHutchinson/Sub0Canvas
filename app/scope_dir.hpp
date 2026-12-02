@@ -7,8 +7,20 @@
 #include <expected>
 #include <filesystem>
 #include <string>
+#include <vector>
 
 namespace sub0canvas::app {
+
+/// A scope's segments (nested scopes included) with their events, and every other event under the root.
+struct ScopeContents
+{
+    std::vector<ScopeSegment> segments;
+    std::vector<Event> others;
+    std::uint64_t head = 0;   ///< the highest lamport value seen anywhere
+};
+
+/// Reads every segment under `root`, with the errors `planRemoval` lists.
+[[nodiscard]] std::expected<ScopeContents, std::string> readScope(const std::filesystem::path& root, std::string_view scope);
 
 /// A dry run: reads every segment under `root` and says what removing `scope` would take or why not. Changes nothing. An error is something that cannot be
 /// judged: a bad or root scope name, no such directory, an unreadable segment, a file in the scope that is not a segment of it.
