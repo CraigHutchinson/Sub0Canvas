@@ -290,9 +290,66 @@ int main()
         CHECK(racer.find("  12|   go();") != std::string::npos);
         const std::string both = regionView("a.js", page, {"app.games.racer", "startLoop"});
         CHECK(both.find("   4|   tick();") != std::string::npos);
-        CHECK(both.find("halt();") == std::string::npos && both.find("   6| function stopLoop() {") != std::string::npos);
-        CHECK(both.find("(1 lines folded: 7-7; stopLoop)") != std::string::npos);
+        CHECK(both.find("   7|   halt();") != std::string::npos);   // a one-line body is never folded (R-VIEW-2)
         CHECK(regionView("a.js", page, {"app.core"}).find("halt();") != std::string::npos);
+    }
+    {   // the marker reader and the region view hold up (docs/FOLDING.md section 2)
+        const auto names = [](const Outline& o) {
+            std::string all;
+            const auto walk = [&](const auto& self, const std::vector<OutlineNode>& nodes) -> void {
+                for (const OutlineNode& n : nodes) {
+                    if (n.kind != "region") continue;
+                    all += "[" + n.name + "]";
+                    self(self, n.children);
+                }
+            };
+            walk(walk, o.nodes);
+            return all;
+        };
+        const auto read = [](const std::string& path, const std::string& text) { return nestInMarkerRegions(defaultLanguages().outline(path, text), text, path); };
+        // region-unnamed-marker-keeps-pairing, region-endregion-name-mismatch-partial, region-duplicate-name-reported, region-nesting-dotted-agrees-with-position
+        const Outline unnamed = read("a.js", "// #region app\n// #region\nx = 1;\n// #endregion\ny = 2;\n// #endregion\n");
+        CHECK(unnamed.partial && unnamed.nodes.size() == 1 && unnamed.nodes[0].last == 6);
+        CHECK(read("a.js", "// #region a\n// #endregion b\n").partial);
+        CHECK(read("a.js", "// #region a\n// #endregion\n// #region a\n// #endregion\n").partial);
+        CHECK(read("a.js", "// #region app\n// #endregion\n// #region app.core\n// #endregion\n").partial);
+        CHECK(!read("a.js", "// #region app.core\n// #endregion app.core\n// #region app.games\n// #endregion\n").partial);
+        // region-name-first-word-rest-description
+        CHECK_EQ(names(read("a.js", "// #region app.core\tloop and timers\n// #endregion\n")), std::string{"[app.core]"});
+        // region-markers-per-comment-style
+        CHECK_EQ(names(read("a.ts", "//#region a\n//#endregion\n/* #region b */\n/* #endregion */\n")), std::string{"[a][b]"});
+        CHECK_EQ(names(read("a.py", "# region a\nx = 1\n# endregion\n#region b\n#endregion\n")), std::string{"[a][b]"});
+        CHECK_EQ(names(read("a.cs", "#region a\n#endregion\n")), std::string{"[a]"});
+        CHECK_EQ(names(read("a.cpp", "#pragma region a\n#pragma endregion\n")), std::string{"[a]"});
+        CHECK_EQ(names(read("a.html", "<!-- #region a -->\n<p>don't</p>\n<!-- #endregion -->\n")), std::string{"[a]"});
+        CHECK_EQ(names(read("a.md", "# region of the brain\n")), std::string{});
+        // region-marker-in-comment-or-string-ignored
+        CHECK_EQ(names(read("a.js", "/*\n// #region c\n// #endregion\n*/\nconst s = `\n// #region t\n// #endregion\n`;\n")), std::string{});
+        // region-view-opens-qualified-name, region-view-never-folds-short-bodies, region-view-reports-partial, region-view-crlf-rows
+        const std::string two = "// #region a\r\nfunction go() {\r\n  one();\r\n  two();\r\n  three();\r\n}\r\n// #endregion\r\n// #region b\r\nfunction go() {\r\n  4();\r\n  5();\r\n  6();\r\n}\r\n// #endregion\r\n// #region e\r\n// #endregion\r\n";
+        const std::string inA = regionView("a.js", two, {"a/go"});
+        CHECK(inA.find("one();") != std::string::npos && inA.find("4();") == std::string::npos);
+        CHECK(inA.find('\r') == std::string::npos);
+        CHECK(inA.find("  15| // #region e") != std::string::npos);
+        const std::string which = regionView("a.js", two, {"go"});
+        CHECK(which.find("one();") == std::string::npos && which.find("'go' names more than one: a/go, b/go") != std::string::npos);
+        CHECK(regionView("a.js", "// #region a\nx\ny\nz\n", {}).find("region markers") != std::string::npos);
+        CHECK(inA.find("=== READ: a.js SYMBOL ") != std::string::npos);
+        // region-view-python-folds-whole-body
+        const std::string py = "# region a\ndef go():\n    one()\n    two()\n    three()\n# endregion\n# region b\ndef stop():\n    four()\n    five()\n    six()\n# endregion\n";
+        const std::string openPy = regionView("a.py", py, {"b/stop"});
+        CHECK(regionView("a.py", py, {"a"}).find("six()") == std::string::npos);
+        CHECK(openPy.find("six()") != std::string::npos && openPy.find("three()") == std::string::npos);
+        // region-label-capped-and-nested
+        std::string many = "// #region big\n// #region big.inner\n// #endregion\n";
+        for (int i = 0; i < 20; ++i) many += "function f" + std::to_string(i) + "() {}\n";
+        const std::string label = regionView("a.js", many + "// #endregion\n", {});
+        CHECK(label.find("region big: big.inner, f0") != std::string::npos && label.find("more") != std::string::npos && label.find("f19") == std::string::npos);
+        // read-symbol-opens-region
+        ReadRequest ask;
+        ask.path = "a.js";
+        ask.symbol = "b";
+        CHECK(answerRead(ask, two, false).find("6();") != std::string::npos);
     }
     return finish();
 }

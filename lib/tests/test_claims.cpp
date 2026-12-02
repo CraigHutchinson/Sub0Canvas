@@ -477,5 +477,24 @@ int main()
         CHECK(!applyWithinClaims(canvas, late, b, kA, 400).ok);
         CHECK(checkClaim(b, policy, kB, region("app.core"), 400).has_value());
     }
+    {   // region-set-same-for-every-caller: a marker inside a function is no region to a view, so it is none to a claim either
+        const std::string text = "// #region a\nfunction f() {\n// #region inner\n  g();\n// #endregion\n}\n// #endregion\n";
+        Canvas canvas;
+        canvas.addFile("a.js", text);
+        MemoryLog log;
+        Store a = makeStore(kA, ClaimPolicy::standard(), &log);
+        ClaimRequest r;
+        r.kind = TargetKind::region;
+        r.target = "a.js#a";
+        CHECK(takeClaim(a, ClaimPolicy::standard(), kA, r, 100).has_value());
+        Transaction t;
+        t.path = "a.js";
+        t.baseRevision = 1;
+        CanvasOp op;
+        op.from = op.to = 3;
+        op.text = "  // no longer a marker";
+        t.ops.push_back(op);
+        CHECK(applyWithinClaims(canvas, t, a, kA, 110).ok);
+    }
     return finish();
 }

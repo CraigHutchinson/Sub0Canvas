@@ -3,6 +3,7 @@
 #include "scan.hpp"
 
 #include <algorithm>
+#include <set>
 #include <cctype>
 #include <cstdlib>
 #include <format>
@@ -233,36 +234,86 @@ namespace {
 
 struct Hidden { int from, to; std::string label; };
 
-bool named(const OutlineNode& n, const std::vector<std::string>& open)
-{
-    return std::any_of(open.begin(), open.end(), [&](const std::string& s) { return n.name == s || (n.kind != "region" && leafName(n.name) == s); });
-}
+/// A node a name may open, with the region it stands in.
+struct Openable { const OutlineNode* node; std::string within; };
 
-bool holdsOpen(const OutlineNode& n, const std::vector<std::string>& open)
+void openables(const std::vector<OutlineNode>& nodes, const std::string& within, std::vector<Openable>& out)
 {
-    return std::any_of(n.children.begin(), n.children.end(), [&](const OutlineNode& c) { return named(c, open) || holdsOpen(c, open); });
-}
-
-void functionNames(const OutlineNode& n, std::string& out)
-{
-    for (const OutlineNode& c : n.children) {
-        if (c.kind == "region") functionNames(c, out);
-        else if (!c.name.empty()) out += (out.empty() ? "" : ", ") + c.name;
+    for (const OutlineNode& n : nodes) {
+        out.push_back({&n, within});
+        openables(n.children, n.kind == "region" ? n.name : within, out);
     }
 }
 
-void hide(const std::vector<OutlineNode>& nodes, const std::vector<std::string>& open, bool inRegion, std::vector<Hidden>& out)
+std::string addressOf(const Openable& o) { return o.within.empty() || o.node->kind == "region" ? o.node->qualifiedName : o.within + "/" + o.node->qualifiedName; }
+
+/// The nodes `names` open: by region name, function name, qualified name or `region/function`. A name that fits several opens none and is said so.
+std::set<const OutlineNode*> resolve(const std::vector<Openable>& all, const std::vector<std::string>& names, std::string& notes)
 {
+    std::set<const OutlineNode*> out;
+    for (const std::string& name : names) {
+        std::vector<const Openable*> fits;
+        for (const Openable& o : all) {
+            const OutlineNode& n = *o.node;
+            const bool leaf = n.kind != "region" && (n.name == name || leafName(n.qualifiedName) == name);
+            if (leaf || n.qualifiedName == name || (!o.within.empty() && n.kind != "region" && (o.within + "/" + n.name == name || o.within + "/" + n.qualifiedName == name)))
+                fits.push_back(&o);
+        }
+        if (fits.size() == 1) {
+            out.insert(fits.front()->node);
+            continue;
+        }
+        notes += "(" + (fits.empty() ? "nothing is named '" + name + "'" : "'" + name + "' names more than one: ");
+        for (std::size_t i = 0; i < fits.size(); ++i) notes += (i ? ", " : "") + addressOf(*fits[i]);
+        notes += ")\n";
+    }
+    return out;
+}
+
+bool holdsOpen(const OutlineNode& n, const std::set<const OutlineNode*>& open)
+{
+    return std::any_of(n.children.begin(), n.children.end(), [&](const OutlineNode& c) { return open.contains(&c) || holdsOpen(c, open); });
+}
+
+/// The nested regions and then the functions a folded region holds.
+void heldNames(const OutlineNode& n, std::vector<std::string>& regions, std::vector<std::string>& functions)
+{
+    for (const OutlineNode& c : n.children) {
+        if (c.kind == "region") {
+            regions.push_back(c.name);
+            heldNames(c, regions, functions);
+        } else if (!c.name.empty()) {
+            functions.push_back(c.name);
+        }
+    }
+}
+
+std::string regionLabel(const OutlineNode& n)
+{
+    constexpr std::size_t kNamed = 12;
+    std::vector<std::string> names, functions;
+    heldNames(n, names, functions);
+    names.insert(names.end(), functions.begin(), functions.end());
+    std::string label = "region " + n.name;
+    for (std::size_t i = 0; i < names.size() && i < kNamed; ++i) label += (i ? ", " : ": ") + names[i];
+    if (names.size() > kNamed) label += std::format(", +{} more", names.size() - kNamed);
+    return label;
+}
+
+void hide(const std::vector<OutlineNode>& nodes, const std::set<const OutlineNode*>& open, bool inRegion, bool python, std::vector<Hidden>& out)
+{
+    constexpr int kWorthFolding = 3;   // R-VIEW-2: one or two lines show
+    const auto fold = [&](int from, int to, std::string label) {
+        if (to - from + 1 >= kWorthFolding) out.push_back({from, to, std::move(label)});
+    };
     for (const OutlineNode& n : nodes) {
-        if (named(n, open)) continue;
+        if (open.contains(&n)) continue;
         if (n.kind != "region") {
-            if (inRegion && n.bodyFrom > 0 && n.bodyTo - 1 >= n.bodyFrom) out.push_back({n.bodyFrom, n.bodyTo - 1, n.name});
+            if (inRegion && n.bodyFrom > 0) fold(n.bodyFrom, python ? n.bodyTo : n.bodyTo - 1, n.name);
         } else if (holdsOpen(n, open)) {
-            hide(n.children, open, true, out);
+            hide(n.children, open, true, python, out);
         } else {
-            std::string provides;
-            functionNames(n, provides);
-            out.push_back({n.first, n.last, "region " + n.name + (provides.empty() ? "" : ": " + provides)});
+            fold(n.first, n.last, regionLabel(n));
         }
     }
 }
@@ -272,9 +323,12 @@ void hide(const std::vector<OutlineNode>& nodes, const std::vector<std::string>&
 std::string regionView(const std::string& path, const std::string& text, const std::vector<std::string>& open)
 {
     const auto lines = splitLines(text);
-    const Outline outline = nestInMarkerRegions(defaultLanguages().outline(path, text), text);
+    const Outline outline = nestInMarkerRegions(defaultLanguages().outline(path, text), text, path);
+    std::vector<Openable> all;
+    openables(outline.nodes, {}, all);
+    std::string notes;
     std::vector<Hidden> hidden;
-    hide(outline.nodes, open, false, hidden);
+    hide(outline.nodes, resolve(all, open, notes), false, isPythonPath(path), hidden);
     std::string out;
     std::size_t next = 0;
     for (int line = 1; line <= static_cast<int>(lines.size()); ++line) {
@@ -284,9 +338,13 @@ std::string regionView(const std::string& path, const std::string& text, const s
             line = h.to;
             continue;
         }
-        out += std::format("{:4}| ", line) + lines[static_cast<std::size_t>(line - 1)] + "\n";
+        std::string row = lines[static_cast<std::size_t>(line - 1)];
+        while (!row.empty() && row.back() == '\r') row.pop_back();
+        out += std::format("{:4}| ", line) + row + "\n";
     }
-    return out;
+    if (outline.partial) notes += "(the region markers are unbalanced, repeated or out of place: some regions may be missing)\n";
+    if (!hidden.empty()) notes += "(to open a fold:  === READ: " + path + " SYMBOL <name> ===  )\n";
+    return out + notes;
 }
 
 std::vector<ReadRequest> parseReadRequests(const std::string& reply)
@@ -329,6 +387,17 @@ std::string answerRead(const ReadRequest& r, const std::string& text, bool pytho
         for (const auto& f : foldRegions(text, python, true)) {
             const std::string n = f.name.substr(f.name.rfind(':') == std::string::npos ? 0 : f.name.rfind(':') + 1);
             if (f.name == r.symbol || n == r.symbol) { from = f.first; to = f.bodyTo + (python ? 0 : 1); found = true; break; }
+        }
+        if (!found) {
+            const auto find = [&](const auto& self, const std::vector<OutlineNode>& nodes) -> const OutlineNode* {
+                for (const OutlineNode& n : nodes) {
+                    if (n.kind == "region" && n.name == r.symbol) return &n;
+                    if (const OutlineNode* inner = self(self, n.children)) return inner;
+                }
+                return nullptr;
+            };
+            const Outline regions = nestInMarkerRegions(defaultLanguages().outline(r.path, text), text, r.path);
+            if (const OutlineNode* region = find(find, regions.nodes)) { from = region->first; to = region->last; found = true; }
         }
         if (!found) return "=== " + r.path + ": no function named '" + r.symbol + "' (use LINES a-b) ===\n";
     }

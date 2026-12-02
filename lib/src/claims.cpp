@@ -518,7 +518,7 @@ void regionsHolding(const std::vector<OutlineNode>& nodes, int from, int to, std
     for (const OutlineNode& n : nodes) {
         const bool inside = to < from ? from > n.first && from <= n.last : from > n.first && to < n.last;
         if (!inside) continue;
-        out.push_back(n.name);
+        if (n.kind == "region") out.push_back(n.name);
         regionsHolding(n.children, from, to, out);
     }
 }
@@ -536,7 +536,9 @@ TxResult applyWithinClaims(Canvas& canvas, const Transaction& tx, const Store& s
     std::vector<CanvasChangeSpan> spans = entry.spans;
     if (spans.empty()) spans.push_back({entry.from, entry.to, entry.delta});
     const std::string before = canvas.text(tx.path);
-    const Outline regions = nestInMarkerRegions({}, before);
+    // The same reading a view makes (docs/FOLDING.md): a marker inside a function is no region to either.
+    const auto read = [&](const std::string& text) { return nestInMarkerRegions(defaultLanguages().outline(tx.path, text), text, tx.path); };
+    const Outline regions = read(before);
     for (const CanvasChangeSpan& span : spans) {
         std::vector<std::string> holding;
         regionsHolding(regions.nodes, span.from, span.to, holding);
@@ -552,10 +554,10 @@ TxResult applyWithinClaims(Canvas& canvas, const Transaction& tx, const Store& s
         if (other) why += std::format(": {} is held by {}/{} until {}", other->target, other->holder.ns, other->holder.writer, other->expires);
         return refuse(std::move(why));
     }
-    const Outline after = nestInMarkerRegions({}, trial.text(tx.path));
+    const Outline after = read(trial.text(tx.path));
     const auto count = [](const auto& self, const std::vector<OutlineNode>& nodes) -> std::size_t {
-        std::size_t n = nodes.size();
-        for (const OutlineNode& node : nodes) n += self(self, node.children);
+        std::size_t n = 0;
+        for (const OutlineNode& node : nodes) n += (node.kind == "region" ? 1 : 0) + self(self, node.children);
         return n;
     };
     if ((after.partial && !regions.partial) || count(count, after.nodes) < count(count, regions.nodes)) return refuse("the change breaks the region markers of " + tx.path);
