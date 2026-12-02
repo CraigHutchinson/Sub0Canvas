@@ -551,6 +551,69 @@ Outline Languages::outline(std::string_view path, std::string_view text) const
 const OutlineProvider& bracesProvider() { static const BracesProvider p; return p; }
 const OutlineProvider& indentProvider() { static const IndentProvider p; return p; }
 
+namespace {
+
+/// Puts `node` into the innermost of `into` that holds it whole; false when a region boundary cuts it.
+bool placeInRegion(std::vector<OutlineNode>& into, OutlineNode&& node)
+{
+    for (OutlineNode& r : into) {
+        if (r.kind != "region" || node.last < r.first || node.first > r.last) continue;
+        if (node.first > r.first && node.last < r.last) return placeInRegion(r.children, std::move(node));
+        return false;
+    }
+    const auto at = std::find_if(into.begin(), into.end(), [&](const OutlineNode& n) { return n.first > node.first; });
+    into.insert(at, std::move(node));
+    return true;
+}
+
+}  // namespace
+
+Outline nestInMarkerRegions(Outline outline, std::string_view text)
+{
+    const auto insideBlock = [&](int line) {
+        return std::any_of(outline.nodes.begin(), outline.nodes.end(), [&](const OutlineNode& n) { return line > n.first && line <= n.last; });
+    };
+    std::vector<OutlineNode> open, closed;   // closed regions arrive innermost first
+    int line = 0;
+    for (std::size_t start = 0; start < text.size();) {
+        const std::size_t end = std::min(text.find('\n', start), text.size());
+        std::string_view s = text.substr(start, end - start);
+        start = end + 1;
+        ++line;
+        while (!s.empty() && (s.front() == ' ' || s.front() == '\t')) s.remove_prefix(1);
+        while (!s.empty() && (s.back() == '\r' || s.back() == ' ')) s.remove_suffix(1);
+        const bool begins = s.starts_with("// #region "), ends = s == "// #endregion" || s.starts_with("// #endregion ");
+        if ((!begins && !ends) || insideBlock(line)) continue;
+        if (begins) {
+            OutlineNode r;
+            r.kind = "region";
+            r.name = std::string{s.substr(11)};
+            r.qualifiedName = r.name;
+            r.signature = std::string{s};
+            r.first = r.nameLine = line;
+            open.push_back(std::move(r));
+        } else if (open.empty()) {
+            outline.partial = true;
+        } else {
+            OutlineNode r = std::move(open.back());
+            open.pop_back();
+            r.last = r.bodyTo = line;
+            r.bodyFrom = r.first + 1;
+            closed.push_back(std::move(r));
+        }
+    }
+    if (!open.empty()) outline.partial = true;
+    // Outermost first, so each region and block finds its parent already placed.
+    std::sort(closed.begin(), closed.end(), [](const OutlineNode& a, const OutlineNode& b) { return a.first < b.first; });
+    std::vector<OutlineNode> nodes;
+    for (OutlineNode& r : closed)
+        if (!placeInRegion(nodes, std::move(r))) outline.partial = true;
+    for (OutlineNode& n : outline.nodes)
+        if (!placeInRegion(nodes, std::move(n))) outline.partial = true;
+    outline.nodes = std::move(nodes);
+    return outline;
+}
+
 const Languages& defaultLanguages()
 {
     static const Languages languages = [] {

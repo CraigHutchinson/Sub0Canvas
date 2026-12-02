@@ -236,5 +236,43 @@ int main()
         CHECK(foldRegions(js, false).empty());
         CHECK(foldRegions("void f()\n{}\n", false).empty());
     }
+    {   // region-markers-nest: `// #region <id>` ... `// #endregion` are `region` nodes, nested as written, each function in its innermost one
+        const std::string js = "// #region app\n"
+                               "// #region app.core\n"
+                               "function clamp(v) {\n  return v;\n}\n"
+                               "function lerp(a) {\n  return a;\n}\n"
+                               "// #endregion\n"
+                               "// #region app.games\n"
+                               "  // #region app.games.racer\n"
+                               "function drive() {\n  return 1;\n}\n"
+                               "  // #endregion\n"
+                               "// #endregion app.games\n"
+                               "// #endregion\n"
+                               "function after() {\n  return 2;\n}\n";
+        const Outline plain = defaultLanguages().outline("a.js", js);
+        const Outline o = nestInMarkerRegions(plain, js);
+        bool ok = true;
+        checkNesting(o.nodes, 1, lineCount(js), lineCount(js), ok);
+        CHECK(ok);
+        CHECK(!o.partial);
+        CHECK_EQ(o.nodes.size(), static_cast<std::size_t>(2));
+        if (o.nodes.size() == 2) {
+            const OutlineNode& app = o.nodes[0];
+            CHECK(app.kind == "region" && app.name == "app" && app.children.size() == 2 && o.nodes[1].name == "after");
+            if (app.children.size() == 2) {
+                CHECK(app.children[0].name == "app.core" && app.children[0].children.size() == 2 && app.children[0].children[1].name == "lerp");
+                const OutlineNode& games = app.children[1];
+                CHECK(games.name == "app.games" && games.children.size() == 1 && games.children[0].name == "app.games.racer");
+                CHECK(games.children.size() == 1 && games.children[0].children.size() == 1 && games.children[0].children[0].name == "drive");
+            }
+        }
+        // The provider's own outline is unchanged: regions are asked for. A marker left open, or one that closes nothing, is reported and makes no node.
+        CHECK(plain.nodes.size() == 4 && plain.nodes[0].name == "clamp");
+        const std::string open = "// #region lost\nfunction f() {\n  return 1;\n}\n";
+        const Outline left = nestInMarkerRegions(defaultLanguages().outline("a.js", open), open);
+        CHECK(left.partial && left.nodes.size() == 1 && left.nodes[0].name == "f");
+        const std::string stray = "// #endregion\n";
+        CHECK(nestInMarkerRegions(defaultLanguages().outline("a.js", stray), stray).partial);
+    }
     return finish();
 }
