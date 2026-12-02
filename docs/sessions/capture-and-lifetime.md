@@ -56,6 +56,10 @@ a sealed scope into a directory: its segments, `parent.ndjson` (other scopes' ev
 **Not covered:** no event kind names a body, so the caller lists them; nothing stops a writer during sealing; no flush to disk before the rename; no
 `git bundle` form; no command line.
 
+**Measured before moving a consumer's capture onto bodies (2026-12-02):** one run, 146 captured calls, 3.8 MB. Storing each whole message once would save about
+10% within a job and 15% across the run, so the repetition the compression figures below suggested is mostly *within* differing messages, not whole repeats.
+**Provisional:** capture stays self-contained records; it moves to bodies only when a reader needs them by id or size matters.
+
 ## Compression and archives (owner's question, 2026-12-02; Opus review)
 The owner raised an archive backend with compression, and said disk space is not a concern for now. **Provisional:** no archive as the live store. A live
 segment stays plain append-only NDJSON: a killed writer keeps its finished records, writers share no index or lock, removal stays whole-segment, and readers
@@ -63,7 +67,7 @@ and scripts see plain bytes. A single container or a live zip loses at least one
 
 Measured on one consumer's run data: gzip per file 3.9 to 4.3 times, LZMA per file 4.5 to 6.5, LZMA over all files together 9 to 16. The samples are small.
 The extra from compressing together suggests repetition across records (each captured call repeats its conversation), which storing each message once by
-content id would remove without a compression library.
+content id was expected to remove without a compression library (measured since, above: only a small part).
 
 Reserve now, because they are costly to change later:
 * a content id is of the uncompressed bytes; compression never changes an id;
