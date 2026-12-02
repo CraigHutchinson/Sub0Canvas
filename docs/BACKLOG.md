@@ -97,4 +97,8 @@ Phase 2 is sequential (each slice is used before the next is built). The rest of
     remotely, with what confirmation (spending, off-machine and cancel among them); a record of every remote answer and command; what the transcript leaves out (secrets, hidden
     tags, a person's live position, which is never sent to a remote viewer). Until then the viewer and its commands stay on loopback. Installing or signing in to either service
     is the owner's step.
-
+23. **A waiting inbox for agents** (owner, 2026-12-02: agent tooling that reports a consumer's progress at a low rate; after item 12). `review inbox --wait
+    [--timeout SEC]` blocks until the subscription has news past its frontier: exit 0 with news, 124 with none, 1 when the log cannot be read. An agent then
+    follows a consumer's run without a polling script, and item 22's remote transcript can use the same feed. **First slice**, test seen failing first: a write
+    by another actor wakes a waiting inbox and an own write does not. Related command-line work still open: `inbox`, `reply`, `state` and `serve`
+    ([AUTHORING.md](AUTHORING.md) section 3), `events` paged by frontier (item 20), and the persistent CLI control (item 11).
