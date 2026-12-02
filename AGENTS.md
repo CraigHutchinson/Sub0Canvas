@@ -66,7 +66,7 @@ hold up on codebases of billions of lines.
 * `consumer/mock_squad/`: a separate CMake project that fetches this checkout through CPM as Sub0Squad does and links only the public target
   ([docs/MOCK_SQUAD.md](docs/MOCK_SQUAD.md)); run as `test_consumer_mock_squad` (label `full`).
 * `fixtures/`: test data by kind, each with its origin, checking test and refresh command in [fixtures/README.md](fixtures/README.md).
-* `cmake/`: the CPM bootstrap, `sub0_deps_pinned.cmake` (the family's pins) and toolchain adapters. `CMakePresets.json`: presets and the quick, full and timing tiers.
+* `cmake/`: the CPM bootstrap, `sub0_deps.cmake` (the family's refs) and toolchain adapters. `CMakePresets.json`: presets and the quick, full and timing tiers.
 * `.githooks/pre-push` (the gate), `.github/workflows/` (`ci.yml` smoke, `ci-full.yml` full), `.ci/local.json` (the local CI levels).
 * `docs/`: the documents above; `docs/sessions/`: briefs for follow-up sessions.
 
@@ -87,14 +87,16 @@ npm test                  # the viewer alone
 On Windows the toolchain is MinGW-w64 UCRT (WinLibs GCC) with Ninja. Dependencies come through CPM into one global cache outside every
 repository (`CPM_SOURCE_CACHE=%USERPROFILE%\.cache\cpm`, a user-level variable; never a cache under `out/`, which a clean build or a new worktree
 loses), and consumers on this machine build against the local checkout: `CPM_Sub0Canvas_SOURCE` and the other `CPM_<Name>_SOURCE` overrides are
-user-level variables, so local sources are the default unless a pin is wanted on purpose. Activate the pre-push gate once per clone: `git config core.hooksPath .githooks`,
+user-level variables, so local sources are the default unless the fetched ref is wanted on purpose. Activate the pre-push gate once per clone: `git config core.hooksPath .githooks`,
 and prove it with `python ../CraigHutchinson.github/tools/ci/hook_check.py --repo .`.
 
 ## Dependencies
 
-Every dependency ref is explicit and lives in one place. Third-party dependencies use a readable tag (`simdjson` `v5.1.1`). The family's (Sub0Platform, Sub0Perf, and Sub0Canvas for the consumer rung) are in
-`cmake/sub0_deps_pinned.cmake`: a tag where the repository has one, a raw 40-hex SHA only there and only with a comment naming the commit and date (`check_deps_policy`, quick tier, fails on a 40-hex
-`GIT_TAG` anywhere else). CI uses the pins. To verify against the latest local checkout, set `CPM_<Name>_SOURCE` to it (a CMake `-D` or an environment variable): the override beats the pin.
+Every dependency ref is explicit and lives in one place. Third-party dependencies use a readable tag (`simdjson` `v5.1.1`). The family's (Sub0Platform,
+Sub0Perf, Sub0Fabric, and Sub0Canvas for the consumer rung) are in `cmake/sub0_deps.cmake`. **During development** (owner, 2026-12-02): a tag where the
+dependency has a release to use, `main` where it has none, never a commit SHA (`check_deps_policy`, quick tier), so a fresh build checks the latest; a production
+release pins tags. A `main` dependency is added with `NO_CACHE`, because the shared source cache would keep its first download for good. **On the owner's machine
+`CPM_<Name>_SOURCE` is set** (a user-level variable), so the local checkouts are what is built; it beats the ref. To set one elsewhere (a CMake `-D` or an environment variable):
 
 ```bash
 export CPM_Sub0Platform_SOURCE=/d/Craig/GitHub/Sub0Platform CPM_Sub0Perf_SOURCE=/d/Craig/GitHub/Sub0Perf CPM_Sub0Canvas_SOURCE=/d/Craig/GitHub/Sub0Canvas
@@ -103,7 +105,7 @@ export CPM_Sub0Platform_SOURCE=/d/Craig/GitHub/Sub0Platform CPM_Sub0Perf_SOURCE=
 $env:CPM_Sub0Platform_SOURCE='D:\Craig\GitHub\Sub0Platform'; $env:CPM_Sub0Perf_SOURCE='D:\Craig\GitHub\Sub0Perf'; $env:CPM_Sub0Canvas_SOURCE='D:\Craig\GitHub\Sub0Canvas'
 ```
 
-Reconfigure after setting them. `test_consumer_mock_squad` always passes `CPM_Sub0Canvas_SOURCE` (this checkout) and the Sub0Platform source the build resolved. Bump a pin deliberately, in that file only.
+Reconfigure after setting them. `test_consumer_mock_squad` always passes `CPM_Sub0Canvas_SOURCE` (this checkout) and the Sub0Platform source the build resolved. Change a ref in that file only.
 The same table and rule are to be shared through the Sub0Perf / Sub0Platform tooling for Sub0Fabric and Sub0Squad (not done).
 
 ## Code style

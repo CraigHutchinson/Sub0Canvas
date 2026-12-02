@@ -33,7 +33,7 @@ Designed, not built: the authoring tool beyond the snapshot ([AUTHORING.md](AUTH
 requests, budget, annotations), the review of the region view, one view over one file or many (section 11), the module plan (section 12), and pluggable sources
 and layers shown inline (section 13). Requirements: R-FOLD in [REQUIREMENTS.md](REQUIREMENTS.md).
 * **Done (slice F0):** one marker reader for views and claims, `regionView` fixed (`lib/src/blocks.cpp`, `lib/src/outline.cpp`). Nothing calls `regionView` yet.
-* **Next, in order (section 13.3):** M1, M2, M3, M4 (folding as its own module and a `fold` command), F2, F3, O1, F4, O2, F5 to F8.
+* **Next, in order (section 13.3):** M1 is done; then M2, M3, M4 (folding as its own module and a `fold` command), F2, F3, O1, F4, O2, F5 to F8.
 * **Consumer plan:** Sub0Squad's [many writers on one file](https://github.com/CraigHutchinson/Sub0Squad/blob/main/docs/sessions/many-writers-after-backbone.md)
   waits for backbone steps K1 to K4; K0 (region folds) is done.
 * **Keep a clean ship:** a slice that brings a better mechanism removes what it replaces.

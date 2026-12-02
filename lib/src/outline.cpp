@@ -1,4 +1,5 @@
 #include "sub0canvas/outline.hpp"
+#include "sub0canvas/markers.hpp"
 
 #include "scan.hpp"
 

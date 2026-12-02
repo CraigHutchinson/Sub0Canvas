@@ -1,4 +1,5 @@
 #include "sub0canvas/claims.hpp"
+#include "sub0canvas/markers.hpp"
 
 #include "json_util.hpp"
 

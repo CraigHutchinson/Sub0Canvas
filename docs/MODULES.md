@@ -14,7 +14,7 @@ In dependency order: a module uses only modules above it.
 | `protocol` (`protocol/`) | transport-independent records and frames | nothing |
 | `support` | private helpers: lines, JSON writing and reading, the one hash | simdjson |
 | `envelope` | the request and response envelope every command protocol shares (Sub0Fabric contract section 7); private | `support` |
-| `blocks` | finding the blocks of a file, behind the language provider seam | `support` |
+| `blocks` | finding the blocks of a file, behind the language provider seam, and the region markers laid over them | `support` |
 | `replies` | folded views and read requests, edits, the revisioned canvas, turn control: what a model reads and writes | `blocks` |
 | `log` | the event envelope, the log seam (amendment A18) and the acknowledgement frontier | `support` |
 | `layers` | layer data (an item and its places) and its JSON | `support` |

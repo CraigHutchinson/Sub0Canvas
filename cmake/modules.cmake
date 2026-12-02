@@ -25,9 +25,10 @@ sub0canvas_module(envelope
   TESTS test_envelope)
 
 sub0canvas_module(blocks
-  SOURCES blocks.cpp
-  HEADERS blocks.hpp
-  DEPENDS support)
+  SOURCES blocks.cpp markers.cpp
+  HEADERS blocks.hpp markers.hpp
+  DEPENDS support
+  TESTS test_blocks)
 
 sub0canvas_module(replies
   SOURCES outline.cpp edits.cpp canvas.cpp turn_control.cpp

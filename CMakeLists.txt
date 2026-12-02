@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.24)
 # Sub0Canvas: the layered document's C++ library (lib/) beside its static viewer (index.html, src/*.js). The viewer has no build step; this file builds
-# only the library and its tests. Sub0Squad consumes the library through CPM (CPMAddPackage NAME Sub0Canvas), pinned to a tag.
+# only the library and its tests. Sub0Squad consumes the library through CPM (CPMAddPackage NAME Sub0Canvas), following `main` until production.
 project(sub0canvas VERSION 0.5.0 LANGUAGES CXX)
 
 set(SUB0CANVAS_TOP_LEVEL OFF)
@@ -77,13 +77,13 @@ endif()
 # The Git source and the file log (app/) are also available to a native host embedding the backend.
 if(SUB0CANVAS_TOP_LEVEL OR SUB0CANVAS_BUILD_TESTING OR SUB0CANVAS_BUILD_IO OR SUB0CANVAS_BUILD_DESKTOP)
   # Sub0Platform: the tools in app/ take its file lock and the tests its check helper (sub0platform/testing/check.hpp). The library itself links neither. The
-  # ref is in cmake/sub0_deps_pinned.cmake; CPM_Sub0Platform_SOURCE (a local checkout) overrides it.
+  # ref is in cmake/sub0_deps.cmake; CPM_Sub0Platform_SOURCE (a local checkout) overrides it.
   if(NOT TARGET Sub0Platform::sub0platform)
     include(${CMAKE_CURRENT_LIST_DIR}/cmake/get_cpm.cmake)
-    include(${CMAKE_CURRENT_LIST_DIR}/cmake/sub0_deps_pinned.cmake)
+    include(${CMAKE_CURRENT_LIST_DIR}/cmake/sub0_deps.cmake)
     CPMAddPackage(NAME Sub0Platform
       GIT_REPOSITORY https://github.com/CraigHutchinson/Sub0Platform.git
-      GIT_TAG ${SUB0_PIN_Sub0Platform}
+      GIT_TAG ${SUB0_REF_Sub0Platform}
       SOURCE_SUBDIR cpp)
   endif()
   include(${CMAKE_CURRENT_LIST_DIR}/cmake/platform_msvc.cmake)
@@ -148,10 +148,10 @@ if(SUB0CANVAS_BUILD_BENCHMARKS)
     enable_testing()   # before the first add_test below (the testing block calls it again, harmlessly)
   endif()
   include(${CMAKE_CURRENT_LIST_DIR}/cmake/get_cpm.cmake)
-  include(${CMAKE_CURRENT_LIST_DIR}/cmake/sub0_deps_pinned.cmake)
+  include(${CMAKE_CURRENT_LIST_DIR}/cmake/sub0_deps.cmake)
   CPMAddPackage(NAME Sub0Perf
     GIT_REPOSITORY https://github.com/CraigHutchinson/Sub0Perf.git
-    GIT_TAG ${SUB0_PIN_Sub0Perf}
+    GIT_TAG ${SUB0_REF_Sub0Perf}
     DOWNLOAD_ONLY YES)
   # No benchmark run after every build (run the targets deliberately). The pre-push gate follows Sub0Perf's default (SUB0PERF_GIT_HOOKS=AUTO, set -DSUB0PERF_GIT_HOOKS=OFF to skip it): installed
   # only from the main checkout, where this platform has a committed baseline (perf/baselines/<id>.json; SUB0PERF_HOST names another), never on CI.
@@ -243,7 +243,7 @@ if(SUB0CANVAS_BUILD_TESTING)
     set_property(GLOBAL APPEND PROPERTY SUB0CANVAS_AREA_TESTS "${name}=${area}")
   endfunction()
   # Requirement tests (docs/REQUIREMENTS.md): each names the requirements it checks; doc_driver.hpp keeps them independent of the library's internals.
-  foreach(name test_review_commands test_envelope test_edits test_doc_layers test_views test_outline test_canvas_model test_golden_replay test_replies test_turn_control test_revision_index test_store test_claims test_inbox test_file_log test_query test_views_sessions test_hunks test_block_table test_native_block_table test_git_source test_cli_util test_body_store test_scope_removal test_scope_dir test_scope_archive)
+  foreach(name test_blocks test_review_commands test_envelope test_edits test_doc_layers test_views test_outline test_canvas_model test_golden_replay test_replies test_turn_control test_revision_index test_store test_claims test_inbox test_file_log test_query test_views_sessions test_hunks test_block_table test_native_block_table test_git_source test_cli_util test_body_store test_scope_removal test_scope_dir test_scope_archive)
     add_executable(${name} lib/tests/${name}.cpp)
     target_compile_options(${name} PRIVATE ${SUB0CANVAS_STRICT} ${SUB0CANVAS_TEST_DEBUG})
     target_include_directories(${name} PRIVATE lib/tests)
@@ -284,12 +284,13 @@ if(SUB0CANVAS_BUILD_TESTING)
     endif()
   endif()
   # Sub0Fabric's shared contracts (its docs/CONTRACTS.md): its contract suite, vectors and pure layer, for test_fabric_contract alone. DOWNLOAD_ONLY and compiled
-  # here, so nothing of Sub0Canvas links Fabric and its other dependencies are not brought in. CPM_Sub0Fabric_SOURCE (a local checkout) overrides the pin.
+  # here, so nothing of Sub0Canvas links Fabric and its other dependencies are not brought in. CPM_Sub0Fabric_SOURCE (a local checkout) overrides the ref.
   include(${CMAKE_CURRENT_LIST_DIR}/cmake/get_cpm.cmake)
-  include(${CMAKE_CURRENT_LIST_DIR}/cmake/sub0_deps_pinned.cmake)
+  include(${CMAKE_CURRENT_LIST_DIR}/cmake/sub0_deps.cmake)
   CPMAddPackage(NAME Sub0Fabric
     GIT_REPOSITORY https://github.com/CraigHutchinson/Sub0Fabric.git
-    GIT_TAG ${SUB0_PIN_Sub0Fabric}
+    GIT_TAG ${SUB0_REF_Sub0Fabric}
+    NO_CACHE TRUE
     DOWNLOAD_ONLY YES)
   file(GLOB fabricPure CONFIGURE_DEPENDS ${Sub0Fabric_SOURCE_DIR}/src/pure/*.cpp)
   list(FILTER fabricPure EXCLUDE REGEX "/version[.]cpp$")   # needs Fabric's generated version header
@@ -344,7 +345,7 @@ if(SUB0CANVAS_BUILD_TESTING)
   # The determinism rules on the C++ text (tools/check_cxx_rules.cmake; AGENTS.md Code style): no <random> outside app/, no std::hash in lib/src, no new snprintf, one
   # generator draw per statement. A script run by cmake itself: no dependency, quick tier.
   add_test(NAME check_cxx_rules COMMAND ${CMAKE_COMMAND} -DREPO=${CMAKE_CURRENT_SOURCE_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_cxx_rules.cmake)
-  # The dependency-reference rule (tools/check_deps_policy.cmake; AGENTS.md "Dependencies"): no raw 40-hex GIT_TAG outside cmake/sub0_deps_pinned.cmake. Quick tier.
+  # The dependency-reference rule (tools/check_deps_policy.cmake; AGENTS.md "Dependencies"): no raw 40-hex GIT_TAG. Quick tier.
   add_test(NAME check_deps_policy COMMAND ${CMAKE_COMMAND} -DREPO=${CMAKE_CURRENT_SOURCE_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_deps_policy.cmake)
   # One current account (tools/check_one_account.cmake; AGENTS.md Code style): removed symbols stay removed, a shared helper has one home, committed fixtures are in
   # the one layered-doc-1 shape, no option is unused. Quick tier.

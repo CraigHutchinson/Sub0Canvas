@@ -472,7 +472,7 @@ What is tangled:
 
 | step | what | proof |
 |---|---|---|
-| M1 | `markers.cpp` / `markers.hpp` out of `blocks.cpp`, still in module `blocks`; `test_blocks` takes the outline, language and marker cases | existing cases pass unchanged; `blocks` has its own tests |
+| M1 | `markers.cpp` / `markers.hpp` out of `blocks.cpp`, still in module `blocks`; `test_blocks` takes the outline, language and marker cases | existing cases pass unchanged; `blocks` has its own tests. **Done 2026-12-02:** consumers include `sub0canvas/markers.hpp` for `nestInMarkerRegions`; shared test helpers are in `lib/tests/outline_cases.hpp` |
 | M2 | a module **`folding`** (`DEPENDS blocks support source layers`, section 13.1; `source` a new header-only module holding `source.hpp` and `MemorySource`): fold regions, the views, read requests and answers; `test_folding`; bench rows `foldRegions` (moved), `marker read`, `region view` | module boundary check; `ctest -L area:folding`; timing rows recorded on a quiet machine |
 | M3 | F1 in that module: a view is computed as data, then rendered by one renderer; one name resolver for views and reads; `elidedText` uses the renderer | `fold-view-structured-matches-text`; the three views' output unchanged on a corpus dump |
 | M4 | a command to render a view from a file (`sub0canvas fold <file> [--open name]`), read through a new `FileSystemSource` in `app/` (13.1), the bench-side tool for syntax and level trials (F7) | an `app` test on a fixture |
