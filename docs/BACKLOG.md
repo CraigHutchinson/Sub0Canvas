@@ -91,3 +91,9 @@ Phase 2 is sequential (each slice is used before the next is built). The rest of
     for now; every other extension stays data. Later: provision isolation and security so third-party and user extensions can run script (what each may read and call, and no reach
     to the command token). Ideally the squad's workflow can then extend itself: an agent writes an extension or tool, which runs under the same isolation. Design first; no third-party
     or user script, and nothing agent-written, runs before it.
+22. **Later: remote monitoring over a single-user channel** (owner, 2026-12-02, to consider). Reach the viewer from the owner's other device over Tailscale or a Cloudflare
+    tunnel limited to that one user; compare the two in a design first. Wanted with it: a **transcript of the work the squad has done**, readable remotely, and **considered controls
+    for answering the inbox** (and for any other command) from there. The design must settle: who is authenticated and how the command token stays safe; which commands are allowed
+    remotely, with what confirmation (spending, off-machine and cancel among them); a record of every remote answer and command; what the transcript leaves out (secrets, hidden
+    tags, a person's live position, which is never sent to a remote viewer). Until then the viewer and its commands stay on loopback. Installing or signing in to either service
+    is the owner's step.
