@@ -4,7 +4,7 @@ Status: living. Rewritten at the end of each working session. What is next is [B
 
 ## What exists
 
-Released: **v0.5.0** (the full tier green: Linux GCC and Clang, Windows MinGW); Sub0Squad pins v0.3.0 and takes v0.5.0 through a pull request ([INTEGRATION.md](INTEGRATION.md)). It is v0.4.0 plus the C++23 adoption, the one-format cleanup (one `layered-doc-1` shape, one copy of each helper, guarded by `check_one_account`; the golden fixtures are converted, not verbatim), the native block-table protocol and its Wasm proof, the Git browse session (Web, optional libgit2, optional Qt viewer), and local MSVC and Windows Clang builds.
+Released: **v0.5.0**. Sub0Squad builds from `main` while both are in development ([INTEGRATION.md](INTEGRATION.md)).
 
 | area | design doc |
 |---|---|
