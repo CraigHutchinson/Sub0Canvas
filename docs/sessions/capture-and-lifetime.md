@@ -1,6 +1,6 @@
 # Follow-up session: capture everything, and give it a lifetime
 
-Status: brief and design, 2026-12-02; built so far: CL1 (file log and store) and CL2. Backlog: item 1, needed by F1.
+Status: brief and design, 2026-12-02; built so far: CL1 (file log and store), CL2 and the first slice of CL3. Backlog: item 1, needed by F1.
 
 ## Goal
 As the backbone, the canvas can capture every step a consumer takes, including model requests and replies, and can later remove an area, a task or a project's
@@ -42,6 +42,13 @@ and the part before a restored checkpoint cannot compare, the git-ref segment he
 **CL2 as built (2026-12-02):** `BodyStore` (`put` gives the content id, `get` reads it back) with `MemoryBodyStore` in the library and `FileBodyStore` in the
 application: one uncompressed file a body, written under a temporary name and renamed; a damaged body is not returned, and putting it again repairs it. No
 event names a body yet, nothing removes or lists bodies (CL3, CL5), and a put is flushed to the operating system, not to disk.
+
+**CL3, first slice, as built (2026-12-02):** scope `p/r1/a1` is the directory `<root>/p/r1/a1`, one `.ndjson` a writer, nested scopes beneath. `planScopeRemoval`
+(library, pure) refuses a live claim by a writer of the scope, a subject or claimed item the scope shares with a kept one, and a kept item linking into it.
+`app::planRemoval` is the dry run; `app::removeScope` records `scope.removed@1` in the parent and then deletes the directory. A root, an unsafe name, a file
+that is not a segment and a header stating another scope are errors. **Not covered:** nothing stops a writer still writing (nothing seals), no body is swept,
+no git-ref backend, no promotion step, no viewer; every segment under the root is read for each plan. **Provisional:** a link out of the removed scope to a
+kept item does not refuse.
 
 ## Compression and archives (owner's question, 2026-12-02; Opus review)
 The owner raised an archive backend with compression, and said disk space is not a concern for now. **Provisional:** no archive as the live store. A live

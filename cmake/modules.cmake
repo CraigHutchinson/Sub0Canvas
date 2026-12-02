@@ -97,10 +97,10 @@ sub0canvas_module(query
   BENCH "query ")
 
 sub0canvas_module(review
-  SOURCES anchor.cpp resolver.cpp claims.cpp view.cpp session.cpp
-  HEADERS anchor.hpp anchor_json.hpp resolver.hpp claims.hpp view.hpp session.hpp
+  SOURCES anchor.cpp resolver.cpp claims.cpp view.cpp session.cpp scope_removal.cpp
+  HEADERS anchor.hpp anchor_json.hpp resolver.hpp claims.hpp view.hpp session.hpp scope_removal.hpp
   DEPENDS identity layers log store history git replies support
-  TESTS test_claims test_resolver test_views_sessions
+  TESTS test_claims test_resolver test_views_sessions test_scope_removal
   BENCH "claims " "resolver " "session ")
 
 sub0canvas_module(commands
