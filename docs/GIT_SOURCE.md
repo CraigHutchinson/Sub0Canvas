@@ -134,6 +134,35 @@ and 137 folders and painted all 2,750 expanded blocks. The best non-speculative 
 59.017 s, an 89 ms gap across the entire walk (0.15%). Both recorded 18 ms at p95 for file opens and block paints. This establishes the
 rendering floor for this interaction sequence and host. It does not settle JSON versus Wasm delivery for wider live views.
 
+## Cross-frontend walk
+
+The native C++, Python Qt and Web Git viewers were measured on Linux x86-64 using the same Sub0Canvas fixture (`ea86888`) and
+libgit2. This build found **2,751 blocks** across the same 655 files and 137 folders. The Python API and the Web worker returned
+the same file statuses, bytes, source text and block metadata across the entire fixture. The walk also checks the exact paths
+against Git.
+
+| Frontend | Walk | Folder p95 | File p95 | Block p95 |
+|---|---:|---:|---:|---:|
+| C++ Qt | 9.57 s | 3.49 ms | 7.01 ms | 3.57 ms |
+| Python Qt | 11.30 s | 4.21 ms | 7.96 ms | 4.09 ms |
+| Web with libgit2 | 59.18 s | 18 ms | 18 ms | 18 ms |
+| Web with captured responses | 59.04 s | 18 ms | 18 ms | 18 ms |
+
+The desktop rows measure completed software repaints of the affected Qt viewports. The Web rows wait for an animation frame
+per action, including every block expansion. Compare C++ with Python within Qt, and live with captured responses within Web.
+The browser took 35 ms to paint the root in the live arm, with 0.143 ms median and 0.580 ms p95 file request time inside its worker.
+Repeat desktop runs were 9.56–9.57 s for C++ and 11.30–11.42 s for Python. Desktop response-replay controls and compositor
+latency measurements remain follow-ups.
+
+Build with both desktop options and tests enabled. After producing `out/wasm/git-walk.json` with `SUB0CANVAS_WALK_BLOCK_PAINT=1`,
+the local tool checks and combines both desktop walks with that report.
+
+```sh
+cmake --build --preset default --target sub0canvas_desktop_walk
+QT_QPA_PLATFORM=offscreen PYTHONPATH=build/default/python python3 tools/k0/qt-walk.py . ea86888 \
+  --native build/default/sub0canvas_desktop_walk --web out/wasm/git-walk.json --out out/cross-frontend-walk.json
+```
+
 ## libgit2 split
 
 The optional libgit2 backend opens SHA-1 repositories, resolves commits, and reads committed tree entries and blobs in process.
