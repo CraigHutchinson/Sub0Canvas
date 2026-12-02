@@ -27,6 +27,10 @@ Phase 2 is sequential (each slice is used before the next is built). The rest of
 * **One surface, the project as a flattened view** (owner, 2026-12-02, "now or later"): folder and file as fold targets, runs of untouched files as one line,
   path-qualified addresses with per-file line numbers, file summaries ([FOLDING.md](FOLDING.md) section 11, R-FOLD-15..21). Recommended later, as slice F8 after
   F4; what F0 to F3 must keep so it stays additive is its 11.8 (R-FOLD-21).
+* **Folding reads through one source seam, and other layers fold and show inline** (owner, 2026-12-02): `DocumentSource` reused as the seam (moved to a
+  header-only `source` module, an in-memory and a file-system implementation added); any layer folds with the same levels; hybrid views write an active layer's
+  records (compile errors first) below their lines, counted on fold lines, stale ones never placed ([FOLDING.md](FOLDING.md) section 13, R-FOLD-22..28;
+  slices M2 and M4 amended, O1 after F3, O2 after F4).
 * **A no-lost-commit check over a canvas's transaction log** (that plan's K4): every committed line is in the tip or was replaced by a later commit that touched
   it; a seeded overwrite is reported naming the commit. Beside `applyWithinClaims`.
 * **Volatile regions:** temporary, not written into the text, anchored to a line range (also inside a function), claimable like a marker region and gone with the

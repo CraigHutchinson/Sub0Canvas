@@ -2,7 +2,8 @@
 
 Status: design (2026-12-02). Nothing here is built except what section 2 reviews. Requirements: R-FOLD in [REQUIREMENTS.md](REQUIREMENTS.md). Order of work:
 section 9 and [BACKLOG.md](BACKLOG.md). The views it generalises are in [CANVAS.md](CANVAS.md) ("Folded views and reads"); the outline it reads is
-[BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md); who decides what is shown is BLOCK_DISCOVERY 4.7 and R-BLK-12.
+[BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md); who decides what is shown is BLOCK_DISCOVERY 4.7 and R-BLK-12. Where texts come from (the source seam) and other
+layers in a view (overlays inline): section 13.
 
 ## 1. The owner's words (2026-12-02, verbatim)
 
@@ -259,7 +260,8 @@ only).
 
 ## 9. Slices, in order
 
-Each: test written first and seen failing; quick tier green; no consumer change needed unless said.
+Each: test written first and seen failing; quick tier green; no consumer change needed unless said. F0 is done (section 2). The source seam and layers
+amend M2, M4, F1, F3 and F4 and add O1 (overlays inline) and O2 (layers folded at levels): section 13.3, which also gives the whole order.
 
 | slice | what | test (`test_outline` unless named) | switch |
 |---|---|---|---|
@@ -428,8 +430,8 @@ Later, because what a folded file shows is F3's levels and how much fits is F4's
 replaces. Nor is it on the critical path: Sub0Squad's many-writer plan puts one document per directive (`design-first.md` 3.8), and its K3 leaves file items
 unchanged, so multi-file canvas workflows arrive after M1. The constraints of 11.8 cost nothing in F0 to F3 and keep F8 additive.
 
-**F8:** `surfaceView(source, pin, spec)` over a small source interface (a folder lookup, a text by path and revision, a cached outline) that `QueryDocument`
-implements, and a `Canvas` with a `Pin` through an adapter that builds the tree once (fine at run size; the query document at repository size). Tests, written
+**F8:** `surfaceView(source, pin, spec)` over `DocumentSource` (section 13.1: `read`, `list`, and `children` added to the seam in this slice), with a
+cached outline per content id; a `Canvas` with a `Pin` and a `QueryDocument` are read through adapters to that one seam, not through an interface of their own. Tests, written
 first and seen failing: `test_outline` `surface-view-runs-and-addresses` (3 folders, 12 files; two files open in different folders show at their levels under
 headers with per-file numbers; the rest collapse to one run per folder; a READ of a run lists it; `READ path#name` in a folded file opens it; a bare name in
 two files is refused naming both; the same bytes twice) and `surface-view-deterministic-order` (`a.txt` and `a/` in the tree order, unlike `paths()`); metric
@@ -471,11 +473,182 @@ What is tangled:
 | step | what | proof |
 |---|---|---|
 | M1 | `markers.cpp` / `markers.hpp` out of `blocks.cpp`, still in module `blocks`; `test_blocks` takes the outline, language and marker cases | existing cases pass unchanged; `blocks` has its own tests |
-| M2 | a module **`folding`** (`DEPENDS blocks support`): fold regions, the views, read requests and answers; `test_folding`; bench rows `foldRegions` (moved), `marker read`, `region view` | module boundary check; `ctest -L area:folding`; timing rows recorded on a quiet machine |
+| M2 | a module **`folding`** (`DEPENDS blocks support source layers`, section 13.1; `source` a new header-only module holding `source.hpp` and `MemorySource`): fold regions, the views, read requests and answers; `test_folding`; bench rows `foldRegions` (moved), `marker read`, `region view` | module boundary check; `ctest -L area:folding`; timing rows recorded on a quiet machine |
 | M3 | F1 in that module: a view is computed as data, then rendered by one renderer; one name resolver for views and reads; `elidedText` uses the renderer | `fold-view-structured-matches-text`; the three views' output unchanged on a corpus dump |
-| M4 | a command to render a view from a file (`sub0canvas fold <file> [--open name]`), the bench-side tool for syntax and level trials (F7) | an `app` test on a fixture |
+| M4 | a command to render a view from a file (`sub0canvas fold <file> [--open name]`), read through a new `FileSystemSource` in `app/` (13.1), the bench-side tool for syntax and level trials (F7) | an `app` test on a fixture |
 | then | F2, F3 (one `foldView` over a list of files), after which `foldedView`, `sectionView`, `regionView` and the `bool python` calls go once Sub0Squad has moved | section 11.0 |
 
 Skeletons (`expandSkeleton`) stay in `replies`. **Maintenance to plan in:** Sub0Squad builds against this checkout and calls `foldRegions`, `sectionView`,
 `answerRead`, `isPythonPath` and the marker reader (its `canvas_agent.cpp`, `fork.cpp`, `shared_page.cpp`), so M1 and M2 keep the public headers' names until
 it has moved, and each step is checked against its suite.
+
+## 13. Where the text comes from, and layers in a view
+
+The owner's words (2026-12-02, verbatim):
+
+> Folding should have the source as a plug able interface, be it from a git repo, file system, mocked synthetic project, in memory project files etc. We also
+> need to consider from the plan as to the fact the canvas is a layered system and we've considered the folding of the source code layer but it could apply to
+> all/any layers and we may desire to have hybrid views so that for example a compile-error layer could be active over the code which wouldeam that errors would
+> be injected into the textual canvas view for the code that is unfolded in the current view.
+
+Read as: folding never reads files itself, it reads through one source seam with several implementations; the code is one layer among others, and any layer's
+records fold with the same levels; a view can be **hybrid**: the code layer with one or more other layers active over it, their records written inline beside the
+lines that are shown. Both stay views: nothing here writes to the document (R-BLK-12, R-FOLD-1).
+
+### 13.1 The source seam: reuse `DocumentSource`
+
+**What exists (verified at `44358e4`).** Text reaches code in the library through five shapes, each made for one caller:
+
+| shape | for | where |
+|---|---|---|
+| `DocumentSource`: `read` (batched `(revision, path)` texts), `list` (paths under a scope), `resolve`, `history`, `changes`; a missing object is `unknown`, never an error | revision history, the resolver | `source.hpp:105-127`, module `git` |
+| `TextSource::text(path, textId)` | the block index reading old text back | `block_index.hpp:53-60` |
+| `ScratchLayer::BaseText` (a `std::function`) and `textAtPin(canvas, pin, path)` | a view's pending edits over its pin | `view.hpp:52`, `:219` |
+| `QueryDocument::folder` / `text(textId)` | the query layer's tree and texts | `query.hpp:92-125` |
+| plain `(path, text)` arguments | every folded view today: `foldedView`, `sectionView`, `regionView`, `answerRead` | `outline.hpp:35-52` |
+
+Implementations of `DocumentSource` today:
+
+| kind | implementation | state |
+|---|---|---|
+| git repository | `GitSource` (CLI or libgit2) | built, in `app/` (`app/git_source.hpp:31`); captured-output twin `FixtureSource` for tests (`lib/tests/fixture_source.hpp:64`) |
+| in-memory project | `CanvasSource` over a `Canvas` and its steps | **test-side only** (`lib/tests/fixture_source.hpp:190`); no plain map-of-texts source exists |
+| synthetic project | `StreamSource` over the seeded bench corpus and its edit stream | **bench-side only** (`bench/bench_history.cpp:32`) |
+| file system (a working tree, uncommitted state) | none | **not built** (BACKLOG item 8 wants the worktree's uncommitted state as a last turn) |
+
+**Decision (default):** folding reads through `DocumentSource` and no new interface: `read` for texts, `list` for what a scope holds, `resolve` for a revision
+name. A view is given a source and a revision per path (the `Pin` shape: a canvas revisions per file, git per commit; ids are opaque, R-SRC-5). The plain-text
+arguments go when the views become presets of `foldView` (F3, section 11.0): a caller holding texts in memory wraps them in the in-memory source, one line.
+
+Where `DocumentSource` falls short for folding, and what each slice does about it:
+
+| shortfall | effect | fix, in the slice that needs it |
+|---|---|---|
+| it lives in module `git` beside `git_plumbing.cpp` | a folding module depending on it would link git parsing | M2: `source.hpp` moves to a header-only module **`source`** (no dependencies); `git` depends on it. A move, not a copy |
+| `history` and `changes` are required | a file-system or in-memory source has one revision | such a source answers `history` with its one revision and `changes` with nullopt (unknown, A20): honest under the contract, no split interface |
+| no plain in-memory source | tests and Sub0Squad would each write one | M2: `MemorySource` (a borrowed `map<path, text>` at one revision id) in `source`, header-only; `CanvasSource` stays the history-shaped test adapter |
+| no file-system source | `sub0canvas fold <file>` (M4) and a worktree view have nothing to read through | M4: `FileSystemSource` in `app/` (I/O stays out of the library): revision id `worktree`, `list` sorted byte-wise, an unreadable path `unknown`, a directory `absent` |
+| `list` returns the whole subtree, there is no "children of a folder" | a surface view (F8) would cost the subtree, against R-FOLD-19 | F8: `children(revision, folder)` joins the seam with a default over `list`; `GitSource::children` (`app/git_source.hpp:38`) already answers it outside the seam |
+| `FileText` carries no content id | the outline cache (R-SCALE-6) and summary staleness (11.7) need one | computed from the text read (`BlockIndex::textId`); a source that knows it (a git blob id) may add it later, as an optional field |
+| no overlay of pending edits | a session's own edits are not in any source | not folding's concern: the session wraps its source so `read` returns the overlay where one is pending (one adapter over `ScratchLayer`), when a session view needs folds |
+
+The synthetic source moves from the bench to test support in M2 (a seeded `DocumentSource` over `bench::Corpus`), so the folding bench rows and a
+`fold-view-same-bytes-any-source` test can run over git captures, memory and synthetic texts alike.
+
+**What the folding module may depend on:** `blocks` (outlines, the marker reader), `support`, `source` (the interface and `MemorySource`, header-only) and
+`layers` (`LayerItem`, `Anchor`, `LayerMeta`: data, depends on `support` only). **Not** `identity`, `store`, `review`, `document`, `git` or `replies`: resolving a
+block id or a `SourceAnchor` to a line at the shown revision is the caller's job (the block index, the resolver), done before the view is asked. `document` and
+`review` sit above folding and call it.
+
+### 13.2 Layers in a view
+
+**What exists.** A layer is a list of `LayerItem` (`layer.hpp:26-35`): a key, a number, a kind, a title, a detail and one or more anchors, each a block id or a
+path and line, with column and range (`layer.hpp:12-21`). Rendering for a model is in `document`: `layerSummary` (one line per item), `layerDetail`,
+`layerInline` (the first few in full, under a character cap) and `layerFocus` (`doc_layers.hpp:77-87`, `layer_text.cpp:224-333`). Sub0Squad shows compile
+errors and failing tests **beside** the code, not in it: the verdict carries the summary and the first few items in full (`canvas_agent.cpp:482-488`), and
+the code view learns of them only through a text round trip: `layerFocus` writes `path:line` lines (`layer_text.cpp:325-333`) that the squad's `draftView`
+parses back with a regular expression into `foldedView`'s focus lines (Sub0Squad `src/agent_card.cpp:54-58`), so the functions holding issues stay open. Nothing
+writes a record into the view's text. Measured there: showing three issues in full by default regressed three of four cases; showing the layer only where the
+gate's text clipped regressed none (LAYERED_DOCUMENT.md, "Measured in Sub0Squad").
+
+**Any layer folds with the same levels.** A layer is a target, and each of its items is a target inside it:
+
+| level | a layer | an item |
+|---|---|---|
+| L0 line | `issues 7 (5 error, 2 test)` | counted on its parent's line |
+| L1 names | L0 plus the items' titles, capped (`+3 more`) | `I3 error: use of undeclared identifier 'pos'` |
+| L2 signatures | each item at L1 plus where it is (today's `layerSummary` line) | L1 plus `in Parser::term (lines 17-26)` |
+| L3 declarations | each item at L2, the first few at L3 (today's `layerInline`) | the producer's detail (`layerDetail` without code) |
+| L4 full | every item at L3 | L3 plus the anchored lines |
+
+So `layerSummary`, `layerInline` and `layerDetail` become presets of the layer at L2, L3 and per item, rendered by the one renderer (M3) and picked under the one
+budget (F4); the three functions go once Sub0Squad has moved (section 11.0's rule). A layer is shown on its own (the prose layer above the code,
+LAYERED_DOCUMENT.md), or as an overlay.
+
+**Hybrid views: overlays inline.** A view spec names its base layer (the code) and an ordered list of **active overlays** (`issues` first). For each shown file:
+
+1. **Placement by anchor.** The caller resolves every anchor to a line of the shown revision before the call (a block id through the block index, a
+   `SourceAnchor` through the resolver) and passes the outcome: exact, moved (a suspect or re-anchored place, with its old line) or not placed. The view
+   writes each placed record **below** its anchored line (a compiler's caret sits below the line too); a range anchor sits below its first line and names its end
+   (`21-23`). A record with several anchors is written in full at the first shown anchor and as a back reference (`I3 again`) at the others.
+2. **Inside a fold.** A record whose line is in a folded range is not written; it is **counted on the fold line** (`... (14 lines folded: 3-16; factor;
+   issues: I2)`), capped (`I2 I5 +3`). Whether it opens the fold is **policy, not code**: the built-in default policy has the rule `{match: holds an active
+   record of kind error, level: L4, floor: L1, priority: high}` for the innermost function holding it. The budget may still fold it to its floor, and then it is
+   counted. This replaces the `layerFocus` text round trip with data.
+3. **Several layers.** Records on one line are ordered by the spec's layer order (default: issues, review, prose, annotation), then kind (error, warning, test,
+   note), then column, then key; at most `perLine` (default 3) are written, the rest counted (`+2 more`). Each layer has a one-letter prefix for its record
+   addresses (`I`, `R`, `P`, `A`): `I3` is item 3 of `issues` as it stands (the number `=== READ: ISSUE 3 ===` already uses).
+4. **Stale after edits.** A record is written only at a line it resolves to **exactly** at the shown revision. A moved record is written with `?` and its old
+   place (`r5 line 22`). A record whose anchor does not resolve (its block edited past recognition, its file not in the view, an orphan) is never placed at a
+   guessed line: it is listed in the file's footer with its revision (`~ R2 r3 line 40`). Re-deriving a layer (the issues of a new verdict) replaces its records;
+   the view never mixes records of two derivations of one layer.
+5. **Kept apart from the source.** Every row the view derives (a fold line, an overlay row, a footer, the request line) has **no number column** and starts with
+   six spaces and a sigil (`...`, `!` exact, `?` moved, `~` stale), never a digit then `|`. Line numbers are the file's and skip nothing for overlay rows. The view
+   returns these rows as data with their kind (F1). Today one copied derived row defeats the number-column stripper, which strips only when **every** non-blank
+   line has the column (`canvas.cpp:236-255`), so the numbers and the row would both land in the file: the reply readers (`parseCanvasReply`, `applyEdits`,
+   the view-echo check `turn_control.cpp:166`) therefore drop any line that is an exact copy of a row this view rendered, before the number-column rule, and
+   report it (R-EDIT-4 counts it).
+6. **Budget and determinism.** Overlay rows are part of a target's cost at a level, so the picker (4.5) sees them; the overlays together get a share of the budget
+   (default a quarter); past it, records demote to counts in the order `(kind, distance from focus, layer order, key)`. Same inputs (texts, records and their
+   placements, spec, budget) give the same bytes (R-FOLD-9). Overlays are **off unless the spec names them**, because of the measurement above.
+
+**Worked example.** `calc.cpp` at revision 7, the `issues` layer of this turn's verdict and a `review` layer written at revision 5 active over it, a budget that
+keeps one of the two functions holding an error open:
+
+```
+=== calc.cpp r7  overlays: issues (r7), review (r5) ===
+   1| #include "calc.hpp"
+   2| #include <cmath>
+      ... (14 lines folded: 3-16; factor; issues: I2)
+  17| double Parser::term()
+  18| {
+  19|     double v = factor();
+  20|     while (peek() == '*' || peek() == '/') {
+  21|         char op = src[pos++];
+      ! I1 error 21:23 use of undeclared identifier 'pos'
+  22|         double r = factor();
+  23|         v = op == '*' ? v * r : v / r;
+      ? R1 review (r5 line 22): division by zero is not checked
+  24|     }
+  25|     return v;
+  26| }
+      ... (30 lines folded: 27-56; expr, parse)
+      ~ not placed: I3 calc.hpp:12 (file not in view); R2 r3 line 40 (its block changed since)
+=== READ: calc.cpp SYMBOL factor ===    === READ: ISSUE 2 ===    MORE I1
+```
+
+`term` is open because it holds `I1` (the policy rule); `factor` holds `I2` too but the budget folded it to its floor, so `I2` is counted on its line;
+`R1` moved one line since revision 5 and says so; `R2` and `I3` are listed, not placed. A worker that copies lines 21 to 23 with the `!` and `?` rows into a
+`LINES 21-23` edit gets those two rows removed and a note, and the number column stripped.
+
+### 13.3 What this changes in the slice order
+
+F0 is done. M1 to M4 stay first, with two amendments; F1 and F3 gain parts; two slices are new. Each: test written first and seen failing.
+
+| slice | change | test | switch |
+|---|---|---|---|
+| **M2** (amended) | module `source` (header-only: `source.hpp`, `MemorySource`); `git` depends on it; `folding` is `DEPENDS blocks support source layers`; the seeded synthetic source moves to test support | `check_modules` and the closure program; `test_folding` `memory-source-reads-and-lists` | none |
+| **M4** (amended) | `FileSystemSource` in `app/`; `sub0canvas fold` reads through it | `app` test `fs-source-list-read-deterministic` (sorted listing, unreadable is unknown) and the fold command on a fixture | none |
+| **F1** (amended) | the data holds every derived row with its kind (fold, overlay, footer, request), never numbered | `fold-view-structured-matches-text` | none |
+| **F3** (amended) | `foldView` reads through a `DocumentSource` and a revision per path; the text-argument views become presets over `MemorySource` | `fold-view-same-bytes-any-source` (memory, captured git, canvas and synthetic sources give identical bytes for identical texts) | none in Canvas |
+| **O1** (new, after F3, before F4) | overlays inline: placement, counts on fold lines, layer order, stale and moved records, derived rows refused as text by the reply readers; the error-opens-its-function policy rule replaces `layerFocus` as focus | `test_folding` `overlay-inline-placement-and-order`, `overlay-in-fold-counted`, `overlay-stale-record-not-placed`; `test_edits` `overlay-row-never-written` | Sub0Squad `SUB0SQUAD_OVERLAY=issues` (off by default; paired-seed arm against today's verdict text) |
+| **F4** (amended) | overlay rows in the cost; the overlay share | `fold-budget-deterministic` with overlays | none |
+| **O2** (new, after F4) | layer records as targets at the five levels; `layerSummary`, `layerInline`, `layerDetail` become presets, removed once Sub0Squad has moved | `test_doc_layers` `layer-fold-levels-superset` (each level holds the one below; the presets' output unchanged on the tier 0 verdicts) | none in Canvas |
+
+Order: M1, M2, M3, M4, F2, F3, O1, F4, O2, F5, F6, F7, F8. O1 before F4 so the picker counts overlay rows from its first version; O2 after F4 because a layer
+on its own needs the picker.
+
+### 13.4 Owner choices (default in bold)
+
+| # | choice | default | alternative |
+|---|---|---|---|
+| 1 | the source seam | **`DocumentSource` as it is, moved to a header-only module `source`** | a narrower `TreeSource` (read, list) with `DocumentSource` extending it |
+| 2 | one-revision sources (file system, memory) | **one revision in `history`, `changes` unknown** | split history out of the interface |
+| 3 | the file-system source's revision | **the fixed id `worktree`; content ids per file** | an id hashed from the listing and texts |
+| 4 | overlays by default | **off; named in the spec; measured in the squad first** | the issues layer always on |
+| 5 | where a record sits | **below its anchored line** | above it |
+| 6 | a record inside a fold | **counted on the fold line; errors open their function by a policy rule under the budget** | always forced open, whatever the budget |
+| 7 | a record that does not resolve exactly | **moved: written with `?` and its old place; stale or unplaced: footer only** | written at its old line, marked |
+| 8 | a derived row copied into an edit | **an exact copy is removed and reported** | the edit is refused |
+| 9 | overlay budget | **a quarter of the view's budget, then counts** | no separate share |
+| 10 | order on one line | **layer order, then kind, column, key; three per line** | by the time a record was written |
