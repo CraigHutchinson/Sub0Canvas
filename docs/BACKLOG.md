@@ -1,12 +1,12 @@
 # Backlog
 
-Status: living (2026-11-30). One ordered list of what is left; an item that is done leaves the list (git history and the tags keep it, [RESUME.md](RESUME.md) says what exists). Each item names its slice
+Status: living. One ordered list of what is left; an item that is done leaves the list (`git log` is the record of the work done; [RESUME.md](RESUME.md) says what exists). Each item names its slice
 ([BACKBONE.md](BACKBONE.md) section 10, [AUTHORING.md](AUTHORING.md) section 7, [BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) section 5, [CHANGE_VIEWS.md](CHANGE_VIEWS.md) section 8) and the requirements it must meet are in
 [REQUIREMENTS.md](REQUIREMENTS.md). Why each choice was made: [DECISIONS.md](DECISIONS.md).
 
 ```
  next milestone: the Canvas backbone, its viewer the backbone of the portal view (item 1: F1 ─▶ F5; with the squad's migration, item 2)
- now: Sub0Squad PR on v0.5.0                                     phase 2: agent review rest first      phase 3: history and scale        phase 4: widening
+ now: folding (M3 onward)                                        phase 2: agent review rest first      phase 3: history and scale        phase 4: widening
  gate and test audit (parallel)                                  V1a page ─▶ V1 comments ─▶ V2         S2 ─▶ P0 ─▶ P1, P2                V3-V5, G2-G5, P3-P5
  Fabric W3 ─▶ W4 ─▶ W5, W6 ─▶ W7  (other repositories)           inbox and sync = acceptance round     S3 real repositories, S4 shards   D2, D3, E1, C1
  mock-squad and views leftovers (parallel)                       D1 conformance corpus
@@ -18,12 +18,8 @@ Phase 2 is sequential (each slice is used before the next is built). The rest of
 
 * **Folding is a core feature to make solid** (owner, 2026-12-02): one model of targets (any block or range), detail levels, a default policy, expand and
   detail requests, a deterministic budget and annotations; design in [FOLDING.md](FOLDING.md), requirements R-FOLD-1..14, slices F0-F7 (its section 9).
-  `regionView` (outline.hpp; `test_folding` `region-fold-full-file`; step K0 of Sub0Squad's
-  [many-writers plan](https://github.com/CraigHutchinson/Sub0Squad/blob/main/docs/sessions/many-writers-after-backbone.md)) was built 2026-12-02 and nothing
-  calls it yet. **First slice, F0: fix its defects** ([FOLDING.md](FOLDING.md) section 2, sixteen, each with a named test), worst first: views and claims see
-  different regions; an unnamed `// #region` or a mismatched `#endregion` re-pairs markers silently; qualified and region-qualified names cannot be opened and bare
-  names are ambiguous; only `// #region` is read (no Python, C#, HTML or CSS regions); one-line bodies fold against R-VIEW-2; a region cannot be read by name.
-  Then F1 (folds as data, the fold line pinned) before Sub0Squad builds on the view. The syntax comparison (F7) is a Sub0Squad dogfood job.
+  Next, in the order of its section 13.3: M3, M4, F2, F3, O1, F4, O2, F5-F8. `regionView` has no caller yet; F1 (folds as data, the fold line pinned)
+  comes before Sub0Squad builds on the view. The syntax comparison (F7) is a Sub0Squad dogfood job.
 * **One surface, the project as a flattened view** (owner, 2026-12-02, "now or later"): folder and file as fold targets, runs of untouched files as one line,
   path-qualified addresses with per-file line numbers, file summaries ([FOLDING.md](FOLDING.md) section 11, R-FOLD-15..21). Recommended later, as slice F8 after
   F4; what F0 to F3 must keep so it stays additive is its 11.8 (R-FOLD-21).
@@ -50,12 +46,10 @@ Phase 2 is sequential (each slice is used before the next is built). The rest of
    them), link health, then commands. First: F1, following a worker, proved here on a fixture with no consumer. Forward only. **Deep links for sharing context
    (FD13) stay open**, reprioritised behind the shell. Nothing is built; the design's eight owner decisions are answered (2026-12-02), so F1 may start. **Before F1 writes much data** (owner, 2026-12-02): capture every step and model call by default, and give recorded data a lifetime so scopes can be cleaned up ([brief](sessions/capture-and-lifetime.md): CL1 and CL2 first). **Owner (2026-12-02): keep it lean; the canvas store comes before other work; add post-run archiving** (CL5; the order is CL1, CL2, CL3, CL5). Of the items below it draws on 6
    (Fabric W4 and W7), 7 (V1a's page work, in part pulled forward) and 20 (E7).
-2. **The Sub0Squad PR on v0.5.0.** The squad's side of this, file by file, with its later phases (the store, then orchestration), is the migration plan in its [canvas-backbone-adoption brief](https://github.com/CraigHutchinson/Sub0Squad/blob/main/docs/sessions/canvas-backbone-adoption.md); keep the two in step. `main` no longer compiles with Sub0Squad `5ebbf54` (measured 2026-11-30: `layeredJson`, and `applyEdits` twice), and its `fork.cpp` and portal still read `_` revision names, which no compiler reports. The PR: pin bump; `SnapshotSpec` (per-turn events, texts by id), `revisionFileName`
-   (`%2F` names), `issuesLayerMeta`, `applyEdits` returning `std::expected`, the changed item keys; the first `layeredJson` call and the inline shape are gone. Owner-run, not for an agent: a real attempt with compiler diagnostics at several places, re-captured through the
-   new writer to replace `fixtures/golden` (R-U1-4); the T0 comparison on the new pin (`half-written`, `undeclared-member`; needs the shared engine); Sub0Squad's adoption items ([MOCK_SQUAD.md](MOCK_SQUAD.md) section 7 is the feed-back list).
-   Done means: a real attempt's `layers/` opens in the viewer with *Trace across turns* following an issue by `id`, and README's table of fields beyond the basics says which
-   fields the producer writes.
-   **Status 2026-12-01:** the squad side now writes two things a viewer can follow, both behind `SUB0SQUAD_STORE=1` and off by default: a per-attempt `store/events.ndjson` (canvas-events-1) and the daemon's `orchestration` layer per workflow (one item per work item), with a reader that rebuilds the layer through a `Store` and a test that it agrees with the derived items. The events header now has one writer in this library (`eventsHeaderLine`, 9d9bbd0). Open on this side: the squad's portal reading the layer, per-section write claims in the fork executor (B3), and the viewer's F1.
+2. **The squad's adoption, what is owed** (its [canvas-backbone-adoption brief](https://github.com/CraigHutchinson/Sub0Squad/blob/main/docs/sessions/canvas-backbone-adoption.md); keep the two in step). Sub0Squad follows `main`. Owner-run or needing a real model: a real attempt with
+   compiler diagnostics at several places, re-captured to replace `fixtures/golden` (R-U1-4); the short T0 comparison (`half-written`, `undeclared-member`); [MOCK_SQUAD.md](MOCK_SQUAD.md) section 7 is the feed-back list.
+   Done means: a real attempt's `layers/` opens in the viewer with *Trace across turns* following an issue by `id`, and README's table of fields beyond the basics says which fields the producer writes.
+   Open on the squad side: its portal reading the `orchestration` layer, per-section write claims in the fork executor (B3); here, the viewer's F1.
 3. **The gate and the test audit** ([TESTING.md](TESTING.md), "What a push waits for"): measure the runtime of each ctest test and benchmark row on a quiet machine (`ctest --preset quick --output-junit`, one quick `auto --report-only`); add the
    `test_gate_rows` tier test. The [viewer coverage table](TESTING.md#viewer-performance-and-receiving-tests) records the small query rows, bounded live-view requests and receiving checks.
    Sub0Perf checks deterministic metrics for the [small index, replay, revive and binary codec rows](TESTING.md#small-and-large-backend-rows).
@@ -124,9 +118,7 @@ Phase 2 is sequential (each slice is used before the next is built). The rest of
     remotely, with what confirmation (spending, off-machine and cancel among them); a record of every remote answer and command; what the transcript leaves out (secrets, hidden
     tags, a person's live position, which is never sent to a remote viewer). Until then the viewer and its commands stay on loopback. Installing or signing in to either service
     is the owner's step.
-23. **A waiting inbox for agents** (owner, 2026-12-02: agent tooling that reports a consumer's progress at a low rate; after item 12). `review inbox --wait
-    [--timeout SEC]` blocks until the subscription has news past its frontier: exit 0 with news, 124 with none, 1 when the log cannot be read. An agent then
-    follows a consumer's run without a polling script, and item 22's remote transcript can use the same feed. **First slice**, test seen failing first: a write
-    by another actor wakes a waiting inbox and an own write does not. Related command-line work still open: `inbox`, `reply`, `state` and `serve`
+23. **A waiting inbox for agents** (owner, 2026-12-02: agent tooling that reports a consumer's progress at a low rate; after item 12). An agent follows a consumer's run
+    without a polling script, and item 22's remote transcript can use the same feed. Related command-line work still open: `inbox`, `reply`, `state` and `serve`
     ([AUTHORING.md](AUTHORING.md) section 3), `events` paged by frontier (item 20), and the persistent CLI control (item 11).
-    **First slice built (2026-12-02)** ([AGENT_REVIEW.md](AGENT_REVIEW.md) section 2): it polls once a second and sees only the local refs (no fetch).
+    `review inbox --wait` ([AGENT_REVIEW.md](AGENT_REVIEW.md) section 2) polls once a second and sees only the local refs; fetching is open.

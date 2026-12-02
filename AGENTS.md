@@ -129,6 +129,7 @@ The same table and rule are to be shared through the Sub0Perf / Sub0Platform too
 This list is complete. Everything an agent or a person needs to work here is in this repository; nothing depends on notes kept outside it (an
 assistant's local memory, a chat, a session card). When the owner gives a new standing instruction, add it here in the same change.
 
+* **Git is the record of work done** (owner, 2026-12-02). Status pages, the backlog and briefs hold what is current and open: when work lands, remove its entry and add no log of what was built.
 * **Ask before downloads, installs or credentials.**
 * **Do not stop at an open question** (2026-11-30): take the best-judgment choice, record it as provisional in [DECISIONS.md](docs/DECISIONS.md) section 9 with each
   arm's pros and cons and the real data or use case that would settle it, and reassess it when that exists; where one must be settled to go on, measure the arms
