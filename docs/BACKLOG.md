@@ -87,3 +87,7 @@ Phase 2 is sequential (each slice is used before the next is built). The rest of
     packages (item 7), and after them: `events` over the store paged by frontier, so a late event shifts no page (E7, its A6); and `app/` on Sub0Fabric's store, with a
     one-time converter, retiring `FileLog` (A7). The first
     thing to do before Canvas links Fabric is elsewhere: one Sub0Platform tag pinned across the family (P1).
+21. **Later: extension script with isolation, and agentic self-extension** (owner, 2026-12-02). For development convenience the squad's own extension may run script in the shell
+    for now; every other extension stays data. Later: provision isolation and security so third-party and user extensions can run script (what each may read and call, and no reach
+    to the command token). Ideally the squad's workflow can then extend itself: an agent writes an extension or tool, which runs under the same isolation. Design first; no third-party
+    or user script, and nothing agent-written, runs before it.
