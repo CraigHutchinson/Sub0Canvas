@@ -422,5 +422,60 @@ int main()
         CHECK_EQ(old.state().unknownKinds.at("claim.take@1"), std::size_t{2});
     }
 
+    {   // commit-outside-claimed-region-refused: a region claim covers what is inside its markers and its nested regions; a commit stays in its writer's regions
+        const std::string page = "// #region app.core\nfunction loop() {\n  return 1;\n}\n// #endregion\n"
+                                 "// #region app.games\n// #region app.games.racer\nfunction drive() {\n  return 2;\n}\n// #endregion\n// #endregion\n";
+        Canvas canvas;
+        canvas.addFile("index.js", page);
+        MemoryLog log;
+        Store a = makeStore(kA, ClaimPolicy::standard(), &log);
+        const ClaimPolicy policy = ClaimPolicy::standard();
+        const auto region = [](const std::string& name) {
+            ClaimRequest r;
+            r.kind = TargetKind::region;
+            r.target = "index.js#" + name;
+            return r;
+        };
+        CHECK(takeClaim(a, policy, kA, region("app.core"), 100).has_value());
+        Store b = makeStore(kB);
+        b.merge(std::vector<Event>{log.events().begin(), log.events().end()});
+        const auto refused = takeClaim(b, policy, kB, region("app.core"), 101);
+        CHECK(!refused && refused.error().holder == kA);
+        CHECK(takeClaim(b, policy, kB, region("app.games.racer"), 101).has_value());
+        CHECK(!checkClaim(b, policy, kA, region("app.games"), 102).has_value());   // an ancestor of a held region is in its way
+        const auto line = [](int at, const char* text) {
+            Transaction t;
+            t.path = "index.js";
+            t.baseRevision = 1;
+            CanvasOp op;
+            op.from = op.to = at;
+            op.text = text;
+            t.ops.push_back(op);
+            return t;
+        };
+        const TxResult outside = applyWithinClaims(canvas, line(3, "  return 9;"), b, kB, 110);
+        CHECK(!outside.ok && outside.error.find("p/a") != std::string::npos && outside.error.find("400") != std::string::npos);
+        CHECK_EQ(canvas.revision("index.js"), 1);
+        // A change above moves the racer's lines; b's edit made against revision 1 is rebased and lands.
+        Transaction above;
+        above.path = "index.js";
+        above.baseRevision = 1;
+        CanvasOp add;
+        add.kind = CanvasOp::Kind::insertAfter;
+        add.from = 3;
+        add.text = "  // one more line";
+        above.ops.push_back(add);
+        CHECK(applyWithinClaims(canvas, above, b, kA, 111).ok);
+        CHECK(applyWithinClaims(canvas, line(9, "  return 3;"), b, kB, 112).ok);
+        CHECK(canvas.text("index.js").find("return 3;") != std::string::npos);
+        // A marker is no one's to remove, and a claim past its time covers nothing; the region is then free.
+        Transaction marker = line(1, "");
+        marker.baseRevision = canvas.revision("index.js");
+        CHECK(!applyWithinClaims(canvas, marker, b, kA, 113).ok);
+        Transaction late = line(3, "  return 8;");
+        late.baseRevision = canvas.revision("index.js");
+        CHECK(!applyWithinClaims(canvas, late, b, kA, 400).ok);
+        CHECK(checkClaim(b, policy, kB, region("app.core"), 400).has_value());
+    }
     return finish();
 }

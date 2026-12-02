@@ -3,6 +3,7 @@
 #include "json_util.hpp"
 
 #include <algorithm>
+#include <utility>
 #include <format>
 #include <map>
 #include <memory>
@@ -21,6 +22,7 @@ std::string_view targetKindName(TargetKind k)
         case TargetKind::item: return "item";
         case TargetKind::block: return "block";
         case TargetKind::file: return "file";
+        case TargetKind::region: return "region";
     }
     return "item";
 }
@@ -30,6 +32,7 @@ std::optional<TargetKind> parseTargetKind(std::string_view name)
     if (name == "item") return TargetKind::item;
     if (name == "block") return TargetKind::block;
     if (name == "file") return TargetKind::file;
+    if (name == "region") return TargetKind::region;
     return std::nullopt;
 }
 
@@ -169,14 +172,31 @@ void eraseId(StringMap<Ids>& index, const std::string& key, const std::string& i
     if (ids.empty()) index.erase(it);
 }
 
+/// The path and the region name of a region target `path#name`.
+std::pair<std::string_view, std::string_view> regionOf(std::string_view target)
+{
+    const auto at = target.find('#');
+    if (at == std::string_view::npos) return {target, {}};
+    return {target.substr(0, at), target.substr(at + 1)};
+}
+
+/// Whether one region name is the other or holds it.
+bool nested(std::string_view a, std::string_view b)
+{
+    if (a.size() > b.size()) std::swap(a, b);
+    return b.starts_with(a) && (b.size() == a.size() || b[a.size()] == '.');
+}
+
 void indexClaim(ClaimState& cs, const Claim& c)
 {
+    if (c.kind == TargetKind::region) cs.byPath[std::string{regionOf(c.target).first}].push_back(c.id);
     for (const std::string& key : c.covers) cs.byKey[key].push_back(c.id);
     if (c.kind == TargetKind::block && !c.path.empty()) cs.byPath[c.path].push_back(c.id);
 }
 
 void unindexClaim(ClaimState& cs, const Claim& c)
 {
+    if (c.kind == TargetKind::region) eraseId(cs.byPath, std::string{regionOf(c.target).first}, c.id);
     for (const std::string& key : c.covers) eraseId(cs.byKey, key, c.id);
     if (c.kind == TargetKind::block && !c.path.empty()) eraseId(cs.byPath, c.path, c.id);
 }
@@ -198,6 +218,17 @@ const Claim* findBlocker(const ClaimState& cs, const ClaimPolicy& policy, std::s
     };
     auto bucket = [](const StringMap<Ids>& m, std::string_view key) { const auto it = m.find(key); return it == m.end() ? nullptr : &it->second; };
     for (const std::string& key : covers) scan(bucket(cs.byKey, key));
+    if (kind == TargetKind::region) {   // an ancestor or a descendant of the region, on the same path
+        const auto [file, name] = regionOf(target);
+        if (const Ids* ids = bucket(cs.byPath, file))
+            for (const std::string& id : *ids) {
+                const Claim& o = cs.claims.find(id)->second;
+                if (o.kind != TargetKind::region || !nested(regionOf(o.target).second, name)) continue;
+                const Ids one{id};
+                scan(&one);
+            }
+        if (policy.fileCoversBlocks) scan(bucket(cs.byKey, keyOf(TargetKind::file, file)));
+    }
     if (policy.fileCoversBlocks) {
         if (kind == TargetKind::file) scan(bucket(cs.byPath, target));
         else if (kind == TargetKind::block && !path.empty()) scan(bucket(cs.byKey, keyOf(TargetKind::file, path)));
@@ -477,6 +508,58 @@ std::expected<Claim, ClaimRefusal> takeClaim(Store& store, const ClaimPolicy& po
     (void)store.emit(std::string{kTake}, id,
                      payloadOf({{"kind", std::string{targetKindName(r.kind)}}, {"target", r.target}, {"path", r.path}, {"mode", r.mode}}, {{"at", now}, {"ttl", ttl}}));
     return *findClaim(store, id);
+}
+
+namespace {
+
+/// The names of the marker regions holding all of lines `from..to` (an insertion has `to == from - 1`), outermost first.
+void regionsHolding(const std::vector<OutlineNode>& nodes, int from, int to, std::vector<std::string>& out)
+{
+    for (const OutlineNode& n : nodes) {
+        const bool inside = to < from ? from > n.first && from <= n.last : from > n.first && to < n.last;
+        if (!inside) continue;
+        out.push_back(n.name);
+        regionsHolding(n.children, from, to, out);
+    }
+}
+
+}  // namespace
+
+TxResult applyWithinClaims(Canvas& canvas, const Transaction& tx, const Store& store, const WriterId& writer, Instant now)
+{
+    const int head = canvas.revision(tx.path);
+    const auto refuse = [&](std::string why) { return TxResult{.ok = false, .revision = head, .error = std::move(why)}; };
+    Canvas trial = canvas;
+    TxResult done = trial.apply(tx);
+    if (!done.ok) return done;
+    const CanvasLogEntry& entry = trial.log().back();
+    std::vector<CanvasChangeSpan> spans = entry.spans;
+    if (spans.empty()) spans.push_back({entry.from, entry.to, entry.delta});
+    const std::string before = canvas.text(tx.path);
+    const Outline regions = nestInMarkerRegions({}, before);
+    for (const CanvasChangeSpan& span : spans) {
+        std::vector<std::string> holding;
+        regionsHolding(regions.nodes, span.from, span.to, holding);
+        std::optional<Claim> other;
+        bool mine = false;
+        for (const std::string& name : holding)
+            for (const Claim& c : claimsOn(store, TargetKind::region, tx.path + "#" + name, now)) {
+                if (c.holder == writer) mine = true;
+                else if (!other) other = c;
+            }
+        if (mine) continue;
+        std::string why = std::format("lines {}-{} of {} are not in a region {}/{} holds", span.from, span.to, tx.path, writer.ns, writer.writer);
+        if (other) why += std::format(": {} is held by {}/{} until {}", other->target, other->holder.ns, other->holder.writer, other->expires);
+        return refuse(std::move(why));
+    }
+    const Outline after = nestInMarkerRegions({}, trial.text(tx.path));
+    const auto count = [](const auto& self, const std::vector<OutlineNode>& nodes) -> std::size_t {
+        std::size_t n = nodes.size();
+        for (const OutlineNode& node : nodes) n += self(self, node.children);
+        return n;
+    };
+    if ((after.partial && !regions.partial) || count(count, after.nodes) < count(count, regions.nodes)) return refuse("the change breaks the region markers of " + tx.path);
+    return canvas.apply(tx);
 }
 
 std::expected<Claim, std::string> renewClaim(Store& store, const WriterId& self, const std::string& claimId, std::optional<Instant> ttl, Instant now,

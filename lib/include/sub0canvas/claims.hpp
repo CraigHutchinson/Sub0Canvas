@@ -15,6 +15,7 @@
 // file claim covers the file's block claims), with a JSON form (`parseClaimPolicy`). The same policy must be given to the registry and to the callers that
 // write, as the fold is what enforces it.
 #include "sub0canvas/block_index.hpp"
+#include "sub0canvas/canvas.hpp"
 #include "sub0canvas/event.hpp"
 #include "sub0canvas/store.hpp"
 
@@ -35,8 +36,9 @@ using Instant = std::int64_t;
 /// A client's clock, for callers that want one; every function here takes the instant explicitly.
 using Clock = std::function<Instant()>;
 
-/// What a claim covers. An item is a store key, a block is a `BlockIndex` id (resolved through merges, splits and retirements), a file is a path.
-enum class TargetKind { item, block, file };
+/// What a claim covers. An item is a store key, a block is a `BlockIndex` id (resolved through merges, splits and retirements), a file is a path, and a region is
+/// `path#name` of a `// #region name` marker region (blocks.hpp), a dotted name nesting: a claim on it covers its nested regions.
+enum class TargetKind { item, block, file, region };
 [[nodiscard]] std::string_view targetKindName(TargetKind k);
 [[nodiscard]] std::optional<TargetKind> parseTargetKind(std::string_view name);
 
@@ -114,6 +116,11 @@ struct ClaimRequest
 [[nodiscard]] std::expected<void, ClaimRefusal> checkClaim(const Store& store, const ClaimPolicy& policy, const WriterId& self, const ClaimRequest& request, Instant now);
 /// `checkClaim`, then the `claim.take@1` event; returns the claim as folded.
 [[nodiscard]] std::expected<Claim, ClaimRefusal> takeClaim(Store& store, const ClaimPolicy& policy, const WriterId& self, const ClaimRequest& request, Instant now);
+/// Applies `tx` to `canvas` only when every line it changes lies inside a region `writer` holds a live claim on at `now` (between the markers: a marker line is
+/// no claim's to change) and the markers stay balanced; otherwise nothing changes and the error names the holder of the region in the way and its expiry. A
+/// stale base revision is rebased first, as `Canvas::apply` does.
+[[nodiscard]] TxResult applyWithinClaims(Canvas& canvas, const Transaction& tx, const Store& store, const WriterId& writer, Instant now);
+
 /// Extends a live claim of `self` to `now + ttl` (clamped; never shortened). An error when the claim is unknown, not live at `now`, or not `self`'s.
 [[nodiscard]] std::expected<Claim, std::string> renewClaim(Store& store, const WriterId& self, const std::string& claimId, std::optional<Instant> ttl, Instant now,
                                                            const ClaimPolicy& policy);
