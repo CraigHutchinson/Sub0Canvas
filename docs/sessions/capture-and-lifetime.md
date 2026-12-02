@@ -14,12 +14,12 @@ An append-only event log and layers. Claims expire and block ids are retired. Th
 | # | Piece | Rule |
 |---|---|---|
 | L1 | **Scope** | a document or log segment belongs to one scope: project, run, task, attempt. Scopes nest |
-| L2 | **Segments** | one file per scope and writer; cleanup deletes whole segments and never rewrites one |
-| L3 | **Bodies by hash** | large payloads are stored once by content id and named by events; unreferenced ones are swept after segments go |
+| L2 | **Segments** | one segment (a file or a ref, as the backend frames it) per scope and writer; cleanup deletes whole segments and never rewrites one |
+| L3 | **Bodies by content id** | large payloads are stored once, split per message, by the content id of their uncompressed bytes, and named by events; unreferenced ones are swept after segments go |
 | L4 | **Retention class** | `layerMeta` and segment headers name it: record, artefact, scratch; policy is data, and the default keeps everything |
 | L5 | **Removal is recorded** | the parent scope gets an event naming what went and why; a reader says "removed", never "missing" |
 | L6 | **Reachability** | a segment or body that a kept item, claim or deep link refers to is reported before it is removed; a held scope is refused |
-| L7 | **Dry run** | every cleanup can list what it would remove and its size |
+| L7 | **Dry run** | every cleanup can list what it would remove, with its logical and stored size |
 
 A promotion step copies what must outlive a scope (a verdict, a decision) to its parent before the scope can be dropped.
 
@@ -33,6 +33,25 @@ A promotion step copies what must outlive a scope (a verdict, a decision) to its
 | CL4 | Hidden tags and removal apply to `events` and the viewer (with FD12) | a removed layer shows as removed |
 
 CL1 and CL2 come before F1 writes much data. CL3 can follow.
+
+## Compression and archives (owner's question, 2026-12-02; Opus review)
+The owner raised an archive backend with compression, and said disk space is not a concern for now. **Provisional:** no archive as the live store. A live
+segment stays plain append-only NDJSON: a killed writer keeps its finished records, writers share no index or lock, removal stays whole-segment, and readers
+and scripts see plain bytes. A single container or a live zip loses at least one of these.
+
+Measured on one consumer's run data: gzip per file 3.9 to 4.3 times, LZMA per file 4.5 to 6.5, LZMA over all files together 9 to 16. The samples are small.
+The extra from compressing together suggests repetition across records (each captured call repeats its conversation), which storing each message once by
+content id would remove without a compression library.
+
+Reserve now, because they are costly to change later:
+* a content id is of the uncompressed bytes; compression never changes an id;
+* bodies are split per message, not one whole request;
+* a segment header states its framing and whether it is sealed; only a sealed segment may be re-framed, and nothing live is compressed;
+* positions count records, never bytes, and checkpoints use `frontier-1`;
+* readers go through the log interfaces or an export, never the files.
+
+Deferred: the codec, when to seal and compress, packing the body store, cold archives. A new compression library needs the owner's approval; a git-ref
+backend already stores compressed objects.
 
 ## To settle
 Where the segment reader lives against Sub0Fabric's store contract (item 20); whether compaction (a summary replacing a segment) is ever wanted. Provisional:
