@@ -48,6 +48,8 @@ The handler is built with the **actor** it acts as (`person/<name>`, `agent/<nam
 * A paged answer carries `next` (`"<offset>.<events held>"`; `gone` once the log has grown), and **`frontier` only with the last page**: a reader that
   acknowledged an earlier page's frontier would mark items it was never shown as seen.
 * A member that the operation does not take, another operation's included, is `unknown-field`.
+* Command line only: `inbox --wait [--timeout SEC]` asks again every second until the inbox lists an item (exit 0), or the timeout passes (124, printing the
+  empty inbox). Its own writes do not wake it. A refused request exits at once; an unreadable log exits 1. It sees only what the local refs hold: it never fetches.
 
 ## 3. The review layer's items
 

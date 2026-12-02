@@ -21,6 +21,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace sub0canvas::app {
@@ -38,6 +39,8 @@ Always pass --as, your own name: person/<name> or agent/<name>. Every command pr
 commands (flags in [] are optional):
   subscribe    --sub <id> [--from start|now]     start following the review; use your own short id. Run once, before inbox.
   inbox        --sub <id> [--limit <n>] [--cursor <next>]
+               [--wait [--timeout <seconds>]]  wait until another actor has written something not acknowledged: exit 0 with it,
+               124 when the timeout passes first (the empty inbox is printed). Without --timeout it waits for ever.
                what others did that you have not acknowledged. Each item has its "key". The last page also has "frontier".
   list         [--limit <n>] [--cursor <next>]   every comment and reply, with its state
   comment      --body <text> [--title <text>] [--anchor <path>:<line>] [--key <key>]
@@ -140,8 +143,15 @@ std::string requestFrom(const std::string& op, const std::map<std::string, std::
     return w.take();
 }
 
+void print(const std::string& response)
+{
+    const std::string out = response + "\n";
+    std::fwrite(out.data(), 1, out.size(), stdout);
+    std::fflush(stdout);
+}
+
 /// One request against the log; the process's exit code for it.
-int run(const std::string& request, const Common& common)
+int run(const std::string& request, const Common& common, std::string* answer = nullptr)
 {
     auto document = GitRefDocument::open(common.repo, common.doc);
     if (!document) fail(document.error(), kOperationalError);
@@ -172,10 +182,26 @@ int run(const std::string& request, const Common& common)
         if (!mayWrite) fail("a reading command made events", kOperationalError);
         if (auto done = document->append(*writer, batch.events(), common.local); !done) fail("nothing was written: " + done.error(), kOperationalError);
     }
-    const std::string out = response + "\n";
-    std::fwrite(out.data(), 1, out.size(), stdout);
-    std::fflush(stdout);
+    if (answer != nullptr) *answer = response;
+    else print(response);
     return response.starts_with(R"({"schema":"review-1","ok":true)") ? 0 : kUsageError;
+}
+
+/// Asks the inbox again every second until it lists an item (0), the timeout passes (124) or the request fails (its own code).
+int waitForNews(const std::string& request, const Common& common, std::optional<std::chrono::seconds> timeout)
+{
+    const auto start = std::chrono::steady_clock::now();
+    for (;;) {
+        std::string response;
+        const int code = run(request, common, &response);
+        const bool quiet = code == 0 && response.find(R"("counts":{"items":0,)") != std::string::npos;
+        const bool late = timeout && std::chrono::steady_clock::now() - start >= *timeout;
+        if (!quiet || late) {
+            print(response);
+            return quiet ? 124 : code;
+        }
+        std::this_thread::sleep_for(std::chrono::seconds(1));
+    }
 }
 
 }  // namespace
@@ -185,6 +211,8 @@ int reviewCommand(int argc, char** argv)
     Common common;
     std::string op;
     std::map<std::string, std::string> flags;
+    bool wait = false;
+    std::optional<std::chrono::seconds> timeout;
     Args args(argc, argv, 2);
     while (const auto arg = args.next()) {
         const std::string& a = arg->text;
@@ -201,6 +229,14 @@ int reviewCommand(int argc, char** argv)
         else if (a == "--as") common.actor = next();
         else if (a == "--local") common.local = true;
         else if (a == "--stdin") common.fromStdin = true;
+        else if (a == "--wait") wait = true;
+        else if (a == "--timeout") {
+            const std::string value = next();
+            unsigned seconds = 0;
+            const auto [end, ec] = std::from_chars(value.data(), value.data() + value.size(), seconds);
+            if (ec != std::errc{} || end != value.data() + value.size()) fail("--timeout is a whole number of seconds");
+            timeout = std::chrono::seconds(seconds);
+        }
         else if (a == "--brief") flags["detail"] = "false";
         else if (a == "--body-file") flags["body"] = trimmedRight(readAll(next()));
         else if (a == "--frontier-file") flags["frontier"] = readAll(next());
@@ -218,6 +254,9 @@ int reviewCommand(int argc, char** argv)
     const bool person = common.actor.starts_with("person/") && common.actor.size() > 7, agent = common.actor.starts_with("agent/") && common.actor.size() > 6;
     if (!person && !agent) fail("--as is required: your own name, as person/<name> or agent/<name>");
     orFail(requireSafe("--repo", common.repo));
+    if (timeout && !wait) fail("--timeout goes with --wait");
+    if (wait && (common.fromStdin || op != "inbox" || flags.contains("cursor"))) fail("--wait is only for inbox, without --cursor or --stdin");
+    if (wait) return waitForNews(requestFrom(op, flags, common), common, timeout);
     if (!common.fromStdin) return run(requestFrom(op, flags, common), common);
     if (!op.empty() || !flags.empty()) fail("--stdin takes its requests from standard input: give no command or command flags");
     int worst = 0;

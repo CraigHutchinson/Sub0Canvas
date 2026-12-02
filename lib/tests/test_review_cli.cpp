@@ -5,10 +5,12 @@
 #include "temp_repo.hpp"
 #include "test_support.hpp"
 
+#include <chrono>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <thread>
 
 #ifndef _WIN32
 #include <sys/wait.h>
@@ -164,6 +166,25 @@ int main(int argc, char** argv)
             CHECK_EQ(cli("comment --as agent/c --body free").code, 0);
             CHECK_EQ(shared(), 4);
         }
+    }
+    {   // inbox --wait: its own write leaves it waiting (124 at the timeout), another actor's write wakes it (0)
+        CHECK_EQ(cli("subscribe --as agent/w --sub w --from now").code, 0);
+        CHECK_EQ(cli("comment --as agent/w --body mine").code, 0);
+        const Ran quiet = cli("inbox --as agent/w --sub w --wait --timeout 1");
+        CHECK_EQ(quiet.code, 124);
+        CHECK(contains(quiet.out, R"("counts":{"items":0,)"));
+        const Cli second{cli.exe, cli.repo, root / "waiter"};
+        fs::create_directories(second.scratch);
+        Ran woken;
+        std::thread waiter([&] { woken = second("inbox --as agent/w --sub w --wait --timeout 60"); });
+        std::this_thread::sleep_for(std::chrono::seconds(2));
+        CHECK_EQ(cli("comment --as agent/x --body news").code, 0);
+        waiter.join();
+        CHECK_EQ(woken.code, 0);
+        CHECK(contains(woken.out, R"("counts":{"items":1,)"));
+        CHECK_EQ(cli("inbox --as agent/w --sub none --wait --timeout 60").code, 2);   // a bad request does not wait
+        CHECK_EQ(cli("list --as agent/w --wait").code, 2);
+        CHECK_EQ(cli("inbox --as agent/w --sub w --timeout 1").code, 2);
     }
     return finish();
 }

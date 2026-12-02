@@ -102,3 +102,4 @@ Phase 2 is sequential (each slice is used before the next is built). The rest of
     follows a consumer's run without a polling script, and item 22's remote transcript can use the same feed. **First slice**, test seen failing first: a write
     by another actor wakes a waiting inbox and an own write does not. Related command-line work still open: `inbox`, `reply`, `state` and `serve`
     ([AUTHORING.md](AUTHORING.md) section 3), `events` paged by frontier (item 20), and the persistent CLI control (item 11).
+    **First slice built (2026-12-02)** ([AGENT_REVIEW.md](AGENT_REVIEW.md) section 2): it polls once a second and sees only the local refs (no fetch).
