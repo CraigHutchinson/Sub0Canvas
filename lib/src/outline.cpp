@@ -229,6 +229,66 @@ std::string sectionView(const std::string& text, bool python, const std::vector<
     return renderFolded(lines, regions, open, python);
 }
 
+namespace {
+
+struct Hidden { int from, to; std::string label; };
+
+bool named(const OutlineNode& n, const std::vector<std::string>& open)
+{
+    return std::any_of(open.begin(), open.end(), [&](const std::string& s) { return n.name == s || (n.kind != "region" && leafName(n.name) == s); });
+}
+
+bool holdsOpen(const OutlineNode& n, const std::vector<std::string>& open)
+{
+    return std::any_of(n.children.begin(), n.children.end(), [&](const OutlineNode& c) { return named(c, open) || holdsOpen(c, open); });
+}
+
+void functionNames(const OutlineNode& n, std::string& out)
+{
+    for (const OutlineNode& c : n.children) {
+        if (c.kind == "region") functionNames(c, out);
+        else if (!c.name.empty()) out += (out.empty() ? "" : ", ") + c.name;
+    }
+}
+
+void hide(const std::vector<OutlineNode>& nodes, const std::vector<std::string>& open, bool inRegion, std::vector<Hidden>& out)
+{
+    for (const OutlineNode& n : nodes) {
+        if (named(n, open)) continue;
+        if (n.kind != "region") {
+            if (inRegion && n.bodyFrom > 0 && n.bodyTo - 1 >= n.bodyFrom) out.push_back({n.bodyFrom, n.bodyTo - 1, n.name});
+        } else if (holdsOpen(n, open)) {
+            hide(n.children, open, true, out);
+        } else {
+            std::string provides;
+            functionNames(n, provides);
+            out.push_back({n.first, n.last, "region " + n.name + (provides.empty() ? "" : ": " + provides)});
+        }
+    }
+}
+
+}  // namespace
+
+std::string regionView(const std::string& path, const std::string& text, const std::vector<std::string>& open)
+{
+    const auto lines = splitLines(text);
+    const Outline outline = nestInMarkerRegions(defaultLanguages().outline(path, text), text);
+    std::vector<Hidden> hidden;
+    hide(outline.nodes, open, false, hidden);
+    std::string out;
+    std::size_t next = 0;
+    for (int line = 1; line <= static_cast<int>(lines.size()); ++line) {
+        if (next < hidden.size() && line == hidden[next].from) {
+            const Hidden& h = hidden[next++];
+            out += std::format("      ... ({} lines folded: {}-{}; {})\n", h.to - h.from + 1, h.from, h.to, h.label);
+            line = h.to;
+            continue;
+        }
+        out += std::format("{:4}| ", line) + lines[static_cast<std::size_t>(line - 1)] + "\n";
+    }
+    return out;
+}
+
 std::vector<ReadRequest> parseReadRequests(const std::string& reply)
 {
     std::vector<ReadRequest> out;

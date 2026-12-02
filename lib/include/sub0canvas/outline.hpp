@@ -38,6 +38,11 @@ struct FoldRegion
 /// owner (a forked session sees its own function open and its neighbours as signatures), and with no names the outline of a file.
 [[nodiscard]] std::string sectionView(const std::string& text, bool python, const std::vector<std::string>& openSymbols);
 
+/// The whole file as a numbered view with each `// #region` marker region outside `open` folded to one line naming it and the functions it holds
+/// (`      ... (8 lines folded: 2-9; region app.core: startLoop, stopLoop)`). A region named in `open` shows whole; a function named in `open` shows, and the
+/// rest of the region around it stays folded to signatures. Code outside every region shows as it is, and line numbers are the file's.
+[[nodiscard]] std::string regionView(const std::string& path, const std::string& text, const std::vector<std::string>& open);
+
 /// One request to read lines: `=== READ: path LINES a-b ===` or `=== READ: path SYMBOL name ===`. A request that names only the path (`from`, `to` zero
 /// and no symbol) asks for the outline: a whole file is never returned to a read.
 struct ReadRequest { std::string path; int from = 0, to = 0; std::string symbol; };

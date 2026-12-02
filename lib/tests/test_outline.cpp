@@ -274,5 +274,25 @@ int main()
         const std::string stray = "// #endregion\n";
         CHECK(nestInMarkerRegions(defaultLanguages().outline("a.js", stray), stray).partial);
     }
+    {   // region-fold-full-file: the whole file, each region outside the open set one line, a function of a folded region openable by name, numbers unmoved
+        const std::string page = "const top = 1;\n"                                   // 1
+                                 "// #region app.core\n"                                // 2
+                                 "function startLoop() {\n  tick();\n}\n"                 // 3-5
+                                 "function stopLoop() {\n  halt();\n}\n"                  // 6-8
+                                 "// #endregion\n"                                      // 9
+                                 "// #region app.games.racer\n"                         // 10
+                                 "function drive() {\n  go();\n}\n"                       // 11-13
+                                 "// #endregion\n";                                     // 14
+        const std::string racer = regionView("a.js", page, {"app.games.racer"});
+        CHECK(racer.find("   1| const top = 1;") != std::string::npos);
+        CHECK(racer.find("(8 lines folded: 2-9; region app.core: startLoop, stopLoop)") != std::string::npos);
+        CHECK(racer.find("tick();") == std::string::npos);
+        CHECK(racer.find("  12|   go();") != std::string::npos);
+        const std::string both = regionView("a.js", page, {"app.games.racer", "startLoop"});
+        CHECK(both.find("   4|   tick();") != std::string::npos);
+        CHECK(both.find("halt();") == std::string::npos && both.find("   6| function stopLoop() {") != std::string::npos);
+        CHECK(both.find("(1 lines folded: 7-7; stopLoop)") != std::string::npos);
+        CHECK(regionView("a.js", page, {"app.core"}).find("halt();") != std::string::npos);
+    }
     return finish();
 }

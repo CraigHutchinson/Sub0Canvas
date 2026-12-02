@@ -17,7 +17,7 @@ Phase 2 is sequential (each slice is used before the next is built). The rest of
 ## Folding by region and a no-lost-commit check (needed now); volatile regions (later) (owner, 2026-12-02)
 
 * **Fold a whole marker region in a full-file view** to a line naming it and what it provides, openable by name. A worker sees the whole file with what is out of
-  its scope folded, and may open common code held elsewhere. Today folds are function bodies only (`outline.hpp`). **Now needed first** (step K0 of Sub0Squad's
+  its scope folded, and may open common code held elsewhere. Today folds are function bodies only (`outline.hpp`). **Built 2026-12-02** as `regionView` (outline.hpp; `test_outline`); nothing calls it yet. It was step K0 of Sub0Squad's
   [many-writers plan](https://github.com/CraigHutchinson/Sub0Squad/blob/main/docs/sessions/many-writers-after-backbone.md), 2026-12-02); test `region-fold-full-file`.
 * **A no-lost-commit check over a canvas's transaction log** (that plan's K4): every committed line is in the tip or was replaced by a later commit that touched
   it; a seeded overwrite is reported naming the commit. Beside `applyWithinClaims`.
