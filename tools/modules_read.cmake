@@ -23,6 +23,6 @@ macro(sub0canvas_module name)
   list(REMOVE_DUPLICATES M_${name}_CLOSURE)
 endmacro()
 # The tests that belong to no library module: those of app/ (area "app"), and those of the bench's helper and the optional reflection check.
-set(APP_TESTS test_file_log test_git_source test_cli_util test_desktop test_git_ref_log test_fabric_contract test_review_cli)
+set(APP_TESTS test_file_log test_body_store test_git_source test_cli_util test_desktop test_git_ref_log test_fabric_contract test_review_cli)
 set(OTHER_TESTS test_rng test_protocol_reflection)
 include(${REPO}/cmake/modules.cmake)

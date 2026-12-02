@@ -88,7 +88,7 @@ if(SUB0CANVAS_TOP_LEVEL OR SUB0CANVAS_BUILD_TESTING OR SUB0CANVAS_BUILD_IO OR SU
   endif()
   include(${CMAKE_CURRENT_LIST_DIR}/cmake/platform_msvc.cmake)
   sub0canvas_fix_platform_msvc()
-  add_library(sub0canvas_io STATIC app/browse_session.cpp app/cli_util.cpp app/event_log_codec.cpp app/file_log.cpp app/git_ref_document.cpp
+  add_library(sub0canvas_io STATIC app/browse_session.cpp app/cli_util.cpp app/event_log_codec.cpp app/file_body_store.cpp app/file_log.cpp app/git_ref_document.cpp
               app/git_ref_log.cpp app/git_source.cpp)
   add_library(sub0canvas::io ALIAS sub0canvas_io)
   target_compile_features(sub0canvas_io PUBLIC cxx_std_23)
@@ -243,7 +243,7 @@ if(SUB0CANVAS_BUILD_TESTING)
     set_property(GLOBAL APPEND PROPERTY SUB0CANVAS_AREA_TESTS "${name}=${area}")
   endfunction()
   # Requirement tests (docs/REQUIREMENTS.md): each names the requirements it checks; doc_driver.hpp keeps them independent of the library's internals.
-  foreach(name test_review_commands test_envelope test_edits test_doc_layers test_views test_outline test_canvas_model test_golden_replay test_replies test_turn_control test_revision_index test_store test_claims test_inbox test_file_log test_query test_views_sessions test_hunks test_block_table test_native_block_table test_git_source test_cli_util)
+  foreach(name test_review_commands test_envelope test_edits test_doc_layers test_views test_outline test_canvas_model test_golden_replay test_replies test_turn_control test_revision_index test_store test_claims test_inbox test_file_log test_query test_views_sessions test_hunks test_block_table test_native_block_table test_git_source test_cli_util test_body_store)
     add_executable(${name} lib/tests/${name}.cpp)
     target_compile_options(${name} PRIVATE ${SUB0CANVAS_STRICT} ${SUB0CANVAS_TEST_DEBUG})
     target_include_directories(${name} PRIVATE lib/tests)

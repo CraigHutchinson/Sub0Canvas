@@ -1,0 +1,60 @@
+#include "file_body_store.hpp"
+
+#include "sub0canvas/content_id.hpp"
+
+#include <format>
+#include <fstream>
+#include <iterator>
+#include <random>
+#include <system_error>
+
+namespace sub0canvas::app {
+
+namespace {
+
+/// Only a content id may become a file name: 40 lower-case hex digits.
+bool isContentId(std::string_view id) { return id.size() == 40 && id.find_first_not_of("0123456789abcdef") == std::string_view::npos; }
+
+}  // namespace
+
+std::filesystem::path FileBodyStore::pathOf(std::string_view id) const { return dir_ / id.substr(0, 2) / id.substr(2); }
+
+std::optional<std::string> FileBodyStore::get(std::string_view id) const
+{
+    if (!isContentId(id)) return std::nullopt;
+    std::ifstream in(pathOf(id), std::ios::binary);
+    if (!in) return std::nullopt;
+    std::string body{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    if (contentId(body) != id) return std::nullopt;   // damaged: never passed off as the body
+    return body;
+}
+
+std::expected<std::string, std::string> FileBodyStore::put(std::string_view body)
+{
+    const std::string id = contentId(body);
+    if (get(id)) return id;
+    const std::filesystem::path path = pathOf(id);
+    std::error_code ec;
+    std::filesystem::create_directories(path.parent_path(), ec);
+    std::random_device random;   // two writers of one body must not share a temporary
+    std::filesystem::path temporary = path;
+    temporary += std::format(".{:08x}{:08x}.tmp", random(), random());
+    {
+        std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
+        out.write(body.data(), static_cast<std::streamsize>(body.size()));
+        out.flush();
+        if (!out) {
+            std::filesystem::remove(temporary, ec);
+            return std::unexpected(std::format("cannot write {}", temporary.string()));
+        }
+    }
+    std::filesystem::rename(temporary, path, ec);
+    if (ec) {
+        const std::string why = ec.message();
+        std::filesystem::remove(temporary, ec);
+        if (!get(id)) return std::unexpected(std::format("cannot name {}: {}", path.string(), why));   // else another writer put it first
+    }
+    return id;
+}
+
+}  // namespace sub0canvas::app

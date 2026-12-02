@@ -1,6 +1,6 @@
 # Follow-up session: capture everything, and give it a lifetime
 
-Status: brief and design, 2026-12-02; built so far: CL1, for the file log and the store. Backlog: item 1, needed by F1.
+Status: brief and design, 2026-12-02; built so far: CL1 (file log and store) and CL2. Backlog: item 1, needed by F1.
 
 ## Goal
 As the backbone, the canvas can capture every step a consumer takes, including model requests and replies, and can later remove an area, a task or a project's
@@ -38,6 +38,10 @@ CL1 and CL2 come before F1 writes much data. CL3 and then CL5 follow.
 **CL1 as built (2026-12-02):** `FileLogHeader` states `scope`, `class` and `sealed`; a member at its default is not written; `FileLog::open` refuses a sealed
 log. `Store::conflicts()` counts a different event under a seen writer and lamport; the first delivery stays. **Not covered:** a store without retained events
 and the part before a restored checkpoint cannot compare, the git-ref segment header has none of the three fields, and nothing seals a log yet (CL5 needs that).
+
+**CL2 as built (2026-12-02):** `BodyStore` (`put` gives the content id, `get` reads it back) with `MemoryBodyStore` in the library and `FileBodyStore` in the
+application: one uncompressed file a body, written under a temporary name and renamed; a damaged body is not returned, and putting it again repairs it. No
+event names a body yet, nothing removes or lists bodies (CL3, CL5), and a put is flushed to the operating system, not to disk.
 
 ## Compression and archives (owner's question, 2026-12-02; Opus review)
 The owner raised an archive backend with compression, and said disk space is not a concern for now. **Provisional:** no archive as the live store. A live

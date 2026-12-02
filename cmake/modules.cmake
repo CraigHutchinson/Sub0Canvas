@@ -56,8 +56,8 @@ sub0canvas_module(store
   BENCH "store replay" "store emit" "store putLayer" "store snapshotJson" "inbox ")
 
 sub0canvas_module(identity
-  SOURCES block_index.cpp hunks.cpp content_id.cpp
-  HEADERS block_index.hpp hunks.hpp content_id.hpp block_json.hpp
+  SOURCES block_index.cpp hunks.cpp content_id.cpp body_store.cpp
+  HEADERS block_index.hpp hunks.hpp content_id.hpp body_store.hpp block_json.hpp
   DEPENDS blocks support
   TESTS test_block_index test_corpus
   TEST_DEPENDS replies
