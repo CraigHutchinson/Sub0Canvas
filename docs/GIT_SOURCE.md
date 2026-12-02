@@ -80,6 +80,37 @@ The [optional build](../README.md#optional-native-desktop-viewer) has no effect 
 `ctest --test-dir build/default -R '^test_desktop$'` after building with tests enabled. The smoke test exercises the Qt event loop offscreen,
 including page boundaries, revision pinning, Unicode and CRLF source, rapid selection and reopen, and shutdown with a folder request queued.
 
+## Python desktop viewer
+
+The CMake Python target packages a pybind11 extension and a PySide6 app. The package's `BrowseSession` reads directly from the shared
+C++ browse layer. Python values own their results and remain valid after the session closes. Calls that wait on Git release the GIL.
+The API defaults to the Git CLI. The `auto` backend used by the app prefers libgit2 when available.
+
+```python
+from sub0canvas import BrowseSession, FileStatus
+
+with BrowseSession(".", "HEAD", backend="auto") as session:
+    for entry in session.tree().entries:
+        print(entry.name, entry.folder)
+    file = session.file("app/browse_session.cpp")
+    if file.status == FileStatus.TEXT:
+        print([(block.name, block.first, block.last) for block in file.blocks])
+```
+
+The Qt apps load the same stylesheet. The Python app offers a bundled read-only panel via `--block-details`. It demonstrates an
+extension command, a dock panel and selection callbacks. Third-party script loading is tracked with [extension isolation](BACKLOG.md).
+
+| Pinned Git feature | Web Git browser | C++ Qt | Python Qt |
+|---|---|---|---|
+| Open a pinned revision; expand folders and view committed source | Loopback server and named repositories | Local path or folder picker | Local path or folder picker |
+| Child pages and bounded file reads | Pages fetched on expansion | **Load more…** for wide folders | **Load more…** for wide folders |
+| Block navigation | Expand source preview inline | Jump to range; expand signature | Jump to range; expand signature |
+| Typed API for scripts and notebooks | | | `sub0canvas.BrowseSession` |
+| Optional block details panel | | | `--block-details` |
+
+The layered Web bundle viewer has a separate workflow for history, anchors and layers. The Git browse tests cover the shared read
+contract. The two Qt smoke tests exercise keyboard navigation, pinning, error states and paging with the app's event loop.
+
 ## Exhaustive walk baseline and optimization
 
 Firefox 161 on Linux x86-64 walked all 655 regular files and 137 folders of Sub0Canvas at `ea86888`, checking 2,750 block expansions per arm.

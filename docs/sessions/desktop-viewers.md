@@ -12,9 +12,13 @@ Both viewers build on the [shared C++ browse session](../GIT_SOURCE.md#pinned-br
 
 The [native Qt viewer](../GIT_SOURCE.md#native-desktop-viewer) provides the interaction model for the Python desktop app.
 
-1. **Python API and desktop viewer.** Ship an optional pybind11 package importable without Qt, plus a PySide6 app with the native viewer's browse workflow. The package exposes a context-managed `BrowseSession` and typed results for tree pages, files and blocks. Return Python-owned values and release the GIL around blocking backend calls. Keep UI changes on the Qt thread. Include a script that walks a repository and summarizes outlines using the package alone.
-2. **Python extension pilot.** Expose a `ViewerContext` with the pinned revision, current file and block selection, and read-only browse access. Let explicitly enabled local plugins register a command and a dock panel. Ship a panel that summarizes the selected block's outline and updates with selection. Catch and report plugin exceptions while keeping browsing usable. Document that enabled plugins run with the user's Python process permissions.
-3. **Follow-up scope.** Qualify Windows and macOS after Linux. Use the pilot to design notebook-to-viewer navigation, diagnostics and annotation panels, and pluggable data sources. Route repository writes, shared comments and live updates through the existing [authoring](../AUTHORING.md#7-slices) and [session](../VIEWS.md) milestones.
+The [Python viewer and Qt-free browse API](../GIT_SOURCE.md#python-desktop-viewer) provide the same pinned browse workflow. The bundled
+block-details panel exercises the extension seam. User and third-party script loading depends on the isolation design in the backlog.
+
+1. Compare the Git browse path across Web, native Qt and Python Qt on a pinned revision and preserve a baseline for larger fixtures.
+2. Qualify additional desktop platforms. Use the panel to inform notebook navigation, diagnostics, annotations and pluggable data sources.
+3. Design syntax highlighting with a token-provider seam, a small multilingual conformance fixture and a large-file performance check.
+   Include light, dark and high-contrast palettes, scaling, keyboard focus, and long path and signature behavior in cross-frontend visual checks.
 
 ## Done means
 

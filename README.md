@@ -171,6 +171,21 @@ build/default/sub0canvas review inbox --as agent/reviewer --sub reviewer
 `sub0canvas review --help` lists every command and is written to be enough for an agent on its own ([the agent smoke](docs/TESTING.md#the-agent-smoke)). The
 design and what is built are in [docs/AGENT_REVIEW.md](docs/AGENT_REVIEW.md).
 
+### Optional Python viewer and browse API
+
+Build with Python 3.10 or newer, its development headers, and pybind11 3.0.1 or newer. Install PySide6 for the desktop app.
+
+```sh
+cmake --preset default -DSUB0CANVAS_BUILD_PYTHON=ON -DSUB0CANVAS_USE_LIBGIT2=ON
+cmake --build --preset default --target sub0canvas_python
+PYTHONPATH=build/default/python python3 -m sub0canvas . HEAD
+PYTHONPATH=build/default/python python3 -m sub0canvas.walk . HEAD
+```
+
+The importable API includes a context-managed `BrowseSession` and typed file, tree and block results. The walker runs without Qt.
+The app shares the native viewer's layout, pinned source ranges and paging. Enable the bundled panel with `--block-details`.
+For the API and frontend comparison, see [Python desktop viewer](docs/GIT_SOURCE.md#python-desktop-viewer).
+
 ## The C++ library (`lib/`)
 
 The canvas tooling that writes `layered-doc-1` lives here too, as a C++23 library, `sub0canvas::sub0canvas` (one static target per module, [docs/MODULES.md](docs/MODULES.md)). It works on its own and does not depend on Sub0Squad. Sub0Squad is its first consumer.

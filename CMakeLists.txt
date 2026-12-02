@@ -9,6 +9,10 @@ if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
 endif()
 option(SUB0CANVAS_BUILD_IO "Build the native Git source and file log" ${SUB0CANVAS_TOP_LEVEL})
 option(SUB0CANVAS_BUILD_DESKTOP "Build the optional Qt 6 desktop Git viewer" OFF)
+option(SUB0CANVAS_BUILD_PYTHON "Build the optional native Python browse package" OFF)
+if(SUB0CANVAS_BUILD_PYTHON)
+  set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+endif()
 option(SUB0CANVAS_USE_LIBGIT2 "Build the optional read-only libgit2 Git adapter" OFF)
 option(SUB0CANVAS_BUILD_TESTING "Build Sub0Canvas's tests" ${SUB0CANVAS_TOP_LEVEL})
 option(SUB0CANVAS_BUILD_BENCHMARKS "Build the scale harness (bench/): the synthetic corpus generator and the benchmarks (Sub0Canvas_Bench)" ${SUB0CANVAS_TOP_LEVEL})
@@ -75,7 +79,7 @@ endif()
 
 # The command line (app/): the I/O the pure library may not do, such as reading a git repository for `sub0canvas snapshot`.
 # The Git source and the file log (app/) are also available to a native host embedding the backend.
-if(SUB0CANVAS_TOP_LEVEL OR SUB0CANVAS_BUILD_TESTING OR SUB0CANVAS_BUILD_IO OR SUB0CANVAS_BUILD_DESKTOP)
+if(SUB0CANVAS_TOP_LEVEL OR SUB0CANVAS_BUILD_TESTING OR SUB0CANVAS_BUILD_IO OR SUB0CANVAS_BUILD_DESKTOP OR SUB0CANVAS_BUILD_PYTHON)
   # Sub0Platform: the tools in app/ take its file lock and the tests its check helper (sub0platform/testing/check.hpp). The library itself links neither. The
   # ref is in cmake/sub0_deps.cmake; CPM_Sub0Platform_SOURCE (a local checkout) overrides it.
   if(NOT TARGET Sub0Platform::sub0platform)
@@ -118,13 +122,35 @@ endif()
 
 if(SUB0CANVAS_BUILD_DESKTOP)
   find_package(Qt6 6.4 REQUIRED COMPONENTS Widgets)
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS app/desktop.qss)
+  file(READ app/desktop.qss SUB0CANVAS_DESKTOP_STYLE)
+  configure_file(app/desktop_style.hpp.in desktop_style.hpp @ONLY)
   add_library(sub0canvas_desktop_ui STATIC app/desktop_viewer.cpp)
+  target_include_directories(sub0canvas_desktop_ui PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
   target_link_libraries(sub0canvas_desktop_ui PUBLIC sub0canvas::io Qt6::Widgets)
   target_compile_options(sub0canvas_desktop_ui PRIVATE ${SUB0CANVAS_STRICT})
   add_executable(sub0canvas_desktop app/desktop_main.cpp)
   target_link_libraries(sub0canvas_desktop PRIVATE sub0canvas_desktop_ui)
   target_compile_options(sub0canvas_desktop PRIVATE ${SUB0CANVAS_STRICT})
   set_target_properties(sub0canvas_desktop PROPERTIES OUTPUT_NAME sub0canvas-desktop)
+endif()
+
+if(SUB0CANVAS_BUILD_PYTHON)
+  find_package(Python 3.10 REQUIRED COMPONENTS Interpreter Development.Module)
+  find_package(pybind11 3.0.1 CONFIG REQUIRED)
+  pybind11_add_module(sub0canvas_python MODULE python/browse_module.cpp)
+  target_link_libraries(sub0canvas_python PRIVATE sub0canvas::io)
+  target_compile_options(sub0canvas_python PRIVATE ${SUB0CANVAS_STRICT})
+  set(pythonPackageDir "${CMAKE_CURRENT_BINARY_DIR}/python/sub0canvas")
+  set_target_properties(sub0canvas_python PROPERTIES OUTPUT_NAME _browse
+    LIBRARY_OUTPUT_DIRECTORY "${pythonPackageDir}$<0:>" RUNTIME_OUTPUT_DIRECTORY "${pythonPackageDir}$<0:>")
+  foreach(source __init__.py __main__.py viewer.py walk.py selection_panel.py)
+    configure_file("python/sub0canvas/${source}" "${pythonPackageDir}/${source}" COPYONLY)
+    install(FILES "python/sub0canvas/${source}" DESTINATION sub0canvas COMPONENT python)
+  endforeach()
+  configure_file(app/desktop.qss "${pythonPackageDir}/desktop.qss" COPYONLY)
+  install(FILES app/desktop.qss DESTINATION sub0canvas COMPONENT python)
+  install(TARGETS sub0canvas_python LIBRARY DESTINATION sub0canvas COMPONENT python RUNTIME DESTINATION sub0canvas COMPONENT python)
 endif()
 
 # The scale harness (bench/, docs/TESTING.md "The synthetic corpus"): the corpus generator is pure and links nothing; the tests use it as the truth for block identity.
@@ -215,6 +241,15 @@ endif()
 if(SUB0CANVAS_BUILD_TESTING)
   enable_testing()
 
+  if(TARGET sub0canvas_python)
+    foreach(name browse viewer)
+      add_test(NAME test_python_${name} COMMAND ${CMAKE_COMMAND} -E env
+        "QT_QPA_PLATFORM=offscreen" "PYTHONDONTWRITEBYTECODE=1"
+        "${Python_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/python/tests/test_${name}.py")
+      set_tests_properties(test_python_${name} PROPERTIES LABELS smoke TIMEOUT 45 SKIP_RETURN_CODE 77
+        ENVIRONMENT_MODIFICATION "PYTHONPATH=path_list_prepend:${CMAKE_CURRENT_BINARY_DIR}/python")
+    endforeach()
+  endif()
   if(TARGET sub0canvas_desktop_ui)
     find_package(Qt6 6.4 REQUIRED COMPONENTS Test)
     add_executable(test_desktop lib/tests/test_desktop.cpp)
@@ -436,6 +471,6 @@ if(SUB0CANVAS_BUILD_TESTING)
   set_tests_properties(test_consumer_mock_squad PROPERTIES LABELS full TIMEOUT 900)
   # Applied last so that it reaches every test registered above.
   get_property(sub0canvasAllTests DIRECTORY PROPERTY TESTS)
-  set_tests_properties(${sub0canvasAllTests} PROPERTIES ENVIRONMENT_MODIFICATION
+  set_property(TEST ${sub0canvasAllTests} APPEND PROPERTY ENVIRONMENT_MODIFICATION
     "GIT_DIR=unset:;GIT_WORK_TREE=unset:;GIT_INDEX_FILE=unset:;GIT_PREFIX=unset:;GIT_COMMON_DIR=unset:;GIT_OBJECT_DIRECTORY=unset:;GIT_ALTERNATE_OBJECT_DIRECTORIES=unset:")
 endif()

@@ -1,0 +1,3 @@
+#pragma once
+
+inline constexpr auto kDesktopStyle = R"SUB0QSS(@SUB0CANVAS_DESKTOP_STYLE@)SUB0QSS";
