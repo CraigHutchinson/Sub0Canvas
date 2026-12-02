@@ -92,7 +92,7 @@ if(SUB0CANVAS_TOP_LEVEL OR SUB0CANVAS_BUILD_TESTING OR SUB0CANVAS_BUILD_IO OR SU
   endif()
   include(${CMAKE_CURRENT_LIST_DIR}/cmake/platform_msvc.cmake)
   sub0canvas_fix_platform_msvc()
-  add_library(sub0canvas_io STATIC app/browse_session.cpp app/cli_util.cpp app/event_log_codec.cpp app/file_body_store.cpp app/file_log.cpp app/git_ref_document.cpp
+  add_library(sub0canvas_io STATIC app/browse_session.cpp app/cli_util.cpp app/event_log_codec.cpp app/file_body_store.cpp app/file_log.cpp app/filesystem_source.cpp app/git_ref_document.cpp
               app/git_ref_log.cpp app/git_source.cpp app/scope_archive.cpp app/scope_dir.cpp)
   add_library(sub0canvas::io ALIAS sub0canvas_io)
   target_compile_features(sub0canvas_io PUBLIC cxx_std_23)
@@ -113,7 +113,7 @@ if(SUB0CANVAS_TOP_LEVEL OR SUB0CANVAS_BUILD_TESTING OR SUB0CANVAS_BUILD_IO OR SU
   endif()
 endif()
 if(SUB0CANVAS_TOP_LEVEL)
-  add_executable(sub0canvas_app app/sub0canvas.cpp app/history.cpp app/browse.cpp app/review_cli.cpp)
+  add_executable(sub0canvas_app app/sub0canvas.cpp app/history.cpp app/browse.cpp app/fold.cpp app/review_cli.cpp)
   set_target_properties(sub0canvas_app PROPERTIES OUTPUT_NAME sub0canvas)
   target_compile_options(sub0canvas_app PRIVATE ${SUB0CANVAS_STRICT})
   target_include_directories(sub0canvas_app PRIVATE lib/src)     # json_util.hpp: one JSON writer for the library and its tools
@@ -281,7 +281,7 @@ if(SUB0CANVAS_BUILD_TESTING)
     set_property(GLOBAL APPEND PROPERTY SUB0CANVAS_AREA_TESTS "${name}=${area}")
   endfunction()
   # Requirement tests (docs/REQUIREMENTS.md): each names the requirements it checks; doc_driver.hpp keeps them independent of the library's internals.
-  foreach(name test_blocks test_review_commands test_envelope test_edits test_doc_layers test_views test_folding test_canvas_model test_golden_replay test_replies test_turn_control test_revision_index test_store test_claims test_inbox test_file_log test_query test_views_sessions test_hunks test_block_table test_native_block_table test_git_source test_cli_util test_body_store test_scope_removal test_scope_dir test_scope_archive)
+  foreach(name test_blocks test_review_commands test_envelope test_edits test_doc_layers test_views test_folding test_canvas_model test_golden_replay test_replies test_turn_control test_revision_index test_store test_claims test_inbox test_file_log test_query test_views_sessions test_hunks test_block_table test_native_block_table test_git_source test_cli_util test_filesystem_source test_body_store test_scope_removal test_scope_dir test_scope_archive)
     add_executable(${name} lib/tests/${name}.cpp)
     target_compile_options(${name} PRIVATE ${SUB0CANVAS_STRICT} ${SUB0CANVAS_TEST_DEBUG})
     target_include_directories(${name} PRIVATE lib/tests)
@@ -296,6 +296,8 @@ if(SUB0CANVAS_BUILD_TESTING)
     set(args "")
     if(name STREQUAL "test_git_source")
       set(args ${CMAKE_CURRENT_BINARY_DIR}/test-git-source-repo)
+    elseif(name STREQUAL "test_filesystem_source")
+      set(args ${CMAKE_CURRENT_BINARY_DIR}/test-filesystem-source-root)
     elseif(name STREQUAL "test_golden_replay")
       set(args ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/golden)    # real producer output
     elseif(name STREQUAL "test_replies")
@@ -307,6 +309,12 @@ if(SUB0CANVAS_BUILD_TESTING)
     endif()
     add_test(NAME ${name} COMMAND ${name} ${args})
   endforeach()
+  if(TARGET sub0canvas_app)
+    add_test(NAME test_fold_cli COMMAND ${CMAKE_COMMAND}
+      -DFOLD_EXE=$<TARGET_FILE:sub0canvas_app> -DFOLD_TEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/test-fold-cli
+      -P ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_fold_cli.cmake)
+    set_property(GLOBAL APPEND PROPERTY SUB0CANVAS_AREA_TESTS "test_fold_cli=app")
+  endif()
   if(SUB0CANVAS_VERIFY_REFLECTION)
     set_target_properties(test_native_block_table PROPERTIES CXX_STANDARD 23 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS NO)
     # Compile the actual codec and frame implementation in C++26 for the second wire peer.

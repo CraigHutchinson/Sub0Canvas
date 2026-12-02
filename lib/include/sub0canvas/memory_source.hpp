@@ -18,18 +18,11 @@ class MemorySource final : public DocumentSource
 public:
     using Files = std::map<std::string, std::string>;
 
-    explicit MemorySource(const Files& files, std::string revision = "worktree") : files_(files), revision_(std::move(revision)) {}
+    explicit MemorySource(const Files& files, std::string revision = kWorktreeRevision) : files_(files), revision_(std::move(revision)) {}
 
     [[nodiscard]] History history(const std::string& to, const Scope& scope, std::size_t) const override
     {
-        History out;
-        if (to != revision_) return out;
-        Commit only;
-        only.info.id = revision_;
-        for (const auto& [path, text] : files_)
-            if (inScope(scope, path)) only.changes.push_back({ChangeKind::added, path, {}, 0});
-        if (!only.changes.empty()) out.commits.push_back(std::move(only));
-        return out;
+        return singleRevisionHistory(to, list(to, scope));
     }
     [[nodiscard]] std::optional<std::vector<PathChange>> changes(const std::string&, const std::string&) const override { return std::nullopt; }
     [[nodiscard]] std::vector<FileText> read(const std::vector<FileRef>& refs) const override

@@ -83,6 +83,23 @@ struct Listing
     std::vector<std::string> paths;   ///< sorted
 };
 
+/// The single revision shared by sources that expose an uncommitted worktree.
+inline constexpr char kWorktreeRevision[] = "worktree";
+
+/// Report the files of a known, nonempty single-revision listing as the first commit.
+[[nodiscard]] inline History singleRevisionHistory(std::string_view revision, Listing listing)
+{
+    History result;
+    if (!listing.known || listing.paths.empty()) return result;
+    Commit commit;
+    commit.info.id = revision;
+    commit.changes.reserve(listing.paths.size());
+    for (auto& path : listing.paths)
+        commit.changes.push_back({ChangeKind::added, std::move(path), {}, 0});
+    result.commits.push_back(std::move(commit));
+    return result;
+}
+
 /// A scope names what a query is about: each entry is a file path or a directory prefix (`src/` or `src`); it matches the path itself and everything beneath
 /// it. An empty scope matches every path.
 using Scope = std::vector<std::string>;

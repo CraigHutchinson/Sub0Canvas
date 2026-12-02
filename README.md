@@ -115,6 +115,14 @@ Build the C++ targets and run `npm run serve`, then open [the Git browser](http:
 It pins one commit, loads folders and files on demand, and can expand individual source blocks. Add `&backend=libgit2` if that backend
 is enabled in the build. `self` is the repository serving this checkout.
 
+### Fold a local source file
+
+The optional open names select marker regions or region-qualified blocks. The command reads the file in the current worktree and keeps its source line numbers.
+
+```sh
+build/default/sub0canvas fold app/fold.cpp
+```
+
 ### Export a scoped history to the layered Web viewer
 
 `sub0canvas snapshot` (built with the library, `app/`) turns the recent history of part of a local repository into a bundle the viewer opens:
