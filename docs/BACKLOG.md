@@ -14,6 +14,17 @@ Status: living (2026-11-30). One ordered list of what is left; an item that is d
 
 Phase 2 is sequential (each slice is used before the next is built). The rest of phase 1 runs in parallel.
 
+## Folding by region and a no-lost-commit check (needed now); volatile regions (later) (owner, 2026-12-02)
+
+* **Fold a whole marker region in a full-file view** to a line naming it and what it provides, openable by name. A worker sees the whole file with what is out of
+  its scope folded, and may open common code held elsewhere. Today folds are function bodies only (`outline.hpp`). **Now needed first** (step K0 of Sub0Squad's
+  [many-writers plan](https://github.com/CraigHutchinson/Sub0Squad/blob/main/docs/sessions/many-writers-after-backbone.md), 2026-12-02); test `region-fold-full-file`.
+* **A no-lost-commit check over a canvas's transaction log** (that plan's K4): every committed line is in the tip or was replaced by a later commit that touched
+  it; a seeded overwrite is reported naming the commit. Beside `applyWithinClaims`.
+* **Volatile regions:** temporary, not written into the text, anchored to a line range (also inside a function), claimable like a marker region and gone with the
+  run. For taking existing code and delegating areas of it, or splitting responsibility within a block. Not supported now; `anchor.hpp` is the likely base.
+  Not needed until work starts from existing code.
+
 ## Ordered list
 
 1. **The next milestone is the Canvas backbone, which includes the Canvas viewer as the backbone of the portal view** (owner, 2026-12-01). The milestone is
