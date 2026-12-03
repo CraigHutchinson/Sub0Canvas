@@ -13,6 +13,7 @@ hold up on codebases of billions of lines.
 | read | for |
 |---|---|
 | [Agent summary](docs/Sub0Canvas-summary.md) | the compact API map for consumers and new sessions |
+| [docs/FEATURES.md](docs/FEATURES.md) | the feature set, built and planned, with the problems it tackles |
 | [docs/RESUME.md](docs/RESUME.md) | where the work stands |
 | [docs/BACKLOG.md](docs/BACKLOG.md) | what is left, in one ordered list |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | each decision, its reason and the seam that keeps it revisable; what is still open |

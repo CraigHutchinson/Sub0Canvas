@@ -4,6 +4,8 @@ Sub0Canvas is a C++ library and a set of viewers for revisioned source and **lay
 and other items attach to stable block IDs and resolve to source lines at the selected turn. Its first producer and consumer is
 [Sub0Squad](https://github.com/CraigHutchinson/Sub0Squad).
 
+**[Features and use cases](docs/FEATURES.md):** what it does today, what is planned, and the problems it is for.
+
 - **Explore layers and history.** Open `index.html` in a browser, then load the demo, drop files onto the page, or open an attempt directory.
 - **Browse a local Git revision.** Start the [Web Git browser](#viewing-a-local-git-repository) or build the [optional Qt viewer](#optional-native-desktop-viewer).
 
@@ -231,7 +233,7 @@ The library came from Sub0Squad (imported from its commit d54758f on 2026-11-17)
 
 ## Documentation
 
-Start with [AGENTS.md](AGENTS.md) (working here: layout, style, rules) and [docs/RESUME.md](docs/RESUME.md) (where it stands).
+What it does and will do: [docs/FEATURES.md](docs/FEATURES.md). Start with [AGENTS.md](AGENTS.md) (working here: layout, style, rules) and [docs/RESUME.md](docs/RESUME.md) (where it stands).
 
 Every document, with what it holds, is listed once: in [AGENTS.md](AGENTS.md), "What this is".
 
