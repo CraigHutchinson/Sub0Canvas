@@ -1,19 +1,54 @@
-# Follow-up session on Tree-sitter language rollout
+# Follow-up session: one outliner, tree-sitter for every language
 
-Backlog [Robust outlining](../BACKLOG.md#robust-outlining-python-first). Design [Block discovery](../BLOCK_DISCOVERY.md#45-tree-sitter-provider-rollout).
+Backlog [Robust outlining](../BACKLOG.md#robust-outlining-one-outliner). Decided: [DECISIONS.md](../DECISIONS.md) 12. Design:
+[BLOCK_DISCOVERY.md](../BLOCK_DISCOVERY.md) 4.5; what was measured on Python is in its 7.9 and 7.10.
 
 ## Goal
 
-Evaluate C++ next and establish a repeatable way to adopt Tree-sitter for additional languages. Each rollout supplies a pinned grammar and a language-specific mapping to Canvas block kinds, names and source spans. Use the existing language registry and keep the configured fallback for files without a registered grammar.
+tree-sitter is the one way Canvas reads the structure of a file: one provider engine, with each language as data (its pinned grammar and a mapping from syntax
+nodes to block kinds, names and spans). The hand-written readers (`braces@5` and its fold targets, `markdown@1`, the line scanners of `scan.hpp`, the places
+that branch on "is it Python") are removed as their last user goes. Python is done.
 
-## Work
+The owner decided **whether**. Measurements decide **the order, and what has to be fixed** before a language switches; a language that falls short is improved,
+not left on a second mechanism.
 
-- Build the D1 conformance cases for C++ and use S3's real repositories to compare the candidate with `braces@5`. Check exact names and spans, templates, macros and conditional compilation, and recovery after partial edits.
-- Replay representative edits and histories through the block index. Apply the provider migration rules in [Block discovery §4.6](../BLOCK_DISCOVERY.md#46-what-a-change-of-provider-does-to-identity), and account for any identities that change or disappear from the outline.
-- Measure full-view latency on representative repositories alongside parser time. Exercise folding, symbol reads and symbol edits against the same outlines in Canvas and its consumer.
+## Work, in order
+
+0. **Identity changes are reported** (R-BLK-10, [BLOCK_DISCOVERY.md](../BLOCK_DISCOVERY.md) 4.6; not built): the provider versions in the index and a
+   reconciliation report. A new provider names and spans blocks differently, and without this they are silently retired and re-added. Python switched without it.
+1. **The engine.** Split `python_provider.cpp` into the shared walk, damage recovery and fold targets, and a language description. Decide there:
+   * **one naming rule.** Today Python methods are not qualified (`start`, not `Engine.start`), against RB-4, and `braces` uses `::`. Fix Python with step 0.
+   * **a recovery hook per language family.** Recovery is Python-shaped (indent cuts, `def` and `class` prefixes, quote counting); C-like text needs cuts by
+     brace depth. A small cutter per family, used only on damaged text, is allowed.
+   * **what else is language data:** leading targets (`outline_targets.hpp`), marker comments (`markers.cpp`), where `SYMBOL` inserts in C++ (`canvas.cpp`),
+     the skeleton's default language, shebang detection, and `closer`, which the Python provider never sets (`outline.cpp` then points one line past the body).
+   * **cost:** a reused parser and a cache by content id (a parser is made per call, and damaged text is reparsed many times); bench the damaged worst case.
+2. **C and C++**, where the risk is: valid files with `#if` branches or macros can parse with errors, and `partial` refuses `SYMBOL` creation and holds
+   identities. Treat preprocessor nodes as transparent, keep "has an error node" apart from "partial", and cover a function defined in both branches. Then
+   conformance cases, the damage measurement of 7.10, and a comparison with `braces@5` over this family's repositories.
+3. **The other brace languages in the registry:** JavaScript, TypeScript, C#, Java, Go, Rust; then Objective-C, Swift, Kotlin; then Markdown.
+4. **The readers beside the providers, and their consumers:** marker regions (comments from the tree), skeleton expansion, symbol edits, cut-reply checks.
+   `isPythonPath` and `endsInsideBlock` are public and used by Sub0Squad (`contract.cpp`, `fork.cpp`, `canvas_agent.cpp`) and the mock squad: give them a
+   replacement and move both consumers first.
+5. **Remove** `braces@5`, `markdown@1`, `trackMultiline`, `nameBefore` and the `bool python` overloads (the rest of `scan.hpp` is general and stays); add each
+   removed name to `check_one_account` and [INTEGRATION.md](../INTEGRATION.md).
+
+Each language is one change: grammar, mapping, conformance cases, identity fixtures and its numbers.
+
+## Watch
+
+* **Speed.** A full parse was 25 to 65 times slower than the line scan on Python (7.9). Measure full-view and index latency on large files and histories before
+  C++ switches; reuse parses (cache by content id, then incremental reparsing) where a budget is missed.
+* **Size and build time** of each grammar; C++'s is far larger than Python's 484 KB. The WebAssembly reader does no outlining today; if it is to, set a size budget.
+* **Consumers:** run Sub0Squad's tests at each switch.
 
 ## Done means
 
-Publish the comparison and the adoption decision. Switch a language's default once its conformance and recovery meet the existing provider's bar, its identity changes are accounted for, and the full-view latency meets the project's budget. Use the same criteria and S3 evidence to choose subsequent languages.
+No hand-written provider remains (the damage cutters of step 1 apart); every registered language goes through tree-sitter with conformance cases and recorded numbers; both CI runs are green.
 
-Each additional grammar download requires its own approval. Build supported grammars privately in Canvas and carry their notices.
+## Needs the owner
+
+* **Grammar downloads** are approved one by one. None beyond Python's is approved by the direction itself.
+* **A file whose language has no grammar** gets no code blocks (marker regions, line ranges and file folds still work), so `braces@5` can go. This is the
+  default taken until the owner says otherwise. Today `braces@5` is also the fallback for every other extension, so files such as `.tsx`, `.jsx`, `.cjs`,
+  `.php` and `.cmake` lose their blocks unless they get a grammar.

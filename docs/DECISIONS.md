@@ -51,7 +51,7 @@ the budgets of section 5.
 
 * **GitHub (O7)**: read-only through the user's `gh`, in a separate target that Sub0Squad never links, so "nothing leaves the machine" holds there; tests read captured files only (R-SRC-8); write-back only through `WriteSink` behind a person's confirmation. git-bug's
   bridges are the prior art for mirroring GitHub items into the git refs of section 2 so they can be read offline. Seam: `ItemSource`, `WriteSink`.
-* **Tree-sitter (O9)**: the original decision specified an optional target. Section 12 supersedes that packaging for Python. Further adoption remains per language, with each grammar download approved individually and adoption based on the D1 conformance corpus. Seam: `OutlineProvider` ([provider rollout](BLOCK_DISCOVERY.md#45-tree-sitter-provider-rollout)).
+* **Tree-sitter (O9)**: superseded by section 12: it is the one outliner for every language. Each grammar's download is still approved individually. Seam: `OutlineProvider`.
 * **The store in Sub0Squad (O10, D5)**: physical per writer (a segment per attempt, in the per-project format, behind an option off by default), logical per project by a read-time merge across homes, never a move of data; Sub0Squad's work registry is the merge's source list.
 
 ## 5. Transport, portal and Sub0Fabric
@@ -169,7 +169,8 @@ asked for the shared contracts to be settled.
 
 | decision | reason | seam that keeps it revisable |
 |---|---|---|
-| Python is outlined by the tree-sitter provider (`treesitter-python`), which becomes the default and replaces `indent@3`; no lexical layer of our own is written ([BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 7.10) | exact on valid files, and with our recovery better than `indent@3` on damaged ones, with no patch of its sources | `OutlineProvider` and `Languages`; the provider name is recorded in snapshots |
+| Python is outlined by the tree-sitter provider (`treesitter-python`), which becomes the default and replaces `indent@3`; no lexical layer of our own is written beyond small cutters for damaged text ([BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 7.10) | exact on valid files, and with our recovery better than `indent@3` on damaged ones, with no patch of its sources | `OutlineProvider` and `Languages`; the provider name is recorded in snapshots |
+| tree-sitter is the one, default way to read a file's structure, for every language (owner, 2026-12-03: "it makes sense to be the default, singular common approach as the library covers all+more than we expect to need"). Measurements set the order and what to fix, not whether; the hand-written readers go ([brief](sessions/treesitter-language-rollout.md)) | the most general answer; one mechanism to keep | `OutlineProvider` and `Languages` |
 | tree-sitter is the canvas's own dependency: private to it, in no public header; a consumer changes nothing | outlining is the canvas's domain | the provider seam |
 | libgit2 stays | performant reading of local git clones is a goal for the canvas data source | `DocumentSource`; the Git CLI stays the other implementation |
 | Folder and file blocks are hard bounds for a contiguous edit; blocks inside a file are soft ([FOLDING.md](FOLDING.md) 15) | encapsulates work and limits where the tree can be broken | virtual blocks are open; provisionally a bound for a writer assigned or claiming a store-record region (FOLDING.md 15) |

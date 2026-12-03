@@ -9,6 +9,7 @@ Start one with: "Read `docs/sessions/folding/<file>.md` and do it." Each package
 
 | order | package | needs | model |
 |---|---|---|---|
+| first | [../treesitter-language-rollout.md](../treesitter-language-rollout.md), steps 1 and 2: the one engine, then C and C++ | grammar download approval | Sonnet; an Opus review |
 | 5 | F4 (budget), O2 and F5 (policy) in [FOLDING.md](../../FOLDING.md) sections 9 and 13.3 | coherence | brief when reached |
 | 6 | [06-volatile-regions.md](06-volatile-regions.md): volatile regions and their provisional write bound | F5 | brief when reached |
 | 7 | [07-scratch-blocks.md](07-scratch-blocks.md): scratch blocks and their creation records | F6; its view card needs F8 | brief when reached |

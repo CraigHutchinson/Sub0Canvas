@@ -549,7 +549,7 @@ The eleven questions this design first asked the owner are decided (2026-11-23);
 | 5 | the C++ standard | C++23 | DECISIONS.md 1 |
 | 6 | revision ids as strings | opaque strings from B0 | A1; DECISIONS.md 1 |
 | 7 | the block id scheme | as question 3 | A16 |
-| 8 | tree-sitter | an optional target; each grammar approved; adopted by measurement | register; DECISIONS.md 4 |
+| 8 | tree-sitter | superseded: the one outliner for every language; each grammar download approved | register; DECISIONS.md 12 |
 | 9 | applying a parsed reply in the library | **done** (A12) | A12; DECISIONS.md 8 |
 | 10 | where the review log lives | storage layered by kind; git refs per writer | A17, A19; DECISIONS.md 2 |
 | 11 | the authoring server's stack | protocol first; native HTTP the local default, stdio the second transport, the Node bridge optional | register; DECISIONS.md 5 |
@@ -645,7 +645,7 @@ cheap. The pattern for each:
 |---|---|---|---|---|
 | fold policy: which bodies a view folds | worth folding (bodies of three lines or more) / by depth / by budget only / focus first | worth folding, focus open | Sub0Squad A/B on what the worker sees; the owner's use of the authoring tool (V2) | the view's fold policy (`ViewSpec`) |
 | identity granularity per language | functions only / functions and methods / classes too; YAML depth; Markdown heading depth | functions and methods; Markdown headings to `###` | golden replay and G1 history under each arm: fewer orphans and fewer false merges win | the document's identity policy |
-| block discovery per language | heuristic / declarative / tree-sitter / LSP | heuristic; tree-sitter as an optional target, adopted per language where measured to win (DECISIONS.md section 4) | the conformance corpus (D1) and S3's repositories | the provider registry (BLOCK_DISCOVERY.md 4.2) |
+| block discovery per language | heuristic / declarative / tree-sitter / LSP | tree-sitter for every language (DECISIONS.md section 12) | the conformance corpus (D1) and S3's repositories | the provider registry (BLOCK_DISCOVERY.md 4.2) |
 | reconciliation thresholds | Jaccard 0.5 and containment 0.6 / other values / sketch-estimated | today's | S0's corpus truth and G1's hand-checked history | an identity-rules policy |
 | issue localisation | name, then literals / plus the call graph / none | name, then literals | Sub0Squad tier 0: a wrong pointer costs more than none | the issues producer's policy |
 | verdict rendering | off / adaptive (threshold 6) / always; inline count | adaptive 6, inline 3 | measured in Sub0Squad (slice 2); continuing | Sub0Squad's switches, recorded in `agent.json` |

@@ -24,11 +24,12 @@ bench `bench-stream-guard-large-file`); `applyReply`, `applyWithinClaims` and th
 **Not yet reviewed:** `joinContinuation`, `completeCutFile` and `endsInsideBlock`; the outline providers in depth; store and event replay; the review commands; the
 Wasm and Python bindings; `GitSource` used from several threads (its const `read` changes a cache: inferred race).
 
-## Robust outlining: Python first (2026-12-03)
+## Robust outlining: one outliner
 
 Python uses the pinned tree-sitter provider by default ([DECISIONS.md](DECISIONS.md) 12). The recovery measurements and remaining limits are in
-[BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 7.10. C++ is the next Tree-sitter candidate and currently uses `braces@5`.
-The [rollout brief](sessions/treesitter-language-rollout.md) sets the evidence required for C++ and subsequent languages.
+[BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 7.10. **Next (owner, 2026-12-03):** tree-sitter for every language, C++ first, then the
+hand-written readers go; the [rollout brief](sessions/treesitter-language-rollout.md). Its engine and C++ steps come before the later folding slices, so those
+are built on one reader.
 
 ## Folding, a core feature to make solid; a no-lost-commit check (needed now); volatile regions (later) (owner, 2026-12-02)
 
@@ -90,7 +91,7 @@ The [rollout brief](sessions/treesitter-language-rollout.md) sets the evidence r
    on demand, the block list in its chosen shape, scoped and windowed), until `node tools/k0/run.mjs` reports PASS and its baseline is re-recorded; a store-side index so a selective layer filter costs its matches; a text backing from git. The [Wasm outline experiment](NATIVE_PROTOCOL.md#webassembly-viewer-proving-ground) proved native/Wasm reader parity and stays opt-in after the browser comparison. Then **V1 comments** (comment, reply and resolve from the page, over the review command handler) and the rest of **V2**; acceptance is a real review round on this repository's docs, recorded as a scenario (the scenario runner of [AUTHORING.md](AUTHORING.md) section 6 is part of it).
    **First, and alongside V1a: the rest of the [agent review work](sessions/agent-review/README.md)** ([AGENT_REVIEW.md](AGENT_REVIEW.md); `sub0canvas review` is built): block ids in command-line anchors and a real round on this repository, `FileLog` on the shared codec, the review cost metrics, and the round across two clones.
 8. **V0 completion** ([sessions/v0-worktree-snapshot.md](sessions/v0-worktree-snapshot.md)): finish Markdown blocks (Setext and nested section scopes) and render them in the viewer, the worktree's uncommitted state as a last turn, merge commits titled by the change they merge.
-9. **Block discovery D1, D2** ([BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 2.1 lists the open D0 faults): the conformance corpus per language with hand-checked outlines; data formats (YAML, JSON, XML, Markdown); the policy that skips unnamed nodes; `index.outliners` in the snapshot, one reviewed batch
+9. **Block discovery D1, D2** ([BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 2.1 lists the open D0 faults): the conformance corpus per language with hand-checked outlines; data formats (YAML, JSON, XML, Markdown) through the one outliner; the policy that skips unnamed nodes; `index.outliners` in the snapshot, one reviewed batch
    with the format change.
 10. **S1's last 120 bytes and S2** ([SCALE.md](SCALE.md) 6.3): 319 B per block against the 200 B target (an expected failure in `perf/metrics.json`): the event log behind a cursor, the public `Block`'s id and signature strings; the merge pass over live blocks; sketches and per-path checkpoints; the per-user
     cache shared across clones (A19); expiry of retired blocks; `layeredJson` and the query `events` page are a few percent slower since the id width grew. **S0's rest** ([sessions/s0-scale-harness.md](sessions/s0-scale-harness.md)): 10^7 and streamed 10^9 lines, profile B in the benchmarks, change sets with known lineage, the index's identities against the truth.
@@ -111,7 +112,7 @@ The [rollout brief](sessions/treesitter-language-rollout.md) sets the evidence r
     Sub0Platform finishes moving the C++ layer out of Sub0Squad so `app/` and `serve` adopt it ([sessions/platform-migration.md](sessions/platform-migration.md)).
 15. **Phase 4, widening** (ordered after phase 2's acceptance round, by what the owner's use showed): test coverage and assertion evidence ([sessions/canvas-test-coverage.md](sessions/canvas-test-coverage.md)); revision-bound prose verification ([sessions/canvas-prose-verification.md](sessions/canvas-prose-verification.md),
     [issue #3](https://github.com/CraigHutchinson/Sub0Canvas/issues/3)); shared source addressing ([issue #2](https://github.com/CraigHutchinson/Sub0Canvas/issues/2)); revision-pinned viewpoint clones ([issue #1](https://github.com/CraigHutchinson/Sub0Canvas/issues/1),
-    [requirement](sessions/canvas-source-addressing.md#clone-a-viewpoint-at-a-pinned-revision)); V3-V5 (edits and suggestions, checks and push, a second actor); [D3 Tree-sitter rollout](sessions/treesitter-language-rollout.md), informed by S3 measurements; S3 large public repositories, S3-private (the budgets on the measured work-dominated monorepo, numbers only); S4 the sharded
+    [requirement](sessions/canvas-source-addressing.md#clone-a-viewpoint-at-a-pinned-revision)); V3-V5 (edits and suggestions, checks and push, a second actor); S3 large public repositories, S3-private (the budgets on the measured work-dominated monorepo, numbers only); S4 the sharded
     store; G2-G5 (GitHub items, issues and project items, events and subscriptions, write-back); P3-P5 (change views in the authoring tool, forge and tracker sources, topic inboxes and carve-out proposals); M1, a live sandbox for the mirror (parked: a local forge, a forge-CLI stand-in, or a live test repository
     through `github --execute`, [MIRROR.md](MIRROR.md)); E1 an editor served by the same `serve`; C1 collaborative review; a SARIF export of the issues layer (R-EXP-1); the policy registry and loader (BACKBONE.md 14.4) when the first policy needs a second arm.
 16. **One unbounded extraction and its anonymised mirror (low priority)** ([sessions/scale-extraction.md](sessions/scale-extraction.md)): a month of one active area of the private monorepo with its pull requests, comments and reviews, as the scale stress for the history and the viewer (a block's commits, the changed sub-ranges, compacted unchanged turns, a scope that reaches back in time); a seeded anonymiser that keeps the organisation of the work and replaces its content with placeholder text, so a representative mirror can be stored. S3-private's measurement, numbers only. Adapters design: [ADAPTERS.md](ADAPTERS.md).

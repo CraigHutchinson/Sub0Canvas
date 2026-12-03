@@ -184,11 +184,16 @@ Small dedicated providers, because the formats are specified exactly and their n
 Markdown matters beyond code: the backlog and these design docs become layers anchored to headings (BACKBONE.md section 8: "docs/BACKLOG.md as a
 markdown item source"), and a prose-first reader (U9) needs headings as blocks.
 
-### 4.5 Tree-sitter provider rollout
+### 4.5 Tree-sitter for every language
 
-Tree-sitter is built privately into Canvas for Python (7.10). Each additional language needs a pinned grammar and a mapping from syntax nodes to Canvas blocks. Reuse upstream queries where they cover the required kinds. The language registry selects providers, and files without a registered grammar retain their configured provider or fallback.
+*Passages elsewhere in this document that compare tree-sitter with other providers, call it optional or set time limits against `braces@5` (RB-10) record the
+state before this decision. The time budget is to be set again against cached or incremental parsing.*
 
-C++ is the next candidate. The [rollout brief](sessions/treesitter-language-rollout.md) covers the D1 conformance corpus, S3 repository measurements, and the checks for adopting a grammar as the default. Additional grammar downloads require individual approval.
+**Decided (owner, 2026-12-03; [DECISIONS.md](DECISIONS.md) 12):** tree-sitter is the default and only outliner. It is built privately into Canvas, today for Python
+(7.10). Each language is a pinned grammar and a mapping from syntax nodes to Canvas blocks, over one engine; upstream queries are reused where they cover the
+kinds. Where sections 4.1 to 4.4 design hand-written providers, this replaces them.
+
+C++ is next. The [rollout brief](sessions/treesitter-language-rollout.md) has the order, the risks and what the owner still approves (each grammar download).
 
 ### 4.6 What a change of provider does to identity
 
@@ -260,7 +265,7 @@ over a large new git project and by the portal's file views.
    JavaScript, TypeScript, Rust, Go, Java, C#, JSON, YAML, XML, Markdown, CMake. Any provider runs against it; a provider is adopted for a language
    only when it scores at least as well as the one it replaces.
 3. **D2, data formats and declarative definitions**: the dedicated providers of 4.4 and the definition reader of 4.3.
-4. **D3, Tree-sitter** (4.5): per-language adoption based on conformance and S3 measurements, with C++ as the next candidate.
+4. **D3, Tree-sitter** (4.5): every language, one change each, C++ first; D1's corpus is its conformance check.
 5. **D4, regions and incremental discovery** (4.8; later, after the store phase): embedded-language regions in HTML first (script, style, inline
    attributes), the per-region skeleton placeholder, then the prioritised discovery queue with `pending`, `partial` and `complete` states.
 

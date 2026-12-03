@@ -39,7 +39,7 @@ without overwriting each other, and attach what they know to the code it is abou
 
 | feature | status |
 |---|---|
-| Block outlines for brace languages (`braces`), Python (tree-sitter) and Markdown headings | built; YAML, JSON and XML planned |
+| Block outlines: Python by tree-sitter; brace languages and Markdown headings by hand-written readers | built |
 | One folding model over files, regions, classes and functions, with five levels and requests for more | built (library and `sub0canvas fold`); some older string views remain |
 | Records shown inline below their lines, and counted on fold lines | partly: placement built; policy and consumer use not |
 | Skeletons expanded into files; READ requests by lines or symbol | built |
@@ -73,6 +73,7 @@ Roughly in order; the order that counts is [BACKLOG.md](BACKLOG.md).
 
 | feature | what it is for | design |
 |---|---|---|
+| **One outliner:** tree-sitter for every language, replacing the hand-written readers | one general, dependable way to find blocks | [brief](sessions/treesitter-language-rollout.md) |
 | **Folding finished:** a budget picker, fold policy and annotations | a view that always fits, chosen the same way every time | [FOLDING.md](FOLDING.md) 9 |
 | **Volatile regions:** temporary named ranges, also inside a function | handing out areas of existing code | [FOLDING.md](FOLDING.md) 4.6, 15 |
 | **Scratch blocks:** a virtual file or region with a record of who, what and why | a place for shared or pre-integration work that an integrator can judge without reading it all | [FOLDING.md](FOLDING.md) 16 |

@@ -43,7 +43,7 @@ Backlog: <item>. Design: <BACKBONE.md section and slice>.
 | [canvas-front-door.md](canvas-front-door.md) | **Part of the next milestone, the Canvas backbone:** the viewer as the backbone of the portal view (the front door): shell, provider, follow, layer views, link health, deep links |
 | [agent-review/](agent-review/README.md) | The agent takes part in a review round: review commands, git-ref log, `sub0canvas review` (four packages left) |
 | [folding/](folding/README.md) | Folding and outlining: wrong writes (E1-E8), the tree-sitter default, coherence (C1-C8), hard edit bounds (four packages) |
-| [treesitter-language-rollout.md](treesitter-language-rollout.md) | D3 provider rollout, starting with C++ and using conformance, identity and full-view measurements |
+| [treesitter-language-rollout.md](treesitter-language-rollout.md) | **Next for outlining:** tree-sitter as the one outliner for every language, C++ first; the hand-written readers go |
 | [desktop-viewers.md](desktop-viewers.md) | Share the Git browse API and deliver native and scriptable Python viewers |
 | [cpp-coverage-follow-up.md](cpp-coverage-follow-up.md) | Close current C++ review gaps and prove the planned backend contracts |
 | [s0-scale-harness.md](s0-scale-harness.md) | S0: the sizes beyond 10^5 lines, profile B, change sets, the index against the truth |
