@@ -32,7 +32,7 @@ Python uses the pinned tree-sitter provider by default ([DECISIONS.md](DECISIONS
 ## Folding, a core feature to make solid; a no-lost-commit check (needed now); volatile regions (later) (owner, 2026-12-02)
 
 * **Folding is a core feature to make solid** (owner, 2026-12-02): one model of targets (any block or range), detail levels, a default policy, expand and
-  detail requests, a deterministic budget and annotations; design in [FOLDING.md](FOLDING.md), requirements R-FOLD-1..14, slices F0-F7 (its section 9).
+  detail requests, a deterministic budget and annotations; design in [FOLDING.md](FOLDING.md) (slices in its section 9), requirements R-FOLD.
   Next are F4's budget picker and focus policy, then the consumer migration from the remaining string presets. O2 and F5–F8 follow. The syntax comparison
   (F7) is a Sub0Squad dogfood job.
 * **One surface, the project as a flattened view** (owner, 2026-12-02, "now or later"): folder and file as fold targets, runs of untouched files as one line,

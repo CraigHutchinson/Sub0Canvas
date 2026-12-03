@@ -1,6 +1,6 @@
 # Use cases: who Sub0Canvas is for, and what each one demands
 
-Status: living (2026-11-18). U1 and the viewer part of U7 are built; the rest is design.
+Status: living (2026-12-03). U1 is built, U2 and U7 partly; the rest is design. Feature by feature: [FEATURES.md](FEATURES.md).
 
 Each use case is a consumer the design must serve **without a mechanism of its own** (if one needs a new mechanism, the design is incomplete, see
 [BACKBONE.md](BACKBONE.md) section 9; section 14 walks U3-U11 against it). Each has a proving ground: something that can be run and that fails when
@@ -13,12 +13,12 @@ invest in**, proved on this project's own design work; U2 and U6 grow out of it 
 | # | use case | scale | built today | proving ground |
 |---|---|---|---|---|
 | U1 | **An agent's working document** (Sub0Squad's canvas worker) | one task: a few files, hundreds of lines, tens of turns | yes (canvas, folding, block ids, issues layer) | unit tests; Sub0Squad's `test_blocks`, `test_canvas_agent` and tier 0 A/B ([INTEGRATION.md](INTEGRATION.md)) |
-| U2 | **The squad's backbone**: planner, scheduler, workers, reviewers and owners meeting in layers | one workflow: tens of files, many agents, days | design (BACKBONE.md B1-B3) | the same Sub0Squad checks, plus a recorded workflow replayed through the store |
+| U2 | **The squad's backbone**: planner, scheduler, workers, reviewers and owners meeting in layers | one workflow: tens of files, many agents, days | partly: store, inboxes, claims (BACKBONE.md B1-B3); the squad's adoption is under way | the same Sub0Squad checks, plus a recorded workflow replayed through the store |
 | U3 | **A GitHub project view**: history, PRs, review comments, issues, checks around the code | one repository, its whole history and open PRs | design (BACKBONE.md G1-G5) | this repository's and Sub0Squad's own history and PRs, hand-checked truth |
 | U4 | **Very large codebases**: monorepos up to **billions of lines**, and monorepos large in files, history and concurrent work | 10^9-10^10 lines, 10^7 files, 10^7 commits; or 10^5-10^6 files, 10^4 branches, 10^3 open changes, 10^2 merges a day | no | a synthetic corpus at scale, then large public repositories cloned locally (section U4 below) |
 | U5 | **A text editor over layers** | the files open, the repository behind them | no | an LSP-like process serving one editor (BACKBONE.md E1) |
 | U6 | **A collaborative editor with review, comments and explainers** | a team on one document set | no | two people and an agent reviewing one file (BACKBONE.md C1) |
-| U7 | **The viewer, becoming an authoring tool**: Markdown, code and a GitHub-like review surface where a person and agents comment, reply, edit, test, validate and push | one project's docs and code first (this repository), then any document above | viewer yes (read-only); authoring design ([AUTHORING.md](AUTHORING.md), V0-V5) | `npm test`, golden fixtures; scripted scenarios (AUTHORING.md section 6); the owner's real review round on this repository |
+| U7 | **The viewer, becoming an authoring tool**: Markdown, code and a GitHub-like review surface where a person and agents comment, reply, edit, test, validate and push | one project's docs and code first (this repository), then any document above | partly: viewers (read-only) and command-line review; authoring is design ([AUTHORING.md](AUTHORING.md), V0-V5) | `npm test`, golden fixtures; scripted scenarios (AUTHORING.md section 6); the owner's real review round on this repository |
 | U8 | **Quality signals around the code**: CI checks, SARIF, coverage, profiles, churn as layers | one repository and its CI | no | captured CI and SARIF output, hand-checked anchors |
 | U9 | **A prose-first reader of a codebase**: the docs and explanations at the centre, the code a drill-down | one repository | no | Markdown blocks (BLOCK_DISCOVERY.md 4.4), name anchors resolving as code is written |
 | U10 | **Several repositories or dependencies together** | a workspace of documents | no | links with document-qualified keys (BACKBONE.md A9) |
@@ -32,7 +32,7 @@ cannot go stale or half-apply (transactions), a verdict it can act on in one tur
 identities that survive its rewrites (block ids). Everything in [CANVAS.md](CANVAS.md) and [LAYERED_DOCUMENT.md](LAYERED_DOCUMENT.md) serves this,
 and it is measured in Sub0Squad (defects per turn, collateral lines, tokens).
 
-## U2. The squad's backbone (design)
+## U2. The squad's backbone (partly built)
 
 The canvas becomes the place where Sub0Squad's roles meet: the planner writes a plan layer and tags items `ready-for-implementation`, a scheduler's
 subscription picks them up, a worker claims a block, the gate's issues land on it, a reviewer's notes follow it through edits, and an owner's inbox
@@ -60,7 +60,7 @@ Comments and explainers are items in `review` and `prose` layers anchored to blo
 review request is a tag plus a subscription; presence is claims. Concurrent typing is not the backbone's job: either edits are serialised as
 transactions (agents, block-sized edits) or the editor runs its own CRDT and feeds settled revisions.
 
-## U7. The viewer, becoming an authoring tool (viewer built; authoring designed; the first investment)
+## U7. The viewer, becoming an authoring tool (viewers and review built; authoring designed; the first investment)
 
 Built: the static viewer reads `layered-doc-1` turn files and the canvas log, centres on any layer, drills between prose and code, shows a block's
 identity history and steps through 1-N anchors. It understands optional fields the producer does not write yet (README, "Optional fields"); B0 closes

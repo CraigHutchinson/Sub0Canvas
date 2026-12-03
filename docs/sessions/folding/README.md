@@ -14,6 +14,9 @@ Start one with: "Read `docs/sessions/folding/<file>.md` and do it." Each package
 | 7 | [07-scratch-blocks.md](07-scratch-blocks.md): scratch blocks and their creation records | F6; its view card needs F8 | brief when reached |
 | 8 | F7 and F8, including the project view and structural edit ranges | F4–F6 | brief when reached |
 
+**Also with the coherence work:** R-FOLD rows still marked open name tests that do not exist, some in slices that have landed (F1 to F3). For each, write the
+test or name the one that covers it, then set its status in [REQUIREMENTS.md](../../REQUIREMENTS.md).
+
 ## Questions open for the owner
 
 None block the work. Scratch blocks have three, with defaults (FOLDING.md 16). The virtual-block rule (FOLDING.md 15) and the choices of 14.4 are open and taken at their defaults until the owner says otherwise.
