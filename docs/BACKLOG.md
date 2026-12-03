@@ -19,6 +19,8 @@ Phase 2 is sequential (each slice is used before the next is built). The rest of
 Found by reading the code at `ca0308c`; none has been reproduced, so each starts with its test seen failing. These change what gets written or who may write, so they
 come **before** the folding steps below.
 
+Brief: [sessions/wrong-writes-and-fold-coherence.md](sessions/wrong-writes-and-fold-coherence.md).
+
 | order | fault | test |
 |---|---|---|
 | E1 | A line at column 0 starting `=== END`, `=== READ:`, `=== FILE:` or `=== EDIT:` inside a `FILE` body ends the body: the file is written cut short, and an `=== EDIT:` line there edits another file. A `<<<<<<< SEARCH` line anywhere in a `FILE` body turns it into search edits (`canvas.cpp` `parseCanvasReply`). `applyEdits`, `splitSnippets` and `parseReadRequests` find the markers mid-line too. This repository's own docs and reply fixtures hold such lines. Written verbatim, or the reply refused: the choice needs a framing rule (a decision record) | `file-block-holding-protocol-lines-written-verbatim` |

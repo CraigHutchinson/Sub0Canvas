@@ -140,6 +140,8 @@ assistant's local memory, a chat, a session card). When the owner gives a new st
 * **Plans and reviews get a strong model** (owner, 2026-12-02): a new decision, requirement or aspect outside the plan is planned by an Opus agent, or written and
   then reviewed by one, before it is treated as settled. This is standing permission to start that agent.
 * **The one gate that may be skipped, for now:** the timing gate, as [RESUME.md](docs/RESUME.md) "Performance gate" says; never the others.
+* **The backbone is C++** (owner, 2026-12-03). Sub0Canvas and Sub0Squad are built as a C++ backbone: outlining, folding, edits and claims have one
+  implementation, in C++. The Python viewer is wanted and stays, as a client of the C++ browse API; it implements none of the backbone.
 * **Ask before downloads, installs or credentials.**
 * **Do not stop at an open question** (2026-11-30): take the best-judgment choice, record it as provisional in [DECISIONS.md](docs/DECISIONS.md) section 9 with each
   arm's pros and cons and the real data or use case that would settle it, and reassess it when that exists; where one must be settled to go on, measure the arms
