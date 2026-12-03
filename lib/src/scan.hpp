@@ -9,6 +9,13 @@
 
 namespace sub0canvas::scan {
 
+/// The last component of a source-qualified name, such as Parser::term or Engine.term.
+inline std::string_view leafName(std::string_view name)
+{
+    const auto separator = name.find_last_of(":.");
+    return separator == name.npos ? name : name.substr(separator + 1);
+}
+
 /// The offset after the displayed line number and its separator, or npos.
 inline std::size_t numberColumn(std::string_view line)
 {

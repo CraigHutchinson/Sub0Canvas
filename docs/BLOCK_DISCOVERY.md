@@ -195,6 +195,11 @@ kinds. Where sections 4.1 to 4.4 design hand-written providers, this replaces th
 
 C++ is next. The [rollout brief](sessions/treesitter-language-rollout.md) has the order, the risks and the download approval and its licence check.
 
+The shared provider owns the parse and cursor traversal. Its language projection interprets errors and recovers blocks. Parser state is reused on each
+outlining thread. Python uses this engine. The C (v0.24.2) and C++ (v0.23.4) grammars are pinned through CPM and compile in the test build.
+`test_treesitter` verifies that both definitions in a valid conditional survive and that incomplete input can be followed by a clean parse.
+
+
 #### Declared and used names (owner, 2026-12-03; proposed, not reviewed, not built)
 
 The owner's words:

@@ -23,9 +23,6 @@ namespace {
 
 using scan::splitLines;
 
-/// The last component of a qualified name (`Parser::term` -> `term`).
-std::string leafName(const std::string& name) { const auto c = name.find_last_of(":."); return c == std::string::npos ? name : name.substr(c + 1); }
-
 bool worthFolding(int first, int last) { return first > 0 && last - first >= 2; }
 
 constexpr std::size_t kSourceLineLimit = 1000;
@@ -86,7 +83,7 @@ std::vector<Hidden> closedBodies(const std::vector<FoldRegion>& regions, const s
     for (std::size_t i = 0; i < regions.size(); ++i) {
         const auto& region = regions[i];
         const int last = beforeCloser(region.bodyTo, region.closer);
-        if (!open[i] && worthFolding(region.bodyFrom, last)) hidden.push_back({region.bodyFrom, last, region.name, leafName(region.name)});
+        if (!open[i] && worthFolding(region.bodyFrom, last)) hidden.push_back({region.bodyFrom, last, region.name, std::string(scan::leafName(region.name))});
     }
     return hidden;
 }
@@ -391,7 +388,7 @@ std::set<const OutlineNode*> resolve(const std::vector<Openable>& all, const std
             for (const Openable& entry : all) {
                 const auto& node = *entry.node;
                 if (entry.address == normalized) exact.push_back(&entry);
-                const bool leaf = node.kind != "region" && (node.name == *local || leafName(node.qualifiedName) == *local);
+                const bool leaf = node.kind != "region" && (node.name == *local || scan::leafName(node.qualifiedName) == *local);
                 const auto line = entry.address.rfind('@');
                 if (leaf || node.qualifiedName == *local ||
                     (line != entry.address.npos && entry.address.substr(0, line) == normalized) ||

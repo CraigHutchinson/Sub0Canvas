@@ -1,0 +1,122 @@
+#pragma once
+
+#include "sub0canvas/blocks.hpp"
+
+#include <tree_sitter/api.h>
+
+#include <cstdint>
+#include <limits>
+#include <memory>
+#include <string_view>
+
+namespace sub0canvas::detail::syntax {
+
+struct ParserDelete { void operator()(TSParser* p) const { ts_parser_delete(p); } };
+struct TreeDelete { void operator()(TSTree* t) const { ts_tree_delete(t); } };
+using Parser = std::unique_ptr<TSParser, ParserDelete>;
+using Tree = std::unique_ptr<TSTree, TreeDelete>;
+
+inline Tree parse(TSParser* parser, std::string_view text)
+{
+    return Tree(ts_parser_parse_string(parser, nullptr, text.data(), static_cast<std::uint32_t>(text.size())));
+}
+
+inline bool damaged(const Tree& tree) { return !tree || ts_node_has_error(ts_tree_root_node(tree.get())); }
+
+inline int lineOf(TSPoint p) { return static_cast<int>(p.row) + 1; }
+
+inline TSNode field(TSNode node, std::string_view name) { return ts_node_child_by_field_name(node, name.data(), static_cast<std::uint32_t>(name.size())); }
+
+struct Cursor
+{
+    explicit Cursor(const Tree& tree) : at(ts_tree_cursor_new(ts_tree_root_node(tree.get()))) {}
+    ~Cursor() { ts_tree_cursor_delete(&at); }
+    Cursor(const Cursor&) = delete;
+    Cursor& operator=(const Cursor&) = delete;
+    TSTreeCursor at;
+};
+
+/// Each outlining thread reuses its parser. Separate trees own the parse results.
+inline TSParser* parserFor(const TSLanguage* language)
+{
+    thread_local Parser parser(ts_parser_new());
+    if (!parser || !language) return nullptr;
+    if (ts_parser_language(parser.get()) != language && !ts_parser_set_language(parser.get(), language)) return nullptr;
+    return parser.get();
+}
+
+inline bool fitsOffsets(std::string_view text)
+{
+    return text.size() < std::numeric_limits<std::uint32_t>::max() / 2;
+}
+
+/// Walk in source order. Deeply nested syntax does not grow the C++ stack.
+template<class Visit>
+void walk(const Tree& tree, Visit visit)
+{
+    if (!tree) return;
+    Cursor cursor(tree);
+    for (;;) {
+        visit(ts_tree_cursor_current_node(&cursor.at));
+        if (ts_tree_cursor_goto_first_child(&cursor.at)) continue;
+        while (!ts_tree_cursor_goto_next_sibling(&cursor.at))
+            if (!ts_tree_cursor_goto_parent(&cursor.at)) return;
+    }
+}
+
+/// The line (0-based) of the first thing the parser could not read.
+inline int firstErrorLine(const Tree& tree)
+{
+    if (!tree) return 0;
+    Cursor cursor(tree);
+    while (!ts_node_is_error(ts_tree_cursor_current_node(&cursor.at)) && ts_tree_cursor_goto_first_child(&cursor.at)) {
+        bool found = false;
+        do {
+            const TSNode child = ts_tree_cursor_current_node(&cursor.at);
+            found = ts_node_has_error(child) || ts_node_is_missing(child);
+        } while (!found && ts_tree_cursor_goto_next_sibling(&cursor.at));
+        if (!found) {
+            ts_tree_cursor_goto_parent(&cursor.at);
+            break;
+        }
+    }
+    return static_cast<int>(ts_node_start_point(ts_tree_cursor_current_node(&cursor.at)).row);
+}
+
+struct Language
+{
+    std::string_view version;
+    const TSLanguage* (*grammar)();
+    void (*project)(TSParser*, const Tree&, std::string_view, OutlineDetail, Outline&);
+};
+
+/// The registry adapter shared by Tree-sitter languages. Each projection owns its recovery and node mapping.
+class Provider final : public OutlineProvider
+{
+public:
+    explicit Provider(Language language) : language_(language) {}
+    std::string name() const override { return std::string(language_.version); }
+    Outline outline(std::string_view text) const override { return outline(text, OutlineDetail::blocks); }
+    Outline outline(std::string_view text, OutlineDetail detail) const override
+    {
+        Outline out;
+        out.provider = name();
+        auto* parser = parserFor(language_.grammar());
+        if (!parser || !fitsOffsets(text)) {
+            out.partial = true;
+            return out;
+        }
+        const auto tree = parse(parser, text);
+        if (!tree) {
+            out.partial = true;
+            return out;
+        }
+        language_.project(parser, tree, text, detail, out);
+        return out;
+    }
+
+private:
+    Language language_;
+};
+
+}  // namespace sub0canvas::detail::syntax

@@ -97,7 +97,7 @@ If `test_file_log`, `test_git_source` and `test_viewer` fail to write temporary 
 
 ## Dependencies
 
-Every dependency ref is explicit and lives in one place. Third-party dependencies use a readable tag (`simdjson` `v5.1.1`). The tree-sitter runtime and Python grammar are pinned in `treesitter/CMakeLists.txt`. The family's (Sub0Platform,
+Every dependency ref is explicit and lives in one place. Third-party dependencies use a readable tag (`simdjson` `v5.1.1`). Fetch Tree-sitter and its grammars through the CPM pins in `treesitter/CMakeLists.txt`. The family's (Sub0Platform,
 Sub0Perf, Sub0Fabric, and Sub0Canvas for the consumer rung) are in `cmake/sub0_deps.cmake`. **During development** (owner, 2026-12-02): a tag where the
 dependency has a release to use, `main` where it has none, never a commit SHA (`check_deps_policy`, quick tier), so a fresh build checks the latest; a production
 release pins tags. A `main` dependency is added with `NO_CACHE`, because the shared source cache would keep its first download for good. **On the owner's machine

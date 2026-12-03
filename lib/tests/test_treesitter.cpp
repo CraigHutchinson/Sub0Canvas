@@ -2,9 +2,13 @@
 #include "sub0platform/testing/check.hpp"
 #include "sub0canvas/blocks.hpp"
 #include "sub0canvas/markers.hpp"
+#include "treesitter_engine.hpp"
 
 #include <string>
 #include <vector>
+
+extern "C" const TSLanguage* tree_sitter_c();
+extern "C" const TSLanguage* tree_sitter_cpp();
 
 using namespace sub0canvas;
 
@@ -112,6 +116,27 @@ int main()
         for (int i = 0; i < 300; ++i) deep += std::string(static_cast<std::size_t>(i), ' ') + "def f():\n";
         CHECK(outline(deep).nodes.size() <= 1);
         CHECK(!outline("x = " + std::string(20000, '(') + std::string(20000, ')') + "\n").partial);
+    }
+    {   // Both pinned C-family grammars retain definitions from both branches of a valid conditional.
+        constexpr std::string_view intact =
+            "#if FEATURE\nint selected(void) { return 1; }\n#else\nint selected(void) { return 2; }\n#endif\n";
+        constexpr std::string_view unfinished = "int unfinished(void) {\n    return\n";
+        namespace syntax = detail::syntax;
+        for (const auto* grammar : {tree_sitter_c(), tree_sitter_cpp()}) {
+            auto* parser = syntax::parserFor(grammar);
+            CHECK(parser != nullptr);
+            if (parser == nullptr) continue;
+            const auto valid = syntax::parse(parser, intact);
+            CHECK(!syntax::damaged(valid));
+            std::vector<int> starts;
+            syntax::walk(valid, [&](TSNode node) {
+                if (std::string_view(ts_node_type(node)) == "function_definition")
+                    starts.push_back(syntax::lineOf(ts_node_start_point(node)));
+            });
+            CHECK((starts == std::vector<int>{2, 4}));
+            CHECK(syntax::damaged(syntax::parse(parser, unfinished)));
+            CHECK(!syntax::damaged(syntax::parse(parser, intact)));
+        }
     }
     return finish();
 }

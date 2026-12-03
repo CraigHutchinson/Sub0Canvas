@@ -19,12 +19,6 @@ namespace {
 using scan::splitLines;
 using hashing::hashView;
 
-std::string leaf(std::string_view name)
-{
-    const auto c = name.rfind(':');
-    return std::string{c == std::string_view::npos ? name : name.substr(c + 1)};
-}
-
 std::string lower(std::string s)
 {
     for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
@@ -48,7 +42,7 @@ std::string numbered(const std::string& text, int from, int to, int maxLines = 8
 std::string place(const Anchor& a, const BlockIndex& index)
 {
     if (!a.blockId.empty()) {
-        if (const Block* b = index.resolve(a.blockId)) return leaf(b->name) + "() (lines " + std::to_string(b->first) + "-" + std::to_string(b->last) + ")";
+        if (const Block* b = index.resolve(a.blockId)) return std::string(scan::leafName(b->name)) + "() (lines " + std::to_string(b->first) + "-" + std::to_string(b->last) + ")";
         return "a function that no longer exists";
     }
     if (!a.path.empty() && a.line > 0) return a.path + ":" + std::to_string(a.line);
@@ -89,7 +83,7 @@ std::vector<Anchor> suspects(const std::string& testName, const std::string& exp
     std::string words = testName;
     for (char& c : words) if (!std::isalnum(static_cast<unsigned char>(c))) c = ' ';
     std::istringstream ws(words);
-    for (std::string w; ws >> w;) for (const Block* b : blocks) if (lower(leaf(b->name)) == lower(w)) score[b->id] += 3.0;
+    for (std::string w; ws >> w;) for (const Block* b : blocks) if (lower(std::string(scan::leafName(b->name))) == lower(w)) score[b->id] += 3.0;
     for (const auto& t : probeTokens(expr)) {
         std::vector<const Block*> holders;
         for (std::size_t k = 0; k < blocks.size(); ++k) if (literals[k].count(t)) holders.push_back(blocks[k]);
@@ -203,11 +197,11 @@ std::vector<LayerItem> parseIssues(const std::string& verdict, const BlockIndex&
         std::string expr;
         const std::string& d = it.detail;
         for (std::sregex_iterator q(d.begin(), d.end(), quoted), end; q != end; ++q) expr += (*q)[1].str() + (*q)[2].str() + " ";
-        const std::string testLeaf = name.substr(name.find_last_of(".:") == std::string::npos ? 0 : name.find_last_of(".:") + 1);
+        const auto testLeaf = scan::leafName(name);
         for (const auto& [path, text] : sources) {
             const auto srcLines = splitLines(text);
             for (const auto& r : foldRegionsFor(path, text, true)) {
-                if (leaf(r.name) != testLeaf) continue;
+                if (scan::leafName(r.name) != testLeaf) continue;
                 for (int k = r.first; k <= std::max(r.first, r.bodyTo) && k <= static_cast<int>(srcLines.size()); ++k) {
                     const std::string& src = srcLines[static_cast<std::size_t>(k) - 1];
                     for (std::sregex_iterator q(src.begin(), src.end(), quoted), end; q != end; ++q) expr += (*q)[1].str() + (*q)[2].str() + " ";
@@ -273,14 +267,15 @@ std::string detailOf(const LayerItem& item, const BlockIndex& index, const std::
             const Block* b = index.resolve(a.blockId);
             if (!b) { s += "(it was found in a function that no longer exists: the issue may be stale)\n"; continue; }
             if (!mine.insert(b->id).second) continue;
+            const std::string name(scan::leafName(b->name));
             const std::string lines = "(lines " + std::to_string(b->first) + "-" + std::to_string(b->last) + ")";
             if (!blocksShown.insert(b->id).second) {
-                s += std::string{a.confidence == Anchor::Confidence::suspect ? "Likely in " : "In "} + leaf(b->name) + "() " + lines + ", shown above.\n";
+                s += std::string{a.confidence == Anchor::Confidence::suspect ? "Likely in " : "In "} + name + "() " + lines + ", shown above.\n";
                 continue;
             }
-            if (shown++ >= 3) { s += "... and in " + leaf(b->name) + "() " + lines + "\n"; continue; }
+            if (shown++ >= 3) { s += "... and in " + name + "() " + lines + "\n"; continue; }
             const auto f = files.find(std::string{b->path});
-            s += std::string{a.confidence == Anchor::Confidence::suspect ? "Likely in " : "In "} + std::string{b->path} + ", " + leaf(b->name) + "(), now at lines " + std::to_string(b->first) + "-" + std::to_string(b->last) + ":\n" +
+            s += std::string{a.confidence == Anchor::Confidence::suspect ? "Likely in " : "In "} + std::string{b->path} + ", " + name + "(), now at lines " + std::to_string(b->first) + "-" + std::to_string(b->last) + ":\n" +
                  (f == files.end() ? std::string{} : numbered(f->second, b->first, b->last));
         } else if (a.line > 0 && file != files.end()) {
             if (shown++ >= 3) { s += "... and at " + a.path + ":" + std::to_string(a.line) + "\n"; continue; }

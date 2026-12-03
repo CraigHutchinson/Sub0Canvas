@@ -59,6 +59,7 @@ No hand-written provider remains (the damage cutters of step 1 apart); every reg
 
 ## Needs the owner
 
+* **Fetch grammar dependencies through CMake CPM.**
 * **Grammar downloads are approved** (owner, 2026-12-03: "All listed grammars", then of HTML, JSON, YAML, XML and CSS: "Add them and extend the list as we
   should fully utilise what tree-splitter can provide our project (licenses permitting if the grammers may have independnet licenses)"): every grammar named in
   step 3 and the work above, and any other tree-sitter grammar that serves this project. Fetch, pin to a release and build. **Each grammar has its own licence:**

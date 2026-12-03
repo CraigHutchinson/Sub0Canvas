@@ -1,4 +1,4 @@
-# Private C runtime and Python grammar for the blocks module. The two MIT notices are in NOTICES.md.
+# Private Tree-sitter runtime and grammars. The MIT notices are in NOTICES.md.
 include(${PROJECT_SOURCE_DIR}/cmake/get_cpm.cmake)
 CPMAddPackage(NAME tree_sitter
   GIT_REPOSITORY https://github.com/tree-sitter/tree-sitter.git
@@ -15,3 +15,22 @@ set_target_properties(sub0canvas_treesitter_c PROPERTIES C_STANDARD 11 C_EXTENSI
 target_include_directories(sub0canvas_treesitter_c SYSTEM PUBLIC ${tree_sitter_SOURCE_DIR}/lib/include
                            PRIVATE ${tree_sitter_SOURCE_DIR}/lib/src ${tree_sitter_python_SOURCE_DIR}/src)
 target_compile_options(sub0canvas_treesitter_c PRIVATE $<IF:$<C_COMPILER_ID:MSVC>,/W0,-w>)   # third-party C: not held to this project's warnings
+
+# The C-family grammars are test inputs until the provider meets the rollout gates.
+if(SUB0CANVAS_BUILD_TESTING)
+  CPMAddPackage(NAME tree_sitter_c
+    GIT_REPOSITORY https://github.com/tree-sitter/tree-sitter-c.git
+    GIT_TAG v0.24.2
+    DOWNLOAD_ONLY YES)
+  CPMAddPackage(NAME tree_sitter_cpp
+    GIT_REPOSITORY https://github.com/tree-sitter/tree-sitter-cpp.git
+    GIT_TAG v0.23.4
+    DOWNLOAD_ONLY YES)
+  add_library(sub0canvas_treesitter_c_family STATIC
+    ${tree_sitter_c_SOURCE_DIR}/src/parser.c
+    ${tree_sitter_cpp_SOURCE_DIR}/src/parser.c
+    ${tree_sitter_cpp_SOURCE_DIR}/src/scanner.c)
+  set_target_properties(sub0canvas_treesitter_c_family PROPERTIES C_STANDARD 11 C_EXTENSIONS ON POSITION_INDEPENDENT_CODE ON)
+  target_link_libraries(sub0canvas_treesitter_c_family PUBLIC sub0canvas_treesitter_c)
+  target_compile_options(sub0canvas_treesitter_c_family PRIVATE $<IF:$<C_COMPILER_ID:MSVC>,/W0,-w>)
+endif()

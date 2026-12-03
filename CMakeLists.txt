@@ -310,6 +310,8 @@ if(SUB0CANVAS_BUILD_TESTING)
     endif()
     add_test(NAME ${name} COMMAND ${name} ${args})
   endforeach()
+  target_include_directories(test_treesitter PRIVATE ${PROJECT_SOURCE_DIR}/lib/src)
+  target_link_libraries(test_treesitter PRIVATE sub0canvas_treesitter_c_family)
   if(TARGET sub0canvas_app)
     add_test(NAME test_fold_cli COMMAND ${CMAKE_COMMAND}
       -DFOLD_EXE=$<TARGET_FILE:sub0canvas_app> -DFOLD_TEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/test-fold-cli

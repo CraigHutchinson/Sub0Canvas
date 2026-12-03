@@ -1,6 +1,8 @@
 // The revision-aware index (revision_index.hpp): per-scope replay of a DocumentSource's first-parent history through a BlockIndex, with checkpoints.
 #include "sub0canvas/revision_index.hpp"
 
+#include "scan.hpp"
+
 #include <algorithm>
 #include <cstddef>
 #include <format>
@@ -24,13 +26,6 @@ std::string keyOf(const Scope& scope)
     std::string key;
     for (const auto& s : scope) { key += s; key += '\n'; }
     return key;
-}
-
-/// The last component of a qualified name (`Parser::term` -> `term`).
-std::string_view leafOf(std::string_view name)
-{
-    const auto c = name.rfind(':');
-    return c == std::string_view::npos ? name : name.substr(c + 1);
 }
 
 /// A binary file has no blocks (docs/SCALE.md section 3, "kinds before blocks"): its text is indexed as empty.
@@ -301,10 +296,10 @@ RevisionIndex::Result<std::vector<std::string>> RevisionIndex::named(const Scope
     const auto state = at(scope, revision);
     if (!state) return std::unexpected(state.error());
     std::vector<std::string> ids;
-    const bool qualified = name.contains(':');
+    const bool qualified = name.find_first_of(":.") != name.npos;
     for (const Block* b : (*state)->index.all()) {
         if (!path.empty() && b->path != path) continue;
-        if (b->name == name || (!qualified && leafOf(b->name) == name)) ids.push_back(b->id);
+        if (b->name == name || (!qualified && scan::leafName(b->name) == name)) ids.push_back(b->id);
     }
     return ids;
 }
