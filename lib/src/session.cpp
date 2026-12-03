@@ -196,8 +196,11 @@ Result<ReadResult> Session::read(const std::string& view, const std::string& pat
     }
     const auto base = textAtPin(ws_.canvas_, r.pin, path);
     Runtime& rt = runtime(view);
-    const auto pending = options.overlay ? rt.scratch->overlay(path) : std::nullopt;
+    const auto overlay = rt.scratch->overlay(path);
+    const auto* pending = options.overlay && overlay ? &*overlay : nullptr;
     if (!base && !pending) return fail("not-found", std::format("no file '{}' at the pin of view '{}'", path, view));
+    if (!options.overlay && overlay) rt.readWithoutOverlay.insert(path);
+    else rt.readWithoutOverlay.erase(path);
     out.revision = r.pin.revisionOf(path);
     out.text = pending ? *pending : *base;
     if (pending) {
@@ -281,6 +284,9 @@ Result<StageResult> Session::stage(const std::string& view, const std::string& r
     const CanvasReply parsed = parseCanvasReply(reply);
     if (parsed.error.empty() && !parsed.hasEdits()) return fail("stage-refused", "the reply holds no edit blocks");
     Runtime& rt = runtime(view);
+    for (const auto& tx : parsed.transactions)
+        if (rt.readWithoutOverlay.contains(tx.path))
+            return fail("stage-refused", std::format("read '{}' with the pending overlay before staging addressed edits", tx.path));
     auto trial = rt.scratch->clone();
     ApplyOptions ao;
     for (const auto& path : options.allowed) if (inScope(r.scope.paths, path)) ao.allowed.insert(path);
@@ -297,6 +303,7 @@ Result<StageResult> Session::stage(const std::string& view, const std::string& r
     const std::uint64_t total = pendingBytesTotal(view, bytes);
     if (total > record().limits.maxPendingBytes) return quota("pendingBytes", total, record().limits.maxPendingBytes);
     rt.scratch = std::move(trial);
+    std::erase_if(rt.readWithoutOverlay, [&](const auto& path) { return !rt.scratch->overlay(path); });
     StageResult out;
     out.skipped = std::move(applied->skipped);
     out.pendingBytes = total;
@@ -308,7 +315,9 @@ Result<void> Session::discard(const std::string& view)
 {
     auto rec = mine(view);
     if (!rec) return std::unexpected(rec.error());
-    runtime(view).scratch = std::make_unique<FileScratch>();
+    auto& rt = runtime(view);
+    rt.scratch = std::make_unique<FileScratch>();
+    rt.readWithoutOverlay.clear();
     return {};
 }
 
@@ -444,8 +453,10 @@ LandReport Session::landImpl(const ViewRecord& rec, Runtime& rt, bool atomic)
         }
         if (!w.base) ++rep.applied;
         if (!w.base || left.size() < w.hunks.size()) rep.revisions[w.path] = canvas.revision(w.path);
-        if (left.empty()) rt.scratch->set(w.path, std::nullopt);
-        else rt.scratch->set(w.path, applyHunks(*w.base, left));
+        if (left.empty()) {
+            rt.scratch->set(w.path, std::nullopt);
+            rt.readWithoutOverlay.erase(w.path);
+        } else rt.scratch->set(w.path, applyHunks(*w.base, left));
     }
     return rep;
 }
@@ -526,6 +537,7 @@ Result<AdvanceReport> Session::advance(const std::string& view, const AdvanceOpt
     }
     rt.kept = rep.land.refused;
     for (const std::string& path : rt.scratch->paths()) rt.scratch->set(path, std::nullopt);
+    rt.readWithoutOverlay.clear();
     ViewRecord r = **rec;
     auto built = build(r, r.detail == DeltaForm::full);
     if (!built) return std::unexpected(built.error());

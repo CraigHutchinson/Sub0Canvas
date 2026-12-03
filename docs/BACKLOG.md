@@ -16,17 +16,7 @@ Phase 2 is sequential (each slice is used before the next is built). The rest of
 
 ## The edit path and claims: wrong writes found by reading (2026-12-03), first
 
-Found by reading the code at `ca0308c`; none has been reproduced, so each starts with its test seen failing. These change what gets written or who may write, so they
-come **before** the folding steps below.
-
 The remaining folding and outlining work is one package, in order: [sessions/folding/](sessions/folding/README.md).
-
-| order | fault | test |
-|---|---|---|
-| E5 | A whole-file write ignores the base revision and silently overwrites later commits (the raw API; `Session` refuses it) | `whole-file-stale-base-refused` |
-| E6 | `applyEdits` sorts line edits unstably: `LINES 5` with `AFTER 5` depends on the standard library, and `AFTER` gets no overlap check | `edits-same-line-after-and-lines-deterministic` |
-| E7 | Block merges that form a cycle retire both blocks' claims, and a split cycle branches about 2^32 times during replay (`claims.cpp` `resolveInto`; the second part inferred) | `carry-cycle-resolves-bounded` |
-| E8 | Smaller: `Session::stage` numbers against pending edits even after a read with the overlay off (`stage-after-overlay-off-read-refused`); a whole-file revert does not conflict with a stale insert at either end (`revert-conflicts-with-stale-edge-insert`) | as named |
 
 **Cost, to measure in the performance milestone:** the streaming guard recounts the file's lines for every SEARCH line on every network piece (`turn_control.cpp`;
 bench `bench-stream-guard-large-file`); `applyReply`, `applyWithinClaims` and the squad copy the whole canvas history on each reply, so long sessions slow down.

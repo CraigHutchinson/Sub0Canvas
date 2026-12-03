@@ -170,6 +170,23 @@ int main()
         CHECK(!own.ok && own.error.contains("t/alice") && own.error.contains("revision 2"));
     }
 
+    {   // E8: a base-only read gives different line numbers from the pending overlay.
+        Rig rig;
+        Session* session = rig.open(who("alice"));
+        const auto view = session->openView({});
+        CHECK(view);
+        if (view) {
+            const std::string insert = "=== EDIT: a.cpp AFTER 0 ===\n// pending\n=== END EDIT ===\n";
+            CHECK(session->stage(*view, insert, {{"a.cpp"}, false}));
+            CHECK(session->read(*view, "a.cpp", {.overlay = false}));
+            const auto wrong = session->stage(*view, editLines(2, 2, "replacement\n"), {{"a.cpp"}, false});
+            CHECK(!wrong && wrong.error().message.contains("overlay"));
+            const auto overlaid = session->read(*view, "a.cpp");
+            CHECK(overlaid && overlaid->text.starts_with("// pending\n"));
+            CHECK(session->stage(*view, editLines(3, 3, "    return 9;\n"), {{"a.cpp"}, false}));
+        }
+    }
+
     {   // Containment: one session cannot read another's pending edits or overlays, only published state (section 7).
         Rig r;
         Session *A = r.open(who("alice")), *B = r.open(who("bob"));

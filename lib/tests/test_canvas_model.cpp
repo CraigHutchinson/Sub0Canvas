@@ -177,6 +177,17 @@ ModelCheck check(int cases, unsigned seed)
 
 int main()
 {
+    {   // E8: a whole-file revert conflicts with a stale insertion at either edge.
+        for (const int line : {0, 2}) {
+            Canvas canvas;
+            canvas.addFile("a.cpp", "a\nb\n");
+            CHECK(canvas.replaceText("a.cpp", "c\nd\n", "other").ok);
+            CHECK(canvas.revertTo("a.cpp", 1, "owner").ok);
+            const auto stale = canvas.apply({"a.cpp", 2, "writer", {
+                {CanvasOp::Kind::insertAfter, line, line, {}, "inserted\n"}}});
+            CHECK(!stale.ok && stale.error.contains("revision 3") && canvas.text("a.cpp") == "a\nb\n");
+        }
+    }
     {   // scan::splitLines and joinLines agree with the getline reading on the edge texts: empty, one newline, a blank last line, no final newline, a CR
         for (const std::string& text : {std::string{}, std::string{"\n"}, std::string{"a\n\n"}, std::string{"a\nb"}, std::string{"a\nb\n"}, std::string{"a\r\nb"}, std::string{"\n\n\nx"}}) {
             const auto viaScan = sub0canvas::scan::splitLines(text);

@@ -18,6 +18,33 @@ std::string reasonOf(const std::expected<std::map<std::string, std::string>, std
 
 int main()
 {
+    {   // E6: LINES and AFTER share ordering and overlap rules in both edit APIs.
+        const std::map<std::string, std::string> files{{"a.cpp", "a\nb\nc\nd\n"}};
+        const std::set<std::string> allowed{"a.cpp"};
+        const std::string after = "=== EDIT: a.cpp AFTER 2 ===\ninsert\n=== END EDIT ===\n";
+        const std::string line = "=== EDIT: a.cpp LINE 2 ===\nreplace\n=== END EDIT ===\n";
+        for (const auto& reply : {after + line, line + after}) {
+            const auto result = applyEdits(reply, files, allowed);
+            CHECK(result && result->at("a.cpp") == "a\nreplace\ninsert\nc\nd\n");
+        }
+        const std::string next = "=== EDIT: a.cpp AFTER 2 ===\nnext\n=== END EDIT ===\n";
+        const auto inserts = applyEdits(after + next, files, allowed);
+        CHECK(inserts && inserts->at("a.cpp") == "a\nb\ninsert\nnext\nc\nd\n");
+        const std::string span = "=== EDIT: a.cpp LINES 1-3 ===\nreplace\n=== END EDIT ===\n";
+        CHECK(!applyEdits(span + after, files, allowed));
+        CHECK(!applyEdits(after + span, files, allowed));
+    }
+    {   // A SYMBOL edit cannot create a new declaration when that name already exists.
+        const std::string nested = "def outer():\n    def inner():\n        return 1\n    return inner()\n";
+        const auto uncertain = applyReplyText("=== EDIT: a.py SYMBOL inner ===\ndef inner():\n    return 2\n=== END EDIT ===\n",
+                                              {{"a.py", nested}}, {"a.py"}, "writer");
+        CHECK(!uncertain && uncertain.error().contains("inner"));
+        for (const std::string text : {"int run();\n", "int run() {\n"}) {
+            const auto result = applyReplyText("=== EDIT: a.cpp SYMBOL run ===\nint run() { return 2; }\n=== END EDIT ===\n",
+                                               {{"a.cpp", text}}, {"a.cpp"}, "writer");
+            CHECK(!result && result.error().contains("run"));
+        }
+    }
     {   // E2: exact name first. A leaf shared by two qualified names is ambiguous.
         const std::string one = "int Alpha::run() { return 1; }\n";
         const std::string two = "int Beta::run() { return 2; }\n";

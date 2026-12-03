@@ -11,7 +11,7 @@
 #include <stdexcept>
 #include <set>
 #include <tuple>
-#include <utility>
+#include <unordered_set>
 
 namespace sub0canvas {
 
@@ -143,16 +143,33 @@ Stamp stampOf(const Event& e) { return {e.writer, e.lamport, e.time}; }
 /// A live claim is one not ended and not yet past its time at `at`. The taker's `at` is the judge in the fold, the caller's `now` in a query.
 bool isLive(const Claim& c, Instant at) { return c.status == ClaimStatus::live && at < c.expires; }
 
-/// What a block id is now, following merges and splits (`successors`); empty when retired. Depth-limited so a malformed log cannot loop.
-void resolveInto(const ClaimState& cs, std::string_view id, Ids& out, int depth = 0)
+/// Visit each reachable id once, in successor order. A visitor can stop the traversal.
+template<class Visit>
+bool walkSuccessors(const ClaimState& cs, std::vector<std::string_view> pending, Visit visit)
 {
-    const auto it = cs.successors.find(id);
-    if (it == cs.successors.end()) {
-        if (std::find(out.begin(), out.end(), id) == out.end()) out.emplace_back(id);
+    std::unordered_set<std::string_view> visited;
+    while (!pending.empty()) {
+        const auto id = pending.back();
+        pending.pop_back();
+        if (!visited.insert(id).second) continue;
+        const auto links = cs.successors.find(id);
+        const bool leaf = links == cs.successors.end();
+        if (visit(id, leaf)) return true;
+        if (!leaf) pending.insert(pending.end(), links->second.rbegin(), links->second.rend());
+    }
+    return false;
+}
+
+void resolveInto(const ClaimState& cs, std::string_view id, Ids& out)
+{
+    if (!cs.successors.contains(id)) {
+        out.emplace_back(id);
         return;
     }
-    if (depth > 64) return;
-    for (const std::string& next : it->second) resolveInto(cs, next, out, depth + 1);
+    (void)walkSuccessors(cs, {id}, [&](std::string_view next, bool leaf) {
+        if (leaf) out.emplace_back(next);
+        return false;
+    });
 }
 
 Ids coverKeys(const ClaimState& cs, TargetKind kind, std::string_view target)
@@ -400,9 +417,17 @@ void reduceCarry(StoreState& s, const Event& e, const ClaimPolicy& policy)
     const std::string& id = e.subject;
     if (id.empty() || std::find(f.into.begin(), f.into.end(), id) != f.into.end()) { ++s.skipped; return; }
     if (f.carry == "revived") { cs.successors.erase(id); return; }
-    cs.successors[id] = f.into;
     Ids finals;
-    for (const std::string& t : f.into) resolveInto(cs, t, finals);
+    const std::vector<std::string_view> pending(f.into.rbegin(), f.into.rend());
+    if (walkSuccessors(cs, pending, [&](std::string_view next, bool leaf) {
+            if (next == id) return true;
+            if (leaf) finals.emplace_back(next);
+            return false;
+        })) {
+        ++s.skipped;
+        return;
+    }
+    cs.successors[id] = std::move(f.into);
 
     const std::string oldKey = keyOf(TargetKind::block, id);
     if (const auto b = cs.byKey.find(oldKey); b != cs.byKey.end()) {

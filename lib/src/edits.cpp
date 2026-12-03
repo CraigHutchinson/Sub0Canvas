@@ -1,4 +1,5 @@
 #include "sub0canvas/edits.hpp"
+#include "sub0canvas/canvas.hpp"
 
 #include "reply_rows.hpp"
 #include "reply_framing.hpp"
@@ -134,10 +135,8 @@ std::string shiftIndent(const std::string& repl, const std::string& from, const 
     return out;
 }
 
-struct LineEdit { std::size_t from = 0, to = 0; bool insertAfter = false; std::string text; };
-
 // A typed line header uses the same address grammar as the transaction parser.
-std::expected<bool, std::string> parseLineSpec(std::string& path, LineEdit& edit)
+std::expected<bool, std::string> parseLineSpec(std::string& path, CanvasOp& edit)
 {
     for (const std::string_view kind : {"LINES", "LINE", "AFTER"}) {
         const std::string field = " " + std::string(kind) + " ";
@@ -146,12 +145,9 @@ std::expected<bool, std::string> parseLineSpec(std::string& path, LineEdit& edit
         auto address = std::string_view(path).substr(at + field.size());
         const auto firstDigit = address.find_first_not_of(" \t");
         if (firstDigit != address.npos) address.remove_prefix(firstDigit);
-        int first = 0, last = 0;
-        if (!detail::parseEditAddress(kind, address, first, last))
+        if (!detail::parseEditAddress(kind, address, edit.from, edit.to))
             return std::unexpected("invalid " + std::string(kind) + " address in the EDIT of '" + path.substr(0, at) + "'");
-        edit.insertAfter = kind == "AFTER";
-        edit.from = static_cast<std::size_t>(first);
-        edit.to = static_cast<std::size_t>(last);
+        edit.kind = kind == "AFTER" ? CanvasOp::Kind::insertAfter : CanvasOp::Kind::replaceLines;
         path.resize(at);
         return true;
     }
@@ -196,13 +192,13 @@ std::expected<std::map<std::string, std::string>, std::string> applyEdits(const 
         if (!frames) return std::unexpected(frames.error());
     }
     int applied = 0;
-    std::map<std::string, std::vector<LineEdit>> pending;
+    std::map<std::string, std::vector<CanvasOp>> pending;
     std::set<std::string> searched;
     for (const auto& frame : *frames) {
         if (frame.kind != detail::ReplyKind::edit) continue;
         std::string path(frame.head);
         const std::string body = "\n" + std::string(frame.body);
-        LineEdit le;
+        CanvasOp le;
         const auto lineSpec = parseLineSpec(path, le);
         if (!lineSpec) return std::unexpected(lineSpec.error());
         const bool byLines = *lineSpec;
@@ -217,7 +213,7 @@ std::expected<std::map<std::string, std::string>, std::string> applyEdits(const 
             if (!repl.empty() && repl.front() == '\n') repl.erase(0, 1);
             while (!repl.empty() && (repl.back() == '\n' || repl.back() == '\r')) repl.pop_back();
             le.text = stripNumbers(repl);
-            pending[path].push_back(le);
+            pending[path].push_back(std::move(le));
             ++applied;
             continue;
         }
@@ -268,28 +264,13 @@ std::expected<std::map<std::string, std::string>, std::string> applyEdits(const 
             ++applied;
         }
     }
-    for (auto& [path, edits] : pending) {   // highest line first, so earlier numbers stay valid
-        std::vector<std::string> lines;
-        {
-            std::istringstream in(files[path]);
-            for (std::string l; std::getline(in, l);) lines.push_back(l);
-        }
-        std::ranges::sort(edits, [](const LineEdit& a, const LineEdit& b) { return a.from > b.from; });
-        std::size_t lastFrom = lines.size() + 2;
-        for (const auto& e : edits) {
-            const std::size_t lo = e.insertAfter ? e.from : e.from - (e.from ? 1 : 0), hi = e.insertAfter ? e.from : e.to;   // 0-based [lo, hi)
-            if (e.from == 0 && !e.insertAfter) { return std::unexpected(std::string{"a LINES edit of '" + path + "' names line 0: lines start at 1"}); }
-            if (hi > lines.size() || hi < lo) { return std::unexpected(std::string{"a LINES edit of '" + path + "' names lines " + std::to_string(e.from) + "-" + std::to_string(e.to) + " but the draft has " + std::to_string(lines.size()) + " lines"}); }
-            if (hi > lastFrom - 1 + (e.insertAfter ? 1 : 0) && !e.insertAfter) { return std::unexpected(std::string{"two LINES edits of '" + path + "' overlap"}); }
-            std::vector<std::string> repl;
-            if (!e.text.empty()) { std::istringstream in(e.text); for (std::string l; std::getline(in, l);) repl.push_back(l); }
-            lines.erase(lines.begin() + static_cast<long>(lo), lines.begin() + static_cast<long>(hi));
-            lines.insert(lines.begin() + static_cast<long>(lo), repl.begin(), repl.end());
-            lastFrom = lo + 1;
-        }
-        std::string joined;
-        for (const auto& l : lines) joined += l + "\n";
-        files[path] = joined;
+    for (auto& [path, edits] : pending) {
+        Canvas canvas;
+        auto& text = files.at(path);
+        canvas.addFile(path, std::move(text));
+        const auto result = canvas.apply({path, 1, {}, std::move(edits)});
+        if (!result.ok) return std::unexpected("edit of '" + path + "': " + result.error);
+        text = canvas.text(path);
     }
     if (!applied) { return std::unexpected(std::string{"the reply holds no edit blocks"}); }
     return files;

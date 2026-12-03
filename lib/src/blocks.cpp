@@ -435,6 +435,12 @@ void indentTargets(Outline& outline, const std::vector<View>& lines)
         if (!source) { last = number; continue; }
         if (line.empty() || line.starts_with('#')) continue;
         const bool inside = inBlock(outline.nodes, block, number);
+        if (inside && outline.nodes[block].nameLine != number &&
+            (line.starts_with("def ") || line.starts_with("async def "))) {
+            const auto name = nameBefore(line);
+            if (!name.empty()) targets.push_back(targetOf("declaration", name,
+                outline.nodes[block].qualifiedName + "." + name, number, number, line));
+        }
         if (!inside || outline.nodes[block].first == number) {
             const auto indentation = firstNonBlank(lines[i]);
             while (!stack.empty() && stack.back().indentation >= indentation) {

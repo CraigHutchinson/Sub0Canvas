@@ -78,6 +78,16 @@ int main()
 {
     const ClaimPolicy policy = ClaimPolicy::standard();
 
+    {   // E7: a carry that closes a cycle is refused without retiring the live survivor's claim.
+        Store store = makeStore(kA);
+        CHECK(takeClaim(store, policy, kA, block("a"), 1000));
+        (void)emitBlockCarry(store, "a", {"b"});
+        (void)emitBlockCarry(store, "b", {"a"});
+        CHECK(resolveBlock(store, "a") == std::vector<std::string>{"b"});
+        CHECK(claimsOn(store, TargetKind::block, "b", 1010).size() == 1);
+        CHECK(store.state().skipped == 1);
+    }
+
     {   // An outer lease cannot authorize a write across another writer's undotted nested region.
         Canvas canvas;
         const std::string path = "test.cpp";

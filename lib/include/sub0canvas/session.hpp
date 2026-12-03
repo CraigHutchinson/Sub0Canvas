@@ -249,6 +249,7 @@ private:
     {
         std::unique_ptr<ScratchLayer> scratch;
         std::vector<Refusal> kept;
+        std::set<std::string, std::less<>> readWithoutOverlay;
     };
     Session(Workspace& ws, std::string id, Identity who) : ws_(ws), id_(std::move(id)), who_(std::move(who)) {}
 

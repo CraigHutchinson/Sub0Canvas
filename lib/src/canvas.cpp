@@ -32,6 +32,7 @@ bool trimmedEmpty(const std::string& l) { return l.find_first_not_of(" \t\r") ==
 std::optional<CanvasChangeSpan> CanvasLogEntry::rebase(int& first, int& last) const
 {
     const CanvasChangeSpan envelope{from, to, delta};
+    if (wholeFile) return envelope;
     const std::span<const CanvasChangeSpan> changes = spans.empty()
         ? std::span{&envelope, std::size_t{1}} : std::span<const CanvasChangeSpan>{spans};
     int shift = 0;
@@ -97,6 +98,17 @@ TxResult Canvas::apply(const Transaction& tx)
                 s.from = matches.front()->first;
                 s.to = matches.front()->bodyTo;
             } else {
+                const auto outline = defaultLanguages().outline(tx.path, baseText, OutlineDetail::foldTargets);
+                const auto declares = [&](const auto& self, const std::vector<OutlineNode>& nodes) -> bool {
+                    return std::ranges::any_of(nodes, [&](const OutlineNode& node) {
+                        const bool named = node.kind == "declaration" || node.kind == "function" || node.kind == "method";
+                        return (named && (node.name == op.symbol || node.qualifiedName == op.symbol)) || self(self, node.children);
+                    });
+                };
+                if (outline.partial || declares(declares, outline.nodes)) {
+                    r.error = "cannot create SYMBOL '" + op.symbol + "': the outline is incomplete or already declares that name";
+                    return r;
+                }
                 // A function the file does not have yet is ADDED (SYMBOL means replace or create): before the line that closes the file's last namespace
                 // in C++, else at the end of the file, after a blank line. Refused, a worker that needed a helper had no simple way to write it (10
                 // refusals in the 35B runs of 2026-11-17).
@@ -188,15 +200,21 @@ TxResult Canvas::apply(const Transaction& tx)
     return r;
 }
 
-TxResult Canvas::replaceText(const std::string& path, const std::string& text, const std::string& by)
+TxResult Canvas::replaceText(const std::string& path, const std::string& text, const std::string& by, int baseRevision)
 {
     TxResult r;
     auto it = files_.find(path);
+    const int current = it == files_.end() ? 0 : static_cast<int>(it->second.revisions.size());
+    if (baseRevision != 0 && baseRevision != current) {
+        r.revision = current;
+        r.error = "whole-file replacement requires the current revision of '" + path + "': shown revision " +
+                  std::to_string(baseRevision) + ", current revision " + std::to_string(current);
+        return r;
+    }
     if (it == files_.end()) { addFile(path, text); r.ok = true; r.revision = 1; return r; }
-    const int current = static_cast<int>(it->second.revisions.size());
     const int oldCount = static_cast<int>(splitLines(it->second.revisions.back()).size()), newCount = static_cast<int>(splitLines(text).size());
-    it->second.revisions.push_back(joinLines(splitLines(text)));
-    log_.push_back({path, by, current + 1, current, 1, std::max(1, oldCount), newCount - oldCount});
+    it->second.revisions.push_back(text);
+    log_.push_back({path, by, current + 1, current, 1, std::max(1, oldCount), newCount - oldCount, {}, true});
     r.ok = true;
     r.revision = current + 1;
     return r;
@@ -237,7 +255,7 @@ TxResult Canvas::revertTo(const std::string& path, int revision, const std::stri
     const std::string old = it->second.revisions[static_cast<std::size_t>(revision) - 1];
     const int oldCount = static_cast<int>(splitLines(it->second.revisions.back()).size()), newCount = static_cast<int>(splitLines(old).size());
     it->second.revisions.push_back(old);
-    log_.push_back({path, by, current + 1, current, 1, std::max(1, oldCount), newCount - oldCount});
+    log_.push_back({path, by, current + 1, current, 1, std::max(1, oldCount), newCount - oldCount, {}, true});
     r.ok = true;
     r.revision = current + 1;
     return r;
@@ -387,7 +405,9 @@ std::string applyInPlace(Canvas& canvas, const CanvasReply& reply, const ApplyOp
     for (const auto& path : canvas.paths()) shown[path] = o.baseRevision > 0 ? o.baseRevision : canvas.revision(path);
     for (const auto& [path, text] : reply.wholeFiles) {
         if (!o.allowed.count(path)) { const std::string why = "'" + path + "' is not one of the files you may write"; if (fail(why)) return why; continue; }
-        (void)canvas.replaceText(path, text, o.by);
+        const int base = canvas.has(path) ? o.baseRevision : 0;
+        if (const auto written = canvas.replaceText(path, text, o.by, base); !written.ok && fail(written.error))
+            return written.error;
     }
     for (Transaction tx : reply.transactions) {
         std::string why;

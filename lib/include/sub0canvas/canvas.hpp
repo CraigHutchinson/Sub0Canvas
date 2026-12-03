@@ -55,6 +55,7 @@ struct CanvasLogEntry
     int from = 0, to = 0;      ///< the envelope of its changes, in the numbering of the revision before it (an insertion has to == from - 1)
     int delta = 0;             ///< lines added (negative: removed)
     std::vector<CanvasChangeSpan> spans = {};   ///< exact changes for a multi-operation transaction; otherwise use the envelope
+    bool wholeFile = false;                    ///< a replacement or revert invalidates even stale insertions at either edge
 
     /// Rebase a span through this entry, updating its coordinates on success. Returns the conflicting operation if it intersects.
     [[nodiscard]] std::optional<CanvasChangeSpan> rebase(int& first, int& last) const;
@@ -73,7 +74,7 @@ public:
     /// Apply a transaction: all operations or none. An edit made against an older revision is rebased when it does not overlap what changed since.
     [[nodiscard]] TxResult apply(const Transaction& tx);
     /// Replace the whole text as a new revision: the deliberate whole-file operation (a file not yet on the canvas is added at revision 1).
-    [[nodiscard]] TxResult replaceText(const std::string& path, const std::string& text, const std::string& by);
+    [[nodiscard]] TxResult replaceText(const std::string& path, const std::string& text, const std::string& by, int baseRevision = 0);
     /// Restore an earlier revision as a new revision (history is never rewritten).
     [[nodiscard]] TxResult revertTo(const std::string& path, int revision, const std::string& by);
     [[nodiscard]] const std::vector<CanvasLogEntry>& log() const { return log_; }
@@ -118,7 +119,7 @@ struct ApplyOptions
     bool partial = false;            ///< false: all or nothing; true: every part that can apply does, and each part that cannot is reported
     int baseRevision = 0;            ///< the revision of EVERY file it edits that the author was shown (a second actor holding a stale view): their line numbers are
                                      ///< in that view, rebased over what changed since or refused naming who changed the lines. 0: the revision current when the call begins.
-                                     ///< It governs line operations only; a whole file and a SEARCH snippet do not depend on line numbers
+                                     ///< Whole-file replacements require that revision to be current. SEARCH snippets use the current text.
 };
 
 /// What applying a reply did. In partial mode, the parts that could not apply, each named; empty in all-or-nothing mode.
