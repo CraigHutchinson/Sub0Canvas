@@ -14,16 +14,12 @@ Status: living. One ordered list of what is left; an item that is done leaves th
 
 Phase 2 is sequential (each slice is used before the next is built). The rest of phase 1 runs in parallel.
 
-## The edit path and claims: wrong writes found by reading (2026-12-03), first
+## Edit-path performance and review follow-ups
 
 The remaining folding and outlining work is one package, in order: [sessions/folding/](sessions/folding/README.md).
 
 **Cost, to measure in the performance milestone:** the streaming guard recounts the file's lines for every SEARCH line on every network piece (`turn_control.cpp`;
 bench `bench-stream-guard-large-file`); `applyReply`, `applyWithinClaims` and the squad copy the whole canvas history on each reply, so long sessions slow down.
-
-**In Sub0Squad**, to go with its move to one target tree: `canvas_agent.cpp` and `fork.cpp` resolve `READ SYMBOL` their own way (a region name opens nothing; an ambiguous
-name opens the first); and its shared page finds regions without a language outline while the claim check reads the same page through the braces fallback, so a page
-can be offered a region its commit then refuses (inferred).
 
 **Not yet reviewed:** `joinContinuation`, `completeCutFile` and `endsInsideBlock`; the outline providers in depth; store and event replay; the review commands; the
 Wasm and Python bindings; `GitSource` used from several threads (its const `read` changes a cache: inferred race).

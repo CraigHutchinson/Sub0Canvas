@@ -8,7 +8,7 @@ A contiguous edit cannot cross a folder or file block; blocks inside a file stay
 
 ## Left
 
-1. After E1 (package 01): a test over every edit form that no content can reach a second file (`file-bound-holds-against-content`), and a refusal that names the
+1. Test that content in every edit form stays inside its file (`file-bound-holds-against-content`), and a refusal that names the
    bound.
 2. Write the rule into the many-file view's design before F8 builds it: folder, file and run lines are never inside an edit's range.
 3. The virtual case at its provisional rule (FOLDING.md 15), built with F6 (volatile regions): the bound is checked where `applyWithinClaims` checks regions
