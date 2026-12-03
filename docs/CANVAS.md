@@ -48,9 +48,15 @@ The forms are the ones models already write, read as transactions, plus one:
 === EDIT: path SYMBOL name ===                  -> replaceSymbol: the whole function, signature to closing line
 === EDIT: path === with SEARCH/REPLACE          -> kept in searchEdits, applied by applyEdits (edits.hpp)
 === FILE: path ===                              -> wholeFiles: a deliberate whole-file replacement
+=== FILE: path BYTES n ===                      -> wholeFiles: exactly n literal bytes
 === READ: path LINES a-b | SYMBOL name ===      -> reads (outline.hpp)
 === READ: ISSUE n ===                           -> an issue in full (doc_layers.hpp, parseIssueReads)
 ```
+
+Write reply controls on their own lines. End each FILE or EDIT with its matching end marker.
+A plain FILE is the last block and cannot contain control or SEARCH marker lines. For a literal
+file or a file followed by another block, use FILE BYTES. Its byte count excludes the header,
+any separator newline needed before the closing marker, and the closing marker itself.
 
 Operations on one path form one transaction. A number column copied from the view (`  12| code`) is stripped only when **every** line of the block
 has it (code that starts with `1| x` survives), and a markdown fence is removed. A block that cannot be read is named in `error`, and then nothing in

@@ -1,4 +1,5 @@
 # name: whole-file-fenced-no-end
+# expect-error: no matching end marker
 --- reply
 Here is the file.
 === FILE: src/calc.cpp ===
@@ -16,16 +17,3 @@ double square(double x)
     return x * x;
 }
 ```
---- want src/calc.cpp
-#include <stdexcept>
-
-double divide(double a, double d)
-{
-    if (d == 0) throw std::domain_error("division by zero");
-    return a / d;
-}
-
-double square(double x)
-{
-    return x * x;
-}

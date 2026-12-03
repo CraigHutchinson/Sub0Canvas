@@ -174,3 +174,21 @@ asked for the shared contracts to be settled.
 | tree-sitter is the canvas's own dependency: private to it, in no public header; a consumer changes nothing | outlining is the canvas's domain | the provider seam |
 | libgit2 stays | performant reading of local git clones is a goal for the canvas data source | `DocumentSource`; the Git CLI stays the other implementation |
 | Folder and file blocks are hard bounds for a contiguous edit; blocks inside a file are soft ([FOLDING.md](FOLDING.md) 15) | encapsulates work and limits where the tree can be broken | virtual blocks are open; provisionally a bound for a writer assigned or claiming a store-record region (FOLDING.md 15) |
+
+### Reply framing and whole-file writes
+
+The reply parser recognizes complete control lines at column zero and validates framing before applying any operation,
+including in partial mode. An ordinary `=== FILE: path ===` block ends at the exact `=== END FILE ===` line and must be
+the last block. An earlier control line or a SEARCH delimiter makes the reply invalid. A FILE body cannot change the
+operation into SEARCH, which has its own EDIT header.
+
+For literal protocol text in a file or for a FILE followed by another block, the header is
+`=== FILE: path BYTES n ===`. The unsigned decimal count binds exactly the bytes after the header line. If those
+bytes do not end at a line boundary, a separator newline follows and is excluded from the file. The exact END FILE
+line follows. Payloads preserve blank lines, CRLF and missing final newlines, and can be empty. The literal payload
+does not pass through edit-row cleanup. In a plain FILE, a known copied view row is refused.
+
+A plain terminal block keeps common model output simple. A chosen fence delimiter requires correct escaping when the
+same delimiter appears in documentation. Byte counting is awkward for models, but gives programmatic callers a precise
+literal form. The recorded cases for an unclosed fenced FILE and SEARCH inferred from a FILE now expect refusal.
+The owner accepted an independent Astra review of this decision on 2026-12-03.

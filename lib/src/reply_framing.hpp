@@ -1,0 +1,137 @@
+#pragma once
+
+#include <charconv>
+#include <expected>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace sub0canvas::detail {
+
+enum class ReplyKind { file, edit, read };
+
+struct ReplyFrame
+{
+    ReplyKind kind;
+    std::string_view head, body;
+    bool literal = false;
+};
+
+inline std::string_view trimReplyField(std::string_view field)
+{
+    const auto first = field.find_first_not_of(" \t\r");
+    if (first == field.npos) return {};
+    return field.substr(first, field.find_last_not_of(" \t\r") - first + 1);
+}
+
+inline std::string_view takeReplyLine(std::string_view text, std::size_t& cursor)
+{
+    const auto start = cursor;
+    const auto newline = text.find('\n', start);
+    cursor = newline == text.npos ? text.size() : newline + 1;
+    auto line = text.substr(start, (newline == text.npos ? text.size() : newline) - start);
+    if (line.ends_with('\r')) line.remove_suffix(1);
+    return line;
+}
+
+inline std::optional<ReplyKind> replyKind(std::string_view line)
+{
+    if (line.starts_with("=== FILE:")) return ReplyKind::file;
+    if (line.starts_with("=== EDIT:")) return ReplyKind::edit;
+    if (line.starts_with("=== READ:")) return ReplyKind::read;
+    return std::nullopt;
+}
+
+/// Find a content marker at the start of a line, ignoring its indentation. Returns the marker offset.
+inline std::size_t findReplyMarker(std::string_view text, std::string_view marker, std::size_t cursor = 0)
+{
+    if (cursor > 0 && text[cursor - 1] != '\n') {
+        const auto end = text.find('\n', cursor);
+        if (end == text.npos) return text.npos;
+        cursor = end + 1;
+    }
+    while (cursor < text.size()) {
+        const auto first = cursor;
+        const auto line = takeReplyLine(text, cursor);
+        const auto trimmed = trimReplyField(line);
+        if (trimmed == marker) return first + static_cast<std::size_t>(trimmed.data() - line.data());
+    }
+    return text.npos;
+}
+
+/// Validate every block before any write and retain borrowed byte spans for its payload.
+inline std::expected<std::vector<ReplyFrame>, std::string> frameReply(std::string_view text)
+{
+    std::vector<ReplyFrame> frames;
+    std::size_t cursor = 0;
+    while (cursor < text.size()) {
+        const auto header = takeReplyLine(text, cursor);
+        const auto kind = replyKind(header);
+        if (!kind) {
+            if (header.starts_with("=== END ")) return std::unexpected("reply has an unmatched end marker");
+            continue;
+        }
+        auto head = trimReplyField(header.substr(9));
+        if (!head.ends_with("===")) return std::unexpected("a reply header has no closing ===");
+        head = trimReplyField(head.substr(0, head.size() - 3));
+        if (head.empty()) return std::unexpected("a reply block names no path");
+        if (*kind == ReplyKind::read) {
+            frames.push_back({*kind, head, {}});
+            continue;
+        }
+        auto bodyStart = cursor;
+        const bool file = *kind == ReplyKind::file;
+        const std::string_view endMarker = file ? "=== END FILE ===" : "=== END EDIT ===";
+        if (file) {
+            if (head.ends_with(" BYTES")) return std::unexpected("FILE BYTES needs a byte count");
+            const auto sizeField = head.rfind(" BYTES ");
+            if (sizeField != head.npos) {
+                const auto digits = head.substr(sizeField + 7);
+                head = trimReplyField(head.substr(0, sizeField));
+                std::size_t bytes = 0;
+                const auto end = digits.data() + digits.size();
+                const auto parsed = std::from_chars(digits.data(), end, bytes);
+                if (head.empty() || parsed.ec != std::errc{} || parsed.ptr != end || bytes > text.size() - cursor)
+                    return std::unexpected("invalid FILE byte count");
+                const auto body = text.substr(cursor, bytes);
+                cursor += bytes;
+                if (!body.empty() && !body.ends_with('\n')) {
+                    if (text.substr(cursor).starts_with("\r\n")) cursor += 2;
+                    else if (text.substr(cursor).starts_with('\n')) ++cursor;
+                    else return std::unexpected("expected a newline after the length-framed FILE payload");
+                }
+                if (takeReplyLine(text, cursor) != endMarker)
+                    return std::unexpected("expected END FILE after the length-framed payload");
+                frames.push_back({*kind, head, body, true});
+                continue;
+            }
+        }
+
+        bool closed = false;
+        while (cursor < text.size()) {
+            const auto start = cursor;
+            const auto line = takeReplyLine(text, cursor);
+            if (line == endMarker) {
+                if (file && text.find_first_not_of(" \t\r\n", cursor) != text.npos)
+                    return std::unexpected("an unframed FILE must be the last block; use FILE BYTES for literal controls");
+                frames.push_back({*kind, head, text.substr(bodyStart, start - bodyStart)});
+                closed = true;
+                break;
+            }
+            if (!file && line == header && text.substr(bodyStart, start - bodyStart).find_first_not_of(" \t\r\n") == text.npos) {
+                bodyStart = cursor;   // A repeated EDIT header with no body introduces the same block.
+                continue;
+            }
+            if (replyKind(line) || line.starts_with("=== END "))
+                return std::unexpected("a protocol marker occurs before the matching end of '" + std::string(head) + "'");
+            const auto trimmed = trimReplyField(line);
+            if (file && (trimmed == "<<<<<<< SEARCH" || trimmed == ">>>>>>> REPLACE"))
+                return std::unexpected("a plain FILE contains SEARCH framing; use EDIT or FILE BYTES");
+        }
+        if (!closed) return std::unexpected("no matching end marker for '" + std::string(head) + "'");
+    }
+    return frames;
+}
+
+}  // namespace sub0canvas::detail

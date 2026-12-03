@@ -23,9 +23,6 @@ The remaining folding and outlining work is one package, in order: [sessions/fol
 
 | order | fault | test |
 |---|---|---|
-| E1 | A line at column 0 starting `=== END`, `=== READ:`, `=== FILE:` or `=== EDIT:` inside a `FILE` body ends the body: the file is written cut short, and an `=== EDIT:` line there edits another file. A `<<<<<<< SEARCH` line anywhere in a `FILE` body turns it into search edits (`canvas.cpp` `parseCanvasReply`). `applyEdits`, `splitSnippets` and `parseReadRequests` find the markers mid-line too. This repository's own docs and reply fixtures hold such lines. Written verbatim, or the reply refused: the choice needs a framing rule (a decision record) | `file-block-holding-protocol-lines-written-verbatim` |
-| E2 | `EDIT ... SYMBOL run` replaces the **first** function whose leaf name is `run`, even when another is named exactly `run`, and never says the name fits two (`canvas.cpp`, the `replaceSymbol` resolve). Exact match first; two without one are refused | `symbol-edit-prefers-exact-and-refuses-ambiguous` |
-| E3 | `LINES 5 - 7` or an en dash replaces line 5 only, leaving 6 and 7 (`std::atoi`, which is also undefined on overflow). A spec not read whole is refused | `lines-spec-en-dash-or-spaced-refused` |
 | E4 | Region claims know nesting only by dotted name, while regions nest by line range: two writers can hold an outer and an inner region and both write the inner one. Block claims and region claims never block each other | `nested-undotted-regions-claims-exclusive`, `block-and-region-claims-conflict` |
 | E5 | A whole-file write ignores the base revision and silently overwrites later commits (the raw API; `Session` refuses it) | `whole-file-stale-base-refused` |
 | E6 | `applyEdits` sorts line edits unstably: `LINES 5` with `AFTER 5` depends on the standard library, and `AFTER` gets no overlap check | `edits-same-line-after-and-lines-deterministic` |

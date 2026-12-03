@@ -2,6 +2,7 @@
 
 #include "json_util.hpp"
 #include "reply_rows.hpp"
+#include "reply_framing.hpp"
 #include "scan.hpp"
 #include "sub0canvas/edits.hpp"
 #include "sub0canvas/outline.hpp"
@@ -277,48 +278,47 @@ std::string blockText(std::vector<std::string> body)
 CanvasReply parseCanvasReply(const std::string& original, const FoldEchoes& echoes)
 {
     CanvasReply out;
-    const auto filtered = detail::filterReplyRows(original, echoes);
-    out.foldEchoesRemoved = filtered.removed;
-    if (filtered.echoOnlySection) {
-        out.error = "an edit section contains only copied view rows";
+    const auto frames = detail::frameReply(original);
+    if (!frames) {
+        out.error = frames.error();
         return out;
     }
-    const auto& reply = filtered.removed == 0 ? original : filtered.text;
-    out.reads = parseReadRequests(reply);
-    const auto lines = splitLines(reply);
-    const auto isHeader = [](const std::string& l) { return l.starts_with("=== EDIT:") || l.starts_with("=== FILE:") || l.starts_with("=== READ:") || l.starts_with("=== END "); };
+    out.reads = parseReadRequests(original);
     const auto txFor = [&](const std::string& path) -> Transaction& {
         for (auto& t : out.transactions) if (t.path == path) return t;
         out.transactions.push_back({path, 0, {}, {}});
         return out.transactions.back();
     };
-    for (std::size_t i = 0; i < lines.size(); ++i) {
-        const bool edit = lines[i].starts_with("=== EDIT:"), file = lines[i].starts_with("=== FILE:");
-        if (!edit && !file) continue;
-        const std::string headerLine = lines[i];
-        std::string head = lines[i].substr(9);
-        if (const auto close = head.rfind("==="); close != std::string::npos) head.erase(close);
-        head.erase(0, head.find_first_not_of(" \t"));
-        head.erase(head.find_last_not_of(" \t\r") + 1);
-        std::vector<std::string> body;
-        std::size_t j = i + 1;
-        for (; j < lines.size() && !isHeader(lines[j]); ++j) body.push_back(lines[j]);
-        i = j - 1;
-        // A header written twice (seen from the 35B in write-function, the reply refused as an empty SYMBOL edit): the empty first copy is not a block.
-        const auto trimmedEq = [](std::string a, std::string b) { for (auto* s : {&a, &b}) s->erase(s->find_last_not_of(" \t\r") + 1); return a == b; };
-        if (j < lines.size() && trimmedEq(lines[j], headerLine) &&
-            std::ranges::all_of(body, [](const std::string& l) { return l.find_first_not_of(" \t\r") == std::string::npos; }))
-            continue;
-        std::string raw;
-        for (const auto& l : body) raw += l + "\n";
-        const bool search = raw.contains("<<<<<<< SEARCH");
-        if (file) {
-            if (head.empty()) { out.error = "a FILE block names no path"; return out; }
-            if (search) { out.searchEdits += "=== EDIT: " + head + " ===\n" + raw + "=== END EDIT ===\n"; continue; }   // edit markers inside a file block: read as edits
-            const std::string text = blockText(body);
-            if (!text.empty()) out.wholeFiles[head] = text;
+    for (const auto& frame : *frames) {
+        const std::string head(frame.head);
+        if (frame.kind == detail::ReplyKind::read) continue;
+        if (frame.kind == detail::ReplyKind::file) {
+            if (!frame.literal && !echoes.empty()) {
+                const auto filtered = detail::filterReplyRows(frame.body, echoes);
+                if (filtered.removed != 0) {
+                    out.foldEchoesRemoved += filtered.removed;
+                    out.error = "a plain FILE contains copied view rows; use a source-only body or FILE BYTES";
+                    return out;
+                }
+            }
+            if (!out.wholeFiles.try_emplace(head, frame.body).second) {
+                out.error = "more than one FILE block names '" + head + "'";
+                return out;
+            }
             continue;
         }
+        std::string raw(frame.body);
+        if (!echoes.empty()) {
+            const std::string header = "=== EDIT: " + head + " ===\n";
+            const auto filtered = detail::filterReplyRows(header + raw, echoes);
+            out.foldEchoesRemoved += filtered.removed;
+            if (filtered.echoOnlySection) {
+                out.error = "an edit section contains only copied view rows";
+                return out;
+            }
+            if (filtered.removed != 0) raw = filtered.text.substr(header.size());
+        }
+        const bool search = detail::findReplyMarker(raw, "<<<<<<< SEARCH") != raw.npos;
         std::istringstream in(head);
         std::string path, kind, spec;
         in >> path >> kind >> spec;
@@ -329,7 +329,7 @@ CanvasReply parseCanvasReply(const std::string& original, const FoldEchoes& echo
             continue;
         }
         CanvasOp op;
-        op.text = blockText(splitLines(replacementOfMarkedBlock(joinLines(body))));   // markers a worker wrapped the new text in are dropped, never written
+        op.text = blockText(splitLines(replacementOfMarkedBlock(raw)));   // markers a worker wrapped the new text in are dropped, never written
         if (kind == "SYMBOL") {
             if (spec.empty()) { out.error = "the EDIT of '" + path + "' says SYMBOL but names no function"; return out; }
             if (op.text.empty()) { out.error = "the SYMBOL edit of '" + spec + "' is empty: give the whole function, from its signature to its last line"; return out; }
@@ -355,19 +355,18 @@ namespace {
 std::vector<std::string> splitSnippets(const std::string& edits)
 {
     std::vector<std::string> out;
-    std::size_t at = 0;
-    while ((at = edits.find("=== EDIT:", at)) != std::string::npos) {
-        const std::size_t headEnd = edits.find('\n', at);
-        if (headEnd == std::string::npos) { out.push_back(edits.substr(at)); break; }
-        const std::string head = edits.substr(at, headEnd - at + 1);
-        const std::size_t end = edits.find("=== END EDIT ===", headEnd);
-        const std::string body = edits.substr(headEnd + 1, (end == std::string::npos ? edits.size() : end) - headEnd - 1);
+    const auto frames = detail::frameReply(edits);
+    if (!frames) return {edits};
+    for (const auto& frame : *frames) {
+        if (frame.kind != detail::ReplyKind::edit) continue;
+        const std::string head = "=== EDIT: " + std::string(frame.head) + " ===\n";
+        const std::string body(frame.body);
         std::size_t b = 0;
         bool any = false;
         while (true) {
-            const std::size_t s0 = body.find("<<<<<<< SEARCH", b);
+            const std::size_t s0 = detail::findReplyMarker(body, "<<<<<<< SEARCH", b);
             if (s0 == std::string::npos) break;
-            const std::size_t r0 = body.find(">>>>>>> REPLACE", s0);
+            const std::size_t r0 = detail::findReplyMarker(body, ">>>>>>> REPLACE", s0 + 1);
             if (r0 == std::string::npos) { out.push_back(head + body.substr(s0) + "\n=== END EDIT ===\n"); any = true; break; }
             const std::size_t r1 = r0 + std::string_view{">>>>>>> REPLACE"}.size();
             out.push_back(head + body.substr(s0, r1 - s0) + "\n=== END EDIT ===\n");
@@ -375,7 +374,6 @@ std::vector<std::string> splitSnippets(const std::string& edits)
             b = r1;
         }
         if (!any) out.push_back(head + body + "\n=== END EDIT ===\n");
-        at = end == std::string::npos ? edits.size() : end + 1;
     }
     if (out.empty()) out.push_back(edits);
     return out;

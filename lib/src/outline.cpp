@@ -2,6 +2,7 @@
 #include "sub0canvas/markers.hpp"
 
 #include "fold_overlays.hpp"
+#include "reply_framing.hpp"
 #include "scan.hpp"
 
 #include <algorithm>
@@ -563,15 +564,11 @@ std::size_t foldViewCost(const FoldView& view)
 std::vector<ReadRequest> parseReadRequests(const std::string& reply)
 {
     std::vector<ReadRequest> out;
-    std::size_t pos = 0;
-    while ((pos = reply.find("=== READ:", pos)) != std::string::npos) {
-        const auto eol = reply.find('\n', pos);
-        const std::string head = reply.substr(pos + 9, (eol == std::string::npos ? reply.size() : eol) - pos - 9);
-        pos += 9;
-        std::string h = head;
-        const auto close = h.rfind("===");
-        if (close != std::string::npos) h.erase(close);
-        std::istringstream in(h);
+    const auto frames = detail::frameReply(reply);
+    if (!frames) return out;
+    for (const auto& frame : *frames) {
+        if (frame.kind != detail::ReplyKind::read) continue;
+        std::istringstream in{std::string(frame.head)};
         ReadRequest r;
         std::string kind;
         in >> r.path >> kind;

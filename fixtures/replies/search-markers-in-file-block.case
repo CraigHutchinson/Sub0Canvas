@@ -1,4 +1,5 @@
 # name: search-markers-in-file-block
+# expect-error: plain FILE contains SEARCH framing
 --- base src/calc.cpp
 #include <stdexcept>
 
@@ -20,16 +21,3 @@ double square(double x)
     if (d == 0) throw std::domain_error("division by zero");
 >>>>>>> REPLACE
 === END FILE ===
---- want src/calc.cpp
-#include <stdexcept>
-
-double divide(double a, double d)
-{
-    if (d == 0) throw std::domain_error("division by zero");
-    return a / d;
-}
-
-double square(double x)
-{
-    return x * x;
-}

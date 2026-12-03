@@ -141,6 +141,36 @@ std::string runReplyCase(const ReplyCase& c)
 int main(int argc, char** argv)
 {
     if (argc < 2) { std::fprintf(stderr, "usage: test_replies <fixtures/replies>\n"); return 2; }
+    {   // E1: a length-framed file treats every byte as data, even coherent-looking controls.
+        const std::string payload = "note\r\n=== END FILE ===\n=== EDIT: other.cpp LINES 1 ===\n"
+                                    "unexpected\n=== END EDIT ===\n=== READ: other.cpp ===\n<<<<<<< SEARCH\n"
+                                    "      ! I1 warning printable";
+        const std::string text = "=== FILE: docs.txt BYTES " + std::to_string(payload.size()) + " ===\n" +
+                                 payload + "\n=== END FILE ===\n";
+        const FoldEchoes echoes{"      ! I1 warning printable"};
+        const auto framed = parseCanvasReply(text, echoes);
+        CHECK(framed.error.empty() && framed.transactions.empty() && framed.reads.empty());
+        CHECK(framed.wholeFiles.size() == 1 && framed.wholeFiles.begin()->second == payload);
+        const auto plain = parseCanvasReply("=== FILE: docs.txt ===\n" + payload + "\n=== END FILE ===\n");
+        CHECK(!plain.error.empty());
+        CHECK(!parseCanvasReply("=== FILE: docs.txt BYTES 999 ===\ntoo short\n=== END FILE ===\n").error.empty());
+        CHECK(!parseCanvasReply("=== FILE: docs.txt ===\nline\n=== READ: other.cpp ===\n").error.empty());
+        CHECK(parseReadRequests("prose mentioning === READ: other.cpp ===\n").empty());
+        const auto empty = parseCanvasReply("=== FILE: empty.txt BYTES 0 ===\n=== END FILE ===\n");
+        CHECK(empty.error.empty() && empty.wholeFiles.contains("empty.txt") && empty.wholeFiles.at("empty.txt").empty());
+        CHECK(!parseCanvasReply("=== FILE: docs.txt BYTES ===\n=== END FILE ===\n").error.empty());
+        CHECK(!parseCanvasReply("=== FILE: docs.txt ===\n      ! I1 warning printable\n=== END FILE ===\n", echoes).error.empty());
+        Canvas canvas;
+        canvas.addFile("other.cpp", "original\n");
+        const auto bad = parseCanvasReply("=== EDIT: other.cpp LINE 1 ===\nchanged\n=== END EDIT ===\n"
+                                          "=== FILE: docs.txt ===\n" + payload + "\n=== END FILE ===\n");
+        CHECK(!applyReply(canvas, bad, {{"other.cpp", "docs.txt"}, "case", true}));
+        CHECK(canvas.text("other.cpp") == "original\n" && !canvas.has("docs.txt"));
+        CHECK(parseReadRequests(text).empty());
+        const std::string edit = "=== EDIT: a.cpp LINES 1 ===\nconst char* s = \"=== EDIT: other.cpp ===\";\n=== END EDIT ===\n";
+        const auto result = applyEdits(edit, {{"a.cpp", "old\n"}}, {"a.cpp"});
+        CHECK(result && result->at("a.cpp") == "const char* s = \"=== EDIT: other.cpp ===\";\n");
+    }
     {   // R-EDIT-7: every recorded case gives its intended result.
         std::vector<fs::path> files;
         for (const auto& e : fs::directory_iterator(argv[1]))
@@ -164,7 +194,7 @@ int main(int argc, char** argv)
         Canvas cv;
         cv.addFile("a.py", "x = 1\n");
         const auto before = cv.files();
-        const CanvasReply r = parseCanvasReply("=== FILE: b.py ===\ny = 2\n=== END FILE ===\n=== EDIT: a.py LINES 9 ===\nx = 3\n=== END EDIT ===\n");
+        const CanvasReply r = parseCanvasReply("=== FILE: b.py BYTES 6 ===\ny = 2\n=== END FILE ===\n=== EDIT: a.py LINES 9 ===\nx = 3\n=== END EDIT ===\n");
         const auto out = applyReply(cv, r, {{"a.py", "b.py"}, "w", false});
         CHECK(!out && out.error().contains("a.py"));
         CHECK(cv.files() == before && cv.revision("a.py") == 1 && !cv.has("b.py") && cv.log().empty());
@@ -185,7 +215,7 @@ int main(int argc, char** argv)
         cv.addFile("a.py", "x = 1\n");
         CHECK(applyReply(cv, parseCanvasReply("=== FILE: z.py ===\nq\n=== END FILE ===\n"), {{"a.py"}, "w", false}).error().contains("not one of the files"));
         CHECK(applyReply(cv, parseCanvasReply("=== EDIT: n.py LINES 1 ===\nq\n=== END EDIT ===\n"), {{"a.py", "n.py"}, "w", false}).error().contains("there is no 'n.py' yet"));
-        CHECK(applyReply(cv, parseCanvasReply("=== FILE: a.py ===\nx = 2\n=== END FILE ===\n=== EDIT: a.py LINES 1 ===\nx = 3\n=== END EDIT ===\n"), {{"a.py"}, "w", false})
+        CHECK(applyReply(cv, parseCanvasReply("=== FILE: a.py BYTES 6 ===\nx = 2\n=== END FILE ===\n=== EDIT: a.py LINES 1 ===\nx = 3\n=== END EDIT ===\n"), {{"a.py"}, "w", false})
                   .error().contains("both rewritten whole and edited"));
         CHECK(cv.text("a.py") == "x = 1\n" && cv.revision("a.py") == 1);
         // applyReplyText: the convenience form; a reply with no edit is refused.

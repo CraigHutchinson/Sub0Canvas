@@ -14,7 +14,7 @@
 # A new file under lib/ must be listed here. A new DEPENDS is a design change: say why in the commit.
 
 sub0canvas_module(support
-  HEADERS hash.hpp json_util.hpp scan.hpp
+  HEADERS hash.hpp json_util.hpp scan.hpp reply_framing.hpp
   EXTERNAL simdjson::simdjson)
 
 sub0canvas_module(envelope

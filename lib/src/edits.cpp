@@ -1,6 +1,7 @@
 #include "sub0canvas/edits.hpp"
 
 #include "reply_rows.hpp"
+#include "reply_framing.hpp"
 #include "scan.hpp"
 
 #include <algorithm>
@@ -101,11 +102,8 @@ LooseMatch findLoose(const std::string& text, const std::string& search)
 /// (a small model sometimes writes ` =======`); npos when there is none.
 std::size_t markerLine(const std::string& body, std::string_view marker, std::size_t from)
 {
-    for (std::size_t nl = body.find('\n', from); nl != std::string::npos; nl = body.find('\n', nl + 1)) {
-        const std::size_t text = body.find_first_not_of(" \t", nl + 1);
-        if (text != std::string::npos && std::string_view{body}.substr(text, marker.size()) == marker) return nl;
-    }
-    return std::string::npos;
+    const auto at = detail::findReplyMarker(body, marker, from + 1);
+    return at == body.npos ? body.npos : body.rfind('\n', at);
 }
 
 /// The spaces and tabs a text starts with.
@@ -186,27 +184,24 @@ std::string replacementOfMarkedBlock(const std::string& body)
 std::expected<std::map<std::string, std::string>, std::string> applyEdits(const std::string& original, std::map<std::string, std::string> files, const std::set<std::string>& allowed,
            const FoldEchoes& echoes, std::size_t* echoesRemoved)
 {
+    auto frames = detail::frameReply(original);
+    if (!frames) return std::unexpected(frames.error());
+    if (std::ranges::any_of(*frames, [](const auto& frame) { return frame.kind == detail::ReplyKind::file; }))
+        return std::unexpected(std::string{"a FILE cannot be applied as a SEARCH or line edit"});
     const auto filtered = detail::filterReplyRows(original, echoes);
     if (echoesRemoved != nullptr) *echoesRemoved = filtered.removed;
     if (filtered.echoOnlySection) return std::unexpected(std::string{"an edit section contains only copied view rows"});
-    const auto& reply = filtered.removed == 0 ? original : filtered.text;
-    std::size_t pos = 0;
+    if (filtered.removed != 0) {
+        frames = detail::frameReply(filtered.text);
+        if (!frames) return std::unexpected(frames.error());
+    }
     int applied = 0;
-    std::map<std::string, std::vector<LineEdit>> pending;   // line edits per file, applied together, highest line first
-    std::set<std::string> searched;                          // files that had search edits: a file takes one kind of edit per reply
-    for (;;) {
-        const auto start = reply.find("=== EDIT:", pos);
-        if (start == std::string::npos) break;
-        const auto nameEnd = reply.find("===", start + 9);
-        if (nameEnd == std::string::npos) { return std::unexpected(std::string{"an EDIT header has no closing ==="}); }
-        std::string path = reply.substr(start + 9, nameEnd - start - 9);
-        path.erase(0, path.find_first_not_of(" \t"));
-        path.erase(path.find_last_not_of(" \t\r\n") + 1);
-        std::size_t end = reply.find("=== END EDIT ===", nameEnd);
-        const std::size_t nextEdit = reply.find("=== EDIT:", nameEnd);
-        if (end == std::string::npos || (nextEdit != std::string::npos && nextEdit < end)) end = nextEdit == std::string::npos ? reply.size() : nextEdit;
-        const std::string body = reply.substr(nameEnd + 3, end - nameEnd - 3);
-        pos = end;
+    std::map<std::string, std::vector<LineEdit>> pending;
+    std::set<std::string> searched;
+    for (const auto& frame : *frames) {
+        if (frame.kind != detail::ReplyKind::edit) continue;
+        std::string path(frame.head);
+        const std::string body = "\n" + std::string(frame.body);
         LineEdit le;
         const auto lineSpec = parseLineSpec(path, le);
         if (!lineSpec) return std::unexpected(lineSpec.error());
@@ -228,7 +223,7 @@ std::expected<std::map<std::string, std::string>, std::string> applyEdits(const 
         }
         std::size_t b = 0;
         for (;;) {
-            const auto s0 = body.find("<<<<<<< SEARCH", b);
+            const auto s0 = detail::findReplyMarker(body, "<<<<<<< SEARCH", b);
             if (s0 == std::string::npos) break;
             const auto repAt = markerLine(body, ">>>>>>> REPLACE", s0);
             std::vector<std::size_t> seps;
