@@ -1,4 +1,4 @@
-# Where Sub0Canvas stands (2026-12-02)
+# Where Sub0Canvas stands (2026-12-03)
 
 Status: living. Rewritten at the end of each working session. What is next is [BACKLOG.md](BACKLOG.md); why things are as they are is [DECISIONS.md](DECISIONS.md); a task with its own brief is in [sessions/](sessions/README.md).
 
@@ -32,8 +32,10 @@ Designed, not built: the authoring tool beyond the snapshot ([AUTHORING.md](AUTH
 **Folding is a core feature being made solid (owner, 2026-12-02).** Read [FOLDING.md](FOLDING.md): the owner's words, the model (targets, five detail levels,
 requests, budget, annotations), the review of the region view, one view over one file or many (section 11), the module plan (section 12), and pluggable sources
 and layers shown inline (section 13). Requirements: R-FOLD in [REQUIREMENTS.md](REQUIREMENTS.md).
-* **Next:** the work packages of [sessions/folding/](sessions/folding/README.md), in order: wrong writes, the tree-sitter default, coherence, edit bounds;
+* **Next:** the work packages of [sessions/folding/](sessions/folding/README.md), in order: the tree-sitter default, coherence, edit bounds;
   then F4, O2, F5 to F8. M3 and F2 are built; M4, F3 and O1 in part. Folding is not yet one view model.
+* **Done before them:** the wrong-writes package. Replies are now framed strictly and region and block claims see each other ([DECISIONS.md](DECISIONS.md),
+  "Reply framing and whole-file writes"); what a consumer notices is in [INTEGRATION.md](INTEGRATION.md).
 * **Consumer plan:** Sub0Squad's [many writers on one file](https://github.com/CraigHutchinson/Sub0Squad/blob/main/docs/sessions/many-writers-after-backbone.md)
   waits for backbone steps K1 to K4; K0 (region folds) is done.
 * **Keep a clean ship:** a slice that brings a better mechanism removes what it replaces.

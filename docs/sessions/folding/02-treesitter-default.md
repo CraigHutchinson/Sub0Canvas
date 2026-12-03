@@ -24,7 +24,8 @@ In order:
    (`lastUnder` is already there) and re-measure.
 6. **Stale text:** the parts of BLOCK_DISCOVERY.md 7 that propose our own lexical layer (slices L1 to L8) and the backlog's wording for them; `indent@3` in
    MODULES, REQUIREMENTS, FOLDING and README tables.
-7. **Look** for Python outlining outside the library: Sub0Squad resolves `READ SYMBOL` its own way (`canvas_agent.cpp`, `fork.cpp`); move it onto the canvas.
+7. **Consumers:** Sub0Squad answers reads through the canvas (`answerRead`) and `fork.cpp` matches symbols with `matchingFoldRegions` (checked at Squad
+   `b9c9d52`), so the default reaches them with no change of theirs. Check that once the provider is swapped.
 
 ## Done means
 

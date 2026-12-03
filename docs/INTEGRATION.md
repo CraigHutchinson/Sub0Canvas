@@ -109,6 +109,13 @@ No function, type or behaviour is removed, and output is byte for byte the same.
   regions as before. A property bound to a function is named without the colon. Not yet: a one-line constructor with a member initialiser list and no `;`
   ([DECISIONS.md](DECISIONS.md) section 9). No public symbol changes.
 
+## Next release: reply framing and claim nesting (2026-12-03)
+
+* **BREAKING behaviour: reply framing** ([DECISIONS.md](DECISIONS.md), "Reply framing and whole-file writes"). A plain `=== FILE:` block must be the last
+  block and end with `=== END FILE ===`; several files, or protocol lines inside a file, need `UNTIL <token>` or `BYTES <n>`. A malformed reply is refused
+  before any write, partial mode included, and `SEARCH` is no longer read inside a `FILE` body. A consumer's prompts must teach these forms.
+* **Behaviour: claims.** Region and block claims exclude each other by source nesting; bind a region claim with `bindClaimRegions` before taking it.
+
 ## Coordination
 
 * The tier 0 engine (a local 35B behind llama-server on `127.0.0.1:8092`) is shared between sessions. Never restart or retune it, and never start a
