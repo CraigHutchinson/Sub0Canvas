@@ -3,7 +3,26 @@
 #include "scan.hpp"
 #include "sub0canvas/outline.hpp"
 
+#include <charconv>
+
 namespace sub0canvas::detail {
+
+/// Parse the whole address. LINE and AFTER name one line, while LINES can name a range.
+inline bool parseEditAddress(std::string_view kind, std::string_view text, int& first, int& last)
+{
+    const auto decimal = [](std::string_view digits, int& number) {
+        if (digits.empty() || digits.front() < '0' || digits.front() > '9') return false;
+        const auto end = digits.data() + digits.size();
+        const auto parsed = std::from_chars(digits.data(), end, number);
+        return parsed.ec == std::errc{} && parsed.ptr == end;
+    };
+    const auto dash = text.find('-');
+    if (dash != text.npos && kind != "LINES") return false;
+    if (!decimal(text.substr(0, dash), first)) return false;
+    if (dash == text.npos) last = first;
+    else if (!decimal(text.substr(dash + 1), last)) return false;
+    return first >= (kind == "AFTER" ? 0 : 1) && last >= first;
+}
 
 struct FilteredReply
 {

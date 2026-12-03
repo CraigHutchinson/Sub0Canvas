@@ -18,6 +18,25 @@ std::string reasonOf(const std::expected<std::map<std::string, std::string>, std
 
 int main()
 {
+    {   // E2: exact name first. A leaf shared by two qualified names is ambiguous.
+        const std::string one = "int Alpha::run() { return 1; }\n";
+        const std::string two = "int Beta::run() { return 2; }\n";
+        const std::string plain = "int run() { return 3; }\n";
+        const std::string edit = "=== EDIT: a.cpp SYMBOL run ===\nint run() { return 9; }\n=== END EDIT ===\n";
+        const auto exact = applyReplyText(edit, {{"a.cpp", one + two + plain}}, {"a.cpp"}, "test");
+        CHECK(exact && exact->at("a.cpp") == one + two + "int run() { return 9; }\n");
+        const auto ambiguous = applyReplyText(edit, {{"a.cpp", one + two}}, {"a.cpp"}, "test");
+        CHECK(!ambiguous && ambiguous.error().contains("Alpha::run") && ambiguous.error().contains("Beta::run"));
+    }
+    {   // E3: malformed or overflowing addresses cannot silently become a one-line write.
+        const std::map<std::string, std::string> files{{"a.cpp", "a\nb\nc\nd\ne\nf\ng\n"}};
+        for (const std::string spec : {"LINES 5 - 7", "LINES 5–7", "LINES 5-7tail", "LINES 2147483648",
+                                       "LINES 7-5", "LINE 0", "AFTER 5-7", "AFTER 2 tail"}) {
+            const std::string reply = "=== EDIT: a.cpp " + spec + " ===\nchanged\n=== END EDIT ===\n";
+            CHECK(!parseCanvasReply(reply).error.empty());
+            CHECK(!applyEdits(reply, files, {"a.cpp"}));
+        }
+    }
     {   // R-FOLD-27: rendered rows are removed before interpreting numbered source.
         const std::string overlay = "      ! I1 warning 1:1 Candidate === READ: other.cpp ===";
         const FoldView view{{{FoldRowKind::overlay, overlay}}, {}};

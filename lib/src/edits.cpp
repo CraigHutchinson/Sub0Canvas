@@ -138,18 +138,23 @@ std::string shiftIndent(const std::string& repl, const std::string& from, const 
 
 struct LineEdit { std::size_t from = 0, to = 0; bool insertAfter = false; std::string text; };
 
-// `LINES a-b`, `LINES a` or `AFTER a` at the end of an EDIT header's path; returns false when the header has none.
-bool parseLineSpec(std::string& path, LineEdit& e)
+// A typed line header uses the same address grammar as the transaction parser.
+std::expected<bool, std::string> parseLineSpec(std::string& path, LineEdit& edit)
 {
-    for (const char* key : {" LINES ", " LINE ", " AFTER "}) {
-        const auto at = path.find(key);
-        if (at == std::string::npos) continue;
-        const std::string spec = path.substr(at + std::string(key).size());
-        e.insertAfter = std::string(key) == " AFTER ";
-        e.from = static_cast<std::size_t>(std::atol(spec.c_str()));
-        const auto dash = spec.find('-');
-        e.to = dash == std::string::npos ? e.from : static_cast<std::size_t>(std::atol(spec.c_str() + dash + 1));
-        path = path.substr(0, at);
+    for (const std::string_view kind : {"LINES", "LINE", "AFTER"}) {
+        const std::string field = " " + std::string(kind) + " ";
+        const auto at = path.find(field);
+        if (at == path.npos) continue;
+        auto address = std::string_view(path).substr(at + field.size());
+        const auto firstDigit = address.find_first_not_of(" \t");
+        if (firstDigit != address.npos) address.remove_prefix(firstDigit);
+        int first = 0, last = 0;
+        if (!detail::parseEditAddress(kind, address, first, last))
+            return std::unexpected("invalid " + std::string(kind) + " address in the EDIT of '" + path.substr(0, at) + "'");
+        edit.insertAfter = kind == "AFTER";
+        edit.from = static_cast<std::size_t>(first);
+        edit.to = static_cast<std::size_t>(last);
+        path.resize(at);
         return true;
     }
     return false;
@@ -203,7 +208,9 @@ std::expected<std::map<std::string, std::string>, std::string> applyEdits(const 
         const std::string body = reply.substr(nameEnd + 3, end - nameEnd - 3);
         pos = end;
         LineEdit le;
-        const bool byLines = parseLineSpec(path, le);
+        const auto lineSpec = parseLineSpec(path, le);
+        if (!lineSpec) return std::unexpected(lineSpec.error());
+        const bool byLines = *lineSpec;
         if (!allowed.count(path)) { return std::unexpected(std::string{"'" + path + "' is not one of the files you may write"}); }
         auto it = files.find(path);
         if (it == files.end()) { return std::unexpected(std::string{"there is no earlier version of '" + path + "' to edit: write the complete file"}); }

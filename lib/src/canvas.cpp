@@ -77,12 +77,25 @@ TxResult Canvas::apply(const Transaction& tx)
     for (const auto& op : tx.ops) {
         Span s;
         if (op.kind == CanvasOp::Kind::replaceSymbol) {
-            bool found = false;
-            for (const auto& reg : foldRegionsFor(tx.path, baseText, true)) {
-                const std::string leaf = reg.name.substr(reg.name.rfind(':') == std::string::npos ? 0 : reg.name.rfind(':') + 1);
-                if (reg.name == op.symbol || leaf == op.symbol) { s.from = reg.first; s.to = reg.bodyTo; found = true; break; }
+            const auto regions = foldRegionsFor(tx.path, baseText, true);
+            std::vector<const FoldRegion*> exact, leaf;
+            for (const auto& region : regions) {
+                const auto separator = region.name.rfind("::");
+                if (region.name == op.symbol) exact.push_back(&region);
+                else if (separator != std::string::npos && std::string_view(region.name).substr(separator + 2) == op.symbol)
+                    leaf.push_back(&region);
             }
-            if (!found) {
+            const auto& matches = exact.empty() ? leaf : exact;
+            if (matches.size() > 1) {
+                r.error = "ambiguous SYMBOL '" + op.symbol + "':";
+                for (const auto* candidate : matches)
+                    r.error += " " + candidate->name + " (line " + std::to_string(candidate->first) + ")";
+                return r;
+            }
+            if (matches.size() == 1) {
+                s.from = matches.front()->first;
+                s.to = matches.front()->bodyTo;
+            } else {
                 // A function the file does not have yet is ADDED (SYMBOL means replace or create): before the line that closes the file's last namespace
                 // in C++, else at the end of the file, after a blank line. Refused, a worker that needed a helper had no simple way to write it (10
                 // refusals in the 35B runs of 2026-11-17).
@@ -323,10 +336,11 @@ CanvasReply parseCanvasReply(const std::string& original, const FoldEchoes& echo
             op.kind = CanvasOp::Kind::replaceSymbol;
             op.symbol = spec;
         } else if (kind == "LINES" || kind == "LINE" || kind == "AFTER") {
-            if (spec.empty() || !std::isdigit(static_cast<unsigned char>(spec[0]))) { out.error = "the EDIT of '" + path + "' says " + kind + " but gives no line number"; return out; }
-            op.from = std::atoi(spec.c_str());
-            const auto dash = spec.find('-');
-            op.to = dash == std::string::npos ? op.from : std::atoi(spec.c_str() + dash + 1);
+            std::string extra;
+            if (!detail::parseEditAddress(kind, spec, op.from, op.to) || in >> extra) {
+                out.error = "invalid " + kind + " address in the EDIT of '" + path + "'";
+                return out;
+            }
             op.kind = kind == "AFTER" ? CanvasOp::Kind::insertAfter : CanvasOp::Kind::replaceLines;
         } else { out.error = "the EDIT of '" + path + "' has an unknown form '" + kind + "' (use LINES a-b, AFTER n or SYMBOL name)"; return out; }
         txFor(path).ops.push_back(std::move(op));
