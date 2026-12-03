@@ -24,7 +24,7 @@ namespace {
 using scan::splitLines;
 
 /// The last component of a qualified name (`Parser::term` -> `term`).
-std::string leafName(const std::string& name) { const auto c = name.rfind(':'); return c == std::string::npos ? name : name.substr(c + 1); }
+std::string leafName(const std::string& name) { const auto c = name.find_last_of(":."); return c == std::string::npos ? name : name.substr(c + 1); }
 
 bool worthFolding(int first, int last) { return first > 0 && last - first >= 2; }
 
@@ -86,7 +86,7 @@ std::vector<Hidden> closedBodies(const std::vector<FoldRegion>& regions, const s
     for (std::size_t i = 0; i < regions.size(); ++i) {
         const auto& region = regions[i];
         const int last = beforeCloser(region.bodyTo, region.closer);
-        if (!open[i] && worthFolding(region.bodyFrom, last)) hidden.push_back({region.bodyFrom, last, region.name, region.name});
+        if (!open[i] && worthFolding(region.bodyFrom, last)) hidden.push_back({region.bodyFrom, last, region.name, leafName(region.name)});
     }
     return hidden;
 }

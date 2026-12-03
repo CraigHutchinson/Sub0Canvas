@@ -79,11 +79,11 @@
     "applyReply 50 ops: applied": {"kind": "exact", "expected": 1, "unit": "bool"},
     "applyReply 50 ops: log entries": {"kind": "exact", "expected": 5, "unit": "n"},
     "layeredJson 1 turn 2e4: allocations": {"kind": "max", "limit": 721, "unit": "n"},
-    "layeredJson 1 turn 2e4: output bytes": {"kind": "exact", "expected": 797415, "unit": "B"},
+    "layeredJson 1 turn 2e4: output bytes": {"kind": "exact", "expected": 797512, "unit": "B"},
     "layeredJson 1 turn 2e4: files": {"kind": "exact", "expected": 58, "unit": "files"},
     "layeredJson 1 turn 2e4: blocks": {"kind": "exact", "expected": 988, "unit": "blocks"},
     "layeredJson 8 turns 2e4 per-turn: allocations": {"kind": "max", "limit": 2851, "unit": "n"},
-    "layeredJson 8 turns 2e4: bytes, per-turn events, texts by id": {"kind": "exact", "expected": 2212791, "unit": "B"},
+    "layeredJson 8 turns 2e4: bytes, per-turn events, texts by id": {"kind": "exact", "expected": 2213567, "unit": "B"},
     "layeredJson 8 turns 2e4: files changed over the turns": {"kind": "exact", "expected": 22, "unit": "files"},
     "revive scan 1e4: retired blocks": {"kind": "exact", "expected": 486, "unit": "blocks"},
     "revive scan 1e4: novel blocks indexed": {"kind": "exact", "expected": 22, "unit": "blocks"},
@@ -781,6 +781,23 @@
         "native protocol v1: fingerprint high": {
           "from": null,
           "to": 3510053877,
+          "kind": "exact"
+        }
+      }
+    },
+    {
+      "date": "2026-12-03",
+      "commit": "cfc25be1e866fbc369411fd235b04d74bd903c8e",
+      "reason": "R-BLK-10: snapshots record outliner versions and identity reconciliation. The added metadata is 97 bytes per benchmark snapshot.",
+      "metrics": {
+        "layeredJson 1 turn 2e4: output bytes": {
+          "from": 797415,
+          "to": 797512,
+          "kind": "exact"
+        },
+        "layeredJson 8 turns 2e4: bytes, per-turn events, texts by id": {
+          "from": 2212791,
+          "to": 2213567,
           "kind": "exact"
         }
       }

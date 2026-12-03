@@ -232,6 +232,9 @@ There are two audiences, and they get two formats:
  "layers":{"issues":[{"id","number","kind","title","detail","anchors":[{"blockId","path","line","confidence"}]}]}}
 ```
 
+`index.outliners` maps each language to the sorted provider versions in use. `index.reconciliations` reports the carried, added and unplaced block
+IDs for each file reindexed under a different provider. The migration rules are in [Block discovery §4.6](BLOCK_DISCOVERY.md#46-what-a-change-of-provider-does-to-identity).
+
 `events` holds the index's events since the snapshot before, and `eventsFrom` is the position in the whole log where they start. A text is carried in `texts` by the
 first snapshot that holds it, once per attempt.
 `retired` is the set retired as of this turn. An item's `id` is stable across turns while its `number` is not: `issues/test/<name>` for a failing test,

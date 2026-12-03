@@ -58,7 +58,7 @@ int main()
             const auto& cls = py.nodes[2];
             CHECK(cls.kind == "class" && cls.name == "Engine" && cls.last == 8);
             CHECK(cls.children.size() == 2 && cls.children[0].qualifiedName == "Engine.State"
-                  && cls.children[1].qualifiedName == "run" && py.nodes[3].name == "start");
+                  && cls.children[1].qualifiedName == "Engine.run" && py.nodes[3].name == "start");
         }
         const std::string quoted = "note = \"\"\"\nclass Fake:\n    pass\n\"\"\"\nclass Real:\n    pass\n";
         const auto literal = languages.outline("engine.py", quoted, OutlineDetail::foldTargets);
@@ -91,7 +91,7 @@ int main()
         CHECK(prose.language == "markdown" && prose.provider == "markdown@1" && prose.nodes.size() == 2);
         CHECK(prose.nodes[0].name == "Start" && prose.nodes[0].first == 1 && prose.nodes[0].last == 5);
         CHECK(prose.nodes[1].name == "Next" && prose.nodes[1].first == 6 && prose.nodes[1].last == 7);
-        CHECK(l.provider("python") != nullptr && l.provider("python")->name() == "treesitter-python@1");
+        CHECK(l.provider("python") != nullptr && l.provider("python")->name() == "treesitter-python@2");
         CHECK(l.provider("")->name() == "braces@5");
         // the registry is data: a language added by a client wins by priority, and a filename beats an extension
         Languages mine;

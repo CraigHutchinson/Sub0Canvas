@@ -216,11 +216,13 @@ Resolving a name to its definition is not part of this; a compiler index could b
 
 ### 4.6 What a change of provider does to identity
 
-Moving a language from the heuristic to tree-sitter changes spans (decorators now inside, nested methods now blocks). Identities must survive it:
-the snapshot records the provider of each language (`index.outliners: {"cpp": "braces@1"}`, BACKBONE.md section 7), and when it changes, the next
-update reconciles old blocks with new ones by the usual rules (signature, then name, then body), logging `kept` or `resigned`, never retiring a block
-just because the provider changed. A block the old provider did not see is `added`; one it saw and the new one does not is reported, not silently
-retired, so the change is reviewed.
+A provider switch can change both names and spans. A snapshot reports the sorted provider versions in use by the index, for example
+`index.outliners: {"cpp": ["braces@5"]}`. An array can contain more than one version while a caller reindexes files after a registry change.
+
+An index rechecks a path when its registry changes even if its contents have the same hash. On identical contents it first pairs matching declarations by
+line and signature, then reconciles overlapping blocks by signature, name and body. The per-file reconciliation report records the turn, old and new providers,
+carried IDs, new IDs and unplaced IDs. Unplaced identities have no live span and remain eligible to return in the same file without a retirement or merge event.
+
 
 ### 4.7 Who decides: structure is derived, identity granularity is the document's, folding is the caller's
 

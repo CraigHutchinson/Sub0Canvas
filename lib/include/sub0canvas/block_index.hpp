@@ -114,6 +114,14 @@ struct BlockIndexStats
     std::size_t mergeCandidates = 0;    ///< live blocks whose tokens were read back to confirm a merge (the rest were excluded by their filters)
 };
 
+/// Identity decisions made while changing the outliner for one file.
+struct OutlinerReconciliation
+{
+    std::string path, language, from, to;
+    int turn = 0;
+    std::vector<std::string> carried, added, unplaced;
+};
+
 /// Every block of a document, with identities that survive edits. Feed it each file's new text after any change (`update` is cheap when the text is the
 /// same); ask it where an id is now, or which block holds a line.
 ///
@@ -143,6 +151,9 @@ public:
     /// The old text a rule needs is read through the `TextSource` (`setTextSource`); one it cannot supply makes those blocks unknown to the similarity rules (they are retired, never merged
     /// or renamed), never an error.
     void update(const std::string& path, const std::string& text);
+    /// Select providers for subsequent updates. The first update of a path rechecks its provider even when its bytes are unchanged.
+    void setLanguages(std::shared_ptr<const Languages> languages);
+    [[nodiscard]] const std::vector<OutlinerReconciliation>& outlinerReconciliations() const;
     /// The turn later events are stamped with.
     void setTurn(int turn) { turn_ = turn; }
     /// The revision a block born now is born in, for its birth id (A16, DECISIONS.md section 3): an id is a hash of (this, path, signature, ordinal among identical

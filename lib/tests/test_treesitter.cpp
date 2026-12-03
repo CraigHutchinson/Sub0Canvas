@@ -45,7 +45,7 @@ def last():
     return 1
 )py";
 
-const std::string kShape = "first 3-4-6-6;start 9-9-10-12;stop 14-14-15-18;last 20-20-21-21;";
+const std::string kShape = "first 3-4-6-6;Engine.start 9-9-10-12;Engine.stop 14-14-15-18;last 20-20-21-21;";
 
 std::string replaced(std::string text, const std::string& from, const std::string& to)
 {
@@ -60,14 +60,14 @@ int main()
     const auto outline = [](std::string_view text, OutlineDetail detail = OutlineDetail::blocks) {
         return defaultLanguages().outline("fixture.py", text, detail);
     };
-    CHECK_EQ(outline("").provider, std::string("treesitter-python@1"));
+    CHECK_EQ(outline("").provider, std::string("treesitter-python@2"));
 
     {   // valid text: decorators, a signature over two lines, a nested function inside its owner, a def inside a string
         const Outline o = outline(kModule);
         CHECK(!o.partial);
         CHECK_EQ(shape(o.nodes), kShape);
         CHECK_EQ(shape(outline(kModule, OutlineDetail::foldTargets).nodes),
-                 std::string("#imports 1-1-0-1;first 3-4-6-6;Engine 8-8-0-18 {start 9-9-10-12 {start.inner 10-10-0-10;};stop 14-14-15-18;};last 20-20-21-21;"));
+                 std::string("#imports 1-1-0-1;first 3-4-6-6;Engine 8-8-0-18 {Engine.start 9-9-10-12 {Engine.start.inner 10-10-0-10;};Engine.stop 14-14-15-18;};last 20-20-21-21;"));
         std::string crlf;
         for (const char c : kModule) crlf += c == '\n' ? std::string("\r\n") : std::string(1, c);
         CHECK_EQ(shape(outline(crlf).nodes), kShape);
@@ -89,7 +89,7 @@ int main()
         CHECK(typing.partial);
         CHECK_EQ(shape(typing.nodes), std::string("f 1-1-2-2;g 4-4-5-5;"));
         const Outline inside = outline("class A:\n    def m(self): x = (\nCONST = 1\n");
-        CHECK(shape(inside.nodes).starts_with("m 2-2-"));
+        CHECK(shape(inside.nodes).contains("m 2-2-"));
         const Outline guarded = outline("def a():\n    return 1\nif X:\n    def b():\n        pass\n    def c(:\n        pass\n");
         CHECK_EQ(shape(guarded.nodes), std::string("a 1-1-2-2;b 4-4-5-5;c 6-6-7-7;"));
     }
@@ -97,7 +97,7 @@ int main()
         const auto decorated = outline("# license\n\nfrom a import b\n\n@cache(\n    1)\n\nclass Café:\n"
                                        "    @b\n\n    def élève(\n        self):\n        return 1\n", OutlineDetail::foldTargets);
         CHECK(!decorated.partial);
-        CHECK_EQ(shape(decorated.nodes), std::string("#header 1-1-0-1;#imports 3-3-0-3;Café 5-8-0-13 {élève 9-11-13-13;};"));
+        CHECK_EQ(shape(decorated.nodes), std::string("#header 1-1-0-1;#imports 3-3-0-3;Café 5-8-0-13 {Café.élève 9-11-13-13;};"));
     }
     {   // Source damage and marker damage can both be reported on the same text.
         const auto partial = markerOutline("partial.py", "# region area\ndef unfinished(\n");

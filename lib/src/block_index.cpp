@@ -373,19 +373,23 @@ private:
 struct FileState
 {
     std::string_view path;             ///< interned
-    std::uint32_t pathId = 0;
+    std::uint32_t pathId = 0, outlinerId = 0;
     Hash textId = 0;                   ///< of the text the blocks were found in
     std::size_t textSize = 0;
     bool indexed = false;
+    bool registryDirty = false;
     std::string retainedText;          ///< only when the index has no TextSource
     std::vector<LiveBlock> blocks;     ///< in file order
 };
+
+struct IndexedOutliner { std::string_view language, provider; };
 
 /// A retired block: what the revive and merge rules need of it, and where its items went.
 struct Retired
 {
     std::string_view path, name, signature;
     Hash mergedInto = 0;               ///< a block key; 0: none (an orphan)
+    bool unplaced = false;              ///< a new provider could not place the identity
     Tokens tokens;                     ///< exact, kept because the old text is gone by the time the rule asks (a revival after the file changed)
 };
 
@@ -404,6 +408,10 @@ struct BlockIndex::State
     std::map<Hash, Retired> retired;                                // by key, which is by id text order
     std::unordered_multimap<Hash, Hash> bySignature;                // hash(signature, name) -> retired key
     std::unordered_map<std::uint32_t, std::vector<Hash>> postings;  // token rank -> retired keys whose revive prefix holds it
+    std::vector<IndexedOutliner> outlinerNames;
+    std::map<std::string_view, std::map<std::string_view, std::size_t>> outliners;
+    std::size_t unplacedCount = 0;
+    std::vector<OutlinerReconciliation> reconciliations;
     std::deque<Ev> events;   // chunked: no doubling slack on a log that only grows
     BlockIndexStats stats;
 
@@ -436,6 +444,7 @@ struct BlockIndex::State
     {
         bySignature.emplace(signatureKey(r.signature, r.name), key);
         if (r.tokens.size() >= kMinTokensToCompare) for (const std::uint32_t rank : prefixRanks(r.tokens)) postings[rank].push_back(key);
+        unplacedCount += r.unplaced;
         retired.emplace(key, std::move(r));
     }
 
@@ -451,6 +460,7 @@ struct BlockIndex::State
                 list.erase(std::remove(list.begin(), list.end(), key), list.end());
                 if (list.empty()) postings.erase(rank);
             }
+        unplacedCount -= it->second.unplaced;
         retired.erase(it);
     }
 
@@ -458,13 +468,14 @@ struct BlockIndex::State
     /// id first), else the retired block of the highest Jaccard of at least 0.8 (the highest id among equals). Only retired blocks that can reach 0.8 are compared:
     /// those sharing a token with the probe's revive prefix, within the size bound `5 min >= 4 max` that J >= 4/5 implies.
     template <class TokensOf>
-    [[nodiscard]] Hash reviveProbe(const LiveBlock& fresh, TokensOf&& tokensOf)
+    [[nodiscard]] Hash reviveProbe(const LiveBlock& fresh, TokensOf&& tokensOf, bool samePathOnly)
     {
         if (retired.empty()) return 0;
         Hash lowest = 0;
         const auto range = bySignature.equal_range(signatureKey(fresh.signature, fresh.name));
         for (auto b = range.first; b != range.second; ++b) {
             const Retired& r = retired.at(b->second);
+            if ((samePathOnly || r.unplaced) && r.path != fresh.path) continue;
             if (r.signature == fresh.signature && r.name == fresh.name && (lowest == 0 || b->second < lowest)) lowest = b->second;
         }
         if (lowest != 0) return lowest;
@@ -481,6 +492,7 @@ struct BlockIndex::State
         Hash pick = 0;
         for (const Hash key : candidates) {
             const Retired& r = retired.at(key);
+            if ((samePathOnly || r.unplaced) && r.path != fresh.path) continue;
             const std::size_t lo = std::min(r.tokens.size(), tokens.size()), hi = std::max(r.tokens.size(), tokens.size());
             if (5 * lo < 4 * hi) continue;
             ++stats.reviveCandidates;
@@ -529,7 +541,19 @@ void BlockIndex::setTextSource(const TextSource* source)
 
 BlockIndexStats BlockIndex::stats() const { return s_->stats; }
 std::size_t BlockIndex::liveCount() const { return s_->liveBlocks; }
-std::size_t BlockIndex::retiredCount() const { return s_->retired.size(); }
+std::size_t BlockIndex::retiredCount() const { return s_->retired.size() - s_->unplacedCount; }
+
+void BlockIndex::setLanguages(std::shared_ptr<const Languages> languages)
+{
+    if (s_->languages == languages) return;
+    s_->languages = std::move(languages);
+    for (auto& file : s_->files) file.registryDirty = true;
+}
+
+const std::vector<OutlinerReconciliation>& BlockIndex::outlinerReconciliations() const
+{
+    return s_->reconciliations;
+}
 
 void BlockIndex::update(const std::string& path, const std::string& text)
 {
@@ -547,7 +571,8 @@ void BlockIndex::update(const std::string& path, const std::string& text)
         S.files.push_back(std::move(fs));
         S.byPath.emplace(S.files.back().path, f);
     }
-    if (S.files[f].indexed && S.files[f].textId == tid && S.files[f].textSize == text.size()) return;
+    const bool sameText = S.files[f].indexed && S.files[f].textId == tid && S.files[f].textSize == text.size();
+    if (sameText && !S.files[f].registryDirty) return;
     const std::string_view pathView = S.files[f].path;
     const std::uint32_t pathId = S.files[f].pathId;
     const bool hadOld = S.files[f].indexed;
@@ -560,6 +585,32 @@ void BlockIndex::update(const std::string& path, const std::string& text)
     std::string scratch;
     const auto& languages = S.languages ? *S.languages : defaultLanguages();
     const auto outline = languages.outline(path, text);
+    auto& file = S.files[f];
+    file.registryDirty = false;
+    const auto previous = file.outlinerId == 0 ? IndexedOutliner{} : S.outlinerNames[file.outlinerId - 1];
+    const bool changedProvider = hadOld && (previous.provider != outline.provider || previous.language != outline.language);
+    if (sameText && !changedProvider) return;
+    OutlinerReconciliation* migration = nullptr;
+    if (changedProvider) {
+        S.reconciliations.push_back({path, outline.language, std::string(previous.provider), outline.provider, turn_, {}, {}, {}});
+        migration = &S.reconciliations.back();
+    }
+    if (!hadOld || changedProvider) {
+        if (!previous.provider.empty()) {
+            const auto language = S.outliners.find(previous.language);
+            const auto version = language->second.find(previous.provider);
+            if (--version->second == 0) language->second.erase(version);
+            if (language->second.empty()) S.outliners.erase(language);
+        }
+        const auto found = std::ranges::find_if(S.outlinerNames, [&](const IndexedOutliner& key) {
+            return key.language == outline.language && key.provider == outline.provider;
+        });
+        file.outlinerId = static_cast<std::uint32_t>(found - S.outlinerNames.begin()) + 1;
+        if (found == S.outlinerNames.end())
+            S.outlinerNames.push_back({pool.internView(outline.language), pool.internView(outline.provider)});
+        const auto& current = S.outlinerNames[file.outlinerId - 1];
+        if (!current.provider.empty()) ++S.outliners[current.language][current.provider];
+    }
     const auto count = [](auto&& self, const std::vector<OutlineNode>& nodes) -> std::size_t {
         std::size_t size = nodes.size();
         for (const auto& node : nodes) if (!node.children.empty()) size += self(self, node.children);
@@ -628,16 +679,34 @@ void BlockIndex::update(const std::string& path, const std::string& text)
     std::vector<int> match(fresh.size(), -1);   // index into `old`
     std::vector<Carry> how(fresh.size(), Carry::added);
     const auto take = [&](std::size_t n, std::size_t o, Carry c) { match[n] = static_cast<int>(o); used[o] = true; how[n] = c; };
+    const auto comparable = [&](std::size_t n, std::size_t o) {
+        return !changedProvider || !sameText || (old[o].first <= fresh[n].last && fresh[n].first <= old[o].last);
+    };
+    // The unchanged declaration line disambiguates identical signatures during a provider-only migration.
+    if (changedProvider && sameText) {
+        for (std::size_t n = 0; n < fresh.size(); ++n)
+            for (std::size_t o = 0; o < old.size(); ++o)
+                if (!used[o] && old[o].sigLine == fresh[n].sigLine && same(old[o].signature, fresh[n].signature)) {
+                    take(n, o, Carry::kept);
+                    break;
+                }
+    }
     // 1. the same signature and name
-    for (std::size_t n = 0; n < fresh.size(); ++n)
-        for (std::size_t o = 0; o < old.size(); ++o)
-            if (!used[o] && same(old[o].signature, fresh[n].signature) && same(old[o].name, fresh[n].name)) { take(n, o, Carry::kept); break; }
+    for (std::size_t n = 0; n < fresh.size(); ++n) {
+        if (match[n] >= 0) continue;
+        for (std::size_t o = 0; o < old.size(); ++o) {
+            if (!used[o] && comparable(n, o) && same(old[o].signature, fresh[n].signature) && same(old[o].name, fresh[n].name)) {
+                take(n, o, Carry::kept);
+                break;
+            }
+        }
+    }
     // 2. the same name, unique on both sides
     for (std::size_t n = 0; n < fresh.size(); ++n) {
         if (match[n] >= 0) continue;
         int oldCount = 0, newCount = 0;
         std::size_t at = 0;
-        for (std::size_t o = 0; o < old.size(); ++o) if (!used[o] && same(old[o].name, fresh[n].name)) { ++oldCount; at = o; }
+        for (std::size_t o = 0; o < old.size(); ++o) if (!used[o] && comparable(n, o) && same(old[o].name, fresh[n].name)) { ++oldCount; at = o; }
         for (std::size_t m = 0; m < fresh.size(); ++m) if (match[m] < 0 && same(fresh[m].name, fresh[n].name)) ++newCount;
         if (oldCount == 1 && newCount == 1) take(n, at, Carry::resigned);
     }
@@ -651,7 +720,7 @@ void BlockIndex::update(const std::string& path, const std::string& text)
             for (std::size_t n = 0; n < fresh.size(); ++n) {
                 if (match[n] >= 0) continue;
                 for (std::size_t o = 0; o < old.size(); ++o) {
-                    if (used[o]) continue;
+                    if (used[o] || !comparable(n, o)) continue;
                     if (const double j = jaccardOf(oldTokens[o], tokF(n)); j >= best) { best = j; bn = static_cast<int>(n); bo = static_cast<int>(o); }
                 }
             }
@@ -671,6 +740,7 @@ void BlockIndex::update(const std::string& path, const std::string& text)
             const LiveBlock& o = old[static_cast<std::size_t>(match[n])];
             keys[n] = idKey(o.id);
             fresh[n].id = o.id;
+            if (migration) migration->carried.push_back(o.id);
             const bool edited = o.bodyHash != fresh[n].bodyHash;
             if (how[n] != Carry::kept || edited) {
                 const std::string_view detail = how[n] == Carry::renamed ? o.name : how[n] == Carry::resigned ? o.signature : std::string_view{"edited"};
@@ -679,10 +749,11 @@ void BlockIndex::update(const std::string& path, const std::string& text)
             continue;
         }
         // 4. a retired id comes back: the same signature, or a near-identical body (deleted and written again; moved from another file)
-        if (const Hash revive = S.reviveProbe(fresh[n], [&]() -> const Tokens& { return tokF(n); }); revive != 0) {
+        if (const Hash revive = S.reviveProbe(fresh[n], [&]() -> const Tokens& { return tokF(n); }, changedProvider); revive != 0) {
             const std::string_view from = S.retired.at(revive).path;
             keys[n] = revive;
             fresh[n].id = idText(revive);
+            if (migration) migration->carried.push_back(fresh[n].id);
             event(Carry::revived, revive, pool.intern(fresh[n].name), 1, pool.intern(from));
             S.dropRetired(revive);
             S.live.put(revive, f, static_cast<std::uint32_t>(n));
@@ -701,6 +772,7 @@ void BlockIndex::update(const std::string& path, const std::string& text)
         S.live.put(key, f, static_cast<std::uint32_t>(n));   // taken now, so a later birth of this update cannot choose it
         keys[n] = key;
         fresh[n].id = idText(key);
+        if (migration) migration->added.push_back(fresh[n].id);
         event(Carry::added, key, pool.intern(fresh[n].name), 0, 0);
     }
 
@@ -723,6 +795,11 @@ void BlockIndex::update(const std::string& path, const std::string& text)
         ensureOldTokens();
         for (std::size_t o = 0; o < old.size(); ++o) {
             if (used[o]) continue;
+            if (migration) {
+                migration->unplaced.push_back(old[o].id);
+                S.addRetired(idKey(old[o].id), Retired{old[o].path, old[o].name, old[o].signature, 0, true, std::move(oldTokens[o])});
+                continue;
+            }
             Hash into = 0;
             const Tokens& body = oldTokens[o];
             if (body.size() >= kMinTokensToCompare) {
@@ -751,7 +828,7 @@ void BlockIndex::update(const std::string& path, const std::string& text)
             }
             const Hash key = idKey(old[o].id);
             event(into == 0 ? Carry::retired : Carry::merged, key, pool.intern(old[o].name), into == 0 ? std::uint8_t{0} : std::uint8_t{2}, into);
-            S.addRetired(key, Retired{old[o].path, old[o].name, old[o].signature, into, std::move(oldTokens[o])});
+            S.addRetired(key, Retired{old[o].path, old[o].name, old[o].signature, into, false, std::move(oldTokens[o])});
         }
     }
     if (S.source == nullptr) S.files[f].retainedText = text;
@@ -846,6 +923,7 @@ void BlockIndex::writeRetired(json::Writer& w) const
     w.beginArray();
     char id[13], into[13];
     for (const auto& [key, r] : s_->retired) {
+        if (r.unplaced) continue;
         idChars(key, id);
         w.beginObject().key("id").strPlain(std::string_view{id, 13}).key("path").str(r.path).key("name").str(r.name);
         if (r.mergedInto == 0) w.kv("mergedInto", std::string_view{});
@@ -876,7 +954,27 @@ void projection::writeIndexEvent(json::Writer& w, const BlockIndex& index, std::
 
 void BlockIndex::writeJsonMembers(json::Writer& w, std::size_t eventsFrom, const std::map<std::string, std::vector<HunkSpan>>* blockHunks, int hunkTurn) const
 {
-    w.key("blocks").beginArray();
+    w.key("index").beginObject().key("outliners").beginObject();
+    for (const auto& [language, versions] : s_->outliners) {
+        w.key(language).beginArray();
+        for (const auto& [version, count] : versions) w.str(version);
+        w.endArray();
+    }
+    w.endObject().key("reconciliations").beginArray();
+    const auto writeIDs = [&](std::string_view key, const auto& ids) {
+        w.key(key).beginArray();
+        for (const auto& id : ids) w.str(id);
+        w.endArray();
+    };
+    for (const auto& migration : s_->reconciliations) {
+        w.beginObject().kv("path", migration.path).kv("language", migration.language)
+         .kv("from", migration.from).kv("to", migration.to).kv("turn", migration.turn);
+        writeIDs("carried", migration.carried);
+        writeIDs("added", migration.added);
+        writeIDs("unplaced", migration.unplaced);
+        w.endObject();
+    }
+    w.endArray().endObject().key("blocks").beginArray();
     for (const auto& [p, fileIndex] : s_->byPath) for (const Block& b : s_->files[fileIndex].blocks) projection::writeBlock(w, b);
     w.endArray().key("retired");
     writeRetired(w);

@@ -44,10 +44,61 @@ std::string blocksOf(const BlockIndex& index)
     return s;
 }
 
+struct TestOutliner final : OutlineProvider
+{
+    explicit TestOutliner(bool newer) : newer(newer) {}
+
+    std::string name() const override { return newer ? "test@2" : "test@1"; }
+
+    Outline outline(std::string_view) const override
+    {
+        const auto node = [](std::string name, int line) {
+            return OutlineNode{"function", name, name, line, line, line, line, line, {}, {}};
+        };
+        return {{}, name(), {node(newer ? "Scope.first" : "first", 1),
+                             newer ? node("third", 3) : node("second", 2)}};
+    }
+
+    bool newer;
+};
+
+std::shared_ptr<const Languages> testRegistry(bool newer)
+{
+    auto registry = std::make_shared<Languages>();
+    registry->detects("fixture", {".fixture"});
+    registry->add("fixture", std::make_shared<TestOutliner>(newer), 0);
+    return registry;
+}
+
 }  // namespace
 
 int main()
 {
+    {   // R-BLK-10: a provider switch on identical bytes carries a qualified identity and holds unseen blocks.
+        const std::string path = "sample.fixture";
+        const std::string text = "first()\nsecond()\nthird()\n";
+        const auto oldRegistry = testRegistry(false), newRegistry = testRegistry(true);
+        BlockIndex index(oldRegistry);
+        index.update(path, text);
+        const std::string first = index.blocks(path).at(0)->id, second = index.blocks(path).at(1)->id;
+        index.setLanguages(newRegistry);
+        index.setTurn(2);
+        index.update(path, text);
+        const auto& report = index.outlinerReconciliations().at(0);
+        CHECK(report.path == path && report.language == "fixture" && report.from == "test@1" && report.to == "test@2" && report.turn == 2);
+        CHECK(report.carried == std::vector<std::string>{first});
+        CHECK(report.added == std::vector<std::string>{index.blocks(path).at(1)->id});
+        CHECK(report.unplaced == std::vector<std::string>{second});
+        CHECK(index.resolve(first) && index.resolve(first)->name == "Scope.first");
+        CHECK(!index.resolve(second) && index.retiredCount() == 0);
+        const auto parses = index.stats().parses;
+        index.update(path, text);
+        CHECK(index.stats().parses == parses && index.outlinerReconciliations().size() == 1);
+        index.setLanguages(oldRegistry);
+        index.update(path, text);
+        CHECK(index.resolve(first) && index.resolve(first)->name == "first");
+        CHECK(index.resolve(second) && index.resolve(second)->name == "second");
+    }
     CorpusSpec spec;
     spec.seed = 5;
     spec.targetLines = 8'000;

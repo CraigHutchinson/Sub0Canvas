@@ -264,7 +264,7 @@ int main()
         BlockIndex index;
         index.update("a.py", py);
         const Block* onDecorator = index.at("a.py", 3);
-        CHECK(onDecorator != nullptr && onDecorator->name == "term");   // a line of the decorator belongs to the block
+        CHECK(onDecorator != nullptr && onDecorator->name == "P.term");   // a line of the decorator belongs to the block
         if (onDecorator) CHECK(onDecorator->first == 2 && onDecorator->signature == "def term(x):");
     }
     {   // R-BLK-3, R-BLK-11: a definition is a block whatever its body holds. A function on one line used to need a `;` on that line, so an empty body

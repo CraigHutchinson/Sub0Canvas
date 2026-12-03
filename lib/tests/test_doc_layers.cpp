@@ -59,6 +59,11 @@ int main()
         CHECK_EQ(d.holder(path, 20), term);
         CHECK(d.holder(path, 1).empty());
         CHECK(d.holdsLiteral(term, "%"));
+        simdjson::dom::parser parser;
+        simdjson::dom::element snapshot;
+        CHECK(!parser.parse(d.snapshot({})).get(snapshot));
+        CHECK(std::string_view{snapshot["index"]["outliners"]["cpp"].at(0)} == "braces@5");
+        CHECK(snapshot["index"]["reconciliations"].get_array().size() == 0);
     }
     {   // R-ID-2: a SYMBOL replace through the canvas keeps the identity, and a block it pushed down keeps its own and resolves to its new lines.
         // R-ID-3: the edit is in the block's history, with its turn; an untouched block's history records nothing.

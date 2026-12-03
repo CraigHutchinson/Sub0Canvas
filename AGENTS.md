@@ -142,6 +142,8 @@ assistant's local memory, a chat, a session card). When the owner gives a new st
 * **Leave it better than you found it** (owner, 2026-12-03: "cleanup any incorrect state, remove old and obsolete when you find it. boy scout rules shall
   always apply"). A stale statement, a wrong status or an obsolete file, branch or path met in passing is fixed or removed in the same session. Ask the owner a
   direct question with options only when the right resolution is not clear.
+  When you spot a concrete opportunity to unify implementations, reuse shared code, clarify module boundaries, deprecate obsolete APIs or remove
+  technical debt, fix it within the active scope or record the owning backlog item or brief for follow-up.
 * **Plans and reviews get a strong model** (owner, 2026-12-02): a new decision, requirement or aspect outside the plan is planned by an Opus agent, or written and
   then reviewed by one, before it is treated as settled. This is standing permission to start that agent.
 * **The one gate that may be skipped, for now:** the timing gate, as [RESUME.md](docs/RESUME.md) "Performance gate" says; never the others.

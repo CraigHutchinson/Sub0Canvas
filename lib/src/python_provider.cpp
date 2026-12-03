@@ -279,7 +279,7 @@ void recover(const Parser& parser, const std::vector<View>& lines, int offset, i
 class TreeSitterPythonProvider final : public OutlineProvider
 {
 public:
-    [[nodiscard]] std::string name() const override { return "treesitter-python@1"; }
+    [[nodiscard]] std::string name() const override { return "treesitter-python@2"; }
 
     [[nodiscard]] Outline outline(std::string_view text) const override { return outline(text, OutlineDetail::blocks); }
 
@@ -321,13 +321,13 @@ public:
             OutlineNode node{.kind = d.function ? "function" : "class", .name = d.name, .qualifiedName = d.name, .first = d.first, .last = d.last,
                              .nameLine = d.nameLine, .bodyFrom = 0, .bodyTo = 0, .signature = signature < lines.size() ? scan::collapse(lines[signature]) : std::string(),
                              .children = {}};
+            if (!enclosing.empty()) node.qualifiedName = enclosing.back().second + "." + d.name;
             if (d.function) {
                 functionLast = d.last;
                 node.bodyFrom = std::min(d.bodyFrom, d.last);
                 node.bodyTo = d.last;
                 out.nodes.push_back(std::move(node));
             } else {
-                if (!enclosing.empty()) node.qualifiedName = enclosing.back().second + "." + d.name;
                 enclosing.emplace_back(d.last, node.qualifiedName);
                 if (targets) extras.push_back(std::move(node));
             }

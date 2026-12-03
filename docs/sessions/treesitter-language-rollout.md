@@ -14,10 +14,10 @@ not left on a second mechanism.
 
 ## Work, in order
 
-0. **Identity changes are reported** (R-BLK-10, [BLOCK_DISCOVERY.md](../BLOCK_DISCOVERY.md) 4.6; not built): the provider versions in the index and a
-   reconciliation report. A new provider names and spans blocks differently, and without this they are silently retired and re-added. Python switched without it.
+0. **Use the identity migration gate** (R-BLK-10, [BLOCK_DISCOVERY.md](../BLOCK_DISCOVERY.md) 4.6). Read the per-file reconciliation report
+   for each provider switch and account for the carried, added and unplaced identities before adopting it.
 1. **The engine.** Split `python_provider.cpp` into the shared walk, damage recovery and fold targets, and a language description. Decide there:
-   * **one naming rule.** Today Python methods are not qualified (`start`, not `Engine.start`), against RB-4, and `braces` uses `::`. Fix Python with step 0.
+   * **one naming rule.** Preserve language-qualified names such as Python's `Engine.start` and C++'s `Engine::start`. Map both to the shared address grammar.
    * **a recovery hook per language family.** Recovery is Python-shaped (indent cuts, `def` and `class` prefixes, quote counting); C-like text needs cuts by
      brace depth. A small cutter per family, used only on damaged text, is allowed.
    * **what else is language data:** leading targets (`outline_targets.hpp`), marker comments (`markers.cpp`), where `SYMBOL` inserts in C++ (`canvas.cpp`),
@@ -36,6 +36,8 @@ not left on a second mechanism.
 4. **The readers beside the providers, and their consumers:** marker regions (comments from the tree), skeleton expansion, symbol edits, cut-reply checks.
    `isPythonPath` and `endsInsideBlock` are public and used by Sub0Squad (`contract.cpp`, `fork.cpp`, `canvas_agent.cpp`) and the mock squad: give them a
    replacement and move both consumers first.
+   Consolidate symbol selection for reads, edits and Squad section ownership on the same exact-or-unique address resolver. Today they share
+   the outline but still resolve names separately. Use qualified duplicate methods to prove that a reply stays with its intended section.
 5. **Remove** `braces@5`, `markdown@1`, `trackMultiline`, `nameBefore` and the `bool python` overloads (the rest of `scan.hpp` is general and stays); add each
    removed name to `check_one_account` and [INTEGRATION.md](../INTEGRATION.md).
 
