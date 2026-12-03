@@ -281,6 +281,8 @@ class TreeSitterPythonProvider final : public OutlineProvider
 public:
     [[nodiscard]] std::string name() const override { return "treesitter-python@1"; }
 
+    [[nodiscard]] Outline outline(std::string_view text) const override { return outline(text, OutlineDetail::blocks); }
+
     [[nodiscard]] Outline outline(std::string_view text, OutlineDetail detail) const override
     {
         Outline out;

@@ -189,6 +189,40 @@ int main(int argc, char** argv)
         const auto result = applyEdits(edit, {{"a.cpp", "old\n"}}, {"a.cpp"});
         CHECK(result && result->at("a.cpp") == "const char* s = \"=== EDIT: other.cpp ===\";\n");
     }
+    {   // file-bound-holds-against-content: every form writes one file, and a refusal names the bound.
+        const std::string path = "src/a.cpp", neighbor = "src/next/b.cpp";
+        const std::map<std::string, std::string> base{{path, "int a() { return 1; }\n"}, {neighbor, "int b() { return 2; }\n"}};
+        const std::set<std::string> allowed{path, neighbor};
+        const std::string other = "=== EDIT: " + neighbor + " LINE 1 ===\nwrong\n=== END EDIT ===\n";
+        std::vector<std::string> crossing;
+        for (const auto* selector : {"LINE 1", "LINES 1-1", "AFTER 1", "SYMBOL a"})
+            crossing.push_back("=== EDIT: " + path + " " + selector + " ===\ncontent\n" + other + "=== END EDIT ===\n");
+        crossing.push_back("=== EDIT: " + path + " LINES 1-2 ===\ncontent\n=== END EDIT ===\n");
+        crossing.push_back("=== EDIT: " + path + " AFTER 2 ===\ncontent\n=== END EDIT ===\n");
+        crossing.push_back("=== EDIT: " + path + " ===\n<<<<<<< SEARCH\n"
+                           "int a() { return 1; }\nint b() { return 2; }\n=======\nchanged\n>>>>>>> REPLACE\n=== END EDIT ===\n");
+        crossing.push_back("=== FILE: " + path + " ===\ncontent\n=== END FILE ===\n" + other);
+        for (const auto& reply : crossing) {
+            Canvas canvas;
+            for (const auto& [name, text] : base) canvas.addFile(name, text);
+            const auto refused = applyReply(canvas, parseCanvasReply(reply), {allowed, "writer", false});
+            CHECK(!refused && refused.error().contains(path));
+            CHECK(canvas.files() == base);
+        }
+        for (const auto* selector : {"LINE 1", "LINES 1-1", "AFTER 1", "SYMBOL a"}) {
+            const auto edited = applyReplyText("=== EDIT: " + path + " " + selector +
+                                               " ===\nint a() { return 3; }\n=== END EDIT ===\n", base, allowed, "writer");
+            CHECK(edited && edited->at(neighbor) == base.at(neighbor));
+        }
+        for (const std::string& framed : {"BYTES " + std::to_string(other.size()), std::string("UNTIL end_a")}) {
+            const auto footer = framed.starts_with("BYTES") ? "=== END FILE ===" : "=== END FILE end_a ===";
+            const auto edited = applyReplyText("=== FILE: " + path + " " + framed + " ===\n" + other + footer + "\n",
+                                               base, allowed, "writer");
+            CHECK(edited && edited->at(path) == other && edited->at(neighbor) == base.at(neighbor));
+        }
+        const auto folder = applyReplyText("=== FILE: src/ ===\nnew source\n=== END FILE ===\n", base, {"src/"}, "writer");
+        CHECK(!folder && folder.error().contains("src/"));
+    }
     {   // R-EDIT-7: every recorded case gives its intended result.
         std::vector<fs::path> files;
         for (const auto& e : fs::directory_iterator(argv[1]))

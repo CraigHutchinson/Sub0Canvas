@@ -32,10 +32,10 @@ Designed, not built: the authoring tool beyond the snapshot ([AUTHORING.md](AUTH
 **Folding is a core feature being made solid (owner, 2026-12-02).** Read [FOLDING.md](FOLDING.md): the owner's words, the model (targets, five detail levels,
 requests, budget, annotations), the review of the region view, one view over one file or many (section 11), the module plan (section 12), and pluggable sources
 and layers shown inline (section 13). Requirements: R-FOLD in [REQUIREMENTS.md](REQUIREMENTS.md).
-* **Next:** the work packages of [sessions/folding/](sessions/folding/README.md), in order: the tree-sitter default, coherence, edit bounds;
-  then F4, O2, F5 to F8. M3 and F2 are built; M4, F3 and O1 in part. Folding is not yet one view model.
-* **Done before them:** the wrong-writes package. Replies are now framed strictly and region and block claims see each other ([DECISIONS.md](DECISIONS.md),
-  "Reply framing and whole-file writes"); what a consumer notices is in [INTEGRATION.md](INTEGRATION.md).
+* **Next:** F4's shared budget picker and the consumer move from legacy string presets, then O2 and F5–F8 in the
+  [folding work packages](sessions/folding/README.md). F8 still needs to enforce the edit boundaries of folder, file and run rows in the project view.
+* **Built:** Python uses the private tree-sitter outliner. The CLI and structured folding API share the same target tree and renderer. Reply framing and file
+  bounds are covered across all edit forms. [F6](sessions/folding/06-volatile-regions.md) owns the provisional virtual-region rule.
 * **Consumer plan:** Sub0Squad's [many writers on one file](https://github.com/CraigHutchinson/Sub0Squad/blob/main/docs/sessions/many-writers-after-backbone.md)
   waits for backbone steps K1 to K4; K0 (region folds) is done.
 * **Keep a clean ship:** a slice that brings a better mechanism removes what it replaces.

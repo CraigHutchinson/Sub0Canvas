@@ -9,10 +9,9 @@ Start one with: "Read `docs/sessions/folding/<file>.md` and do it." Each package
 
 | order | package | needs | model |
 |---|---|---|---|
-| 2 | [02-treesitter-default.md](02-treesitter-default.md): the new Python provider becomes the default; `indent@3` and its leftovers go | none | Sonnet; an Opus review of the design |
-| 3 | [03-folding-coherence.md](03-folding-coherence.md): C1 to C8, one folding model | 02 before C3 | Sonnet |
-| 4 | [04-edit-bounds.md](04-edit-bounds.md): hard file and folder bounds; the virtual-block rule | none | Sonnet |
-| 5 | Later slices: F4 (budget), O2, F5 to F8 ([FOLDING.md](../../FOLDING.md) 9, 11, 13.3); the many-writers backbone steps in Sub0Squad | 03 | brief when reached |
+| 5 | F4 (budget), O2 and F5 (policy) in [FOLDING.md](../../FOLDING.md) sections 9 and 13.3 | coherence | brief when reached |
+| 6 | [06-volatile-regions.md](06-volatile-regions.md): volatile regions and their provisional write bound | F5 | brief when reached |
+| 7 | F7 and F8, including the project view and structural edit ranges | F4–F6 | brief when reached |
 
 ## Questions open for the owner
 

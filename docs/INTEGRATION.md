@@ -21,7 +21,8 @@ the ladder in [TESTING.md](TESTING.md), and only then integrated, one iteration 
 ## Python outlining change
 
 Python uses the pinned tree-sitter grammar through `defaultLanguages()`. Consumers build the private C runtime with Canvas. The removed `indentProvider()` and
-standalone tree-sitter provider target were C++ API breaks. Use the language registry and path-based fold and read entry points.
+standalone tree-sitter provider target were C++ API breaks. Use the language registry and path-based fold and read entry points. The older `bool python` entry points and `regionFoldView` are removed. A
+custom provider can implement the one-argument `outline` and opt into the richer overload when it has fold-specific targets.
 
 ## One iteration
 

@@ -375,6 +375,9 @@ A **run** is a maximal sequence of consecutive siblings in one folder (11.5's or
 it has one address and its counts come from one folder). It is the merge step of 4.5 ("adjacent L0 siblings merge into their parent's L0") made addressable:
 derived by the view, never stored, never a block or an identity. Expanding a run lists its members at L0, paged as `tree` is.
 
+Folder, file header, and run rows have no editable source coordinates. Any contiguous edit addresses one file and its file-local range. A request across
+files is refused whole with the file or folder bound named.
+
 ### 11.4 Addressing: names and line numbers are per file
 
 * **Addresses carry the path:** `src/net/http.cpp` a file, `src/net/` a folder (trailing slash), `src/net/http.cpp#app.core` or `#Parser::term` a target in a
@@ -724,9 +727,15 @@ no longer sharing a name; `regionFoldView` once the command uses `foldView`; `an
 
 Language cases are provider changes, each behind the byte-identical dump, or the tree-sitter provider's job (BLOCK_DISCOVERY.md D3).
 
-### 14.3 Order, before F4
+### 14.3 Coherence before F4
 
-Each test seen failing first. The open items of [BACKLOG.md](BACKLOG.md) "Folding" are folded in.
+The table records the coherence work before F4. The target tree is shared by the structured planner, legacy view presets and symbol reads. The renderer's
+target and level cost is measured through `foldTargetCost`. The whole-file expand limit uses the rendered byte count. F4 will apply a shared budget across
+targets and overlays, using the policy floors and priorities in 4.5.
+
+Requests include the revision seen. A stale range is refused unless the caller passes a range mapped to the current revision. A bare READ path with spaces
+can be quoted, and a path in a LINES or SYMBOL request can contain spaces without quoting. The four-view echo window in the Squad authoring loop uses the
+rows emitted for the same file and preserves matching lines already in its base source.
 
 | step | what | removes |
 |---|---|---|
@@ -774,9 +783,9 @@ The owner's words:
 
 **Refused whole, never clipped:** an edit that would cross a hard bound changes nothing and names the bound.
 
-**Where this stands.** A line edit names one path, so it cannot span two files today, but fault E1 ([BACKLOG.md](BACKLOG.md)) lets a content line inside a `FILE`
-body end it and edit another file, which breaks this rule. The many-file view and its folder and run lines are not built (F8). Marker regions bound only a writer
-under claims (`applyWithinClaims`).
+The `file-bound-holds-against-content` regression checks LINE, LINES, AFTER, SYMBOL, SEARCH and FILE. Framed FILE payloads keep apparent protocol lines
+inside their named file. Cross-bound requests are refused with the bound named. F8 must preserve this property when the view includes folder and run rows.
+The [F6 brief](sessions/folding/06-volatile-regions.md) carries the provisional virtual-region rule.
 
 **The virtual case: left open, taken at the recommendation for now** (owner, 2026-12-03: "Leave this open, but at the recommendation for now"). Provisionally:
 only store-record volatile regions are virtual blocks (in-text marker regions are not); a writer is bound by being assigned one or claiming it, not by a view that

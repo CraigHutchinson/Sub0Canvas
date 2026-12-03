@@ -21,9 +21,10 @@ struct OutlineNode
     std::string qualifiedName;   ///< the path to it as the source writes it (`Parser::term`); equals `name` when unqualified
     int first = 0, last = 0;     ///< the whole span: signature (decorators and doc comments included, R-BLK-6) to the closing line
     int nameLine = 0;            ///< the line of the signature that carries the name
-    int bodyFrom = 0, bodyTo = 0;///< what a fold hides: for braces `bodyTo` is the closing line, which stays visible; for indentation the last body line
+    int bodyFrom = 0, bodyTo = 0;///< the body range, including a closing delimiter when present
     std::string signature;       ///< the signature line, whitespace collapsed
     std::vector<OutlineNode> children;
+    int closer = 0;              ///< the line of a closing delimiter, or zero when there is none
 };
 
 /// What a provider returns for one text.
@@ -47,7 +48,9 @@ public:
     /// The provider's name and version, `braces@1`: bumped whenever its output for some text changes.
     [[nodiscard]] virtual std::string name() const = 0;
     /// The outline of `text`. `language` and `provider` are filled by the provider's own name; `Languages` sets the language.
-    [[nodiscard]] virtual Outline outline(std::string_view text, OutlineDetail detail = OutlineDetail::blocks) const = 0;
+    [[nodiscard]] virtual Outline outline(std::string_view text) const = 0;
+    /// Providers may add fold targets without changing their identity blocks.
+    [[nodiscard]] virtual Outline outline(std::string_view text, OutlineDetail) const { return outline(text); }
 };
 
 /// The provider registry and language detection (section 4.2). The default registry is what the library itself uses.

@@ -17,20 +17,6 @@ namespace sub0canvas {
 
 namespace {
 
-// Drop a leading line-number column ("  12| ") that a worker copied from the numbered view of a draft into a SEARCH block.
-std::string stripNumbers(const std::string& block)
-{
-    std::istringstream in(block);
-    std::string out, line;
-    bool first = true;
-    while (std::getline(in, line)) {
-        if (const auto column = scan::numberColumn(line); column != line.npos) line.erase(0, column);
-        out += (first ? "" : "\n") + line;
-        first = false;
-    }
-    return out;
-}
-
 /// Where a SEARCH text matches when indentation and trailing spaces are ignored: the byte range of the whole lines it covers. `dropped` is the start
 /// of the first line that the SEARCH left out (`else `), to be put back on the replacement.
 struct LooseMatch { int count = 0; std::size_t from = 0, to = 0; std::string hint, dropped; };
@@ -184,20 +170,14 @@ std::expected<std::map<std::string, std::string>, std::string> applyEdits(const 
     if (!frames) return std::unexpected(frames.error());
     if (std::ranges::any_of(*frames, [](const auto& frame) { return frame.kind == detail::ReplyKind::file; }))
         return std::unexpected(std::string{"a FILE cannot be applied as a SEARCH or line edit"});
-    const auto filtered = detail::filterReplyRows(original, echoes);
-    if (echoesRemoved != nullptr) *echoesRemoved = filtered.removed;
-    if (filtered.echoOnlySection) return std::unexpected(std::string{"an edit section contains only copied view rows"});
-    if (filtered.removed != 0) {
-        frames = detail::frameReply(filtered.text);
-        if (!frames) return std::unexpected(frames.error());
-    }
+    if (echoesRemoved != nullptr) *echoesRemoved = 0;
     int applied = 0;
     std::map<std::string, std::vector<CanvasOp>> pending;
     std::set<std::string> searched;
     for (const auto& frame : *frames) {
         if (frame.kind != detail::ReplyKind::edit) continue;
         std::string path(frame.head);
-        const std::string body = "\n" + std::string(frame.body);
+
         CanvasOp le;
         const auto lineSpec = parseLineSpec(path, le);
         if (!lineSpec) return std::unexpected(lineSpec.error());
@@ -205,6 +185,10 @@ std::expected<std::map<std::string, std::string>, std::string> applyEdits(const 
         if (!allowed.count(path)) { return std::unexpected(std::string{"'" + path + "' is not one of the files you may write"}); }
         auto it = files.find(path);
         if (it == files.end()) { return std::unexpected(std::string{"there is no earlier version of '" + path + "' to edit: write the complete file"}); }
+        const auto filtered = detail::filterReplyRows(frame.body, echoes, it->second, true);
+        if (echoesRemoved != nullptr) *echoesRemoved += filtered.removed;
+        if (filtered.echoOnlySection) return std::unexpected(std::string{"an edit section contains only copied view rows"});
+        const std::string body = "\n" + (filtered.removed == 0 ? std::string(frame.body) : filtered.text);
         std::string& text = it->second;
         if (byLines && searched.count(path)) { return std::unexpected(std::string{"'" + path + "' has both LINES and SEARCH edits: use one kind per file"}); }
         if (!byLines) { if (pending.count(path)) { return std::unexpected(std::string{"'" + path + "' has both LINES and SEARCH edits: use one kind per file"}); } searched.insert(path); }
@@ -212,7 +196,7 @@ std::expected<std::map<std::string, std::string>, std::string> applyEdits(const 
             std::string repl = replacementOfMarkedBlock(body);
             if (!repl.empty() && repl.front() == '\n') repl.erase(0, 1);
             while (!repl.empty() && (repl.back() == '\n' || repl.back() == '\r')) repl.pop_back();
-            le.text = stripNumbers(repl);
+            le.text = detail::stripRenderedNumbers(repl);
             pending[path].push_back(std::move(le));
             ++applied;
             continue;
@@ -231,14 +215,14 @@ std::expected<std::map<std::string, std::string>, std::string> applyEdits(const 
             std::size_t sepAt = seps.back();
             for (auto at = seps.rbegin(); seps.size() > 1 && at != seps.rend(); ++at) {
                 const std::string s = searchFrom <= *at ? body.substr(searchFrom, *at - searchFrom) : std::string{};
-                if (!s.empty() && (text.contains(s) || text.contains(stripNumbers(s)) || findLoose(text, s).count == 1)) { sepAt = *at; break; }
+                if (!s.empty() && (text.contains(s) || text.contains(detail::stripRenderedNumbers(s)) || findLoose(text, s).count == 1)) { sepAt = *at; break; }
             }
             std::string search = searchFrom <= sepAt ? body.substr(searchFrom, sepAt - searchFrom) : std::string{};
             const std::size_t replFrom = body.find('\n', sepAt + 1) == std::string::npos ? repAt : body.find('\n', sepAt + 1) + 1;
-            std::string repl = replFrom <= repAt ? body.substr(replFrom, repAt - replFrom) : std::string{};
+            std::string repl = replFrom <= repAt ? detail::stripRenderedNumbers(std::string_view(body).substr(replFrom, repAt - replFrom)) : std::string{};
             b = repAt + 1;
             if (search.empty()) { return std::unexpected(std::string{"an edit of '" + path + "' has an empty SEARCH"}); }
-            const std::string searchPlain = stripNumbers(search);
+            const std::string searchPlain = detail::stripRenderedNumbers(search);
             auto at = text.contains(search) ? text.find(search) : text.find(searchPlain);
             if (searchPlain != search && !text.contains(search) && at != std::string::npos) search = searchPlain;
             if (at == std::string::npos) {

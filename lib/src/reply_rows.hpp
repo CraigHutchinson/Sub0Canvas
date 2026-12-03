@@ -3,6 +3,7 @@
 #include "scan.hpp"
 #include "sub0canvas/outline.hpp"
 
+#include <algorithm>
 #include <charconv>
 
 namespace sub0canvas::detail {
@@ -24,6 +25,36 @@ inline bool parseEditAddress(std::string_view kind, std::string_view text, int& 
     return first >= (kind == "AFTER" ? 0 : 1) && last >= first;
 }
 
+/// Strip the view's number column only when every nonblank line consistently uses that form.
+inline std::string stripRenderedNumbers(std::string_view text)
+{
+    const auto lines = scan::splitViews(text);
+    std::string stripped;
+    stripped.reserve(text.size());
+    for (const auto line : lines) {
+        const auto column = scan::numberColumn(line);
+        if (column == line.npos && line.find_first_not_of(" \t\r") != line.npos) return std::string(text);
+        stripped += column == line.npos ? line : line.substr(column);
+        if (line.data() + line.size() != text.data() + text.size()) stripped += '\n';
+    }
+    return stripped;
+}
+
+inline std::string_view echoText(std::string_view line)
+{
+    const auto first = line.find_first_not_of(" \t\r");
+    return first == line.npos ? std::string_view{} : line.substr(first, line.find_last_not_of(" \t\r") - first + 1);
+}
+
+inline bool matchesFoldEcho(std::string_view line, const FoldEchoes& echoes, std::string_view base = {})
+{
+    const auto text = echoText(line);
+    if (text.empty()) return false;
+    if (!echoes.contains(line) && !std::ranges::any_of(echoes, [&](const auto& echo) { return echoText(echo) == text; }))
+        return false;
+    return !std::ranges::any_of(scan::splitViews(base), [&](auto source) { return echoText(source) == text; });
+}
+
 struct FilteredReply
 {
     std::string text;
@@ -33,16 +64,17 @@ struct FilteredReply
 
 /// Remove only lines issued by the caller's view. A body or SEARCH/REPLACE side containing
 /// solely those rows is refused because removing it could turn the reply into a deletion.
-inline FilteredReply filterReplyRows(std::string_view reply, const FoldEchoes& echoes)
+inline FilteredReply filterReplyRows(std::string_view reply, const FoldEchoes& echoes,
+                                     std::string_view base = {}, bool insideEdit = false)
 {
     FilteredReply out;
     if (echoes.empty()) return out;
     out.text.reserve(reply.size());
-    bool insideEdit = false, hasEcho = false, hasSource = false;
+    bool hasEcho = false, hasSource = false;
     for (auto raw : scan::splitViews(reply)) {
         auto line = raw;
         if (line.ends_with('\r')) line.remove_suffix(1);
-        if (echoes.contains(line)) {
+        if (matchesFoldEcho(line, echoes, base)) {
             ++out.removed;
             hasEcho = true;
             continue;

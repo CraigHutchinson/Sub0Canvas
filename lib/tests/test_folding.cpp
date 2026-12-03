@@ -19,6 +19,120 @@ using namespace outline_cases;
 
 int main()
 {
+    {   // ambiguous-candidates-addressable, inline-method-container-address
+        const std::string source = "class Box {\npublic:\n    void add(int n) {\n        a(n);\n        b(n);\n        c(n);\n    }\n"
+                                   "    void add(char c) {\n        d(c);\n        e(c);\n        f(c);\n    }\n};\n";
+        const ReadRequest unnamed{"a.cpp", 0, 0, "Box::add"};
+        const auto ambiguous = answerRead(unnamed, source);
+        CHECK(ambiguous.contains("Box/add@3") && ambiguous.contains("Box/add@8"));
+        const auto selected = answerRead({"a.cpp", 0, 0, "a.cpp#Box/add@8"}, source);
+        CHECK(selected.contains("f(c)") && !selected.contains("a(n)"));
+        const auto pathScoped = answerRead({"a.cpp", 0, 0, "b.cpp#Box/add@8"}, source);
+        CHECK(!pathScoped.contains("f(c)"));
+        const auto legacy = sectionViewFor("a.cpp", source, {"Box::add"});
+        CHECK(legacy.contains("a(n)") && legacy.contains("f(c)"));
+    }
+    {   // fold-address-roundtrips: an unnamed source range never aliases the file.
+        const std::string text = "before();\n[](int value) {\n    first();\n    second();\n    third();\n};\nafter();\n";
+        const MemorySource::Files texts{{"a.cpp", text}};
+        const MemorySource source(texts);
+        const std::vector<FileRef> files{{"worktree", "a.cpp"}};
+        const auto view = foldView(source, files, {FoldLevel::declarations, {}}).front().view;
+        CHECK(view.folds.size() == 1 && view.folds.front().target == "2-6");
+        if (!view.folds.empty()) {
+            const auto read = readAnswer({"a.cpp", 0, 0, "a.cpp#" + view.folds.front().target}, text);
+            CHECK(read.from == 2 && read.to == 6);
+        }
+    }
+    {   // one target tree: a region-qualified function opens from a section or a symbol read.
+        const std::string text = "// #region core\nint compute() {\n    one();\n    two();\n    three();\n}\n// #endregion\n";
+        const auto answer = readAnswer({"a.cpp", 0, 0, "core/compute"}, text);
+        CHECK(sectionViewFor("a.cpp", text, {"core/compute"}).contains("three();"));
+        CHECK(answer.text.contains("three();"));
+    }
+    {   // read-symbol-exact-span: the following line belongs to the next definition.
+        const std::string cpp = "int f() {\n    return 1;\n}\nint next();\n";
+        const auto answer = readAnswer({"a.cpp", 0, 0, "f"}, cpp);
+        CHECK(answer.from == 1 && answer.to == 3);
+        CHECK(!answer.text.contains("int next"));
+        const std::string python = "@decorator\ndef f():\n    first()\n    second()\n    return 1\nvalue = 2\n";
+        const auto decorated = readAnswer({"a.py", 0, 0, "f"}, python);
+        CHECK(decorated.from == 1 && decorated.to == 5);
+    }
+    {   // more-always-changes-or-says, range-in-fold-keeps-signature
+        const std::string text = "int f() {\n    first();\n    second();\n    third();\n    fourth();\n    return 1;\n}\n";
+        const MemorySource::Files texts{{"a.cpp", text}};
+        const MemorySource source(texts);
+        const std::vector<FileRef> files{{"worktree", "a.cpp"}};
+        const auto base = renderFoldView(foldView(source, files, {FoldLevel::names, {}}).front().view);
+        const auto detailed = renderFoldView(foldView(source, files, {FoldLevel::names, {
+            {"a.cpp", "f", FoldRequestKind::detail, {}}}}).front().view);
+        CHECK(base != detailed);
+        const auto atFull = foldView(source, files, {FoldLevel::full, {{"a.cpp", "f", FoldRequestKind::detail, {}}}});
+        CHECK(renderFoldView(atFull.front().view).contains("already at full detail"));
+        const auto range = renderFoldView(foldView(source, files, {FoldLevel::line, {
+            {"a.cpp", "3-3", FoldRequestKind::expand, {}}}}).front().view);
+        CHECK(range.contains("int f()") && range.contains("second();"));
+    }
+    {   // request-unknown-path-reported, request-stale-range-refused, since-you-looked-notice
+        const MemorySource::Files texts{{"a.cpp", "int one;\nint two;\nint three;\n"}};
+        const MemorySource source(texts, "current");
+        const std::vector<FileRef> files{{"current", "a.cpp"}};
+        const auto viewed = foldView(source, files, {FoldLevel::line, {
+            {"a.cpp", "2-2", FoldRequestKind::expand, {}, "older"},
+            {"missing", "", FoldRequestKind::expand, {}, "older"}}});
+        CHECK(viewed.size() == 2);
+        CHECK(renderFoldView(viewed.front().view).contains("changed since you looked"));
+        CHECK(!renderFoldView(viewed.front().view).contains("int two;"));
+        if (viewed.size() == 2) CHECK(renderFoldView(viewed.back().view).contains("not in the view"));
+        const auto mapped = foldView(source, files, {FoldLevel::line, {
+            {"a.cpp", "1-1", FoldRequestKind::expand, {}, "older", FoldMappedRange{"current", 2, 2}}}});
+        CHECK(renderFoldView(mapped.front().view).contains("int two;"));
+        CHECK(!renderFoldView(mapped.front().view).contains("stale range"));
+    }
+    {   // read-path-with-spaces
+        const auto parsed = parseReadRequests("=== READ: nested dir/file name.py LINES 1-2 ===\n"
+                                              "=== READ: \"nested dir/file name.py\" ===\n");
+        CHECK(parsed.size() == 2);
+        if (parsed.size() == 2) {
+            CHECK(parsed[0].path == "nested dir/file name.py" && parsed[0].from == 1 && parsed[0].to == 2);
+            CHECK(parsed[1].path == "nested dir/file name.py" && parsed[1].from == 0);
+        }
+    }
+    {   // empty-file-row, crlf-every-preset, bom-first-line-recognised, non-utf8-noticed, long-line-clipped
+        const MemorySource::Files texts{{"empty", ""}, {"a.cpp", "\xEF\xBB\xBF" "int f() {\r\n    return 1;\r\n}\r\n"},
+                                       {"long", std::string(1001, 'x') + "\n"}, {"invalid", "\xFF\n"}};
+        const MemorySource source(texts);
+        const auto viewed = foldView(source, {{"worktree", "empty"}, {"worktree", "long"}, {"worktree", "invalid"}}, {FoldLevel::full, {}});
+        CHECK(renderFoldView(viewed[0].view).contains("(empty file)"));
+        CHECK(renderFoldView(viewed[1].view).contains("clipped"));
+        CHECK(renderFoldView(viewed[2].view).contains("UTF-8"));
+        const auto& cpp = texts.at("a.cpp");
+        CHECK(foldRegionsFor("a.cpp", cpp, true).size() == 1);
+        CHECK(!foldedViewFor("a.cpp", cpp, {}, 10000).contains('\r'));
+        CHECK(!sectionViewFor("a.cpp", cpp, {}).contains('\r'));
+        CHECK(!answerRead({"a.cpp", 1, 3, {}}, cpp).contains('\r'));
+    }
+    {   // overlay-unplaced-multi-file, target cost and the whole-file expansion budget
+        const std::string text = "int f() {\n    first();\n    second();\n    third();\n    return 1;\n}\n";
+        const MemorySource::Files texts{{"a.cpp", text}, {"b.cpp", "int b;\n"}};
+        const MemorySource source(texts);
+        const FileRef first{"worktree", "a.cpp"}, second{"worktree", "b.cpp"}, absent{"worktree", "outside.cpp"};
+        const auto cost = foldTargetCost(first, text, "a.cpp#f", FoldLevel::full);
+        CHECK(cost && *cost == readAnswer({"a.cpp", 1, 6, {}}, text).text.size() - std::string("=== a.cpp lines 1-6 ===\n").size());
+        CHECK(!foldTargetCost(first, text, "missing", FoldLevel::line));
+        FoldSpec spec{FoldLevel::line, {{"a.cpp", "", FoldRequestKind::expand, {}}}};
+        spec.budget = 4;
+        spec.overlays = {{'I', {{{"issues", 1, "warning", "Outside the view", {}, {}, "w1"}, {{absent, 2}}}}}};
+        const auto files = foldView(source, {first, second}, spec);
+        CHECK(files.size() == 3);
+        CHECK(renderFoldView(files[0].view).contains("view budget") && !renderFoldView(files[0].view).contains("outside.cpp"));
+        if (files.size() == 3) {
+            CHECK(files[2].view.rows.size() == 2);
+            CHECK(files[2].view.rows.back().annotation && files[2].view.rows.back().annotation->address == "I1");
+            CHECK(renderFoldView(files[2].view).contains("outside.cpp"));
+        }
+    }
     {   // F3: one pinned source view, five levels, and scoped expand/detail requests.
         const std::string text = "int before;\n// #region core\nint compute() {\n"
                                  "    int value = 1;\n    value += 2;\n    return value;\n}\n// #endregion\nint after;\n";
@@ -63,6 +177,7 @@ int main()
             return LayerItem{"issues", number, std::move(kind), std::move(title), {}, {}, std::to_string(number)};
         };
         FoldSpec spec;
+        spec.level = FoldLevel::declarations;
         spec.overlays = {
             {'I', {{issue(2, "warning", "Warning"), {{file, 1, 8}, {file, 4, 3}, {file, 5, 3}}},
                    {issue(1, "error", "Error\ncontinued"), {{file, 1, 10}}}}},
@@ -97,26 +212,26 @@ int main()
         CHECK(!opened.contains("      ? R1"));
         CHECK(!opened.contains("      ! R2"));
     }
-    {   // R-FOLD-13, R-FOLD-17, R-FOLD-27: the renderable view contains source, folds and prompts as distinct rows.
+    {   // R-FOLD-13, R-FOLD-17, R-FOLD-27: the planner keeps source and fold rows distinct.
         const std::string text = "int preface;\n// #region core\nint inner() {}\n// #endregion\nint after;\n";
-        const auto view = regionFoldView("src/main.cpp", "revision-a", text, {});
+        const MemorySource::Files texts{{"src/main.cpp", text}};
+        const MemorySource source(texts, "revision-a");
+        const auto view = foldView(source, {{"revision-a", "src/main.cpp"}}, {FoldLevel::signatures, {}}).front().view;
         CHECK_EQ(view.folds.size(), static_cast<std::size_t>(1));
         if (!view.folds.empty()) {
             const auto& fold = view.folds.front();
             CHECK(fold.path == "src/main.cpp" && fold.revision == "revision-a" && fold.target == "core");
             CHECK(fold.first == 2 && fold.last == 4 && fold.level == FoldLevel::names);
         }
-        CHECK_EQ(view.rows.size(), static_cast<std::size_t>(4));
-        if (view.rows.size() == 4) {
+        CHECK_EQ(view.rows.size(), static_cast<std::size_t>(3));
+        if (view.rows.size() == 3) {
             CHECK(view.rows[0].kind == FoldRowKind::source && view.rows[0].number == 1);
             CHECK(view.rows[1].kind == FoldRowKind::fold && view.rows[1].number == 0);
             CHECK(view.rows[2].kind == FoldRowKind::source && view.rows[2].number == 5);
-            CHECK(view.rows[3].kind == FoldRowKind::request && view.rows[3].number == 0);
         }
         CHECK_EQ(renderFoldView(view), std::string("   1| int preface;\n"
                  "      ... (3 lines folded: 2-4; region core: inner)\n"
-                 "   5| int after;\n"
-                 "(to open a fold:  === READ: src/main.cpp SYMBOL <name> ===  )\n"));
+                 "   5| int after;\n"));
     }
     {   // The seam changes nothing today: foldRegions over the providers equals the regions of the outline for the path, whatever the view (R-BLK-11, R-BLK-12).
         for (const auto& [path, text] : samples()) {

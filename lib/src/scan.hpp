@@ -16,8 +16,12 @@ inline std::size_t numberColumn(std::string_view line)
     while (i < line.size() && line[i] == ' ') ++i;
     std::size_t d = i;
     while (d < line.size() && line[d] >= '0' && line[d] <= '9') ++d;
-    if (d == i || d >= line.size() || line[d] != '|') return std::string_view::npos;
-    return d + (d + 1 < line.size() && line[d + 1] == ' ' ? 2 : 1);
+    if (d == i || d + 1 >= line.size() || line[d] != '|' || line[i] == '0') return line.npos;
+    const char marker = line[d + 1];
+    const auto width = d - i < 4 ? 4u : d - i;
+    if ((d == width || i > 0) && (marker == ' ' || marker == '+')) return d + 2;
+    if (i == 0 && marker == '+') return d + 2;   // a changed row may lose its left padding in a reply
+    return line.npos;
 }
 
 /// The same lines as `splitLines`, as views into `text` (which must outlive them): no copy, no stream, one memchr per line. A CR stays; a final

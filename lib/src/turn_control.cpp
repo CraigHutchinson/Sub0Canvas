@@ -1,6 +1,7 @@
 #include "sub0canvas/turn_control.hpp"
 #include "sub0canvas/outline.hpp"
 
+#include "reply_rows.hpp"
 #include "scan.hpp"
 
 #include <algorithm>
@@ -25,7 +26,7 @@ std::vector<std::string> completeLines(std::string_view text, const FoldEchoes* 
         std::string line(text.substr(pos, nl - pos));
         if (!line.empty() && line.back() == '\r') line.pop_back();
         pos = nl + 1;
-        if (echoes != nullptr && echoes->contains(line)) continue;
+        if (echoes != nullptr && detail::matchesFoldEcho(line, *echoes)) continue;
         v.push_back(std::move(line));
         if (ends != nullptr) ends->push_back(pos);
     }
@@ -409,11 +410,6 @@ std::string continuationPrompt(std::string_view partialView, std::size_t tailCha
     else
         p += "Continue with the line that follows them, then the rest";
     return p + " of the block, and finish it. Only the remaining lines: no header, no fence, nothing already written, no explanation.";
-}
-
-std::string completeCutFile(std::string_view cutView, const std::string& previous, bool python)
-{
-    return completeCutFileFor(python ? "_.py" : "_.cpp", cutView, previous);
 }
 
 std::string completeCutFileFor(std::string_view path, std::string_view cutView, const std::string& previous)

@@ -169,11 +169,20 @@ TxResult Canvas::apply(const Transaction& tx)
     }
 
     // 3. Apply from the bottom up to the current text; all or nothing.
-    auto lines = splitLines(file.revisions.back());
+    const auto& previous = file.revisions.back();
+    auto lines = splitLines(previous);
     const int curCount = static_cast<int>(lines.size());
     int firstLine = curCount + 1, lastLine = 0, delta = 0;
     for (auto it = spans.rbegin(); it != spans.rend(); ++it) {
         if (it->from < 1 || it->to > curCount || it->to < it->from - 1) { r.error = "internal: the rebased span is outside the file"; return r; }
+        const auto first = static_cast<std::size_t>(it->from - 1);
+        const auto nearby = first < lines.size() ? first : (first == 0 ? 0 : first - 1);
+        const bool crlf = nearby < lines.size() && (lines[nearby].ends_with('\r') ||
+                          (nearby + 1 == lines.size() && !previous.ends_with('\n') && nearby != 0 && lines[nearby - 1].ends_with('\r')));
+        for (auto& line : it->repl) {
+            if (line.ends_with('\r')) line.pop_back();
+            if (crlf) line += '\r';
+        }
         lines.erase(lines.begin() + (it->from - 1), lines.begin() + it->to);
         lines.insert(lines.begin() + (it->from - 1), it->repl.begin(), it->repl.end());
         firstLine = std::min(firstLine, it->from);
@@ -186,7 +195,12 @@ TxResult Canvas::apply(const Transaction& tx)
         for (const auto& span : spans)
             entry.spans.push_back({span.from, span.to, static_cast<int>(span.repl.size()) - (span.to - span.from + 1)});
     }
-    file.revisions.push_back(joinLines(lines));
+    auto updated = joinLines(lines);
+    if (!updated.empty() && !previous.empty() && !previous.ends_with('\n')) {
+        updated.pop_back();
+        if (updated.ends_with('\r')) updated.pop_back();
+    }
+    file.revisions.push_back(std::move(updated));
     log_.push_back(std::move(entry));
     r.ok = true;
     r.revision = current + 1;
@@ -196,6 +210,7 @@ TxResult Canvas::apply(const Transaction& tx)
 TxResult Canvas::replaceText(const std::string& path, const std::string& text, const std::string& by, int baseRevision)
 {
     TxResult r;
+    if (path.ends_with('/')) { r.error = "cannot write folder bound '" + path + "' as a file"; return r; }
     auto it = files_.find(path);
     const int current = it == files_.end() ? 0 : static_cast<int>(it->second.revisions.size());
     if (baseRevision != 0 && baseRevision != current) {
@@ -258,21 +273,6 @@ TxResult Canvas::revertTo(const std::string& path, int revision, const std::stri
 namespace {
 
 
-/// `  12| code` -> `code` when EVERY non-blank line carries the number column of the view (a worker copied it); otherwise the text unchanged.
-std::string stripNumberColumn(const std::vector<std::string>& body)
-{
-    bool all = false;
-    for (const auto& l : body) {
-        if (l.find_first_not_of(" \t\r") == std::string::npos) continue;
-        if (scan::numberColumn(l) == std::string::npos) return joinLines(body);
-        all = true;
-    }
-    if (!all) return joinLines(body);
-    std::string out;
-    for (const auto& l : body) { const auto c = scan::numberColumn(l); out += (c == std::string::npos ? l : l.substr(c)) + "\n"; }
-    return out;
-}
-
 /// The body of a block: a wrapping markdown fence and trailing blank lines removed, the number column stripped.
 std::string blockText(std::vector<std::string> body)
 {
@@ -281,12 +281,13 @@ std::string blockText(std::vector<std::string> body)
     while (!body.empty() && body.back().find_first_not_of(" \t") == std::string::npos) body.pop_back();
     if (!body.empty() && body.back().starts_with("```")) body.pop_back();
     while (!body.empty() && body.back().find_first_not_of(" \t") == std::string::npos) body.pop_back();
-    return stripNumberColumn(body);
+    return detail::stripRenderedNumbers(joinLines(body));
 }
 
 }  // namespace
 
-CanvasReply parseCanvasReply(const std::string& original, const FoldEchoes& echoes)
+CanvasReply parseCanvasReply(const std::string& original, const FoldEchoes& echoes,
+                             const std::map<std::string, std::string>& base, const FoldEchoWindow* window)
 {
     CanvasReply out;
     const auto frames = detail::frameReply(original);
@@ -303,9 +304,18 @@ CanvasReply parseCanvasReply(const std::string& original, const FoldEchoes& echo
     for (const auto& frame : *frames) {
         const std::string head(frame.head);
         if (frame.kind == detail::ReplyKind::read) continue;
+        const bool whole = frame.kind == detail::ReplyKind::file;
+        const std::string pathKey = whole ? head : head.substr(0, head.find_first_of(" \t"));
+        auto scoped = window ? window->forPath(pathKey) : FoldEchoes{};
+        if (window) scoped.insert(echoes.begin(), echoes.end());
+        const auto& issued = window ? scoped : echoes;
+        const auto lookup = [&](const std::string& path) -> std::string_view {
+            const auto found = base.find(path);
+            return found == base.end() ? std::string_view{} : found->second;
+        };
         if (frame.kind == detail::ReplyKind::file) {
-            if (!frame.literal && !echoes.empty()) {
-                const auto filtered = detail::filterReplyRows(frame.body, echoes);
+            if (!frame.literal && !issued.empty()) {
+                const auto filtered = detail::filterReplyRows(frame.body, issued, lookup(head));
                 if (filtered.removed != 0) {
                     out.foldEchoesRemoved += filtered.removed;
                     out.error = "a plain FILE contains copied view rows; use a source-only body or FILE BYTES";
@@ -319,15 +329,14 @@ CanvasReply parseCanvasReply(const std::string& original, const FoldEchoes& echo
             continue;
         }
         std::string raw(frame.body);
-        if (!echoes.empty()) {
-            const std::string header = "=== EDIT: " + head + " ===\n";
-            const auto filtered = detail::filterReplyRows(header + raw, echoes);
+        if (!issued.empty()) {
+            const auto filtered = detail::filterReplyRows(raw, issued, lookup(pathKey), true);
             out.foldEchoesRemoved += filtered.removed;
             if (filtered.echoOnlySection) {
                 out.error = "an edit section contains only copied view rows";
                 return out;
             }
-            if (filtered.removed != 0) raw = filtered.text.substr(header.size());
+            if (filtered.removed != 0) raw = filtered.text;
         }
         const bool search = detail::findReplyMarker(raw, "<<<<<<< SEARCH") != raw.npos;
         std::istringstream in(head);
@@ -456,7 +465,7 @@ std::expected<std::map<std::string, std::string>, std::string> applyReplyText(co
 {
     Canvas canvas;
     for (const auto& [path, text] : files) canvas.addFile(path, text);
-    const CanvasReply parsed = parseCanvasReply(reply, echoes);
+    const CanvasReply parsed = parseCanvasReply(reply, echoes, files);
     if (parsed.error.empty() && !parsed.hasEdits()) return std::unexpected(std::string{"the reply holds no edit blocks"});
     if (auto r = applyReply(canvas, parsed, {allowed, by, false}); !r) return std::unexpected(r.error());
     return canvas.files();

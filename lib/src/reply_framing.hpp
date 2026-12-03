@@ -135,7 +135,7 @@ inline std::expected<std::vector<ReplyFrame>, std::string> frameReply(std::strin
             const auto line = takeReplyLine(text, cursor);
             if (line == endMarker) {
                 if (file && text.find_first_not_of(" \t\r\n", cursor) != text.npos)
-                    return std::unexpected("an unframed FILE must be the last block; use FILE BYTES for literal controls");
+                    return std::unexpected("an unframed FILE for '" + std::string(head) + "' must be the last block; use FILE BYTES for literal controls");
                 frames.push_back({*kind, head, text.substr(bodyStart, start - bodyStart)});
                 closed = true;
                 break;
@@ -148,7 +148,7 @@ inline std::expected<std::vector<ReplyFrame>, std::string> frameReply(std::strin
                 return std::unexpected("a protocol marker occurs before the matching end of '" + std::string(head) + "'");
             const auto trimmed = trimReplyField(line);
             if (file && (trimmed == "<<<<<<< SEARCH" || trimmed == ">>>>>>> REPLACE"))
-                return std::unexpected("a plain FILE contains SEARCH framing; use EDIT or FILE BYTES");
+                return std::unexpected("a plain FILE contains SEARCH framing in '" + std::string(head) + "'; use EDIT or FILE BYTES");
         }
         if (!closed) return std::unexpected("no matching end marker for '" + std::string(head) + "'");
     }

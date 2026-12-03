@@ -3,8 +3,6 @@
 
 #include "sub0canvas/outline.hpp"
 
-#include <simdjson.h>
-
 namespace sub0canvas::app {
 
 int foldCommand(int argc, char** argv)
@@ -20,17 +18,20 @@ int foldCommand(int argc, char** argv)
     if (path.empty()) fail("fold needs a file");
 
     std::error_code error;
-    const auto file = std::filesystem::absolute(path, error);
+    const auto file = std::filesystem::absolute(std::filesystem::path(std::u8string(path.begin(), path.end())), error);
     if (error) fail("cannot resolve " + path, kOperationalError);
     const FileSystemSource source(file.parent_path());
     const auto revision = source.resolve(kWorktreeRevision);
     if (!revision) fail("cannot open the worktree for " + path, kOperationalError);
-    const auto texts = source.read({{*revision, file.filename().generic_string()}});
-    if (texts.front().presence != Presence::present) fail("cannot read " + path, kOperationalError);
-    const auto& text = texts.front().text;
-    if (text.contains('\0') || !simdjson::validate_utf8(text)) fail("fold needs UTF-8 source text", kOperationalError);
-
-    std::print("{}", renderFoldView(regionFoldView(path, *revision, text, open)));
+    const auto filename = file.filename().generic_u8string();
+    const std::string sourcePath(filename.begin(), filename.end());
+    FoldSpec spec;
+    spec.level = FoldLevel::signatures;
+    for (auto& target : open)
+        spec.requests.push_back({sourcePath, std::move(target), FoldRequestKind::expand, {}, *revision});
+    const auto views = foldView(source, {{*revision, sourcePath}}, spec);
+    if (views.front().presence != Presence::present) fail("cannot read " + path, kOperationalError);
+    std::print("{}", renderFoldView(views.front().view));
     return 0;
 }
 

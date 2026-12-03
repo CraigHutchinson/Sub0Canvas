@@ -109,7 +109,9 @@ struct CanvasReply
     std::size_t foldEchoesRemoved = 0;
     [[nodiscard]] bool hasEdits() const { return !transactions.empty() || !wholeFiles.empty() || !searchEdits.empty(); }
 };
-[[nodiscard]] CanvasReply parseCanvasReply(const std::string& reply, const FoldEchoes& echoes = {});
+[[nodiscard]] CanvasReply parseCanvasReply(const std::string& reply, const FoldEchoes& echoes = {},
+                                          const std::map<std::string, std::string>& base = {},
+                                          const FoldEchoWindow* window = nullptr);
 
 /// How a parsed reply is applied to a canvas (`applyReply`).
 struct ApplyOptions

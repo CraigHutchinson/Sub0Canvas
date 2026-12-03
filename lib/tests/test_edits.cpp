@@ -18,6 +18,53 @@ std::string reasonOf(const std::expected<std::map<std::string, std::string>, std
 
 int main()
 {
+    {   // lines-edit-keeps-eol and lines-edit-keeps-missing-eol
+        for (const std::string source : {"one\r\ntwo\r\n", "one\r\ntwo", "one\ntwo", "one\ntwo\n"}) {
+            const std::map<std::string, std::string> base{{"notes.md", source}};
+            std::string expected = source;
+            expected.replace(expected.find("two"), 3, "new");
+            const std::string reply = "=== EDIT: notes.md LINE 2 ===\nnew\n=== END EDIT ===\n";
+            const auto edited = applyReplyText(reply, base, {"notes.md"}, "writer");
+            CHECK(edited && edited->at("notes.md") == expected);
+        }
+    }
+    {   // number-column-exact-format: a changed view row loses its column, Markdown stays source.
+        const std::map<std::string, std::string> base{{"notes.md", "before\n"}};
+        const std::set<std::string> allowed{"notes.md"};
+        for (const auto& [body, want] : std::vector<std::pair<std::string, std::string>>{
+                 {"12|+x", "x\n"}, {"1|2", "1|2\n"}, {"1|2\nnext", "1|2\nnext\n"}}) {
+            const std::string reply = "=== EDIT: notes.md LINES 1 ===\n" + body + "\n=== END EDIT ===\n";
+            const auto classic = applyEdits(reply, base, allowed);
+            const auto revisioned = applyReplyText(reply, base, allowed, "writer");
+            CHECK(classic && classic->at("notes.md") == want);
+            CHECK(revisioned && revisioned->at("notes.md") == want);
+        }
+    }
+    {   // echo-older-turn-removed and the history is both bounded and path-specific.
+        FoldEchoWindow views;
+        views.remember("notes.md", {"      ! evicted"});
+        views.remember("notes.md", {"      ! retained"});
+        for (int turn = 0; turn < 3; ++turn) views.remember("notes.md", {});
+        views.remember("elsewhere.md", {"      ! elsewhere"});
+        const auto parsed = parseCanvasReply("=== EDIT: notes.md LINE 1 ===\n"
+            "    ! retained\n      ! evicted\n      ! elsewhere\nupdated\n=== END EDIT ===\n", {}, {}, &views);
+        CHECK(parsed.error.empty() && parsed.foldEchoesRemoved == 1);
+        CHECK(parsed.transactions.size() == 1);
+        if (parsed.transactions.size() == 1)
+            CHECK(parsed.transactions[0].ops[0].text == "      ! evicted\n      ! elsewhere\nupdated\n");
+    }
+    {   // echo-real-source-line-kept and echo-reindented-removed.
+        const std::string genuine = "      ! I1 a line of source";
+        const std::string copied = "      ! I2 derived";
+        const FoldEchoes echoes{genuine, copied};
+        const std::string reply = "=== EDIT: notes.md LINES 1 ===\n" + genuine + "\n    ! I2 derived\nreal update\n=== END EDIT ===\n";
+        const std::map<std::string, std::string> base{{"notes.md", genuine + "\n"}};
+        const auto classic = applyEdits(reply, base, {"notes.md"}, echoes);
+        const auto revisioned = applyReplyText(reply, base, {"notes.md"}, "writer", echoes);
+        CHECK(classic && classic->at("notes.md") == genuine + "\nreal update\n");
+        CHECK(revisioned && revisioned->at("notes.md") == genuine + "\nreal update\n");
+    }
+
     {   // E6: LINES and AFTER share ordering and overlap rules in both edit APIs.
         const std::map<std::string, std::string> files{{"a.cpp", "a\nb\nc\nd\n"}};
         const std::set<std::string> allowed{"a.cpp"};

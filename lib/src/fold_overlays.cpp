@@ -50,22 +50,22 @@ std::string singleLine(std::string value)
 
 std::string address(const Site& site) { return std::format("{}{}", site.prefix, site.record->item.number); }
 
-std::string showSite(const Site& site, bool first)
+FoldAnnotation showSite(const Site& site, bool first)
 {
-    const auto& p = *site.anchor;
+    const auto& anchor = *site.anchor;
     const auto& item = site.record->item;
-    const bool moved = p.placement == FoldPlacement::moved;
-    std::string text = std::format("      {} {}", moved ? '?' : '!', address(site));
-    if (!first && !moved) return text + " again";
-    if (first) text += std::format(" {}", singleLine(item.kind));
-    text += std::format(" {}", p.line);
-    if (p.endLine > p.line) text += std::format("-{}", p.endLine);
-    if (p.column > 0) text += std::format(":{}", p.column);
-    if (moved) {
-        text += std::format(" ({} line {})", singleLine(p.oldFile.revision), p.oldLine);
-        if (p.oldFile.path != p.file.path && !p.oldFile.path.empty()) text += " " + singleLine(p.oldFile.path);
+    FoldAnnotation annotation{address(site), item.kind, item.title};
+    annotation.line = anchor.line;
+    annotation.column = anchor.column;
+    annotation.endLine = anchor.endLine;
+    annotation.moved = anchor.placement == FoldPlacement::moved;
+    annotation.repeated = !first;
+    if (annotation.moved) {
+        annotation.reference = anchor.oldFile;
+        if (annotation.reference->path == anchor.file.path) annotation.reference->path.clear();
+        annotation.oldLine = anchor.oldLine;
     }
-    return text + (first ? " " + singleLine(item.title) : " again");
+    return annotation;
 }
 
 void countHidden(FoldRecord& fold, std::vector<Site>::const_iterator first, std::vector<Site>::const_iterator last)
@@ -108,24 +108,22 @@ void insertRows(FoldView& view, FileSites& sites, std::size_t perLine, std::set<
             std::size_t count = 0;
             while (next != sites.visible.cend() && next->anchor->line == line) {
                 if (count < perLine)
-                    view.rows.push_back({FoldRowKind::overlay, showSite(*next, shown.insert(next->record).second)});
+                    view.rows.push_back({FoldRowKind::overlay, {}, 0, 0, 0, showSite(*next, shown.insert(next->record).second)});
                 ++count;
                 ++next;
             }
             if (count > perLine)
-                view.rows.push_back({FoldRowKind::overlay, std::format("      ! +{} more", count - perLine)});
+                view.rows.push_back({FoldRowKind::overlay, {}, 0, static_cast<int>(count - perLine)});
         }
     }
     for (const auto& site : sites.stale) {
-        if (site.anchor == nullptr) {
-            view.rows.push_back({FoldRowKind::overlayFooter, std::format("      ~ {} (no anchor)", address(site))});
-            continue;
+        FoldAnnotation annotation{address(site), {}, {}};
+        if (site.anchor != nullptr) {
+            const auto& anchor = *site.anchor;
+            annotation.reference = anchor.oldFile.path.empty() ? anchor.file : anchor.oldFile;
+            annotation.line = anchor.oldLine > 0 ? anchor.oldLine : anchor.line;
         }
-        const auto& p = *site.anchor;
-        const auto& place = p.oldFile.path.empty() ? p.file : p.oldFile;
-        const int line = p.oldLine > 0 ? p.oldLine : p.line;
-        view.rows.push_back({FoldRowKind::overlayFooter, std::format("      ~ {} {} {} line {}", address(site),
-            singleLine(place.path), singleLine(place.revision), line)});
+        view.rows.push_back({FoldRowKind::overlayFooter, {}, 0, 0, 0, std::move(annotation)});
     }
 }
 
@@ -136,22 +134,20 @@ void placeFoldOverlays(std::vector<FoldFileView>& files, const FoldSpec& spec)
     using Pin = std::pair<std::string_view, std::string_view>;
     std::map<Pin, std::size_t> pins;
     std::map<std::string_view, std::size_t> paths;
-    std::optional<std::size_t> first;
     std::vector<FileSites> sites(files.size());
     for (std::size_t i = 0; i < files.size(); ++i) {
         const auto& file = files[i];
         if (file.presence != Presence::present) continue;
-        if (!first) first = i;
         pins.try_emplace({file.file.path, file.file.revision}, i);
         paths.try_emplace(file.file.path, i);
         sites[i].lastLine = lastSourceLine(file.view);
     }
-    if (!first) return;
+    FileSites unplaced;
 
     for (std::size_t order = 0; order < spec.overlays.size(); ++order) {
         const auto& layer = spec.overlays[order];
         for (const auto& record : layer.items) {
-            if (record.anchors.empty()) sites[*first].stale.push_back({&record, nullptr, order, layer.prefix});
+            if (record.anchors.empty()) unplaced.stale.push_back({&record, nullptr, order, layer.prefix});
             for (const auto& anchor : record.anchors) {
                 const Site site{&record, &anchor, order, layer.prefix};
                 const auto pin = pins.find({anchor.file.path, anchor.file.revision});
@@ -161,13 +157,19 @@ void placeFoldOverlays(std::vector<FoldFileView>& files, const FoldSpec& spec)
                     continue;
                 }
                 const auto at = paths.find(anchor.file.path.empty() ? anchor.oldFile.path : anchor.file.path);
-                sites[at == paths.end() ? *first : at->second].stale.push_back(site);
+                (at == paths.end() ? unplaced : sites[at->second]).stale.push_back(site);
             }
         }
     }
     std::set<const FoldOverlayItem*> shown;
     for (std::size_t i = 0; i < files.size(); ++i)
         insertRows(files[i].view, sites[i], spec.overlaysPerLine, shown);
+    if (!unplaced.stale.empty()) {
+        FoldFileView summary;
+        summary.view.rows.push_back({FoldRowKind::notice, "(overlays not placed in the view)"});
+        insertRows(summary.view, unplaced, spec.overlaysPerLine, shown);
+        files.push_back(std::move(summary));
+    }
 }
 
 }  // namespace sub0canvas::detail

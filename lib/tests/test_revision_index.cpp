@@ -461,7 +461,7 @@ int main(int argc, char** argv)
         struct Provider final : OutlineProvider
         {
             std::string name() const override { return "sections@1"; }
-            Outline outline(std::string_view text, OutlineDetail) const override
+            Outline outline(std::string_view text) const override
             {
                 if (!text.starts_with("group outer\nsection inner\n")) return {};
                 OutlineNode child{"section", "inner", "outer::inner", 2, 3, 2, 2, 3, "section inner", {}};

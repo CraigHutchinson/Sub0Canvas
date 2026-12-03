@@ -90,7 +90,7 @@ Outline nestInMarkerRegions(Outline outline, std::string_view text, std::string_
         } else {
             OutlineNode r = std::move(open.back());
             open.pop_back();
-            r.last = r.bodyTo = line;
+            r.last = r.bodyTo = r.closer = line;
             r.bodyFrom = r.first + 1;
             if (!marker->name.empty() && marker->name != r.name) outline.markerPartial = true;
             if (!r.name.empty()) closed.push_back(std::move(r));

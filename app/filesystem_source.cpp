@@ -27,7 +27,7 @@ FileSystemSource::FileSystemSource(const fs::path& root)
 std::optional<fs::path> FileSystemSource::pathOf(std::string_view relative) const
 {
     if (root_.empty() || relative.contains('\0')) return std::nullopt;
-    const fs::path path(relative);
+    const fs::path path = fs::path(std::u8string(relative.begin(), relative.end()));
     if (path.has_root_path()) return std::nullopt;
     for (const auto& segment : path)
         if (segment == "..") return std::nullopt;
@@ -75,7 +75,10 @@ Listing FileSystemSource::list(const std::string& revision, const Scope& scope) 
     if (revision != kWorktreeRevision || root_.empty()) return {};
     std::set<std::string> paths;
     const Scope roots = scope.empty() ? Scope{""} : scope;
-    const auto add = [&](const fs::path& path) { paths.insert(path.lexically_relative(root_).generic_string()); };
+    const auto add = [&](const fs::path& path) {
+        const auto name = path.lexically_relative(root_).generic_u8string();
+        paths.emplace(name.begin(), name.end());
+    };
 
     for (const auto& entry : roots) {
         const auto path = pathOf(entry);

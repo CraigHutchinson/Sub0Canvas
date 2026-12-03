@@ -2,9 +2,11 @@
 /// @file outline.hpp
 /// Folded views of source files for small models (docs/CANVAS.md (Folded views)): like an editor that collapses braced regions, a file is shown as its structure
 /// (includes, class and namespace lines, function signatures) with long bodies folded to one line that names the folded line range, and the worker asks
-/// for the lines it needs with a READ request. Language-light and deterministic: braces for C++, JavaScript and the like, indentation for Python.
+/// for the lines it needs with a READ request. Language-light and deterministic: braces for C++, JavaScript and the like, tree-sitter for Python.
 
 #include <cstddef>
+#include <deque>
+#include <map>
 #include <optional>
 #include <set>
 #include <span>
@@ -24,12 +26,8 @@ struct FoldRegion
     int first = 0, bodyFrom = 0, bodyTo = 0;
     std::string name;   ///< the function's name as its signature line writes it ("" when none): qualified (`Parser::term`) where the source qualifies it
     int spanFirst = 0;  ///< the first line of the whole block, decorators included (BLOCK_DISCOVERY.md, R-BLK-6); equals `first` when there is none. A view and a SYMBOL edit start at `first`, the block index at `spanFirst`
+    int closer = 0;
 };
-
-/// The foldable regions of `text`, kept as a wrapper over the heuristic providers `braces` and `indent` (blocks.hpp) for callers that choose the language themselves (outermost function-like blocks only: namespaces, classes and structs stay open so their members show).
-/// `python` selects indentation instead of braces. By default only regions worth folding are returned (a body of two lines or more); with `all` every
-/// function-like block is, down to a one-line function, which is what addressing a function BY NAME needs (`replaceSymbol`, a section of a fork).
-[[nodiscard]] std::vector<FoldRegion> foldRegions(const std::string& text, bool python, bool all = false);
 
 /// The fold policy over an outline: its function-like nodes as regions, only those worth folding unless `all`. Nothing here changes what a block is (R-BLK-12).
 [[nodiscard]] std::vector<FoldRegion> foldRegionsOf(const Outline& outline, bool all = false);
@@ -61,6 +59,15 @@ struct FoldRecord
 
 enum class FoldRowKind { source, changed, fold, unchanged, removed, notice, request, overlay, overlayFooter };
 
+/// Structured annotation carried by an overlay or its footer.
+struct FoldAnnotation
+{
+    std::string address, kind, title;
+    std::optional<FileRef> reference{};
+    int line = 0, column = 0, endLine = 0, oldLine = 0;
+    bool moved = false, repeated = false;
+};
+
 /// Owned row text for source and messages. Only source and changed rows have a source line number.
 /// For a fold, foldIndex names the corresponding record. For an unchanged or removed run, count is its size.
 struct FoldRow
@@ -69,6 +76,7 @@ struct FoldRow
     std::string text;
     int number = 0, count = 0;
     std::size_t foldIndex = 0;
+    std::optional<FoldAnnotation> annotation{};
 };
 
 /// The ordered rows a frontend renders and the address of every folded range.
@@ -85,7 +93,25 @@ struct FoldView
 using FoldEchoes = std::set<std::string, std::less<>>;
 void collectFoldEchoes(const FoldView& view, FoldEchoes& echoes);
 
+/// The last four issued views per path in an authoring session.
+class FoldEchoWindow
+{
+public:
+    void remember(std::string path, FoldEchoes echoes);
+    [[nodiscard]] FoldEchoes forPath(std::string_view path) const;
+
+private:
+    std::map<std::string, std::deque<FoldEchoes>, std::less<>> recent_;
+};
+
 enum class FoldRequestKind { expand, detail };
+
+/// A line range the caller has mapped forward through its hunks to a specific revision.
+struct FoldMappedRange
+{
+    std::string revision;
+    int first = 0, last = 0;
+};
 
 /// A request for one target in a file. An empty target describes the file; source ranges use first-last.
 struct FoldRequest
@@ -93,6 +119,8 @@ struct FoldRequest
     std::string path, target;
     FoldRequestKind kind = FoldRequestKind::expand;
     std::optional<FoldLevel> level;
+    std::string revisionSeen{};
+    std::optional<FoldMappedRange> mappedRange{};
 };
 
 enum class FoldPlacement { exact, moved, stale };
@@ -123,10 +151,11 @@ struct FoldOverlay
 /// The initial detail level and ordered requests applied to the pinned files.
 struct FoldSpec
 {
-    FoldLevel level = FoldLevel::declarations;
+    FoldLevel level = FoldLevel::names;
     std::vector<FoldRequest> requests;
     std::vector<FoldOverlay> overlays{};
     std::size_t overlaysPerLine = 3;
+    std::optional<std::size_t> budget{};   ///< maximum rendered bytes for expanding a whole file
 };
 
 /// A view at one requested source revision. Missing and unknown files keep their status.
@@ -142,21 +171,20 @@ struct FoldFileView
 
 /// Size in bytes of the pinned textual rendering. No external tokenizer or context is read.
 [[nodiscard]] std::size_t foldViewCost(const FoldView& view);
+/// Rendered bytes for a single target span at the selected level. Ambiguous or unknown addresses have no cost.
+[[nodiscard]] std::optional<std::size_t> foldTargetCost(const FileRef& file, const std::string& text,
+                                                        std::string_view target, FoldLevel level);
 
 /// Build the region preset at a caller-supplied path and revision.
-[[nodiscard]] FoldView regionFoldView(std::string_view path, std::string_view revision, const std::string& text,
-                                      const std::vector<std::string>& open);
-
 /// The file as a numbered view (`  12| code`). Whole when it fits `budget` characters; otherwise bodies are folded
 /// (`      ... (45 lines folded: 13-57; READ them to see)`), except regions that contain any of `focusLines` (lines named by a failure), which stay open
 /// while the budget allows.
-[[nodiscard]] std::string foldedViewFor(std::string_view path, const std::string& text, const std::vector<int>& focusLines, std::size_t budget);
-[[nodiscard]] std::string foldedView(const std::string& text, bool python, const std::vector<int>& focusLines, std::size_t budget);
+[[nodiscard]] std::string foldedViewFor(std::string_view path, const std::string& text, const std::vector<int>& focusLines, std::size_t budget,
+                                        FoldEchoes* echoes = nullptr);
 
 /// The numbered view with EVERY function body folded except the functions named in `openSymbols` (by full or last name; a name several share opens them all): the view of one section's
 /// owner (a forked session sees its own function open and its neighbours as signatures), and with no names the outline of a file.
 [[nodiscard]] std::string sectionViewFor(std::string_view path, const std::string& text, const std::vector<std::string>& openSymbols);
-[[nodiscard]] std::string sectionView(const std::string& text, bool python, const std::vector<std::string>& openSymbols);
 
 /// The whole file as a numbered view with each `// #region` marker region outside `open` folded to one line naming it and the functions it holds
 /// (`      ... (8 lines folded: 2-9; region app.core: startLoop, stopLoop)`). A region named in `open` shows whole; a function named in `open` shows, and the
@@ -171,10 +199,8 @@ struct ReadRequest { std::string path; int from = 0, to = 0; std::string symbol;
 /// An answer and the actual source lines shown. A notice or outline has no numbered range.
 struct ReadAnswer { std::string text; int from = 0, to = 0; };
 [[nodiscard]] ReadAnswer readAnswer(const ReadRequest& request, const std::string& text, int maxLines = 160);
-[[nodiscard]] ReadAnswer readAnswer(const ReadRequest& request, const std::string& text, bool python, int maxLines = 160);
 /// The numbered lines a request asks for (at most `maxLines`), or a short message when the path, lines or symbol do not exist.
 [[nodiscard]] std::string answerRead(const ReadRequest& r, const std::string& text, int maxLines = 160);
-[[nodiscard]] std::string answerRead(const ReadRequest& r, const std::string& text, bool python, int maxLines = 160);
 
 /// Whether the file's language is indentation-based (by extension).
 [[nodiscard]] bool isPythonPath(const std::string& path);

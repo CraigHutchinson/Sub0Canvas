@@ -33,13 +33,8 @@ Python uses the pinned tree-sitter provider by default ([DECISIONS.md](DECISIONS
 
 * **Folding is a core feature to make solid** (owner, 2026-12-02): one model of targets (any block or range), detail levels, a default policy, expand and
   detail requests, a deterministic budget and annotations; design in [FOLDING.md](FOLDING.md), requirements R-FOLD-1..14, slices F0-F7 (its section 9).
-  M3 and F2 are built; M4, F3 and O1 only in part. **Before F4: steps C1 to C8 of [FOLDING.md](FOLDING.md) section 14** (coherence pass of 2026-12-03, with its edge
-  cases and test names). First the rest of **C1**: an unnamed target is addressed by its range, inline methods by their container, and ambiguous candidates printed so they can be
-  told apart. Then **C2**, the
-  second number-column stripper in `edits.cpp`, which can remove real text from a SEARCH block. Also open: the tests named in sections 9 and 13.3 that do not exist,
-  stale R-FOLD reasons in [REQUIREMENTS.md](REQUIREMENTS.md), FOLDING.md sections 9, 11.1, 12 and 13.1 brought into line with 13.3, and the `OutlineProvider`
-  signature break listed or undone.
-  Then F4 (budget, error-focus policy), the presets removed once Sub0Squad has moved, O2 and F5-F8. The syntax comparison (F7) is a Sub0Squad dogfood job.
+  Next are F4's budget picker and focus policy, then the consumer migration from the remaining string presets. O2 and F5–F8 follow. The syntax comparison
+  (F7) is a Sub0Squad dogfood job.
 * **One surface, the project as a flattened view** (owner, 2026-12-02, "now or later"): folder and file as fold targets, runs of untouched files as one line,
   path-qualified addresses with per-file line numbers, file summaries ([FOLDING.md](FOLDING.md) section 11, R-FOLD-15..21). Recommended later, as slice F8 after
   F4; what F0 to F3 must keep so it stays additive is its 11.8 (R-FOLD-21).
@@ -52,10 +47,10 @@ Python uses the pinned tree-sitter provider by default ([DECISIONS.md](DECISIONS
 * **Volatile regions:** temporary, not written into the text, anchored to a line range (also inside a function), claimable like a marker region and gone with the
   run. For taking existing code and delegating areas of it, or splitting responsibility within a block. Not supported now; `anchor.hpp` is the likely base.
   Not needed until work starts from existing code. In the folding model a volatile region is an anchored store record, the same shape as an annotation
-  ([FOLDING.md](FOLDING.md) 4.6, slice F6, R-FOLD-14).
+  ([FOLDING.md](FOLDING.md) 4.6, [F6 brief](sessions/folding/06-volatile-regions.md), R-FOLD-14).
 
-* **Hard and soft blocks** (owner, 2026-12-03): a contiguous edit never crosses a folder or file block; blocks inside a file are soft; a virtual
-  block inside a file bounds its assigned or claiming writer, provisionally ([FOLDING.md](FOLDING.md) 15, R-FOLD-29 and 30).
+* **Structural edit bounds in the project view.** F8 must exclude derived folder, file, and run rows from edit ranges. F6 owns the provisional
+  virtual-region rule ([FOLDING.md](FOLDING.md) 15, R-FOLD-29 and 30).
 
 **Direction (owner, 2026-12-02):** one view for one file or many, and a clean ship: a slice that brings a better mechanism removes what it replaces
 ([FOLDING.md](FOLDING.md) section 11).

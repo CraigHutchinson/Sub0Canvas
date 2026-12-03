@@ -43,6 +43,7 @@ sub0canvas_module(folding
   SOURCES outline.cpp fold_overlays.cpp
   HEADERS outline.hpp fold_overlays.hpp
   DEPENDS blocks support source layers
+  EXTERNAL simdjson::simdjson
   TESTS test_folding
   TEST_DEPENDS identity
   BENCH "foldRegions" "marker read" "region view" "fold view")

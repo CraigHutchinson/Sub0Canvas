@@ -287,6 +287,7 @@ OutlineNode toNode(Found&& f, const std::vector<View>& lines)
     n.nameLine = f.sig;
     n.bodyFrom = f.bodyFrom;
     n.bodyTo = f.bodyTo;
+    n.closer = f.bodyTo;
     n.signature = scan::collapse(lines[static_cast<std::size_t>(f.sig) - 1]);
     n.qualifiedName = std::move(f.qualified);
     return n;
@@ -383,7 +384,8 @@ void braceTargets(Outline& outline, const std::vector<View>& raw, const std::vec
         depth += delta;
         while (!stack.empty() && stack.back().depth >= depth) {
             closeAccess(stack.back(), number - 1);
-            targets[stack.back().target].last = number;
+            auto& target = targets[stack.back().target];
+            target.last = target.closer = number;
             stack.pop_back();
         }
     }
@@ -395,6 +397,8 @@ class BracesProvider final : public OutlineProvider
 {
 public:
     [[nodiscard]] std::string name() const override { return "braces@5"; }
+    [[nodiscard]] Outline outline(std::string_view text) const override { return outline(text, OutlineDetail::blocks); }
+
     [[nodiscard]] Outline outline(std::string_view text, OutlineDetail detail) const override
     {
         const auto raw = splitViews(text);
@@ -450,7 +454,7 @@ class MarkdownProvider final : public OutlineProvider
 public:
     std::string name() const override { return "markdown@1"; }
 
-    Outline outline(std::string_view text, OutlineDetail) const override
+    Outline outline(std::string_view text) const override
     {
         Outline out;
         out.provider = name();
@@ -596,6 +600,7 @@ const OutlineProvider* Languages::provider(std::string_view language) const
 
 Outline Languages::outline(std::string_view path, std::string_view text, OutlineDetail detail) const
 {
+    if (text.starts_with("\xef\xbb\xbf")) text.remove_prefix(3);
     const std::string language = detect(path, text.substr(0, text.find('\n')));
     const OutlineProvider* p = provider(language);
     if (!p) return {language, {}, {}, false};
