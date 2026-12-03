@@ -33,7 +33,8 @@ Designed, not built: the authoring tool beyond the snapshot ([AUTHORING.md](AUTH
 requests, budget, annotations), the review of the region view, one view over one file or many (section 11), the module plan (section 12), and pluggable sources
 and layers shown inline (section 13). Requirements: R-FOLD in [REQUIREMENTS.md](REQUIREMENTS.md).
 * **Next:** Finish the [C and C++ provider gates](sessions/treesitter-language-rollout.md) before F4's shared budget picker. Move the consumer from
-  legacy string presets, then continue with O2 and F5–F8 in the [folding work packages](sessions/folding/README.md). F8 still needs to enforce the edit boundaries of folder, file and run rows in the project view.
+  legacy string presets, then continue with O2 and F5–F8 in the [folding work packages](sessions/folding/README.md). The C++ trial requires the real
+  golden re-capture and further cold-parse work. F8 still needs to enforce the edit boundaries of folder, file and run rows in the project view.
 * **Built:** Python uses the private tree-sitter outliner. The CLI and structured folding API share the same target tree and renderer. Reply framing and file
   bounds are covered across all edit forms. [F6](sessions/folding/06-volatile-regions.md) owns the provisional virtual-region rule.
 * **Consumer plan:** Sub0Squad's [many writers on one file](https://github.com/CraigHutchinson/Sub0Squad/blob/main/docs/sessions/many-writers-after-backbone.md)

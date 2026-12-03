@@ -41,9 +41,8 @@ TSNode declaredName(TSNode node)
     return {};
 }
 
-std::string_view scopeKind(TSNode node)
+std::string_view scopeKind(std::string_view kind)
 {
-    const auto kind = kindOf(node);
     if (kind == "namespace_definition") return "namespace";
     if (kind == "class_specifier") return "class";
     if (kind == "struct_specifier") return "struct";
@@ -57,7 +56,7 @@ std::string qualifiedName(TSNode node, std::string_view name, std::string_view t
     if (name.starts_with("::")) return std::string(name.substr(2));
     std::vector<std::string_view> scopes;
     for (auto parent = ts_node_parent(node); !ts_node_is_null(parent); parent = ts_node_parent(parent)) {
-        if (scopeKind(parent).empty()) continue;
+        if (scopeKind(kindOf(parent)).empty()) continue;
         const auto scope = sourceOf(field(parent, "name"), text);
         if (!scope.empty()) scopes.push_back(scope);
     }
@@ -103,6 +102,53 @@ bool bracedDefaultPlaceholder(TSNode missing)
            && properCloser(field(literal, "value"));
 }
 
+bool unnamedBitfield(TSNode missing)
+{
+    if (kindOf(missing) != "field_identifier") return false;
+    const auto declaration = ts_node_parent(missing);
+    const auto width = ts_node_next_named_sibling(missing);
+    return kindOf(declaration) == "field_declaration" && ts_node_eq(field(declaration, "declarator"), missing)
+           && kindOf(width) == "bitfield_clause" && !ts_node_has_error(width);
+}
+
+bool unnamedMemberPointer(TSNode missing)
+{
+    if (kindOf(missing) != "type_identifier") return false;
+    const auto pointer = ts_node_parent(missing);
+    if (kindOf(pointer) != "pointer_type_declarator" || !ts_node_eq(field(pointer, "declarator"), missing)) return false;
+    const auto qualified = ts_node_parent(pointer);
+    const auto parameter = ts_node_parent(qualified);
+    return kindOf(qualified) == "qualified_identifier" && kindOf(parameter) == "parameter_declaration"
+           && ts_node_eq(field(qualified, "name"), pointer) && ts_node_eq(field(parameter, "declarator"), qualified);
+}
+
+bool operatorCallPlaceholder(TSNode missing, std::string_view text)
+{
+    if (kindOf(missing) != "::") return false;
+    const auto qualified = ts_node_parent(missing);
+    const auto call = ts_node_parent(qualified);
+    if (kindOf(qualified) != "qualified_identifier" || kindOf(call) != "call_expression" ||
+        !ts_node_eq(field(call, "function"), qualified) || sourceOf(field(qualified, "scope"), text) != "operator")
+        return false;
+    const auto name = sourceOf(field(qualified, "name"), text);
+    return name == "new" || name == "delete";
+}
+
+bool syntheticPlaceholder(TSNode missing, std::string_view text)
+{
+    return bracedDefaultPlaceholder(missing) || unnamedBitfield(missing) || unnamedMemberPointer(missing)
+           || operatorCallPlaceholder(missing, text);
+}
+
+/// Recovery may mistake an orphaned constructor initializer for a definition.
+bool initializerFragment(TSNode function, std::string_view text)
+{
+    const auto prefix = ts_node_prev_named_sibling(function);
+    if (kindOf(prefix) != "ERROR" || ts_node_end_point(prefix).row != ts_node_start_point(function).row) return false;
+    const auto token = sourceOf(prefix, text);
+    return token == ":" || token == ",";
+}
+
 void projectC(TSParser*, const Tree& tree, std::string_view text, OutlineDetail detail, Outline& out)
 {
     const bool parseHasErrors = damaged(tree);
@@ -111,22 +157,26 @@ void projectC(TSParser*, const Tree& tree, std::string_view text, OutlineDetail 
     std::vector<OutlineNode> extras;
     if (targets) sub0canvas::detail::leadingTargets(extras, lines, false);
 
-    int functionLast = 0;
+    std::vector<OutlineNode*> functions;
     walk(tree, [&](TSNode node) {
         if (parseHasErrors && !out.partial)
-            out.partial = ts_node_is_error(node) || (ts_node_is_missing(node) && !bracedDefaultPlaceholder(node));
+            out.partial = ts_node_is_error(node) || (ts_node_is_missing(node) && !syntheticPlaceholder(node, text));
         const auto syntaxKind = kindOf(node);
         const bool declaration = syntaxKind == "declaration" || syntaxKind == "field_declaration";
         const auto declarator = declaration || syntaxKind == "function_definition" ? field(node, "declarator") : TSNode{};
         const auto initializer = kindOf(declarator) == "init_declarator" ? field(declarator, "value") : TSNode{};
-        // The existing provider gives an identity to lambdas assigned at file scope.
-        const bool lambda = kindOf(initializer) == "lambda_expression";
-        const bool function = syntaxKind == "function_definition" || lambda;
-        const auto container = scopeKind(node);
+        // Preserve the identities the brace provider gives assigned lambdas.
+        const bool lambda = declaration && kindOf(initializer) == "lambda_expression";
+        const bool anonymousLambda = targets && syntaxKind == "lambda_expression" && kindOf(ts_node_parent(node)) == "expression_statement";
+        const bool function = syntaxKind == "function_definition" || lambda || anonymousLambda;
+        const auto container = targets ? scopeKind(syntaxKind) : std::string_view{};
         const bool access = syntaxKind == "access_specifier";
         if (!function && (!targets || (container.empty() && !access && !declaration))) return;
         const auto first = lineOf(ts_node_start_point(node));
-        if (first <= functionLast) return;
+        while (!functions.empty() && first > functions.back()->last) functions.pop_back();
+        const auto* enclosing = functions.empty() ? nullptr : functions.back();
+        if (enclosing != nullptr && ((!lambda && !anonymousLambda) || first <= enclosing->nameLine)) return;
+        if (parseHasErrors && syntaxKind == "function_definition" && initializerFragment(node, text)) return;
         auto body = field(lambda ? initializer : node, "body");
         if (function && ts_node_is_null(body) && ts_node_named_child_count(node) != 0)
             body = ts_node_named_child(node, ts_node_named_child_count(node) - 1);
@@ -140,30 +190,36 @@ void projectC(TSParser*, const Tree& tree, std::string_view text, OutlineDetail 
         if (delimited && (!properCloser(body) || !properCloser(finalBody))) return;
 
         auto nameNode = node;
-        if (function || declaration) nameNode = declaredName(declarator);
-        else if (!access) nameNode = field(node, "name");
-        const auto name = sourceOf(nameNode, text);
-        if (name.empty() || ts_node_has_error(nameNode)) return;
-        const auto leaf = kindOf(nameNode) == "qualified_identifier" ? sourceOf(field(nameNode, "name"), text) : name;
-        if (leaf.empty()) return;
+        if ((function && !anonymousLambda) || declaration) nameNode = declaredName(declarator);
+        else if (!access && !anonymousLambda) nameNode = field(node, "name");
+        const auto name = anonymousLambda ? std::string_view{} : sourceOf(nameNode, text);
+        if (!anonymousLambda && (name.empty() || ts_node_has_error(nameNode))) return;
+        auto leafNode = nameNode;
+        while (kindOf(leafNode) == "qualified_identifier") leafNode = field(leafNode, "name");
+        const auto leaf = anonymousLambda ? std::string_view{} : sourceOf(leafNode, text);
+        if (!anonymousLambda && leaf.empty()) return;
 
         auto header = node;
         while (kindOf(ts_node_parent(header)) == "template_declaration")
             header = ts_node_parent(header);
         const auto nameLine = lineOf(ts_node_start_point(nameNode));
         const auto last = access ? std::max(first, accessEnd(node)) : lineOf(ts_node_end_point(node));
+        if (enclosing != nullptr && last >= enclosing->last) return;
         const auto closer = delimited ? lineOf(ts_node_end_point(finalBody)) : 0;
         const auto bodyStart = function ? lineOf(ts_node_start_point(body)) : 0;
         const auto kind = function ? "function" : access ? "access" : declaration ? "declaration" : container;
-        auto qualified = qualifiedName(node, name, text);
+        std::string qualified;
+        if (!anonymousLambda)
+            qualified = enclosing == nullptr ? qualifiedName(node, name, text) : enclosing->qualifiedName + "::" + std::string(name);
         if (access && qualified.size() > name.size()) qualified.replace(qualified.size() - name.size() - 2, 2, "/");
         OutlineNode result{.kind = std::string(kind), .name = std::string(leaf), .qualifiedName = std::move(qualified),
                            .first = lineOf(ts_node_start_point(header)), .last = last, .nameLine = nameLine,
                            .bodyFrom = function ? std::min(bodyStart + 1, closer) : 0, .bodyTo = function ? closer : 0,
                            .signature = scan::collapse(lines[static_cast<std::size_t>(nameLine - 1)]), .children = {}, .closer = closer};
-        if (function) {
-            functionLast = last;
-            out.nodes.push_back(std::move(result));
+        if (function && !anonymousLambda) {
+            auto& siblings = functions.empty() ? out.nodes : functions.back()->children;
+            siblings.push_back(std::move(result));
+            functions.push_back(&siblings.back());
         } else {
             extras.push_back(std::move(result));
         }

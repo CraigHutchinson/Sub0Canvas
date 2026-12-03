@@ -4,9 +4,11 @@
 
 #include <tree_sitter/api.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <memory>
+#include <string>
 #include <string_view>
 
 namespace sub0canvas::detail::syntax {
@@ -83,6 +85,29 @@ inline int firstErrorLine(const Tree& tree)
     return static_cast<int>(ts_node_start_point(ts_tree_cursor_current_node(&cursor.at)).row);
 }
 
+/// One recent tree per outlining thread. Match bytes as well as the grammar so edits cannot reuse a stale tree.
+class RecentParse
+{
+public:
+    static constexpr std::size_t maxInputBytes = 256 * 1024;
+
+    const Tree& get(TSParser* parser, std::string_view text)
+    {
+        const auto* grammar = ts_parser_language(parser);
+        if (tree_ && grammar_ == grammar && text_ == text) return tree_;
+        auto parsed = parse(parser, text);
+        text_.assign(text);
+        grammar_ = grammar;
+        tree_ = std::move(parsed);
+        return tree_;
+    }
+
+private:
+    std::string text_;
+    const TSLanguage* grammar_ = nullptr;
+    Tree tree_;
+};
+
 struct Language
 {
     std::string_view version;
@@ -106,12 +131,17 @@ public:
             out.partial = true;
             return out;
         }
-        const auto tree = parse(parser, text);
-        if (!tree) {
-            out.partial = true;
-            return out;
+        Tree uncached;
+        thread_local RecentParse recent;
+        const Tree* tree = nullptr;
+        if (detail == OutlineDetail::foldTargets && text.size() <= RecentParse::maxInputBytes) {
+            tree = &recent.get(parser, text);
+        } else {
+            uncached = parse(parser, text);
+            tree = &uncached;
         }
-        language_.project(parser, tree, text, detail, out);
+        if (*tree) language_.project(parser, *tree, text, detail, out);
+        else out.partial = true;
         return out;
     }
 

@@ -566,6 +566,7 @@ void binaryBenchmarks(sub0bench::BenchRunner& runner)
 }  // namespace
 
 void historyBenchmarks(sub0bench::BenchRunner& runner);   // bench_history.cpp
+void runOutlinerBenchmarks(sub0bench::BenchRunner& runner);
 
 int main(int argc, char** argv)
 {
@@ -883,6 +884,7 @@ int main(int argc, char** argv)
     runSessionBenchmarks(runner, gAllocations, gLiveBytes);
     binaryBenchmarks(runner);
     nativeProtocolBenchmarks(runner);
+    runOutlinerBenchmarks(runner);
 
     return runner.finish();
 }

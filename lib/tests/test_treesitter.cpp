@@ -139,6 +139,24 @@ int main()
             CHECK(!syntax::damaged(syntax::parse(parser, intact)));
         }
     }
+    {   // An edit, a grammar switch and uncached large input cannot reuse the wrong tree.
+        const auto& c = detail::treeSitterCProvider();
+        const auto& cpp = detail::treeSitterCppProvider();
+        constexpr auto detail = OutlineDetail::foldTargets;
+        const std::string first = "namespace api {\nint item() { return 1; }\n}\n";
+        const std::string edited = replaced(first, "item", "next");
+        const auto cxx = cpp.outline(first, detail);
+        const auto expected = shape(cxx.nodes);
+        CHECK(!cxx.partial);
+        CHECK_EQ(expected, std::string("api 1-1-0-3 {api::item 2-2-2-2;};"));
+        CHECK_EQ(shape(cpp.outline(first, detail).nodes), expected);
+        CHECK(shape(c.outline(first, detail).nodes) != expected);
+        CHECK_EQ(shape(cpp.outline(first, detail).nodes), expected);
+        CHECK_EQ(shape(cpp.outline(edited, detail).nodes), replaced(expected, "item", "next"));
+        const std::string overLimit(sub0canvas::detail::syntax::RecentParse::maxInputBytes, ' ');
+        CHECK_EQ(shape(cpp.outline(overLimit + edited, detail).nodes), replaced(expected, "item", "next"));
+        CHECK_EQ(shape(cpp.outline(first, detail).nodes), expected);
+    }
     {   // Definitions in both branches remain separate even with the same address.
         constexpr std::string_view conditional =
             "#if FEATURE\nint selected(void) { return 1; }\n#else\nint selected(void) { return 2; }\n#endif\n";
@@ -174,13 +192,31 @@ int main()
                                         "    auto step = [value] { return value + 1; };\n"
                                         "    return step();\n};\n}\n");
         CHECK(!lambdas.partial);
-        CHECK_EQ(shape(lambdas.nodes), std::string("api::convert 2-2-3-5;"));
+        CHECK_EQ(shape(lambdas.nodes), std::string("api::convert 2-2-3-5 {api::convert::step 3-3-3-3;};"));
         const auto fixtureText = cpp.outline("int declaration(int n = {});\n"
                                              "const char* fixture = R\"(\nint phantom() { return 9; }\n)\";\n"
                                              "int real() { return 1; }\n");
         CHECK(!fixtureText.partial);
         CHECK_EQ(shape(fixtureText.nodes), std::string("real 5-5-5-5;"));
         CHECK(cpp.outline("int declaration(int n = {);\nint real() { return 1; }\n").partial);
+        const auto anonymous = cpp.outline("struct Flags { unsigned : 1; };\n"
+                                            "template<class T, class R> int visit(T R::*) { return 1; }\n"
+                                            "void* allocate(unsigned n) { return operator new(n, std::nothrow); }\n");
+        CHECK(!anonymous.partial);
+        CHECK_EQ(shape(anonymous.nodes), std::string("visit 2-2-2-2;allocate 3-3-3-3;"));
+        CHECK(cpp.outline("struct Flags { unsigned : ; };\n").partial);
+        CHECK(cpp.outline("int syntax() { return scope identifier(); }\n").partial);
+
+        const auto recovered = cpp.outline("int first() {\n  ready();\n\nint second() { return 2; }\nint third() { return 3; }\n");
+        CHECK(recovered.partial);
+        CHECK_EQ(shape(recovered.nodes), std::string("second 4-4-4-4;third 5-5-5-5;"));
+        CHECK(cpp.outline(": Base(x) {}\n").nodes.empty());
+        CHECK(cpp.outline(", member_(y) {}\n").nodes.empty());
+        constexpr std::string_view unnamed = "before();\n[](int value) {\n    first();\n    second();\n    third();\n};\nafter();\n";
+        CHECK(cpp.outline(unnamed).nodes.empty());
+        const auto unnamedView = cpp.outline(unnamed, OutlineDetail::foldTargets);
+        CHECK_EQ(shape(unnamedView.nodes), std::string(" 2-2-3-6;"));
+
     }
     return finish();
 }

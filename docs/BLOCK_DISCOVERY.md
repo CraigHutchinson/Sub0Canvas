@@ -196,7 +196,7 @@ kinds. Where sections 4.1 to 4.4 design hand-written providers, this replaces th
 C++ is next. The [rollout brief](sessions/treesitter-language-rollout.md) has the order, the risks and the download approval and its licence check.
 
 The shared provider owns the parse and cursor traversal. Its language projection interprets errors and recovers blocks. Parser state is reused on each
-outlining thread. Python uses this engine. The C (v0.24.2) and C++ (v0.23.4) grammars are pinned through CPM and compile in the test build.
+outlining thread. Python uses this engine. The C (v0.24.2) and C++ (v0.23.4) grammars are pinned through CPM and compile for conformance and performance checks.
 `test_treesitter` verifies that both definitions in a valid conditional survive and that incomplete input can be followed by a clean parse.
 A comparison with per-call parser allocation produced the same Python spans and partial flags on all 3,514 saved intact and damaged inputs from 7.10.
 
@@ -204,20 +204,26 @@ A raw survey of the 186 tracked C and C++ files at Canvas commit `4cf8e0c` (1,93
 returned 1,601 raw function-definition nodes, and the current brace provider returned 1,505 blocks. These counts use different units until the C-family
 projection is built and tested. The 40 files are the starting corpus for distinguishing grammar errors from an incomplete Canvas outline.
 
-A test-only C-family projection uses the shared engine. On 186 tracked C-family files from the local Canvas checkout, a GCC 15 Release probe built both
-block outlines for the same paths and texts. Braces produced 1,495 blocks and marked 2 files partial. The candidate produced 1,513 blocks and marked
-6 partial. The grammar reported errors or missing nodes in 40 files. In 34 of them the only issue was its missing-type placeholder for valid braced
-parameter defaults. The projection tolerates that pattern only with an intact closing brace. Three interleaved passes over already loaded texts took
-421–448 ms for the candidate and about 2 ms for braces. Parse-only passes took 372–387 ms. The totals cover base outlines. Full view and index latency
-still need to be measured. The six remaining grammar cases are a conditional split around a dangling `else` in `app/git_source.cpp`,
-`operator new[]` in `bench/bench_canvas.cpp`, `#if __has_include(...)` in the mock consumer test, an unnamed bit-field in the reflection test,
-a pointer-to-member parameter without a name in `protocol/include/sub0protocol/layout.hpp`, and C++26 reflection expressions in
-`protocol/verify_reflection.hpp`.
+The C-family candidate found 1,513 outer blocks on the same 186-file Canvas corpus. Its projection reports three partial files out of the 40 with
+raw grammar errors, compared with two under braces. The pinned grammar emits missing nodes for valid braced parameter defaults, unnamed bit-fields,
+unnamed pointer-to-member parameters and unqualified calls to `operator new` or `operator delete`. The projection recognizes those specific shapes.
+The remaining cases are a conditional split around `else` in `app/git_source.cpp`, `#if __has_include(...)` in the mock consumer test and C++26
+reflection expressions in `protocol/verify_reflection.hpp`.
 
-The identity migration gate ran on the same bytes with the candidate registered for C and C++ only. It reported 1,419 carried identities, 94 added and
-76 unplaced across 31 of the 186 files. For example, the brace scanner reports seven blocks in `lib/tests/test_protocol_reflection.cpp`, which contains
-no function definitions. Classify the remaining unplaced identities by span and cause before promoting the candidate. The raw counts do not measure
-which of the additions or omissions are correct.
+The identity migration gate ran on the same bytes with the candidate registered for C and C++ only. It reported 1,427 carried, 254 added and 68
+unplaced across 31 files. Preserving assigned lambdas as nested blocks carried eight more existing identities than the outer-block-only candidate.
+The remaining unplaced rows include forward declarations, initializer fragments, expressions inside existing functions and code inside raw-string
+fixtures that the brace reader treated as definitions. Review each row and any attached items before the switch.
+
+The shared engine retains one recent parse per outlining thread for fold input up to 256 KiB, keyed by grammar and exact bytes. Base discovery and
+cold indexing parse without retaining trees. The Sub0Perf workload uses the real fold planner and renderer. On this machine, GCC 15 Release
+medians for braces and the candidate were 0.18 and 12.70 ms for cold discovery of four 1,000-line files, 0.22 and 0.72 ms for a repeated folded
+view of one file, and 0.66 and 13.25 ms for a fresh four-file index. These are local timings with CPU frequency scaling on. The deterministic gate
+checks the candidate returns all 800 definitions, detects no damage on the generated inputs and renders 200 folds in the warm view.
+
+In an isolated trial with C and C++ registered by default, resolver, query, revision index, claims and transaction tests passed. The golden replay
+failed ten checks over three recorded attempts, including one additional initial identity in each. The real-run re-capture remains the gate for the
+constructor and qualified-name changes ([DECISIONS.md](DECISIONS.md) section 9 and [BACKLOG.md](BACKLOG.md) item 2).
 
 #### Declared and used names (owner, 2026-12-03; proposed, not reviewed, not built)
 

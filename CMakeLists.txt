@@ -209,9 +209,10 @@ if(SUB0CANVAS_BUILD_BENCHMARKS)
   endif()
 
   sub0perf_add_benchmark(Sub0Canvas_Bench bench/bench_canvas.cpp bench/bench_history.cpp bench/bench_store.cpp bench/bench_claims.cpp bench/bench_inbox.cpp bench/bench_resolver.cpp bench/bench_query.cpp bench/bench_session.cpp METRICS perf/metrics.json SMOKE_TEST)
-  target_include_directories(Sub0Canvas_Bench PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+  target_sources(Sub0Canvas_Bench PRIVATE bench/bench_outliner.cpp lib/tests/c_family_provider.cpp)
+  target_include_directories(Sub0Canvas_Bench PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} lib/src lib/tests)
   target_compile_options(Sub0Canvas_Bench PRIVATE ${SUB0CANVAS_STRICT})
-  target_link_libraries(Sub0Canvas_Bench PRIVATE sub0canvas sub0canvas_bench_corpus)
+  target_link_libraries(Sub0Canvas_Bench PRIVATE sub0canvas sub0canvas_bench_corpus sub0canvas_treesitter_c_family)
   if(MINGW)
     # The bench replaces operator new to count allocations and live bytes; MinGW's libstdc++ DLL would allocate strings with its own operator new and the
     # executable free them with ours (heap corruption, 0xC0000374). Linking the runtime statically keeps one allocator.

@@ -16,8 +16,8 @@ target_include_directories(sub0canvas_treesitter_c SYSTEM PUBLIC ${tree_sitter_S
                            PRIVATE ${tree_sitter_SOURCE_DIR}/lib/src ${tree_sitter_python_SOURCE_DIR}/src)
 target_compile_options(sub0canvas_treesitter_c PRIVATE $<IF:$<C_COMPILER_ID:MSVC>,/W0,-w>)   # third-party C: not held to this project's warnings
 
-# The C-family grammars are test inputs until the provider meets the rollout gates.
-if(SUB0CANVAS_BUILD_TESTING)
+# The C-family grammars are inputs for the conformance and performance rollout gates.
+if(SUB0CANVAS_BUILD_TESTING OR SUB0CANVAS_BUILD_BENCHMARKS)
   CPMAddPackage(NAME tree_sitter_c
     GIT_REPOSITORY https://github.com/tree-sitter/tree-sitter-c.git
     GIT_TAG v0.24.2

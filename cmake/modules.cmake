@@ -29,7 +29,8 @@ sub0canvas_module(blocks
   HEADERS blocks.hpp markers.hpp outline_targets.hpp python_provider.hpp treesitter_engine.hpp
   DEPENDS support
   EXTERNAL sub0canvas_treesitter_c
-  TESTS test_blocks test_treesitter)
+  TESTS test_blocks test_treesitter
+  BENCH "C++ outliner")
 
 sub0canvas_module(source
   HEADERS source.hpp memory_source.hpp)
@@ -41,7 +42,7 @@ sub0canvas_module(layers
 
 sub0canvas_module(folding
   SOURCES outline.cpp fold_overlays.cpp
-  HEADERS outline.hpp fold_overlays.hpp
+  HEADERS outline.hpp fold_overlays.hpp fold_plan.hpp
   DEPENDS blocks support source layers
   EXTERNAL simdjson::simdjson
   TESTS test_folding

@@ -27,11 +27,10 @@ not left on a second mechanism.
 2. **C and C++**, where the risk is: valid files with `#if` branches or macros can parse with errors, and `partial` refuses `SYMBOL` creation and holds
    identities. Treat preprocessor nodes as transparent, keep "has an error node" apart from "partial", and cover a function defined in both branches. Then
    conformance cases, the damage measurement of 7.10, and a comparison with `braces@5` over this family's repositories.
-   Use the [candidate corpus results](../BLOCK_DISCOVERY.md#45-tree-sitter-for-every-language) to select fixtures from macro and conditional errors.
-   Add bounded damaged-text recovery, verify macro-decorated declarations, and account for each unplaced identity in the corpus
-   reconciliation before changing the registry.
-   The corpus holds identities for some assigned lambdas inside named functions. Include these in the migration fixtures and resolve how their attached
-   items carry to the enclosing function or a nested target. Measure parse reuse against full view and index workloads before deciding the switch.
+   Use the [corpus and Sub0Perf results](../BLOCK_DISCOVERY.md#45-tree-sitter-for-every-language) to make fixtures for the three remaining grammar cases
+   and macro-decorated declarations. Verify bounded damage recovery, classify all unplaced identities and check attached items.
+   The registered-provider trial requires the real golden re-capture in [backlog item 2](../BACKLOG.md), with the candidate in that
+   producer build. Check cold discovery and indexing, edited content, and repeated views before changing the registry.
 3. **The other languages**, in this order:
    * the brace languages in the registry: JavaScript, TypeScript (with TSX and JSX), C#, Java, Go, Rust; then Objective-C, Swift, Kotlin;
    * the project's own files: Markdown, JSON, YAML, CMake, Bash, PowerShell, TOML;

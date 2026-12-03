@@ -2,6 +2,7 @@
 #include "sub0canvas/markers.hpp"
 
 #include "fold_overlays.hpp"
+#include "fold_plan.hpp"
 #include "reply_framing.hpp"
 #include "scan.hpp"
 
@@ -647,10 +648,11 @@ std::vector<Hidden> openSourceRanges(std::vector<Hidden> hidden, std::vector<std
     return out;
 }
 
-FoldView planFile(const FileRef& file, const std::string& text, const FoldSpec& spec)
+}  // namespace
+
+FoldView detail::planFoldFile(const FileRef& file, const std::string& text, const FoldSpec& spec, Outline outline)
 {
     auto lines = splitLines(text);
-    auto outline = foldTargets(file.path, text);
     const int last = static_cast<int>(lines.size());
     OutlineNode root{"file", file.path, file.path, 1, last, 1, 0, 0, {}, std::move(outline.nodes)};
     const auto names = openables(root.children);
@@ -741,8 +743,6 @@ FoldView planFile(const FileRef& file, const std::string& text, const FoldSpec& 
     return view;
 }
 
-}  // namespace
-
 std::vector<FoldFileView> foldView(const DocumentSource& source, const std::vector<FileRef>& files, const FoldSpec& spec)
 {
     const auto texts = source.read(files);
@@ -750,7 +750,10 @@ std::vector<FoldFileView> foldView(const DocumentSource& source, const std::vect
     views.reserve(files.size());
     for (std::size_t i = 0; i < files.size(); ++i) {
         FoldFileView filed{files[i], i < texts.size() ? texts[i].presence : Presence::unknown, {}};
-        if (filed.presence == Presence::present) filed.view = planFile(filed.file, texts[i].text, spec);
+        if (filed.presence == Presence::present) {
+            const auto& text = texts[i].text;
+            filed.view = detail::planFoldFile(filed.file, text, spec, foldTargets(filed.file.path, text));
+        }
         views.push_back(std::move(filed));
     }
     for (const auto& request : spec.requests) {
@@ -782,7 +785,7 @@ std::optional<std::size_t> foldTargetCost(const FileRef& file, const std::string
     if (target.empty() || target == file.path) {
         FoldSpec spec;
         spec.level = level;
-        return foldViewCost(planFile(file, text, spec));
+        return foldViewCost(detail::planFoldFile(file, text, spec, foldTargets(file.path, text)));
     }
     const auto outline = foldTargets(file.path, text);
     const auto entries = openables(outline.nodes);
