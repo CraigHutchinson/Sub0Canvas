@@ -44,6 +44,7 @@ Backlog: <item>. Design: <BACKBONE.md section and slice>.
 | [agent-review/](agent-review/README.md) | The agent takes part in a review round: review commands, git-ref log, `sub0canvas review` (four packages left) |
 | [folding/](folding/README.md) | Folding and outlining: wrong writes (E1-E8), the tree-sitter default, coherence (C1-C8), hard edit bounds (four packages) |
 | [treesitter-language-rollout.md](treesitter-language-rollout.md) | **Next for outlining:** tree-sitter as the one outliner for every language, C++ first; the hand-written readers go |
+| [dependency-license-registry.md](dependency-license-registry.md) | Generate the dependency license registry, release notices and SPDX SBOM from CMake builds |
 | [desktop-viewers.md](desktop-viewers.md) | Share the Git browse API and deliver native and scriptable Python viewers |
 | [cpp-coverage-follow-up.md](cpp-coverage-follow-up.md) | Close current C++ review gaps and prove the planned backend contracts |
 | [s0-scale-harness.md](s0-scale-harness.md) | S0: the sizes beyond 10^5 lines, profile B, change sets, the index against the truth |

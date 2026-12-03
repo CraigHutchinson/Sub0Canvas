@@ -150,3 +150,6 @@ are built on one reader.
     without a polling script, and item 22's remote transcript can use the same feed. Related command-line work still open: `inbox`, `reply`, `state` and `serve`
     ([AUTHORING.md](AUTHORING.md) section 3), `events` paged by frontier (item 20), and the persistent CLI control (item 11).
     `review inbox --wait` ([AGENT_REVIEW.md](AGENT_REVIEW.md) section 2) polls once a second and sees only the local refs; fetching is open.
+24. **Generate the third-party license registry** ([brief](sessions/dependency-license-registry.md)). Use the dependencies resolved by CMake to generate
+    the registry, release notices and SPDX SBOM from one inventory. Prove the approach on the Tree-sitter grammars and optional viewers, then gate
+    missing or changed license evidence in CI. Reuse that inventory for the Tree-sitter notices once it reproduces the existing attributions.
