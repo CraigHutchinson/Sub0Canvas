@@ -151,6 +151,8 @@ int main()
             CHECK(std::ranges::includes(lines, oldLines));
             oldLines = std::move(lines);
             CHECK_EQ(foldViewCost(current), renderFoldView(current).size());
+            const auto fileCost = foldTargetCost(files[0], text, files[0].path, level);
+            CHECK(fileCost && *fileCost == foldViewCost(current));
             for (const auto& fold : current.folds) {
                 CHECK(fold.path == "a.cpp" && fold.revision == "pin-a" && fold.last - fold.first >= 2);
                 if (fold.label == "compute") CHECK_EQ(fold.target, std::string("core/compute"));
@@ -243,10 +245,6 @@ int main()
             }
             const Outline once = defaultLanguages().outline(path, text), twice = defaultLanguages().outline(path, text);
             CHECK(once.nodes.size() == twice.nodes.size() && once.provider == twice.provider);
-            // a view asked for (a budget, focus lines, open symbols) never moves a block
-            (void)foldedViewFor(path, text, {1, 3}, 40);
-            (void)sectionViewFor(path, text, {"f"});
-            CHECK_EQ(defaultLanguages().outline(path, text).nodes.size(), once.nodes.size());
         }
     }
     {   // R-BLK-6: decorators are inside the span of their block; the signature line stays the name line, so views and SYMBOL edits address it as before.

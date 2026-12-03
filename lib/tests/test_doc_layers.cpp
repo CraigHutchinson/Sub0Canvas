@@ -5,6 +5,8 @@
 // names. Renderings a model sees (R-REN) are pinned on their exact wording on purpose: a change there is measured in Sub0Squad (TESTING.md, L4).
 #include "sub0platform/testing/check.hpp"
 #include "doc_driver.hpp"
+#include "fixture_source.hpp"
+#include "sub0canvas/memory_source.hpp"
 #include "test_support.hpp"
 #include "sub0canvas/canvas.hpp"
 #include "sub0canvas/content_id.hpp"
@@ -48,6 +50,40 @@ int firstLine(const Doc& d, const std::string& id)
 
 int main()
 {
+    {   // fold-never-moves-a-block: all levels and view requests are read-only at a pinned Canvas revision.
+        const std::string path = "a.cpp";
+        const std::string original = "int f() {\n    one();\n    two();\n    three();\n}\n";
+        const std::string current = original + "int after;\n";
+        Canvas canvas;
+        canvas.addFile(path, original);
+        CHECK(canvas.replaceText(path, current, "writer", 1).ok);
+        const auto log = canvas.logJson();
+        fixture::CanvasSource source(canvas, {{{path, 1}}, {{path, 2}}});
+        const sub0canvas::FileRef pin{fixture::CanvasSource::idOf(0), path};
+        const sub0canvas::MemorySource::Files texts{{path, original}};
+        const sub0canvas::MemorySource memory(texts, pin.revision);
+        req::Doc document;
+        document.write(path, original);
+        const auto before = document.snapshot({});
+        const auto originalId = document.id(path, "f");
+        CHECK(!originalId.empty());
+        using sub0canvas::FoldLevel;
+        using sub0canvas::FoldRequestKind;
+        for (const auto level : {FoldLevel::line, FoldLevel::names, FoldLevel::signatures, FoldLevel::declarations, FoldLevel::full}) {
+            const sub0canvas::FoldSpec spec{level, {{path, "f", FoldRequestKind::detail, {}}, {path, path, FoldRequestKind::expand, {}}},
+                                           {}, 3, 1};
+            const auto view = foldView(source, {pin}, spec).front();
+            CHECK(view.presence == sub0canvas::Presence::present);
+            const auto rendered = renderFoldView(view.view);
+            CHECK_EQ(rendered, renderFoldView(foldView(memory, {pin}, spec).front().view));
+            CHECK(!rendered.contains("int after;"));
+        }
+        CHECK_EQ(canvas.logJson(), log);
+        CHECK_EQ(canvas.text(path), current);
+        CHECK_EQ(canvas.textAt(path, 1), original);
+        CHECK_EQ(document.id(path, "f"), originalId);
+        CHECK_EQ(document.snapshot({}), before);
+    }
     const std::string path = "src/calc.cpp";
     {   // R-ID-1: every function-like block gets an identity; a line resolves to the block holding it; a line outside every block to none.
         // R-ISS-1 (precondition): a block knows the literals it holds.

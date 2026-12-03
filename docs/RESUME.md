@@ -10,7 +10,7 @@ Released: **v0.5.0**. Sub0Squad builds from `main` while both are in development
 |---|---|
 | canvas: revisions, transactions, rebase, revert, tolerant edits, atomic `applyReply`, turn control, folded views | [CANVAS.md](CANVAS.md) |
 | block index (compact and lazy, deterministic birth ids), identity rules, the issues layer, `layered-doc-1` | [LAYERED_DOCUMENT.md](LAYERED_DOCUMENT.md), [SCALE.md](SCALE.md) 6.3 |
-| block discovery behind a provider seam (`braces@5`, `treesitter-python@1`) | [BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 2.1 |
+| block discovery behind a provider seam (`braces@5`, `treesitter-python@2`) | [BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 2.1 |
 | store core, event log (`FileLog`), inboxes, claims and notes, source anchors and the resolver | [BACKBONE.md](BACKBONE.md) (the "As built" paragraphs of sections 3 to 5) |
 | git document source, per-scope `RevisionIndex`, `sub0canvas history`, `sub0canvas snapshot` | [BACKBONE.md](BACKBONE.md) section 6, [SCALE.md](SCALE.md) 6.2 |
 | the query layer `query-1` (pure, no transport) | [QUERY.md](QUERY.md) |
@@ -32,8 +32,8 @@ Designed, not built: the authoring tool beyond the snapshot ([AUTHORING.md](AUTH
 **Folding is a core feature being made solid (owner, 2026-12-02).** Read [FOLDING.md](FOLDING.md): the owner's words, the model (targets, five detail levels,
 requests, budget, annotations), the review of the region view, one view over one file or many (section 11), the module plan (section 12), and pluggable sources
 and layers shown inline (section 13). Requirements: R-FOLD in [REQUIREMENTS.md](REQUIREMENTS.md).
-* **Next:** F4's shared budget picker and the consumer move from legacy string presets, then O2 and F5–F8 in the
-  [folding work packages](sessions/folding/README.md). F8 still needs to enforce the edit boundaries of folder, file and run rows in the project view.
+* **Next:** Finish the [C and C++ provider gates](sessions/treesitter-language-rollout.md) before F4's shared budget picker. Move the consumer from
+  legacy string presets, then continue with O2 and F5–F8 in the [folding work packages](sessions/folding/README.md). F8 still needs to enforce the edit boundaries of folder, file and run rows in the project view.
 * **Built:** Python uses the private tree-sitter outliner. The CLI and structured folding API share the same target tree and renderer. Reply framing and file
   bounds are covered across all edit forms. [F6](sessions/folding/06-volatile-regions.md) owns the provisional virtual-region rule.
 * **Consumer plan:** Sub0Squad's [many writers on one file](https://github.com/CraigHutchinson/Sub0Squad/blob/main/docs/sessions/many-writers-after-backbone.md)

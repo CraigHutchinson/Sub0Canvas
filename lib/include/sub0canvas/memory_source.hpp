@@ -19,6 +19,7 @@ public:
     using Files = std::map<std::string, std::string>;
 
     explicit MemorySource(const Files& files, std::string revision = kWorktreeRevision) : files_(files), revision_(std::move(revision)) {}
+    MemorySource(const Files&&, std::string = kWorktreeRevision) = delete;   // a temporary cannot outlive the source
 
     [[nodiscard]] History history(const std::string& to, const Scope& scope, std::size_t) const override
     {

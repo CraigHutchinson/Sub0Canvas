@@ -2,6 +2,7 @@
 #include "sub0platform/testing/check.hpp"
 #include "sub0canvas/blocks.hpp"
 #include "sub0canvas/markers.hpp"
+#include "c_family_provider.hpp"
 #include "treesitter_engine.hpp"
 
 #include <string>
@@ -137,6 +138,38 @@ int main()
             CHECK(syntax::damaged(syntax::parse(parser, unfinished)));
             CHECK(!syntax::damaged(syntax::parse(parser, intact)));
         }
+    }
+    {   // Definitions in both branches remain separate even with the same address.
+        constexpr std::string_view conditional =
+            "#if FEATURE\nint selected(void) { return 1; }\n#else\nint selected(void) { return 2; }\n#endif\n";
+        for (const auto* provider : {&detail::treeSitterCProvider(), &detail::treeSitterCppProvider()}) {
+            const auto projected = provider->outline(conditional);
+            CHECK(!projected.partial);
+            CHECK_EQ(shape(projected.nodes), std::string("selected 2-2-2-2;selected 4-4-4-4;"));
+            const auto damaged = provider->outline("int complete(void) { return 1; }\nint unfinished(void) {\n    return\n");
+            CHECK(damaged.partial);
+            CHECK_EQ(shape(damaged.nodes), std::string("complete 1-1-1-1;"));
+        }
+    }
+    {   // C++ scope nodes surround the same base blocks used for identity.
+        constexpr std::string_view scoped =
+            "namespace api {\nclass Engine;\nclass Engine {\npublic:\n    int start() {\n        return 1;\n    }\nprivate:\n    int state;\n};\n}\n";
+        const auto& cpp = detail::treeSitterCppProvider();
+        const auto blocks = cpp.outline(scoped);
+        CHECK(!blocks.partial);
+        CHECK_EQ(shape(blocks.nodes), std::string("api::Engine::start 5-5-6-7;"));
+        const auto targets = cpp.outline(scoped, OutlineDetail::foldTargets);
+        CHECK(!targets.partial);
+        CHECK_EQ(shape(targets.nodes), std::string("api 1-1-0-11 {api::Engine 3-3-0-10 {api::Engine/public 4-4-0-7 {api::Engine::start 5-5-6-7;};api::Engine/private 8-8-0-9 {api::Engine::state 9-9-0-9;};};};"));
+        const auto definitions = cpp.outline("template<class T>\nT Engine::convert(T input) { return input; }\n");
+        CHECK(!definitions.partial);
+        CHECK_EQ(shape(definitions.nodes), std::string("Engine::convert 1-2-2-2;"));
+        const auto functionTry = cpp.outline("void attempt() try {\n    work();\n} catch (...) {\n    recover();\n}\n");
+        CHECK(!functionTry.partial);
+        CHECK_EQ(shape(functionTry.nodes), std::string("attempt 1-1-2-5;"));
+        const auto constructorTry = cpp.outline("Engine::Engine() try : state(0) {\n} catch (...) {\n    recover();\n}\n");
+        CHECK(!constructorTry.partial);
+        CHECK_EQ(shape(constructorTry.nodes), std::string("Engine::Engine 1-1-2-4;"));
     }
     return finish();
 }

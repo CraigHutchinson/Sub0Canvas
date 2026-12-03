@@ -204,7 +204,11 @@ A raw survey of the 186 tracked C and C++ files at Canvas commit `4cf8e0c` (1,93
 returned 1,601 raw function-definition nodes, and the current brace provider returned 1,505 blocks. These counts use different units until the C-family
 projection is built and tested. The 40 files are the starting corpus for distinguishing grammar errors from an incomplete Canvas outline.
 
-
+A test-only C-family projection uses the shared engine. On 186 tracked C-family files from the local Canvas checkout, a GCC 15 Release probe built both
+block outlines for the same paths and texts. The brace reader produced 1,495 blocks and marked 2 files partial. The candidate produced 1,513 blocks and
+marked 40 files partial. Three interleaved passes over already loaded texts took 396–404 ms for the candidate and about 2 ms for braces.
+Parse-only passes took 368–372 ms, so parsing accounts for most of the cold cost. The totals cover base outlines. Per-file identity compatibility and
+full view and index latency still need to be measured.
 
 #### Declared and used names (owner, 2026-12-03; proposed, not reviewed, not built)
 
