@@ -119,6 +119,7 @@ struct ClaimState
     StringMap<Claim> claims;             ///< by id, every status (node-based: references stay valid)
     StringMap<Ids> byKey;                ///< cover key (`item:k`, `block:b7`, `file:p`) to the live claims on it
     StringMap<Ids> byPath;               ///< a file to the live block claims that name it
+    StringMap<Ids> ancestry;             ///< live claims with source-bound region ancestry
     StringMap<Ids> successors;           ///< block id to what it became (empty: retired)
     std::vector<Note> notes;             ///< in merge order
     StringMap<std::vector<std::size_t>> notesByKey;
@@ -210,6 +211,7 @@ void unindexClaim(ClaimState& cs, const Claim& c)
     if (c.kind == TargetKind::region) eraseId(cs.byPath, std::string{regionOf(c.target).first}, c.id);
     for (const std::string& key : c.covers) eraseId(cs.byKey, key, c.id);
     if (c.kind == TargetKind::block && !c.path.empty()) eraseId(cs.byPath, c.path, c.id);
+    cs.ancestry.erase(c.id);
 }
 
 /// The live claim in the way of a claim of `mode` on `covers` (and, when files cover blocks, on the file or the blocks of it), held by someone else than
@@ -238,8 +240,9 @@ const Claim* findBlocker(const ClaimState& cs, const ClaimPolicy& policy, std::s
                 for (const auto& id : *ids) {
                     const auto& other = cs.claims.find(id)->second;
                     if (kind != TargetKind::region && other.kind != TargetKind::region) continue;
-                    if (!within || !other.within ||
-                        (kind == TargetKind::region && std::ranges::find(*other.within, target) != other.within->end()) ||
+                    const auto ancestry = cs.ancestry.find(other.id);
+                    if (!within || ancestry == cs.ancestry.end() ||
+                        (kind == TargetKind::region && std::ranges::find(ancestry->second, target) != ancestry->second.end()) ||
                         (other.kind == TargetKind::region && std::ranges::find(*within, other.target) != within->end()))
                         consider(other);
                 }
@@ -340,7 +343,6 @@ void reduceTake(StoreState& s, const Event& e, const ClaimPolicy& policy)
     c.kind = *kind;
     c.target = f.target;
     c.path = f.path;
-    c.within = std::move(f.within);
     c.mode = f.mode;
     c.holder = e.writer;
     c.taken = *f.at;
@@ -355,7 +357,7 @@ void reduceTake(StoreState& s, const Event& e, const ClaimPolicy& policy)
         return;
     }
     if (mode->exclusive) {
-        if (const Claim* blocker = findBlocker(cs, policy, c.mode, c.kind, c.target, c.path, c.covers, &c.holder, *f.at, c.within)) {
+        if (const Claim* blocker = findBlocker(cs, policy, c.mode, c.kind, c.target, c.path, c.covers, &c.holder, *f.at, f.within)) {
             c.status = ClaimStatus::refused;
             c.reason = blocker->id;
             c.covers.clear();
@@ -364,6 +366,7 @@ void reduceTake(StoreState& s, const Event& e, const ClaimPolicy& policy)
         }
     }
     Claim& stored = cs.claims.emplace(id, std::move(c)).first->second;
+    if (f.within) cs.ancestry.emplace(id, std::move(*f.within));
     indexClaim(cs, stored);
     holdItem(s, stored, *mode, e);
 }
@@ -418,14 +421,18 @@ void reduceCarry(StoreState& s, const Event& e, const ClaimPolicy& policy)
     if (id.empty() || std::find(f.into.begin(), f.into.end(), id) != f.into.end()) { ++s.skipped; return; }
     if (f.carry == "revived") { cs.successors.erase(id); return; }
     Ids finals;
-    const std::vector<std::string_view> pending(f.into.rbegin(), f.into.rend());
-    if (walkSuccessors(cs, pending, [&](std::string_view next, bool leaf) {
-            if (next == id) return true;
-            if (leaf) finals.emplace_back(next);
-            return false;
-        })) {
-        ++s.skipped;
-        return;
+    if (f.into.size() == 1 && !cs.successors.contains(f.into.front())) {
+        finals.push_back(f.into.front());
+    } else if (!f.into.empty()) {
+        std::vector<std::string_view> pending(f.into.rbegin(), f.into.rend());
+        if (walkSuccessors(cs, std::move(pending), [&](std::string_view next, bool leaf) {
+                if (next == id) return true;
+                if (leaf) finals.emplace_back(next);
+                return false;
+            })) {
+            ++s.skipped;
+            return;
+        }
     }
     cs.successors[id] = std::move(f.into);
 

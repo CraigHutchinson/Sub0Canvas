@@ -82,7 +82,6 @@ struct Claim
     std::string reason;             ///< why it ended: the release's reason, `expired`, `retired`; for a refusal, the claim that blocked it
     std::vector<std::string> covers;   ///< what it covers now, as index keys (`block:b7`): a merged block's claim covers the survivor, a split's both parts
     Stamp at;
-    std::optional<std::vector<std::string>> within{};
 };
 
 /// What a refusal says (R-BB-6): who holds the target and until when.
