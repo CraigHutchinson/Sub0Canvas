@@ -205,10 +205,11 @@ returned 1,601 raw function-definition nodes, and the current brace provider ret
 projection is built and tested. The 40 files are the starting corpus for distinguishing grammar errors from an incomplete Canvas outline.
 
 A test-only C-family projection uses the shared engine. On 186 tracked C-family files from the local Canvas checkout, a GCC 15 Release probe built both
-block outlines for the same paths and texts. The brace reader produced 1,495 blocks and marked 2 files partial. The candidate produced 1,513 blocks and
-marked 40 files partial. Three interleaved passes over already loaded texts took 396–404 ms for the candidate and about 2 ms for braces.
-Parse-only passes took 368–372 ms, so parsing accounts for most of the cold cost. The totals cover base outlines. Per-file identity compatibility and
-full view and index latency still need to be measured.
+block outlines for the same paths and texts. Braces produced 1,495 blocks and marked 2 files partial. The candidate produced 1,513 blocks and marked
+6 partial. The grammar reported errors or missing nodes in 40 files. In 34 of them the only issue was its missing-type placeholder for valid braced
+parameter defaults. The projection tolerates that pattern only with an intact closing brace. Three interleaved passes over already loaded texts took
+421–448 ms for the candidate and about 2 ms for braces. Parse-only passes took 372–387 ms. The totals cover base outlines. Full view and index latency
+still need to be measured.
 
 The identity migration gate ran on the same bytes with the candidate registered for C and C++ only. It reported 1,419 carried identities, 94 added and
 76 unplaced across 31 of the 186 files. For example, the brace scanner reports seven blocks in `lib/tests/test_protocol_reflection.cpp`, which contains

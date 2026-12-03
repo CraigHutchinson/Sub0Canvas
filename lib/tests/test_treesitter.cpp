@@ -170,6 +170,17 @@ int main()
         const auto constructorTry = cpp.outline("Engine::Engine() try : state(0) {\n} catch (...) {\n    recover();\n}\n");
         CHECK(!constructorTry.partial);
         CHECK_EQ(shape(constructorTry.nodes), std::string("Engine::Engine 1-1-2-4;"));
+        const auto lambdas = cpp.outline("namespace api {\nconstexpr auto convert = [](int value) {\n"
+                                        "    auto step = [value] { return value + 1; };\n"
+                                        "    return step();\n};\n}\n");
+        CHECK(!lambdas.partial);
+        CHECK_EQ(shape(lambdas.nodes), std::string("api::convert 2-2-3-5;"));
+        const auto fixtureText = cpp.outline("int declaration(int n = {});\n"
+                                             "const char* fixture = R\"(\nint phantom() { return 9; }\n)\";\n"
+                                             "int real() { return 1; }\n");
+        CHECK(!fixtureText.partial);
+        CHECK_EQ(shape(fixtureText.nodes), std::string("real 5-5-5-5;"));
+        CHECK(cpp.outline("int declaration(int n = {);\nint real() { return 1; }\n").partial);
     }
     return finish();
 }

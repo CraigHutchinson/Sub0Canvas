@@ -92,9 +92,20 @@ int accessEnd(TSNode node)
     return lineOf(ts_node_end_point(ts_node_parent(node)));
 }
 
+/// The C++ grammar models a parameter's braced default as a compound literal with a missing type.
+bool bracedDefaultPlaceholder(TSNode missing)
+{
+    if (kindOf(missing) != "type_identifier") return false;
+    const auto literal = ts_node_parent(missing);
+    if (kindOf(literal) != "compound_literal_expression" || !ts_node_eq(field(literal, "type"), missing)) return false;
+    const auto parameter = ts_node_parent(literal);
+    return kindOf(parameter) == "optional_parameter_declaration" && ts_node_eq(field(parameter, "default_value"), literal)
+           && properCloser(field(literal, "value"));
+}
+
 void projectC(TSParser*, const Tree& tree, std::string_view text, OutlineDetail detail, Outline& out)
 {
-    out.partial = damaged(tree);
+    const bool parseHasErrors = damaged(tree);
     const auto lines = scan::splitViews(text);
     const bool targets = detail == OutlineDetail::foldTargets;
     std::vector<OutlineNode> extras;
@@ -102,15 +113,21 @@ void projectC(TSParser*, const Tree& tree, std::string_view text, OutlineDetail 
 
     int functionLast = 0;
     walk(tree, [&](TSNode node) {
+        if (parseHasErrors && !out.partial)
+            out.partial = ts_node_is_error(node) || (ts_node_is_missing(node) && !bracedDefaultPlaceholder(node));
         const auto syntaxKind = kindOf(node);
-        const bool function = syntaxKind == "function_definition";
+        const bool declaration = syntaxKind == "declaration" || syntaxKind == "field_declaration";
+        const auto declarator = declaration || syntaxKind == "function_definition" ? field(node, "declarator") : TSNode{};
+        const auto initializer = kindOf(declarator) == "init_declarator" ? field(declarator, "value") : TSNode{};
+        // The existing provider gives an identity to lambdas assigned at file scope.
+        const bool lambda = kindOf(initializer) == "lambda_expression";
+        const bool function = syntaxKind == "function_definition" || lambda;
         const auto container = scopeKind(node);
         const bool access = syntaxKind == "access_specifier";
-        const bool declaration = syntaxKind == "declaration" || syntaxKind == "field_declaration";
         if (!function && (!targets || (container.empty() && !access && !declaration))) return;
         const auto first = lineOf(ts_node_start_point(node));
         if (first <= functionLast) return;
-        auto body = field(node, "body");
+        auto body = field(lambda ? initializer : node, "body");
         if (function && ts_node_is_null(body) && ts_node_named_child_count(node) != 0)
             body = ts_node_named_child(node, ts_node_named_child_count(node) - 1);
         auto finalBody = body;
@@ -123,7 +140,7 @@ void projectC(TSParser*, const Tree& tree, std::string_view text, OutlineDetail 
         if (delimited && (!properCloser(body) || !properCloser(finalBody))) return;
 
         auto nameNode = node;
-        if (function || declaration) nameNode = declaredName(field(node, "declarator"));
+        if (function || declaration) nameNode = declaredName(declarator);
         else if (!access) nameNode = field(node, "name");
         const auto name = sourceOf(nameNode, text);
         if (name.empty() || ts_node_has_error(nameNode)) return;

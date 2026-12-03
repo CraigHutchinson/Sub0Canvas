@@ -28,7 +28,9 @@ not left on a second mechanism.
    conformance cases, the damage measurement of 7.10, and a comparison with `braces@5` over this family's repositories.
    Use the [candidate corpus results](../BLOCK_DISCOVERY.md#45-tree-sitter-for-every-language) to select fixtures from macro and conditional errors.
    Add bounded damaged-text recovery, verify macro-decorated declarations, and account for each unplaced identity in the corpus
-   reconciliation before changing the registry. Measure parse reuse against full view and index workloads before deciding the switch.
+   reconciliation before changing the registry.
+   The corpus holds identities for some assigned lambdas inside named functions. Include these in the migration fixtures and resolve how their attached
+   items carry to the enclosing function or a nested target. Measure parse reuse against full view and index workloads before deciding the switch.
 3. **The other languages**, in this order:
    * the brace languages in the registry: JavaScript, TypeScript (with TSX and JSX), C#, Java, Go, Rust; then Objective-C, Swift, Kotlin;
    * the project's own files: Markdown, JSON, YAML, CMake, Bash, PowerShell, TOML;
