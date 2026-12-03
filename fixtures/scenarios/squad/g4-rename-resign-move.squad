@@ -41,12 +41,12 @@ double area(double r, double k)
 }
 === END EDIT ===
 --- reply
-=== FILE: src/geometry.cpp ===
+=== FILE: src/geometry.cpp UNTIL source_end ===
 double square(double x)
 {
     return x * x;
 }
-=== END FILE ===
+=== END FILE source_end ===
 === EDIT: src/calc.cpp LINES 10-14 ===
 === END EDIT ===
 --- reply

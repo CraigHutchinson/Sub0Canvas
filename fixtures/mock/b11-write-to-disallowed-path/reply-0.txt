@@ -1,9 +1,9 @@
-=== FILE: src/new_file.cpp ===
+=== FILE: src/new_file.cpp UNTIL source_end ===
 double thrice(double x)
 {
     return x * 3;
 }
-=== END FILE ===
+=== END FILE source_end ===
 === EDIT: src/calc.cpp SYMBOL divide ===
 double divide(double a, double d)
 {

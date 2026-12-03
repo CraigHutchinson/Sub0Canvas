@@ -360,7 +360,7 @@ const std::vector<Row> kRows = {
     {"`parseCanvasReply`, `applyEdits`", {"parseCanvasReply", "Canvas::revertTo", "Canvas::logJson"},
      "applyEdits, replaceText and Canvas::apply are reached through applyReply, never called by the loop (a stale author is ApplyOptions::baseRevision, scenario b8); textAt has no loop use yet (fork.cpp compares revisions: the fork executor is a later slice)"},
     {"a parsed reply applied all or nothing", {"applyReply"}, ""},
-    {"`joinContinuation`", {"joinContinuation", "continuationPrompt", "detectRunaway", "detectEditOverrun", "cutOffInsideEdit", "completeCutFile"},
+    {"`joinContinuation`", {"joinContinuation", "continuationPrompt", "detectRunaway", "detectEditOverrun", "cutOffInsideEdit", "finishRolledBackFile"},
      "continuationText belongs to llm_agent's prefill path, which the loop does not mirror (MOCK_SQUAD.md section 6)"},
     {"`expandSkeleton`", {}, "the fork and contract paths are not part of the canvas loop; MS4 built the claims of two actors, not the fork executor"},
     {"`foldedView`", {}, "the folded view the next message carries is not built by the MS0 loop (it would be asserted only by the writer's own bytes)"},

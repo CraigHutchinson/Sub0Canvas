@@ -832,32 +832,6 @@ private:
         return "FILE would replace " + path + ", which exists and is not a stub. Improve it with edits instead.";
     }
 
-    /// `keptFileMadeWhole`: after a loop's rollback the worker moved on to other blocks; the FILE it had begun is closed and made whole from the file's
-    /// current revision (`completeCutFile`), and the new blocks follow it. Empty when the kept text is not an open FILE, or the reply continues it.
-    std::string keptFileMadeWhole(const std::string& kept, const std::string& next)
-    {
-        std::size_t h = kept.rfind("\n=== FILE:");
-        h = h == std::string::npos ? (kept.starts_with("=== FILE:") ? 0 : std::string::npos) : h + 1;
-        if (h == std::string::npos || kept.find("=== END FILE", h) != std::string::npos) return {};
-        const auto eol = kept.find('\n', h);
-        if (eol == std::string::npos) return {};
-        const std::string header = kept.substr(h, eol - h);
-        std::istringstream in(next);
-        std::string first;
-        while (std::getline(in, first) && (first.find_first_not_of(" \t\r") == std::string::npos || first.starts_with("```"))) {}
-        if (!first.starts_with("=== ") || first.starts_with("=== END") || first.substr(0, first.find_last_not_of(" \t\r") + 1) == header) return {};   // a continuation, or the file begun again
-        std::string path = header.substr(9);
-        if (const auto close = path.rfind("==="); close != std::string::npos) path.erase(close);
-        path.erase(0, path.find_first_not_of(" \t"));
-        path.erase(path.find_last_not_of(" \t\r") + 1);
-        std::size_t b = eol + 1;
-        if (kept.compare(b, 3, "```") == 0) b = kept.find('\n', b) == std::string::npos ? kept.size() : kept.find('\n', b) + 1;
-        const std::string body = kept.substr(b), previous = canvas_.has(path) ? canvas_.text(path) : std::string{};
-        lib("isPythonPath");
-        lib("completeCutFile");
-        return kept.substr(0, h) + header + "\n" + completeCutFileFor(path, body, previous) + "=== END FILE ===\n" + next;
-    }
-
     void record(const std::string& actor, std::string kind, std::string text, std::string verdict, std::string focus = {})
     {
         out_.outcomes.push_back({turns_ - 1, actor, std::move(kind), std::move(text), std::move(verdict), std::move(focus)});
@@ -932,7 +906,10 @@ private:
 
         // ---- continuation: a reply cut off at the token limit is continued by appending; after a loop's rollback the new reply joins the kept text ----
         std::string text;
-        if (const std::string whole = rolledBack_ ? keptFileMadeWhole(partial_, content) : std::string{}; !whole.empty()) {
+        if (const std::string whole = rolledBack_ ? finishRolledBackFile(partial_, content, [&](const std::string& path) -> const std::string& {
+                return canvas_.text(path);
+            }) : std::string{}; !whole.empty()) {
+            lib("finishRolledBackFile");
             text = whole;
         } else if (partial_.empty()) {
             text = content;

@@ -4,6 +4,7 @@
 /// wrong in a known way is cancelled early and re-prompted with the specific instruction; a reply cut off at the token limit is continued by appending, with
 /// the overlap between the partial text and its continuation removed. No I/O: every rule is a function of text, so each is tested with recorded replies.
 
+#include <functional>
 #include <map>
 #include <string>
 #include <string_view>
@@ -70,6 +71,10 @@ struct Runaway
 /// revision, so no code on either side is lost (owner, 2026-11-18): the cut text back to its last complete definition, then the functions of `previous`
 /// after the last one it reached (by name), in their order. `python` selects indentation instead of braces.
 [[nodiscard]] std::string completeCutFileFor(std::string_view path, std::string_view cut, const std::string& previous);
+
+/// If a worker moves on after rollback, finish a kept plain FILE and frame it before appending the next reply.
+[[nodiscard]] std::string finishRolledBackFile(std::string_view kept, std::string_view next,
+    const std::function<const std::string&(const std::string&)>& previousText);
 
 /// Whether a reply that ended at the token limit stopped inside an EDIT block (its last `=== EDIT:` has no `=== END EDIT ===`): such a reply is continued
 /// by appending, like a cut-off file (row 34).

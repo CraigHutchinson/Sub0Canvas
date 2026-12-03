@@ -1,6 +1,7 @@
 #include "sub0canvas/turn_control.hpp"
 #include "sub0canvas/outline.hpp"
 
+#include "reply_framing.hpp"
 #include "reply_rows.hpp"
 #include "scan.hpp"
 
@@ -493,6 +494,40 @@ bool endsInsideBlock(std::string_view text)
         for (char ch : text.substr(nl == std::string_view::npos ? 0 : nl + 1)) depth += ch == '{' ? 1 : ch == '}' ? -1 : 0;
     }
     return depth > 0;
+}
+
+std::string finishRolledBackFile(std::string_view kept, std::string_view next,
+    const std::function<const std::string&(const std::string&)>& previousText)
+{
+    auto start = kept.rfind("\n=== FILE:");
+    start = start == kept.npos ? (kept.starts_with("=== FILE:") ? 0 : kept.npos) : start + 1;
+    if (start == kept.npos || kept.find("=== END FILE", start) != kept.npos) return {};
+    const auto headerEnd = kept.find('\n', start);
+    if (headerEnd == kept.npos) return {};
+    const auto header = detail::trimReplyField(kept.substr(start, headerEnd - start));
+    if (!header.ends_with("===")) return {};
+    const auto path = detail::trimReplyField(header.substr(9, header.size() - 12));
+    if (path.empty() || path.contains(" UNTIL ") || path.contains(" BYTES ")) return {};
+
+    for (const auto raw : scan::splitViews(next)) {
+        const auto first = detail::trimReplyField(raw);
+        if (first.empty() || first.starts_with("```")) continue;
+        if (!first.starts_with("=== ") || first.starts_with("=== END") || first == header) return {};
+        auto body = kept.substr(headerEnd + 1);
+        if (body.starts_with("```")) {
+            const auto end = body.find('\n');
+            body = end == body.npos ? std::string_view{} : body.substr(end + 1);
+        }
+        const auto completed = completeCutFileFor(path, body, previousText(std::string(path)));
+        std::string framed(kept.substr(0, start));
+        framed += "=== FILE: " + std::string(path) + " BYTES " + std::to_string(completed.size()) + " ===\n";
+        framed += completed;
+        if (!completed.empty() && !completed.ends_with('\n')) framed += '\n';
+        framed += "=== END FILE ===\n";
+        framed += next;
+        return framed;
+    }
+    return {};
 }
 
 }  // namespace sub0canvas
