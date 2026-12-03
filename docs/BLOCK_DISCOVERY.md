@@ -209,7 +209,10 @@ block outlines for the same paths and texts. Braces produced 1,495 blocks and ma
 6 partial. The grammar reported errors or missing nodes in 40 files. In 34 of them the only issue was its missing-type placeholder for valid braced
 parameter defaults. The projection tolerates that pattern only with an intact closing brace. Three interleaved passes over already loaded texts took
 421–448 ms for the candidate and about 2 ms for braces. Parse-only passes took 372–387 ms. The totals cover base outlines. Full view and index latency
-still need to be measured.
+still need to be measured. The six remaining grammar cases are a conditional split around a dangling `else` in `app/git_source.cpp`,
+`operator new[]` in `bench/bench_canvas.cpp`, `#if __has_include(...)` in the mock consumer test, an unnamed bit-field in the reflection test,
+a pointer-to-member parameter without a name in `protocol/include/sub0protocol/layout.hpp`, and C++26 reflection expressions in
+`protocol/verify_reflection.hpp`.
 
 The identity migration gate ran on the same bytes with the candidate registered for C and C++ only. It reported 1,419 carried identities, 94 added and
 76 unplaced across 31 of the 186 files. For example, the brace scanner reports seven blocks in `lib/tests/test_protocol_reflection.cpp`, which contains

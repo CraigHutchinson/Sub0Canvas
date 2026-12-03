@@ -22,7 +22,8 @@ not left on a second mechanism.
      brace depth. A small cutter per family, used only on damaged text, is allowed.
    * **what else is language data:** leading targets (`outline_targets.hpp`), marker comments (`markers.cpp`), where `SYMBOL` inserts in C++ (`canvas.cpp`),
      the skeleton's default language, shebang detection, and `closer`, which the Python provider never sets (`outline.cpp` then points one line past the body).
-   * **cost:** a reused parser and a cache by content id (a parser is made per call, and damaged text is reparsed many times); bench the damaged worst case.
+   * **cost:** measure the existing per-thread parser reuse and the worst case for damaged text. `BlockIndex` already skips parsing unchanged indexed content.
+     Measure repeated folds and viewer reopens before adding a content-keyed cache. Include cold, warm and edited content and keep the memory cost visible.
 2. **C and C++**, where the risk is: valid files with `#if` branches or macros can parse with errors, and `partial` refuses `SYMBOL` creation and holds
    identities. Treat preprocessor nodes as transparent, keep "has an error node" apart from "partial", and cover a function defined in both branches. Then
    conformance cases, the damage measurement of 7.10, and a comparison with `braces@5` over this family's repositories.
