@@ -664,3 +664,96 @@ on its own needs the picker.
 | 8 | a derived row copied into an edit | **an exact copy is removed and reported** | the edit is refused |
 | 9 | overlay budget | **a quarter of the view's budget, then counts** | no separate share |
 | 10 | order on one line | **layer order, then kind, column, key; three per line** | by the time a record was written |
+
+## 14. Coherence pass: one rule per concept, edge cases, order (2026-12-03)
+
+Reviewed by reading the code at `4d5921f`; nothing was run. Cases marked † are inferred and need their test to confirm them. Where this section and an earlier
+one disagree, this one is the proposal and the earlier text is amended when its slice lands. The defaults of 14.4 are provisional until the owner says otherwise.
+
+### 14.1 Nine concepts, one rule each
+
+| concept | rule | where the code contradicts it today |
+|---|---|---|
+| source | a view reads `(path, revision)` through `DocumentSource`; every row, record and address carries both | `FoldRequest` has no revision; a request naming a path outside the view is dropped silently |
+| target | one target tree per file (root, regions, containers, access sections, boilerplate, functions, declarations; plus line ranges), built by one function | four builders: `sectionView`, `answerRead`, `regionFoldView` and `planFile` see different target sets, two by `bool python` |
+| address | what a view prints for a target resolves to that target alone at that revision | an unnamed function's fold prints `""`, which means the file; inline methods have no container name; overloads print as `f, f` |
+| level | five ordered levels; a step up shows more, or is skipped | `names` and `signatures` render a function alike; the brace rule "keep first and last line" is applied to Python classes, headings and the file |
+| request | `{address, expand or level, revision seen}`, relative to the level the target is shown at, never dropped silently | expanding the file returns it whole, which `answerRead` says never happens; a lower level is ignored without notice |
+| policy | data rules `{match, level, floor, priority}`, the only source of levels beside requests | the code's default is `declarations`, the design's L1; three presets carry their own rules |
+| budget | one picker over a pure cost per target and level, taken from the one renderer | `foldedView` estimates 60 per region; `FoldSpec` has no budget |
+| row | source rows carry the number column, derived rows six spaces and a sigil; all are data, strings only at the edge | the string presets return no rows |
+| echo | a reply line is an echo when it matches a derived row sent for that path in the session's window and is not in the file at the edit's base; echoes are removed and counted | matching is exact and ignores the file, so real source equal to a fold row is removed; **two number-column strippers**, `canvas.cpp` all or nothing, `edits.cpp` line by line (a Markdown line `1\|2` in a SEARCH loses `1\|`); a copied changed row keeps its `+` |
+
+**Remove or rename as the slices allow:** `FoldRegion`, `foldRegions*`, `bool python` and `isPythonPath` (one target tree); an `OutlineNode::closer` line in place of
+`bodyTo` meaning two things; one `worthFolding()` for the several minimum-fold rules; `Hidden` into `FoldRecord`; the function `foldView` and the type `FoldView`
+no longer sharing a name; `regionFoldView` once the command uses `foldView`; `answerRead` as an expand request through the one planner, with a line cap; one stripper.
+
+### 14.2 Edge cases
+
+| group | case: what it should do | test |
+|---|---|---|
+| addressing | overloads and repeated names: candidates printed as `f@12`, `f@30` | `ambiguous-candidates-addressable` |
+| addressing | inline method: `Class::method` resolves | `inline-method-container-address` |
+| addressing | unnamed target: addressed by its range | `fold-address-roundtrips` |
+| addressing | renamed between turns: a notice; the caller may pass a rename map | `request-renamed-target-noticed` |
+| addressing | line range asked against an older revision: refused with the current range, or mapped by caller hunks (today applied to the new text) | `request-stale-range-refused` |
+| addressing | path not in the view: a notice | `request-unknown-path-reported` |
+| addressing | `READ` of a path with spaces (today split on the space) | `read-path-with-spaces` |
+| addressing | `READ SYMBOL`: exactly the target's span (today one line past) | `read-symbol-exact-span` |
+| text | empty file: an `(empty file)` row | `empty-file-row` |
+| text | CRLF: stripped by every view; a line edit keeps the file's ending | `crlf-every-preset`, `lines-edit-keeps-eol` |
+| text | no final newline: a line edit does not add one | `lines-edit-keeps-missing-eol` |
+| text | byte-order mark: skipped when scanning † | `bom-first-line-recognised` |
+| text | not UTF-8: passed through with a notice | `non-utf8-noticed` |
+| text | very long line: clipped as a derived continuation row | `long-line-clipped` |
+| text | unbalanced brace mid-edit: fold the unparsed tail and name the line (today later functions are swallowed) | `unbalanced-tail-folded` |
+| languages | `#if`/`#else` with two openers †; braces in multi-line raw strings † | `preproc-branches-partial`, `raw-string-braces-ignored` |
+| languages | C++ signature over several lines; the `template<>` line inside the span | `cpp-multiline-signature`, `template-line-in-span` |
+| languages | Python: multi-line `def`; nested `def` addressable; a column-0 string †; mixed indentation † | `python-multiline-signature-stays`, `python-nested-def-target`, `python-col0-string`, `python-mixed-indent-partial` |
+| languages | HTML: `@media (...) {` is not a function †; Markdown headings nest by level | `html-inline-css-no-function`, `markdown-headings-nest` |
+| levels | every level holds the one below; a step that adds nothing is skipped or said | `fold-levels-superset`, `more-always-changes-or-says` |
+| levels | under three lines never folds, in every preset | `short-target-never-folds-any-preset` |
+| levels | a range inside a folded function keeps the signature | `range-in-fold-keeps-signature` |
+| overlays | a record on a file not shown goes to a stated "not placed" row, not the first file's footer | `overlay-unplaced-multi-file` |
+| echo | real source equal to a fold row is kept | `echo-real-source-line-kept` |
+| echo | a reindented echo, or one from an earlier turn, is removed | `echo-reindented-removed`, `echo-older-turn-removed` |
+| echo | a copied changed row `12\|+x` yields `x` | `number-column-exact-format` |
+| budget | the floor exceeds the budget: the view says by how much; ties broken by a total key | `fold-budget-deterministic` |
+| many writers | another writer commits between view and request: say what changed since | `since-you-looked-notice` |
+| many writers | another writer commits between view and line edit: the edit names its base; an overlap is refused | `lines-edit-stale-base-refused` |
+
+Language cases are provider changes, each behind the byte-identical dump, or the tree-sitter provider's job (BLOCK_DISCOVERY.md D3).
+
+### 14.3 Order, before F4
+
+Each test seen failing first. The open items of [BACKLOG.md](BACKLOG.md) "Folding" are folded in.
+
+| step | what | removes |
+|---|---|---|
+| C1 | the legacy preset opens every match again; addresses round-trip (ranges for unnamed, container names, `@line`) | the `""` target |
+| C2 | one echo rule and one number-column stripper (it loses text today, so early) | `stripNumbers`, `stripNumberColumn` |
+| C3 | one target tree for all four entry points | provider choice by `bool python` |
+| C4 | the `closer` field | the `python ?` branches, the `READ SYMBOL` off-by-one |
+| C5 | one minimum-fold rule; levels that add nothing skipped; `MORE` from the shown level; the missing level tests | the separate minimum rules |
+| C6 | requests carry the revision seen; unknown-path and stale-range notices | silent drops |
+| C7 | text shapes at the view boundary (BOM, CRLF, empty file, endings kept) | |
+| C8 | `sub0canvas fold` on `foldView`; structured overlay rows; cost per target and level; the additive provider signature; the file source's Windows paths | `regionFoldView` |
+
+Then F4, after which the presets go once Sub0Squad has moved, and O2, F5 to F8.
+
+### 14.4 Choices (default in bold)
+
+| # | choice | default | alternative |
+|---|---|---|---|
+| 1 | telling duplicates apart | **`name@line` at the shown revision** | `name#2` |
+| 2 | address grammar | **`path#seg/seg`, the language's spelling accepted as an alias** | per-language separators |
+| 3 | ambiguous names | **refused by `foldView`; the legacy preset opens every match until removed** | open every match everywhere |
+| 4 | echo window | **the last four views of the path, a line kept when it is in the file** | the current view only |
+| 5 | stale range | **refused showing the current range; mapped when hunks are passed** | applied as given |
+| 6 | expanding a whole file | **within budget, else the outline and a notice** | always |
+| 7 | long lines | **clipped at 1,000 characters** | never |
+| 8 | not UTF-8 | **passed through with a notice** | refused |
+| 9 | default level | **L1 outside the focus, as policy data** | `declarations` |
+| 10 | "changed since you looked" | **shown when the revision seen differs** | off |
+| 11 | Markdown headings | **nest by level** | flat |
+| 12 | `closer` | **a new field** | redefine `bodyTo` |

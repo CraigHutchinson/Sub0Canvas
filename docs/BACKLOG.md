@@ -18,21 +18,13 @@ Phase 2 is sequential (each slice is used before the next is built). The rest of
 
 * **Folding is a core feature to make solid** (owner, 2026-12-02): one model of targets (any block or range), detail levels, a default policy, expand and
   detail requests, a deterministic budget and annotations; design in [FOLDING.md](FOLDING.md), requirements R-FOLD-1..14, slices F0-F7 (its section 9).
-  M3 and F2 are built; M4, F3 and O1 only in part. **Before F4, in this order** (review of 2026-12-03; each with its test seen failing first):
-  1. **A regression a consumer sees:** `sectionView` and `answerRead` now refuse a name that fits more than one function, where `sectionView` opened every match.
-     Sub0Squad opens a worker's own function by name, so same-named methods in two classes, or overloads, would stay folded (read in the code, not reproduced).
-     Done: the preset opens every match again (or the squad passes an unambiguous address), pinned by a test with two classes that both have `run`, and Sub0Squad's suite green.
-  2. A detail request (`MORE`) raises a nested target from the level it is shown at, not from the view's level (R-FOLD-8). Done: `more-raises-one-level` on a nested target.
-  3. The missing F3 tests: `fold-levels-superset`, `fold-never-moves-a-block`, `file-target-line-and-names`, `fold-view-same-bytes-any-source` (Canvas and synthetic sources
-     included); then what they show of the level semantics (doc comments at signatures, types first in names).
-  4. `sub0canvas fold` uses `foldView` with a level and range options (it calls the region view today), so it can serve the F7 trials.
-  5. Overlay rows carry layer, item and placement as data, and cost is exposed per target and level: F4 needs both.
-  6. The `OutlineProvider::outline` detail parameter broke every outside provider: make it additive, or list the break in [INTEGRATION.md](INTEGRATION.md).
-  7. `FileSystemSource`: UTF-8 paths on Windows, a symlink-escape test and the check made on the opened file, `.git` left out of `list`, one unreadable entry not
-     making the whole listing unknown.
-  8. The requirement rows of R-FOLD name tests that exist, and their reasons are current; FOLDING.md sections 9, 11.1, 12 and 13.1 agree with 13.3.
-  Then F4 (budget, error-focus policy), the presets moved onto the one planner (today three: the two string views, the region view and the new one) with
-  `regionView` and the `bool python` calls removed once Sub0Squad has moved, O2 and F5-F8. The syntax comparison (F7) is a Sub0Squad dogfood job.
+  M3 and F2 are built; M4, F3 and O1 only in part. **Before F4: steps C1 to C8 of [FOLDING.md](FOLDING.md) section 14** (coherence pass of 2026-12-03, with its edge
+  cases and test names). First **C1**: `sectionView` now refuses a name that fits more than one function, where it opened every match, and Sub0Squad opens a worker's
+  own function by name (read in the code, not reproduced); done when two classes that both have `run` open again and Sub0Squad's suite is green. Then **C2**, the
+  second number-column stripper in `edits.cpp`, which can remove real text from a SEARCH block. Also open: the tests named in sections 9 and 13.3 that do not exist,
+  stale R-FOLD reasons in [REQUIREMENTS.md](REQUIREMENTS.md), FOLDING.md sections 9, 11.1, 12 and 13.1 brought into line with 13.3, and the `OutlineProvider`
+  signature break listed or undone.
+  Then F4 (budget, error-focus policy), the presets removed once Sub0Squad has moved, O2 and F5-F8. The syntax comparison (F7) is a Sub0Squad dogfood job.
 * **One surface, the project as a flattened view** (owner, 2026-12-02, "now or later"): folder and file as fold targets, runs of untouched files as one line,
   path-qualified addresses with per-file line numbers, file summaries ([FOLDING.md](FOLDING.md) section 11, R-FOLD-15..21). Recommended later, as slice F8 after
   F4; what F0 to F3 must keep so it stays additive is its 11.8 (R-FOLD-21).
