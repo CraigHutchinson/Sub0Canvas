@@ -199,6 +199,11 @@ The shared provider owns the parse and cursor traversal. Its language projection
 outlining thread. Python uses this engine. The C (v0.24.2) and C++ (v0.23.4) grammars are pinned through CPM and compile in the test build.
 `test_treesitter` verifies that both definitions in a valid conditional survive and that incomplete input can be followed by a clean parse.
 
+A raw survey of the 186 tracked C and C++ files at Canvas commit `4cf8e0c` (1,931,775 bytes) found error or missing nodes in 40 files. The grammars
+returned 1,601 raw function-definition nodes, and the current brace provider returned 1,505 blocks. These counts use different units until the C-family
+projection is built and tested. The 40 files are the starting corpus for distinguishing grammar errors from an incomplete Canvas outline.
+
+
 
 #### Declared and used names (owner, 2026-12-03; proposed, not reviewed, not built)
 
