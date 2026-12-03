@@ -181,13 +181,6 @@ std::pair<std::string_view, std::string_view> regionOf(std::string_view target)
     return {target.substr(0, at), target.substr(at + 1)};
 }
 
-/// Whether one region name is the other or holds it.
-bool nested(std::string_view a, std::string_view b)
-{
-    if (a.size() > b.size()) std::swap(a, b);
-    return b.starts_with(a) && (b.size() == a.size() || b[a.size()] == '.');
-}
-
 void indexClaim(ClaimState& cs, const Claim& c)
 {
     if (c.kind == TargetKind::region) cs.byPath[std::string{regionOf(c.target).first}].push_back(c.id);
@@ -205,35 +198,39 @@ void unindexClaim(ClaimState& cs, const Claim& c)
 /// The live claim in the way of a claim of `mode` on `covers` (and, when files cover blocks, on the file or the blocks of it), held by someone else than
 /// `holder` (null: anyone), at `at`. One scan per cover key: the claims on that target only.
 const Claim* findBlocker(const ClaimState& cs, const ClaimPolicy& policy, std::string_view mode, TargetKind kind, std::string_view target, std::string_view path,
-                         const Ids& covers, const WriterId* holder, Instant at)
+                         const Ids& covers, const WriterId* holder, Instant at, const std::optional<Ids>& within = {})
 {
     const Claim* found = nullptr;
-    auto scan = [&](const Ids* ids) {
-        if (ids == nullptr) return;
-        for (const std::string& id : *ids) {
-            const Claim& o = cs.claims.find(id)->second;
-            if (o.mode != mode || (holder != nullptr && o.holder == *holder) || !isLive(o, at)) continue;
-            // Several candidates: the earliest in merge order is the one named, so the answer is the same on every replica.
-            if (found == nullptr || std::tie(o.at.lamport, o.at.writer) < std::tie(found->at.lamport, found->at.writer)) found = &o;
-        }
+    const auto consider = [&](const Claim& other) {
+        if (other.mode != mode || (holder != nullptr && other.holder == *holder) || !isLive(other, at)) return;
+        if (found == nullptr || std::tie(other.at.lamport, other.at.writer) < std::tie(found->at.lamport, found->at.writer)) found = &other;
     };
-    auto bucket = [](const StringMap<Ids>& m, std::string_view key) { const auto it = m.find(key); return it == m.end() ? nullptr : &it->second; };
-    for (const std::string& key : covers) scan(bucket(cs.byKey, key));
-    if (kind == TargetKind::region) {   // an ancestor or a descendant of the region, on the same path
-        const auto [file, name] = regionOf(target);
-        if (const Ids* ids = bucket(cs.byPath, file))
-            for (const std::string& id : *ids) {
-                const Claim& o = cs.claims.find(id)->second;
-                if (o.kind != TargetKind::region || !nested(regionOf(o.target).second, name)) continue;
-                const Ids one{id};
-                scan(&one);
+    const auto bucket = [](const StringMap<Ids>& m, std::string_view key) {
+        const auto it = m.find(key);
+        return it == m.end() ? nullptr : &it->second;
+    };
+    const auto scan = [&](const Ids* ids) {
+        if (ids != nullptr)
+            for (const auto& id : *ids) consider(cs.claims.find(id)->second);
+    };
+    for (const auto& key : covers) scan(bucket(cs.byKey, key));
+    if (kind == TargetKind::block || kind == TargetKind::region) {
+        const std::string_view file = kind == TargetKind::region ? regionOf(target).first : path;
+        if (!file.empty()) {
+            if (const auto* ids = bucket(cs.byPath, file)) {
+                for (const auto& id : *ids) {
+                    const auto& other = cs.claims.find(id)->second;
+                    if (kind != TargetKind::region && other.kind != TargetKind::region) continue;
+                    if (!within || !other.within ||
+                        (kind == TargetKind::region && std::ranges::find(*other.within, target) != other.within->end()) ||
+                        (other.kind == TargetKind::region && std::ranges::find(*within, other.target) != within->end()))
+                        consider(other);
+                }
             }
-        if (policy.fileCoversBlocks) scan(bucket(cs.byKey, keyOf(TargetKind::file, file)));
+            if (policy.fileCoversBlocks) scan(bucket(cs.byKey, keyOf(TargetKind::file, file)));
+        }
     }
-    if (policy.fileCoversBlocks) {
-        if (kind == TargetKind::file) scan(bucket(cs.byPath, target));
-        else if (kind == TargetKind::block && !path.empty()) scan(bucket(cs.byKey, keyOf(TargetKind::file, path)));
-    }
+    if (policy.fileCoversBlocks && kind == TargetKind::file) scan(bucket(cs.byPath, target));
     return found;
 }
 
@@ -245,6 +242,7 @@ struct Fields
     std::string kind, target, path, mode, reason, text, carry;
     std::optional<std::int64_t> at, ttl;
     Ids into;
+    std::optional<Ids> within;
 };
 
 bool readFields(StoreState& s, const Event& e, Fields& f)
@@ -264,6 +262,10 @@ bool readFields(StoreState& s, const Event& e, Fields& f)
                 else if (k == "at") f.at = v.get_int64();
                 else if (k == "ttl") f.ttl = v.get_int64();
                 else if (k == "into") for (auto el : v.get_array()) f.into.push_back(json::toString(el));
+                else if (k == "within") {
+                    f.within.emplace();
+                    for (auto el : v.get_array()) f.within->push_back(json::toString(el));
+                }
             }
         });
         return true;
@@ -321,6 +323,7 @@ void reduceTake(StoreState& s, const Event& e, const ClaimPolicy& policy)
     c.kind = *kind;
     c.target = f.target;
     c.path = f.path;
+    c.within = std::move(f.within);
     c.mode = f.mode;
     c.holder = e.writer;
     c.taken = *f.at;
@@ -335,7 +338,7 @@ void reduceTake(StoreState& s, const Event& e, const ClaimPolicy& policy)
         return;
     }
     if (mode->exclusive) {
-        if (const Claim* blocker = findBlocker(cs, policy, c.mode, c.kind, c.target, c.path, c.covers, &c.holder, *f.at)) {
+        if (const Claim* blocker = findBlocker(cs, policy, c.mode, c.kind, c.target, c.path, c.covers, &c.holder, *f.at, c.within)) {
             c.status = ClaimStatus::refused;
             c.reason = blocker->id;
             c.covers.clear();
@@ -442,7 +445,7 @@ void reduceNote(StoreState& s, const Event& e)
 }
 
 std::string payloadOf(const std::vector<std::pair<std::string, std::string>>& strings, const std::vector<std::pair<std::string, std::int64_t>>& numbers = {},
-                      const Ids* into = nullptr, const char* carry = nullptr)
+                      const Ids* into = nullptr, const char* carry = nullptr, const Ids* within = nullptr)
 {
     json::Writer w;
     w.beginObject();
@@ -452,6 +455,11 @@ std::string payloadOf(const std::vector<std::pair<std::string, std::string>>& st
     if (into != nullptr) {
         w.key("into").beginArray();
         for (const std::string& i : *into) w.str(i);
+        w.endArray();
+    }
+    if (within != nullptr) {
+        w.key("within").beginArray();
+        for (const auto& region : *within) w.str(region);
         w.endArray();
     }
     w.endObject();
@@ -491,7 +499,7 @@ std::expected<void, ClaimRefusal> checkClaim(const Store& store, const ClaimPoli
     const Ids covers = coverKeys(cs, r.kind, r.target);
     if (covers.empty()) return bad(ClaimRefusal::Why::retired, std::format("block {} is retired: there is nothing to claim", r.target));
     if (!mode->exclusive) return {};
-    const Claim* blocker = findBlocker(cs, policy, r.mode, r.kind, r.target, r.path, covers, &self, now);
+    const Claim* blocker = findBlocker(cs, policy, r.mode, r.kind, r.target, r.path, covers, &self, now, r.within);
     if (blocker == nullptr) return {};
     return std::unexpected(ClaimRefusal{.why = ClaimRefusal::Why::conflict,
                                         .message = std::format("{} {} is held ({}) by {}/{} until {} (claim {})", targetKindName(r.kind), r.target, r.mode,
@@ -507,26 +515,75 @@ std::expected<Claim, ClaimRefusal> takeClaim(Store& store, const ClaimPolicy& po
     const Instant ttl = r.ttl.value_or(policy.mode(r.mode)->defaultTtl);
     const std::string id = std::format("{}/{}:{}", self.ns, self.writer, store.head() + 1);
     (void)store.emit(std::string{kTake}, id,
-                     payloadOf({{"kind", std::string{targetKindName(r.kind)}}, {"target", r.target}, {"path", r.path}, {"mode", r.mode}}, {{"at", now}, {"ttl", ttl}}));
+                     payloadOf({{"kind", std::string{targetKindName(r.kind)}}, {"target", r.target}, {"path", r.path}, {"mode", r.mode}}, {{"at", now}, {"ttl", ttl}},
+                               nullptr, nullptr, r.within ? &*r.within : nullptr));
     return *findClaim(store, id);
 }
 
 namespace {
 
-/// The names of the marker regions holding all of lines `from..to` (an insertion has `to == from - 1`), outermost first.
-void regionsHolding(const std::vector<OutlineNode>& nodes, int from, int to, std::vector<std::string>& out)
+Outline claimOutline(const std::string& path, const std::string& text)
 {
-    for (const OutlineNode& n : nodes) {
-        const bool inside = to < from ? from > n.first && from <= n.last : from > n.first && to < n.last;
-        if (!inside) continue;
-        if (n.kind == "region") out.push_back(n.name);
-        regionsHolding(n.children, from, to, out);
+    return nestInMarkerRegions(defaultLanguages().outline(path, text), text, path);
+}
+
+/// Collect regions containing a span or intersecting it, outermost first.
+void regionsAt(const std::vector<OutlineNode>& nodes, int from, int to, bool intersects, Ids& out)
+{
+    for (const auto& node : nodes) {
+        const bool insertion = to < from;
+        const bool inside = insertion ? from > node.first && from <= node.last : from > node.first && to < node.last;
+        const bool touches = insertion ? inside : to >= node.first && from <= node.last;
+        if (!(intersects ? touches : inside)) continue;
+        if (node.kind == "region") out.push_back(node.name);
+        regionsAt(node.children, from, to, intersects, out);
     }
+}
+
+const OutlineNode* findRegion(const std::vector<OutlineNode>& nodes, std::string_view name)
+{
+    for (const auto& node : nodes) {
+        if (node.kind == "region" && node.name == name) return &node;
+        if (const auto* child = findRegion(node.children, name)) return child;
+    }
+    return nullptr;
 }
 
 }  // namespace
 
-TxResult applyWithinClaims(Canvas& canvas, const Transaction& tx, const Store& store, const WriterId& writer, Instant now)
+std::expected<ClaimRequest, std::string> bindClaimRegions(const Canvas& canvas, ClaimRequest request, const BlockIndex* index)
+{
+    if (request.kind != TargetKind::block && request.kind != TargetKind::region) return request;
+    int first = 0, last = 0;
+    std::string_view regionName;
+    if (request.kind == TargetKind::block) {
+        const auto* block = index == nullptr ? nullptr : index->resolve(request.target);
+        if (block == nullptr) return std::unexpected("cannot locate block '" + request.target + "'");
+        request.path = block->path;
+        first = block->first;
+        last = block->last;
+    } else {
+        const auto [path, name] = regionOf(request.target);
+        request.path = path;
+        regionName = name;
+    }
+    if (!canvas.has(request.path)) return std::unexpected("cannot locate claims in '" + request.path + "'");
+    const auto outline = claimOutline(request.path, canvas.text(request.path));
+    if (outline.partial) return std::unexpected("cannot establish region nesting in the partial outline of '" + request.path + "'");
+    if (request.kind == TargetKind::region) {
+        const auto* node = findRegion(outline.nodes, regionName);
+        if (node == nullptr) return std::unexpected("cannot locate region '" + request.target + "'");
+        first = node->first;
+        last = node->last;
+    }
+    Ids& within = request.within.emplace();
+    regionsAt(outline.nodes, first, last, false, within);
+    for (auto& name : within) name = request.path + "#" + name;
+    return request;
+}
+
+TxResult applyWithinClaims(Canvas& canvas, const Transaction& tx, const Store& store, const WriterId& writer, Instant now,
+                           const BlockIndex* index)
 {
     const int head = canvas.revision(tx.path);
     const auto refuse = [&](std::string why) { return TxResult{.ok = false, .revision = head, .error = std::move(why)}; };
@@ -538,31 +595,50 @@ TxResult applyWithinClaims(Canvas& canvas, const Transaction& tx, const Store& s
     if (spans.empty()) spans.push_back({entry.from, entry.to, entry.delta});
     const std::string before = canvas.text(tx.path);
     // The same reading a view makes (docs/FOLDING.md): a marker inside a function is no region to either.
-    const auto read = [&](const std::string& text) { return nestInMarkerRegions(defaultLanguages().outline(tx.path, text), text, tx.path); };
-    const Outline regions = read(before);
+    const Outline regions = claimOutline(tx.path, before);
+    const auto& claimState = stateOf(store);
+    const auto pathClaims = claimState.byPath.find(tx.path);
     for (const CanvasChangeSpan& span : spans) {
-        std::vector<std::string> holding;
-        regionsHolding(regions.nodes, span.from, span.to, holding);
-        std::optional<Claim> other;
-        bool mine = false;
-        for (const std::string& name : holding)
-            for (const Claim& c : claimsOn(store, TargetKind::region, tx.path + "#" + name, now)) {
-                if (c.holder == writer) mine = true;
-                else if (!other) other = c;
+        if (pathClaims != claimState.byPath.end()) {
+            for (const auto& id : pathClaims->second) {
+                const auto& claim = claimState.claims.find(id)->second;
+                if (claim.kind != TargetKind::block || claim.mode != "write" || claim.holder == writer || !isLive(claim, now)) continue;
+                const bool blocked = index == nullptr || std::ranges::any_of(claim.covers, [&](const std::string& key) {
+                    const auto* block = index->resolve(key.substr(std::string_view("block:").size()));
+                    if (block == nullptr) return true;
+                    if (block->path != tx.path) return false;
+                    if (span.to < span.from) return span.from > block->first && span.from <= block->last;
+                    return span.from <= block->last && span.to >= block->first;
+                });
+                if (blocked) return refuse(std::format("block {} is held by {}/{} until {}", claim.target, claim.holder.ns,
+                                                       claim.holder.writer, claim.expires));
             }
+        }
+        Ids holding, touched;
+        regionsAt(regions.nodes, span.from, span.to, false, holding);
+        regionsAt(regions.nodes, span.from, span.to, true, touched);
+        bool mine = false;
+        for (const auto& name : touched) {
+            for (const auto& claim : claimsOn(store, TargetKind::region, tx.path + "#" + name, now)) {
+                if (claim.mode != "write") continue;
+                if (claim.holder != writer)
+                    return refuse(std::format("{} is held by {}/{} until {}", claim.target, claim.holder.ns, claim.holder.writer, claim.expires));
+                mine |= std::ranges::find(holding, name) != holding.end();
+            }
+        }
         if (mine) continue;
         std::string why = std::format("lines {}-{} of {} are not in a region {}/{} holds", span.from, span.to, tx.path, writer.ns, writer.writer);
-        if (other) why += std::format(": {} is held by {}/{} until {}", other->target, other->holder.ns, other->holder.writer, other->expires);
         return refuse(std::move(why));
     }
-    const Outline after = read(trial.text(tx.path));
+    const Outline after = claimOutline(tx.path, trial.text(tx.path));
     const auto count = [](const auto& self, const std::vector<OutlineNode>& nodes) -> std::size_t {
         std::size_t n = 0;
         for (const OutlineNode& node : nodes) n += (node.kind == "region" ? 1 : 0) + self(self, node.children);
         return n;
     };
     if ((after.partial && !regions.partial) || count(count, after.nodes) < count(count, regions.nodes)) return refuse("the change breaks the region markers of " + tx.path);
-    return canvas.apply(tx);
+    canvas = std::move(trial);
+    return done;
 }
 
 std::expected<Claim, std::string> renewClaim(Store& store, const WriterId& self, const std::string& claimId, std::optional<Instant> ttl, Instant now,

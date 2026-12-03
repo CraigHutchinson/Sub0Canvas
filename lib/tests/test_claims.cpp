@@ -78,6 +78,64 @@ int main()
 {
     const ClaimPolicy policy = ClaimPolicy::standard();
 
+    {   // An outer lease cannot authorize a write across another writer's undotted nested region.
+        Canvas canvas;
+        const std::string path = "test.cpp";
+        const std::string text = "// #region outer\nint a;\n// #region child\nint b;\n// #endregion\nint c;\n// #endregion\n";
+        canvas.addFile(path, text);
+        Store a = makeStore(kA), b = makeStore(kB);
+        ClaimRequest outer;
+        outer.kind = TargetKind::region;
+        outer.target = path + "#outer";
+        ClaimRequest child = outer;
+        child.target = path + "#child";
+        const auto outerBound = bindClaimRegions(canvas, outer);
+        const auto childBound = bindClaimRegions(canvas, child);
+        CHECK(outerBound && childBound);
+        if (outerBound && childBound) {
+            CHECK(takeClaim(a, policy, kA, *outerBound, 1000).has_value());
+            CHECK(!checkClaim(a, policy, kB, *childBound, 1010));
+            const auto duplicate = takeClaim(b, policy, kB, *childBound, 1000);
+            CHECK(duplicate);
+            a.merge(b.events());
+            if (duplicate) CHECK(findClaim(a, duplicate->id)->status == ClaimStatus::refused);
+            const Transaction nested{path, 1, "b", {{CanvasOp::Kind::replaceLines, 4, 4, {}, "int changed;\n"}}};
+            const auto conflict = applyWithinClaims(canvas, nested, a, kB, 1010);
+            CHECK(!conflict.ok && conflict.error.contains("p/a") && canvas.text(path) == text);
+        }
+
+    }
+
+    {   // Region and block leases conflict in both directions, and a sibling block remains free.
+        Canvas canvas;
+        const std::string path = "src/a.cpp";
+        const std::string text = "// #region one\nint first() { return 1; }\n// #endregion\n"
+                                 "// #region two\nint second() { return 2; }\n// #endregion\n";
+        canvas.addFile(path, text);
+        BlockIndex index;
+        index.update(path, text);
+        const Block* first = index.at(path, 2);
+        const Block* second = index.at(path, 5);
+        CHECK(first && second);
+        if (first && second) {
+            ClaimRequest region;
+            region.kind = TargetKind::region;
+            region.target = path + "#one";
+            const auto boundedRegion = bindClaimRegions(canvas, region);
+            const auto inside = bindClaimRegions(canvas, block(first->id), &index);
+            const auto sibling = bindClaimRegions(canvas, block(second->id), &index);
+            CHECK(boundedRegion && inside && sibling);
+            if (boundedRegion && inside && sibling) {
+                Store a = makeStore(kA), b = makeStore(kB);
+                CHECK(takeClaim(a, policy, kA, *boundedRegion, 1000));
+                CHECK(!checkClaim(a, policy, kB, *inside, 1010));
+                CHECK(checkClaim(a, policy, kB, *sibling, 1010));
+                CHECK(takeClaim(b, policy, kB, *inside, 1000));
+                CHECK(!checkClaim(b, policy, kA, *boundedRegion, 1010));
+            }
+        }
+    }
+
     {
         // The take event: its bytes, its id, its expiry (R-BB-6: expiry is at + ttl), the item held, the holder from the log.
         Store a = makeStore(kA);
@@ -430,11 +488,13 @@ int main()
         MemoryLog log;
         Store a = makeStore(kA, ClaimPolicy::standard(), &log);
         const ClaimPolicy policy = ClaimPolicy::standard();
-        const auto region = [](const std::string& name) {
+        const auto region = [&](const std::string& name) {
             ClaimRequest r;
             r.kind = TargetKind::region;
             r.target = "index.js#" + name;
-            return r;
+            auto bound = bindClaimRegions(canvas, r);
+            CHECK(bound);
+            return bound.value_or(r);
         };
         CHECK(takeClaim(a, policy, kA, region("app.core"), 100).has_value());
         Store b = makeStore(kB);

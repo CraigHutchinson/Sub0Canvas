@@ -23,7 +23,6 @@ The remaining folding and outlining work is one package, in order: [sessions/fol
 
 | order | fault | test |
 |---|---|---|
-| E4 | Region claims know nesting only by dotted name, while regions nest by line range: two writers can hold an outer and an inner region and both write the inner one. Block claims and region claims never block each other | `nested-undotted-regions-claims-exclusive`, `block-and-region-claims-conflict` |
 | E5 | A whole-file write ignores the base revision and silently overwrites later commits (the raw API; `Session` refuses it) | `whole-file-stale-base-refused` |
 | E6 | `applyEdits` sorts line edits unstably: `LINES 5` with `AFTER 5` depends on the standard library, and `AFTER` gets no overlap check | `edits-same-line-after-and-lines-deterministic` |
 | E7 | Block merges that form a cycle retire both blocks' claims, and a split cycle branches about 2^32 times during replay (`claims.cpp` `resolveInto`; the second part inferred) | `carry-cycle-resolves-bounded` |

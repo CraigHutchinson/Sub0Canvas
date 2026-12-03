@@ -37,7 +37,7 @@ using Instant = std::int64_t;
 using Clock = std::function<Instant()>;
 
 /// What a claim covers. An item is a store key, a block is a `BlockIndex` id (resolved through merges, splits and retirements), a file is a path, and a region is
-/// `path#name` of a `// #region name` marker region (blocks.hpp), a dotted name nesting: a claim on it covers its nested regions.
+/// `path#name` of a `// #region name` marker region (blocks.hpp). Its source nesting is bound before the claim is taken.
 enum class TargetKind { item, block, file, region };
 [[nodiscard]] std::string_view targetKindName(TargetKind k);
 [[nodiscard]] std::optional<TargetKind> parseTargetKind(std::string_view name);
@@ -82,6 +82,7 @@ struct Claim
     std::string reason;             ///< why it ended: the release's reason, `expired`, `retired`; for a refusal, the claim that blocked it
     std::vector<std::string> covers;   ///< what it covers now, as index keys (`block:b7`): a merged block's claim covers the survivor, a split's both parts
     Stamp at;
+    std::optional<std::vector<std::string>> within{};
 };
 
 /// What a refusal says (R-BB-6): who holds the target and until when.
@@ -103,7 +104,12 @@ struct ClaimRequest
     std::string path;               ///< a block's file (optional)
     std::string mode = "write";
     std::optional<Instant> ttl;
+    std::optional<std::vector<std::string>> within{};   ///< containing region targets at the same source pin
 };
+
+/// Read a region's ancestry, or a block's containing regions using the index of the shown canvas revision.
+[[nodiscard]] std::expected<ClaimRequest, std::string> bindClaimRegions(
+    const Canvas& canvas, ClaimRequest request, const BlockIndex* index = nullptr);
 
 /// Registers the reducers of every kind in this header; false when one of the kinds already has a reducer. The policy is copied into them.
 [[nodiscard]] bool registerClaimReducers(ReducerRegistry& registry, ClaimPolicy policy = ClaimPolicy::standard());
@@ -118,8 +124,10 @@ struct ClaimRequest
 [[nodiscard]] std::expected<Claim, ClaimRefusal> takeClaim(Store& store, const ClaimPolicy& policy, const WriterId& self, const ClaimRequest& request, Instant now);
 /// Applies `tx` to `canvas` only when every line it changes lies inside a region `writer` holds a live claim on at `now` (between the markers: a marker line is
 /// no claim's to change) and the markers stay balanced; otherwise nothing changes and the error names the holder of the region in the way and its expiry. A
-/// stale base revision is rebased first, as `Canvas::apply` does.
-[[nodiscard]] TxResult applyWithinClaims(Canvas& canvas, const Transaction& tx, const Store& store, const WriterId& writer, Instant now);
+/// stale base revision is rebased first, as `Canvas::apply` does. The current block index locates any competing block leases;
+/// without it, a competing block lease of the same file prevents a write through a region.
+[[nodiscard]] TxResult applyWithinClaims(Canvas& canvas, const Transaction& tx, const Store& store, const WriterId& writer, Instant now,
+                                        const BlockIndex* index = nullptr);
 
 /// Extends a live claim of `self` to `now + ttl` (clamped; never shortened). An error when the claim is unknown, not live at `now`, or not `self`'s.
 [[nodiscard]] std::expected<Claim, std::string> renewClaim(Store& store, const WriterId& self, const std::string& claimId, std::optional<Instant> ttl, Instant now,

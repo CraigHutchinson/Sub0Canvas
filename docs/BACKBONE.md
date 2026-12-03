@@ -166,7 +166,9 @@ void acknowledge(Subscription& sub, std::uint64_t upTo);   // the cursor moves o
 * Delivery is pull. A consumer asks for its inbox when it is ready (a worker at its next turn, a scheduler on a tick, a person on opening the view).
   Push (webhooks, a file watcher) only feeds the log; it never calls a subscriber. That keeps the core free of threads and callbacks.
 * **Region claims (2026-12-02):** a fourth target, `region` (`path#name` of a `// #region` marker region), and `applyWithinClaims`, which applies a canvas
-  transaction only inside the writer's claimed regions (`test_claims`). Region and block claims do not yet see each other, and nothing renews a region claim.
+  transaction only inside the writer's claimed regions (`test_claims`). `bindClaimRegions` derives parent regions from the shown file and its
+  block index. The take records that ancestry so replicas settle the same overlaps. When ancestry is unavailable, overlapping kinds on the same
+  file are mutually exclusive. Applying writes checks the current region tree and can use the current index to check competing block leases.
 * **As built (B2)**, [inbox.hpp](../lib/include/sub0canvas/inbox.hpp), new files only (store.hpp and store.cpp untouched): `SubscriptionQuery : Query` adds `blocks`, `paths` (string prefixes of an anchor's path) and `events`
   (kinds, whole or bare name); a `Subscription` is `{id, owner, query, cursor, seen}`. Subscribing, unsubscribing and acknowledging are events (`sub.subscribe@1`, `sub.unsubscribe@1`, `sub.ack@2`) folded into
   `StoreState::ext<SubscriptionState>()` by reducers that `registerSubscriptionReducers(registry)` adds, so replay gives the same state. **What has been seen is a frontier**, a lamport value per writer ([AGENT_REVIEW.md](AGENT_REVIEW.md) section 6), so an event that another writer

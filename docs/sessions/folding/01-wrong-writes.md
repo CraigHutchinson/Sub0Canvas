@@ -10,7 +10,7 @@ Stop the library writing something other than what a reply meant. Not folding's 
 
 Each starts with its named test seen failing, because the faults were found by reading and are not reproduced.
 
-1. **E4** (two writers in one region), then E5 to E8.
+1. E5 to E8.
 2. Update the Sub0Squad producer and prove the full suite against the strict reply framing.
 3. The other half of the old L0 item: a `SYMBOL` edit that matches no block must not append a duplicate when the outline is partial or a declaration of that name
    exists (test `symbol-nested-def-refused`).
