@@ -105,9 +105,10 @@ struct CanvasReply
     std::string searchEdits;
     std::vector<ReadRequest> reads;
     std::string error;                                 ///< a block that could not be read, named; the reply is then not applied at all
+    std::size_t foldEchoesRemoved = 0;
     [[nodiscard]] bool hasEdits() const { return !transactions.empty() || !wholeFiles.empty() || !searchEdits.empty(); }
 };
-[[nodiscard]] CanvasReply parseCanvasReply(const std::string& reply);
+[[nodiscard]] CanvasReply parseCanvasReply(const std::string& reply, const FoldEchoes& echoes = {});
 
 /// How a parsed reply is applied to a canvas (`applyReply`).
 struct ApplyOptions
@@ -124,6 +125,7 @@ struct ApplyOptions
 struct ReplyApplied
 {
     std::vector<std::string> skipped;
+    std::size_t foldEchoesRemoved = 0;
 };
 
 /// Apply a parsed reply to the canvas, as one unit (docs/REQUIREMENTS.md R-EDIT-7, R-CAN-1): whole files first, then each file's operations as one
@@ -136,6 +138,7 @@ struct ReplyApplied
 
 /// Parse `reply` and apply it, all or nothing, to a canvas holding `files`: the files afterwards, or why it was refused (a reply with no edit is refused).
 [[nodiscard]] std::expected<std::map<std::string, std::string>, std::string> applyReplyText(const std::string& reply, const std::map<std::string, std::string>& files,
-                                                                                          const std::set<std::string>& allowed, const std::string& by);
+                                                                                          const std::set<std::string>& allowed, const std::string& by,
+                                                                                          const FoldEchoes& echoes = {});
 
 }  // namespace sub0canvas

@@ -6,6 +6,7 @@
 
 #include <cstddef>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -75,6 +76,10 @@ struct FoldView
 
 /// Render the numbered and derived rows used by agent views. Frontends can consume the same rows directly.
 [[nodiscard]] std::string renderFoldView(const FoldView& view);
+
+/// Exact lines emitted by the renderer that represent view data rather than source.
+using FoldEchoes = std::set<std::string, std::less<>>;
+void collectFoldEchoes(const FoldView& view, FoldEchoes& echoes);
 
 enum class FoldRequestKind { expand, detail };
 

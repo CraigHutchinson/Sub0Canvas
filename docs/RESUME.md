@@ -32,7 +32,7 @@ Designed, not built: the authoring tool beyond the snapshot ([AUTHORING.md](AUTH
 **Folding is a core feature being made solid (owner, 2026-12-02).** Read [FOLDING.md](FOLDING.md): the owner's words, the model (targets, five detail levels,
 requests, budget, annotations), the review of the region view, one view over one file or many (section 11), the module plan (section 12), and pluggable sources
 and layers shown inline (section 13). Requirements: R-FOLD in [REQUIREMENTS.md](REQUIREMENTS.md).
-* **Next, in order** ([FOLDING.md](FOLDING.md) section 13.3): O1 (inline overlays), F4 (the budget and preset migration), O2, F5 to F8.
+* **Next, in order** ([FOLDING.md](FOLDING.md) section 13.3): F4 (the budget, error-focus policy, and preset migration), O2, F5 to F8.
 * **Consumer plan:** Sub0Squad's [many writers on one file](https://github.com/CraigHutchinson/Sub0Squad/blob/main/docs/sessions/many-writers-after-backbone.md)
   waits for backbone steps K1 to K4; K0 (region folds) is done.
 * **Keep a clean ship:** a slice that brings a better mechanism removes what it replaces.

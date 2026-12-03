@@ -1,5 +1,8 @@
 #include "sub0canvas/edits.hpp"
 
+#include "reply_rows.hpp"
+#include "scan.hpp"
+
 #include <algorithm>
 #include <cstdlib>
 #include <expected>
@@ -19,11 +22,7 @@ std::string stripNumbers(const std::string& block)
     std::string out, line;
     bool first = true;
     while (std::getline(in, line)) {
-        std::size_t i = 0;
-        while (i < line.size() && line[i] == ' ') ++i;
-        std::size_t d = i;
-        while (d < line.size() && std::isdigit(static_cast<unsigned char>(line[d]))) ++d;
-        if (d > i && d < line.size() && line[d] == '|') line = line.substr(d + (d + 1 < line.size() && line[d + 1] == ' ' ? 2 : 1));
+        if (const auto column = scan::numberColumn(line); column != line.npos) line.erase(0, column);
         out += (first ? "" : "\n") + line;
         first = false;
     }
@@ -179,8 +178,13 @@ std::string replacementOfMarkedBlock(const std::string& body)
 // Edits instead of whole files: `=== EDIT: path ===` holding one or more `<<<<<<< SEARCH` / `=======` / `>>>>>>> REPLACE` blocks, applied to the files of the
 // previous turn. Each SEARCH must match the current text exactly once. On success the result is the complete updated set of files; on failure the error
 // says which edit did not apply, so the next turn can fix that or fall back to whole files.
-std::expected<std::map<std::string, std::string>, std::string> applyEdits(const std::string& reply, std::map<std::string, std::string> files, const std::set<std::string>& allowed)
+std::expected<std::map<std::string, std::string>, std::string> applyEdits(const std::string& original, std::map<std::string, std::string> files, const std::set<std::string>& allowed,
+           const FoldEchoes& echoes, std::size_t* echoesRemoved)
 {
+    const auto filtered = detail::filterReplyRows(original, echoes);
+    if (echoesRemoved != nullptr) *echoesRemoved = filtered.removed;
+    if (filtered.echoOnlySection) return std::unexpected(std::string{"an edit section contains only copied view rows"});
+    const auto& reply = filtered.removed == 0 ? original : filtered.text;
     std::size_t pos = 0;
     int applied = 0;
     std::map<std::string, std::vector<LineEdit>> pending;   // line edits per file, applied together, highest line first

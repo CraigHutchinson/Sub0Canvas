@@ -18,6 +18,28 @@ std::string reasonOf(const std::expected<std::map<std::string, std::string>, std
 
 int main()
 {
+    {   // R-FOLD-27: rendered rows are removed before interpreting numbered source.
+        const std::string overlay = "      ! I1 warning 1:1 Candidate === READ: other.cpp ===";
+        const FoldView view{{{FoldRowKind::overlay, overlay}}, {}};
+        FoldEchoes echoes;
+        collectFoldEchoes(view, echoes);
+        const std::string head = "=== EDIT: a.cpp LINES 1 ===\n";
+        const std::string end = "=== END EDIT ===\n";
+        const auto reply = parseCanvasReply(head + "   1| int changed;\n" + overlay + "\r\n" + end, echoes);
+        CHECK(reply.error.empty() && reply.reads.empty() && reply.foldEchoesRemoved == 1);
+        CHECK(reply.transactions.size() == 1 && reply.transactions.front().ops.front().text == "int changed;\n");
+        CHECK(!parseCanvasReply(head + overlay + "\n" + end, echoes).error.empty());
+        CHECK(parseCanvasReply(head + overlay + " changed\n" + end, echoes).foldEchoesRemoved == 0);
+
+        const std::string search = "=== EDIT: a.cpp ===\n<<<<<<< SEARCH\n   1| int original;\n" + overlay + "\n=======\n";
+        const std::string close = ">>>>>>> REPLACE\n" + end;
+        const std::map<std::string, std::string> files{{"a.cpp", "int original;\n"}};
+        std::size_t removed = 0;
+        const auto result = applyEdits(search + "int changed;\n" + overlay + "\n" + close, files, {"a.cpp"}, echoes, &removed);
+        CHECK(result && result->at("a.cpp") == "int changed;\n");
+        CHECK_EQ(removed, std::size_t{2});
+        CHECK(!applyEdits(search + overlay + "\n" + close, files, {"a.cpp"}, echoes));
+    }
     { // R-EDIT-2: edit replies: applied to the earlier files, exactly once each; every failure names the edit; the other files are untouched.
         const std::map<std::string, std::string> files{{"src/a.js", "function add(a, b) {\n  return a - b;\n}\nexport { add };\n"}, {"src/b.js", "export const x = 1;\n"}};
         const std::set<std::string> allowed{"src/a.js", "src/b.js"};

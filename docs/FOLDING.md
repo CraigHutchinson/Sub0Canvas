@@ -113,6 +113,8 @@ one that crosses a fold boundary. When provided, a region qualifier is part of t
 written by the shared renderer without building the output string. `test_folding` checks level nesting, request scoping, line ranges and cost.
 `test_git_source` compares the five renderings from memory, a worktree and Git (both access paths when libgit2 is enabled).
 The `fold view` Sub0Perf rows measure pinned-file planning and rendered byte counting independently.
+On a local Linux sample with five interleaved rounds of the seeded 100,000-line corpus, the medians were 14.59 ms
+for planning and 2.24 ms for byte counting. The host has no accepted timing baseline.
 
 ### 4.3 Default level policy
 
@@ -596,6 +598,12 @@ LAYERED_DOCUMENT.md), or as an overlay.
    (default a quarter); past it, records demote to counts in the order `(kind, distance from focus, layer order, key)`. Same inputs (texts, records and their
    placements, spec, budget) give the same bytes (R-FOLD-9). Overlays are **off unless the spec names them**, because of the measurement above.
 
+The view accepts ordered `FoldOverlay` groups whose anchors have already been resolved by the caller. It emits overlay rows and footers,
+and exposes record counts on each fold. A repeated anchor produces a back reference after the first visible occurrence. For agent replies,
+collect the rendered derived lines with `collectFoldEchoes` and pass that set to the reply parser and the streaming check.
+The edit appliers report the removal count. A section that would become empty when its only contents are copied rows is refused.
+The policy rule for opening error targets and the overlay share belong to the shared budget work.
+
 **Worked example.** `calc.cpp` at revision 7, the `issues` layer of this turn's verdict and a `review` layer written at revision 5 active over it, a budget that
 keeps one of the two functions holding an error open:
 
@@ -635,7 +643,7 @@ F0 is done. M1 to M4 stay first, with two amendments; F1 and F3 gain parts; two 
 | **M4** (amended) | `FileSystemSource` in `app/`; `sub0canvas fold` reads through it | `app` test `fs-source-list-read-deterministic` (sorted listing, unreadable is unknown) and the fold command on a fixture | none |
 | **F1** (amended) | the data holds every derived row with its kind (fold, overlay, footer, request), never numbered | `fold-view-structured-matches-text` | none |
 | **F3** (amended) | Source-backed `foldView` and detail levels implemented. Converge the legacy presets and migrate their consumers with F4's shared budget, then remove the superseded entry points. | `test_folding`, `test_git_source` (memory, worktree, Git CLI, libgit2). Exercise the Canvas source as part of the consumer migration. | none in Canvas |
-| **O1** (new, after F3, before F4) | overlays inline: placement, counts on fold lines, layer order, stale and moved records, derived rows refused as text by the reply readers; the error-opens-its-function policy rule replaces `layerFocus` as focus | `test_folding` `overlay-inline-placement-and-order`, `overlay-in-fold-counted`, `overlay-stale-record-not-placed`; `test_edits` `overlay-row-never-written` | Sub0Squad `SUB0SQUAD_OVERLAY=issues` (off by default; paired-seed arm against today's verdict text) |
+| **O1** (new, after F3, before F4) | overlays inline: placement, counts on fold lines, layer order, stale and moved records, derived rows refused as text by the reply readers; the error-opens-its-function policy rule replaces `layerFocus` as focus when F4 adds the policy and floors | `test_folding` `overlay-inline-placement-and-order`, `overlay-in-fold-counted`, `overlay-stale-record-not-placed`; `test_edits` `overlay-row-never-written` | Sub0Squad `SUB0SQUAD_OVERLAY=issues` (off by default; paired-seed arm against today's verdict text) |
 | **F4** (amended) | overlay rows in the cost; the overlay share | `fold-budget-deterministic` with overlays | none |
 | **O2** (new, after F4) | layer records as targets at the five levels; `layerSummary`, `layerInline`, `layerDetail` become presets, removed once Sub0Squad has moved | `test_doc_layers` `layer-fold-levels-superset` (each level holds the one below; the presets' output unchanged on the tier 0 verdicts) | none in Canvas |
 

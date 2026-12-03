@@ -9,6 +9,17 @@
 
 namespace sub0canvas::scan {
 
+/// The offset after the displayed line number and its separator, or npos.
+inline std::size_t numberColumn(std::string_view line)
+{
+    std::size_t i = 0;
+    while (i < line.size() && line[i] == ' ') ++i;
+    std::size_t d = i;
+    while (d < line.size() && line[d] >= '0' && line[d] <= '9') ++d;
+    if (d == i || d >= line.size() || line[d] != '|') return std::string_view::npos;
+    return d + (d + 1 < line.size() && line[d + 1] == ' ' ? 2 : 1);
+}
+
 /// The same lines as `splitLines`, as views into `text` (which must outlive them): no copy, no stream, one memchr per line. A CR stays; a final
 /// newline gives no empty last line; an empty text gives no line.
 inline std::vector<std::string_view> splitViews(std::string_view text)

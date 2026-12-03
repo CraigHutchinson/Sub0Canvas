@@ -11,6 +11,15 @@ using namespace sub0canvas;
 
 int main()
 {
+    {   // Removing a generated row preserves the byte offset of the streaming rollback.
+        const std::string overlay = "      ! I2 warning 1:1 check this\n";
+        const std::string code = "int assigned = 1;\n";
+        RunawayLimits limits;
+        limits.maxRepeats = 2;
+        const auto stopped = detectRunaway(overlay + code + code, {}, limits, {overlay.substr(0, overlay.size() - 1)});
+        CHECK(stopped.kind == "repeat");
+        CHECK_EQ(stopped.keep, overlay.size() + code.size());
+    }
     {
         // trimOverlap: the longest suffix that is a prefix, at least 8 characters, and never indentation alone.
         CHECK_EQ(trimOverlap("throw Error(\"sqrt requires", "sqrt requires 1 argument\");"), std::string(" 1 argument\");"));

@@ -1,6 +1,8 @@
 #include "sub0canvas/turn_control.hpp"
 #include "sub0canvas/outline.hpp"
 
+#include "scan.hpp"
+
 #include <algorithm>
 #include <cctype>
 #include <sstream>
@@ -12,7 +14,8 @@ namespace sub0canvas {
 namespace {
 
 /// The complete lines of `text` (a last line without its newline is still being written and is left out).
-std::vector<std::string> completeLines(std::string_view text)
+std::vector<std::string> completeLines(std::string_view text, const FoldEchoes* echoes = nullptr,
+                                       std::vector<std::size_t>* ends = nullptr)
 {
     std::vector<std::string> v;
     std::size_t pos = 0;
@@ -21,8 +24,10 @@ std::vector<std::string> completeLines(std::string_view text)
         if (nl == std::string_view::npos) break;
         std::string line(text.substr(pos, nl - pos));
         if (!line.empty() && line.back() == '\r') line.pop_back();
-        v.push_back(std::move(line));
         pos = nl + 1;
+        if (echoes != nullptr && echoes->contains(line)) continue;
+        v.push_back(std::move(line));
+        if (ends != nullptr) ends->push_back(pos);
     }
     return v;
 }
@@ -32,17 +37,6 @@ std::string trimmed(const std::string& l)
     const auto a = l.find_first_not_of(" \t");
     if (a == std::string::npos) return {};
     return l.substr(a, l.find_last_not_of(" \t") - a + 1);
-}
-
-/// The offset after a `  12| ` number column, or npos.
-std::size_t numberColumn(const std::string& line)
-{
-    std::size_t i = 0;
-    while (i < line.size() && line[i] == ' ') ++i;
-    std::size_t d = i;
-    while (d < line.size() && std::isdigit(static_cast<unsigned char>(line[d]))) ++d;
-    if (d == i || d >= line.size() || line[d] != '|') return std::string::npos;
-    return d + (d + 1 < line.size() && line[d + 1] == ' ' ? 2 : 1);
 }
 
 std::vector<std::string> linesOf(const std::string& text)
@@ -55,9 +49,10 @@ std::vector<std::string> linesOf(const std::string& text)
 
 }  // namespace
 
-Runaway detectRunaway(std::string_view reply, const std::map<std::string, std::string>& drafts, const RunawayLimits& lim)
+Runaway detectRunaway(std::string_view reply, const std::map<std::string, std::string>& drafts, const RunawayLimits& lim, const FoldEchoes& echoes)
 {
-    const auto lines = completeLines(reply);
+    std::vector<std::size_t> filteredEnds;
+    const auto lines = echoes.empty() ? completeLines(reply) : completeLines(reply, &echoes, &filteredEnds);
 
     // 1. A SEARCH block that goes on and on: the worker is copying the file to change a few lines of it.
     if (lim.maxSearchLines > 0) {
@@ -84,6 +79,7 @@ Runaway detectRunaway(std::string_view reply, const std::map<std::string, std::s
         };
         // The reply up to the start of line `n` (complete lines are judged, so line n starts after the n-th newline): what a rollback keeps.
         const auto upToLine = [&](std::size_t n) {
+            if (!echoes.empty()) return n == 0 ? 0 : filteredEnds.at(n - 1);
             std::size_t at = 0;
             for (std::size_t i = 0; i < n; ++i) { const auto nl = reply.find('\n', at); if (nl == std::string_view::npos) return reply.size(); at = nl + 1; }
             return at;
@@ -168,7 +164,7 @@ Runaway detectRunaway(std::string_view reply, const std::map<std::string, std::s
         int echoed = 0;
         for (const auto& l : lines) {
             if (l.starts_with("=== ")) { echoed = 0; continue; }   // counted per block: one block of that many numbered lines is a copy
-            if (numberColumn(l) != std::string::npos) ++echoed;
+            if (scan::numberColumn(l) != std::string::npos) ++echoed;
             if (echoed >= lim.restateMinLines)
                 return {"view-echo", "Your reply was stopped: it was copying the numbered view back (the `N| ` numbers are not part of the file). Reply with only the lines that change, without the number column:\n"
                                          "=== EDIT: <path> LINES a-b ===\n<the new text for those lines>\n=== END EDIT ==="};

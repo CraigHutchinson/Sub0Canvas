@@ -8,6 +8,8 @@
 #include <string>
 #include <string_view>
 
+#include "sub0canvas/outline.hpp"
+
 namespace sub0canvas {
 
 /// When a streaming reply is cancelled. The defaults are the figures the first 35B runs suggested; a limit of 0 turns its rule off.
@@ -35,7 +37,8 @@ struct Runaway
 
 /// Judge the text of a reply so far. `drafts` are the files the worker was shown (path to text); a whole-file block that reproduces one of them is a
 /// restatement. Only complete lines are judged, so a verdict never depends on where the stream happened to split.
-[[nodiscard]] Runaway detectRunaway(std::string_view replySoFar, const std::map<std::string, std::string>& drafts, const RunawayLimits& limits = {});
+[[nodiscard]] Runaway detectRunaway(std::string_view replySoFar, const std::map<std::string, std::string>& drafts, const RunawayLimits& limits = {},
+                                    const FoldEchoes& echoes = {});
 
 /// Where a reply under the narrow scope (canvas: edits first) grows into a rewrite of a file that exists and is not a stub (`locked`, path to text): a
 /// SEARCH that copies most of the file (at least 10 lines and `searchShare` of them: the file replaced in disguise), or one edit body (REPLACE, SYMBOL, LINES)

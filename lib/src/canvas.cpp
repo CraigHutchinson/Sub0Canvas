@@ -1,6 +1,7 @@
 #include "sub0canvas/canvas.hpp"
 
 #include "json_util.hpp"
+#include "reply_rows.hpp"
 #include "scan.hpp"
 #include "sub0canvas/edits.hpp"
 #include "sub0canvas/outline.hpp"
@@ -235,23 +236,15 @@ namespace {
 /// `  12| code` -> `code` when EVERY non-blank line carries the number column of the view (a worker copied it); otherwise the text unchanged.
 std::string stripNumberColumn(const std::vector<std::string>& body)
 {
-    const auto column = [](const std::string& line) -> std::size_t {   // the offset after "N| " or npos
-        std::size_t i = 0;
-        while (i < line.size() && line[i] == ' ') ++i;
-        std::size_t d = i;
-        while (d < line.size() && std::isdigit(static_cast<unsigned char>(line[d]))) ++d;
-        if (d == i || d >= line.size() || line[d] != '|') return std::string::npos;
-        return d + (d + 1 < line.size() && line[d + 1] == ' ' ? 2 : 1);
-    };
     bool all = false;
     for (const auto& l : body) {
         if (l.find_first_not_of(" \t\r") == std::string::npos) continue;
-        if (column(l) == std::string::npos) return joinLines(body);
+        if (scan::numberColumn(l) == std::string::npos) return joinLines(body);
         all = true;
     }
     if (!all) return joinLines(body);
     std::string out;
-    for (const auto& l : body) { const auto c = column(l); out += (c == std::string::npos ? l : l.substr(c)) + "\n"; }
+    for (const auto& l : body) { const auto c = scan::numberColumn(l); out += (c == std::string::npos ? l : l.substr(c)) + "\n"; }
     return out;
 }
 
@@ -268,9 +261,16 @@ std::string blockText(std::vector<std::string> body)
 
 }  // namespace
 
-CanvasReply parseCanvasReply(const std::string& reply)
+CanvasReply parseCanvasReply(const std::string& original, const FoldEchoes& echoes)
 {
     CanvasReply out;
+    const auto filtered = detail::filterReplyRows(original, echoes);
+    out.foldEchoesRemoved = filtered.removed;
+    if (filtered.echoOnlySection) {
+        out.error = "an edit section contains only copied view rows";
+        return out;
+    }
+    const auto& reply = filtered.removed == 0 ? original : filtered.text;
     out.reads = parseReadRequests(reply);
     const auto lines = splitLines(reply);
     const auto isHeader = [](const std::string& l) { return l.starts_with("=== EDIT:") || l.starts_with("=== FILE:") || l.starts_with("=== READ:") || l.starts_with("=== END "); };
@@ -415,6 +415,7 @@ std::expected<ReplyApplied, std::string> applyReply(Canvas& canvas, const Canvas
 {
     if (!reply.error.empty()) return std::unexpected(reply.error);
     ReplyApplied out;
+    out.foldEchoesRemoved = reply.foldEchoesRemoved;
     if (options.partial) {
         if (std::string err = applyInPlace(canvas, reply, options, &out.skipped); !err.empty()) return std::unexpected(err);
         return out;
@@ -426,11 +427,11 @@ std::expected<ReplyApplied, std::string> applyReply(Canvas& canvas, const Canvas
 }
 
 std::expected<std::map<std::string, std::string>, std::string> applyReplyText(const std::string& reply, const std::map<std::string, std::string>& files,
-                                                                             const std::set<std::string>& allowed, const std::string& by)
+                                                                             const std::set<std::string>& allowed, const std::string& by, const FoldEchoes& echoes)
 {
     Canvas canvas;
     for (const auto& [path, text] : files) canvas.addFile(path, text);
-    const CanvasReply parsed = parseCanvasReply(reply);
+    const CanvasReply parsed = parseCanvasReply(reply, echoes);
     if (parsed.error.empty() && !parsed.hasEdits()) return std::unexpected(std::string{"the reply holds no edit blocks"});
     if (auto r = applyReply(canvas, parsed, {allowed, by, false}); !r) return std::unexpected(r.error());
     return canvas.files();

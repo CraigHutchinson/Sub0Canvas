@@ -69,40 +69,44 @@ std::size_t sourceRowSize(int number, std::string_view text)
 }
 
 template<class Write>
+void writeFoldRow(const FoldView& view, const FoldRow& row, Write write)
+{
+    switch (row.kind) {
+    case FoldRowKind::source:
+    case FoldRowKind::changed:
+        write("{:4}|{}{}\n", row.number, row.kind == FoldRowKind::changed ? '+' : ' ', row.text);
+        break;
+    case FoldRowKind::fold: {
+        const auto& fold = view.folds.at(row.foldIndex);
+        write("      ... ({} lines folded: {}-{}", fold.last - fold.first + 1, fold.first, fold.last);
+        if (!fold.label.empty()) write("; {}", fold.label);
+        for (const auto& count : fold.overlayCounts) {
+            write("; {}:", count.layer);
+            for (const auto& address : count.addresses) write(" {}", address);
+            if (count.total > count.addresses.size()) write(" +{}", count.total - count.addresses.size());
+        }
+        write(")\n");
+        break;
+    }
+    case FoldRowKind::unchanged:
+        write("      ... ({} lines)\n", row.count);
+        break;
+    case FoldRowKind::removed:
+        write("      - ({} removed)\n", row.count);
+        break;
+    case FoldRowKind::notice:
+    case FoldRowKind::request:
+    case FoldRowKind::overlay:
+    case FoldRowKind::overlayFooter:
+        write("{}\n", row.text);
+        break;
+    }
+}
+
+template<class Write>
 void writeFoldRows(const FoldView& view, Write write)
 {
-    for (const auto& row : view.rows) {
-        switch (row.kind) {
-        case FoldRowKind::source:
-        case FoldRowKind::changed:
-            write("{:4}|{}{}\n", row.number, row.kind == FoldRowKind::changed ? '+' : ' ', row.text);
-            break;
-        case FoldRowKind::fold: {
-            const auto& fold = view.folds.at(row.foldIndex);
-            write("      ... ({} lines folded: {}-{}", fold.last - fold.first + 1, fold.first, fold.last);
-            if (!fold.label.empty()) write("; {}", fold.label);
-            for (const auto& count : fold.overlayCounts) {
-                write("; {}:", count.layer);
-                for (const auto& address : count.addresses) write(" {}", address);
-                if (count.total > count.addresses.size()) write(" +{}", count.total - count.addresses.size());
-            }
-            write(")\n");
-            break;
-        }
-        case FoldRowKind::unchanged:
-            write("      ... ({} lines)\n", row.count);
-            break;
-        case FoldRowKind::removed:
-            write("      - ({} removed)\n", row.count);
-            break;
-        case FoldRowKind::notice:
-        case FoldRowKind::request:
-        case FoldRowKind::overlay:
-        case FoldRowKind::overlayFooter:
-            write("{}\n", row.text);
-            break;
-        }
-    }
+    for (const auto& row : view.rows) writeFoldRow(view, row, write);
 }
 
 }  // namespace
@@ -114,6 +118,19 @@ std::string renderFoldView(const FoldView& view)
         std::format_to(std::back_inserter(out), format, std::forward<Args>(args)...);
     });
     return out;
+}
+
+void collectFoldEchoes(const FoldView& view, FoldEchoes& echoes)
+{
+    for (const auto& row : view.rows) {
+        if (row.kind == FoldRowKind::source || row.kind == FoldRowKind::changed) continue;
+        std::string rendered;
+        writeFoldRow(view, row, [&]<class... Args>(std::format_string<Args...> format, Args&&... args) {
+            std::format_to(std::back_inserter(rendered), format, std::forward<Args>(args)...);
+        });
+        if (rendered.ends_with('\n')) rendered.pop_back();
+        if (!rendered.empty()) echoes.insert(std::move(rendered));
+    }
 }
 
 bool isPythonPath(const std::string& path) { return path.size() > 3 && path.compare(path.size() - 3, 3, ".py") == 0; }
