@@ -90,6 +90,9 @@ loses), and consumers on this machine build against the local checkout: `CPM_Sub
 user-level variables, so local sources are the default unless the fetched ref is wanted on purpose. Activate the pre-push gate once per clone: `git config core.hooksPath .githooks`,
 and prove it with `python ../CraigHutchinson.github/tools/ci/hook_check.py --repo .`.
 
+If `test_file_log`, `test_git_source` and `test_viewer` fail to write temporary files on Windows, check the checkout's integrity label (`icacls <checkout>`): a
+`Low Mandatory Level` label is inherited by built programs. Building outside the checkout avoids it; changing the label is a security setting, so ask the owner.
+
 ## Dependencies
 
 Every dependency ref is explicit and lives in one place. Third-party dependencies use a readable tag (`simdjson` `v5.1.1`). The family's (Sub0Platform,
@@ -105,6 +108,7 @@ export CPM_Sub0Platform_SOURCE=/d/Craig/GitHub/Sub0Platform CPM_Sub0Perf_SOURCE=
 $env:CPM_Sub0Platform_SOURCE='D:\Craig\GitHub\Sub0Platform'; $env:CPM_Sub0Perf_SOURCE='D:\Craig\GitHub\Sub0Perf'; $env:CPM_Sub0Canvas_SOURCE='D:\Craig\GitHub\Sub0Canvas'
 ```
 
+After pushing a consumer, read its CI run: a local pass uses the local checkouts and does not show what CI fetches. Push the library before the change that needs it.
 Reconfigure after setting them. `test_consumer_mock_squad` always passes `CPM_Sub0Canvas_SOURCE` (this checkout) and the Sub0Platform source the build resolved. Change a ref in that file only.
 The same table and rule are to be shared through the Sub0Perf / Sub0Platform tooling for Sub0Fabric and Sub0Squad (not done).
 
@@ -130,6 +134,12 @@ This list is complete. Everything an agent or a person needs to work here is in 
 assistant's local memory, a chat, a session card). When the owner gives a new standing instruction, add it here in the same change.
 
 * **Git is the record of work done** (owner, 2026-12-02). Status pages, the backlog and briefs hold what is current and open: when work lands, remove its entry and add no log of what was built.
+* **Keep a clean ship** (owner, 2026-12-02: "we are forward looking and shall keep a clean ship so we shall be willing to cleanup and remove tech debt as we come to
+  improved architecture with a coherant backbone approach"). A slice that brings a better mechanism removes what it replaces, here and in the consumer, or names the
+  slice that will; no compatibility path is kept just in case. A single file and many files are viewed through very similar views.
+* **Plans and reviews get a strong model** (owner, 2026-12-02): a new decision, requirement or aspect outside the plan is planned by an Opus agent, or written and
+  then reviewed by one, before it is treated as settled. This is standing permission to start that agent.
+* **The one gate that may be skipped, for now:** the timing gate, as [RESUME.md](docs/RESUME.md) "Performance gate" says; never the others.
 * **Ask before downloads, installs or credentials.**
 * **Do not stop at an open question** (2026-11-30): take the best-judgment choice, record it as provisional in [DECISIONS.md](docs/DECISIONS.md) section 9 with each
   arm's pros and cons and the real data or use case that would settle it, and reassess it when that exists; where one must be settled to go on, measure the arms
