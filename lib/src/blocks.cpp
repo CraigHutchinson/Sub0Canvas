@@ -83,18 +83,6 @@ bool functionLike(View line)
     return true;
 }
 
-std::string collapse(View s)
-{
-    std::string out;
-    out.reserve(s.size());
-    for (const char c : s) {
-        if (std::isspace(static_cast<unsigned char>(c))) { if (!out.empty() && out.back() != ' ') out += ' '; }
-        else out += c;
-    }
-    while (!out.empty() && (out.back() == ' ' || out.back() == '{')) out.pop_back();
-    return out;
-}
-
 bool identChar(char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '_' || c == '$'; }
 bool nameChar(char c) { return identChar(c) || c == ':' || c == '~'; }   // what `nameBefore` reads: identifiers and their `Class::` qualifiers
 
@@ -299,7 +287,7 @@ OutlineNode toNode(Found&& f, const std::vector<View>& lines)
     n.nameLine = f.sig;
     n.bodyFrom = f.bodyFrom;
     n.bodyTo = f.bodyTo;
-    n.signature = collapse(lines[static_cast<std::size_t>(f.sig) - 1]);
+    n.signature = scan::collapse(lines[static_cast<std::size_t>(f.sig) - 1]);
     n.qualifiedName = std::move(f.qualified);
     return n;
 }
@@ -313,7 +301,7 @@ View trim(View line)
 
 OutlineNode targetOf(View kind, View name, std::string qualified, int first, int last, View signature)
 {
-    return {std::string(kind), std::string(name), std::move(qualified), first, last, first, 0, 0, collapse(signature), {}};
+    return {std::string(kind), std::string(name), std::move(qualified), first, last, first, 0, 0, scan::collapse(signature), {}};
 }
 
 struct Header { View kind, name; };
@@ -600,7 +588,7 @@ public:
                 out.nodes.back().last = number - 1;
                 out.nodes.back().bodyTo = number - 1;
             }
-            out.nodes.push_back({"heading", std::string(title), std::string(title), number, number, number, number, number, collapse(line), {}});
+            out.nodes.push_back({"heading", std::string(title), std::string(title), number, number, number, number, number, scan::collapse(line), {}});
         }
         if (!out.nodes.empty()) out.nodes.back().last = out.nodes.back().bodyTo = static_cast<int>(lines.size());
         out.partial = fence != 0;

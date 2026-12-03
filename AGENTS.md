@@ -46,6 +46,8 @@ hold up on codebases of billions of lines.
 * `lib/include/sub0canvas/*.hpp`, `lib/src/*.cpp`: the C++23 library, namespace `sub0canvas`. Pure: no I/O, no threads, no clock reads, no environment.
   `lib/src/*.hpp` are private. It is a set of modules, one target each ([docs/MODULES.md](docs/MODULES.md); the list is `cmake/modules.cmake`);
   `sub0canvas::sub0canvas`, what a consumer links, is all of them.
+* `treesitter/`: the optional `sub0canvas::treesitter` outline provider over tree-sitter, outside the pure library: built and tested here, off for a
+  consumer (`SUB0CANVAS_USE_TREE_SITTER`; [docs/BLOCK_DISCOVERY.md](docs/BLOCK_DISCOVERY.md) 7.10).
 * `protocol/`: `sub0canvas_protocol`, the transport-independent record and frame codec ([docs/NATIVE_PROTOCOL.md](docs/NATIVE_PROTOCOL.md); its own MIT `LICENSE`).
 * `lib/tests/`: C++ tests, one executable per area, those of `app/` included. Requirement tests go through `doc_driver.hpp` so they survive architectural change
   (TESTING.md). The helper is Sub0Platform's `sub0platform/testing/check.hpp`, fetched for the tests only.
@@ -95,7 +97,7 @@ If `test_file_log`, `test_git_source` and `test_viewer` fail to write temporary 
 
 ## Dependencies
 
-Every dependency ref is explicit and lives in one place. Third-party dependencies use a readable tag (`simdjson` `v5.1.1`). The family's (Sub0Platform,
+Every dependency ref is explicit and lives in one place. Third-party dependencies use a readable tag (`simdjson` `v5.1.1`). The optional tree-sitter provider's are in `treesitter/CMakeLists.txt` (`SUB0CANVAS_USE_TREE_SITTER`). The family's (Sub0Platform,
 Sub0Perf, Sub0Fabric, and Sub0Canvas for the consumer rung) are in `cmake/sub0_deps.cmake`. **During development** (owner, 2026-12-02): a tag where the
 dependency has a release to use, `main` where it has none, never a commit SHA (`check_deps_policy`, quick tier), so a fresh build checks the latest; a production
 release pins tags. A `main` dependency is added with `NO_CACHE`, because the shared source cache would keep its first download for good. **On the owner's machine

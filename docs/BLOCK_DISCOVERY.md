@@ -548,3 +548,54 @@ G's own scores are still inferred, since nothing of it is built. So the choice o
 | tree-sitter alone | least own code | loses up to half the other functions on an unclosed string |
 
 Not measured: the safeguard, incremental parsing, C++, memory, WebAssembly. L0 (the line-ending fix) is worth doing whichever is chosen.
+
+### 7.10 Half-written files: recovery around tree-sitter, and the optional provider (2026-12-03)
+
+The owner asked whether the licence allows patching tree-sitter to close the half-written gaps of 7.9, perhaps for upstream, and to add it through CPM.
+
+**Licence.** tree-sitter, tree-sitter-python and tree-sitter-cpp are MIT: modifying and redistributing them is allowed if the copyright and permission notices travel
+with them. **Contribution.** tree-sitter's contributing guide forbids a coding agent opening issues or pull requests or reviewing there, forbids pasted model text, and
+requires AI use to be disclosed; anything sent upstream is the owner's to write and send.
+
+**No patch.** The large loss was the unclosed `"""`: the next docstring closes the string, so what follows reads as code with its quotes inverted. That is a correct
+reading of the damaged text. A scanner that guessed otherwise would change how some valid files parse, and error recovery inside the runtime cannot undo a token that
+lexed cleanly. The caller knows more: declarations start lines. So the recovery is ours, runs only when the parse reports an error, and leaves the C sources unmodified:
+cut the text where declarations start at one indent, parse each piece alone, cut a damaged piece again one level in, and in a piece with nothing left to cut replace
+with `pass` one line that could have left something open, nearest the error first, until the piece parses. Line numbers never move.
+
+Measured on 571 stdlib files, one line of one function damaged per file; the share of *other* functions whose start and end
+stay right. The recovery column is the built provider. The last three kinds were added after the first prototypes but were seen while the method was shaped, so they are not a
+blind test.
+
+| damage | `indent@3` | tree-sitter alone | with recovery |
+|---|---|---|---|
+| unclosed bracket | 99.05% | 97.19% | 99.70% |
+| unclosed `"""` | 99.05% | 55.09% | 99.67% |
+| file cut mid-function | 99.04% | 99.80% | 99.80% |
+| half a call, `call(first, [second,` | 99.05% | 91.28% | 99.70% |
+| `if ready` with no colon | 99.05% | 96.04% | 99.70% |
+| unclosed `"` | 99.05% | 96.13% | 99.70% |
+
+Valid files never enter it. The built provider on the 571 intact files, CRLF and LF, differs from CPython only in 48 blocks that also take in the indented comments
+after them, as `indent@3` does. A damaged file costs about 6 ms on average, 105 ms at worst in the corpus.
+This replaces 7.9's second row's "keep the last good outline" safeguard, and its objection that the safeguard is most of the lexical layer: the recovery is about a
+hundred lines and needs no previous version.
+
+**Built.** `treesitter/` holds `sub0canvas::treesitter`, provider `treesitter-python@1`, behind `SUB0CANVAS_USE_TREE_SITTER` (on in this repository's build, off for a consumer), with tree-sitter
+v0.27.2 and tree-sitter-python v0.25.0 through CPM and the test `test_treesitter`. It is outside `lib/`, so the library stays free of C and third-party parsers.
+
+**Not yet true.**
+
+* Nothing uses it by default, and it cannot be chosen everywhere: folding (`outline.cpp`) calls `indentProvider()` and `defaultLanguages()` directly. Choosing a
+  provider through the canvas, folding and edit paths is the next step before this can be called native use.
+* `foldTargets` gives classes only, not the leading comment and import targets of `indent@3`.
+* C++ is not covered: the recovery's cut points are Python's, and the C++ grammar has been neither built nor measured.
+* Speed (7.9) is as before for valid files; incremental reparsing, memory and WebAssembly are not measured.
+* Damage in two places, or over several lines, is not measured.
+* Before a caller can register it everywhere, `partial` needs one meaning: it sets it on any syntax error, while folding (`outline.cpp`) and claims read it as
+  "region markers unbalanced" and would warn on, or refuse, every half-written edit.
+* Spans differ from `indent@3`'s where they change identity: the body of a multi-line signature starts after the signature, decorators over several or blank
+  lines belong to the block, class targets start at their decorator, and non-ASCII names are whole.
+* The cuts are chosen on the text of a line, so in damaged text a `def` at the cut indent inside a later string is read as a declaration.
+* Damaged text over 256 KiB, and a piece no one-line change makes readable, get `indent@3`'s functions.
+* It is not a module of `cmake/modules.cmake`, so no area gate runs `test_treesitter`.

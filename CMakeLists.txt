@@ -14,6 +14,7 @@ if(SUB0CANVAS_BUILD_PYTHON)
   set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 endif()
 option(SUB0CANVAS_USE_LIBGIT2 "Build the optional read-only libgit2 Git adapter" OFF)
+option(SUB0CANVAS_USE_TREE_SITTER "Build the tree-sitter outline provider (treesitter/)" ${SUB0CANVAS_TOP_LEVEL})
 option(SUB0CANVAS_BUILD_TESTING "Build Sub0Canvas's tests" ${SUB0CANVAS_TOP_LEVEL})
 option(SUB0CANVAS_BUILD_BENCHMARKS "Build the scale harness (bench/): the synthetic corpus generator and the benchmarks (Sub0Canvas_Bench)" ${SUB0CANVAS_TOP_LEVEL})
 
@@ -484,4 +485,10 @@ if(SUB0CANVAS_BUILD_TESTING)
   get_property(sub0canvasAllTests DIRECTORY PROPERTY TESTS)
   set_property(TEST ${sub0canvasAllTests} APPEND PROPERTY ENVIRONMENT_MODIFICATION
     "GIT_DIR=unset:;GIT_WORK_TREE=unset:;GIT_INDEX_FILE=unset:;GIT_PREFIX=unset:;GIT_COMMON_DIR=unset:;GIT_OBJECT_DIRECTORY=unset:;GIT_ALTERNATE_OBJECT_DIRECTORIES=unset:")
+endif()
+
+# After the testing block: treesitter/ registers its own test, which needs enable_testing() and Sub0Platform's check helper.
+if(SUB0CANVAS_USE_TREE_SITTER)
+  enable_language(C)   # here, not in treesitter/: whatever links it needs the language too
+  add_subdirectory(treesitter)
 endif()

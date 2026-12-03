@@ -54,6 +54,19 @@ inline std::string joinLines(const std::vector<std::string>& lines)
     return text;
 }
 
+/// A line with its whitespace runs as one space, and no trailing space or opening brace: a block's signature.
+inline std::string collapse(std::string_view s)
+{
+    std::string out;
+    out.reserve(s.size());
+    for (const char c : s) {
+        if (std::isspace(static_cast<unsigned char>(c))) { if (!out.empty() && out.back() != ' ') out += ' '; }
+        else out += c;
+    }
+    while (!out.empty() && (out.back() == ' ' || out.back() == '{')) out.pop_back();
+    return out;
+}
+
 /// The identifier (with `::`, `~`, `$`) just before the first '(' of a line; "" when there is none.
 inline std::string nameBefore(std::string_view line)
 {

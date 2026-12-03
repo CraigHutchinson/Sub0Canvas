@@ -46,7 +46,11 @@ Wasm and Python bindings; `GitSource` used from several threads (its const `read
 
 Options, scores and measurements: [BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) section 7. **L0 first, whatever is chosen:** with CRLF endings a blank line ends a Python
 block (about 29% of functions in the measured corpus), so a `SYMBOL` edit leaves the old tail behind; and a `SYMBOL` matching no block is appended as a duplicate.
-Then slices L1 to L8 of 7.7. The direction (own lexical layer, or tree-sitter with a safeguard for broken files) is the owner's, 7.9.
+Then slices L1 to L8 of 7.7, or the tree-sitter route. An optional `treesitter-python@1` with recovery for half-written files is built, tested here and off for consumers (7.10).
+**Making it the default and removing `indent@3`**, as one change: give `partial` one meaning (folding and claims read it as unbalanced markers); give the provider
+`indent@3`'s leading fold targets; make it a module the blocks registry returns for Python, in place of the three direct `indentProvider()` calls in
+`outline.cpp`; accept the span changes of 7.10 in identity records; check Sub0Squad's build, which would then fetch and compile the C sources. Then delete
+`indent@3` (`check_one_account`). C++ through tree-sitter and incremental reparsing are unmeasured.
 
 ## Folding, a core feature to make solid; a no-lost-commit check (needed now); volatile regions (later) (owner, 2026-12-02)
 
