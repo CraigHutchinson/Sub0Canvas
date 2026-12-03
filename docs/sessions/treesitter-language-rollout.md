@@ -41,6 +41,9 @@ not left on a second mechanism.
 
 Each language is one change: grammar, mapping, conformance cases, identity fixtures and its numbers.
 
+**Then declared and used names** (R-BLK-13 and 14; design in [BLOCK_DISCOVERY.md](../BLOCK_DISCOVERY.md) 4.5, which needs an Opus review before it is built).
+Make the engine's language description able to carry the queries for them from step 1, using each grammar's `tags.scm` where it is good enough.
+
 ## Watch
 
 * **Speed.** A full parse was 25 to 65 times slower than the line scan on Python (7.9). Measure full-view and index latency on large files and histories before

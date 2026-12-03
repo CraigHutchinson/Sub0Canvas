@@ -195,6 +195,25 @@ kinds. Where sections 4.1 to 4.4 design hand-written providers, this replaces th
 
 C++ is next. The [rollout brief](sessions/treesitter-language-rollout.md) has the order, the risks and the download approval and its licence check.
 
+#### Declared and used names (owner, 2026-12-03; proposed, not reviewed, not built)
+
+The owner's words:
+
+> "makes out" was in reference to the "which definition" want, as the tree could give a 'over eager' result which if it can just identify that 'a call of name X
+> exists' could be invaluable for api audit/integration checks
+
+Two lists from the same parse, derived and never stored as truth (R-BLK-13 and 14):
+
+* **Declared:** functions and types with scoped name, signature, doc comment summary and span: for summaries, and for a scratch block's card
+  ([FOLDING.md](FOLDING.md) 16).
+* **Used:** call sites and type mentions as written: the name, any qualifier or receiver text, the site and the enclosing block. **Deliberately over-eager:**
+  every `x.run()` is a use of `run`, whichever `run` it is. For API audits ("is `X` still called anywhere?") and integration checks ("what does this block need
+  that the destination does not declare?").
+
+**An answer of "none found" must be honest.** It covers only what the tree shows: a file with errors, a language with no grammar, a skipped file, calls made by a
+macro, a string, reflection or a function pointer can all hide a use. The answer names the files not read reliably, and the limits are stated with it.
+Resolving a name to its definition is not part of this; a compiler index could be a later provider.
+
 ### 4.6 What a change of provider does to identity
 
 Moving a language from the heuristic to tree-sitter changes spans (decorators now inside, nested methods now blocks). Identities must survive it:
