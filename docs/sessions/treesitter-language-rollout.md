@@ -26,7 +26,13 @@ not left on a second mechanism.
 2. **C and C++**, where the risk is: valid files with `#if` branches or macros can parse with errors, and `partial` refuses `SYMBOL` creation and holds
    identities. Treat preprocessor nodes as transparent, keep "has an error node" apart from "partial", and cover a function defined in both branches. Then
    conformance cases, the damage measurement of 7.10, and a comparison with `braces@5` over this family's repositories.
-3. **The other brace languages in the registry:** JavaScript, TypeScript, C#, Java, Go, Rust; then Objective-C, Swift, Kotlin; then Markdown.
+3. **The other languages**, in this order:
+   * the brace languages in the registry: JavaScript, TypeScript (with TSX and JSX), C#, Java, Go, Rust; then Objective-C, Swift, Kotlin;
+   * the project's own files: Markdown, JSON, YAML, CMake, Bash, PowerShell, TOML;
+   * web and data: HTML, CSS, XML. HTML first as element blocks; the script and style inside it parsed by their own grammars is a later step (D4);
+   * further languages as a use appears: PHP, Ruby, Lua, SQL, Dockerfile, diff.
+
+   Data and markup need their own block kinds (keys, objects, elements) and a rule for which are worth showing, so a large JSON file is not thousands of blocks.
 4. **The readers beside the providers, and their consumers:** marker regions (comments from the tree), skeleton expansion, symbol edits, cut-reply checks.
    `isPythonPath` and `endsInsideBlock` are public and used by Sub0Squad (`contract.cpp`, `fork.cpp`, `canvas_agent.cpp`) and the mock squad: give them a
    replacement and move both consumers first.
@@ -48,9 +54,10 @@ No hand-written provider remains (the damage cutters of step 1 apart); every reg
 
 ## Needs the owner
 
-* **A grammar outside the approved list** needs approval. Approved (owner, 2026-12-03: "All listed grammars"), to fetch, pin to a release and build: C, C++,
-  JavaScript, TypeScript, C#, Java, Go, Rust, Objective-C, Swift, Kotlin and Markdown. Check each one's source and licence and ship its notice; ask again if a
-  licence is not permissive or the grammar needs more than its C sources.
+* **Grammar downloads are approved** (owner, 2026-12-03: "All listed grammars", then of HTML, JSON, YAML, XML and CSS: "Add them and extend the list as we
+  should fully utilise what tree-splitter can provide our project (licenses permitting if the grammers may have independnet licenses)"): every grammar named in
+  step 3 and the work above, and any other tree-sitter grammar that serves this project. Fetch, pin to a release and build. **Each grammar has its own licence:**
+  check it before use and ship its notice; ask the owner when it is not permissive, is unclear, or the grammar needs more than C or C++ sources to build.
 * **A file whose language has no grammar** gets no code blocks (marker regions, line ranges and file folds still work), so `braces@5` can go. This is the
-  default taken until the owner says otherwise. Today `braces@5` is also the fallback for every other extension, so files such as `.tsx`, `.jsx`, `.cjs`,
-  `.php` and `.cmake` lose their blocks unless they get a grammar.
+  default taken until the owner says otherwise. Today `braces@5` is also the fallback for every other extension: those files lose
+  their blocks unless step 3 gives them a grammar, so it does that before step 5.

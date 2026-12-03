@@ -73,7 +73,7 @@ Roughly in order; the order that counts is [BACKLOG.md](BACKLOG.md).
 
 | feature | what it is for | design |
 |---|---|---|
-| **One outliner:** tree-sitter for every language, replacing the hand-written readers | one general, dependable way to find blocks | [brief](sessions/treesitter-language-rollout.md) |
+| **One outliner:** tree-sitter for code, data, markup and scripts (HTML, JSON, YAML, XML, CSS among them), replacing the hand-written readers | one general, dependable way to find blocks | [brief](sessions/treesitter-language-rollout.md) |
 | **Folding finished:** a budget picker, fold policy and annotations | a view that always fits, chosen the same way every time | [FOLDING.md](FOLDING.md) 9 |
 | **Volatile regions:** temporary named ranges, also inside a function | handing out areas of existing code | [FOLDING.md](FOLDING.md) 4.6, 15 |
 | **Scratch blocks:** a virtual file or region with a record of who, what and why | a place for shared or pre-integration work that an integrator can judge without reading it all | [FOLDING.md](FOLDING.md) 16 |
