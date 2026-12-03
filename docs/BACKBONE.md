@@ -549,7 +549,7 @@ The eleven questions this design first asked the owner are decided (2026-11-23);
 | 5 | the C++ standard | C++23 | DECISIONS.md 1 |
 | 6 | revision ids as strings | opaque strings from B0 | A1; DECISIONS.md 1 |
 | 7 | the block id scheme | as question 3 | A16 |
-| 8 | tree-sitter | superseded: the one outliner for every language; each grammar download approved | register; DECISIONS.md 12 |
+| 8 | tree-sitter | superseded: the one outliner for every language; the listed grammar downloads approved | register; DECISIONS.md 12 |
 | 9 | applying a parsed reply in the library | **done** (A12) | A12; DECISIONS.md 8 |
 | 10 | where the review log lives | storage layered by kind; git refs per writer | A17, A19; DECISIONS.md 2 |
 | 11 | the authoring server's stack | protocol first; native HTTP the local default, stdio the second transport, the Node bridge optional | register; DECISIONS.md 5 |

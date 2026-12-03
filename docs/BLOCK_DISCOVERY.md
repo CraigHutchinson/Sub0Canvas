@@ -193,7 +193,7 @@ state before this decision. The time budget is to be set again against cached or
 (7.10). Each language is a pinned grammar and a mapping from syntax nodes to Canvas blocks, over one engine; upstream queries are reused where they cover the
 kinds. Where sections 4.1 to 4.4 design hand-written providers, this replaces them.
 
-C++ is next. The [rollout brief](sessions/treesitter-language-rollout.md) has the order, the risks and what the owner still approves (each grammar download).
+C++ is next. The [rollout brief](sessions/treesitter-language-rollout.md) has the order, the risks and the approved grammar downloads.
 
 ### 4.6 What a change of provider does to identity
 

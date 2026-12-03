@@ -48,7 +48,9 @@ No hand-written provider remains (the damage cutters of step 1 apart); every reg
 
 ## Needs the owner
 
-* **Grammar downloads** are approved one by one. None beyond Python's is approved by the direction itself.
+* **A grammar outside the approved list** needs approval. Approved (owner, 2026-12-03: "All listed grammars"), to fetch, pin to a release and build: C, C++,
+  JavaScript, TypeScript, C#, Java, Go, Rust, Objective-C, Swift, Kotlin and Markdown. Check each one's source and licence and ship its notice; ask again if a
+  licence is not permissive or the grammar needs more than its C sources.
 * **A file whose language has no grammar** gets no code blocks (marker regions, line ranges and file folds still work), so `braces@5` can go. This is the
   default taken until the owner says otherwise. Today `braces@5` is also the fallback for every other extension, so files such as `.tsx`, `.jsx`, `.cjs`,
   `.php` and `.cmake` lose their blocks unless they get a grammar.
