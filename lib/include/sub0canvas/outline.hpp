@@ -148,7 +148,7 @@ struct FoldFileView
 /// while the budget allows.
 [[nodiscard]] std::string foldedView(const std::string& text, bool python, const std::vector<int>& focusLines, std::size_t budget);
 
-/// The numbered view with EVERY function body folded except the functions named in `openSymbols` (by full or last name): the view of one section's
+/// The numbered view with EVERY function body folded except the functions named in `openSymbols` (by full or last name; a name several share opens them all): the view of one section's
 /// owner (a forked session sees its own function open and its neighbours as signatures), and with no names the outline of a file.
 [[nodiscard]] std::string sectionView(const std::string& text, bool python, const std::vector<std::string>& openSymbols);
 

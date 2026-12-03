@@ -258,6 +258,15 @@ int main()
         ask.symbol = "go";
         CHECK(answerRead(ask, two, false).find("go' names more than one: a/go, b/go") != std::string::npos);
     }
+    {   // section-view-opens-every-match: a consumer opens a worker's own function by name; two classes (or two overloads) may share it
+        const std::string py = "class A:\n    def run(self):\n        one()\n        two()\n        three()\n\nclass B:\n    def run(self):\n        four()\n        five()\n        six()\n";
+        const std::string openPy = sectionView(py, true, {"run"});
+        CHECK(openPy.find("one()") != std::string::npos && openPy.find("six()") != std::string::npos);
+        CHECK(openPy.find("names more than one") == std::string::npos);
+        const std::string cpp = "void put(int v)\n{\n    one(v);\n    two(v);\n    three(v);\n}\nvoid put(char c)\n{\n    four(c);\n    five(c);\n    six(c);\n}\n";
+        const std::string openCpp = sectionView(cpp, false, {"put"});
+        CHECK(openCpp.find("one(v);") != std::string::npos && openCpp.find("six(c);") != std::string::npos);
+    }
     {   // memory-source-reads-and-lists: texts in hand behind the source seam; one revision, so history lists it and changes are unknown
         const MemorySource::Files files{{"src/b.py", "x = 1\n"}, {"src/a.js", "let a;\n"}, {"notes.md", "n\n"}};
         const MemorySource source(files);

@@ -224,8 +224,9 @@ std::string addressOf(const Openable& o) { return o.within.empty() || o.node->ki
 
 struct NameDiagnostic { std::string text; bool ambiguous; };
 
-/// The nodes `names` open: by region name, function name, qualified name or `region/function`. A name that fits several opens none and is said so.
-std::set<const OutlineNode*> resolve(const std::vector<Openable>& all, const std::vector<std::string>& names, std::vector<NameDiagnostic>& notes)
+/// The nodes `names` open: by region name, function name, qualified name or `region/function`. A name that fits several opens none and is said so,
+/// unless `everyMatch` asks for all of them.
+std::set<const OutlineNode*> resolve(const std::vector<Openable>& all, const std::vector<std::string>& names, std::vector<NameDiagnostic>& notes, bool everyMatch = false)
 {
     std::set<const OutlineNode*> out;
     for (const std::string& name : names) {
@@ -236,8 +237,8 @@ std::set<const OutlineNode*> resolve(const std::vector<Openable>& all, const std
             if (leaf || n.qualifiedName == name || (!o.within.empty() && n.kind != "region" && (o.within + "/" + n.name == name || o.within + "/" + n.qualifiedName == name)))
                 fits.push_back(&o);
         }
-        if (fits.size() == 1) {
-            out.insert(fits.front()->node);
+        if (fits.size() == 1 || (everyMatch && !fits.empty())) {
+            for (const Openable* fit : fits) out.insert(fit->node);
             continue;
         }
         auto note = "(" + (fits.empty() ? "nothing is named '" + name + "'" : "'" + name + "' names more than one: ");
@@ -306,7 +307,7 @@ std::string sectionView(const std::string& text, bool python, const std::vector<
     if (!openSymbols.empty()) {
         std::vector<Openable> all;
         openables(outline.nodes, {}, all);
-        const auto selected = resolve(all, openSymbols, notes);
+        const auto selected = resolve(all, openSymbols, notes, true);   // an owner opens its function by name, which another class or overload may share
         for (std::size_t i = 0; i < regions.size(); ++i) {
             const auto& region = regions[i];
             open[i] = std::ranges::any_of(selected, [&](const OutlineNode* node) {

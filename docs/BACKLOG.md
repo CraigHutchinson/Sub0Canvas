@@ -17,7 +17,7 @@ Phase 2 is sequential (each slice is used before the next is built). The rest of
 ## The edit path and claims: wrong writes found by reading (2026-12-03), first
 
 Found by reading the code at `ca0308c`; none has been reproduced, so each starts with its test seen failing. These change what gets written or who may write, so they
-come **before** the folding steps below (C1 first among those, being a regression).
+come **before** the folding steps below.
 
 | order | fault | test |
 |---|---|---|
@@ -45,8 +45,8 @@ Wasm and Python bindings; `GitSource` used from several threads (its const `read
 * **Folding is a core feature to make solid** (owner, 2026-12-02): one model of targets (any block or range), detail levels, a default policy, expand and
   detail requests, a deterministic budget and annotations; design in [FOLDING.md](FOLDING.md), requirements R-FOLD-1..14, slices F0-F7 (its section 9).
   M3 and F2 are built; M4, F3 and O1 only in part. **Before F4: steps C1 to C8 of [FOLDING.md](FOLDING.md) section 14** (coherence pass of 2026-12-03, with its edge
-  cases and test names). First **C1**: `sectionView` now refuses a name that fits more than one function, where it opened every match, and Sub0Squad opens a worker's
-  own function by name (read in the code, not reproduced); done when two classes that both have `run` open again and Sub0Squad's suite is green. Then **C2**, the
+  cases and test names). First the rest of **C1**: an unnamed target is addressed by its range, inline methods by their container, and ambiguous candidates printed so they can be
+  told apart. Then **C2**, the
   second number-column stripper in `edits.cpp`, which can remove real text from a SEARCH block. Also open: the tests named in sections 9 and 13.3 that do not exist,
   stale R-FOLD reasons in [REQUIREMENTS.md](REQUIREMENTS.md), FOLDING.md sections 9, 11.1, 12 and 13.1 brought into line with 13.3, and the `OutlineProvider`
   signature break listed or undone.
