@@ -770,7 +770,7 @@ The owner's words:
 |---|---|---|
 | folder, file | **hard** (decided) | one contiguous edit stays inside one file. No edit form, and no content inside an edit, reaches across a file or folder block, including their fold lines and the run lines between files (11.3). Work on two files is two edits |
 | region, namespace, class, function, access section, boilerplate | **soft** (decided) | written and rewritten through the canvas freely: an edit may add, remove, split or span them |
-| virtual block inside one file | **hard when written inside** (the owner's leaning, not yet decided) | a writer working inside one has its bounds as the limit of each edit, as if it were a file |
+| virtual block inside one file | **hard when written inside** (provisional, below) | a writer working inside one has its bounds as the limit of each edit, as if it were a file |
 
 **Refused whole, never clipped:** an edit that would cross a hard bound changes nothing and names the bound.
 
@@ -778,5 +778,6 @@ The owner's words:
 body end it and edit another file, which breaks this rule. The many-file view and its folder and run lines are not built (F8). Marker regions bound only a writer
 under claims (`applyWithinClaims`).
 
-**To settle before building the virtual case** (defaults in bold): which blocks count as virtual (**store-record volatile regions only**, or in-text marker regions
-too); what binds a writer to one (**being assigned or claiming it**, or any view that opens it); and whether a writer bound to none may span one (**yes**).
+**The virtual case: left open, taken at the recommendation for now** (owner, 2026-12-03: "Leave this open, but at the recommendation for now"). Provisionally:
+only store-record volatile regions are virtual blocks (in-text marker regions are not); a writer is bound by being assigned one or claiming it, not by a view that
+opens it; a writer bound to none may span one. Build to this, in one place, so that changing it stays cheap.

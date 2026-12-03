@@ -73,8 +73,8 @@ yet. Brief: [sessions/folding/02-treesitter-default.md](sessions/folding/02-tree
   Not needed until work starts from existing code. In the folding model a volatile region is an anchored store record, the same shape as an annotation
   ([FOLDING.md](FOLDING.md) 4.6, slice F6, R-FOLD-14).
 
-* **Hard and soft blocks** (owner, 2026-12-03): a contiguous edit never crosses a folder or file block; blocks inside a file are soft; whether a virtual
-  block inside a file bounds its writer is open ([FOLDING.md](FOLDING.md) 15, R-FOLD-29 and 30).
+* **Hard and soft blocks** (owner, 2026-12-03): a contiguous edit never crosses a folder or file block; blocks inside a file are soft; a virtual
+  block inside a file bounds its assigned or claiming writer, provisionally ([FOLDING.md](FOLDING.md) 15, R-FOLD-29 and 30).
 
 **Direction (owner, 2026-12-02):** one view for one file or many, and a clean ship: a slice that brings a better mechanism removes what it replaces
 ([FOLDING.md](FOLDING.md) section 11).
