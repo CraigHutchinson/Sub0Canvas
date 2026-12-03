@@ -63,6 +63,16 @@ int main()
         const std::string quoted = "note = \"\"\"\nclass Fake:\n    pass\n\"\"\"\nclass Real:\n    pass\n";
         const auto literal = languages.outline("engine.py", quoted, OutlineDetail::foldTargets);
         CHECK(literal.nodes.size() == 1 && literal.nodes.front().name == "Real");
+        const std::string nested = "namespace demo {\n// #region engine\nint run() { return 1; }\n// #endregion\n}\n";
+        const auto combined = nestInMarkerRegions(languages.outline("engine.cpp", nested, OutlineDetail::foldTargets), nested, "engine.cpp");
+        CHECK(wellFormed(combined, nested) && !combined.partial);
+        CHECK(combined.nodes.size() == 1 && combined.nodes[0].kind == "namespace");
+        if (!combined.nodes.empty()) {
+            const auto& children = combined.nodes[0].children;
+            CHECK(children.size() == 1 && children[0].kind == "region" && children[0].name == "engine");
+            if (!children.empty()) CHECK(children[0].children.size() == 1 && children[0].children[0].name == "run");
+        }
+
 
     }
     {   // R-BLK-8: the language comes from the filename, the extension, then the first line; a hidden file called `.py` is not Python.

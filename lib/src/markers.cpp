@@ -1,5 +1,8 @@
 #include "sub0canvas/markers.hpp"
 
+#include "outline_targets.hpp"
+#include "scan.hpp"
+
 #include <algorithm>
 #include <optional>
 #include <set>
@@ -9,19 +12,6 @@
 namespace sub0canvas {
 
 namespace {
-
-/// Puts `node` into the innermost of `into` that holds it whole; false when a region boundary cuts it.
-bool placeInRegion(std::vector<OutlineNode>& into, OutlineNode&& node)
-{
-    for (OutlineNode& r : into) {
-        if (r.kind != "region" || node.last < r.first || node.first > r.last) continue;
-        if (node.first > r.first && node.last < r.last) return placeInRegion(r.children, std::move(node));
-        return false;
-    }
-    const auto at = std::find_if(into.begin(), into.end(), [&](const OutlineNode& n) { return n.first > node.first; });
-    into.insert(at, std::move(node));
-    return true;
-}
 
 struct Marker { bool begins; std::string name; };
 
@@ -57,48 +47,18 @@ std::optional<Marker> markerOf(std::string_view s, bool python)
     return Marker{begins, std::string{s.substr(0, s.find_first_of(" \t"))}};
 }
 
-/// Follows block comments, and the multi-line strings of script and Python, over one line. Quotes end with their line, so an apostrophe in prose hides nothing.
-void scanLine(std::string_view line, bool script, bool python, std::string& inside)
-{
-    for (std::size_t i = 0; i < line.size(); ++i) {
-        const std::string_view rest = line.substr(i);
-        if (!inside.empty()) {
-            if (rest.starts_with(inside)) {
-                i += inside.size() - 1;
-                inside.clear();
-            } else if (line[i] == '\\') {
-                ++i;
-            }
-        } else if (python) {
-            if (rest.starts_with(std::string(3, '"')) || rest.starts_with(std::string(3, static_cast<char>(39)))) {
-                inside = std::string{rest.substr(0, 3)};
-                i += 2;
-            } else if (line[i] == '#') {
-                return;
-            }
-        } else if (rest.starts_with("//")) {
-            return;
-        } else if (rest.starts_with("/*")) {
-            inside = "*/";
-            ++i;
-        } else if (script && line[i] == '`') {
-            inside = "`";
-        } else if (line[i] == '"' || line[i] == '\'') {
-            std::size_t j = i + 1;
-            while (j < line.size() && line[j] != line[i]) j += line[j] == '\\' ? 2 : 1;
-            if (j < line.size()) i = j;
-        }
-    }
-}
-
 }  // namespace
 
 Outline nestInMarkerRegions(Outline outline, std::string_view text, std::string_view path)
 {
-    const auto insideBlock = [&](int line) {
-        return std::any_of(outline.nodes.begin(), outline.nodes.end(), [&](const OutlineNode& n) { return line > n.first && line <= n.last; });
+    const auto insideBlock = [](auto&& self, const std::vector<OutlineNode>& nodes, int line) -> bool {
+        for (const auto& node : nodes) {
+            if (node.first >= line) break;
+            if (line <= node.last && (node.bodyFrom > 0 || self(self, node.children, line))) return true;
+        }
+        return false;
     };
-    const bool python = path.ends_with(".py");
+    const bool python = outline.language == "python" || path.ends_with(".py");
     const bool script = path.ends_with(".js") || path.ends_with(".mjs") || path.ends_with(".cjs") || path.ends_with(".ts") || path.ends_with(".jsx") || path.ends_with(".tsx");
     std::vector<OutlineNode> open, closed;   // closed regions arrive innermost first
     std::set<std::string> names;
@@ -112,10 +72,10 @@ Outline nestInMarkerRegions(Outline outline, std::string_view text, std::string_
         while (!s.empty() && (s.front() == ' ' || s.front() == '\t')) s.remove_prefix(1);
         while (!s.empty() && (s.back() == '\r' || s.back() == ' ' || s.back() == '\t')) s.remove_suffix(1);
         const bool code = inside.empty();
-        scanLine(s, script, python, inside);
+        scan::trackMultiline(s, script, python, inside);
         if (!code) continue;
         const auto marker = markerOf(s, python);
-        if (!marker || insideBlock(line)) continue;
+        if (!marker || insideBlock(insideBlock, outline.nodes, line)) continue;
         if (marker->begins) {
             OutlineNode r;
             r.kind = "region";
@@ -142,13 +102,8 @@ Outline nestInMarkerRegions(Outline outline, std::string_view text, std::string_
         for (const OutlineNode& r : closed)
             if (r.name.starts_with(outer.name + ".") && (r.first < outer.first || r.last > outer.last)) outline.partial = true;
     // Outermost first, so each region and block finds its parent already placed.
-    std::sort(closed.begin(), closed.end(), [](const OutlineNode& a, const OutlineNode& b) { return a.first < b.first; });
-    std::vector<OutlineNode> nodes;
-    for (OutlineNode& r : closed)
-        if (!placeInRegion(nodes, std::move(r))) outline.partial = true;
-    for (OutlineNode& n : outline.nodes)
-        if (!placeInRegion(nodes, std::move(n))) outline.partial = true;
-    outline.nodes = std::move(nodes);
+    std::ranges::sort(closed, {}, &OutlineNode::first);
+    detail::mergeOutlineTargets(outline, std::move(closed));
     return outline;
 }
 

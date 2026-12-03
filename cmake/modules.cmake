@@ -26,7 +26,7 @@ sub0canvas_module(envelope
 
 sub0canvas_module(blocks
   SOURCES blocks.cpp markers.cpp
-  HEADERS blocks.hpp markers.hpp
+  HEADERS blocks.hpp markers.hpp outline_targets.hpp
   DEPENDS support
   TESTS test_blocks)
 

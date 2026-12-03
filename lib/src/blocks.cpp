@@ -4,6 +4,7 @@
 #include <cctype>
 #include <optional>
 
+#include "outline_targets.hpp"
 #include "scan.hpp"
 
 namespace sub0canvas {
@@ -303,33 +304,6 @@ OutlineNode toNode(Found&& f, const std::vector<View>& lines)
     return n;
 }
 
-/// Merge the base blocks with the additional fold targets in source order, preserving the block spans and names.
-void addTargets(Outline& outline, std::vector<OutlineNode> targets)
-{
-    auto blocks = std::move(outline.nodes);
-    outline.nodes.clear();
-    std::vector<OutlineNode*> ancestors;
-    std::size_t block = 0, target = 0;
-    while (block < blocks.size() || target < targets.size()) {
-        const bool takeTarget = target < targets.size() &&
-            (block == blocks.size() || targets[target].first < blocks[block].first ||
-             (targets[target].first == blocks[block].first && targets[target].last > blocks[block].last));
-        auto node = takeTarget ? std::move(targets[target++]) : std::move(blocks[block++]);
-        if (node.last < node.first) continue;  // an incomplete declaration has no closed span
-        while (!ancestors.empty() && node.first > ancestors.back()->last) ancestors.pop_back();
-        if (!ancestors.empty()) {
-            const auto& parent = *ancestors.back();
-            if (node.last > parent.last || (node.first == parent.first && node.last == parent.last)) {
-                if (node.last > parent.last) outline.partial = true;
-                continue;
-            }
-        }
-        auto& siblings = ancestors.empty() ? outline.nodes : ancestors.back()->children;
-        siblings.push_back(std::move(node));
-        ancestors.push_back(&siblings.back());
-    }
-}
-
 View trim(View line)
 {
     const auto first = line.find_first_not_of(" \t\r");
@@ -453,34 +427,7 @@ void braceTargets(Outline& outline, const std::vector<View>& raw, const std::vec
         }
     }
     outline.partial = outline.partial || !stack.empty();
-    addTargets(outline, std::move(targets));
-}
-
-/// A class header can start only on a source line, outside a Python triple-quoted literal.
-bool pythonSourceLine(View line, char& triple)
-{
-    const bool source = triple == 0;
-    for (std::size_t i = 0; i < line.size(); ++i) {
-        const char c = line[i];
-        if (c == '\\') { ++i; continue; }
-        if (triple) {
-            if (c == triple && i + 2 < line.size() && line[i + 1] == c && line[i + 2] == c) {
-                triple = 0;
-                i += 2;
-            }
-            continue;
-        }
-        if (c == '#') break;
-        if (c != '\'' && c != '"') continue;
-        if (i + 2 < line.size() && line[i + 1] == c && line[i + 2] == c) {
-            triple = c;
-            i += 2;
-        } else {
-            while (++i < line.size() && line[i] != c)
-                if (line[i] == '\\') ++i;
-        }
-    }
-    return source;
+    detail::mergeOutlineTargets(outline, std::move(targets));
 }
 
 void indentTargets(Outline& outline, const std::vector<View>& lines)
@@ -491,11 +438,12 @@ void indentTargets(Outline& outline, const std::vector<View>& lines)
     std::vector<Frame> stack;
     std::size_t block = 0;
     int last = 0;
-    char triple = 0;
+    std::string literal;
     for (std::size_t i = 0; i < lines.size(); ++i) {
         const int number = static_cast<int>(i) + 1;
         const auto line = trim(lines[i]);
-        const bool source = pythonSourceLine(lines[i], triple);
+        const bool source = literal.empty();
+        scan::trackMultiline(lines[i], false, true, literal);
         if (!source) { last = number; continue; }
         if (line.empty() || line.starts_with('#')) continue;
         const bool inside = inBlock(outline.nodes, block, number);
@@ -515,7 +463,7 @@ void indentTargets(Outline& outline, const std::vector<View>& lines)
         last = number;
     }
     for (const auto& frame : stack) targets[frame.target].last = last;
-    addTargets(outline, std::move(targets));
+    detail::mergeOutlineTargets(outline, std::move(targets));
 }
 
 class BracesProvider final : public OutlineProvider

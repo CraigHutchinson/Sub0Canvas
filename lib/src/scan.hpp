@@ -55,4 +55,38 @@ inline std::string nameBefore(std::string_view line)
     return std::string(line.substr(b, e - b));
 }
 
+/// Follows block comments, and the multi-line strings of script and Python, over one line. Quotes end with their line, so an apostrophe in prose hides nothing.
+inline void trackMultiline(std::string_view line, bool script, bool python, std::string& inside)
+{
+    for (std::size_t i = 0; i < line.size(); ++i) {
+        const std::string_view rest = line.substr(i);
+        if (!inside.empty()) {
+            if (rest.starts_with(inside)) {
+                i += inside.size() - 1;
+                inside.clear();
+            } else if (line[i] == '\\') {
+                ++i;
+            }
+        } else if (python) {
+            if (rest.starts_with("\"\"\"") || rest.starts_with("'''")) {
+                inside = std::string{rest.substr(0, 3)};
+                i += 2;
+            } else if (line[i] == '#') {
+                return;
+            }
+        } else if (rest.starts_with("//")) {
+            return;
+        } else if (rest.starts_with("/*")) {
+            inside = "*/";
+            ++i;
+        } else if (script && line[i] == '`') {
+            inside = "`";
+        } else if (line[i] == '"' || line[i] == '\'') {
+            std::size_t j = i + 1;
+            while (j < line.size() && line[j] != line[i]) j += line[j] == '\\' ? 2 : 1;
+            if (j < line.size()) i = j;
+        }
+    }
+}
+
 }  // namespace sub0canvas::scan
