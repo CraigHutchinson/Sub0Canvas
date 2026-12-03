@@ -49,6 +49,8 @@ Python uses the pinned tree-sitter provider by default ([DECISIONS.md](DECISIONS
   Not needed until work starts from existing code. In the folding model a volatile region is an anchored store record, the same shape as an annotation
   ([FOLDING.md](FOLDING.md) 4.6, [F6 brief](sessions/folding/06-volatile-regions.md), R-FOLD-14).
 
+* **Scratch blocks** (owner, 2026-12-03): a virtual file or region to write pre-integration work into, with a record of who, what and why that an integrator
+  reads in the project view before deciding where it goes ([FOLDING.md](FOLDING.md) 16, R-FOLD-31..33, [brief](sessions/folding/07-scratch-blocks.md)).
 * **Structural edit bounds in the project view.** F8 must exclude derived folder, file, and run rows from edit ranges. F6 owns the provisional
   virtual-region rule ([FOLDING.md](FOLDING.md) 15, R-FOLD-29 and 30).
 

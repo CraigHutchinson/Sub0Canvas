@@ -790,3 +790,45 @@ The [F6 brief](sessions/folding/06-volatile-regions.md) carries the provisional 
 **The virtual case: left open, taken at the recommendation for now** (owner, 2026-12-03: "Leave this open, but at the recommendation for now"). Provisionally:
 only store-record volatile regions are virtual blocks (in-text marker regions are not); a writer is bound by being assigned one or claiming it, not by a view that
 opens it; a writer bound to none may span one. Build to this, in one place, so that changing it stays cheap.
+
+## 16. Scratch blocks and creation records (owner, 2026-12-03)
+
+The owner's words:
+
+> be able to create a scratch block. So a virtual file/block region into which code could be written. So for pre-integration of a shared/module work for example
+> that needs a place. Creation of such a block (or any for this matter) should have attached meta data about who/what/why so that when an integrator gets the
+> scratch block in the projects view they can see what it was made to contain without reading the entire content so it can be decided how/where to copy/merge
+> and so forth.
+
+Required: R-FOLD-31 to 33. **Not built.** What follows below the owner's words is the proposed design, open to change.
+
+**The block.** A named virtual file, or a region of one, whose text is held in the store and not in any source file. It is written, read, folded and claimed
+through the canvas as any block is, and is shown in the project view marked as scratch. It stays out of the identity index, the working tree, builds and
+exports. Unlike a volatile region (4.6), which ranges over existing text and goes with the run, a scratch block holds its own text and lasts until it is
+integrated or discarded. It is a bound for the edits of a writer working inside it, as in section 15.
+
+**The creation record.**
+
+| field | holds | set by |
+|---|---|---|
+| who | the writer, and the work item when there is one | the harness, never the model |
+| when | event order and the base revision it was created against | the harness |
+| what | what the block is meant to contain: one line, and optionally the names it should provide | the creator; required for a scratch block |
+| why | the purpose or request it serves | the creator; required for a scratch block |
+| where | a suggested destination | the creator; optional, a hint only |
+| state | open, ready, integrated (with where it went) or discarded | later events; creation is never rewritten |
+
+**What an integrator sees** without opening the block: the record, its size and the outline of what it actually declares (derived, so always current), with a
+name promised in `what` and not declared, or declared and not promised, marked. A `what` written before the content last changed is shown with its revision, as
+a summary is (4.6). Opening, folding and detail levels then work as for any file.
+
+**Integrating** is ordinary edits to the destination, of the whole block or of blocks inside it, followed by an event that records where they went. No single
+edit spans scratch and destination (section 15).
+
+**Other blocks.** Who and when are recorded for every block creation the canvas sees. What and why are carried when given, as an annotation (4.6).
+
+**Open, with the recommendation taken until the owner says otherwise:**
+
+1. Must an ordinary block creation (a plain edit that adds a function) give what and why? **No:** requiring it would refuse normal edits.
+2. Does a scratch block survive the run? **Yes:** pre-integration work may wait for its integrator.
+3. May a scratch block be compiled or tested in place? **Not in the first slice.**

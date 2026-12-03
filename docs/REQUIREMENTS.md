@@ -239,6 +239,9 @@ Folding is a core feature (owner, 2026-12-02). Slices F0-F8 are FOLDING.md secti
 | R-FOLD-28 | Overlay rows count in the view's cost; overlays keep within their share of the budget by demoting records to counts in a total order; the result is byte-identical for the same inputs. | U1 | F4 | open | `test_folding` `fold-budget-deterministic` (with overlays) |
 | R-FOLD-29 | Folder and file blocks are hard bounds: one contiguous edit, in any form and whatever its content, stays inside one file; an edit that would cross is refused whole, naming the bound. Blocks inside a file are soft: an edit may add, remove, split or span them. (FOLDING.md 15) | U1, U5 | E1, F8 | cross-form and FILE framing regressions pass; the surface bound test belongs to F8 | `file-bound-holds-against-content`, `surface-view-edit-stays-in-one-file` |
 | R-FOLD-30 | Provisional, still open: a writer assigned or claiming a store-record volatile region has that block's bounds as the limit of each of its edits, refused the same way. (FOLDING.md 15) | U5 | F6 | open | `volatile-region-bounds-its-writer` |
+| R-FOLD-31 | A writer can create a named scratch block (a virtual file, or a region of one) and write into it through the canvas; its text is in no source file, build or export, and it lasts until it is integrated or discarded. (FOLDING.md 16) | U1, U5 | after F6 | open | `scratch-block-writes-no-source-file` |
+| R-FOLD-32 | Creating a scratch block records who, when, what it is meant to contain and why, and is refused without what and why; who and when are recorded for every block creation the canvas sees. | U5 | after F6 | open | `scratch-creation-without-purpose-refused` |
+| R-FOLD-33 | The project view shows a scratch block's creation record and the outline of what it declares without its content being opened. | U1, U7 | F8 | open | `scratch-card-without-content` |
 
 ### The backbone (R-BB; BACKBONE.md section 3)
 
