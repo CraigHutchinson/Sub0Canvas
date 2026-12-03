@@ -19,7 +19,7 @@ Phase 2 is sequential (each slice is used before the next is built). The rest of
 Found by reading the code at `ca0308c`; none has been reproduced, so each starts with its test seen failing. These change what gets written or who may write, so they
 come **before** the folding steps below.
 
-Brief: [sessions/wrong-writes-and-fold-coherence.md](sessions/wrong-writes-and-fold-coherence.md).
+The remaining folding and outlining work is one package, in order: [sessions/folding/](sessions/folding/README.md).
 
 | order | fault | test |
 |---|---|---|
@@ -44,13 +44,9 @@ Wasm and Python bindings; `GitSource` used from several threads (its const `read
 
 ## Robust outlining: Python first (2026-12-03)
 
-Options, scores and measurements: [BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) section 7. **L0 first, whatever is chosen:** with CRLF endings a blank line ends a Python
-block (about 29% of functions in the measured corpus), so a `SYMBOL` edit leaves the old tail behind; and a `SYMBOL` matching no block is appended as a duplicate.
-Then slices L1 to L8 of 7.7, or the tree-sitter route. An optional `treesitter-python@1` with recovery for half-written files is built, tested here and off for consumers (7.10).
-**Making it the default and removing `indent@3`**, as one change: give `partial` one meaning (folding and claims read it as unbalanced markers); give the provider
-`indent@3`'s leading fold targets; make it a module the blocks registry returns for Python, in place of the three direct `indentProvider()` calls in
-`outline.cpp`; accept the span changes of 7.10 in identity records; check Sub0Squad's build, which would then fetch and compile the C sources. Then delete
-`indent@3` (`check_one_account`). C++ through tree-sitter and incremental reparsing are unmeasured.
+**Decided: the tree-sitter provider becomes the default and `indent@3` goes** ([DECISIONS.md](DECISIONS.md) 12). It is built and tested here, and nothing selects it
+yet. Brief: [sessions/folding/02-treesitter-default.md](sessions/folding/02-treesitter-default.md); measurements and what is not yet true:
+[BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 7.10. Until the switch, `indent@3` keeps its faults (about 29% of functions end early with CRLF endings).
 
 ## Folding, a core feature to make solid; a no-lost-commit check (needed now); volatile regions (later) (owner, 2026-12-02)
 
@@ -76,6 +72,9 @@ Then slices L1 to L8 of 7.7, or the tree-sitter route. An optional `treesitter-p
   run. For taking existing code and delegating areas of it, or splitting responsibility within a block. Not supported now; `anchor.hpp` is the likely base.
   Not needed until work starts from existing code. In the folding model a volatile region is an anchored store record, the same shape as an annotation
   ([FOLDING.md](FOLDING.md) 4.6, slice F6, R-FOLD-14).
+
+* **Hard and soft blocks** (owner, 2026-12-03): a contiguous edit never crosses a folder or file block; blocks inside a file are soft; whether a virtual
+  block inside a file bounds its writer is open ([FOLDING.md](FOLDING.md) 15, R-FOLD-29 and 30).
 
 **Direction (owner, 2026-12-02):** one view for one file or many, and a clean ship: a slice that brings a better mechanism removes what it replaces
 ([FOLDING.md](FOLDING.md) section 11).

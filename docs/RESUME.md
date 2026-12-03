@@ -32,8 +32,8 @@ Designed, not built: the authoring tool beyond the snapshot ([AUTHORING.md](AUTH
 **Folding is a core feature being made solid (owner, 2026-12-02).** Read [FOLDING.md](FOLDING.md): the owner's words, the model (targets, five detail levels,
 requests, budget, annotations), the review of the region view, one view over one file or many (section 11), the module plan (section 12), and pluggable sources
 and layers shown inline (section 13). Requirements: R-FOLD in [REQUIREMENTS.md](REQUIREMENTS.md).
-* **Next:** [BACKLOG.md](BACKLOG.md), "Folding": fix the name-opening regression first, then the rest of that list, then F4, O2, F5 to F8. M3 and F2 are built;
-  M4, F3 and O1 in part. Folding is not yet one view model.
+* **Next:** the work packages of [sessions/folding/](sessions/folding/README.md), in order: wrong writes, the tree-sitter default, coherence, edit bounds;
+  then F4, O2, F5 to F8. M3 and F2 are built; M4, F3 and O1 in part. Folding is not yet one view model.
 * **Consumer plan:** Sub0Squad's [many writers on one file](https://github.com/CraigHutchinson/Sub0Squad/blob/main/docs/sessions/many-writers-after-backbone.md)
   waits for backbone steps K1 to K4; K0 (region folds) is done.
 * **Keep a clean ship:** a slice that brings a better mechanism removes what it replaces.

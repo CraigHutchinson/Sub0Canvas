@@ -165,6 +165,8 @@ QT_QPA_PLATFORM=offscreen PYTHONPATH=build/default/python python3 tools/k0/qt-wa
 
 ## libgit2 split
 
+libgit2 stays: performant reading of local git clones is a goal for the canvas data source (owner, 2026-12-03; [DECISIONS.md](DECISIONS.md) 12).
+
 The optional libgit2 backend opens SHA-1 repositories, resolves commits, and reads committed tree entries and blobs in process.
 HTTPS, SSH and nanosecond worktree timestamps are disabled in this read-only build. Bare repositories can use the same API. The existing
 CLI remains the default and owns scoped history and rename/copy detection. Git's scoped history can use commit-graph changed-path Bloom

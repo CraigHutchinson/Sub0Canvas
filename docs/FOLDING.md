@@ -757,3 +757,26 @@ Then F4, after which the presets go once Sub0Squad has moved, and O2, F5 to F8.
 | 10 | "changed since you looked" | **shown when the revision seen differs** | off |
 | 11 | Markdown headings | **nest by level** | flat |
 | 12 | `closer` | **a new field** | redefine `bodyTo` |
+
+## 15. Hard and soft blocks: where an edit may not reach (owner, 2026-12-03)
+
+The owner's words:
+
+> in the special case of the file and folder block folds in the view that single contiguous edits cannot span those blocks, they are are a strict guard type block
+> which functions, class etc can be written via the canvas and modified as such more freely. It's possible the single file virtual blocks could be assumed similar
+> as to file blocks and be hard boundariy constraints when written inside. This ruling should enforce encapsulation of work and tree break limits.
+
+| block | kind | rule |
+|---|---|---|
+| folder, file | **hard** (decided) | one contiguous edit stays inside one file. No edit form, and no content inside an edit, reaches across a file or folder block, including their fold lines and the run lines between files (11.3). Work on two files is two edits |
+| region, namespace, class, function, access section, boilerplate | **soft** (decided) | written and rewritten through the canvas freely: an edit may add, remove, split or span them |
+| virtual block inside one file | **hard when written inside** (the owner's leaning, not yet decided) | a writer working inside one has its bounds as the limit of each edit, as if it were a file |
+
+**Refused whole, never clipped:** an edit that would cross a hard bound changes nothing and names the bound.
+
+**Where this stands.** A line edit names one path, so it cannot span two files today, but fault E1 ([BACKLOG.md](BACKLOG.md)) lets a content line inside a `FILE`
+body end it and edit another file, which breaks this rule. The many-file view and its folder and run lines are not built (F8). Marker regions bound only a writer
+under claims (`applyWithinClaims`).
+
+**To settle before building the virtual case** (defaults in bold): which blocks count as virtual (**store-record volatile regions only**, or in-text marker regions
+too); what binds a writer to one (**being assigned or claiming it**, or any view that opens it); and whether a writer bound to none may span one (**yes**).

@@ -279,6 +279,9 @@ measured, test-gated change, not a hope.
 
 ## 7. Robust structure: options and a shootout (2026-12-03; design, nothing built)
 
+**Decided since (2026-12-03, [DECISIONS.md](DECISIONS.md) 12):** Python takes the tree-sitter provider of 7.10. The options, scores, slices and owner
+decisions of 7.1 to 7.9 are the record of how it was chosen; our own lexical layer (option G) is not being built.
+
 Python first. The faults belong to the technique, so the brace languages have the same class of fault. Unmarked claims were checked by reading the code
 at `5bbcb7c`. Claims marked *inferred* need measuring before anyone relies on them.
 
