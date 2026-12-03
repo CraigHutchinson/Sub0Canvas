@@ -184,15 +184,11 @@ Small dedicated providers, because the formats are specified exactly and their n
 Markdown matters beyond code: the backlog and these design docs become layers anchored to headings (BACKBONE.md section 8: "docs/BACKLOG.md as a
 markdown item source"), and a prose-first reader (U9) needs headings as blocks.
 
-### 4.5 tree-sitter as an optional backend
+### 4.5 Tree-sitter provider rollout
 
-A separate target (`sub0canvas::treesitter`), as the GitHub adapter is, so the core never needs it and Sub0Squad links it only when it chooses. Per
-language it holds a grammar and a query; where an upstream `tags.scm` or `outline.scm` exists it is used as is, so the project writes queries only
-for kinds those miss. Languages are added **by measurement**: S3's real repositories, compared against the heuristic and against Universal Ctags,
-show which languages the heuristic gets wrong enough to justify a grammar. Error recovery means a file in the middle of an edit (the normal state for
-an agent or an editor) still has its blocks, marked `partial`.
+Tree-sitter is built privately into Canvas for Python (7.10). Each additional language needs a pinned grammar and a mapping from syntax nodes to Canvas blocks. Reuse upstream queries where they cover the required kinds. The language registry selects providers, and files without a registered grammar retain their configured provider or fallback.
 
-**This is a decision for the owner** (BACKBONE.md section 11, question 8): it is a download and a build-time cost per grammar.
+C++ is the next candidate. The [rollout brief](sessions/treesitter-language-rollout.md) covers the D1 conformance corpus, S3 repository measurements, and the checks for adopting a grammar as the default. Additional grammar downloads require individual approval.
 
 ### 4.6 What a change of provider does to identity
 
@@ -264,7 +260,7 @@ over a large new git project and by the portal's file views.
    JavaScript, TypeScript, Rust, Go, Java, C#, JSON, YAML, XML, Markdown, CMake. Any provider runs against it; a provider is adopted for a language
    only when it scores at least as well as the one it replaces.
 3. **D2, data formats and declarative definitions**: the dedicated providers of 4.4 and the definition reader of 4.3.
-4. **D3, tree-sitter** (after the owner's answer and S3's numbers): the optional target, languages chosen by measurement.
+4. **D3, Tree-sitter** (4.5): per-language adoption based on conformance and S3 measurements, with C++ as the next candidate.
 5. **D4, regions and incremental discovery** (4.8; later, after the store phase): embedded-language regions in HTML first (script, style, inline
    attributes), the per-region skeleton placeholder, then the prioritised discovery queue with `pending`, `partial` and `complete` states.
 

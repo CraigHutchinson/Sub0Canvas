@@ -51,8 +51,7 @@ the budgets of section 5.
 
 * **GitHub (O7)**: read-only through the user's `gh`, in a separate target that Sub0Squad never links, so "nothing leaves the machine" holds there; tests read captured files only (R-SRC-8); write-back only through `WriteSink` behind a person's confirmation. git-bug's
   bridges are the prior art for mirroring GitHub items into the git refs of section 2 so they can be read offline. Seam: `ItemSource`, `WriteSink`.
-* **tree-sitter (O9)**: an optional target, grammars pinned at exact CPM commits, each grammar's download approved on its own, adopted per language only where the conformance corpus (D1) shows it at least as good as the provider it replaces; the core never depends
-  on it. Seam: `OutlineProvider` ([BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md)).
+* **Tree-sitter (O9)**: the original decision specified an optional target. Section 12 supersedes that packaging for Python. Further adoption remains per language, with each grammar download approved individually and adoption based on the D1 conformance corpus. Seam: `OutlineProvider` ([provider rollout](BLOCK_DISCOVERY.md#45-tree-sitter-provider-rollout)).
 * **The store in Sub0Squad (O10, D5)**: physical per writer (a segment per attempt, in the per-project format, behind an option off by default), logical per project by a read-time merge across homes, never a move of data; Sub0Squad's work registry is the merge's source list.
 
 ## 5. Transport, portal and Sub0Fabric
