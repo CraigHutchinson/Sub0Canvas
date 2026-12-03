@@ -10,7 +10,7 @@ Released: **v0.5.0**. Sub0Squad builds from `main` while both are in development
 |---|---|
 | canvas: revisions, transactions, rebase, revert, tolerant edits, atomic `applyReply`, turn control, folded views | [CANVAS.md](CANVAS.md) |
 | block index (compact and lazy, deterministic birth ids), identity rules, the issues layer, `layered-doc-1` | [LAYERED_DOCUMENT.md](LAYERED_DOCUMENT.md), [SCALE.md](SCALE.md) 6.3 |
-| block discovery behind a provider seam (`braces@4`, `indent@2`) | [BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 2.1 |
+| block discovery behind a provider seam (`braces@5`, `indent@3`) | [BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 2.1 |
 | store core, event log (`FileLog`), inboxes, claims and notes, source anchors and the resolver | [BACKBONE.md](BACKBONE.md) (the "As built" paragraphs of sections 3 to 5) |
 | git document source, per-scope `RevisionIndex`, `sub0canvas history`, `sub0canvas snapshot` | [BACKBONE.md](BACKBONE.md) section 6, [SCALE.md](SCALE.md) 6.2 |
 | the query layer `query-1` (pure, no transport) | [QUERY.md](QUERY.md) |
@@ -32,7 +32,7 @@ Designed, not built: the authoring tool beyond the snapshot ([AUTHORING.md](AUTH
 **Folding is a core feature being made solid (owner, 2026-12-02).** Read [FOLDING.md](FOLDING.md): the owner's words, the model (targets, five detail levels,
 requests, budget, annotations), the review of the region view, one view over one file or many (section 11), the module plan (section 12), and pluggable sources
 and layers shown inline (section 13). Requirements: R-FOLD in [REQUIREMENTS.md](REQUIREMENTS.md).
-* **Next, in order** ([FOLDING.md](FOLDING.md) section 13.3): F2 (container targets), F3, O1, F4, O2, F5 to F8.
+* **Next, in order** ([FOLDING.md](FOLDING.md) section 13.3): F3 (source-backed views and detail levels), O1, F4, O2, F5 to F8.
 * **Consumer plan:** Sub0Squad's [many writers on one file](https://github.com/CraigHutchinson/Sub0Squad/blob/main/docs/sessions/many-writers-after-backbone.md)
   waits for backbone steps K1 to K4; K0 (region folds) is done.
 * **Keep a clean ship:** a slice that brings a better mechanism removes what it replaces.

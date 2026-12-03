@@ -16,6 +16,55 @@ using namespace outline_cases;
 
 int main()
 {
+    {   // F2: structural targets and function identity use the same outline provider and distinct projections.
+        const auto& languages = defaultLanguages();
+        const std::string cpp = "// License\n#include <array>\nnamespace demo {\nclass Engine\n{\npublic:\n"
+                                "    void start();\n    int run() { return 1; }\nprivate:\n"
+                                "    int count;\n};\nenum class Mode {\n    live,\n};\n}\n";
+        const auto blocks = languages.outline("engine.cpp", cpp);
+        const auto folds = languages.outline("engine.cpp", cpp, OutlineDetail::foldTargets);
+        CHECK(blocks.nodes.size() == 1 && blocks.nodes.front().qualifiedName == "run");
+        CHECK(wellFormed(folds, cpp));
+        CHECK_EQ(folds.nodes.size(), std::size_t{3});
+        if (folds.nodes.size() == 3) {
+            CHECK(folds.nodes[0].kind == "boilerplate" && folds.nodes[0].name == "#header");
+            CHECK(folds.nodes[1].name == "#includes");
+            const auto& ns = folds.nodes[2];
+            CHECK(ns.kind == "namespace" && ns.name == "demo" && ns.last == 15);
+            CHECK_EQ(ns.children.size(), std::size_t{2});
+            if (ns.children.size() == 2) {
+                const auto& engine = ns.children[0];
+                CHECK(engine.kind == "class" && engine.qualifiedName == "demo::Engine" && engine.first == 4 && engine.last == 11);
+                CHECK(ns.children[1].kind == "enum" && ns.children[1].name == "Mode");
+                CHECK_EQ(engine.children.size(), std::size_t{2});
+                if (engine.children.size() == 2) {
+                    const auto& publicMembers = engine.children[0];
+                    const auto& privateMembers = engine.children[1];
+                    CHECK(publicMembers.kind == "access" && publicMembers.name == "public" && publicMembers.last == 8);
+                    CHECK(publicMembers.children.size() == 2 && publicMembers.children[0].kind == "declaration"
+                          && publicMembers.children[0].name == "start" && publicMembers.children[1].qualifiedName == "run");
+                    CHECK(privateMembers.kind == "access" && privateMembers.children.size() == 1
+                          && privateMembers.children.front().name == "count");
+                }
+            }
+        }
+
+        const std::string python = "# Copyright\nimport sys\n\nclass Engine:\n    class State:\n        pass\n"
+                                   "    def run(self):\n        return 1\n\ndef start():\n    return Engine()\n";
+        const auto py = languages.outline("engine.py", python, OutlineDetail::foldTargets);
+        CHECK(wellFormed(py, python));
+        CHECK_EQ(py.nodes.size(), std::size_t{4});
+        if (py.nodes.size() == 4) {
+            const auto& cls = py.nodes[2];
+            CHECK(cls.kind == "class" && cls.name == "Engine" && cls.last == 8);
+            CHECK(cls.children.size() == 2 && cls.children[0].qualifiedName == "Engine.State"
+                  && cls.children[1].qualifiedName == "run" && py.nodes[3].name == "start");
+        }
+        const std::string quoted = "note = \"\"\"\nclass Fake:\n    pass\n\"\"\"\nclass Real:\n    pass\n";
+        const auto literal = languages.outline("engine.py", quoted, OutlineDetail::foldTargets);
+        CHECK(literal.nodes.size() == 1 && literal.nodes.front().name == "Real");
+
+    }
     {   // R-BLK-8: the language comes from the filename, the extension, then the first line; a hidden file called `.py` is not Python.
         const Languages& l = defaultLanguages();
         CHECK_EQ(l.detect("calc/engine.py"), std::string("python"));
@@ -32,8 +81,8 @@ int main()
         CHECK(prose.language == "markdown" && prose.provider == "markdown@1" && prose.nodes.size() == 2);
         CHECK(prose.nodes[0].name == "Start" && prose.nodes[0].first == 1 && prose.nodes[0].last == 5);
         CHECK(prose.nodes[1].name == "Next" && prose.nodes[1].first == 6 && prose.nodes[1].last == 7);
-        CHECK(l.provider("python") != nullptr && l.provider("python")->name() == "indent@2");
-        CHECK(l.provider("")->name() == "braces@4");
+        CHECK(l.provider("python") != nullptr && l.provider("python")->name() == "indent@3");
+        CHECK(l.provider("")->name() == "braces@5");
         // the registry is data: a language added by a client wins by priority, and a filename beats an extension
         Languages mine;
         mine.detects("cmake", {".cmake"}, {"CMakeLists.txt"});
@@ -54,7 +103,7 @@ int main()
             for (std::size_t n = 0; n <= text.size(); ++n) {
                 const std::string cut = text.substr(0, n);
                 const Outline o = defaultLanguages().outline(path, cut);
-                ok = ok && wellFormed(o, cut);
+                ok = ok && wellFormed(o, cut) && wellFormed(defaultLanguages().outline(path, cut, OutlineDetail::foldTargets), cut);
                 again = again && o.nodes.size() == defaultLanguages().outline(path, cut).nodes.size();
             }
         for (int round = 0; round < 300; ++round) {

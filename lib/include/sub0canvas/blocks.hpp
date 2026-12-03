@@ -35,6 +35,9 @@ struct Outline
     bool partial = false;                ///< the text had unbalanced structure that the provider recovered from
 };
 
+/// Select the base blocks used by identity, or add targets for a richer folded view.
+enum class OutlineDetail { blocks, foldTargets };
+
 /// Finds the blocks of one language. Contract (R-BLK-1, R-BLK-2): pure, total (any text, never throws), deterministic, linear in the text.
 class OutlineProvider
 {
@@ -43,7 +46,7 @@ public:
     /// The provider's name and version, `braces@1`: bumped whenever its output for some text changes.
     [[nodiscard]] virtual std::string name() const = 0;
     /// The outline of `text`. `language` and `provider` are filled by the provider's own name; `Languages` sets the language.
-    [[nodiscard]] virtual Outline outline(std::string_view text) const = 0;
+    [[nodiscard]] virtual Outline outline(std::string_view text, OutlineDetail detail = OutlineDetail::blocks) const = 0;
 };
 
 /// The provider registry and language detection (section 4.2). The default registry is what the library itself uses.
@@ -63,7 +66,8 @@ public:
     /// The provider that serves `language` (the fallback for "" or an unserved language); null only when none was registered.
     [[nodiscard]] const OutlineProvider* provider(std::string_view language) const;
     /// The outline of a file: detects the language from the path and the text's first line, then asks its provider.
-    [[nodiscard]] Outline outline(std::string_view path, std::string_view text) const;
+    [[nodiscard]] Outline outline(std::string_view path, std::string_view text,
+                                  OutlineDetail detail = OutlineDetail::blocks) const;
 
 private:
     friend const Languages& defaultLanguages();
@@ -75,9 +79,9 @@ private:
     std::shared_ptr<const OutlineProvider> fallback_;
 };
 
-/// `braces@4`: the brace heuristic for C-like text (C, C++, JavaScript, TypeScript, Rust, Go, Java, C#, ...).
+/// `braces@5`: the brace heuristic for C-like text (C, C++, JavaScript, TypeScript, Rust, Go, Java, C#, ...).
 [[nodiscard]] const OutlineProvider& bracesProvider();
-/// `indent@2`: the `def` and indentation heuristic for Python.
+/// `indent@3`: the `def` and indentation heuristic for Python.
 [[nodiscard]] const OutlineProvider& indentProvider();
 /// Default providers: brace languages, Python and Markdown, with braces as the fallback. Built once and immutable.
 [[nodiscard]] const Languages& defaultLanguages();

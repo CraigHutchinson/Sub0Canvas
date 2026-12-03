@@ -49,27 +49,24 @@ Worst, in order: 1 (two region sets), 2 and 3 (silent re-pairing, which moves cl
 have no regions), 8 (contradicts R-VIEW-2).
 
 **As fixed (2026-12-02, slice F0):** defects 1 to 6, 8 to 14 are fixed and tested (`test_outline`, `test_claims`). Left: 7 in part (a region written outside the
-one its dotted name puts it in is now reported; claims still nest by name), 15 for the older views, 16 (folds as data, slice F1). Known limits of the marker
+one its dotted name puts it in is now reported; claims still nest by name), 15 for the older views. F1 addresses 16 with structured folds. Known limits of the marker
 reader: a `/*` inside a script regular expression opens a comment to it, and multi-line strings of languages other than script and Python are not followed.
 
-## 3. What the outline providers can supply today (verified in `lib/src/blocks.cpp`)
+## 3. What the outline providers can supply
 
-| fact a summary needs | `braces@4` (C-like) | `indent@2` (Python) | `markdown@1` | marker regions |
-|---|---|---|---|---|
-| functions and methods | yes, flat; `kind` is always `function` (`:292`) | `def` / `async def` only (`:372`), flat | no | as children |
-| classes, structs, namespaces, enums, modules | **no**: an opener with no `(` is not a node, only depth (`:331`) | **no**: `class` is skipped | no | n/a |
-| members' owner | only when the source qualifies (`Parser::term` out of class); a method in its class is unqualified | no | no | the innermost region |
-| signature | the name line only, whitespace collapsed (`:300`): a multi-line parameter list is cut | the `def` line only | the heading line | the marker line |
-| declarations without a body (prototypes, fields, `using`, typedefs) | **no**: a header of declarations has no nodes | no | n/a | n/a |
-| public / private | **no** (access labels are not read) | by name only (`_x`), derivable, not emitted | n/a | n/a |
-| types of parameters and returns | inside the signature text only | inside the signature text only | n/a | n/a |
-| doc comments | **no** (R-BLK-6 is Python decorators only) | no (docstrings not read) | n/a | n/a |
-| nesting | none (children empty) | none | none (headings flat) | yes, nested as written |
-| boilerplate ranges (licence header, includes, imports) | no | no | no | no |
+The default projection contains the blocks used for identity and replay. Ask the same provider for `OutlineDetail::foldTargets` to expose
+larger regions and declarations without changing the base block names and ranges. Marker regions have their own nesting pass.
 
-So today a fold can list a region's **function names** and show **signature lines**; it cannot list a class's public members or its types, cannot fold a
-class or namespace as a unit, and cannot tell boilerplate. Those need container nodes and access sections from the providers (slice F2), which change the
-outline and so must leave identities unchanged (the identity policy selects function-like nodes; R-BLK-10, R-BLK-11).
+| Fold target or detail | `braces@5` (C-like) | `indent@3` (Python) | `markdown@1` |
+|---|---|---|---|
+| Functions and methods | Existing function blocks and their signatures | `def` and `async def`, with decorators | |
+| Containers | Named class, struct, namespace, interface and enum headers | Nested class headers | Headings |
+| Member detail | Explicit access labels, function declarations and simple fields | Function blocks grouped under their class | |
+| Leading boilerplate | Comment and include runs | Comment and import runs | |
+
+Signatures come from the name line. The structural projection groups the blocks but preserves the provider's identities. A before/after Git
+browse walk at `4090ca7` returned byte-identical results across 763 files, 143 folders and 3,258 blocks. The provider tests check containment
+and valid ranges on truncated input.
 
 ## 4. The model
 
@@ -267,7 +264,7 @@ amend M2, M4, F1, F3 and F4 and add O1 (overlays inline) and O2 (layers folded a
 |---|---|---|---|
 | **F0** | Fix the section 2 defects: one marker reader for views and claims (comment styles, unnamed and named ends, name = first word, comments and strings skipped, duplicates and mismatches reported, no dropped node); `regionView` opens qualified and region-qualified names, refuses ambiguous ones, never folds under three lines, folds Python bodies whole, caps labels, reports `partial`, ends with the request footer; `answerRead` reads a region by name | the sixteen named in section 2 (`test_claims` for `region-set-same-for-every-caller` and `region-nesting-dotted-agrees-with-position`); `region-fold-full-file` changed for defect 8 | none: `regionView` has no caller; claims change only for texts with the faulty markers |
 | **F1** | A view returns its folds as data beside the text; the fold line pinned as an R-REN rendering | `fold-view-structured-matches-text` | none (additive); Sub0Squad's `compactFolds` moves to the data behind its `SUB0SQUAD_FOLDS` |
-| **F2** | Container nodes (class, struct, namespace, enum; Python `class`), access sections, declarations without bodies, boilerplate ranges, from the heuristic providers (`braces@5`, `indent@3`) | `container-nodes-identities-unchanged` (the identity index and `foldRegions` byte-identical over the repository, as D0's dump) | none, gated by the byte-identical dump |
+| **F2** | Container nodes (class, struct, namespace, enum; Python `class`), access sections, declarations without bodies, boilerplate ranges, from the heuristic providers (`braces@5`, `indent@3`) | `container-nodes-identities-unchanged` (the identity projection and folding tests preserve names and ranges, as D0's dump) | none, gated by the byte-identical dump |
 | **F3** | `foldView(path, text, spec)` with the five levels and the two requests; the three existing views become presets of it | `fold-levels-superset`, `more-raises-one-level`, `fold-never-moves-a-block`, `file-target-line-and-names` (section 11.8) | none in Canvas; Sub0Squad behind `SUB0SQUAD_FOLDS=levels` |
 | **F4** | The deterministic budget picker | `fold-budget-deterministic` (same bytes twice, fits whenever the all-floor view fits, reports otherwise) | none |
 | **F5** | Policy as data and in-text annotations on markers | `fold-policy-precedence` | none |

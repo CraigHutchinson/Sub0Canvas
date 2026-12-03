@@ -18,8 +18,7 @@ Phase 2 is sequential (each slice is used before the next is built). The rest of
 
 * **Folding is a core feature to make solid** (owner, 2026-12-02): one model of targets (any block or range), detail levels, a default policy, expand and
   detail requests, a deterministic budget and annotations; design in [FOLDING.md](FOLDING.md), requirements R-FOLD-1..14, slices F0-F7 (its section 9).
-  Next, in the order of its section 13.3: M3, M4, F2, F3, O1, F4, O2, F5-F8. `regionView` has no caller yet; F1 (folds as data, the fold line pinned)
-  comes before Sub0Squad builds on the view. The syntax comparison (F7) is a Sub0Squad dogfood job.
+  Next, in the order of its section 13.3: F3 (source-backed views and detail levels), O1, F4, O2 and F5–F8. The syntax comparison (F7) is a Sub0Squad dogfood job.
 * **One surface, the project as a flattened view** (owner, 2026-12-02, "now or later"): folder and file as fold targets, runs of untouched files as one line,
   path-qualified addresses with per-file line numbers, file summaries ([FOLDING.md](FOLDING.md) section 11, R-FOLD-15..21). Recommended later, as slice F8 after
   F4; what F0 to F3 must keep so it stays additive is its 11.8 (R-FOLD-21).

@@ -12,6 +12,9 @@ The same function, `foldRegions`, decides three things: what a folded view hides
 block is**, so what carries an identity (LAYERED_DOCUMENT.md). A wrong fold is cosmetic. A wrong block is not: identities attach to it, layers anchor to
 it, and every later use case (history, PR comments, an editor's margin) inherits it. Discovery is the foundation of the foundation.
 
+The fold-target projection adds named containers and leading boilerplate through the existing language registry. The base block projection
+continues to supply identities and replay spans. The provider options and verification are described in [Folding](FOLDING.md#3-what-the-outline-providers-can-supply).
+
 ## 2. Today's limits, measured
 
 `foldRegions(text, bool python, bool all)` is a line heuristic: braces for C-like text, `def` and indentation for Python. The language is a `bool`,
