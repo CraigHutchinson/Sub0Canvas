@@ -80,14 +80,7 @@ TxResult Canvas::apply(const Transaction& tx)
         Span s;
         if (op.kind == CanvasOp::Kind::replaceSymbol) {
             const auto regions = foldRegionsFor(tx.path, baseText, true);
-            std::vector<const FoldRegion*> exact, leaf;
-            for (const auto& region : regions) {
-                const auto separator = region.name.rfind("::");
-                if (region.name == op.symbol) exact.push_back(&region);
-                else if (separator != std::string::npos && std::string_view(region.name).substr(separator + 2) == op.symbol)
-                    leaf.push_back(&region);
-            }
-            const auto& matches = exact.empty() ? leaf : exact;
+            const auto matches = matchingFoldRegions(regions, op.symbol);
             if (matches.size() > 1) {
                 r.error = "ambiguous SYMBOL '" + op.symbol + "':";
                 for (const auto* candidate : matches)

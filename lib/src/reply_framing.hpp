@@ -85,6 +85,27 @@ inline std::expected<std::vector<ReplyFrame>, std::string> frameReply(std::strin
         const std::string_view endMarker = file ? "=== END FILE ===" : "=== END EDIT ===";
         if (file) {
             if (head.ends_with(" BYTES")) return std::unexpected("FILE BYTES needs a byte count");
+            if (head.ends_with(" UNTIL")) return std::unexpected("FILE UNTIL needs a delimiter");
+            const auto delimiterField = head.rfind(" UNTIL ");
+            if (delimiterField != head.npos) {
+                const auto delimiter = head.substr(delimiterField + 7);
+                head = trimReplyField(head.substr(0, delimiterField));
+                if (head.empty() || delimiter.empty() || delimiter.find_first_not_of(
+                    "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_-") != delimiter.npos)
+                    return std::unexpected("invalid FILE delimiter");
+                const std::string end = "=== END FILE " + std::string(delimiter) + " ===";
+                bool found = false;
+                while (cursor < text.size()) {
+                    const auto start = cursor;
+                    if (takeReplyLine(text, cursor) == end) {
+                        frames.push_back({*kind, head, text.substr(bodyStart, start - bodyStart), true});
+                        found = true;
+                        break;
+                    }
+                }
+                if (!found) return std::unexpected("no matching FILE delimiter '" + std::string(delimiter) + "'");
+                continue;
+            }
             const auto sizeField = head.rfind(" BYTES ");
             if (sizeField != head.npos) {
                 const auto digits = head.substr(sizeField + 7);

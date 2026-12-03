@@ -167,6 +167,21 @@ std::vector<FoldRegion> foldRegions(const std::string& text, bool python, bool a
     return extractRegions((python ? indentProvider() : bracesProvider()).outline(text), all);
 }
 
+std::vector<const FoldRegion*> matchingFoldRegions(std::span<const FoldRegion> regions, std::string_view symbol)
+{
+    if (symbol.empty()) return {};
+    std::vector<const FoldRegion*> exact, suffix;
+    for (const auto& region : regions) {
+        const std::string_view name(region.name);
+        if (name == symbol) exact.push_back(&region);
+        else if (name.size() > symbol.size() && name.ends_with(symbol)) {
+            const auto qualifier = name.substr(0, name.size() - symbol.size());
+            if (qualifier.ends_with("::") || qualifier.ends_with('.')) suffix.push_back(&region);
+        }
+    }
+    return exact.empty() ? std::move(suffix) : std::move(exact);
+}
+
 std::string foldedView(const std::string& text, bool python, const std::vector<int>& focus, std::size_t budget)
 {
     auto lines = splitLines(text);
@@ -586,12 +601,12 @@ std::vector<ReadRequest> parseReadRequests(const std::string& reply)
     return out;
 }
 
-std::string answerRead(const ReadRequest& r, const std::string& text, bool python, int maxLines)
+ReadAnswer readAnswer(const ReadRequest& r, const std::string& text, bool python, int maxLines)
 {
     const auto lines = splitLines(text);
     int from = r.from, to = r.to;
     if (r.symbol.empty() && from == 0 && to == 0)
-        return "=== " + r.path + " outline (" + std::to_string(lines.size()) + " lines; bodies are folded: name LINES a-b or SYMBOL name to read one) ===\n" + sectionView(text, python, {});
+        return {"=== " + r.path + " outline (" + std::to_string(lines.size()) + " lines; bodies are folded: name LINES a-b or SYMBOL name to read one) ===\n" + sectionView(text, python, {})};
     if (!r.symbol.empty()) {
         const auto outline = nestInMarkerRegions((python ? indentProvider() : bracesProvider()).outline(text), text, r.path);
         std::vector<Openable> all;
@@ -600,20 +615,27 @@ std::string answerRead(const ReadRequest& r, const std::string& text, bool pytho
         const auto selected = resolve(all, {r.symbol}, notes);
         if (selected.empty()) {
             if (notes.empty() || !notes.front().ambiguous)
-                return "=== " + r.path + ": no function named '" + r.symbol + "' (use LINES a-b) ===\n";
-            return renderFoldView({{{FoldRowKind::notice, std::move(notes.front().text)}}, {}});
+                return {"=== " + r.path + ": no function named '" + r.symbol + "' (use LINES a-b) ===\n"};
+            return {renderFoldView({{{FoldRowKind::notice, std::move(notes.front().text)}}, {}})};
         }
         const OutlineNode& node = **selected.begin();
         from = node.kind == "region" ? node.first : node.nameLine;
         to = node.kind == "region" ? node.last : node.bodyTo + (python ? 0 : 1);
     }
-    if (from < 1 || to < from || from > static_cast<int>(lines.size())) return "=== " + r.path + ": lines " + std::to_string(r.from) + "-" + std::to_string(r.to) + " do not exist (the file has " + std::to_string(lines.size()) + " lines) ===\n";
-    to = std::min({to, static_cast<int>(lines.size()), from + maxLines - 1});
+    const int last = static_cast<int>(lines.size());
+    if (from < 1 || to < from || from > last || maxLines < 1) return {"=== " + r.path + ": lines " + std::to_string(r.from) + "-" + std::to_string(r.to) + " do not exist (the file has " + std::to_string(lines.size()) + " lines) ===\n"};
+    to = std::min(to, from + (std::min(maxLines, last - from + 1) - 1));
     FoldView view;
     view.rows.push_back({FoldRowKind::notice, "=== " + r.path + " lines " + std::to_string(from) + "-" + std::to_string(to) + " ==="});
     for (int k = from; k <= to; ++k)
         view.rows.push_back({FoldRowKind::source, lines[static_cast<std::size_t>(k) - 1], k});
-    return renderFoldView(view);
+    return {renderFoldView(view), from, to};
+}
+
+
+std::string answerRead(const ReadRequest& request, const std::string& text, bool python, int maxLines)
+{
+    return readAnswer(request, text, python, maxLines).text;
 }
 
 }  // namespace sub0canvas

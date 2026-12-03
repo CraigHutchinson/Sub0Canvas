@@ -107,4 +107,9 @@ Outline nestInMarkerRegions(Outline outline, std::string_view text, std::string_
     return outline;
 }
 
+Outline markerOutline(std::string_view path, std::string_view text)
+{
+    return nestInMarkerRegions(defaultLanguages().outline(path, text), text, path);
+}
+
 }  // namespace sub0canvas

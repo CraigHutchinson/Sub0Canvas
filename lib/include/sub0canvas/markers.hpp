@@ -13,4 +13,7 @@ namespace sub0canvas {
 /// A marker left open, one that closes nothing, or a block cut by a marker makes the outline `partial`. A marker inside a block is left to the block.
 [[nodiscard]] Outline nestInMarkerRegions(Outline outline, std::string_view text, std::string_view path = {});
 
+/// The default provider and marker projection a file uses for views and claims.
+[[nodiscard]] Outline markerOutline(std::string_view path, std::string_view text);
+
 }  // namespace sub0canvas

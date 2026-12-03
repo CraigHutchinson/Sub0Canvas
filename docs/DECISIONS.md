@@ -188,7 +188,8 @@ bytes do not end at a line boundary, a separator newline follows and is excluded
 line follows. Payloads preserve blank lines, CRLF and missing final newlines, and can be empty. The literal payload
 does not pass through edit-row cleanup. In a plain FILE, a known copied view row is refused.
 
-A plain terminal block keeps common model output simple. A chosen fence delimiter requires correct escaping when the
-same delimiter appears in documentation. Byte counting is awkward for models, but gives programmatic callers a precise
-literal form. The recorded cases for an unclosed fenced FILE and SEARCH inferred from a FILE now expect refusal.
+A plain terminal block keeps common model output simple. A model emitting multiple files can use
+`=== FILE: path UNTIL token ===` and `=== END FILE token ===`, choosing an ASCII token whose end-marker line does not
+appear in the body. The token uses letters, digits, underscores or hyphens. All other lines are payload. The byte count
+remains available to programmatic callers that need to represent files without a terminating newline. The recorded cases for an unclosed fenced FILE and SEARCH inferred from a FILE now expect refusal.
 The owner accepted an independent Astra review of this decision on 2026-12-03.

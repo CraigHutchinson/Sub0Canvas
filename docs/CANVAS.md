@@ -49,6 +49,7 @@ The forms are the ones models already write, read as transactions, plus one:
 === EDIT: path === with SEARCH/REPLACE          -> kept in searchEdits, applied by applyEdits (edits.hpp)
 === FILE: path ===                              -> wholeFiles: a deliberate whole-file replacement
 === FILE: path BYTES n ===                      -> wholeFiles: exactly n literal bytes
+=== FILE: path UNTIL token ===                  -> wholeFiles: through the matching === END FILE token ===
 === READ: path LINES a-b | SYMBOL name ===      -> reads (outline.hpp)
 === READ: ISSUE n ===                           -> an issue in full (doc_layers.hpp, parseIssueReads)
 ```

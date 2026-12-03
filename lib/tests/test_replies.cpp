@@ -168,6 +168,12 @@ int main(int argc, char** argv)
         CHECK(!parseCanvasReply("=== FILE: docs.txt BYTES 999 ===\ntoo short\n=== END FILE ===\n").error.empty());
         CHECK(!parseCanvasReply("=== FILE: docs.txt ===\nline\n=== READ: other.cpp ===\n").error.empty());
         CHECK(parseReadRequests("prose mentioning === READ: other.cpp ===\n").empty());
+        const std::string delimited = "=== FILE: docs.txt UNTIL doc_end ===\n" + payload +
+                                      "\n=== END FILE doc_end ===\n=== FILE: another.txt ===\nsecond\n=== END FILE ===\n";
+        const auto multiple = parseCanvasReply(delimited, echoes);
+        CHECK(multiple.error.empty() && multiple.transactions.empty() && multiple.reads.empty());
+        CHECK(multiple.wholeFiles.size() == 2 && multiple.wholeFiles.at("docs.txt") == payload + "\n");
+        CHECK(!parseCanvasReply("=== FILE: docs.txt UNTIL abc ===\nbody\n=== END FILE abc2 ===\n").error.empty());
         const auto empty = parseCanvasReply("=== FILE: empty.txt BYTES 0 ===\n=== END FILE ===\n");
         CHECK(empty.error.empty() && empty.wholeFiles.contains("empty.txt") && empty.wholeFiles.at("empty.txt").empty());
         CHECK(!parseCanvasReply("=== FILE: docs.txt BYTES ===\n=== END FILE ===\n").error.empty());

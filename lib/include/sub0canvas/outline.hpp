@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <optional>
 #include <set>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -34,6 +35,9 @@ struct FoldRegion
 [[nodiscard]] std::vector<FoldRegion> foldRegionsOf(const Outline& outline, bool all = false);
 /// The regions of a file chosen by its PATH (the language is detected, BLOCK_DISCOVERY.md 4.2): what new code calls instead of `foldRegions(text, python, ...)`.
 [[nodiscard]] std::vector<FoldRegion> foldRegionsFor(const std::string& path, const std::string& text, bool all = false);
+
+/// Candidate definitions for a symbol. Exact names take precedence over qualified suffixes.
+[[nodiscard]] std::vector<const FoldRegion*> matchingFoldRegions(std::span<const FoldRegion> regions, std::string_view symbol);
 
 /// Amount of detail a fold keeps available in the view.
 enum class FoldLevel { line, names, signatures, declarations, full };
@@ -162,6 +166,9 @@ struct FoldFileView
 struct ReadRequest { std::string path; int from = 0, to = 0; std::string symbol; };
 /// All READ requests in a reply, in order.
 [[nodiscard]] std::vector<ReadRequest> parseReadRequests(const std::string& reply);
+/// An answer and the actual source lines shown. A notice or outline has no numbered range.
+struct ReadAnswer { std::string text; int from = 0, to = 0; };
+[[nodiscard]] ReadAnswer readAnswer(const ReadRequest& request, const std::string& text, bool python, int maxLines = 160);
 /// The numbered lines a request asks for (at most `maxLines`), or a short message when the path, lines or symbol do not exist.
 [[nodiscard]] std::string answerRead(const ReadRequest& r, const std::string& text, bool python, int maxLines = 160);
 

@@ -547,11 +547,6 @@ std::expected<Claim, ClaimRefusal> takeClaim(Store& store, const ClaimPolicy& po
 
 namespace {
 
-Outline claimOutline(const std::string& path, const std::string& text)
-{
-    return nestInMarkerRegions(defaultLanguages().outline(path, text), text, path);
-}
-
 /// Collect regions containing a span or intersecting it, outermost first.
 void regionsAt(const std::vector<OutlineNode>& nodes, int from, int to, bool intersects, Ids& out)
 {
@@ -593,7 +588,7 @@ std::expected<ClaimRequest, std::string> bindClaimRegions(const Canvas& canvas, 
         regionName = name;
     }
     if (!canvas.has(request.path)) return std::unexpected("cannot locate claims in '" + request.path + "'");
-    const auto outline = claimOutline(request.path, canvas.text(request.path));
+    const auto outline = markerOutline(request.path, canvas.text(request.path));
     if (outline.partial) return std::unexpected("cannot establish region nesting in the partial outline of '" + request.path + "'");
     if (request.kind == TargetKind::region) {
         const auto* node = findRegion(outline.nodes, regionName);
@@ -620,7 +615,7 @@ TxResult applyWithinClaims(Canvas& canvas, const Transaction& tx, const Store& s
     if (spans.empty()) spans.push_back({entry.from, entry.to, entry.delta});
     const std::string before = canvas.text(tx.path);
     // The same reading a view makes (docs/FOLDING.md): a marker inside a function is no region to either.
-    const Outline regions = claimOutline(tx.path, before);
+    const Outline regions = markerOutline(tx.path, before);
     const auto& claimState = stateOf(store);
     const auto pathClaims = claimState.byPath.find(tx.path);
     for (const CanvasChangeSpan& span : spans) {
@@ -655,7 +650,7 @@ TxResult applyWithinClaims(Canvas& canvas, const Transaction& tx, const Store& s
         std::string why = std::format("lines {}-{} of {} are not in a region {}/{} holds", span.from, span.to, tx.path, writer.ns, writer.writer);
         return refuse(std::move(why));
     }
-    const Outline after = claimOutline(tx.path, trial.text(tx.path));
+    const Outline after = markerOutline(tx.path, trial.text(tx.path));
     const auto count = [](const auto& self, const std::vector<OutlineNode>& nodes) -> std::size_t {
         std::size_t n = 0;
         for (const OutlineNode& node : nodes) n += (node.kind == "region" ? 1 : 0) + self(self, node.children);
