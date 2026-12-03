@@ -27,8 +27,8 @@ not left on a second mechanism.
    identities. Treat preprocessor nodes as transparent, keep "has an error node" apart from "partial", and cover a function defined in both branches. Then
    conformance cases, the damage measurement of 7.10, and a comparison with `braces@5` over this family's repositories.
    Use the [candidate corpus results](../BLOCK_DISCOVERY.md#45-tree-sitter-for-every-language) to select fixtures from macro and conditional errors.
-   Add bounded damaged-text recovery, verify macro-decorated declarations, and reconcile each file's identities before changing
-   the registry. Measure parse reuse against full view and index workloads before deciding the switch.
+   Add bounded damaged-text recovery, verify macro-decorated declarations, and account for each unplaced identity in the corpus
+   reconciliation before changing the registry. Measure parse reuse against full view and index workloads before deciding the switch.
 3. **The other languages**, in this order:
    * the brace languages in the registry: JavaScript, TypeScript (with TSX and JSX), C#, Java, Go, Rust; then Objective-C, Swift, Kotlin;
    * the project's own files: Markdown, JSON, YAML, CMake, Bash, PowerShell, TOML;

@@ -210,6 +210,11 @@ marked 40 files partial. Three interleaved passes over already loaded texts took
 Parse-only passes took 368–372 ms, so parsing accounts for most of the cold cost. The totals cover base outlines. Per-file identity compatibility and
 full view and index latency still need to be measured.
 
+The identity migration gate ran on the same bytes with the candidate registered for C and C++ only. It reported 1,419 carried identities, 94 added and
+76 unplaced across 31 of the 186 files. For example, the brace scanner reports seven blocks in `lib/tests/test_protocol_reflection.cpp`, which contains
+no function definitions. Classify the remaining unplaced identities by span and cause before promoting the candidate. The raw counts do not measure
+which of the additions or omissions are correct.
+
 #### Declared and used names (owner, 2026-12-03; proposed, not reviewed, not built)
 
 The owner's words:
