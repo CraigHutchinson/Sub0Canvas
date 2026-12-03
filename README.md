@@ -200,7 +200,7 @@ The canvas tooling that writes `layered-doc-1` lives here too, as a C++23 librar
 
 | Header | What it is |
 |---|---|
-| `sub0canvas/outline.hpp` | Folded views of source files (`foldRegions`, `foldedView`, `sectionView`), READ requests and their answers, and skeleton expansion. |
+| `sub0canvas/outline.hpp` | Folded views of source files (`foldView` and its levels and overlays; the older `foldRegions`, `foldedView`, `sectionView`), READ requests and their answers, and skeleton expansion. |
 | `sub0canvas/edits.hpp` | Search/replace and line edits applied to a set of files (`applyEdits`), with tolerant matching. |
 | `sub0canvas/canvas.hpp` | The revisioned canvas: files at revisions, transactions (LINES, AFTER, SYMBOL), conflict detection, the revision log, and the reply parser. |
 | `sub0canvas/doc_layers.hpp` | Stable block ids (`BlockIndex`: reconciliation through edits, rewrites, renames, splits, merges and moves), layers and items with 1-N anchors, the issues layer, summaries, the first issues inline (`layerInline`) and READ ISSUE detail, and the `layered-doc-1` writer. |

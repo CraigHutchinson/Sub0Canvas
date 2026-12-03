@@ -1,6 +1,6 @@
 # Folding: one model for what a view hides, how much it says about it, and how an agent asks for more
 
-Status: design (2026-12-02). Nothing here is built except what section 2 reviews. Requirements: R-FOLD in [REQUIREMENTS.md](REQUIREMENTS.md). Order of work:
+Status: design, partly built (F0, M1-M3, F2; M4, F3 and O1 in part: [BACKLOG.md](BACKLOG.md) lists what is open). Section 2 reviews the code before F0. Requirements: R-FOLD in [REQUIREMENTS.md](REQUIREMENTS.md). Order of work:
 section 9 and [BACKLOG.md](BACKLOG.md). The views it generalises are in [CANVAS.md](CANVAS.md) ("Folded views and reads"); the outline it reads is
 [BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md); who decides what is shown is BLOCK_DISCOVERY 4.7 and R-BLK-12. Where texts come from (the source seam) and other
 layers in a view (overlays inline): section 13.

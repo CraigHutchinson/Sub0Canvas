@@ -27,7 +27,7 @@ In dependency order: a module uses only modules above it.
 | `table_reader` | reading the native block table | `protocol` |
 | `history` | the per-scope revision index, and writing the block tables | `identity`, `git`, `table_reader` |
 | `query` | the `query-1` protocol over a document and a store | `document`, `envelope`, `store` |
-| `review` | anchors, the resolver, claims, views and sessions | `identity`, `layers`, `log`, `store`, `history`, `git`, `replies` |
+| `review` | anchors, the resolver, claims, views and sessions | `identity`, `layers`, `log`, `store`, `history`, `git`, `replies`, `folding` |
 | `commands` | the `review-1` protocol over a store ([AGENT_REVIEW.md](AGENT_REVIEW.md)) | `envelope`, `store`, `layers`, `identity`, `review` |
 
 `app/` (the I/O: `sub0canvas_io`) sits above all of them. `sub0canvas::sub0canvas`, what a consumer links, is every module together, so a consumer does
