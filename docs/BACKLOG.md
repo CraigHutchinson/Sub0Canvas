@@ -42,6 +42,12 @@ can be offered a region its commit then refuses (inferred).
 **Not yet reviewed:** `joinContinuation`, `completeCutFile` and `endsInsideBlock`; the outline providers in depth; store and event replay; the review commands; the
 Wasm and Python bindings; `GitSource` used from several threads (its const `read` changes a cache: inferred race).
 
+## Robust outlining: Python first (2026-12-03)
+
+Options, scores and measurements: [BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) section 7. **L0 first, whatever is chosen:** with CRLF endings a blank line ends a Python
+block (about 29% of functions in the measured corpus), so a `SYMBOL` edit leaves the old tail behind; and a `SYMBOL` matching no block is appended as a duplicate.
+Then slices L1 to L8 of 7.7. The direction (own lexical layer, or tree-sitter with a safeguard for broken files) is the owner's, 7.9.
+
 ## Folding, a core feature to make solid; a no-lost-commit check (needed now); volatile regions (later) (owner, 2026-12-02)
 
 * **Folding is a core feature to make solid** (owner, 2026-12-02): one model of targets (any block or range), detail levels, a default policy, expand and

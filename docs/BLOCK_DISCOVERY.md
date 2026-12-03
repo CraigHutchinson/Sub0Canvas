@@ -276,3 +276,275 @@ Every provider, whatever its technique: deterministic; total (any input, never t
 parent, siblings disjoint, spans within the file); a node that carries an identity has a name; strings and comments never open a block; names stable
 under body edits; decorators and doc comments inside the span. The conformance corpus checks all of these per language, so swapping a provider is a
 measured, test-gated change, not a hope.
+
+## 7. Robust structure: options and a shootout (2026-12-03; design, nothing built)
+
+Python first. The faults belong to the technique, so the brace languages have the same class of fault. Unmarked claims were checked by reading the code
+at `5bbcb7c`. Claims marked *inferred* need measuring before anyone relies on them.
+
+### 7.1 The problem, measured
+
+A scratch probe (not committed; slice L2 commits it) ran `indent@3` against CPython 3.14.5 `ast` as truth. The corpus was 720 standard-library files
+and 331,439 lines: 16,514 methods and top-level defs, 642 nested defs and 2,864 classes. Class end lines were not judged.
+
+| fault | CRLF (713 of 720 files as installed) | LF | cause |
+|---|---|---|---|
+| def ends at an early line | 4,967 (about 29%) | 110 | CRLF: `firstNonBlank` (blocks.cpp:19) does not count `\r` as blank, so a blank line ends the block. LF: 78 a closing line of a multi-line signature at the def's indent or similar, 32 a column-0 line inside a string |
+| signature lines folded into the body | 507 of 507 | 507 of 507 | `bodyFrom` is the line after `def`; `signature` is that one line |
+| nested def not found | more "found", only because of the early end | 620 of 642 | by design: the scan resumes after the outer body (`i = lastBody`) |
+| phantom def inside a string | 121 | 81 | `indentProvider` tracks no strings |
+| wrong name | 4 | 4 | not investigated |
+| def missed: outline / fold targets | 0 / 3 | 0 / 3 | |
+| class missed in fold targets | 98 | 124 | *inferred*: `indentTargets` skips headers inside a def span and needs the `:` on the header line |
+
+The root is a shape, not one bug. The library holds four string-and-comment scanners with different rules (`braceDelta`, `blankBlockComments`, the loops
+of `definesOnOneLine`, `scan::trackMultiline`), and `indentProvider` uses none of them. The brace provider has the same class of fault:
+* CRLF defeats the Allman rule (2.1);
+* a Rust lifetime opens a character literal;
+* raw strings and template literals are read by a quote rule that works one line at a time;
+* a C++ signature over several lines is read as one line;
+* nested functions are not nodes.
+
+| fault | folding | `SYMBOL` edits (canvas.cpp) | claims | identity |
+|---|---|---|---|---|
+| early end | hides part of a function; the rest shows as loose text | replaces `first..bodyTo` (line 83): the old tail stays below the new body, a wrong write | a marker after the early end becomes a claimable region (claims.cpp:541 reads this outline) | span and body hash depend on where blank lines fall; nested defs after the end surface as top-level blocks |
+| signature in body | a signature view shows `def f(` alone | | | a parameter change on a later line counts as a body change: identity rule 1 sees less |
+| nested def missing | not a target | no match, so the function is **added** at the end of the file (line 85): a duplicate | not claimable | no identity of its own |
+| phantom def | folds a string | can replace lines of a string | | an identity that is not code, churning as the string changes |
+| wrong name, missed class | wrong or missing target; methods not grouped | the first leaf match wins: the wrong block | | identity rule 2 misled |
+
+A streaming consumer sees files broken in the middle of an edit (an open `"""` or bracket). `claims.cpp:564` refuses a write whose result is `partial`
+when the text before the write was not. So a false `partial` refuses good writes, and a missed one lets broken structure through.
+
+### 7.2 What "robust" means
+
+Each bar is per language, measured by the conformance harness (D1) against a truth (7.7). The bars are the acceptance tests of the slices.
+
+| # | requirement | bar |
+|---|---|---|
+| RB-1 | LF, CRLF and mixed endings give one outline; a BOM is skipped; a lone `\r` is blank, not a line break (line numbers stay git's) | 100% equal |
+| RB-2 | `def`, `async def` and `class` are found at every depth | recall and precision ≥ 99.9%; 0 phantoms in strings or comments |
+| RB-3 | first line includes decorators; last line is the last statement (`end_lineno`); a header-end line is recorded | ≥ 99.9% exact per field; containment 100% |
+| RB-4 | names and qualified names (`Class.method`, `outer.inner`; `if` and `try` are transparent) | ≥ 99.95% exact |
+| RB-5 | the signature is the whole header, collapsed | 100% |
+| RB-6 | valid input is never `partial` | 0 on the intact corpus |
+| RB-7 | broken input (7.7): (a) never throws; (b) blocks ending before the damage keep exact spans and names; (c) `partial` names the first unparsed line, at or before the damage; (d) every line is in a complete block, loose text, or the one `unparsed` node | (a) 100%, (b) ≥ 99.9%, (c) 100% when unbalanced at the end, (d) 100% |
+| RB-8 | a partial outline never retires: blocks at or after the first unparsed line are held by the index; a `SYMBOL` landing there is refused, not appended | 100%, mutation corpus replayed through `BlockIndex` |
+| RB-9 | a body edit moves no other block; a change of provider keeps blocks by 4.6 and reports the rest | 100%; ≥ 99% kept, every other block reported |
+| RB-10 | linear time; no allocation per character | ≤ 1.5 × `indent@3` / `braces@5` time on the bench rows (to be measured); memory O(lines) |
+| RB-11 | a new language of an existing family is added by data only | a second language on each engine |
+
+RB-7(d) is the "never hide or mis-assign" rule. A view may still fold the `unparsed` node (FOLDING.md 14.2), labelled with its first line. It is
+never inside a block and never carries an identity.
+
+### 7.3 Options
+
+**A. Harden the line heuristics.**
+* What it is: blank `\r`; reuse `trackMultiline` in `indentProvider`; count brackets to find the end of a header; recurse for nested defs.
+* Pros: small; no dependency; spans move least.
+* Cons: adds a fifth scanner with its own rules; each fix is local to one provider; behaviour on broken input stays undefined.
+* Measured faults fixed: CRLF, signatures and nesting. Phantoms and column-0 strings only as far as the tracker is exact.
+* Cost S. Pure and deterministic; wasm as today. Recovery: none. Identity: a small migration per fix.
+
+**B. One shared C++ lexical layer, thin structure per language.**
+* What it is: one pass per text gives, for each line:
+  * the indentation column (tab to 8, form feed);
+  * whether the line starts inside a string or comment, and the line of the opener;
+  * the bracket depth at the start of the line;
+  * whether it continues the previous logical line (a backslash or an open bracket).
+* Tokens covered: strings with every prefix, in triple, raw and nested forms (`f"{x["a"]}"` under PEP 701; `t` strings in 3.14; template literals),
+  comments and brackets. A language's lexical facts are a small table.
+* Structure engines sit on top: offside (Python), braces (the C family), and later keyword-end (Ruby, Lua, CMake) and markup. Naming stays per
+  language and small.
+* Pros: every row of 7.1 has its cause in this layer; one scanner replaces four; the lexer knows where an unclosed construct opened, which RB-7 needs;
+  linear and light on allocation by construction (*inferred* until measured).
+* Cons: some structure is not lexical (decorators, soft keywords); recovery has to be designed (7.4).
+* Measured faults fixed: all of 7.1 for Python; for braces, CRLF, raw strings, lifetimes, template literals and multi-line headers.
+* Cost M. Pure and deterministic; wasm as today. Identity: one migration per language (4.6).
+
+**C. A hand-written parser per language** (recursive descent over B's tokens).
+* Pros: exact on valid Python; kinds come free.
+* Cons: L per language. Error recovery is the hard part and is different for each grammar. C++ cannot be parsed without its preprocessor and types, so
+  it stays heuristic. An outline needs headers and spans, not expressions.
+* Measured faults fixed: all of them on valid input. Pure. Identity: as B.
+
+**D. tree-sitter backend** (4.5).
+* Pros: real trees, nesting and names through upstream queries; the editors' consensus; many grammars; incremental reparsing for streamed edits.
+* Cons:
+  * a dependency per grammar (owner approval, pinned; generated C whose size needs measuring), and C code rather than the backbone's own;
+  * spans move between grammar versions;
+  * on broken input, ERROR nodes may swallow neighbours (*to be measured*);
+  * time and memory of a full tree per file at 10^9 lines are unmeasured.
+* As an optional target, two builds can give two identity spaces, which conflicts with 4.7 (7.6).
+* Measured faults fixed: all on valid input (*inferred*). Deterministic per pinned grammar. Wasm builds of the runtime exist (*inferred*). Identity: a
+  migration per grammar bump.
+
+**E. An out-of-process parser behind the seam** (CPython `ast`, clangd, an LSP).
+* Pros: the truth itself, on valid input.
+* Cons:
+  * `ast` refuses broken text, which is the consumer's normal state;
+  * it is a process and I/O, so it can never be in the core (at most a value passed in from `app/`, as E1 says);
+  * its output depends on the interpreter version (decorator and end lines changed in 3.8);
+  * slow at scale, and it is not the C++ backbone.
+* Measured faults fixed: none on broken input. Its role is test truth, not a provider.
+
+**F. Declarative grammar data** (4.3 grown into KSyntaxHighlighting-style rules).
+* Pros: data-driven; covers the long tail; a user can extend it.
+* Cons: 4.3's regex per line repeats today's weakness for multi-line headers. `std::regex` has no named groups (4.3's example uses them) and no
+  linear-time guarantee, so it needs an engine of our own or an approved one. Offside nesting and naming are not regex rules.
+* Measured faults fixed: strings and comments; not nesting, not headers. Cost M for the engine.
+
+**G. Hybrid.** B, with B's lexical tables written in F's data format. D runs only in the harness, as a second implementation, and is adopted for a
+language only by measurement.
+* Pros: B's correctness and cost, F's long tail for the lexical part, and a seam proved by two implementations.
+* Cons: M, plus designing the data format. The tree-sitter arm needs approval.
+
+### 7.4 Error recovery (B, C, G)
+
+An unclosed string or bracket runs to the end of the text, and its opener is the first unparsed line (`Outline::partialFrom`). Before that line the
+outline is complete. From it to the end is one `unparsed` node.
+
+A resync may return the later top-level blocks marked `uncertain`: readable and addressable, but they neither create nor retire identities (RB-8).
+* For a string: resync at a column-0 `def`, `class` or `@` line (parso works this way: *inferred* from its documentation).
+* For a bracket: one whose following lines dedent to an enclosing scope and start a definition is closed at the line before that definition.
+
+### 7.5 Shootout
+
+Each option is scored 1 to 5 per criterion; the total is Σ weight × score / 5. Scores marked * are inferred and will be replaced by the spike's numbers.
+
+| criterion | W1 | A | B | C | D | E | F | G |
+|---|---|---|---|---|---|---|---|---|
+| K1 correct on valid input | 20 | 3 | 4 | 4 | 5* | 5 | 3 | 4 |
+| K2 broken input (RB-7, RB-8) | 20 | 2 | 4* | 3 | 4* | 1 | 3 | 4* |
+| K3 identity stability | 10 | 4 | 4 | 3 | 3 | 2 | 4 | 4 |
+| K4 performance at scale | 15 | 5 | 5* | 4 | 3* | 1 | 3 | 5* |
+| K5 purity, dependency, determinism, wasm | 10 | 5 | 5 | 5 | 2 | 1 | 4 | 5 |
+| K6 cost to build and keep | 10 | 5 | 3 | 1 | 3 | 3 | 3 | 3 |
+| K7 breadth, data-driven, extensible | 10 | 2 | 4 | 1 | 5 | 2 | 5 | 5 |
+| K8 nesting, names, kinds | 5 | 2 | 4 | 5 | 5 | 5 | 3 | 4 |
+| **total (W1)** | | 69 | 83 | 65 | 76 | 48 | 68 | **85** |
+
+Other weights:
+* W2, correctness first: K1 35, K2 25, K3 10, K4 10, the rest 5 each.
+* W3, breadth and cost: K1 15, K2 10, K3 to K5 10 each, K6 20, K7 20, K8 5.
+* W4, dependencies cost nothing (owner approves): K1 25, K2 20, K3 10, K4 15, K5 0, K6 10, K7 10, K8 10.
+* Last column: D at its best case under W1 (K2 5, K3 4, K4 4).
+
+| option | W2 | W3 | W4 | D best case (W1) |
+|---|---|---|---|---|
+| A | 63 | 71 | 64 | |
+| B | 82 | 80 | 81 | |
+| C | 69 | 55 | 64 | |
+| D | 82 | 76 | 82 | 85 |
+| E | 57 | 50 | 47 | |
+| F | 65 | 72 | 68 | |
+| G | **83** | **84** | **83** | 85 |
+
+G wins under every weighting, but not by much. B and G are one family. Against D, the lead is one point under W2 and W4, and D ties G at its best
+case. The winner turns on three inferred numbers: D's behaviour on broken input, D's speed, and B's recovery. The spike measures exactly those. E loses
+on every weighting because it fails on broken input.
+
+### 7.6 Recommendation, and amendments to section 4
+
+**G.** The core gets one lexical layer whose language facts are data, an offside engine for Python, then the brace engine rebuilt on the same layer.
+tree-sitter enters as a harness arm and is adopted per language only where it beats G on D1. `ast` is test truth only, run in `tools/`.
+
+Amendments to section 4:
+* **4.2:** the last resort should be the lexical layer with a generic engine, not "today's code, kept". Keeping it breaks the clean-ship rule, and it
+  is worse on every row of 7.1.
+* **4.3:** rules should match the lexer's tokens, not raw lines with regexes.
+* **4.5:** "best first" should be measured, not assumed. The provider for a language is document policy recorded in the snapshot, never "whatever is
+  linked".
+* **4.1:** a single `partial` flag is too little. Add `partialFrom`, the `unparsed` node, `uncertain` and a header-end line (beside FOLDING.md 14.4's
+  `closer`).
+* **4.6:** add RB-8.
+
+What would change my mind:
+* tree-sitter meets RB-7 better than G, and its time is within 2 × G's: choose D for Python and C++, with G for the long tail.
+* G misses RB-2 or RB-3 after its slice by more than 0.5 points on Python: either add C's parser over G's tokens for Python only, or choose D.
+* G's first slice costs more than RB-10 allows and profiling cannot recover it: reopen the comparison with A against D.
+
+### 7.7 Deciding by evidence
+
+**Spike.**
+* Python corpus: the 720 installed standard-library files, LF and CRLF. Truth comes from `ast` (decorator lines, `end_lineno`, nesting); a tenth of
+  the files are hand-checked against it.
+* Mutated corpus, seeded from `bench/rng.hpp`: 20 truncation points per file, single-line deletions, an unclosed `"""` and an unclosed `(` inserted.
+  The truth for a mutated file is the intact file's outline up to the damage.
+* C-family corpus: this repository, Sub0Platform and simdjson, with hand-checked D1 outlines. A clang AST or ctags truth needs a tool the owner
+  approves if it is not installed.
+* Measured: RB-1 to RB-10. Timing uses the `foldRegions` bench rows plus a row that runs the lexer alone.
+* Arms: A (the floor), G, and D if approved.
+* Kill criteria:
+  * an arm is dropped if it misses RB-7(d) on more than 0.1% of mutations, or exceeds RB-10 by more than 2 ×;
+  * D is dropped if a grammar's build-size or link cost (to be measured) is unacceptable to the owner;
+  * G is dropped if its Python recall or exactness is more than 0.5 points below D's.
+
+**Slices**, each test seen failing first.
+
+| slice | what | tests |
+|---|---|---|
+| L0, now, whatever is chosen | `\r` blank in `firstNonBlank` and the Allman rule (`indent@4`, `braces@6`); a `SYMBOL` that matches no block is refused, not appended, when the outline is partial or a `def`/`class` line of that name exists | `crlf-outline-equals-lf`, `symbol-nested-def-refused`, byte-identical dump on LF files |
+| L1 | strings tracked in `indentProvider` (stops phantoms and column-0 early ends; its tests carry over to L4) | `python-col0-string`, `python-def-in-string-no-block` |
+| L2 | the Python harness: committed sample, ast-generated truth, metrics in `perf/metrics.json` | D1 rows for Python |
+| L3 | the lexical layer and its data tables for Python and the C family | `lex-string-prefixes`, `lex-fstring-nested`, `lex-continuation`, `lex-unclosed-names-opener` |
+| L4 | `python@1` on the offside engine: nesting, header end, whole-header signature; `indent@3` and the Python branch of `trackMultiline` removed; `index.outliners` and the migration in one reviewed batch | `python-multiline-signature-stays`, `python-nested-def-target`, RB-2 to RB-6 |
+| L5 | `partialFrom`, `unparsed`, `uncertain`; the index holds blocks after the first unparsed line; claims and `SYMBOL` honour it | `unbalanced-tail-folded`, RB-7, RB-8 |
+| L6 | the brace engine on the lexer: the four scanners removed | `raw-string-braces-ignored`, `cpp-multiline-signature`, byte-identical dump except listed fixes |
+| L7 | the tree-sitter arm in the harness (if approved) | the same D1 rows |
+| L8 | the public data format; a third language added by data only | RB-11 |
+
+L4 makes nested names addressable, which makes duplicate leaf names common. It lands after FOLDING.md C1 (ambiguous names refused, `name@line`).
+
+### 7.8 Owner decisions (default in bold)
+
+| # | decision | default | alternative |
+|---|---|---|---|
+| 1 | direction | **G** | D for Python and C++ |
+| 2 | tree-sitter runtime and the Python and C++ grammars for the spike | **approve, harness only, never linked by the core** | no arm |
+| 3 | truth tool | **local CPython `ast` under `tools/`; a PSF-licensed sample and its truth committed; the full run local only** | hand-checked only |
+| 4 | Python identity policy | **function, method and nested function carry identities; class is a container** | classes too |
+| 5 | unparsed tail | **foldable, labelled with its line, never a block** | always shown |
+| 6 | signature is the whole header | **yes, in L4's migration** | first line |
+| 7 | performance bar | **≤ 1.5 × today on the bench rows** | ≤ 1.2 × |
+| 8 | lone `\r` | **blank, not a line break** | a line break |
+
+### 7.9 tree-sitter, measured (2026-12-03, after 7.1 to 7.8 were written)
+
+The owner's leaning: "Tree-sitter sounds like a good call here", and the download approved. A scratch build (tree-sitter v0.27.2 with tree-sitter-python v0.25.0,
+C sources compiled directly; **in neither project**) ran the corpus of 7.1 with the same truth. Where this subsection and 7.5 disagree, these numbers are measured
+and 7.5's starred scores for D were not.
+
+| valid input | `indent@3` CRLF | `indent@3` LF | tree-sitter, either ending |
+|---|---|---|---|
+| defs ending at a wrong line | 4,967 | 110 | 0 |
+| multi-line signatures folded into the body | all | all | 0 |
+| nested defs found, of 642 | (inflated by early ends) | 22 | 642 |
+| phantom defs in strings | 121 | 81 | 0 |
+
+Broken input: 571 files, one line inside one function damaged per file (seeded, LF); counted are the *other* functions whose start and end stay right (for the cut,
+those above it). The truth is the intact file.
+
+| damage | `indent@3` | tree-sitter | tree-sitter says something is wrong |
+|---|---|---|---|
+| unclosed bracket | 99.05% | 97.19% | 497 of 571 |
+| unclosed `"""` | 99.05% | **55.09%** | 550 of 571 |
+| file cut mid-function | 99.04% | 99.80% | 318 of 571 |
+
+`indent@3` never reports damage, and keeps its numbers under an unclosed quote partly because it ignores strings, which is also why it finds phantoms.
+
+Speed, a full parse of the 12.5 MB corpus, one thread, three runs: `indent@3` blocks 13 ms, fold targets 32 to 37 ms; tree-sitter 854 to 884 ms, parse only. Roughly
+25 to 65 times slower from scratch. Incremental reparsing after an edit was **not** measured. Object files at -O2: runtime 231 KB, Python grammar 484 KB. The C++
+grammar was downloaded and not yet built or measured.
+
+**What it changes.** D's correctness on valid input is confirmed. Its broken-input and speed scores were too generous: with K2 3 and K4 2 in place of the starred 4
+and 3, D totals W1 69, W2 75, W3 72, W4 75, against G's 85, 83, 84, 83, and 7.6's "D if within 2 x G's time" is not met unless incremental parsing closes the gap.
+G's own scores are still inferred, since nothing of it is built. So the choice open to the owner is:
+
+| choice | for | against |
+|---|---|---|
+| **G, with tree-sitter as a harness arm and per-language option** (default) | keeps speed and purity; one C++ implementation; D remains one measured step away | we write and keep the lexical layer; its correctness is still to be shown |
+| tree-sitter for Python and C++ with a safeguard for broken files (keep the last good outline outside the damaged region, from the previous parse or the lexical layer) | exact on valid files now; many languages | the safeguard is itself most of the lexical layer's job; two sources of spans; the speed cost; C dependencies |
+| tree-sitter alone | least own code | loses up to half the other functions on an unclosed string |
+
+Not measured: the safeguard, incremental parsing, C++, memory, WebAssembly. L0 (the line-ending fix) is worth doing whichever is chosen.
