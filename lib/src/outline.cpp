@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <charconv>
 #include <iterator>
+#include <map>
 #include <utility>
 #include <set>
 #include <cstdlib>
@@ -24,7 +25,7 @@ std::string leafName(const std::string& name) { const auto c = name.rfind(':'); 
 /// Bodies of at most this many lines are never folded.
 constexpr int kShowBodyLines = 2;
 
-struct Hidden { int from, to; std::string target, label; };
+struct Hidden { int from, to; std::string target, label; FoldLevel level = FoldLevel::names; };
 
 FoldView viewRows(std::vector<std::string> lines, std::vector<Hidden> hidden, std::string_view path = {}, std::string_view revision = {},
                   bool stripCarriageReturn = false)
@@ -36,7 +37,7 @@ FoldView viewRows(std::vector<std::string> lines, std::vector<Hidden> hidden, st
         if (next < hidden.size() && line == hidden[next].from) {
             auto& h = hidden[next++];
             view.rows.push_back({FoldRowKind::fold, {}, 0, 0, view.folds.size()});
-            view.folds.push_back({std::string(path), std::string(revision), std::move(h.target), std::move(h.label), h.from, h.to});
+            view.folds.push_back({std::string(path), std::string(revision), std::move(h.target), std::move(h.label), h.from, h.to, h.level});
             line = h.to;
             continue;
         }
@@ -66,36 +67,44 @@ std::size_t sourceRowSize(int number, std::string_view text)
     return std::max<std::size_t>(4, width) + 3 + text.size();
 }
 
+template<class Write>
+void writeFoldRows(const FoldView& view, Write write)
+{
+    for (const auto& row : view.rows) {
+        switch (row.kind) {
+        case FoldRowKind::source:
+        case FoldRowKind::changed:
+            write("{:4}|{}{}\n", row.number, row.kind == FoldRowKind::changed ? '+' : ' ', row.text);
+            break;
+        case FoldRowKind::fold: {
+            const auto& fold = view.folds.at(row.foldIndex);
+            write("      ... ({} lines folded: {}-{}", fold.last - fold.first + 1, fold.first, fold.last);
+            if (!fold.label.empty()) write("; {}", fold.label);
+            write(")\n");
+            break;
+        }
+        case FoldRowKind::unchanged:
+            write("      ... ({} lines)\n", row.count);
+            break;
+        case FoldRowKind::removed:
+            write("      - ({} removed)\n", row.count);
+            break;
+        case FoldRowKind::notice:
+        case FoldRowKind::request:
+            write("{}\n", row.text);
+            break;
+        }
+    }
+}
+
 }  // namespace
 
 std::string renderFoldView(const FoldView& view)
 {
     std::string out;
-    for (const auto& row : view.rows) {
-        switch (row.kind) {
-        case FoldRowKind::source:
-        case FoldRowKind::changed:
-            std::format_to(std::back_inserter(out), "{:4}|{}{}\n", row.number, row.kind == FoldRowKind::changed ? '+' : ' ', row.text);
-            break;
-        case FoldRowKind::fold: {
-            const auto& fold = view.folds.at(row.foldIndex);
-            std::format_to(std::back_inserter(out), "      ... ({} lines folded: {}-{}", fold.last - fold.first + 1, fold.first, fold.last);
-            if (!fold.label.empty()) out += "; " + fold.label;
-            out += ")\n";
-            break;
-        }
-        case FoldRowKind::unchanged:
-            std::format_to(std::back_inserter(out), "      ... ({} lines)\n", row.count);
-            break;
-        case FoldRowKind::removed:
-            std::format_to(std::back_inserter(out), "      - ({} removed)\n", row.count);
-            break;
-        case FoldRowKind::notice:
-        case FoldRowKind::request:
-            out += row.text + "\n";
-            break;
-        }
-    }
+    writeFoldRows(view, [&]<class... Args>(std::format_string<Args...> format, Args&&... args) {
+        std::format_to(std::back_inserter(out), format, std::forward<Args>(args)...);
+    });
     return out;
 }
 
@@ -306,6 +315,222 @@ FoldView regionFoldView(std::string_view path, std::string_view revision, const 
 std::string regionView(const std::string& path, const std::string& text, const std::vector<std::string>& open)
 {
     return renderFoldView(regionFoldView(path, {}, text, open));
+}
+
+namespace {
+
+using Levels = std::map<const OutlineNode*, FoldLevel>;
+using Ancestors = std::set<const OutlineNode*>;
+
+FoldLevel more(FoldLevel level)
+{
+    if (level == FoldLevel::full) return level;
+    return static_cast<FoldLevel>(static_cast<int>(level) + 1);
+}
+
+bool markAncestors(const OutlineNode& node, const Levels& selected, Ancestors& ancestors)
+{
+    bool descendant = false;
+    for (const auto& child : node.children) {
+        if (markAncestors(child, selected, ancestors)) descendant = true;
+    }
+    if (descendant) ancestors.insert(&node);
+    return descendant || selected.contains(&node);
+}
+
+std::optional<std::pair<int, int>> sourceRange(std::string_view address)
+{
+    const auto dash = address.find('-');
+    if (dash == address.npos) return std::nullopt;
+    int first = 0, last = 0;
+    const auto begin = address.data(), end = begin + address.size(), separator = begin + dash;
+    const auto [a, ea] = std::from_chars(begin, separator, first);
+    const auto [b, eb] = std::from_chars(separator + 1, end, last);
+    if (ea != std::errc{} || eb != std::errc{} || a != separator || b != end) return std::nullopt;
+    return std::pair(first, last);
+}
+
+std::string foldLabel(const OutlineNode& node, FoldLevel level)
+{
+    if (node.kind == "function" || node.kind == "method" || node.kind == "declaration") return node.name;
+    std::string label = node.kind + " " + node.name;
+    if (level == FoldLevel::line || node.children.empty()) return label;
+    constexpr std::size_t kMaxNames = 12;
+    std::size_t names = 0;
+    for (const auto& child : node.children) {
+        if (child.name.empty()) continue;
+        if (names < kMaxNames) label += (names == 0 ? ": " : ", ") + child.name;
+        ++names;
+    }
+    if (names > kMaxNames) label += std::format(", +{} more", names - kMaxNames);
+    return label;
+}
+
+class FoldPlan
+{
+public:
+    FoldPlan(bool python, const Levels& levels, const Ancestors& ancestors)
+        : python_(python), levels_(levels), ancestors_(ancestors)
+    {
+    }
+
+    void plan(const OutlineNode& node, FoldLevel parentLevel, std::string_view within = {})
+    {
+        const std::string_view childRegion = node.kind == "region" ? node.name : within;
+        auto level = parentLevel;
+        if (const auto selected = levels_.find(&node); selected != levels_.end()) level = std::max(level, selected->second);
+        if (ancestors_.contains(&node)) level = std::max(level, FoldLevel::signatures);
+        if (level == FoldLevel::full) return;
+        if (level == FoldLevel::line) {
+            hide(node, node.first, node.last, level, within);
+            return;
+        }
+
+        if (node.kind == "function" || node.kind == "method") {
+            const int last = python_ ? node.bodyTo : node.bodyTo - 1;
+            int cursor = node.bodyFrom;
+            for (const auto& child : node.children) {
+                if (child.first < cursor || child.last > last) continue;
+                if (level < FoldLevel::declarations && !ancestors_.contains(&child) && !levels_.contains(&child)) continue;
+                hide(node, cursor, child.first - 1, level, within);
+                plan(child, FoldLevel::names, childRegion);
+                cursor = child.last + 1;
+            }
+            hide(node, cursor, last, level, within);
+            return;
+        }
+        if (level == FoldLevel::names) {
+            hide(node, node.first, node.last, level, within);
+            return;
+        }
+        if (level == FoldLevel::declarations) {
+            for (const auto& child : node.children) plan(child, level, childRegion);
+            return;
+        }
+
+        int cursor = node.first + 1;   // a container retains its first and last lines at signature detail
+        for (const auto& child : node.children) {
+            hide(node, cursor, child.first - 1, level, within);
+            plan(child, FoldLevel::names, childRegion);
+            cursor = child.last + 1;
+        }
+        hide(node, cursor, node.last - 1, level, within);
+    }
+
+    std::vector<Hidden> ranges;
+
+private:
+    void hide(const OutlineNode& node, int first, int last, FoldLevel level, std::string_view within)
+    {
+        if (first > 0 && last - first >= 2) ranges.push_back({first, last, addressOf({&node, std::string(within)}), foldLabel(node, level), level});
+    }
+
+    bool python_;
+    const Levels& levels_;
+    const Ancestors& ancestors_;
+};
+
+/// Explicit READ ranges punch holes in the planned folds. They may cut through a structural target.
+std::vector<Hidden> openSourceRanges(std::vector<Hidden> hidden, std::vector<std::pair<int, int>>& open)
+{
+    if (open.empty()) return hidden;
+    std::ranges::sort(open);
+    std::size_t distinct = 1;
+    for (std::size_t i = 1; i < open.size(); ++i) {
+        auto& previous = open[distinct - 1];
+        if (open[i].first - 1 <= previous.second)
+            previous.second = std::max(previous.second, open[i].second);
+        else
+            open[distinct++] = open[i];
+    }
+    open.resize(distinct);
+
+    std::vector<Hidden> out;
+    std::size_t next = 0;
+    for (auto& fold : hidden) {
+        while (next < open.size() && open[next].second < fold.from) ++next;
+        int cursor = fold.from;
+        for (std::size_t i = next; i < open.size() && open[i].first <= fold.to; ++i) {
+            if (open[i].first - cursor >= 3)
+                out.push_back({cursor, open[i].first - 1, fold.target, fold.label, fold.level});
+            if (open[i].second >= fold.to) {
+                cursor = fold.to;
+                break;
+            }
+            cursor = std::max(cursor, open[i].second + 1);
+        }
+        if (fold.to - cursor >= 2) {
+            fold.from = cursor;
+            out.push_back(std::move(fold));
+        }
+    }
+    return out;
+}
+
+FoldView planFile(const FileRef& file, const std::string& text, const FoldSpec& spec)
+{
+    auto lines = splitLines(text);
+    if (lines.empty()) return {};
+    auto outline = nestInMarkerRegions(defaultLanguages().outline(file.path, text, OutlineDetail::foldTargets), text, file.path);
+    const int last = static_cast<int>(lines.size());
+    OutlineNode root{"file", file.path, file.path, 1, last, 1, 0, 0, {}, std::move(outline.nodes)};
+    std::vector<Openable> names;
+    openables(root.children, {}, names);
+    Levels levels;
+    std::vector<NameDiagnostic> notices;
+    std::vector<std::pair<int, int>> ranges;
+    for (const auto& request : spec.requests) {
+        if (request.path != file.path) continue;
+        const auto range = sourceRange(request.target);
+        if (range) {
+            if (range->first < 1 || range->second < range->first || range->second > last)
+                notices.push_back({"(range outside " + file.path + ": " + request.target + ")", false});
+            else
+                ranges.push_back(*range);
+            continue;
+        }
+        const OutlineNode* selected = &root;
+        if (!request.target.empty() && request.target != file.path) {
+            const auto matched = resolve(names, {request.target}, notices);
+            if (matched.empty()) continue;
+            selected = *matched.begin();
+        }
+        const auto [at, _] = levels.try_emplace(selected, spec.level);
+        const auto level = request.kind == FoldRequestKind::expand ? FoldLevel::full : request.level.value_or(more(at->second));
+        at->second = std::max(at->second, level);
+    }
+    Ancestors ancestors;
+    if (!levels.empty()) markAncestors(root, levels, ancestors);
+    FoldPlan plan(outline.language == "python", levels, ancestors);
+    plan.plan(root, spec.level);
+    auto view = viewRows(std::move(lines), openSourceRanges(std::move(plan.ranges), ranges), file.path, file.revision, true);
+    for (auto& notice : notices) view.rows.push_back({FoldRowKind::notice, std::move(notice.text)});
+    if (outline.partial) view.rows.push_back({FoldRowKind::notice, "(some fold targets are incomplete)"});
+    return view;
+}
+
+}  // namespace
+
+std::vector<FoldFileView> foldView(const DocumentSource& source, const std::vector<FileRef>& files, const FoldSpec& spec)
+{
+    const auto texts = source.read(files);
+    std::vector<FoldFileView> views;
+    views.reserve(files.size());
+    for (std::size_t i = 0; i < files.size(); ++i) {
+        FoldFileView filed{files[i], i < texts.size() ? texts[i].presence : Presence::unknown, {}};
+        if (filed.presence == Presence::present) filed.view = planFile(filed.file, texts[i].text, spec);
+        views.push_back(std::move(filed));
+    }
+    return views;
+}
+
+std::size_t foldViewCost(const FoldView& view)
+{
+    std::size_t bytes = 0;
+    writeFoldRows(view, [&]<class... Args>(std::format_string<Args...> format, Args&&... args) {
+        bytes += std::formatted_size(format, std::forward<Args>(args)...);
+    });
+    return bytes;
 }
 
 std::vector<ReadRequest> parseReadRequests(const std::string& reply)

@@ -5,11 +5,13 @@
 /// for the lines it needs with a READ request. Language-light and deterministic: braces for C++, JavaScript and the like, indentation for Python.
 
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
 
 #include "sub0canvas/blocks.hpp"
+#include "sub0canvas/source.hpp"
 
 namespace sub0canvas {
 
@@ -63,6 +65,37 @@ struct FoldView
 
 /// Render the numbered and derived rows used by agent views. Frontends can consume the same rows directly.
 [[nodiscard]] std::string renderFoldView(const FoldView& view);
+
+enum class FoldRequestKind { expand, detail };
+
+/// A request for one target in a file. An empty target describes the file; source ranges use first-last.
+struct FoldRequest
+{
+    std::string path, target;
+    FoldRequestKind kind = FoldRequestKind::expand;
+    std::optional<FoldLevel> level;
+};
+
+/// The initial detail level and ordered requests applied to the pinned files.
+struct FoldSpec
+{
+    FoldLevel level = FoldLevel::declarations;
+    std::vector<FoldRequest> requests;
+};
+
+/// A view at one requested source revision. Missing and unknown files keep their status.
+struct FoldFileView
+{
+    FileRef file;
+    Presence presence = Presence::unknown;
+    FoldView view;
+};
+
+/// Fetch one batch from the source and build each pinned view in request order.
+[[nodiscard]] std::vector<FoldFileView> foldView(const DocumentSource& source, const std::vector<FileRef>& files, const FoldSpec& spec = {});
+
+/// Size in bytes of the pinned textual rendering. No external tokenizer or context is read.
+[[nodiscard]] std::size_t foldViewCost(const FoldView& view);
 
 /// Build the region preset at a caller-supplied path and revision.
 [[nodiscard]] FoldView regionFoldView(std::string_view path, std::string_view revision, const std::string& text,

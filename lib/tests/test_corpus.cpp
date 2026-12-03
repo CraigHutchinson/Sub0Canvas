@@ -177,7 +177,7 @@ int main()
         bool reproducible = true;
         for (int i = 0; i < 300; ++i)
         {
-            const Commit a = one.next(), b = two.next(), c = other.next();
+            const bench::Commit a = one.next(), b = two.next(), c = other.next();
             reproducible = reproducible && a.changes.size() == b.changes.size() && a.truth.size() == b.truth.size();
             for (std::size_t k = 0; k < a.changes.size() && k < b.changes.size(); ++k)
                 reproducible = reproducible && a.changes[k].path == b.changes[k].path && a.changes[k].text == b.changes[k].text;

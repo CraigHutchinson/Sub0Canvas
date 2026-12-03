@@ -16,6 +16,7 @@
 #include "sub0canvas/canvas.hpp"
 #include "sub0canvas/doc_layers.hpp"
 #include "sub0canvas/markers.hpp"
+#include "sub0canvas/memory_source.hpp"
 #include "sub0canvas/outline.hpp"
 
 #include <algorithm>
@@ -746,6 +747,33 @@ int main(int argc, char** argv)
         runner.run("region view, 1e5 C++ lines in regions, one open", [&] {
             const std::string view = regionView("page.cpp", *page(), {"f1"});
             ankerl::nanobench::doNotOptimizeAway(view.size());
+        });
+    }
+
+    // Separate source planning and allocation-free byte counting on the same pinned language mix.
+    {
+        heavy(11);
+        bench.minEpochIterations(3);
+        const auto refs = []() -> const std::vector<FileRef>& {
+            static const auto files = [] {
+                std::vector<FileRef> paths;
+                const auto& fixture = fixture1e5();
+                for (const auto& path : fixture.cppPaths) paths.push_back({kWorktreeRevision, path});
+                for (const auto& path : fixture.pyPaths) paths.push_back({kWorktreeRevision, path});
+                return paths;
+            }();
+            return files;
+        };
+        runner.run("fold view, 1e5 lines, plan pinned files", [&] {
+            const MemorySource source(fixture1e5().corpus.files);
+            const auto views = foldView(source, refs());
+            ankerl::nanobench::doNotOptimizeAway(views.data());
+        });
+        runner.run("fold view, 1e5 lines, count rendered bytes", [&] {
+            static const auto views = foldView(MemorySource(fixture1e5().corpus.files), refs());
+            std::size_t bytes = 0;
+            for (const auto& file : views) bytes += foldViewCost(file.view);
+            ankerl::nanobench::doNotOptimizeAway(bytes);
         });
     }
 

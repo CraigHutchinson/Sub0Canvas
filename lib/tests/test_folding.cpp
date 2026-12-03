@@ -19,6 +19,41 @@ using namespace outline_cases;
 
 int main()
 {
+    {   // F3: one pinned source view, five levels, and scoped expand/detail requests.
+        const std::string text = "int before;\n// #region core\nint compute() {\n"
+                                 "    int value = 1;\n    value += 2;\n    return value;\n}\n// #endregion\nint after;\n";
+        const MemorySource::Files texts{{"a.cpp", text}, {"b.cpp", text}};
+        const MemorySource source(texts, "pin-a");
+        const std::vector<FileRef> files{{"pin-a", "a.cpp"}, {"pin-a", "b.cpp"}, {"pin-a", "missing"}};
+        std::vector<int> oldLines;
+        for (const auto level : {FoldLevel::line, FoldLevel::names, FoldLevel::signatures, FoldLevel::declarations, FoldLevel::full}) {
+            const auto viewed = foldView(source, files, {level, {}});
+            CHECK_EQ(viewed.size(), files.size());
+            CHECK(viewed[0].presence == Presence::present && viewed[2].presence == Presence::absent);
+            const auto& current = viewed[0].view;
+            std::vector<int> lines;
+            for (const auto& row : current.rows)
+                if (row.kind == FoldRowKind::source) lines.push_back(row.number);
+            CHECK(std::ranges::includes(lines, oldLines));
+            oldLines = std::move(lines);
+            CHECK_EQ(foldViewCost(current), renderFoldView(current).size());
+            for (const auto& fold : current.folds) {
+                CHECK(fold.path == "a.cpp" && fold.revision == "pin-a" && fold.last - fold.first >= 2);
+                if (fold.label == "compute") CHECK_EQ(fold.target, std::string("core/compute"));
+            }
+        }
+        const auto detailed = foldView(source, files, {FoldLevel::line, {{"a.cpp", "", FoldRequestKind::detail, {}}}});
+        CHECK(!detailed[0].view.folds.empty() && detailed[0].view.folds.front().level == FoldLevel::names);
+        const auto opened = foldView(source, files, {FoldLevel::line, {{"a.cpp", "core/compute", FoldRequestKind::expand, {}}}});
+        CHECK(renderFoldView(opened[0].view).contains("return value;"));
+        CHECK(!renderFoldView(opened[1].view).contains("return value;"));
+        const auto ranged = foldView(source, files, {FoldLevel::line, {{"a.cpp", "4-6", FoldRequestKind::expand, {}}}});
+        CHECK(renderFoldView(ranged[0].view).contains("   4|     int value = 1;"));
+        CHECK(!renderFoldView(ranged[1].view).contains("int value = 1;"));
+        const auto overlapping = foldView(source, files, {FoldLevel::line, {
+            {"a.cpp", "5-6", FoldRequestKind::expand, {}}, {"a.cpp", "4-5", FoldRequestKind::expand, {}}}});
+        CHECK_EQ(renderFoldView(overlapping[0].view), renderFoldView(ranged[0].view));
+    }
     {   // R-FOLD-13, R-FOLD-17, R-FOLD-27: the renderable view contains source, folds and prompts as distinct rows.
         const std::string text = "int preface;\n// #region core\nint inner() {}\n// #endregion\nint after;\n";
         const auto view = regionFoldView("src/main.cpp", "revision-a", text, {});

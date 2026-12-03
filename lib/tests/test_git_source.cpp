@@ -1,5 +1,8 @@
 #include "browse_session.hpp"
 #include "git_source.hpp"
+#include "filesystem_source.hpp"
+#include "sub0canvas/memory_source.hpp"
+#include "sub0canvas/outline.hpp"
 #include "sub0canvas/resolver.hpp"
 #include "sub0platform/testing/check.hpp"
 
@@ -26,6 +29,8 @@ int main(int argc, char** argv)
     CHECK(git("init --quiet"));
     write(1);
     fs::create_directories(repo / "assets");
+    const std::string foldText = "int first;\nint f() {\n    int x = 1;\n    x++;\n    return x;\n}\n";
+    std::ofstream(repo / "assets" / "fold.cpp", std::ios::binary) << foldText;
     const std::string raw{"a\0b\r\n", 5};
     {
         std::ofstream blob(repo / "assets" / "raw.bin", std::ios::binary);
@@ -54,6 +59,23 @@ int main(int argc, char** argv)
         CHECK(texts[2].presence == Presence::unknown);
         CHECK(texts[3].presence == Presence::present && texts[3].text == raw);
     }
+    const MemorySource::Files foldTexts{{"assets/fold.cpp", foldText}};
+    const MemorySource memory(foldTexts, *first);
+    const app::FileSystemSource worktree(repo);
+    const auto checkFold = [&](const DocumentSource& gitSource) {
+        for (const auto level : {FoldLevel::line, FoldLevel::names, FoldLevel::signatures, FoldLevel::declarations, FoldLevel::full}) {
+            const FoldSpec spec{level, {}};
+            const std::vector<FileRef> pinnedRefs{{*first, "assets/fold.cpp"}};
+            const auto expected = renderFoldView(foldView(memory, pinnedRefs, spec).front().view);
+            const auto gitView = foldView(gitSource, pinnedRefs, spec);
+            CHECK(gitView.front().presence == Presence::present);
+            CHECK_EQ(renderFoldView(gitView.front().view), expected);
+            const auto actual = foldView(worktree, {{kWorktreeRevision, "assets/fold.cpp"}}, spec);
+            CHECK(actual.front().presence == Presence::present);
+            CHECK_EQ(renderFoldView(actual.front().view), expected);
+        }
+    };
+    checkFold(source);
     RevisionIndex index(source);
     const Scope scope{"a.cpp", "b.cpp"};
     HistoryDocument pinned(index, source, scope, "HEAD");
@@ -113,6 +135,7 @@ int main(int argc, char** argv)
         CHECK(directReads[2].presence == Presence::unknown);
         CHECK(directReads[3].presence == Presence::present && directReads[3].text.contains("return 2"));
     }
+    checkFold(direct);
     CHECK(direct.commands().empty());
     auto nativeBrowse = io::BrowseSession::open(repo.string(), *first, app::GitAccess::libgit2);
     CHECK(nativeBrowse.has_value());

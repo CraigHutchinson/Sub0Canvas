@@ -107,6 +107,13 @@ the lines show (R-VIEW-2, R-FOLD-12). The existing views are presets: `foldedVie
 "named functions L4, the rest L1"; `regionView` is "named regions L4, other regions L1, functions inside an open-holding region L1". They stay as wrappers
 (Sub0Squad calls them).
 
+The source-backed API is `foldView(source, files, spec)`, where each `FileRef` carries its own revision. It returns ordered file results with
+presence, source rows and fold records. A file path can be addressed as a target. An expand request can open an inclusive line range, including
+one that crosses a fold boundary. When provided, a region qualifier is part of the fold's address. `foldViewCost` counts precisely the bytes
+written by the shared renderer without building the output string. `test_folding` checks level nesting, request scoping, line ranges and cost.
+`test_git_source` compares the five renderings from memory, a worktree and Git (both access paths when libgit2 is enabled).
+The `fold view` Sub0Perf rows measure pinned-file planning and rendered byte counting independently.
+
 ### 4.3 Default level policy
 
 A policy is data: an ordered list of rules `{match, level, floor, priority}`, where `match` is a kind, a name pattern, a region path, a tag from an annotation,
@@ -627,7 +634,7 @@ F0 is done. M1 to M4 stay first, with two amendments; F1 and F3 gain parts; two 
 | **M2** (amended) | module `source` (header-only: `source.hpp`, `MemorySource`); `git` depends on it; `folding` is `DEPENDS blocks support source layers`; the seeded synthetic source moves to test support | `check_modules` and the closure program; `test_folding` `memory-source-reads-and-lists` | none |
 | **M4** (amended) | `FileSystemSource` in `app/`; `sub0canvas fold` reads through it | `app` test `fs-source-list-read-deterministic` (sorted listing, unreadable is unknown) and the fold command on a fixture | none |
 | **F1** (amended) | the data holds every derived row with its kind (fold, overlay, footer, request), never numbered | `fold-view-structured-matches-text` | none |
-| **F3** (amended) | `foldView` reads through a `DocumentSource` and a revision per path; the text-argument views become presets over `MemorySource` | `fold-view-same-bytes-any-source` (memory, captured git, canvas and synthetic sources give identical bytes for identical texts) | none in Canvas |
+| **F3** (amended) | Source-backed `foldView` and detail levels implemented. Converge the legacy presets and migrate their consumers with F4's shared budget, then remove the superseded entry points. | `test_folding`, `test_git_source` (memory, worktree, Git CLI, libgit2). Exercise the Canvas source as part of the consumer migration. | none in Canvas |
 | **O1** (new, after F3, before F4) | overlays inline: placement, counts on fold lines, layer order, stale and moved records, derived rows refused as text by the reply readers; the error-opens-its-function policy rule replaces `layerFocus` as focus | `test_folding` `overlay-inline-placement-and-order`, `overlay-in-fold-counted`, `overlay-stale-record-not-placed`; `test_edits` `overlay-row-never-written` | Sub0Squad `SUB0SQUAD_OVERLAY=issues` (off by default; paired-seed arm against today's verdict text) |
 | **F4** (amended) | overlay rows in the cost; the overlay share | `fold-budget-deterministic` with overlays | none |
 | **O2** (new, after F4) | layer records as targets at the five levels; `layerSummary`, `layerInline`, `layerDetail` become presets, removed once Sub0Squad has moved | `test_doc_layers` `layer-fold-levels-superset` (each level holds the one below; the presets' output unchanged on the tier 0 verdicts) | none in Canvas |

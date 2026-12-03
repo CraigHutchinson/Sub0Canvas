@@ -44,7 +44,7 @@ sub0canvas_module(folding
   DEPENDS blocks support source layers
   TESTS test_folding
   TEST_DEPENDS identity
-  BENCH "foldRegions" "marker read" "region view")
+  BENCH "foldRegions" "marker read" "region view" "fold view")
 
 sub0canvas_module(replies
   SOURCES skeleton.cpp edits.cpp canvas.cpp turn_control.cpp
