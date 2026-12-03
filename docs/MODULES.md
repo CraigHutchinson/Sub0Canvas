@@ -87,3 +87,5 @@ gives the isolation without the cost of versions, pins and releases.
 | Browser timing probes and the platform naming rule | stay | a second repository times pages, or names baselines on a public repository: then Sub0Perf |
 | `log` | stays: the core never links Sub0Fabric, which proves the envelope as a record shape in its own tests (DECISIONS section 5) | |
 | `store`, `identity` and everything above them | stay | |
+
+The blocks module privately links the C tree-sitter runtime and Python grammar. Their build and [MIT notices](../treesitter/NOTICES.md) live under `treesitter/`.

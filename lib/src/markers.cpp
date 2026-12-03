@@ -83,27 +83,27 @@ Outline nestInMarkerRegions(Outline outline, std::string_view text, std::string_
             r.qualifiedName = r.name;
             r.signature = std::string{s};
             r.first = r.nameLine = line;
-            if (r.name.empty() || !names.insert(r.name).second) outline.partial = true;
+            if (r.name.empty() || !names.insert(r.name).second) outline.markerPartial = true;
             open.push_back(std::move(r));
         } else if (open.empty()) {
-            outline.partial = true;
+            outline.markerPartial = true;
         } else {
             OutlineNode r = std::move(open.back());
             open.pop_back();
             r.last = r.bodyTo = line;
             r.bodyFrom = r.first + 1;
-            if (!marker->name.empty() && marker->name != r.name) outline.partial = true;
+            if (!marker->name.empty() && marker->name != r.name) outline.markerPartial = true;
             if (!r.name.empty()) closed.push_back(std::move(r));
         }
     }
-    if (!open.empty()) outline.partial = true;
+    if (!open.empty()) outline.markerPartial = true;
     // A dotted name says where a region belongs: one written outside the region its name puts it in is reported.
     for (const OutlineNode& outer : closed)
         for (const OutlineNode& r : closed)
-            if (r.name.starts_with(outer.name + ".") && (r.first < outer.first || r.last > outer.last)) outline.partial = true;
+            if (r.name.starts_with(outer.name + ".") && (r.first < outer.first || r.last > outer.last)) outline.markerPartial = true;
     // Outermost first, so each region and block finds its parent already placed.
     std::ranges::sort(closed, {}, &OutlineNode::first);
-    detail::mergeOutlineTargets(outline, std::move(closed));
+    if (detail::mergeOutlineTargets(outline, std::move(closed))) outline.markerPartial = true;
     return outline;
 }
 

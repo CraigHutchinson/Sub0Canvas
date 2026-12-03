@@ -18,6 +18,11 @@ the ladder in [TESTING.md](TESTING.md), and only then integrated, one iteration 
 * A local build cannot show what CI will fetch: after pushing the consumer, read its CI run.
 * The migration plan, phase by phase, lives with the consumer: its [canvas-backbone-adoption brief](https://github.com/CraigHutchinson/Sub0Squad/blob/main/docs/sessions/canvas-backbone-adoption.md).
 
+## Python outlining change
+
+Python uses the pinned tree-sitter grammar through `defaultLanguages()`. Consumers build the private C runtime with Canvas. The removed `indentProvider()` and
+standalone tree-sitter provider target were C++ API breaks. Use the language registry and path-based fold and read entry points.
+
 ## One iteration
 
 1. **Here: build and prove.** Make the change on a branch or on `main` (the owner's single-maintainer flow), climb the rungs its kind requires

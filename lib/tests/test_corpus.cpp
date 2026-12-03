@@ -25,7 +25,7 @@ std::string lastName(const std::string& name)
 /// Whether `foldRegions` finds exactly the functions of the model, in order, each at the line the model puts its signature.
 bool blocksMatchModel(const std::string& path, const std::string& text, const CodeFile& model)
 {
-    const auto regions = foldRegions(text, isPythonPath(path), true);
+    const auto regions = foldRegionsFor(path, text, true);
     if (regions.size() != model.functions.size()) return false;
     for (const auto& [region, function] : std::views::zip(regions, model.functions))
         if (lastName(region.name) != lastName(function.name)) return false;
@@ -36,7 +36,7 @@ std::size_t blocksOfAll(const FileMap& files)
 {
     std::size_t n = 0;
     for (const auto& [path, text] : files)
-        if (path.ends_with(".cpp") || path.ends_with(".hpp") || path.ends_with(".py")) n += foldRegions(text, isPythonPath(path), true).size();
+        if (path.ends_with(".cpp") || path.ends_with(".hpp") || path.ends_with(".py")) n += foldRegionsFor(path, text, true).size();
     return n;
 }
 

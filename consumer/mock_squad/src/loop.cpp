@@ -855,7 +855,7 @@ private:
         const std::string body = kept.substr(b), previous = canvas_.has(path) ? canvas_.text(path) : std::string{};
         lib("isPythonPath");
         lib("completeCutFile");
-        return kept.substr(0, h) + header + "\n" + completeCutFile(body, previous, isPythonPath(path)) + "=== END FILE ===\n" + next;
+        return kept.substr(0, h) + header + "\n" + completeCutFileFor(path, body, previous) + "=== END FILE ===\n" + next;
     }
 
     void record(const std::string& actor, std::string kind, std::string text, std::string verdict, std::string focus = {})
@@ -976,7 +976,7 @@ private:
                     }
                     lib("isPythonPath");
                     lib("answerRead");
-                    answer += answerRead(rq, canvas_.text(rq.path), isPythonPath(rq.path));
+                    answer += answerRead(rq, canvas_.text(rq.path));
                 }
                 for (const int n : issueAsks) {   // an issue in full, its anchors resolved to the lines of the files as they now stand
                     for (const auto& [path, textNow] : canvas_.files()) index_.update(path, textNow);

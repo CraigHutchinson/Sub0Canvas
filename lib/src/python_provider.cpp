@@ -1,6 +1,8 @@
-#include "sub0canvas/treesitter.hpp"
+#include "python_provider.hpp"
 
-#include "outline_targets.hpp"   // lib/src: the one way blocks and fold targets are nested
+#include "sub0canvas/blocks.hpp"
+
+#include "outline_targets.hpp"
 #include "scan.hpp"
 
 #include <tree_sitter/api.h>
@@ -161,7 +163,7 @@ std::vector<std::size_t> cutsAt(const std::vector<View>& lines, int level)
     return cuts;
 }
 
-/// The last line (0-based) under the header at `header`: indented deeper than it, as `indent@3` reads a block.
+/// The last line (0-based) under the header at `header`: indented deeper than it, ignoring blank lines.
 std::size_t lastUnder(const std::vector<View>& lines, std::size_t header)
 {
     std::size_t last = header;
@@ -187,15 +189,37 @@ void recoverHead(const Parser& parser, const std::vector<View>& head, const std:
     }
 }
 
-/// A piece no change of one line makes readable: the functions `indent@3` finds there, and the classes the damaged tree still names.
+/// Keep recognizable definitions in a piece that the parser could not repair.
 void unreadable(const Tree& tree, View text, int offset, std::vector<Declaration>& out)
 {
     std::vector<Declaration> seen;
     collect(tree, text, offset, seen);
     for (Declaration& d : seen)
         if (!d.function) out.push_back(std::move(d));
-    for (const OutlineNode& n : indentProvider().outline(text).nodes)
-        out.push_back({true, n.name, n.first + offset, n.nameLine + offset, n.bodyFrom + offset, n.last + offset});
+    const auto lines = scan::splitViews(text);
+    std::string literal;
+    for (std::size_t i = 0; i < lines.size(); ++i) {
+        const bool code = literal.empty();
+        scan::trackMultiline(lines[i], false, true, literal);
+        if (!code) continue;
+        const int indent = indentOf(lines[i]);
+        if (indent < 0) continue;
+        View line = lines[i].substr(static_cast<std::size_t>(indent));
+        if (line.starts_with("async ")) line.remove_prefix(6);
+        if (!line.starts_with("def ")) continue;
+        line.remove_prefix(4);
+        const auto start = line.find_first_not_of(" \t");
+        if (start == line.npos) continue;
+        line.remove_prefix(start);
+        const auto name = line.substr(0, line.find_first_of(" \t([:\r"));
+        if (name.empty()) continue;
+        const auto last = lastUnder(lines, i);
+        auto first = i;
+        while (first > 0 && indentOf(lines[first - 1]) == indent &&
+               lines[first - 1][static_cast<std::size_t>(indent)] == '@') --first;
+        out.push_back({true, std::string(name), offset + static_cast<int>(first) + 1, offset + static_cast<int>(i) + 1,
+                       offset + static_cast<int>(std::min(i + 1, last)) + 1, offset + static_cast<int>(last) + 1});
+    }
 }
 
 /// Set aside one line that could have left something open, nearest the error first, until the text reads cleanly; false when none of `limit` lines does it.
@@ -277,11 +301,19 @@ public:
         std::ranges::stable_sort(found, [](const Declaration& a, const Declaration& b) { return a.first != b.first ? a.first < b.first : a.last > b.last; });
 
         const bool targets = detail == OutlineDetail::foldTargets;
-        std::vector<OutlineNode> classes;
+        std::vector<OutlineNode> extras;
+        if (targets) detail::leadingTargets(extras, lines, true);
         std::vector<std::pair<int, std::string>> enclosing;   // (last line, qualified name) of the classes around the current line
         int functionLast = 0;                                 // declarations inside an outermost function belong to its block
         for (const Declaration& d : found) {
-            if (d.first <= functionLast) continue;
+            if (d.first <= functionLast) {
+                if (targets && d.function && d.nameLine > out.nodes.back().nameLine && d.nameLine <= functionLast) {
+                    const auto signature = static_cast<std::size_t>(d.nameLine - 1);
+                    extras.push_back({"declaration", d.name, out.nodes.back().qualifiedName + "." + d.name,
+                                      d.nameLine, d.nameLine, d.nameLine, 0, 0, scan::collapse(lines[signature]), {}});
+                }
+                continue;
+            }
             while (!enclosing.empty() && d.first > enclosing.back().first) enclosing.pop_back();
             const auto signature = static_cast<std::size_t>(d.nameLine - 1);
             OutlineNode node{.kind = d.function ? "function" : "class", .name = d.name, .qualifiedName = d.name, .first = d.first, .last = d.last,
@@ -295,19 +327,20 @@ public:
             } else {
                 if (!enclosing.empty()) node.qualifiedName = enclosing.back().second + "." + d.name;
                 enclosing.emplace_back(d.last, node.qualifiedName);
-                if (targets) classes.push_back(std::move(node));
+                if (targets) extras.push_back(std::move(node));
             }
         }
-        if (targets) detail::mergeOutlineTargets(out, std::move(classes));
+        if (targets && detail::mergeOutlineTargets(out, std::move(extras))) out.partial = true;
         return out;
     }
 };
 
 }  // namespace
 
-std::shared_ptr<const OutlineProvider> treeSitterPythonProvider()
+const OutlineProvider& detail::treeSitterPythonProvider()
 {
-    return std::make_shared<const TreeSitterPythonProvider>();
+    static const TreeSitterPythonProvider provider;
+    return provider;
 }
 
 }  // namespace sub0canvas

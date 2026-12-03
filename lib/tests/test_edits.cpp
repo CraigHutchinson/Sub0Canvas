@@ -95,16 +95,16 @@ int main()
         CHECK(two && two->at("src/a.js").contains("b = 0") && two->at("src/a.js").contains("a + b") && two->at("src/b.js") == "export const x = 2;\n");
         {   // R-VIEW-1, R-VIEW-2, R-VIEW-6: folded views: structure stays, function bodies fold, focus regions open, READ requests are answered.
             std::string cpp = "#include <string>\nnamespace n {\nclass A {\npublic:\n  int get() const { return v; }\n  int v = 0;\n};\ndouble f(double x)\n{\n  double y = x;\n  if (y > 1) {\n    y = 2;\n  }\n  y += 1;\n  return y;\n}\nint g(int a) { return a; }\n}\n";
-            const auto regions = foldRegions(cpp, false);
+            const auto regions = foldRegionsFor("x.cpp", cpp);
             CHECK(regions.size() == 1 && regions[0].name == "f" && regions[0].first == 8 && regions[0].bodyFrom == 10 && regions[0].bodyTo == 16);   // g and get are one line: nothing to fold; namespace and class stay open
-            const std::string small = foldedView(cpp, false, {}, 100000);
+            const std::string small = foldedViewFor("x.cpp", cpp, {}, 100000);
             CHECK(!small.contains("folded"));                                  // fits: shown whole
             std::string big = "namespace n {\nclass A {\n  int v = 0;\n};\n";   // two functions of 40 body lines each, so a budget can force folding
             for (const char* fn : {"first", "second"}) { big += std::string("double ") + fn + "(double x)\n{\n"; for (int k = 0; k < 40; ++k) big += "  x += " + std::to_string(k) + ";\n"; big += "  return x;\n}\n"; }
             big += "}\n";
-            const std::string tight = foldedView(big, false, {}, 700);
+            const std::string tight = foldedViewFor("x.cpp", big, {}, 700);
             CHECK(tight.contains("lines folded: 7-47") && tight.contains("double first(double x)") && tight.contains("class A {") && !tight.contains("x += 20;"));
-            const std::string open = foldedView(big, false, {70}, 1300);   // a failure at line 70 (inside `second`) keeps that function open, `first` stays folded
+            const std::string open = foldedViewFor("x.cpp", big, {70}, 1300);   // a failure at line 70 (inside `second`) keeps that function open, `first` stays folded
             CHECK(open.contains("lines folded: 7-47") && !open.contains("lines folded: 51-") && open.contains("x += 20;"));
             {   // Bodies of one or two lines are shown even when the view is folded; a failing test opening is pinned in test_canvas_agent (tier 0 write-tests).
                 std::string tests = "#include \"helpers/check.hpp\"\n";
@@ -112,17 +112,17 @@ int main()
                 tests += "TEST(long_one) {\n";
                 for (int k = 0; k < 30; ++k) tests += "    CHECK_EQ(g(" + std::to_string(k) + "), 0);\n";
                 tests += "}\n";
-                const std::string view = foldedView(tests, false, {}, 2500);
+                const std::string view = foldedViewFor("x.cpp", tests, {}, 2500);
                 CHECK(view.contains("CHECK_EQ(f(7), 7);") && view.contains("lines folded") && !view.contains("CHECK_EQ(g(7), 0);"));
             }
             const auto reqs = parseReadRequests("Let me look.\n=== READ: src/a.cpp LINES 9-12 ===\n=== READ: src/a.cpp SYMBOL f ===\n");
             CHECK(reqs.size() == 2 && reqs[0].from == 9 && reqs[0].to == 12 && reqs[1].symbol == "f");
-            const std::string ans = answerRead(reqs[0], cpp, false);
+            const std::string ans = answerRead(reqs[0], cpp);
             CHECK(ans.contains("   9| {") && ans.contains("  12| ") && !ans.contains("  13| "));
-            CHECK(answerRead(reqs[1], cpp, false).contains("double f(double x)"));
-            CHECK(answerRead({"x.cpp", 99, 100, ""}, cpp, false).contains("do not exist"));
+            CHECK(answerRead(reqs[1], cpp).contains("double f(double x)"));
+            CHECK(answerRead({"x.cpp", 99, 100, ""}, cpp).contains("do not exist"));
             const std::string py = "import math\n\ndef a(x):\n    y = x\n    return y\n\ndef b():\n    pass\n";
-            const auto pr = foldRegions(py, true);
+            const auto pr = foldRegionsFor("x.py", py);
             CHECK(pr.size() == 1 && pr[0].name == "a" && pr[0].first == 3 && pr[0].bodyTo == 5);
         }
         {   // R-CAN-1 to R-CAN-6: the canvas: transactions against a revision, all or nothing, rebased through earlier edits, conflicts named, any revision restorable.

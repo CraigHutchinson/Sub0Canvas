@@ -16,16 +16,16 @@ int main()
         // R-VIEW-5: a section view opens the owner's function and folds the rest, naming each fold.
         // R-VIEW-6: a read that names only the path returns the outline, never the whole file.
         const std::string py = "import math\n\n\ndef area(w, h):\n    a = w * h\n    return a\n\n\ndef one(x):\n    return x\n\n\nclass P:\n    def long(self):\n        a = 1\n        b = 2\n        return a + b\n";
-        CHECK_EQ(foldRegions(py, true).size(), static_cast<std::size_t>(2));          // worth folding: area and long
-        CHECK_EQ(foldRegions(py, true, true).size(), static_cast<std::size_t>(3));    // by name: the one-line function too
-        const std::string view = sectionView(py, true, {"area"});
+        CHECK_EQ(foldRegionsFor("m.py", py).size(), static_cast<std::size_t>(2));          // worth folding: area and long
+        CHECK_EQ(foldRegionsFor("m.py", py, true).size(), static_cast<std::size_t>(3));    // by name: the one-line function too
+        const std::string view = sectionViewFor("m.py", py, {"area"});
         CHECK(view.contains("a = w * h"));
         CHECK(!view.contains("b = 2") && view.contains("lines folded: 15-17; long"));
-        const std::string outline = answerRead(ReadRequest{"m.py", 0, 0, {}}, py, true);
+        const std::string outline = answerRead(ReadRequest{"m.py", 0, 0, {}}, py);
         CHECK(outline.contains("outline (17 lines") && !outline.contains("a = w * h") && outline.contains("def area(w, h):"));
         const auto reads = parseReadRequests("=== READ: m.py ===\n=== READ: m.py SYMBOL one ===\n=== READ: m.py WHATEVER ===\n");
         CHECK_EQ(reads.size(), static_cast<std::size_t>(2));                           // an unknown form is not a read
-        CHECK(reads.size() == 2 && answerRead(reads[1], py, true).contains("return x"));
+        CHECK(reads.size() == 2 && answerRead(reads[1], py).contains("return x"));
     }
     {   // R-CAN-6: one-line functions are replaced by name; R-CAN-8: the log records each file's revision.
         Canvas cv;
@@ -51,7 +51,7 @@ int main()
         CHECK(py.error.empty() && py.sections.size() == 2 && py.sections[0].name == "term" && py.sections[1].name == "evaluate");
         CHECK(py.text.contains("    def term(self, x):\n        raise NotImplementedError(\"not implemented: term\")\n"));
         CHECK(py.text.contains("def evaluate(expr):\n    raise NotImplementedError(\"not implemented: evaluate\")\n") && !py.text.contains("@@"));
-        CHECK_EQ(foldRegions(py.text, true, true).size(), static_cast<std::size_t>(3));
+        CHECK_EQ(foldRegionsFor("m.py", py.text, true).size(), static_cast<std::size_t>(3));
         const Skeleton cpp = expandSkeleton("#include <cmath>\n\nnamespace n {\n\nclass P\n{\n    @@ double term();\n};\n\n@@ static double sq(double x)\n@@ double area(double r) {\n\n}\n", "src/a.cpp");
         CHECK(cpp.error.empty() && cpp.sections.size() == 3);
         CHECK(cpp.text.contains("#include <cmath>\n#include <stdexcept>\n"));

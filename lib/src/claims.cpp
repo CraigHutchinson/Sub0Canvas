@@ -596,7 +596,7 @@ std::expected<ClaimRequest, std::string> bindClaimRegions(const Canvas& canvas, 
     }
     if (!canvas.has(request.path)) return std::unexpected("cannot locate claims in '" + request.path + "'");
     const auto outline = markerOutline(request.path, canvas.text(request.path));
-    if (outline.partial) return std::unexpected("cannot establish region nesting in the partial outline of '" + request.path + "'");
+    if (outline.markerPartial) return std::unexpected("cannot establish region nesting in the partial outline of '" + request.path + "'");
     if (request.kind == TargetKind::region) {
         const auto* node = findRegion(outline.nodes, regionName);
         if (node == nullptr) return std::unexpected("cannot locate region '" + request.target + "'");
@@ -663,7 +663,7 @@ TxResult applyWithinClaims(Canvas& canvas, const Transaction& tx, const Store& s
         for (const OutlineNode& node : nodes) n += (node.kind == "region" ? 1 : 0) + self(self, node.children);
         return n;
     };
-    if ((after.partial && !regions.partial) || count(count, after.nodes) < count(count, regions.nodes)) return refuse("the change breaks the region markers of " + tx.path);
+    if ((after.markerPartial && !regions.markerPartial) || count(count, after.nodes) < count(count, regions.nodes)) return refuse("the change breaks the region markers of " + tx.path);
     canvas = std::move(trial);
     return done;
 }

@@ -32,7 +32,8 @@ struct Outline
     std::string language;                ///< "cpp", "python", ... ("" when the file is loose text)
     std::string provider;                ///< the provider's name and version ("braces@1"); recorded in the snapshot so a change of provider is reported (section 4.6)
     std::vector<OutlineNode> nodes;      ///< in file order; siblings disjoint
-    bool partial = false;                ///< the text had unbalanced structure that the provider recovered from
+    bool partial = false;                ///< the provider recovered from incomplete source syntax
+    bool markerPartial = false;          ///< source region markers are incomplete or inconsistent
 };
 
 /// Select the base blocks used by identity, or add targets for a richer folded view.
@@ -81,8 +82,6 @@ private:
 
 /// `braces@5`: the brace heuristic for C-like text (C, C++, JavaScript, TypeScript, Rust, Go, Java, C#, ...).
 [[nodiscard]] const OutlineProvider& bracesProvider();
-/// `indent@3`: the `def` and indentation heuristic for Python.
-[[nodiscard]] const OutlineProvider& indentProvider();
 /// Default providers: brace languages, Python and Markdown, with braces as the fallback. Built once and immutable.
 [[nodiscard]] const Languages& defaultLanguages();
 

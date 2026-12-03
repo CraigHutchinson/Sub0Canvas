@@ -157,14 +157,14 @@ std::vector<FoldRegion> foldRegionsOf(const Outline& outline, bool all)
     return extractRegions(outline, all);
 }
 
-std::vector<FoldRegion> foldRegionsFor(const std::string& path, const std::string& text, bool all)
+std::vector<FoldRegion> foldRegionsFor(std::string_view path, const std::string& text, bool all)
 {
     return extractRegions(defaultLanguages().outline(path, text), all);
 }
 
 std::vector<FoldRegion> foldRegions(const std::string& text, bool python, bool all)
 {
-    return extractRegions((python ? indentProvider() : bracesProvider()).outline(text), all);
+    return foldRegionsFor(python ? "_.py" : "_.cpp", text, all);
 }
 
 std::vector<const FoldRegion*> matchingFoldRegions(std::span<const FoldRegion> regions, std::string_view symbol)
@@ -184,12 +184,19 @@ std::vector<const FoldRegion*> matchingFoldRegions(std::span<const FoldRegion> r
 
 std::string foldedView(const std::string& text, bool python, const std::vector<int>& focus, std::size_t budget)
 {
+    return foldedViewFor(python ? "_.py" : "_.cpp", text, focus, budget);
+}
+
+std::string foldedViewFor(std::string_view path, const std::string& text, const std::vector<int>& focus, std::size_t budget)
+{
     auto lines = splitLines(text);
     const auto rowSize = [&](std::size_t i) { return sourceRowSize(static_cast<int>(i) + 1, lines[i]); };
     std::size_t fullSize = 0;
     for (std::size_t i = 0; i < lines.size(); ++i) fullSize += rowSize(i);
     if (fullSize <= budget) return renderFoldView(viewRows(std::move(lines), {}));
-    auto regions = foldRegions(text, python);
+    const auto outline = defaultLanguages().outline(path, text);
+    const bool python = outline.language == "python";
+    auto regions = foldRegionsOf(outline);
     // Regions holding a focus line stay open (nearest to the failure first) while the budget allows.
     std::vector<bool> open(regions.size(), false);
     std::size_t used = 0;
@@ -316,7 +323,13 @@ void hide(const std::vector<OutlineNode>& nodes, const std::set<const OutlineNod
 
 std::string sectionView(const std::string& text, bool python, const std::vector<std::string>& openSymbols)
 {
-    const auto outline = (python ? indentProvider() : bracesProvider()).outline(text);
+    return sectionViewFor(python ? "_.py" : "_.cpp", text, openSymbols);
+}
+
+std::string sectionViewFor(std::string_view path, const std::string& text, const std::vector<std::string>& openSymbols)
+{
+    const auto outline = defaultLanguages().outline(path, text);
+    const bool python = outline.language == "python";
     const auto regions = foldRegionsOf(outline);
     std::vector<bool> open(regions.size(), false);
     std::vector<NameDiagnostic> notes;
@@ -347,7 +360,7 @@ FoldView regionFoldView(std::string_view path, std::string_view revision, const 
     hide(outline.nodes, resolve(all, open, notes), {}, isPythonPath(file), hidden);
     auto view = viewRows(splitLines(text), std::move(hidden), path, revision, true);
     for (auto& note : notes) view.rows.push_back({FoldRowKind::notice, std::move(note.text)});
-    if (outline.partial)
+    if (outline.markerPartial)
         view.rows.push_back({FoldRowKind::notice, "(the region markers are unbalanced, repeated or out of place: some regions may be missing)"});
     if (!view.folds.empty())
         view.rows.push_back({FoldRowKind::request, "(to open a fold:  === READ: " + file + " SYMBOL <name> ===  )"});
@@ -547,7 +560,7 @@ FoldView planFile(const FileRef& file, const std::string& text, const FoldSpec& 
     plan.plan(root, spec.level);
     auto view = viewRows(std::move(lines), openSourceRanges(std::move(plan.ranges), ranges), file.path, file.revision, true);
     for (auto& notice : notices) view.rows.push_back({FoldRowKind::notice, std::move(notice.text)});
-    if (outline.partial) view.rows.push_back({FoldRowKind::notice, "(some fold targets are incomplete)"});
+    if (outline.partial || outline.markerPartial) view.rows.push_back({FoldRowKind::notice, "(some fold targets are incomplete)"});
     return view;
 }
 
@@ -601,14 +614,14 @@ std::vector<ReadRequest> parseReadRequests(const std::string& reply)
     return out;
 }
 
-ReadAnswer readAnswer(const ReadRequest& r, const std::string& text, bool python, int maxLines)
+ReadAnswer readAnswer(const ReadRequest& r, const std::string& text, int maxLines)
 {
     const auto lines = splitLines(text);
     int from = r.from, to = r.to;
     if (r.symbol.empty() && from == 0 && to == 0)
-        return {"=== " + r.path + " outline (" + std::to_string(lines.size()) + " lines; bodies are folded: name LINES a-b or SYMBOL name to read one) ===\n" + sectionView(text, python, {})};
+        return {"=== " + r.path + " outline (" + std::to_string(lines.size()) + " lines; bodies are folded: name LINES a-b or SYMBOL name to read one) ===\n" + sectionViewFor(r.path, text, {})};
     if (!r.symbol.empty()) {
-        const auto outline = nestInMarkerRegions((python ? indentProvider() : bracesProvider()).outline(text), text, r.path);
+        const auto outline = markerOutline(r.path, text);
         std::vector<Openable> all;
         openables(outline.nodes, {}, all);
         std::vector<NameDiagnostic> notes;
@@ -620,7 +633,7 @@ ReadAnswer readAnswer(const ReadRequest& r, const std::string& text, bool python
         }
         const OutlineNode& node = **selected.begin();
         from = node.kind == "region" ? node.first : node.nameLine;
-        to = node.kind == "region" ? node.last : node.bodyTo + (python ? 0 : 1);
+        to = node.kind == "region" ? node.last : node.bodyTo + (outline.language == "python" ? 0 : 1);
     }
     const int last = static_cast<int>(lines.size());
     if (from < 1 || to < from || from > last || maxLines < 1) return {"=== " + r.path + ": lines " + std::to_string(r.from) + "-" + std::to_string(r.to) + " do not exist (the file has " + std::to_string(lines.size()) + " lines) ===\n"};
@@ -633,9 +646,19 @@ ReadAnswer readAnswer(const ReadRequest& r, const std::string& text, bool python
 }
 
 
-std::string answerRead(const ReadRequest& request, const std::string& text, bool python, int maxLines)
+ReadAnswer readAnswer(const ReadRequest& request, const std::string& text, bool, int maxLines)
 {
-    return readAnswer(request, text, python, maxLines).text;
+    return readAnswer(request, text, maxLines);
+}
+
+std::string answerRead(const ReadRequest& request, const std::string& text, int maxLines)
+{
+    return readAnswer(request, text, maxLines).text;
+}
+
+std::string answerRead(const ReadRequest& request, const std::string& text, bool, int maxLines)
+{
+    return answerRead(request, text, maxLines);
 }
 
 }  // namespace sub0canvas

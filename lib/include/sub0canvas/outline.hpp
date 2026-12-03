@@ -33,8 +33,8 @@ struct FoldRegion
 
 /// The fold policy over an outline: its function-like nodes as regions, only those worth folding unless `all`. Nothing here changes what a block is (R-BLK-12).
 [[nodiscard]] std::vector<FoldRegion> foldRegionsOf(const Outline& outline, bool all = false);
-/// The regions of a file chosen by its PATH (the language is detected, BLOCK_DISCOVERY.md 4.2): what new code calls instead of `foldRegions(text, python, ...)`.
-[[nodiscard]] std::vector<FoldRegion> foldRegionsFor(const std::string& path, const std::string& text, bool all = false);
+/// The regions of a file, using the language selected by its path.
+[[nodiscard]] std::vector<FoldRegion> foldRegionsFor(std::string_view path, const std::string& text, bool all = false);
 
 /// Candidate definitions for a symbol. Exact names take precedence over qualified suffixes.
 [[nodiscard]] std::vector<const FoldRegion*> matchingFoldRegions(std::span<const FoldRegion> regions, std::string_view symbol);
@@ -150,10 +150,12 @@ struct FoldFileView
 /// The file as a numbered view (`  12| code`). Whole when it fits `budget` characters; otherwise bodies are folded
 /// (`      ... (45 lines folded: 13-57; READ them to see)`), except regions that contain any of `focusLines` (lines named by a failure), which stay open
 /// while the budget allows.
+[[nodiscard]] std::string foldedViewFor(std::string_view path, const std::string& text, const std::vector<int>& focusLines, std::size_t budget);
 [[nodiscard]] std::string foldedView(const std::string& text, bool python, const std::vector<int>& focusLines, std::size_t budget);
 
 /// The numbered view with EVERY function body folded except the functions named in `openSymbols` (by full or last name; a name several share opens them all): the view of one section's
 /// owner (a forked session sees its own function open and its neighbours as signatures), and with no names the outline of a file.
+[[nodiscard]] std::string sectionViewFor(std::string_view path, const std::string& text, const std::vector<std::string>& openSymbols);
 [[nodiscard]] std::string sectionView(const std::string& text, bool python, const std::vector<std::string>& openSymbols);
 
 /// The whole file as a numbered view with each `// #region` marker region outside `open` folded to one line naming it and the functions it holds
@@ -168,8 +170,10 @@ struct ReadRequest { std::string path; int from = 0, to = 0; std::string symbol;
 [[nodiscard]] std::vector<ReadRequest> parseReadRequests(const std::string& reply);
 /// An answer and the actual source lines shown. A notice or outline has no numbered range.
 struct ReadAnswer { std::string text; int from = 0, to = 0; };
+[[nodiscard]] ReadAnswer readAnswer(const ReadRequest& request, const std::string& text, int maxLines = 160);
 [[nodiscard]] ReadAnswer readAnswer(const ReadRequest& request, const std::string& text, bool python, int maxLines = 160);
 /// The numbered lines a request asks for (at most `maxLines`), or a short message when the path, lines or symbol do not exist.
+[[nodiscard]] std::string answerRead(const ReadRequest& r, const std::string& text, int maxLines = 160);
 [[nodiscard]] std::string answerRead(const ReadRequest& r, const std::string& text, bool python, int maxLines = 160);
 
 /// Whether the file's language is indentation-based (by extension).

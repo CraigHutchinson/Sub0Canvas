@@ -1,6 +1,7 @@
-// The optional tree-sitter provider (docs/BLOCK_DISCOVERY.md section 7): spans on valid Python, and recovery from half-written text.
+// The default Python provider (docs/BLOCK_DISCOVERY.md section 7): spans on valid Python, and recovery from half-written text.
 #include "sub0platform/testing/check.hpp"
-#include "sub0canvas/treesitter.hpp"
+#include "sub0canvas/blocks.hpp"
+#include "sub0canvas/markers.hpp"
 
 #include <string>
 #include <vector>
@@ -56,18 +57,20 @@ std::string replaced(std::string text, const std::string& from, const std::strin
 
 int main()
 {
-    const auto provider = treeSitterPythonProvider();
-    CHECK_EQ(provider->name(), std::string("treesitter-python@1"));
+    const auto outline = [](std::string_view text, OutlineDetail detail = OutlineDetail::blocks) {
+        return defaultLanguages().outline("fixture.py", text, detail);
+    };
+    CHECK_EQ(outline("").provider, std::string("treesitter-python@1"));
 
     {   // valid text: decorators, a signature over two lines, a nested function inside its owner, a def inside a string
-        const Outline o = provider->outline(kModule);
+        const Outline o = outline(kModule);
         CHECK(!o.partial);
         CHECK_EQ(shape(o.nodes), kShape);
-        CHECK_EQ(shape(provider->outline(kModule, OutlineDetail::foldTargets).nodes),
-                 std::string("first 3-4-6-6;Engine 8-8-0-18 {start 9-9-10-12;stop 14-14-15-18;};last 20-20-21-21;"));
+        CHECK_EQ(shape(outline(kModule, OutlineDetail::foldTargets).nodes),
+                 std::string("#imports 1-1-0-1;first 3-4-6-6;Engine 8-8-0-18 {start 9-9-10-12 {start.inner 10-10-0-10;};stop 14-14-15-18;};last 20-20-21-21;"));
         std::string crlf;
         for (const char c : kModule) crlf += c == '\n' ? std::string("\r\n") : std::string(1, c);
-        CHECK_EQ(shape(provider->outline(crlf).nodes), kShape);
+        CHECK_EQ(shape(outline(crlf).nodes), kShape);
     }
     // half-written text: every other function keeps its span, and the outline says it is partial
     for (const auto& [from, to] : std::vector<std::pair<std::string, std::string>>{
@@ -77,32 +80,38 @@ int main()
              {"        return inner", "        if ready"},
              {"        return inner", "        name = \"abc"}}) {
         // (the string loses its `def`: in damaged text the recovery cuts on the text of a line, so one inside a string can be read as a declaration)
-        const Outline o = provider->outline(replaced(replaced(kModule, "def phantom():", "phantom"), from, to));
+        const Outline o = outline(replaced(replaced(kModule, "def phantom():", "phantom"), from, to));
         CHECK(o.partial);
         CHECK_EQ(shape(o.nodes), kShape);
     }
     {   // the declaration being typed keeps its block, and one declaration never takes a whole damaged file
-        const Outline typing = provider->outline("def f(a, b\n    return a\n\ndef g():\n    return 1\n");
+        const Outline typing = outline("def f(a, b\n    return a\n\ndef g():\n    return 1\n");
         CHECK(typing.partial);
         CHECK_EQ(shape(typing.nodes), std::string("f 1-1-2-2;g 4-4-5-5;"));
-        const Outline inside = provider->outline("class A:\n    def m(self): x = (\nCONST = 1\n");
+        const Outline inside = outline("class A:\n    def m(self): x = (\nCONST = 1\n");
         CHECK(shape(inside.nodes).starts_with("m 2-2-"));
-        const Outline guarded = provider->outline("def a():\n    return 1\nif X:\n    def b():\n        pass\n    def c(:\n        pass\n");
+        const Outline guarded = outline("def a():\n    return 1\nif X:\n    def b():\n        pass\n    def c(:\n        pass\n");
         CHECK_EQ(shape(guarded.nodes), std::string("a 1-1-2-2;b 4-4-5-5;c 6-6-7-7;"));
     }
+    {   // Blank lines and complete decorators belong to the declaration. Names preserve UTF-8.
+        const auto decorated = outline("# license\n\nfrom a import b\n\n@cache(\n    1)\n\nclass Café:\n"
+                                       "    @b\n\n    def élève(\n        self):\n        return 1\n", OutlineDetail::foldTargets);
+        CHECK(!decorated.partial);
+        CHECK_EQ(shape(decorated.nodes), std::string("#header 1-1-0-1;#imports 3-3-0-3;Café 5-8-0-13 {élève 9-11-13-13;};"));
+    }
+    {   // Source damage and marker damage can both be reported on the same text.
+        const auto partial = markerOutline("partial.py", "# region area\ndef unfinished(\n");
+        CHECK(partial.partial && partial.markerPartial);
+        const auto balanced = markerOutline("partial.py", "# region area\ndef unfinished(\n# endregion\n");
+        CHECK(balanced.partial && !balanced.markerPartial);
+    }
     {   // total: no text, an unfinished declaration, deep nesting
-        CHECK(provider->outline("").nodes.empty());
-        CHECK(provider->outline("def (\n").partial);
+        CHECK(outline("").nodes.empty());
+        CHECK(outline("def (\n").partial);
         std::string deep;
         for (int i = 0; i < 300; ++i) deep += std::string(static_cast<std::size_t>(i), ' ') + "def f():\n";
-        CHECK(provider->outline(deep).nodes.size() <= 1);
-        CHECK(!provider->outline("x = " + std::string(20000, '(') + std::string(20000, ')') + "\n").partial);
-    }
-    {   // a caller chooses it through the registry
-        Languages languages;
-        languages.detects("python", {".py"});
-        languages.add("python", provider, 1);
-        CHECK_EQ(languages.outline("a.py", kModule).provider, std::string("treesitter-python@1"));
+        CHECK(outline(deep).nodes.size() <= 1);
+        CHECK(!outline("x = " + std::string(20000, '(') + std::string(20000, ')') + "\n").partial);
     }
     return finish();
 }

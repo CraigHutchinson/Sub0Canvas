@@ -91,7 +91,7 @@ int main()
         CHECK(prose.language == "markdown" && prose.provider == "markdown@1" && prose.nodes.size() == 2);
         CHECK(prose.nodes[0].name == "Start" && prose.nodes[0].first == 1 && prose.nodes[0].last == 5);
         CHECK(prose.nodes[1].name == "Next" && prose.nodes[1].first == 6 && prose.nodes[1].last == 7);
-        CHECK(l.provider("python") != nullptr && l.provider("python")->name() == "indent@3");
+        CHECK(l.provider("python") != nullptr && l.provider("python")->name() == "treesitter-python@1");
         CHECK(l.provider("")->name() == "braces@5");
         // the registry is data: a language added by a client wins by priority, and a filename beats an extension
         Languages mine;
@@ -170,7 +170,7 @@ int main()
         bool ok = true;
         checkNesting(o.nodes, 1, lineCount(js), lineCount(js), ok);
         CHECK(ok);
-        CHECK(!o.partial);
+        CHECK(!o.markerPartial);
         CHECK_EQ(o.nodes.size(), static_cast<std::size_t>(2));
         if (o.nodes.size() == 2) {
             const OutlineNode& app = o.nodes[0];
@@ -186,9 +186,9 @@ int main()
         CHECK(plain.nodes.size() == 4 && plain.nodes[0].name == "clamp");
         const std::string open = "// #region lost\nfunction f() {\n  return 1;\n}\n";
         const Outline left = nestInMarkerRegions(defaultLanguages().outline("a.js", open), open);
-        CHECK(left.partial && left.nodes.size() == 1 && left.nodes[0].name == "f");
+        CHECK(left.markerPartial && left.nodes.size() == 1 && left.nodes[0].name == "f");
         const std::string stray = "// #endregion\n";
-        CHECK(nestInMarkerRegions(defaultLanguages().outline("a.js", stray), stray).partial);
+        CHECK(nestInMarkerRegions(defaultLanguages().outline("a.js", stray), stray).markerPartial);
     }
     {   // the marker reader holds up (docs/FOLDING.md section 2)
         const auto names = [](const Outline& o) {
@@ -206,11 +206,11 @@ int main()
         const auto read = [](const std::string& path, const std::string& text) { return nestInMarkerRegions(defaultLanguages().outline(path, text), text, path); };
         // region-unnamed-marker-keeps-pairing, region-endregion-name-mismatch-partial, region-duplicate-name-reported, region-nesting-dotted-agrees-with-position
         const Outline unnamed = read("a.js", "// #region app\n// #region\nx = 1;\n// #endregion\ny = 2;\n// #endregion\n");
-        CHECK(unnamed.partial && unnamed.nodes.size() == 1 && unnamed.nodes[0].last == 6);
-        CHECK(read("a.js", "// #region a\n// #endregion b\n").partial);
-        CHECK(read("a.js", "// #region a\n// #endregion\n// #region a\n// #endregion\n").partial);
-        CHECK(read("a.js", "// #region app\n// #endregion\n// #region app.core\n// #endregion\n").partial);
-        CHECK(!read("a.js", "// #region app.core\n// #endregion app.core\n// #region app.games\n// #endregion\n").partial);
+        CHECK(unnamed.markerPartial && unnamed.nodes.size() == 1 && unnamed.nodes[0].last == 6);
+        CHECK(read("a.js", "// #region a\n// #endregion b\n").markerPartial);
+        CHECK(read("a.js", "// #region a\n// #endregion\n// #region a\n// #endregion\n").markerPartial);
+        CHECK(read("a.js", "// #region app\n// #endregion\n// #region app.core\n// #endregion\n").markerPartial);
+        CHECK(!read("a.js", "// #region app.core\n// #endregion app.core\n// #region app.games\n// #endregion\n").markerPartial);
         // region-name-first-word-rest-description
         CHECK_EQ(names(read("a.js", "// #region app.core\tloop and timers\n// #endregion\n")), std::string{"[app.core]"});
         // region-markers-per-comment-style

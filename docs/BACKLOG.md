@@ -26,9 +26,8 @@ Wasm and Python bindings; `GitSource` used from several threads (its const `read
 
 ## Robust outlining: Python first (2026-12-03)
 
-**Decided: the tree-sitter provider becomes the default and `indent@3` goes** ([DECISIONS.md](DECISIONS.md) 12). It is built and tested here, and nothing selects it
-yet. Brief: [sessions/folding/02-treesitter-default.md](sessions/folding/02-treesitter-default.md); measurements and what is not yet true:
-[BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 7.10. Until the switch, `indent@3` keeps its faults (about 29% of functions end early with CRLF endings).
+Python uses the pinned tree-sitter provider by default ([DECISIONS.md](DECISIONS.md) 12). The recovery measurements and remaining limits are in
+[BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 7.10. The C++ provider remains `braces@5`.
 
 ## Folding, a core feature to make solid; a no-lost-commit check (needed now); volatile regions (later) (owner, 2026-12-02)
 

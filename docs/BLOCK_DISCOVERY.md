@@ -277,7 +277,7 @@ parent, siblings disjoint, spans within the file); a node that carries an identi
 under body edits; decorators and doc comments inside the span. The conformance corpus checks all of these per language, so swapping a provider is a
 measured, test-gated change, not a hope.
 
-## 7. Robust structure: options and a shootout (2026-12-03; design, nothing built)
+## 7. Robust structure: options and a shootout (2026-12-03; decision and implementation in 7.10)
 
 **Decided since (2026-12-03, [DECISIONS.md](DECISIONS.md) 12):** Python takes the tree-sitter provider of 7.10. The options, scores, slices and owner
 decisions of 7.1 to 7.9 are the record of how it was chosen; our own lexical layer (option G) is not being built.
@@ -287,7 +287,7 @@ at `5bbcb7c`. Claims marked *inferred* need measuring before anyone relies on th
 
 ### 7.1 The problem, measured
 
-A scratch probe (not committed; slice L2 commits it) ran `indent@3` against CPython 3.14.5 `ast` as truth. The corpus was 720 standard-library files
+A scratch probe ran `indent@3` against CPython 3.14.5 `ast` as truth. The corpus was 720 standard-library files
 and 331,439 lines: 16,514 methods and top-level defs, 642 nested defs and 2,864 classes. Class end lines were not judged.
 
 | fault | CRLF (713 of 720 files as installed) | LF | cause |
@@ -447,70 +447,10 @@ G wins under every weighting, but not by much. B and G are one family. Against D
 case. The winner turns on three inferred numbers: D's behaviour on broken input, D's speed, and B's recovery. The spike measures exactly those. E loses
 on every weighting because it fails on broken input.
 
-### 7.6 Recommendation, and amendments to section 4
+### 7.6 Decision
 
-**G.** The core gets one lexical layer whose language facts are data, an offside engine for Python, then the brace engine rebuilt on the same layer.
-tree-sitter enters as a harness arm and is adopted per language only where it beats G on D1. `ast` is test truth only, run in `tools/`.
-
-Amendments to section 4:
-* **4.2:** the last resort should be the lexical layer with a generic engine, not "today's code, kept". Keeping it breaks the clean-ship rule, and it
-  is worse on every row of 7.1.
-* **4.3:** rules should match the lexer's tokens, not raw lines with regexes.
-* **4.5:** "best first" should be measured, not assumed. The provider for a language is document policy recorded in the snapshot, never "whatever is
-  linked".
-* **4.1:** a single `partial` flag is too little. Add `partialFrom`, the `unparsed` node, `uncertain` and a header-end line (beside FOLDING.md 14.4's
-  `closer`).
-* **4.6:** add RB-8.
-
-What would change my mind:
-* tree-sitter meets RB-7 better than G, and its time is within 2 × G's: choose D for Python and C++, with G for the long tail.
-* G misses RB-2 or RB-3 after its slice by more than 0.5 points on Python: either add C's parser over G's tokens for Python only, or choose D.
-* G's first slice costs more than RB-10 allows and profiling cannot recover it: reopen the comparison with A against D.
-
-### 7.7 Deciding by evidence
-
-**Spike.**
-* Python corpus: the 720 installed standard-library files, LF and CRLF. Truth comes from `ast` (decorator lines, `end_lineno`, nesting); a tenth of
-  the files are hand-checked against it.
-* Mutated corpus, seeded from `bench/rng.hpp`: 20 truncation points per file, single-line deletions, an unclosed `"""` and an unclosed `(` inserted.
-  The truth for a mutated file is the intact file's outline up to the damage.
-* C-family corpus: this repository, Sub0Platform and simdjson, with hand-checked D1 outlines. A clang AST or ctags truth needs a tool the owner
-  approves if it is not installed.
-* Measured: RB-1 to RB-10. Timing uses the `foldRegions` bench rows plus a row that runs the lexer alone.
-* Arms: A (the floor), G, and D if approved.
-* Kill criteria:
-  * an arm is dropped if it misses RB-7(d) on more than 0.1% of mutations, or exceeds RB-10 by more than 2 ×;
-  * D is dropped if a grammar's build-size or link cost (to be measured) is unacceptable to the owner;
-  * G is dropped if its Python recall or exactness is more than 0.5 points below D's.
-
-**Slices**, each test seen failing first.
-
-| slice | what | tests |
-|---|---|---|
-| L0, now, whatever is chosen | `\r` blank in `firstNonBlank` and the Allman rule (`indent@4`, `braces@6`); a `SYMBOL` that matches no block is refused, not appended, when the outline is partial or a `def`/`class` line of that name exists | `crlf-outline-equals-lf`, `symbol-nested-def-refused`, byte-identical dump on LF files |
-| L1 | strings tracked in `indentProvider` (stops phantoms and column-0 early ends; its tests carry over to L4) | `python-col0-string`, `python-def-in-string-no-block` |
-| L2 | the Python harness: committed sample, ast-generated truth, metrics in `perf/metrics.json` | D1 rows for Python |
-| L3 | the lexical layer and its data tables for Python and the C family | `lex-string-prefixes`, `lex-fstring-nested`, `lex-continuation`, `lex-unclosed-names-opener` |
-| L4 | `python@1` on the offside engine: nesting, header end, whole-header signature; `indent@3` and the Python branch of `trackMultiline` removed; `index.outliners` and the migration in one reviewed batch | `python-multiline-signature-stays`, `python-nested-def-target`, RB-2 to RB-6 |
-| L5 | `partialFrom`, `unparsed`, `uncertain`; the index holds blocks after the first unparsed line; claims and `SYMBOL` honour it | `unbalanced-tail-folded`, RB-7, RB-8 |
-| L6 | the brace engine on the lexer: the four scanners removed | `raw-string-braces-ignored`, `cpp-multiline-signature`, byte-identical dump except listed fixes |
-| L7 | the tree-sitter arm in the harness (if approved) | the same D1 rows |
-| L8 | the public data format; a third language added by data only | RB-11 |
-
-L4 makes nested names addressable, which makes duplicate leaf names common. It lands after FOLDING.md C1 (ambiguous names refused, `name@line`).
-
-### 7.8 Owner decisions (default in bold)
-
-| # | decision | default | alternative |
-|---|---|---|---|
-| 1 | direction | **G** | D for Python and C++ |
-| 2 | tree-sitter runtime and the Python and C++ grammars for the spike | **approve, harness only, never linked by the core** | no arm |
-| 3 | truth tool | **local CPython `ast` under `tools/`; a PSF-licensed sample and its truth committed; the full run local only** | hand-checked only |
-| 4 | Python identity policy | **function, method and nested function carry identities; class is a container** | classes too |
-| 5 | unparsed tail | **foldable, labelled with its line, never a block** | always shown |
-| 6 | signature is the whole header | **yes, in L4's migration** | first line |
-| 7 | performance bar | **≤ 1.5 × today on the bench rows** | ≤ 1.2 × |
-| 8 | lone `\r` | **blank, not a line break** | a line break |
+The lexical-layer proposal and its implementation slices were superseded by the tree-sitter recovery results in 7.10. Sections 7.1–7.5 record the evidence used
+to evaluate that proposal. Section 7.9 records the results without recovery.
 
 ### 7.9 tree-sitter, measured (2026-12-03, after 7.1 to 7.8 were written)
 
@@ -552,7 +492,7 @@ G's own scores are still inferred, since nothing of it is built. So the choice o
 
 Not measured: the safeguard, incremental parsing, C++, memory, WebAssembly. L0 (the line-ending fix) is worth doing whichever is chosen.
 
-### 7.10 Half-written files: recovery around tree-sitter, and the optional provider (2026-12-03)
+### 7.10 Half-written files: recovery around tree-sitter (2026-12-03)
 
 The owner asked whether the licence allows patching tree-sitter to close the half-written gaps of 7.9, perhaps for upstream, and to add it through CPM.
 
@@ -584,21 +524,21 @@ after them, as `indent@3` does. A damaged file costs about 6 ms on average, 105 
 This replaces 7.9's second row's "keep the last good outline" safeguard, and its objection that the safeguard is most of the lexical layer: the recovery is about a
 hundred lines and needs no previous version.
 
-**Built.** `treesitter/` holds `sub0canvas::treesitter`, provider `treesitter-python@1`, behind `SUB0CANVAS_USE_TREE_SITTER` (on in this repository's build, off for a consumer), with tree-sitter
-v0.27.2 and tree-sitter-python v0.25.0 through CPM and the test `test_treesitter`. It is outside `lib/`, so the library stays free of C and third-party parsers.
+**Default provider.** The blocks module privately builds tree-sitter v0.27.2 and tree-sitter-python v0.25.0 from
+`treesitter/`, which ships both MIT notices. `test_treesitter` goes through the same registry as callers. Source syntax and marker damage have separate flags.
+Python fold targets include leading comments and imports as well as class and nested declaration targets.
 
-**Not yet true.**
+The span changes are deliberate. Python bodies start after multiline signatures. Decorator lines, including multiline decorators and intervening blanks, are part of
+the declaration. A class starts at its first decorator. Names preserve non-ASCII identifiers. Identity fixtures that depend on these boundaries change with the
+provider version. C++ keeps its brace provider.
 
-* Nothing uses it by default, and it cannot be chosen everywhere: folding (`outline.cpp`) calls `indentProvider()` and `defaultLanguages()` directly. Choosing a
-  provider through the canvas, folding and edit paths is the next step before this can be called native use.
-* `foldTargets` gives classes only, not the leading comment and import targets of `indent@3`.
-* C++ is not covered: the recovery's cut points are Python's, and the C++ grammar has been neither built nor measured.
-* Speed (7.9) is as before for valid files; incremental reparsing, memory and WebAssembly are not measured.
-* Damage in two places, or over several lines, is not measured.
-* Before a caller can register it everywhere, `partial` needs one meaning: it sets it on any syntax error, while folding (`outline.cpp`) and claims read it as
-  "region markers unbalanced" and would warn on, or refuse, every half-written edit.
-* Spans differ from `indent@3`'s where they change identity: the body of a multi-line signature starts after the signature, decorators over several or blank
-  lines belong to the block, class targets start at their decorator, and non-ASCII names are whole.
-* The cuts are chosen on the text of a line, so in damaged text a `def` at the cut indent inside a later string is read as a declaration.
-* Damaged text over 256 KiB, and a piece no one-line change makes readable, get `indent@3`'s functions.
-* It is not a module of `cmake/modules.cmake`, so no area gate runs `test_treesitter`.
+When recovery cannot repair a piece, or the input is larger than 256 KiB, the Python provider bounds recognizable definitions by indentation. In damaged source,
+a cut at the start of a declaration can still mistake text inside a later string for source. The recovery of damage at multiple sites, incremental reparsing,
+memory use and WebAssembly remain unmeasured.
+
+**Local recovery comparison.** Repeated all six single-site mutations against the previous optional provider and the default provider on 502 CPython 3.14.4
+standard-library files with eligible multiline functions. Sorted paths, excluded test and site-package directories, used seed 2603, and measured the unchanged
+start/end pairs from the intact outline (the intact outline agreed with AST on 14,089 of 14,116 outermost functions). Both providers preserved all 13,614
+eligible pairs in each non-truncating arm and all 6,677 eligible pairs before truncation. Corpus SHA-256 over each relative path and normalized source separated
+by NUL is `52c9fd6adcb780eae01ec3cdd956e7bd76ada005f3de984f512dcfceda3a3907`. This is a paired comparison on this installation. The original 571-file
+measurement used a different Python release and an uncommitted harness.

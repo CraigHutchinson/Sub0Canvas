@@ -5,13 +5,13 @@
 #include <optional>
 
 #include "outline_targets.hpp"
+#include "python_provider.hpp"
 #include "scan.hpp"
 
 namespace sub0canvas {
 
 namespace {
 
-using scan::nameBefore;
 using scan::splitViews;
 using View = std::string_view;
 
@@ -306,46 +306,19 @@ OutlineNode targetOf(View kind, View name, std::string qualified, int first, int
 
 struct Header { View kind, name; };
 
-Header namedHeader(View text, bool python)
+Header namedHeader(View text)
 {
     const auto word = text.find_first_of(" \t");
     const auto kind = text.substr(0, word);
     if (word == text.npos) return {};
-    if (python ? kind != "class"
-               : (kind != "class" && kind != "struct" && kind != "namespace" && kind != "enum" && kind != "interface"))
+    if (kind != "class" && kind != "struct" && kind != "namespace" && kind != "enum" && kind != "interface")
         return {};
     auto rest = trim(text.substr(word));
     if (kind == "enum" && (rest.starts_with("class ") || rest.starts_with("struct ")))
         rest = trim(rest.substr(rest.find(' ')));
     std::size_t end = 0;
-    while (end < rest.size() && (identChar(rest[end]) || (!python && kind == "namespace" && rest[end] == ':'))) ++end;
+    while (end < rest.size() && (identChar(rest[end]) || (kind == "namespace" && rest[end] == ':'))) ++end;
     return end == 0 ? Header{} : Header{kind, rest.substr(0, end)};
-}
-
-/// Recognize only the leading license/comment and include/import runs; markers and shebangs are separate source.
-void leadingTargets(std::vector<OutlineNode>& targets, const std::vector<View>& lines, bool python)
-{
-    bool inComment = false;
-    for (std::size_t i = 0; i < lines.size(); ++i) {
-        const auto line = trim(lines[i]);
-        if (line.empty() || (i == 0 && line.starts_with("#!"))) continue;
-        if (line.contains("#region") || line.contains("#endregion") || (python && line.starts_with("# region"))) break;
-        View name;
-        if (python ? (line.starts_with("import ") || line.starts_with("from ")) : line.starts_with("#include")) {
-            name = python ? "#imports" : "#includes";
-        } else if (inComment || (python ? line.starts_with('#') : (line.starts_with("//") || line.starts_with("/*")))) {
-            name = "#header";
-            if (line.starts_with("/*")) inComment = true;
-            if (line.contains("*/")) inComment = false;
-        } else {
-            break;
-        }
-        const int number = static_cast<int>(i) + 1;
-        if (!targets.empty() && targets.back().name == name && targets.back().last + 1 == number)
-            targets.back().last = number;
-        else
-            targets.push_back(targetOf("boilerplate", name, std::string(name), number, number, line));
-    }
 }
 
 bool inBlock(const std::vector<OutlineNode>& blocks, std::size_t& next, int line)
@@ -362,7 +335,7 @@ void braceTargets(Outline& outline, const std::vector<View>& raw, const std::vec
         std::optional<std::size_t> access;
     };
     std::vector<OutlineNode> targets;
-    leadingTargets(targets, raw, false);
+    detail::leadingTargets(targets, raw, false);
     std::vector<Frame> stack;
     const auto closeAccess = [&](Frame& frame, int last) {
         if (frame.access) targets[*frame.access].last = last;
@@ -377,7 +350,7 @@ void braceTargets(Outline& outline, const std::vector<View>& raw, const std::vec
         if (!inBlock(outline.nodes, block, number) && !line.empty()) {
             const bool braceBelow = line == "{" && i > 0;
             const auto heading = braceBelow ? trim(lines[i - 1]) : line;
-            const auto header = namedHeader(heading, false);
+            const auto header = namedHeader(heading);
             if (!header.name.empty() && opens && delta >= 0) {
                 const auto qualified = stack.empty() ? std::string(header.name)
                     : targets[stack.back().target].qualifiedName + "::" + std::string(header.name);
@@ -415,49 +388,7 @@ void braceTargets(Outline& outline, const std::vector<View>& raw, const std::vec
         }
     }
     outline.partial = outline.partial || !stack.empty();
-    detail::mergeOutlineTargets(outline, std::move(targets));
-}
-
-void indentTargets(Outline& outline, const std::vector<View>& lines)
-{
-    struct Frame { std::size_t indentation, target; };
-    std::vector<OutlineNode> targets;
-    leadingTargets(targets, lines, true);
-    std::vector<Frame> stack;
-    std::size_t block = 0;
-    int last = 0;
-    std::string literal;
-    for (std::size_t i = 0; i < lines.size(); ++i) {
-        const int number = static_cast<int>(i) + 1;
-        const auto line = trim(lines[i]);
-        const bool source = literal.empty();
-        scan::trackMultiline(lines[i], false, true, literal);
-        if (!source) { last = number; continue; }
-        if (line.empty() || line.starts_with('#')) continue;
-        const bool inside = inBlock(outline.nodes, block, number);
-        if (inside && outline.nodes[block].nameLine != number &&
-            (line.starts_with("def ") || line.starts_with("async def "))) {
-            const auto name = nameBefore(line);
-            if (!name.empty()) targets.push_back(targetOf("declaration", name,
-                outline.nodes[block].qualifiedName + "." + name, number, number, line));
-        }
-        if (!inside || outline.nodes[block].first == number) {
-            const auto indentation = firstNonBlank(lines[i]);
-            while (!stack.empty() && stack.back().indentation >= indentation) {
-                targets[stack.back().target].last = last;
-                stack.pop_back();
-            }
-            if (const auto header = namedHeader(line, true); !inside && !header.name.empty() && line.contains(':')) {
-                const auto qualified = stack.empty() ? std::string(header.name)
-                    : targets[stack.back().target].qualifiedName + "." + std::string(header.name);
-                targets.push_back(targetOf(header.kind, header.name, qualified, number, 0, line));
-                stack.push_back({indentation, targets.size() - 1});
-            }
-        }
-        last = number;
-    }
-    for (const auto& frame : stack) targets[frame.target].last = last;
-    detail::mergeOutlineTargets(outline, std::move(targets));
+    if (detail::mergeOutlineTargets(outline, std::move(targets))) outline.partial = true;
 }
 
 class BracesProvider final : public OutlineProvider
@@ -510,41 +441,6 @@ public:
             depth += d;
         }
         if (detail == OutlineDetail::foldTargets) braceTargets(out, raw, lines);
-        return out;
-    }
-};
-
-class IndentProvider final : public OutlineProvider
-{
-public:
-    [[nodiscard]] std::string name() const override { return "indent@3"; }
-    [[nodiscard]] Outline outline(std::string_view text, OutlineDetail detail) const override
-    {
-        const auto lines = splitViews(text);
-        Outline out;
-        out.provider = name();
-        std::size_t floor = 0;   // the first line after the previous block: a decorator search never reaches into it
-        for (std::size_t i = 0; i < lines.size(); ++i) {
-            const auto ind = firstNonBlank(lines[i]);
-            if (ind == View::npos) continue;
-            const View t = lines[i].substr(ind);
-            if (!t.starts_with("def ") && !t.starts_with("async def ")) continue;
-            std::size_t j = i + 1, lastBody = i;
-            for (; j < lines.size(); ++j) {
-                const auto in2 = firstNonBlank(lines[j]);
-                if (in2 == View::npos) continue;   // blank line
-                if (in2 <= ind) break;
-                lastBody = j;
-            }
-            // decorators: the `@name` lines directly above, at the same indent, belong to the block (R-BLK-6)
-            std::size_t span = i;
-            while (span > floor && firstNonBlank(lines[span - 1]) == ind && lines[span - 1][ind] == '@') --span;
-            // a multi-line signature: the body starts after the line that ends the signature
-            out.nodes.push_back(toNode({static_cast<int>(i) + 1, static_cast<int>(std::min(i + 1, lastBody)) + 1, static_cast<int>(lastBody) + 1, nameBefore(lines[i]), static_cast<int>(span) + 1}, lines));
-            i = lastBody;
-            floor = lastBody + 1;
-        }
-        if (detail == OutlineDetail::foldTargets) indentTargets(out, lines);
         return out;
     }
 };
@@ -621,7 +517,7 @@ constexpr BuiltinExtension kBuiltinExtensions[] = {
 const OutlineProvider* builtinProvider(View language)
 {
     static const MarkdownProvider markdown;
-    if (language == "python") return &indentProvider();
+    if (language == "python") return &detail::treeSitterPythonProvider();
     if (language == "markdown") return &markdown;
     for (const auto& ext : kBuiltinExtensions) if (ext.language == language) return &bracesProvider();
     return nullptr;
@@ -709,7 +605,6 @@ Outline Languages::outline(std::string_view path, std::string_view text, Outline
 }
 
 const OutlineProvider& bracesProvider() { static const BracesProvider p; return p; }
-const OutlineProvider& indentProvider() { static const IndentProvider p; return p; }
 
 const Languages& defaultLanguages()
 {

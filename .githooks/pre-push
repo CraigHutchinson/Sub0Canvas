@@ -20,8 +20,9 @@ cd "$root"
 # Git exports GIT_DIR and friends to a hook. The build and tests below create temporary repositories and must not inherit them: from a linked worktree
 # they point at this repository (2026-11-24: the branches of the mirror and of the git fixture were written here).
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_NAMESPACE
-builddir=build/default
-configure=(cmake --preset default -G Ninja -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++)
+builddir="$(git config --get sub0.buildDir || true)"
+builddir="${builddir:-build/default}"
+configure=(cmake --preset default -B "$builddir" -G Ninja -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++)
 build=(cmake --build "$builddir")
 tests=(ctest --preset quick --test-dir "$builddir")
 docs_re='\.md$|^docs/|^LICENSE|^LICENCE|^NOTICE|^\.github/|^\.ci/|^perf/baselines/'

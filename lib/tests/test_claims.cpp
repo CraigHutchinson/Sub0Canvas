@@ -78,6 +78,26 @@ int main()
 {
     const ClaimPolicy policy = ClaimPolicy::standard();
 
+    {   // A claimed edit may damage the source syntax while leaving its region markers intact.
+        for (const std::string path : {"claimed.cpp", "claimed.py"}) {
+            const bool python = path.ends_with(".py");
+            const std::string text = python ? "# region owner\nvalue = 1\n# endregion\n"
+                                            : "// #region owner\nint value;\n// #endregion\n";
+            Canvas canvas;
+            canvas.addFile(path, text);
+            Store store = makeStore(kA);
+            ClaimRequest request;
+            request.kind = TargetKind::region;
+            request.target = path + "#owner";
+            const auto bound = bindClaimRegions(canvas, request);
+            CHECK(bound && takeClaim(store, policy, kA, *bound, 1000));
+            const std::string cut = python ? "def incomplete(\n" : "int incomplete() {\n";
+            const auto applied = applyWithinClaims(canvas, {path, 1, "writer", {
+                {CanvasOp::Kind::replaceLines, 2, 2, {}, cut}}}, store, kA, 1010);
+            CHECK(applied.ok);
+        }
+    }
+
     {   // E7: a carry that closes a cycle is refused without retiring the live survivor's claim.
         Store store = makeStore(kA);
         CHECK(takeClaim(store, policy, kA, block("a"), 1000));
@@ -86,6 +106,24 @@ int main()
         CHECK(resolveBlock(store, "a") == std::vector<std::string>{"b"});
         CHECK(claimsOn(store, TargetKind::block, "b", 1010).size() == 1);
         CHECK(store.state().skipped == 1);
+    }
+
+    {   // E7: converging splits must visit each successor once, even beyond the old depth cutoff.
+        Store store = makeStore(kA);
+        CHECK(takeClaim(store, policy, kA, block("root"), 1000));
+        std::string parent = "root";
+        for (int i = 0; i < 70; ++i) {
+            const std::string step = std::to_string(i);
+            const std::string left = "left" + step, right = "right" + step, join = "join" + step;
+            (void)emitBlockCarry(store, parent, {left, right});
+            (void)emitBlockCarry(store, left, {join});
+            (void)emitBlockCarry(store, right, {join});
+            parent = join;
+        }
+        (void)emitBlockCarry(store, parent, {"root"});
+        CHECK_EQ(store.state().skipped, std::size_t{1});
+        CHECK(resolveBlock(store, "root") == std::vector<std::string>{parent});
+        CHECK(claimsOn(store, TargetKind::block, parent, 1010).size() == 1);
     }
 
     {   // An outer lease cannot authorize a write across another writer's undotted nested region.

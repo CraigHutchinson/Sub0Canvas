@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
 # Sub0Canvas: the layered document's C++ library (lib/) beside its static viewer (index.html, src/*.js). The viewer has no build step; this file builds
 # only the library and its tests. Sub0Squad consumes the library through CPM (CPMAddPackage NAME Sub0Canvas), following `main` until production.
-project(sub0canvas VERSION 0.5.0 LANGUAGES CXX)
+project(sub0canvas VERSION 0.5.0 LANGUAGES C CXX)
 
 set(SUB0CANVAS_TOP_LEVEL OFF)
 if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
@@ -14,7 +14,6 @@ if(SUB0CANVAS_BUILD_PYTHON)
   set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 endif()
 option(SUB0CANVAS_USE_LIBGIT2 "Build the optional read-only libgit2 Git adapter" OFF)
-option(SUB0CANVAS_USE_TREE_SITTER "Build the tree-sitter outline provider (treesitter/)" ${SUB0CANVAS_TOP_LEVEL})
 option(SUB0CANVAS_BUILD_TESTING "Build Sub0Canvas's tests" ${SUB0CANVAS_TOP_LEVEL})
 option(SUB0CANVAS_BUILD_BENCHMARKS "Build the scale harness (bench/): the synthetic corpus generator and the benchmarks (Sub0Canvas_Bench)" ${SUB0CANVAS_TOP_LEVEL})
 
@@ -64,6 +63,7 @@ endif()
 
 # Transport-independent record and frame primitives, kept separate for possible extraction.
 add_subdirectory(protocol)
+add_subdirectory(treesitter)
 
 # The library, as modules: cmake/modules.cmake lists them, their files and what each may use (docs/MODULES.md). Each is a target of its own;
 # sub0canvas::sub0canvas, what a consumer links, is all of them.
@@ -282,7 +282,7 @@ if(SUB0CANVAS_BUILD_TESTING)
     set_property(GLOBAL APPEND PROPERTY SUB0CANVAS_AREA_TESTS "${name}=${area}")
   endfunction()
   # Requirement tests (docs/REQUIREMENTS.md): each names the requirements it checks; doc_driver.hpp keeps them independent of the library's internals.
-  foreach(name test_blocks test_review_commands test_envelope test_edits test_doc_layers test_views test_folding test_canvas_model test_golden_replay test_replies test_turn_control test_revision_index test_store test_claims test_inbox test_file_log test_query test_views_sessions test_hunks test_block_table test_native_block_table test_git_source test_cli_util test_filesystem_source test_body_store test_scope_removal test_scope_dir test_scope_archive)
+  foreach(name test_blocks test_treesitter test_review_commands test_envelope test_edits test_doc_layers test_views test_folding test_canvas_model test_golden_replay test_replies test_turn_control test_revision_index test_store test_claims test_inbox test_file_log test_query test_views_sessions test_hunks test_block_table test_native_block_table test_git_source test_cli_util test_filesystem_source test_body_store test_scope_removal test_scope_dir test_scope_archive)
     add_executable(${name} lib/tests/${name}.cpp)
     target_compile_options(${name} PRIVATE ${SUB0CANVAS_STRICT} ${SUB0CANVAS_TEST_DEBUG})
     target_include_directories(${name} PRIVATE lib/tests)
@@ -485,10 +485,4 @@ if(SUB0CANVAS_BUILD_TESTING)
   get_property(sub0canvasAllTests DIRECTORY PROPERTY TESTS)
   set_property(TEST ${sub0canvasAllTests} APPEND PROPERTY ENVIRONMENT_MODIFICATION
     "GIT_DIR=unset:;GIT_WORK_TREE=unset:;GIT_INDEX_FILE=unset:;GIT_PREFIX=unset:;GIT_COMMON_DIR=unset:;GIT_OBJECT_DIRECTORY=unset:;GIT_ALTERNATE_OBJECT_DIRECTORIES=unset:")
-endif()
-
-# After the testing block: treesitter/ registers its own test, which needs enable_testing() and Sub0Platform's check helper.
-if(SUB0CANVAS_USE_TREE_SITTER)
-  enable_language(C)   # here, not in treesitter/: whatever links it needs the language too
-  add_subdirectory(treesitter)
 endif()

@@ -105,10 +105,10 @@ int main()
         {
             const std::string prev = "#include <x>\n\nint a() {\n    return 1;\n}\n\nint b() {\n    return 2;\n}\n\nint c() {\n    return 3;\n}\n";
             const std::string cut = "#include <x>\nenum class T { A, B };\n\nint a() {\n    return 10;   // \"}\" in a comment\n}\n\nint b() {\n    // I will rethink this\n    // I will rethink this\n";
-            CHECK_EQ(completeCutFile(cut, prev, false),
+            CHECK_EQ(completeCutFileFor("main.cpp", cut, prev),
                      std::string("#include <x>\nenum class T { A, B };\n\nint a() {\n    return 10;   // \"}\" in a comment\n}\n\nint b() {\n    return 2;\n}\n\nint c() {\n    return 3;\n}\n"));
             const std::string py = "class E:\n    def a(self):\n        return 1\n\n    def b(self):\n        return 2\n\n    def c(self):\n        return 3\n";
-            CHECK_EQ(completeCutFile("class E:\n    def a(self):\n        return 10\n\n    def b(self):\n        # rethink\n", py, true),
+            CHECK_EQ(completeCutFileFor("main.py", "class E:\n    def a(self):\n        return 10\n\n    def b(self):\n        # rethink\n", py),
                      std::string("class E:\n    def a(self):\n        return 10\n\n\n    def b(self):\n        return 2\n\n    def c(self):\n        return 3\n"));
         }
         // An EDIT of another part of the file after a cut FILE is a block of its own, not the FILE's tail (its SEARCH does not match the cut's last lines).

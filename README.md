@@ -196,7 +196,7 @@ For the API and frontend comparison, see [Python desktop viewer](docs/GIT_SOURCE
 
 ## The C++ library (`lib/`)
 
-The canvas tooling that writes `layered-doc-1` lives here too, as a C++23 library, `sub0canvas::sub0canvas` (one static target per module, [docs/MODULES.md](docs/MODULES.md)). It works on its own and does not depend on Sub0Squad. Sub0Squad is its first consumer.
+The canvas tooling that writes `layered-doc-1` lives here too, as a C++23 library, `sub0canvas::sub0canvas` (one static target per module, [docs/MODULES.md](docs/MODULES.md)). It works on its own and does not depend on Sub0Squad. Sub0Squad is its first consumer. Python block discovery uses tree-sitter through the C++ language registry, with the parser built privately from pinned C sources.
 
 | Header | What it is |
 |---|---|

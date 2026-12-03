@@ -413,6 +413,12 @@ std::string continuationPrompt(std::string_view partialView, std::size_t tailCha
 
 std::string completeCutFile(std::string_view cutView, const std::string& previous, bool python)
 {
+    return completeCutFileFor(python ? "_.py" : "_.cpp", cutView, previous);
+}
+
+std::string completeCutFileFor(std::string_view path, std::string_view cutView, const std::string& previous)
+{
+    const bool python = defaultLanguages().detect(path, cutView.substr(0, cutView.find('\n'))) == "python";
     const auto lines = completeLines(cutView);
     // 1. Back to the end of its last complete top-level definition: braces back at depth 0 on a closing line, or a declaration or directive at depth 0
     //    (C-like); before the last definition at the left margin, which may be unfinished (Python).
@@ -446,9 +452,9 @@ std::string completeCutFile(std::string_view cutView, const std::string& previou
     // 2. The functions of the previous revision after the last one the cut text reached (by name), in their order: the cut ended inside the same scope, so
     //    a class's remaining methods (Python) land in the class. C-like: top-level ones only (the cut is back at depth 0).
     std::vector<std::string> have;
-    for (const auto& r : foldRegions(out, python, true)) have.push_back(r.name);
+    for (const auto& r : foldRegionsFor(path, out, true)) have.push_back(r.name);
     const auto prev = completeLines(previous);
-    const auto regions = foldRegions(previous, python, true);
+    const auto regions = foldRegionsFor(path, previous, true);
     std::size_t from = 0;
     for (std::size_t i = 0; i < regions.size(); ++i) if (std::ranges::find(have, regions[i].name) != have.end()) from = i + 1;
     for (std::size_t i = from; i < regions.size(); ++i) {

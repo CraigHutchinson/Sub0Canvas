@@ -344,7 +344,7 @@ Revive makeRevive(const Fixture& f)
         if (!path.ends_with(".cpp")) continue;
         r.novelPath = "novel/new.cpp";
         r.novelText = text;
-        r.novelBlocks = foldRegions(text, false, true).size();
+        r.novelBlocks = foldRegionsFor("benchmark.cpp", text, true).size();
         break;
     }
     return r;
@@ -699,7 +699,7 @@ int main(int argc, char** argv)
         runner.run("foldRegions C++ 1e5 lines, foldRegions()", [&] {
             const Fixture& f = fixture1e5();
             std::size_t regions = 0;
-            for (const auto& path : f.cppPaths) regions += foldRegions(f.corpus.files.at(path), false, true).size();
+            for (const auto& path : f.cppPaths) regions += foldRegionsFor(path, f.corpus.files.at(path), true).size();
             onceCpp([&] {
                 runner.metric("foldRegions C++ 1e5: files", static_cast<double>(f.cppPaths.size()), "files");
                 runner.metric("foldRegions C++ 1e5: regions", static_cast<double>(regions), "n");
@@ -713,7 +713,7 @@ int main(int argc, char** argv)
         runner.run("foldRegions Python 1e5 lines, foldRegions()", [&] {
             const Fixture& f = fixture1e5();
             std::size_t regions = 0;
-            for (const auto& path : f.pyPaths) regions += foldRegions(f.corpus.files.at(path), true, true).size();
+            for (const auto& path : f.pyPaths) regions += foldRegionsFor(path, f.corpus.files.at(path), true).size();
             oncePy([&] {
                 runner.metric("foldRegions Python 1e5: files", static_cast<double>(f.pyPaths.size()), "files");
                 runner.metric("foldRegions Python 1e5: regions", static_cast<double>(regions), "n");

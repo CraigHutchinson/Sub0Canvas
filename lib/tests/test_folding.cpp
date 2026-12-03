@@ -120,9 +120,8 @@ int main()
     }
     {   // The seam changes nothing today: foldRegions over the providers equals the regions of the outline for the path, whatever the view (R-BLK-11, R-BLK-12).
         for (const auto& [path, text] : samples()) {
-            const bool py = isPythonPath(path);
             for (const bool all : {false, true}) {
-                const auto a = foldRegions(text, py, all), b = foldRegionsFor(path, text, all);
+                const auto a = foldRegionsOf(defaultLanguages().outline(path, text), all), b = foldRegionsFor(path, text, all);
                 CHECK_EQ(a.size(), b.size());
                 for (const auto& [x, y] : std::views::zip(a, b))
                     CHECK(x.first == y.first && x.bodyFrom == y.bodyFrom && x.bodyTo == y.bodyTo && x.name == y.name);
@@ -130,8 +129,8 @@ int main()
             const Outline once = defaultLanguages().outline(path, text), twice = defaultLanguages().outline(path, text);
             CHECK(once.nodes.size() == twice.nodes.size() && once.provider == twice.provider);
             // a view asked for (a budget, focus lines, open symbols) never moves a block
-            (void)foldedView(text, py, {1, 3}, 40);
-            (void)sectionView(text, py, {"f"});
+            (void)foldedViewFor(path, text, {1, 3}, 40);
+            (void)sectionViewFor(path, text, {"f"});
             CHECK_EQ(defaultLanguages().outline(path, text).nodes.size(), once.nodes.size());
         }
     }
@@ -201,11 +200,11 @@ int main()
 
         // The list of definitions (`all`) has them; the editor's folds do not: there is nothing to hide.
         const std::string js = "export function none() {}\nexport function pack() { return ''; }\n";
-        const auto all = foldRegions(js, false, true);
+        const auto all = foldRegionsFor("m.js", js, true);
         CHECK_EQ(all.size(), static_cast<std::size_t>(2));
         if (all.size() == 2) CHECK(all[0].name == "none" && all[0].first == 1 && all[0].bodyFrom == 1 && all[0].bodyTo == 1 && all[1].first == 2);
-        CHECK(foldRegions(js, false).empty());
-        CHECK(foldRegions("void f()\n{}\n", false).empty());
+        CHECK(foldRegionsFor("m.js", js).empty());
+        CHECK(foldRegionsFor("m.cpp", "void f()\n{}\n").empty());
     }
     {   // region-fold-full-file: the whole file, each region outside the open set one line, a function of a folded region openable by name, numbers unmoved
         const std::string page = "const top = 1;\n"                                   // 1
@@ -251,20 +250,20 @@ int main()
         ReadRequest ask;
         ask.path = "a.js";
         ask.symbol = "b";
-        CHECK(answerRead(ask, two, false).find("6();") != std::string::npos);
+        CHECK(answerRead(ask, two).find("6();") != std::string::npos);
         ask.symbol = "b/go";
-        const auto read = answerRead(ask, two, false);
+        const auto read = answerRead(ask, two);
         CHECK(read.find("6();") != std::string::npos && read.find("three();") == std::string::npos);
         ask.symbol = "go";
-        CHECK(answerRead(ask, two, false).find("go' names more than one: a/go, b/go") != std::string::npos);
+        CHECK(answerRead(ask, two).find("go' names more than one: a/go, b/go") != std::string::npos);
     }
     {   // section-view-opens-every-match: a consumer opens a worker's own function by name; two classes (or two overloads) may share it
         const std::string py = "class A:\n    def run(self):\n        one()\n        two()\n        three()\n\nclass B:\n    def run(self):\n        four()\n        five()\n        six()\n";
-        const std::string openPy = sectionView(py, true, {"run"});
+        const std::string openPy = sectionViewFor("m.py", py, {"run"});
         CHECK(openPy.find("one()") != std::string::npos && openPy.find("six()") != std::string::npos);
         CHECK(openPy.find("names more than one") == std::string::npos);
         const std::string cpp = "void put(int v)\n{\n    one(v);\n    two(v);\n    three(v);\n}\nvoid put(char c)\n{\n    four(c);\n    five(c);\n    six(c);\n}\n";
-        const std::string openCpp = sectionView(cpp, false, {"put"});
+        const std::string openCpp = sectionViewFor("m.cpp", cpp, {"put"});
         CHECK(openCpp.find("one(v);") != std::string::npos && openCpp.find("six(c);") != std::string::npos);
     }
     {   // memory-source-reads-and-lists: texts in hand behind the source seam; one revision, so history lists it and changes are unknown
