@@ -1,6 +1,7 @@
 #include "sub0canvas/outline.hpp"
 #include "sub0canvas/markers.hpp"
 
+#include "fold_overlays.hpp"
 #include "scan.hpp"
 
 #include <algorithm>
@@ -80,6 +81,11 @@ void writeFoldRows(const FoldView& view, Write write)
             const auto& fold = view.folds.at(row.foldIndex);
             write("      ... ({} lines folded: {}-{}", fold.last - fold.first + 1, fold.first, fold.last);
             if (!fold.label.empty()) write("; {}", fold.label);
+            for (const auto& count : fold.overlayCounts) {
+                write("; {}:", count.layer);
+                for (const auto& address : count.addresses) write(" {}", address);
+                if (count.total > count.addresses.size()) write(" +{}", count.total - count.addresses.size());
+            }
             write(")\n");
             break;
         }
@@ -91,6 +97,8 @@ void writeFoldRows(const FoldView& view, Write write)
             break;
         case FoldRowKind::notice:
         case FoldRowKind::request:
+        case FoldRowKind::overlay:
+        case FoldRowKind::overlayFooter:
             write("{}\n", row.text);
             break;
         }
@@ -521,6 +529,7 @@ std::vector<FoldFileView> foldView(const DocumentSource& source, const std::vect
         if (filed.presence == Presence::present) filed.view = planFile(filed.file, texts[i].text, spec);
         views.push_back(std::move(filed));
     }
+    if (!spec.overlays.empty()) detail::placeFoldOverlays(views, spec);
     return views;
 }
 

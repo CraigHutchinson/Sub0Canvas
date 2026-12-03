@@ -39,8 +39,8 @@ sub0canvas_module(layers
   DEPENDS support)
 
 sub0canvas_module(folding
-  SOURCES outline.cpp
-  HEADERS outline.hpp
+  SOURCES outline.cpp fold_overlays.cpp
+  HEADERS outline.hpp fold_overlays.hpp
   DEPENDS blocks support source layers
   TESTS test_folding
   TEST_DEPENDS identity

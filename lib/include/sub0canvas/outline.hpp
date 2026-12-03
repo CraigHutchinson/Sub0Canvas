@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "sub0canvas/blocks.hpp"
+#include "sub0canvas/layer.hpp"
 #include "sub0canvas/source.hpp"
 
 namespace sub0canvas {
@@ -36,15 +37,24 @@ struct FoldRegion
 /// Amount of detail a fold keeps available in the view.
 enum class FoldLevel { line, names, signatures, declarations, full };
 
+/// Distinct records hidden by a fold. Only a bounded sample of addresses is retained.
+struct FoldOverlayCount
+{
+    std::string layer;
+    std::vector<std::string> addresses;
+    std::size_t total = 0;
+};
+
 /// One fold in a pinned file. The endpoints are the inclusive source lines it hides.
 struct FoldRecord
 {
     std::string path, revision, target, label;
     int first = 0, last = 0;
     FoldLevel level = FoldLevel::names;
+    std::vector<FoldOverlayCount> overlayCounts{};
 };
 
-enum class FoldRowKind { source, changed, fold, unchanged, removed, notice, request };
+enum class FoldRowKind { source, changed, fold, unchanged, removed, notice, request, overlay, overlayFooter };
 
 /// Owned row text for source and messages. Only source and changed rows have a source line number.
 /// For a fold, foldIndex names the corresponding record. For an unchanged or removed run, count is its size.
@@ -76,11 +86,38 @@ struct FoldRequest
     std::optional<FoldLevel> level;
 };
 
+enum class FoldPlacement { exact, moved, stale };
+
+/// An anchor resolved by the caller at a specific revision. A moved anchor also identifies its former location.
+struct FoldOverlayAnchor
+{
+    FileRef file;
+    int line = 0, column = 0, endLine = 0;
+    FoldPlacement placement = FoldPlacement::exact;
+    FileRef oldFile{};
+    int oldLine = 0;
+};
+
+struct FoldOverlayItem
+{
+    LayerItem item;
+    std::vector<FoldOverlayAnchor> anchors;
+};
+
+/// One active layer in display order, with a record address prefix (for example, I for issues).
+struct FoldOverlay
+{
+    char prefix;
+    std::vector<FoldOverlayItem> items;
+};
+
 /// The initial detail level and ordered requests applied to the pinned files.
 struct FoldSpec
 {
     FoldLevel level = FoldLevel::declarations;
     std::vector<FoldRequest> requests;
+    std::vector<FoldOverlay> overlays{};
+    std::size_t overlaysPerLine = 3;
 };
 
 /// A view at one requested source revision. Missing and unknown files keep their status.

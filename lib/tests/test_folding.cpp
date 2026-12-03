@@ -54,6 +54,49 @@ int main()
             {"a.cpp", "5-6", FoldRequestKind::expand, {}}, {"a.cpp", "4-5", FoldRequestKind::expand, {}}}});
         CHECK_EQ(renderFoldView(overlapping[0].view), renderFoldView(ranged[0].view));
     }
+    {   // R-FOLD-25, R-FOLD-26: placement and layer order are relative to the displayed pin.
+        const MemorySource::Files texts{{"a.cpp", "int header;\nint f() {\n  int x = 0;\n  x++;\n  return x;\n}\n"}};
+        const MemorySource source(texts, "r2");
+        const FileRef file{"r2", "a.cpp"};
+        const FileRef old{"r1", "a.cpp"};
+        const auto issue = [](int number, std::string kind, std::string title) {
+            return LayerItem{"issues", number, std::move(kind), std::move(title), {}, {}, std::to_string(number)};
+        };
+        FoldSpec spec;
+        spec.overlays = {
+            {'I', {{issue(2, "warning", "Warning"), {{file, 1, 8}, {file, 4, 3}, {file, 5, 3}}},
+                   {issue(1, "error", "Error\ncontinued"), {{file, 1, 10}}}}},
+            {'R', {{{"review", 1, "note", "Check this", {}, {}, "r1"}, {{file, 1, 2, 0, FoldPlacement::moved, old, 4}}},
+                   {{"review", 2, "note", "Unplaced", {}, {}, "r2"}, {{old, 2}}}}},
+        };
+        const auto folded = foldView(source, {file}, spec).front().view;
+        CHECK_EQ(folded.folds.size(), std::size_t{1});
+        if (!folded.folds.empty()) {
+            const auto& counts = folded.folds[0].overlayCounts;
+            CHECK_EQ(counts.size(), std::size_t{1});
+            if (!counts.empty()) {
+                CHECK_EQ(counts[0].total, std::size_t{1});
+                CHECK(counts[0].addresses == std::vector<std::string>{"I2"});
+            }
+        }
+        const auto rendered = renderFoldView(folded);
+        const auto error = rendered.find("      ! I1 error 1:10 Error continued");
+        const auto warning = rendered.find("      ! I2 warning 1:8 Warning");
+        const auto moved = rendered.find("      ? R1 note 1:2 (r1 line 4) Check this");
+        CHECK(error != rendered.npos && error < warning && warning < moved);
+        CHECK(rendered.contains("issues: I2"));
+        CHECK(rendered.contains("      ~ R2 a.cpp r1 line 2"));
+        CHECK_EQ(foldViewCost(folded), rendered.size());
+
+        spec.level = FoldLevel::full;
+        spec.overlaysPerLine = 2;
+        const auto opened = renderFoldView(foldView(source, {file}, spec).front().view);
+        CHECK(opened.contains("      ! +1 more"));
+        CHECK(opened.contains("   4|   x++;\n      ! I2 again"));
+        CHECK(opened.contains("   5|   return x;\n      ! I2 again"));
+        CHECK(!opened.contains("      ? R1"));
+        CHECK(!opened.contains("      ! R2"));
+    }
     {   // R-FOLD-13, R-FOLD-17, R-FOLD-27: the renderable view contains source, folds and prompts as distinct rows.
         const std::string text = "int preface;\n// #region core\nint inner() {}\n// #endregion\nint after;\n";
         const auto view = regionFoldView("src/main.cpp", "revision-a", text, {});
