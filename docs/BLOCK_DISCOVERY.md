@@ -198,6 +198,7 @@ C++ is next. The [rollout brief](sessions/treesitter-language-rollout.md) has th
 The shared provider owns the parse and cursor traversal. Its language projection interprets errors and recovers blocks. Parser state is reused on each
 outlining thread. Python uses this engine. The C (v0.24.2) and C++ (v0.23.4) grammars are pinned through CPM and compile in the test build.
 `test_treesitter` verifies that both definitions in a valid conditional survive and that incomplete input can be followed by a clean parse.
+A comparison with per-call parser allocation produced the same Python spans and partial flags on all 3,514 saved intact and damaged inputs from 7.10.
 
 A raw survey of the 186 tracked C and C++ files at Canvas commit `4cf8e0c` (1,931,775 bytes) found error or missing nodes in 40 files. The grammars
 returned 1,601 raw function-definition nodes, and the current brace provider returned 1,505 blocks. These counts use different units until the C-family
