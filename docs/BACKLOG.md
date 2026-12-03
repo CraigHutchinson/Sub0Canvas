@@ -14,6 +14,32 @@ Status: living. One ordered list of what is left; an item that is done leaves th
 
 Phase 2 is sequential (each slice is used before the next is built). The rest of phase 1 runs in parallel.
 
+## The edit path and claims: wrong writes found by reading (2026-12-03), first
+
+Found by reading the code at `ca0308c`; none has been reproduced, so each starts with its test seen failing. These change what gets written or who may write, so they
+come **before** the folding steps below (C1 first among those, being a regression).
+
+| order | fault | test |
+|---|---|---|
+| E1 | A line at column 0 starting `=== END`, `=== READ:`, `=== FILE:` or `=== EDIT:` inside a `FILE` body ends the body: the file is written cut short, and an `=== EDIT:` line there edits another file. A `<<<<<<< SEARCH` line anywhere in a `FILE` body turns it into search edits (`canvas.cpp` `parseCanvasReply`). `applyEdits`, `splitSnippets` and `parseReadRequests` find the markers mid-line too. This repository's own docs and reply fixtures hold such lines. Written verbatim, or the reply refused: the choice needs a framing rule (a decision record) | `file-block-holding-protocol-lines-written-verbatim` |
+| E2 | `EDIT ... SYMBOL run` replaces the **first** function whose leaf name is `run`, even when another is named exactly `run`, and never says the name fits two (`canvas.cpp`, the `replaceSymbol` resolve). Exact match first; two without one are refused | `symbol-edit-prefers-exact-and-refuses-ambiguous` |
+| E3 | `LINES 5 - 7` or an en dash replaces line 5 only, leaving 6 and 7 (`std::atoi`, which is also undefined on overflow). A spec not read whole is refused | `lines-spec-en-dash-or-spaced-refused` |
+| E4 | Region claims know nesting only by dotted name, while regions nest by line range: two writers can hold an outer and an inner region and both write the inner one. Block claims and region claims never block each other | `nested-undotted-regions-claims-exclusive`, `block-and-region-claims-conflict` |
+| E5 | A whole-file write ignores the base revision and silently overwrites later commits (the raw API; `Session` refuses it) | `whole-file-stale-base-refused` |
+| E6 | `applyEdits` sorts line edits unstably: `LINES 5` with `AFTER 5` depends on the standard library, and `AFTER` gets no overlap check | `edits-same-line-after-and-lines-deterministic` |
+| E7 | Block merges that form a cycle retire both blocks' claims, and a split cycle branches about 2^32 times during replay (`claims.cpp` `resolveInto`; the second part inferred) | `carry-cycle-resolves-bounded` |
+| E8 | Smaller: `Session::stage` numbers against pending edits even after a read with the overlay off (`stage-after-overlay-off-read-refused`); a whole-file revert does not conflict with a stale insert at either end (`revert-conflicts-with-stale-edge-insert`) | as named |
+
+**Cost, to measure in the performance milestone:** the streaming guard recounts the file's lines for every SEARCH line on every network piece (`turn_control.cpp`;
+bench `bench-stream-guard-large-file`); `applyReply`, `applyWithinClaims` and the squad copy the whole canvas history on each reply, so long sessions slow down.
+
+**In Sub0Squad**, to go with its move to one target tree: `canvas_agent.cpp` and `fork.cpp` resolve `READ SYMBOL` their own way (a region name opens nothing; an ambiguous
+name opens the first); and its shared page finds regions without a language outline while the claim check reads the same page through the braces fallback, so a page
+can be offered a region its commit then refuses (inferred).
+
+**Not yet reviewed:** `joinContinuation`, `completeCutFile` and `endsInsideBlock`; the outline providers in depth; store and event replay; the review commands; the
+Wasm and Python bindings; `GitSource` used from several threads (its const `read` changes a cache: inferred race).
+
 ## Folding, a core feature to make solid; a no-lost-commit check (needed now); volatile regions (later) (owner, 2026-12-02)
 
 * **Folding is a core feature to make solid** (owner, 2026-12-02): one model of targets (any block or range), detail levels, a default policy, expand and
