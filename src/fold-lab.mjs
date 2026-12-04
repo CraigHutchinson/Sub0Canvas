@@ -121,9 +121,7 @@ function changeLevel(level, direction) {
     if (rangePattern.test(target)) { status('Select a named scope to change its level.'); return; }
     const apply = value('apply');
     if (direction) {
-        const steps = controls.get('levelSteps');
-        if (!steps.value || !steps.validity.valid) { status('Enter 1 to 4 levels.'); return; }
-        const action = { kind: 'adjust', target, apply, steps: steps.valueAsNumber * direction };
+        const action = { kind: 'adjust', target, apply, steps: direction };
         if (savedViews?.active && apply === 'target' && selectedLevel) action.fromLevel = selectedLevel;
         addAction(action);
     } else {
@@ -292,6 +290,10 @@ function show(result) {
 async function refresh() {
     const ticket = ++generation;
     current = undefined;
+    byId('raw-command').textContent = '';
+    byId('raw-request').textContent = '';
+    byId('raw-canvas-text').textContent = '';
+    byId('raw-output').hidden = true;
     const path = value('file');
     if (byId('file-title').textContent !== path) {
         byId('rows').replaceChildren();
@@ -310,10 +312,15 @@ async function refresh() {
         if (!threshold.value || !threshold.validity.valid) throw new Error('Enter a nonnegative short-body line limit.');
         const request = { path, structure: true, level: value('level'), budget: budget.valueAsNumber,
             autoExpandBodyLines: threshold.valueAsNumber, requests: applied.map((entry) => entry.action) };
-        const result = savedViews?.active ? await savedViews.project(request) : await run(request);
+        const { result, invocation } = savedViews?.active ? await savedViews.project(request) :
+            await run({ ...request, inspect: true });
         if (ticket !== generation) return;
         current = result;
         const rowCount = show(result);
+        byId('raw-command').textContent = invocation.command;
+        byId('raw-request').textContent = JSON.stringify(invocation.request, null, 2);
+        byId('raw-canvas-text').textContent = result.rendered;
+        byId('raw-output').hidden = false;
         const counts = result.rows.filter((row) => row.kind === 'fold').length;
         status(rowCount + (rowCount === 1 ? ' row · ' : ' rows · ') + counts + (counts === 1 ? ' folded span' : ' folded spans'));
     } catch (error) {
@@ -359,7 +366,7 @@ async function perform(id) {
     } else if (id === 'reset') {
         applied = [];
         controls.get('level').value = capabilities.controls.find((control) => control.key === 'level').initial;
-        for (const key of ['budget', 'autoExpandBodyLines', 'levelSteps', 'apply'])
+        for (const key of ['budget', 'autoExpandBodyLines', 'apply'])
             controls.get(key).value = capabilities.controls.find((control) => control.key === key).initial;
         selectTarget('');
     } else if (id === 'copy') {

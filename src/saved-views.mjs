@@ -5,11 +5,15 @@ export function setupSavedViews({ mode, refresh, selectFile }) {
     const report = (message) => { node('status').textContent = message; };
     const resetPreview = () => { preview = undefined; node('accept').disabled = true; node('changes').replaceChildren(); };
 
-    async function request(op, fields = {}) {
-        const response = await fetch('/fold-lab/views', {
+    const endpoint = '/fold-lab/views';
+    const envelope = (op, fields) => ({ schema: 'saved-view-1', op, mode: mode(), ...fields });
+    const request = (op, fields) => send(envelope(op, fields));
+
+    async function send(body) {
+        const response = await fetch(endpoint, {
             method: 'POST', headers: { 'content-type': 'application/json',
                 ...(session && { authorization: 'Bearer ' + session.token }) },
-            body: JSON.stringify({ schema: 'saved-view-1', op, mode: mode(), ...fields }),
+            body: JSON.stringify(body),
         });
         const value = await response.json();
         if (!response.ok) throw new Error(value.error.message);
@@ -192,5 +196,11 @@ export function setupSavedViews({ mode, refresh, selectFile }) {
         await refresh();
         report('Bookmark restored.');
     });
-    return { get active() { return active; }, project(requestFields) { return request('project', requestFields); } };
+    return {
+        get active() { return active; },
+        async project(fields) {
+            const request = envelope('project', fields);
+            return { result: await send(request), invocation: { command: 'POST ' + endpoint, request } };
+        },
+    };
 }

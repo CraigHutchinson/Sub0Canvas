@@ -30,7 +30,6 @@
     {"key": "level", "label": "Initial file level", "type": "select", "choices": "levels", "initial": "signatures"},
     {"key": "target", "label": "Target", "type": "text", "placeholder": "Symbol, label, or 12-15", "max": 1024},
     {"key": "apply", "label": "Apply level to", "type": "select", "choices": "apply", "initial": "target"},
-    {"key": "levelSteps", "label": "Levels per + / −", "type": "number", "min": 1, "max": 4, "initial": 1},
     {"key": "autoExpandBodyLines", "label": "Auto-expand bodies up to (lines)", "type": "number", "min": 0, "max": 262144, "initial": 0},
     {"key": "budget", "label": "Whole-file expansion budget (bytes)", "type": "number", "min": 0, "max": 1048576, "initial": 65536}
   ],

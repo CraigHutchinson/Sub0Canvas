@@ -33,8 +33,14 @@ export function foldLabRoutes(root, executable) {
             const { command, args } = modes[mode];
             if (!command) return json(res, 503, { error: 'This API mode needs a local build' });
             const text = await readFile(join(directory, 'sample', path), 'utf8');
-            try { return json(res, 200, await invoke(command, args, { path, text, level, requests, budget, structure, autoExpandBodyLines }, res)); }
-            catch (error) { if (!res.destroyed) return json(res, 422, { error: error.message }); }
+            const request = { path, text, level, requests, budget, structure, autoExpandBodyLines };
+            try {
+                const result = await invoke(command, args, request, res);
+                if (input.inspect !== true) return json(res, 200, result);
+                const entryPoint = mode === 'cli' ? 'sub0canvas ' + args.join(' ') + ' < request.json' :
+                    'sub0canvas.fold_json(request_json)';
+                return json(res, 200, { result, invocation: { command: entryPoint, request } });
+            } catch (error) { if (!res.destroyed) return json(res, 422, { error: error.message }); }
         } catch {
             if (!res.headersSent && !res.destroyed) json(res, 500, { error: 'Could not load the folding lab sample' });
         }

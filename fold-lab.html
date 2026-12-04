@@ -67,6 +67,17 @@
                 <h2 id="file-title">Folded canvas</h2>
                 <p id="status" role="status">Loading lab…</p>
             </header>
+            <div id="raw-output" hidden>
+                <details>
+                    <summary>Raw command</summary>
+                    <pre><code id="raw-command"></code></pre>
+                    <pre tabindex="0" aria-label="JSON request"><code id="raw-request"></code></pre>
+                </details>
+                <details>
+                    <summary>Raw canvas text</summary>
+                    <pre tabindex="0" aria-label="Plain-text canvas"><code id="raw-canvas-text"></code></pre>
+                </details>
+            </div>
             <div id="rows" class="rows" aria-label="Folded file content"></div>
         </section>
     </main>

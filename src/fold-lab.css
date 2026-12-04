@@ -106,3 +106,15 @@ summary { cursor: pointer; color: var(--accent); font-size: .9rem; }
 
 .level-strip button[data-level] { touch-action: none; }
 .level-strip button.preview { box-shadow: inset 0 0 0 2px var(--accent); }
+
+#raw-output { padding: .35rem 1rem; border-bottom: 1px solid var(--border); }
+#raw-output details { padding-block: .25rem; }
+#raw-output pre {
+    margin: .4rem 0;
+    padding: .6rem;
+    max-height: 45vh;
+    overflow: auto;
+    border: 1px solid var(--border);
+    background: #f5f8f6;
+    font: .83rem/1.5 ui-monospace, monospace;
+}

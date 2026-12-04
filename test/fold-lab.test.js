@@ -67,6 +67,24 @@ test('folding lab scenarios exercise the shared CLI tool and each configured API
     assert.match(invalid.stderr, /Expected a folding request object/);
 });
 
+test('the raw folding request reproduces the canvas output', { skip: !exe && 'build the native CLI' }, async (t) => {
+    const origin = await startCanvasServer(t, exe);
+    const { choices } = await (await fetch(origin + '/fold-lab/capabilities')).json();
+    const input = { path: 'src/routes.py', level: 'signatures', budget: 65536, structure: true,
+        autoExpandBodyLines: 0, requests: [{ kind: 'adjust', target: 'Route', apply: 'children', steps: 1 }] };
+    const direct = { ...input, text: samples[input.path] };
+    const expected = JSON.parse(execFileSync(exe, ['fold', '--request'], { input: JSON.stringify(direct) }));
+    for (const { value: mode } of choices.modes.filter(({ available }) => available)) {
+        const response = await request(origin, { ...input, mode, inspect: true });
+        assert.equal(response.status, 200);
+        const { result, invocation } = await response.json();
+        assert.equal(invocation.command, mode === 'cli' ? 'sub0canvas fold --request < request.json' :
+            'sub0canvas.fold_json(request_json)');
+        assert.deepEqual(invocation.request, direct);
+        assert.deepEqual(result, expected);
+    }
+});
+
 test('root-owned source gaps have an exact range, distinct from the file scope', { skip: !exe && 'build the native CLI' }, () => {
     const path = 'src/routes.py';
     const text = samples[path].replace('from pathlib import Path', 'project_version = 1');

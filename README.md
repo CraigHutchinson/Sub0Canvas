@@ -118,7 +118,9 @@ It opens a small route-planning project with Python, CMake and Markdown files. C
 the file summary, or apply a detail level to a named target or line range. In the canvas, use a line gutter to select its
 range. Select a named scope and choose its **Summary level** between − and +. **Apply level to** selects the scope itself,
 its direct children, or its entire subtree. Drag a sidebar level chip horizontally to preview a level and vertically to preview its application scope. A collapsed parent can keep its children's levels until you open the parent again.
-Use **Reveal range** for a positional source range and **Undo scope change** to restore earlier choices.
+The − and + buttons move one level. Use **Reveal range** for a positional source range and **Undo scope change** to restore earlier choices.
+**Raw command** shows the CLI or SDK entry point and the JSON supplied for the current file. An active saved view shows its session projection request.
+**Raw canvas text** shows the planner's plain-text output, with the same text available via **Copy canvas**.
 The canvas compacts adjacent blank lines into the surrounding rows and preserves their source coordinates and copied text.
 Adjacent body folds share their single-line function or method signature. **File structure** shows the same hierarchy the
 fold planner uses. **Auto-expand bodies up to (lines)** defaults to zero.
