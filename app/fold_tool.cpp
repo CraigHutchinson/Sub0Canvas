@@ -46,6 +46,11 @@ std::expected<std::string, std::string> foldToolJson(std::string_view request)
         if (budget.get_uint64().get(bytes) || bytes > 1024 * 1024) return std::unexpected("Invalid whole-file expansion budget");
         spec.budget = static_cast<std::size_t>(bytes);
     }
+    if (auto threshold = input["autoExpandBodyLines"]; threshold.error() != simdjson::NO_SUCH_FIELD) {
+        std::uint64_t lines = 0;
+        if (threshold.get_uint64().get(lines) || lines > 256 * 1024) return std::unexpected("Invalid short-body line limit");
+        spec.autoExpandBodyLines = static_cast<std::size_t>(lines);
+    }
     if (const auto requests = input["requests"]; requests.error() != simdjson::NO_SUCH_FIELD) {
         simdjson::dom::array actions;
         if (requests.get_array().get(actions) || actions.size() > 64) return std::unexpected("Expected at most 64 folding actions");
@@ -54,8 +59,8 @@ std::expected<std::string, std::string> foldToolJson(std::string_view request)
             if (action["target"].get_string().get(target) || target.size() > 1024 || action["kind"].get_string().get(kind))
                 return std::unexpected("Expected an action with target and kind");
             FoldRequest fold{file.path, std::string(target), FoldRequestKind::expand, {}, file.revision};
-            if (kind == "detail") {
-                fold.kind = FoldRequestKind::detail;
+            if (kind == "detail" || kind == "summary") {
+                fold.kind = kind == "summary" ? FoldRequestKind::summary : FoldRequestKind::detail;
                 if (const auto parameter = action["level"]; parameter.error() != simdjson::NO_SUCH_FIELD) {
                     std::string_view value;
                     if (parameter.get_string().get(value) || !(fold.level = levelOf(value))) return std::unexpected("Invalid action level");

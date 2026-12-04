@@ -104,7 +104,7 @@ private:
     std::map<std::string, std::deque<FoldEchoes>, std::less<>> recent_;
 };
 
-enum class FoldRequestKind { expand, detail };
+enum class FoldRequestKind { expand, detail, summary };
 
 /// A line range the caller has mapped forward through its hunks to a specific revision.
 struct FoldMappedRange
@@ -174,6 +174,7 @@ struct FoldSpec
     std::size_t overlaysPerLine = 3;
     std::optional<std::size_t> budget{};   ///< maximum rendered bytes for expanding a whole file
     bool includeStructure = false;        ///< include the addressable hierarchy used to plan the rows
+    std::size_t autoExpandBodyLines = 0;   ///< show a callable body in full when its source line count is at most this value
 };
 
 /// A view at one requested source revision. Missing and unknown files keep their status.
@@ -192,7 +193,7 @@ struct FoldFileView
 [[nodiscard]] std::size_t foldViewCost(const FoldView& view);
 /// Rendered bytes for a single target span at the selected level. Ambiguous or unknown addresses have no cost.
 [[nodiscard]] std::optional<std::size_t> foldTargetCost(const FileRef& file, const std::string& text,
-                                                        std::string_view target, FoldLevel level);
+                                                        std::string_view target, FoldLevel level, std::size_t autoExpandBodyLines = 0);
 
 /// Build the region preset at a caller-supplied path and revision.
 /// The file as a numbered view (`  12| code`). Whole when it fits `budget` characters; otherwise bodies are folded

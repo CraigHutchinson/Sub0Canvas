@@ -868,3 +868,8 @@ when that scope is the file. The gap can be unfolded on its own.
 In the route sample, `treesitter-python@3` recognizes the module docstring and the following import run as separate fold targets. The `Route`
 class owns `__init__`, `itinerary`, and `reverse`. `read_route` is a sibling of the class. The lab displays a single-line function or method signature
 with its body fold when they are adjacent. It still sends the exact body range when the user selects **Unfold**.
+
+**Short bodies and explicit summaries.** The structured planner's `autoExpandBodyLines` setting defaults to zero. Positive values
+leave callable bodies with at most that many source lines visible. The count excludes the signature and a closing delimiter.
+An explicit `summary` request selects an absolute level for a named scope or the file and supersedes earlier open requests inside it.
+The lab uses this request for **One-line summary** and **Set summary**. Later requests can reopen the scope or its children.

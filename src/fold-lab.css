@@ -72,7 +72,7 @@ summary { cursor: pointer; color: var(--accent); font-size: .9rem; }
 .row-actions { display: flex; gap: .3rem; padding: .15rem .4rem; visibility: hidden; }
 .row-actions button { min-height: 1.6rem; padding: 0 .35rem; font: .78rem system-ui, sans-serif; }
 .row.opened .gutter { box-shadow: inset 3px 0 var(--accent); }
-.row.fold .row-actions, .row.opened .row-actions, .row:hover .row-actions, .row:focus-within .row-actions { visibility: visible; }
+.row.fold .row-actions, .row.opened .row-actions, .row.scope-heading .row-actions, .row:hover .row-actions, .row:focus-within .row-actions { visibility: visible; }
 @media (max-width: 760px) {
     main { grid-template-columns: minmax(0, 1fr); }
     .rows { max-height: 65vh; }

@@ -120,7 +120,8 @@ range and use **Unfold** to open the displayed lines. The first revealed line ke
 restore the section. **More detail** increases the summary level of a named section. The canvas compacts adjacent blank
 lines into the surrounding display rows and preserves their source coordinates and copied text. Adjacent body folds share
 their single-line function or method signature. **File structure** shows the same hierarchy the fold planner uses, including
-the Route class members and a separate whole-file detail control.
+the Route class members and separate whole-file controls. **Auto-expand bodies up to (lines)** defaults to zero.
+Use **One line** on a heading or choose a target and use **Set summary** to reduce its detail.
 The whole-file expansion budget controls requests to unfold the entire file. The lab reads its tracked sample files.
 
 **Run checks** exercises the scenarios declared in [the capability manifest](fixtures/fold-lab/capabilities.json). When

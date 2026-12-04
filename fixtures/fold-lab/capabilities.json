@@ -25,12 +25,14 @@
     {"key": "level", "label": "File summary", "type": "select", "choices": "levels", "initial": "signatures"},
     {"key": "target", "label": "Target", "type": "text", "placeholder": "Symbol, label, or 12-15", "max": 1024},
     {"key": "targetLevel", "label": "Target summary", "type": "select", "choices": "levels", "initial": "declarations"},
+    {"key": "autoExpandBodyLines", "label": "Auto-expand bodies up to (lines)", "type": "number", "min": 0, "max": 262144, "initial": 0},
     {"key": "budget", "label": "Whole-file expansion budget (bytes)", "type": "number", "min": 0, "max": 1048576, "initial": 65536}
   ],
   "actions": [
     {"id": "expand", "label": "Unfold", "kind": "expand", "target": "selection"},
     {"id": "detail", "label": "More detail", "kind": "detail", "target": "selection"},
-    {"id": "set-detail", "label": "Set summary", "kind": "detail", "target": "selection", "levelControl": "targetLevel"},
+    {"id": "set-detail", "label": "Set summary", "kind": "summary", "target": "selection", "levelControl": "targetLevel"},
+    {"id": "one-line", "label": "One-line summary", "kind": "summary", "target": "selection", "level": "line"},
     {"id": "whole", "label": "Unfold file", "kind": "expand", "target": "file"},
     {"id": "refold", "label": "Fold back"},
     {"id": "reset", "label": "Reset view"},

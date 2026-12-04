@@ -78,6 +78,10 @@ function showStructure(result) {
         selectTarget(result.path);
         perform('detail');
     };
+    byId('file-one-line').onclick = () => {
+        selectTarget(result.path);
+        perform('one-line');
+    };
     const branches = [];
     const labels = new Map([['#docstring', 'Module docstring'], ['#imports', 'Imports'], ['#includes', 'Includes'], ['#header', 'Header']]);
     for (const scope of structure.scopes) {
@@ -89,18 +93,29 @@ function showStructure(result) {
         });
         target.title = scope.kind + ' · ' + scope.target;
         const children = element('ul');
-        item.append(target, children);
+        const summarize = button('One line', () => summarizeScope(scope));
+        summarize.setAttribute('aria-label', 'One-line summary for ' + title);
+        item.append(target, summarize, children);
         (branches[scope.parent] ?? list).append(item);
         branches.push(children);
     }
 }
 
+function summarizeScope(scope) {
+    selectTarget(scope.target, scope.first, scope.last, scope.nameLine);
+    perform('one-line');
+}
+
 function show(result) {
     const activeLine = document.activeElement.closest('#rows .row')?.dataset.first;
-    const displayed = compactBlankRows(combineSignatureRows(result.rows, result.structure?.scopes ?? []));
+    const scopes = result.structure?.scopes ?? [];
+    const scopeByTarget = new Map(scopes.map((scope) => [scope.target, scope]));
+    const scopeByLine = new Map(scopes.filter((scope) => scope.last > scope.first).map((scope) => [scope.nameLine, scope]));
+    const displayed = compactBlankRows(combineSignatureRows(result.rows, scopes));
     showStructure(result);
     const openedAt = new Map();
     for (const [index, entry] of applied.entries()) {
+        if (entry.action.kind === 'summary') continue;
         const inSection = (row) => row.kind === 'source' && (!entry.action.target || contains(entry.range, row.line));
         const source = result.rows.find((row) => inSection(row) && row.text.trim()) ?? result.rows.find(inSection);
         const header = source && displayed.find(({ row }) => row.kind === 'source' && row.line === entry.header);
@@ -156,8 +171,16 @@ function show(result) {
                 actions.append(fold);
             }
         } else if (row.kind === 'source') {
-            const index = applied.findLastIndex((entry) => !entry.action.target || contains(entry.range, first));
+            const index = applied.findLastIndex((entry) => entry.action.kind !== 'summary' &&
+                (!entry.action.target || contains(entry.range, first)));
             if (index >= 0) actions.append(button('Fold back', () => removeAction(index)));
+        }
+        const scope = row.kind === 'source' ? scopeByLine.get(row.line) : scopeByTarget.get(row.target);
+        if (scope && (row.kind === 'source' || row.level !== 'line')) {
+            const summarize = button('One line', () => summarizeScope(scope));
+            summarize.setAttribute('aria-label', 'One-line summary for ' + (scope.name || scope.kind));
+            actions.append(summarize);
+            if (row.kind === 'source') line.classList.add('scope-heading');
         }
         const text = row.signature ?? (row.role === 'file-content' ? 'File content' : row.text);
         line.append(gutter, element('code', text), actions);
@@ -194,9 +217,12 @@ async function refresh() {
     }
     status('Rendering…');
     const budget = controls.get('budget');
+    const threshold = controls.get('autoExpandBodyLines');
     try {
         if (!budget.value || !budget.validity.valid) throw new Error('Enter a whole-file budget from 0 to 1048576 bytes.');
-        const request = { path, structure: true, level: value('level'), budget: budget.valueAsNumber, requests: applied.map((entry) => entry.action) };
+        if (!threshold.value || !threshold.validity.valid) throw new Error('Enter a nonnegative short-body line limit.');
+        const request = { path, structure: true, level: value('level'), budget: budget.valueAsNumber,
+            autoExpandBodyLines: threshold.valueAsNumber, requests: applied.map((entry) => entry.action) };
         const result = savedViews?.active ? await savedViews.project(request) : await run(request);
         if (ticket !== generation) return;
         current = result;
@@ -228,6 +254,7 @@ async function perform(id) {
         const section = id === 'expand' && selectedRange ? selectedRange.first + '-' + selectedRange.last : target;
         const action = { kind: spec.kind, target: spec.target === 'file' ? '' : section };
         if (spec.levelControl) action.level = value(spec.levelControl);
+        if (spec.level) action.level = spec.level;
         applied.push({ action, range: action.target ? selectedRange ?? rangeFor(target) : undefined, header: selectedHeader });
     } else if (id === 'refold') {
         const range = selectedRange ?? rangeFor(target);
@@ -238,7 +265,8 @@ async function perform(id) {
     } else if (id === 'reset') {
         applied = [];
         controls.get('level').value = capabilities.controls.find((control) => control.key === 'level').initial;
-        controls.get('budget').value = capabilities.controls.find((control) => control.key === 'budget').initial;
+        for (const key of ['budget', 'autoExpandBodyLines'])
+            controls.get(key).value = capabilities.controls.find((control) => control.key === key).initial;
         selectTarget('');
     } else if (id === 'copy') {
         if (!current) return;
@@ -321,7 +349,7 @@ function setup() {
     const changeFile = () => { applied = []; selectTarget(''); refresh(); };
     controls.get('folder').addEventListener('change', () => { chooseFiles(); changeFile(); });
     controls.get('file').addEventListener('change', changeFile);
-    for (const key of ['mode', 'level', 'budget']) controls.get(key).addEventListener('change', refresh);
+    for (const key of ['mode', 'level', 'budget', 'autoExpandBodyLines']) controls.get(key).addEventListener('change', refresh);
     const target = controls.get('target');
     target.addEventListener('input', () => { selectTarget(target.value); });
     target.addEventListener('keydown', (event) => { if (event.key === 'Enter') perform('expand'); });

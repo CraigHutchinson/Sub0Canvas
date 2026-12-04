@@ -551,33 +551,45 @@ std::string foldLabel(const OutlineNode& node, FoldLevel level)
 class FoldPlan
 {
 public:
-    FoldPlan(const Levels& levels, const Ancestors& ancestors, const Addresses& addresses)
-        : levels_(levels), ancestors_(ancestors), addresses_(addresses)
+    FoldPlan(const Levels& levels, const Ancestors& ancestors, const Ancestors& summaries, const Addresses& addresses,
+             std::size_t autoExpandBodyLines)
+        : levels_(levels), ancestors_(ancestors), summaries_(summaries), addresses_(addresses), autoExpandBodyLines_(autoExpandBodyLines)
     {
     }
 
     void plan(const OutlineNode& node, FoldLevel parentLevel)
     {
         auto level = parentLevel;
-        if (const auto selected = levels_.find(&node); selected != levels_.end()) level = std::max(level, selected->second);
+        if (const auto selected = levels_.find(&node); selected != levels_.end())
+            level = summaries_.contains(&node) ? selected->second : std::max(level, selected->second);
         if (ancestors_.contains(&node)) level = std::max(level, FoldLevel::signatures);
-        if (level == FoldLevel::full) return;
+        if (level == FoldLevel::full) {
+            if (ancestors_.contains(&node))
+                for (const auto& child : node.children) plan(child, FoldLevel::full);
+            return;
+        }
         if (level == FoldLevel::line) {
-            hide(node, node.first, node.last, level);
+            hide(node, node.first, node.last, level, true);
             return;
         }
 
         if (node.kind == "function" || node.kind == "method" || node.kind == "command") {
             const int last = beforeCloser(node.bodyTo, node.closer);
-            int cursor = node.bodyFrom;
+            int cursor = std::max(node.bodyFrom, node.nameLine + 1);
+            if (cursor > last) return;
+            if (static_cast<std::size_t>(last - cursor + 1) <= autoExpandBodyLines_) {
+                if (ancestors_.contains(&node))
+                    for (const auto& child : node.children) plan(child, FoldLevel::full);
+                return;
+            }
             for (const auto& child : node.children) {
                 if (child.first < cursor || child.last > last) continue;
                 if (level < FoldLevel::declarations && !ancestors_.contains(&child) && !levels_.contains(&child)) continue;
-                hide(node, cursor, child.first - 1, level);
+                hide(node, cursor, child.first - 1, level, true);
                 plan(child, FoldLevel::names);
                 cursor = child.last + 1;
             }
-            hide(node, cursor, last, level);
+            hide(node, cursor, last, level, true);
             return;
         }
         if (level == FoldLevel::names) {
@@ -601,14 +613,17 @@ public:
     std::vector<Hidden> ranges;
 
 private:
-    void hide(const OutlineNode& node, int first, int last, FoldLevel level)
+    void hide(const OutlineNode& node, int first, int last, FoldLevel level, bool allowShort = false)
     {
-        if (worthFolding(first, last)) ranges.push_back({first, last, std::string(addresses_.at(&node)), foldLabel(node, level), level});
+        if ((allowShort && first > 0 && first <= last) || worthFolding(first, last))
+            ranges.push_back({first, last, std::string(addresses_.at(&node)), foldLabel(node, level), level});
     }
 
     const Levels& levels_;
     const Ancestors& ancestors_;
+    const Ancestors& summaries_;
     const Addresses& addresses_;
+    std::size_t autoExpandBodyLines_;
 };
 
 /// Explicit READ ranges punch holes in the planned folds. They may cut through a structural target.
@@ -630,12 +645,16 @@ std::vector<Hidden> openSourceRanges(std::vector<Hidden> hidden, std::vector<std
     std::size_t next = 0;
     for (auto& fold : hidden) {
         while (next < open.size() && open[next].second < fold.from) ++next;
+        if (next == open.size() || open[next].first > fold.to) {
+            out.push_back(std::move(fold));
+            continue;
+        }
         int cursor = fold.from;
         for (std::size_t i = next; i < open.size() && open[i].first <= fold.to; ++i) {
             if (worthFolding(cursor, open[i].first - 1))
                 out.push_back({cursor, open[i].first - 1, fold.target, fold.label, fold.level});
             if (open[i].second >= fold.to) {
-                cursor = fold.to;
+                cursor = fold.to + 1;
                 break;
             }
             cursor = std::max(cursor, open[i].second + 1);
@@ -677,12 +696,13 @@ FoldView detail::planFoldFile(const FileRef& file, const std::string& text, cons
     auto addresses = indexAddresses(names);
     addresses.emplace(&root, file.path);
     Levels levels;
+    Ancestors summaries;
     std::vector<NameDiagnostic> notices;
     std::vector<std::pair<int, int>> ranges;
     const auto planRanges = [&] {
         Ancestors ancestors;
         if (!levels.empty()) markAncestors(root, levels, ancestors);
-        FoldPlan plan(levels, ancestors, addresses);
+        FoldPlan plan(levels, ancestors, summaries, addresses, spec.autoExpandBodyLines);
         plan.plan(root, spec.level);
         return std::move(plan.ranges);
     };
@@ -701,7 +721,9 @@ FoldView detail::planFoldFile(const FileRef& file, const std::string& text, cons
         if (range) {
             const bool mapped = stale && request.mappedRange && request.mappedRange->revision == file.revision;
             if (mapped) range = {request.mappedRange->first, request.mappedRange->last};
-            if (stale && !mapped) {
+            if (request.kind == FoldRequestKind::summary) {
+                notices.push_back({"(select a named scope to set its summary)", false});
+            } else if (stale && !mapped) {
                 notices.push_back({std::format("(stale range {} refused; current file range 1-{})", request.target, last), false});
             } else if (range->first < 1 || range->second < range->first || range->second > last) {
                 notices.push_back({"(range outside " + file.path + ": " + request.target + ")", false});
@@ -724,6 +746,25 @@ FoldView detail::planFoldFile(const FileRef& file, const std::string& text, cons
             if (matched.empty()) continue;
             selected = *matched.begin();
         }
+        const auto inside = [&](const auto& node) {
+            return selected->first <= node->first && node->last <= selected->last;
+        };
+        if (request.kind == FoldRequestKind::summary) {
+            std::erase_if(levels, [&](const auto& entry) { return inside(entry.first); });
+            std::erase_if(summaries, inside);
+            std::vector<std::pair<int, int>> remaining;
+            for (const auto& [first, end] : ranges) {
+                if (end < selected->first || first > selected->last) remaining.emplace_back(first, end);
+                else {
+                    if (first < selected->first) remaining.emplace_back(first, selected->first - 1);
+                    if (end > selected->last) remaining.emplace_back(selected->last + 1, end);
+                }
+            }
+            ranges = std::move(remaining);
+            levels[selected] = request.level.value_or(FoldLevel::line);
+            summaries.insert(selected);
+            continue;
+        }
         if (request.kind == FoldRequestKind::expand) {
             if (selected == &root && spec.budget) {
                 const auto required = foldViewCost(viewRows(lines, {}));
@@ -732,6 +773,11 @@ FoldView detail::planFoldFile(const FileRef& file, const std::string& text, cons
                     continue;
                 }
             }
+            std::erase_if(summaries, [&](const auto* node) {
+                if (!inside(node)) return false;
+                levels.erase(node);
+                return true;
+            });
             levels[selected] = FoldLevel::full;
             continue;
         }
@@ -799,12 +845,14 @@ std::size_t foldViewCost(const FoldView& view)
     return bytes;
 }
 
-std::optional<std::size_t> foldTargetCost(const FileRef& file, const std::string& text, std::string_view target, FoldLevel level)
+std::optional<std::size_t> foldTargetCost(const FileRef& file, const std::string& text, std::string_view target, FoldLevel level,
+                                         std::size_t autoExpandBodyLines)
 {
     auto lines = splitLines(text);
     if (target.empty() || target == file.path) {
         FoldSpec spec;
         spec.level = level;
+        spec.autoExpandBodyLines = autoExpandBodyLines;
         return foldViewCost(detail::planFoldFile(file, text, spec, foldTargets(file.path, text)));
     }
     const auto outline = foldTargets(file.path, text);
@@ -817,7 +865,8 @@ std::optional<std::size_t> foldTargetCost(const FileRef& file, const std::string
     const auto addresses = indexAddresses(entries);
     const Levels levels;
     const Ancestors ancestors;
-    FoldPlan plan(levels, ancestors, addresses);
+    const Ancestors summaries;
+    FoldPlan plan(levels, ancestors, summaries, addresses, autoExpandBodyLines);
     plan.plan(node, level);
     lines.resize(static_cast<std::size_t>(node.last));
     lines.erase(lines.begin(), lines.begin() + (node.first - 1));

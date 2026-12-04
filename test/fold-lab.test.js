@@ -130,3 +130,35 @@ test('adjacent blank lines use one display row without changing source or fold c
     assert.equal(rows.length, 8);
     assert.deepEqual(compactBlankRows([source(1), source(2)]).map(({ first, last }) => [first, last]), [[1, 2]]);
 });
+
+test('short body threshold and ordered one-line summaries apply to named scopes', { skip: !exe && 'build the native CLI' }, async (t) => {
+    const origin = await startCanvasServer(t, exe);
+    const input = { mode: 'cli', path: 'src/routes.py', level: 'signatures', structure: true };
+    const evaluate = async (fields) => (await request(origin, { ...input, ...fields })).json();
+    const more = { kind: 'detail', target: 'Route' };
+    const detailed = await evaluate({ requests: [more] });
+    const init = detailed.structure.scopes.find((scope) => scope.name === '__init__');
+    assert.ok(detailed.rows.some((row) => row.kind === 'fold' && row.target === init.target && row.first === 8 && row.last === 9));
+    const opened = await evaluate({ autoExpandBodyLines: 2, requests: [more] });
+    assert.equal(opened.rows.some((row) => row.kind === 'fold' && row.target === init.target), false);
+    assert.ok(opened.rows.some((row) => row.kind === 'source' && row.line === 8));
+    assert.ok(opened.rows.some((row) => row.kind === 'fold' && row.first === 18 && row.last === 20));
+
+    const collapseRequest = { autoExpandBodyLines: 2, requests: [more, { kind: 'expand', target: '12-15' },
+        { kind: 'summary', target: 'Route', level: 'line' }] };
+    const collapsed = await evaluate(collapseRequest);
+    assert.ok(collapsed.rows.some((row) => row.kind === 'fold' && row.target === 'Route' && row.first === 6 && row.last === 20 && row.level === 'line'));
+    assert.equal(collapsed.rows.some((row) => row.kind === 'source' && row.line >= 6 && row.line <= 20), false);
+    assert.ok(collapsed.rows.some((row) => row.kind === 'fold' && row.target === 'read_route' && row.first === 24));
+
+    const oneMethod = { kind: 'summary', target: init.target };
+    const fromFull = await evaluate({ level: 'full', autoExpandBodyLines: 2, requests: [oneMethod] });
+    assert.deepEqual(fromFull.rows.filter((row) => row.kind === 'fold').map(({ first, last }) => [first, last]), [[7, 9]]);
+    const expandedAgain = await evaluate({ level: 'full', requests: [oneMethod, { kind: 'expand', target: '' }] });
+    assert.ok(expandedAgain.rows.every((row) => row.kind === 'source'));
+    assert.equal((await request(origin, { ...input, autoExpandBodyLines: -1 })).status, 422);
+    if (process.env.SUB0CANVAS_SDK_PYTHON) {
+        assert.deepEqual(await evaluate({ mode: 'python', autoExpandBodyLines: 2, requests: [more] }), opened);
+        assert.deepEqual(await evaluate({ ...collapseRequest, mode: 'python' }), collapsed);
+    }
+});

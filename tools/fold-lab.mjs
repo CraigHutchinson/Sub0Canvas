@@ -27,13 +27,13 @@ export function foldLabRoutes(root, executable) {
 
             let input;
             try { input = await readRequest(req); } catch (error) { return json(res, 400, { error: error.message }); }
-            const { path, mode, level, requests, budget, structure } = input;
+            const { path, mode, level, requests, budget, structure, autoExpandBodyLines } = input;
             if (!manifest.files.includes(path)) return json(res, 400, { error: 'Select a file from the worked project' });
             if (typeof mode !== 'string' || !Object.hasOwn(modes, mode)) return json(res, 400, { error: 'Unknown API mode' });
             const { command, args } = modes[mode];
             if (!command) return json(res, 503, { error: 'This API mode needs a local build' });
             const text = await readFile(join(directory, 'sample', path), 'utf8');
-            try { return json(res, 200, await invoke(command, args, { path, text, level, requests, budget, structure }, res)); }
+            try { return json(res, 200, await invoke(command, args, { path, text, level, requests, budget, structure, autoExpandBodyLines }, res)); }
             catch (error) { if (!res.destroyed) return json(res, 422, { error: error.message }); }
         } catch {
             if (!res.headersSent && !res.destroyed) json(res, 500, { error: 'Could not load the folding lab sample' });
