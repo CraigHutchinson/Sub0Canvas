@@ -85,9 +85,15 @@ the configured build uses a local working checkout.
 
 The out-of-tree CMake probe fetched [Tree-sitter CMake v0.7.6](https://github.com/uyha/tree-sitter-cmake/tree/v0.7.6) through CPM. Its MIT-licensed
 generated C parser and scanner parsed all ten committed Squad CMake files without an error. A focused case checked case-insensitive command
-recognition and excluded comments, bracket strings and a dynamic package name from static package spans. The current viewer still lacks a CMake
-folding provider. The [language rollout](sessions/treesitter-language-rollout.md) owns that work, and the
-[workspace spike](sessions/folding/08-workspace-surface-spike.md) owns product composition above the existing single-repository worker.
+recognition and excluded comments and bracket strings from static package spans. The provider now serves both `CMakeLists.txt` and `.cmake` files.
+Reconciliation of the ten Squad files added three definition identities, with none unplaced. The same files produced 13 command targets.
+The Firefox re-run at the same pin expanded 2,237 targets in 9.55 s at the same 18 ms p95 file paint. Canvas's 19 CMake files carried one old identity
+and added 15. The reconciliation held two old brace matches for review: embedded C++ in `cmake/protocol_reflection.cmake` and a
+`cmake_parse_arguments` call in `tools/modules_read.cmake`.
+Functions and macros carry identities. Commands of three or more lines are navigable in the shared Git browse result with an empty identity field.
+At the same pin the browse worker exposes all seven declarations, and `sub0canvas fold --open 'CPMAddPackage(Sub0Canvas)'` opens lines 58–62.
+Dynamic command arguments can still be folded as source. The [workspace spike](sessions/folding/08-workspace-surface-spike.md) owns package resolution
+and replacing the browse projection with the shared workspace rows.
 
 ## Native desktop viewer
 

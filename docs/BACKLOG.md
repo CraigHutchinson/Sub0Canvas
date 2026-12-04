@@ -26,7 +26,7 @@ Wasm and Python bindings; `GitSource` used from several threads (its const `read
 
 ## Robust outlining: one outliner
 
-Python uses the pinned tree-sitter provider by default ([DECISIONS.md](DECISIONS.md) 12). The recovery measurements and remaining limits are in
+Python and CMake use pinned Tree-sitter providers by default ([DECISIONS.md](DECISIONS.md) 12). The recovery measurements and remaining limits are in
 [BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 7.10. **Next (owner, 2026-12-03):** tree-sitter for every language, C++ first, then the
 hand-written readers go; the [rollout brief](sessions/treesitter-language-rollout.md). Its engine and C++ steps come before the later folding slices, so those
 are built on one reader.
@@ -45,7 +45,7 @@ are built on one reader.
   F4; what F0 to F3 must keep so it stays additive is its 11.8 (R-FOLD-21).
   **Workspace composition:** spike pinned repository mounts above the file tree with Squad's configured CPM dependencies before F8 fixes its addresses.
   Use one structured selection for flat text and the tree. The [Astra-reviewed spike](sessions/folding/08-workspace-surface-spike.md) owns R-FOLD-34 to 37.
-  CMake syntax folding remains in the [language rollout](sessions/treesitter-language-rollout.md).
+  Reuse CMake's syntax folds as source spans for dependency links.
 * **Folding reads through one source seam, and other layers fold and show inline** (owner, 2026-12-02): `DocumentSource` reused as the seam (moved to a
   header-only `source` module, an in-memory and a file-system implementation added); any layer folds with the same levels; hybrid views write an active layer's
   records (compile errors first) below their lines, counted on fold lines, stale ones never placed ([FOLDING.md](FOLDING.md) section 13, R-FOLD-22..28;

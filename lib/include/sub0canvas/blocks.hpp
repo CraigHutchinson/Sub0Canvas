@@ -85,7 +85,7 @@ private:
 
 /// `braces@5`: the brace heuristic for C-like text (C, C++, JavaScript, TypeScript, Rust, Go, Java, C#, ...).
 [[nodiscard]] const OutlineProvider& bracesProvider();
-/// Default providers: brace languages, Python and Markdown, with braces as the fallback. Built once and immutable.
+/// Default providers: brace languages, Python, CMake and Markdown, with braces as the fallback. Built once and immutable.
 [[nodiscard]] const Languages& defaultLanguages();
 
 }  // namespace sub0canvas

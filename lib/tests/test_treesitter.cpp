@@ -218,5 +218,34 @@ int main()
         CHECK_EQ(shape(unnamedView.nodes), std::string(" 2-2-3-6;"));
 
     }
+    {   // CMake commands are view targets. Definitions alone get identities.
+        constexpr std::string_view cmake =
+            "# cpmaddpackage(NAME Phantom)\n"
+            "set(value [=[CPMAddPackage(NAME Literal)]=])\n"
+            "function(configure)\n"
+            "  cpmaddpackage(\n"
+            "    NAME Real\n"
+            "    GIT_TAG v1\n"
+            "    OPTIONS \"TEST OFF\"\n"
+            "  )\n"
+            "endfunction()\n"
+            "macro(setup)\nendmacro()\n";
+        const auto& languages = defaultLanguages();
+        CHECK_EQ(languages.detect("dir/CMakeLists.txt"), std::string("cmake"));
+        CHECK_EQ(languages.detect("dir/dependencies.cmake"), std::string("cmake"));
+        Languages custom = languages;
+        custom.detects("text", {".txt"});
+        CHECK_EQ(custom.detect("dir/CMakeLists.txt"), std::string("cmake"));
+        custom.detects("explicit", {}, {"CMakeLists.txt"});
+        CHECK_EQ(custom.detect("dir/CMakeLists.txt"), std::string("explicit"));
+        const auto base = languages.outline("CMakeLists.txt", cmake);
+        CHECK_EQ(base.provider, std::string("treesitter-cmake@1"));
+        CHECK(!base.partial);
+        CHECK_EQ(shape(base.nodes), std::string("configure 3-3-4-9;setup 10-10-11-11;"));
+        const auto targets = languages.outline("dir/dependencies.cmake", cmake, OutlineDetail::foldTargets);
+        CHECK_EQ(shape(targets.nodes), std::string("configure 3-3-4-9 {cpmaddpackage(Real) 4-4-5-8;};setup 10-10-11-11;"));
+        const auto incomplete = languages.outline("CMakeLists.txt", "function(unfinished)\nset(x a)\n");
+        CHECK(incomplete.partial && incomplete.nodes.empty());
+    }
     return finish();
 }

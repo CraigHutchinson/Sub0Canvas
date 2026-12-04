@@ -189,8 +189,7 @@ markdown item source"), and a prose-first reader (U9) needs headings as blocks.
 *Passages elsewhere in this document that compare tree-sitter with other providers, call it optional or set time limits against `braces@5` (RB-10) record the
 state before this decision. The time budget is to be set again against cached or incremental parsing.*
 
-**Decided (owner, 2026-12-03; [DECISIONS.md](DECISIONS.md) 12):** tree-sitter is the default and only outliner. It is built privately into Canvas, today for Python
-(7.10). Each language is a pinned grammar and a mapping from syntax nodes to Canvas blocks, over one engine; upstream queries are reused where they cover the
+**Decided (owner, 2026-12-03; [DECISIONS.md](DECISIONS.md) 12):** tree-sitter is the default and only outliner. It is built privately into Canvas for Python (7.10) and [CMake](GIT_SOURCE.md#squad-dogfood-and-workspace-probe). Each language is a pinned grammar and a mapping from syntax nodes to Canvas blocks, over one engine; upstream queries are reused where they cover the
 kinds. Where sections 4.1 to 4.4 design hand-written providers, this replaces them.
 
 C++ is next. The [rollout brief](sessions/treesitter-language-rollout.md) has the order, the risks and the download approval and its licence check.

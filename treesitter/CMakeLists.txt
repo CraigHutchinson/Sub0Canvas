@@ -9,8 +9,14 @@ CPMAddPackage(NAME tree_sitter_python
   GIT_TAG v0.25.0
   DOWNLOAD_ONLY YES)
 
+CPMAddPackage(NAME tree_sitter_cmake
+  GIT_REPOSITORY https://github.com/uyha/tree-sitter-cmake.git
+  GIT_TAG v0.7.6
+  DOWNLOAD_ONLY YES)
+
 add_library(sub0canvas_treesitter_c STATIC ${tree_sitter_SOURCE_DIR}/lib/src/lib.c ${tree_sitter_python_SOURCE_DIR}/src/parser.c
-            ${tree_sitter_python_SOURCE_DIR}/src/scanner.c)
+            ${tree_sitter_python_SOURCE_DIR}/src/scanner.c
+            ${tree_sitter_cmake_SOURCE_DIR}/src/parser.c ${tree_sitter_cmake_SOURCE_DIR}/src/scanner.c)
 set_target_properties(sub0canvas_treesitter_c PROPERTIES C_STANDARD 11 C_EXTENSIONS ON POSITION_INDEPENDENT_CODE ON)   # gnu11: the runtime uses POSIX declarations on Linux
 target_include_directories(sub0canvas_treesitter_c SYSTEM PUBLIC ${tree_sitter_SOURCE_DIR}/lib/include
                            PRIVATE ${tree_sitter_SOURCE_DIR}/lib/src ${tree_sitter_python_SOURCE_DIR}/src)

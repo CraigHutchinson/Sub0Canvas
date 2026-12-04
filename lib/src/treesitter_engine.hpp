@@ -27,6 +27,18 @@ inline bool damaged(const Tree& tree) { return !tree || ts_node_has_error(ts_tre
 
 inline int lineOf(TSPoint p) { return static_cast<int>(p.row) + 1; }
 
+inline std::string_view kindOf(TSNode node)
+{
+    return ts_node_is_null(node) ? std::string_view{} : ts_node_type(node);
+}
+
+inline std::string_view sourceOf(TSNode node, std::string_view text)
+{
+    if (ts_node_is_null(node)) return {};
+    const auto first = ts_node_start_byte(node);
+    return text.substr(first, ts_node_end_byte(node) - first);
+}
+
 inline TSNode field(TSNode node, std::string_view name) { return ts_node_child_by_field_name(node, name.data(), static_cast<std::uint32_t>(name.size())); }
 
 struct Cursor

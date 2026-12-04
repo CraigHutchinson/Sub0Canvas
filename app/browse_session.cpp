@@ -1,5 +1,6 @@
 #include "browse_session.hpp"
 
+#include "sub0canvas/blocks.hpp"
 #include "sub0canvas/doc_layers.hpp"
 #include <simdjson.h>
 
@@ -108,6 +109,17 @@ std::expected<BrowseFile, BrowseError> BrowseSession::file(std::string_view path
         result.blocks.reserve(blocks.size());
         for (const Block* block : blocks)
             result.blocks.push_back({block->id, std::string(block->name), std::string(block->signature), block->first, block->last});
+        if (defaultLanguages().detect(result.path) == "cmake") {
+            const auto outline = defaultLanguages().outline(result.path, result.text, OutlineDetail::foldTargets);
+            const auto appendCommands = [&](const auto& self, const std::vector<OutlineNode>& nodes) -> void {
+                for (const auto& node : nodes) {
+                    if (node.kind == "command") result.blocks.push_back({{}, node.name, node.signature, node.first, node.last});
+                    self(self, node.children);
+                }
+            };
+            appendCommands(appendCommands, outline.nodes);
+            std::ranges::stable_sort(result.blocks, {}, &BrowseBlock::first);
+        }
     }
     return result;
 }

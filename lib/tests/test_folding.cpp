@@ -50,6 +50,21 @@ int main()
         CHECK(sectionViewFor("a.cpp", text, {"core/compute"}).contains("three();"));
         CHECK(answer.text.contains("three();"));
     }
+    {   // A CMake package command is a view target with an exact, openable body span.
+        const MemorySource::Files texts{{"deps.cmake", "CPMAddPackage(\n  NAME Fixture\n  GIT_TAG v1\n  DOWNLOAD_ONLY YES\n)\n"}};
+        const MemorySource source(texts);
+        const std::vector<FileRef> files{{"worktree", "deps.cmake"}};
+        FoldSpec spec{FoldLevel::signatures, {}};
+        const auto folded = foldView(source, files, spec).front().view;
+        CHECK_EQ(folded.folds.size(), std::size_t{1});
+        if (folded.folds.size() == 1) {
+            const auto& entry = folded.folds.front();
+            CHECK(entry.target == "CPMAddPackage(Fixture)" && entry.first == 2 && entry.last == 4);
+        }
+        spec.requests.push_back({"deps.cmake", "CPMAddPackage(Fixture)", FoldRequestKind::expand, {}});
+        const auto opened = foldView(source, files, spec).front().view;
+        CHECK(opened.folds.empty() && renderFoldView(opened).contains("GIT_TAG v1"));
+    }
     {   // read-symbol-exact-span: the following line belongs to the next definition.
         const std::string cpp = "int f() {\n    return 1;\n}\nint next();\n";
         const auto answer = readAnswer({"a.cpp", 0, 0, "f"}, cpp);

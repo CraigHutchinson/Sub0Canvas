@@ -33,10 +33,7 @@ not left on a second mechanism.
    producer build. Check cold discovery and indexing, edited content, and repeated views before changing the registry.
 3. **The other languages**, in this order:
    * the brace languages in the registry: JavaScript, TypeScript (with TSX and JSX), C#, Java, Go, Rust; then Objective-C, Swift, Kotlin;
-   * the project's own files: Markdown, JSON, YAML, CMake, Bash, PowerShell, TOML;
-     For CMake, use the [Squad probe](../GIT_SOURCE.md#squad-dogfood-and-workspace-probe) as evidence. Add `CMakeLists.txt` and `.cmake` detection,
-     function and macro outlines and fold targets for useful multiline commands. Prove the Git viewer receives fold targets, including command spans
-     that carry no block identity. Package resolution belongs to the workspace adapter.
+   * the project's own files: Markdown, JSON, YAML, Bash, PowerShell, TOML;
    * web and data: HTML, CSS, XML. HTML first as element blocks; the script and style inside it parsed by their own grammars is a later step (D4);
    * further languages as a use appears: PHP, Ruby, Lua, SQL, Dockerfile, diff.
 

@@ -31,6 +31,9 @@ int main(int argc, char** argv)
     fs::create_directories(repo / "assets");
     const std::string foldText = "int first;\nint f() {\n    int x = 1;\n    x++;\n    return x;\n}\n";
     std::ofstream(repo / "assets" / "fold.cpp", std::ios::binary) << foldText;
+    std::ofstream(repo / "assets" / "deps.cmake", std::ios::binary)
+        << "CPMAddPackage(\n  NAME Fixture\n  GIT_TAG v1\n  DOWNLOAD_ONLY YES\n)\n"
+           "function(configure)\nendfunction()\n";
     const std::string raw{"a\0b\r\n", 5};
     {
         std::ofstream blob(repo / "assets" / "raw.bin", std::ios::binary);
@@ -113,6 +116,13 @@ int main(int argc, char** argv)
         CHECK(session.tree("missing").error_or(io::BrowseError::invalidPath) == io::BrowseError::folderUnavailable);
         CHECK(session.tree("../wide").error_or(io::BrowseError::folderUnavailable) == io::BrowseError::invalidPath);
         CHECK(session.file("").error_or(io::BrowseError::openUnavailable) == io::BrowseError::invalidPath);
+        const auto cmake = session.file("assets/deps.cmake");
+        CHECK(cmake && cmake->status == io::BrowseFileStatus::text && cmake->blocks.size() == 2);
+        if (cmake && cmake->blocks.size() == 2) {
+            const auto& command = cmake->blocks[0];
+            CHECK(command.name == "CPMAddPackage(Fixture)" && command.first == 1 && command.last == 5 && command.id.empty());
+            CHECK(cmake->blocks[1].name == "configure" && !cmake->blocks[1].id.empty());
+        }
         const auto binary = session.file("assets/raw.bin");
         CHECK(binary && binary->status == io::BrowseFileStatus::binary && binary->bytes == raw.size() && binary->text.empty());
         const auto large = session.file("assets/large.txt");

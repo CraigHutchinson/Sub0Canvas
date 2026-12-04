@@ -3,7 +3,6 @@
 #include <sstream>
 #include <filesystem>
 #include <fstream>
-#include <sstream>
 #include "sub0canvas/canvas.hpp"
 #include "sub0canvas/edits.hpp"
 #include "sub0canvas/outline.hpp"
@@ -18,6 +17,18 @@ std::string reasonOf(const std::expected<std::map<std::string, std::string>, std
 
 int main()
 {
+    {   // A view-only command can be opened for reading without creating a SYMBOL insertion.
+        const std::string path = "deps.cmake";
+        const std::string text = "CPMAddPackage(\n  NAME Fixture\n  GIT_TAG v1\n)\n";
+        Canvas canvas;
+        canvas.addFile(path, text);
+        const auto result = canvas.apply({path, 1, "writer",
+            {{CanvasOp::Kind::replaceSymbol, 0, 0, "CPMAddPackage(Fixture)", "message(Wrong)"}}});
+        CHECK(!result.ok && result.error.contains("CPMAddPackage(Fixture)"));
+        CHECK_EQ(canvas.text(path), text);
+        CHECK(canvas.log().empty());
+    }
+
     {   // lines-edit-keeps-eol and lines-edit-keeps-missing-eol
         for (const std::string source : {"one\r\ntwo\r\n", "one\r\ntwo", "one\ntwo", "one\ntwo\n"}) {
             const std::map<std::string, std::string> base{{"notes.md", source}};

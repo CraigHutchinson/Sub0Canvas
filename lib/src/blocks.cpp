@@ -4,6 +4,7 @@
 #include <cctype>
 #include <optional>
 
+#include "cmake_provider.hpp"
 #include "outline_targets.hpp"
 #include "python_provider.hpp"
 #include "scan.hpp"
@@ -512,7 +513,7 @@ private:
 struct BuiltinExtension { View extension, language; };
 
 constexpr BuiltinExtension kBuiltinExtensions[] = {
-    {".py", "python"}, {".md", "markdown"}, {".markdown", "markdown"},
+    {".py", "python"}, {".cmake", "cmake"}, {".md", "markdown"}, {".markdown", "markdown"},
     {".c", "c"}, {".h", "c"}, {".cc", "cpp"}, {".cpp", "cpp"}, {".cxx", "cpp"}, {".hh", "cpp"}, {".hpp", "cpp"},
     {".hxx", "cpp"}, {".inl", "cpp"}, {".cs", "csharp"}, {".java", "java"}, {".js", "javascript"}, {".mjs", "javascript"},
     {".ts", "typescript"}, {".go", "go"}, {".rs", "rust"}, {".m", "objective-c"}, {".mm", "objective-c"}, {".swift", "swift"}, {".kt", "kotlin"},
@@ -522,6 +523,7 @@ const OutlineProvider* builtinProvider(View language)
 {
     static const MarkdownProvider markdown;
     if (language == "python") return &detail::treeSitterPythonProvider();
+    if (language == "cmake") return &detail::treeSitterCMakeProvider();
     if (language == "markdown") return &markdown;
     for (const auto& ext : kBuiltinExtensions) if (ext.language == language) return &bracesProvider();
     return nullptr;
@@ -570,6 +572,7 @@ std::string Languages::detect(std::string_view path, std::string_view firstLine)
     const std::string_view file = slash == std::string_view::npos ? path : path.substr(slash + 1);
     for (const auto& d : detects_)
         if (std::ranges::find(d.filenames, file) != d.filenames.end()) return d.language;
+    if (builtins_ && file == "CMakeLists.txt") return "cmake";
     for (const auto& d : detects_)
         for (const auto& e : d.extensions) if (endsWith(file, e)) return d.language;
     if (builtins_) {

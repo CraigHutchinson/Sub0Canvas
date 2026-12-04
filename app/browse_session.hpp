@@ -31,7 +31,7 @@ struct BrowsePage {
     std::optional<std::uint64_t> next;
 };
 
-/// An owned outline block with one-based, inclusive source lines.
+/// A browse target with one-based, inclusive source lines. A view-only command has an empty id.
 struct BrowseBlock {
     std::string id, name, signature;
     int first, last;

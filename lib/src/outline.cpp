@@ -534,7 +534,7 @@ std::optional<std::pair<int, int>> sourceRange(std::string_view address)
 
 std::string foldLabel(const OutlineNode& node, FoldLevel level)
 {
-    if (node.kind == "function" || node.kind == "method" || node.kind == "declaration") return node.name;
+    if (node.kind == "function" || node.kind == "method" || node.kind == "declaration" || node.kind == "command") return node.name;
     std::string label = node.kind + " " + node.name;
     if (level == FoldLevel::line || node.children.empty()) return label;
     constexpr std::size_t kMaxNames = 12;
@@ -567,7 +567,7 @@ public:
             return;
         }
 
-        if (node.kind == "function" || node.kind == "method") {
+        if (node.kind == "function" || node.kind == "method" || node.kind == "command") {
             const int last = beforeCloser(node.bodyTo, node.closer);
             int cursor = node.bodyFrom;
             for (const auto& child : node.children) {

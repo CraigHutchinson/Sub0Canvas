@@ -11,19 +11,6 @@ namespace {
 
 using namespace detail::syntax;
 
-std::string_view kindOf(TSNode node)
-{
-    if (ts_node_is_null(node)) return {};
-    return ts_node_type(node);
-}
-
-std::string_view sourceOf(TSNode node, std::string_view text)
-{
-    if (ts_node_is_null(node)) return {};
-    const auto first = ts_node_start_byte(node);
-    return text.substr(first, ts_node_end_byte(node) - first);
-}
-
 /// Follow the declarator chain so function-pointer parameters cannot become the function's name.
 TSNode declaredName(TSNode node)
 {
