@@ -172,6 +172,14 @@ The optional open names select marker regions or region-qualified blocks. The co
 build/default/sub0canvas fold app/fold.cpp
 ```
 
+### Fold a workspace for a Copilot agent
+
+When this repository is open in a Copilot SDK host that discovers project extensions, `.github/extensions/sub0canvas-fold/` contributes the
+read-only `sub0canvas_fold_workspace` tool. It accepts one to 16 workspace-relative paths in order, folds them into one shared-budget view, and
+can reveal a source line range. Build `sub0canvas` at `build/default` first. The tool reads the live worktree and does not edit files. This is a
+Copilot SDK project extension, not yet a standalone VS Code Marketplace extension. HTML currently uses the available fallback outline; semantic
+HTML element outlining is not implemented.
+
 ### Export a scoped history to the layered Web viewer
 
 `sub0canvas snapshot` (built with the library, `app/`) turns the recent history of part of a local repository into a bundle the viewer opens:

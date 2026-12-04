@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Canvas Field Notes</title>
+<style>
+  body { max-width: 42rem; margin: 2rem auto; padding: 0 1rem; font: 1rem/1.5 system-ui, sans-serif; }
+  h1, h2 { line-height: 1.2; }
+  article { border-top: 1px solid #8886; padding: 0.5rem 0; }
+  pre { background: #8882; padding: 0.75rem; }
+</style>
+</head>
+<body>
+<header>
+  <h1>River Walk Notes</h1>
+  <p>A compact single-file proof for reading and folding source with Sub0Canvas.</p>
+</header>
+<main>
+  <section id="stops" aria-labelledby="stops-heading">
+    <h2 id="stops-heading">Stops</h2>
+    <article data-minutes="25">
+      <h3>Mill Brook</h3>
+      <p>The bridge was quiet at dawn; the water was cold.</p>
+    </article>
+    <article data-minutes="40">
+      <h3>Sandy Meadow</h3>
+      <p>A kestrel circled above the grass during lunch.</p>
+    </article>
+    <article data-minutes="30">
+      <h3>Quarry Ridge</h3>
+      <p>The last climb opened onto a wide view of the valley.</p>
+    </article>
+    <article data-minutes="15">
+      <h3>Willow Creek</h3>
+      <p>A slow stroll along the creek bed before the sun climbed.</p>
+    </article>
+  </section>
+  <section aria-labelledby="summary-heading">
+    <h2 id="summary-heading">Route summary</h2>
+    <pre id="route-summary">Waiting for the page script.</pre>
+  </section>
+</main>
+<script>
+function stopMinutes(stop) {
+  return Number(stop.dataset.minutes);
+}
+
+function totalMinutes(stops) {
+  return stops.reduce((total, stop) => total + stopMinutes(stop), 0);
+}
+
+function routeName(minutes) {
+  return minutes >= 60 ? `Half-day loop (${minutes}m)` : `Morning walk (${minutes}m)`;
+}
+
+const stops = Array.from(document.querySelectorAll('#stops article'));
+const elapsed = totalMinutes(stops);
+document.querySelector('#route-summary').textContent =
+  `${stops.length} stops · ${elapsed} minutes · ${routeName(elapsed)}`;
+</script>
+</body>
+</html>

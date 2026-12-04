@@ -55,3 +55,4 @@ Backlog: <item>. Design: <BACKBONE.md section and slice>.
 | [canvas-prose-verification.md](canvas-prose-verification.md) | Verify prose against the code and tests that support it, with revision-bound evidence |
 | [canvas-source-addressing.md](canvas-source-addressing.md) | Shared source addressing for edits and diagnostics; viewpoint clones |
 | [scale-extraction.md](scale-extraction.md) | One unbounded extraction: the local gold pipeline and the anonymised replicator (low priority) |
+| [agent-canvas-authoring.md](agent-canvas-authoring.md) | Give an agent a Canvas-backed way to author and persist a new workspace file; verify no built-in edit fallback |
