@@ -1,3 +1,4 @@
+#include "sub0canvas/fold_budget.hpp"
 #include "fold_tool.hpp"
 
 #include "json_util.hpp"
@@ -9,20 +10,56 @@
 #include <array>
 #include <ranges>
 #include <map>
+#include <utility>
 
 namespace sub0canvas::io {
 namespace {
 
 constexpr std::array<std::string_view, 5> kLevels{"line", "names", "signatures", "declarations", "full"};
 
-std::optional<FoldLevel> levelOf(std::string_view name)
+}  // namespace
+
+std::optional<FoldLevel> parseFoldLevel(std::string_view name)
 {
+    if (name == "context") return FoldLevel::signatures;
     const auto at = std::ranges::find(kLevels, name);
     if (at == kLevels.end()) return std::nullopt;
     return static_cast<FoldLevel>(at - kLevels.begin());
 }
 
-}  // namespace
+std::optional<FoldTextFormat> parseFoldTextFormat(std::string_view name)
+{
+    if (name == "descriptive") return FoldTextFormat::descriptive;
+    if (name == "ranges") return FoldTextFormat::ranges;
+    return std::nullopt;
+}
+
+std::optional<FoldLineNumbers> parseFoldLineNumbers(std::string_view name)
+{
+    if (name == "all") return FoldLineNumbers::all;
+    if (name == "nonWhitespace") return FoldLineNumbers::nonWhitespace;
+    if (name == "folds") return FoldLineNumbers::folds;
+    return std::nullopt;
+}
+
+FoldRequest foldSetting(const FileRef& file, std::string_view target, FoldLevel level)
+{
+    FoldRequest setting{file.path, std::string(target), FoldRequestKind::summary, level, file.revision};
+    setting.apply = FoldApply::target;
+    if (!target.starts_with(file.path) || target.size() <= file.path.size() || target[file.path.size()] != '#')
+        return setting;
+
+    const auto outlineTarget = target.substr(file.path.size() + 1);
+    if (outlineTarget == "*" || outlineTarget == "**") {
+        setting.target = file.path;
+        setting.apply = outlineTarget == "*" ? FoldApply::children : FoldApply::subtree;
+    } else if (outlineTarget.ends_with("/*") || outlineTarget.ends_with("/**")) {
+        const bool recursive = outlineTarget.ends_with("/**");
+        setting.target.resize(target.size() - (recursive ? 3 : 2));
+        setting.apply = recursive ? FoldApply::subtree : FoldApply::children;
+    }
+    return setting;
+}
 
 std::expected<std::string, std::string> foldToolJson(std::string_view request)
 {
@@ -36,29 +73,31 @@ std::expected<std::string, std::string> foldToolJson(std::string_view request)
     if (input["path"].get_string().get(path) || path.empty() || path.size() > 1024 ||
         input["text"].get_string().get(text) || text.size() > 256 * 1024 ||
         input["level"].get_string().get(level)) return std::unexpected("Expected path, text and level within the folding limits");
-    const auto initial = levelOf(level);
+    const auto initial = parseFoldLevel(level);
     if (!initial) return std::unexpected("Unknown fold level");
 
     FoldTextOptions textOptions;
     if (const auto field = input["textFormat"]; field.error() != simdjson::NO_SUCH_FIELD) {
         std::string_view format;
-        if (field.get_string().get(format) || (format != "descriptive" && format != "ranges"))
-            return std::unexpected("Expected textFormat descriptive or ranges");
-        if (format == "ranges") textOptions.format = FoldTextFormat::ranges;
+        if (field.get_string().get(format)) return std::unexpected("Invalid textFormat");
+        const auto parsed = parseFoldTextFormat(format);
+        if (!parsed) return std::unexpected("Expected textFormat descriptive or ranges");
+        textOptions.format = *parsed;
     }
     if (const auto field = input["lineNumbers"]; field.error() != simdjson::NO_SUCH_FIELD) {
         std::string_view numbering;
         if (field.get_string().get(numbering)) return std::unexpected("Invalid lineNumbers");
-        if (numbering == "nonWhitespace") textOptions.lineNumbers = FoldLineNumbers::nonWhitespace;
-        else if (numbering == "folds") textOptions.lineNumbers = FoldLineNumbers::folds;
-        else if (numbering != "all") return std::unexpected("Expected lineNumbers all, nonWhitespace or folds");
+        const auto parsed = parseFoldLineNumbers(numbering);
+        if (!parsed) return std::unexpected("Expected lineNumbers all, nonWhitespace or folds");
+        textOptions.lineNumbers = *parsed;
     }
 
     const FileRef file{kWorktreeRevision, std::string(path)};
     FoldSpec spec{*initial, {}};
+    spec.textOptions = textOptions;
     if (const auto budget = input["budget"]; budget.error() != simdjson::NO_SUCH_FIELD) {
         std::uint64_t bytes = 0;
-        if (budget.get_uint64().get(bytes) || bytes > 1024 * 1024) return std::unexpected("Invalid whole-file expansion budget");
+        if (budget.get_uint64().get(bytes) || bytes > 1024 * 1024) return std::unexpected("Invalid view budget");
         spec.budget = static_cast<std::size_t>(bytes);
     }
     if (auto threshold = input["autoExpandBodyLines"]; threshold.error() != simdjson::NO_SUCH_FIELD) {
@@ -71,6 +110,29 @@ std::expected<std::string, std::string> foldToolJson(std::string_view request)
         if (requests.get_array().get(actions) || actions.size() > 64) return std::unexpected("Expected at most 64 folding actions");
         for (const auto action : actions) {
             std::string_view target, kind;
+            const auto foldLevel = action["fold"];
+            const auto reveal = action["reveal"];
+            const bool setsLevel = foldLevel.error() != simdjson::NO_SUCH_FIELD;
+            const bool revealsRange = reveal.error() != simdjson::NO_SUCH_FIELD;
+            if (setsLevel || revealsRange) {
+                if ((setsLevel && revealsRange) || action["kind"].error() != simdjson::NO_SUCH_FIELD ||
+                    action["scope"].error() != simdjson::NO_SUCH_FIELD || action["apply"].error() != simdjson::NO_SUCH_FIELD)
+                    return std::unexpected("Use either a fold or reveal action, with scope in the fold target");
+                if (setsLevel) {
+                    std::string_view name;
+                    if (action["target"].get_string().get(target) || target.size() > 1024 || foldLevel.get_string().get(name))
+                        return std::unexpected("Expected a fold action with target and level");
+                    const auto parsed = parseFoldLevel(name);
+                    if (!parsed) return std::unexpected("Unknown fold level");
+                    spec.requests.push_back(foldSetting(file, target, *parsed));
+                } else {
+                    if (reveal.get_string().get(target) || target.size() > 1024 ||
+                        action["target"].error() != simdjson::NO_SUCH_FIELD)
+                        return std::unexpected("Expected a reveal action with one source range");
+                    spec.requests.push_back({file.path, std::string(target), FoldRequestKind::revealRange, {}, file.revision});
+                }
+                continue;
+            }
             if (action["target"].get_string().get(target) || target.size() > 1024 || action["kind"].get_string().get(kind))
                 return std::unexpected("Expected an action with target and kind");
             FoldRequest fold{file.path, std::string(target), FoldRequestKind::expand, {}, file.revision};
@@ -81,7 +143,7 @@ std::expected<std::string, std::string> foldToolJson(std::string_view request)
                 fold.steps = static_cast<int>(steps);
                 if (auto reference = action["fromLevel"]; reference.error() != simdjson::NO_SUCH_FIELD) {
                     std::string_view value;
-                    if (reference.get_string().get(value) || !(fold.referenceLevel = levelOf(value)))
+                    if (reference.get_string().get(value) || !(fold.referenceLevel = parseFoldLevel(value)))
                         return std::unexpected("Invalid adjustment reference level");
                 }
             } else if (kind == "revealSourceRange") {
@@ -90,7 +152,7 @@ std::expected<std::string, std::string> foldToolJson(std::string_view request)
                 fold.kind = kind == "detail" ? FoldRequestKind::detail : FoldRequestKind::summary;
                 if (const auto parameter = action["level"]; parameter.error() != simdjson::NO_SUCH_FIELD) {
                     std::string_view value;
-                    if (parameter.get_string().get(value) || !(fold.level = levelOf(value))) return std::unexpected("Invalid action level");
+                    if (parameter.get_string().get(value) || !(fold.level = parseFoldLevel(value))) return std::unexpected("Invalid action level");
                 }
             } else if (kind != "expand") {
                 return std::unexpected("Unknown folding action");
@@ -125,69 +187,84 @@ std::expected<std::string, std::string> foldToolJson(std::string_view request)
     } else {
         simdjson::dom::array spans;
         if (selection.get_array().get(spans) || spans.size() > 512) return std::unexpected("Invalid projection selection");
-        const auto implicitAdjustment = [](const FoldRequest& request) {
-            return request.kind == FoldRequestKind::adjust && request.steps != 0 && !request.referenceLevel;
-        };
-        bool skippedAdjustment = false;
-        if (std::ranges::any_of(spec.requests, implicitAdjustment)) {
-            std::optional<std::string_view> firstLevel;
-            for (const auto span : spans) {
-                std::string_view grade;
-                if (span["level"].get_string().get(grade)) return std::unexpected("Invalid projection detail");
-                if (firstLevel && grade != *firstLevel) {
-                    std::erase_if(spec.requests, implicitAdjustment);
-                    skippedAdjustment = true;
-                    break;
-                }
-                firstLevel = grade;
-            }
-        }
-        struct IndexedView { FoldView view; std::vector<const FoldRow*> rows; };
-        std::map<FoldLevel, IndexedView> projected;
+        struct SelectionSpan { int first, last; FoldLevel level; };
+        std::vector<SelectionSpan> selected;
         int previous = 0;
         for (const auto span : spans) {
-            int first = 0, last = 0;
-            std::int64_t start = 0, end = 0;
+            std::int64_t first = 0, last = 0;
             std::string_view grade;
-            if (span["first"].get_int64().get(start) || span["last"].get_int64().get(end) || start <= previous ||
-                end < start || end > 256 * 1024 + 1 || span["level"].get_string().get(grade))
+            if (span["first"].get_int64().get(first) || span["last"].get_int64().get(last) || first <= previous ||
+                last < first || last > 256 * 1024 + 1 || span["level"].get_string().get(grade))
                 return std::unexpected("Invalid projection span");
-            first = static_cast<int>(start);
-            last = static_cast<int>(end);
-            const auto detail = levelOf(grade);
+            const auto detail = parseFoldLevel(grade);
             if (!detail) return std::unexpected("Invalid projection detail");
-            previous = last;
-            auto [entry, inserted] = projected.try_emplace(*detail);
-            if (inserted) {
-                spec.level = *detail;
-                auto& index = entry->second;
-                index.view = std::move(foldView(source, {file}, spec).front().view);
-                for (const auto& row : index.view.rows) {
-                    if (row.kind == FoldRowKind::source || row.kind == FoldRowKind::fold) index.rows.push_back(&row);
+            previous = static_cast<int>(last);
+            selected.push_back({static_cast<int>(first), previous, *detail});
+        }
+        const bool mixed = !selected.empty() && std::ranges::any_of(selected, [&](const auto& span) {
+            return span.level != selected.front().level;
+        });
+        const bool skippedAdjustment = mixed && std::erase_if(spec.requests, [](const FoldRequest& request) {
+            return request.kind == FoldRequestKind::adjust && request.steps != 0 && !request.referenceLevel;
+        }) != 0;
+        const auto budget = std::exchange(spec.budget, std::nullopt);
+        const auto project = [&](FoldLevel ceiling) {
+            struct IndexedView { FoldView view; std::vector<const FoldRow*> rows; };
+            std::map<FoldLevel, IndexedView> projected;
+            FoldView combined;
+            for (const auto& [first, last, grade] : selected) {
+                const auto level = std::min(grade, ceiling);
+                auto [entry, inserted] = projected.try_emplace(level);
+                if (inserted) {
+                    spec.level = level;
+                    auto& index = entry->second;
+                    index.view = std::move(foldView(source, {file}, spec).front().view);
+                    for (const auto& row : index.view.rows)
+                        if (row.kind == FoldRowKind::source || row.kind == FoldRowKind::fold) index.rows.push_back(&row);
+                }
+                const auto& [plan, rows] = entry->second;
+                const auto rowEnding = [&](const FoldRow* row) {
+                    return row->kind == FoldRowKind::source ? row->number : plan.folds[row->foldIndex].last;
+                };
+                for (auto found = std::ranges::lower_bound(rows, first, {}, rowEnding); found != rows.end(); ++found) {
+                    auto row = **found;
+                    if ((row.kind == FoldRowKind::source ? row.number : plan.folds[row.foldIndex].first) > last) break;
+                    if (row.kind == FoldRowKind::source) {
+                        if (row.number >= first) combined.rows.push_back(std::move(row));
+                        continue;
+                    }
+                    auto fold = plan.folds[row.foldIndex];
+                    if (fold.first < first || fold.last > last) {
+                        fold.first = std::max(fold.first, first);
+                        fold.last = std::min(fold.last, last);
+                        fold.target = std::to_string(fold.first) + "-" + std::to_string(fold.last);
+                        fold.label = fold.target;
+                        row.text.clear();
+                    }
+                    row.foldIndex = combined.folds.size();
+                    combined.folds.push_back(std::move(fold));
+                    combined.rows.push_back(std::move(row));
                 }
             }
-            const auto& index = entry->second;
-            const auto& plan = index.view;
-            auto rowEnding = [&](const FoldRow* row) {
-                return row->kind == FoldRowKind::source ? row->number : plan.folds[row->foldIndex].last;
-            };
-            for (auto found = std::ranges::lower_bound(index.rows, first, {}, rowEnding); found != index.rows.end(); ++found) {
-                auto row = **found;
-                if ((row.kind == FoldRowKind::source ? row.number : plan.folds[row.foldIndex].first) > last) break;
-                if (row.kind == FoldRowKind::source && row.number >= first && row.number <= last) view.rows.push_back(std::move(row));
-                if (row.kind != FoldRowKind::fold) continue;
-                auto fold = plan.folds[row.foldIndex];
-                if (fold.last < first || fold.first > last) continue;
-                if (fold.first < first || fold.last > last) {
-                    fold.first = std::max(fold.first, first);
-                    fold.last = std::min(fold.last, last);
-                    fold.target = std::to_string(fold.first) + "-" + std::to_string(fold.last);
-                    fold.label = fold.target;
-                    row.text.clear();
-                }
-                row.foldIndex = view.folds.size();
-                view.folds.push_back(std::move(fold));
-                view.rows.push_back(std::move(row));
+            return combined;
+        };
+        view = project(FoldLevel::full);
+        if (budget && !selected.empty()) {
+            const auto requested = std::ranges::max(selected, {}, &SelectionSpan::level).level;
+            const bool retryLevel = !spec.requests.empty() || spec.autoExpandBodyLines > 0;
+            auto next = static_cast<int>(requested) - (retryLevel ? 0 : 1);
+            const auto fit = fitFoldBudget(*budget, foldViewCost(view, textOptions), [&]() -> std::optional<std::size_t> {
+                if (next < static_cast<int>(FoldLevel::line)) return std::nullopt;
+                spec.requests.clear();
+                spec.autoExpandBodyLines = 0;
+                view = project(static_cast<FoldLevel>(next--));
+                return foldViewCost(view, textOptions);
+            });
+            if (fit.outcome != FoldBudgetOutcome::requested) {
+                const auto message = fit.outcome == FoldBudgetOutcome::minimum ?
+                    "(minimum projection summaries need {} bytes; exceed the {} byte view budget)" :
+                    "(projection reduced to {} bytes for the {} byte view budget)";
+                view.rows.push_back({FoldRowKind::notice, std::vformat(message, std::make_format_args(fit.bytes, *budget))});
             }
         }
         if (skippedAdjustment)

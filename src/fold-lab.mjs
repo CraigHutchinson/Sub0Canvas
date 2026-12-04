@@ -1,4 +1,4 @@
-import { compactFoldRequests, foldBackActions, foldBackFileActions, isFileAction, levelDrag } from './fold-lab-actions.mjs';
+import { compactFoldRequests, foldActionInput, foldBackActions, foldBackFileActions, foldTerminalCommand, isFileAction, levelDrag } from './fold-lab-actions.mjs';
 import { combineSignatureRows, compactBlankRows } from './fold-lab-rows.mjs';
 import { setupSavedViews } from './saved-views.mjs';
 const byId = (id) => document.getElementById(id);
@@ -264,7 +264,9 @@ function show(result, invocation) {
         command.append(element('summary', 'Command'));
         command.addEventListener('toggle', () => {
             if (!command.open || command.childElementCount > 1) return;
-            const input = element('pre', JSON.stringify({ ...invocation.request, requests: [action] }, null, 2));
+            const request = { ...invocation.request, requests: [foldActionInput(result.path, action)] };
+            if (request.text !== undefined) command.append(element('pre', foldTerminalCommand(request)));
+            const input = element('pre', JSON.stringify(request, null, 2));
             input.tabIndex = 0;
             command.append(element('p', invocation.command), input);
         });
@@ -281,13 +283,15 @@ function show(result, invocation) {
 
 function withFoldRequests(request, requests) {
     const { requests: previous, ...base } = request;
-    return requests.length ? { ...base, requests } : base;
+    return requests.length ? { ...base, requests: requests.map((action) => foldActionInput(base.path, action)) } : base;
 }
 
 async function refresh() {
     const ticket = ++generation;
     current = undefined;
     inspectRequest = undefined;
+    byId('terminal-command').textContent = '';
+    byId('terminal-replay').hidden = true;
     byId('raw-command').textContent = '';
     byId('raw-request').textContent = '';
     byId('raw-canvas-text').textContent = '';
@@ -305,7 +309,7 @@ async function refresh() {
     const budget = controls.get('budget');
     const threshold = controls.get('autoExpandBodyLines');
     try {
-        if (!budget.value || !budget.validity.valid) throw new Error('Enter a whole-file budget from 0 to 1048576 bytes.');
+        if (!budget.value || !budget.validity.valid) throw new Error('Enter a view budget from 0 to 1048576 bytes.');
         if (!threshold.value || !threshold.validity.valid) throw new Error('Enter a nonnegative short-body line limit.');
         const actions = applied.map((entry) => entry.action);
         const projected = savedViews?.active;
@@ -337,8 +341,13 @@ async function refresh() {
             } catch {
                 // The exact original request remains usable if a comparison fails.
             }
-            if (!cancelled())
-                byId('raw-request').textContent = JSON.stringify(withFoldRequests(invocation.request, compact), null, 2);
+            if (cancelled()) return;
+            const replay = withFoldRequests(invocation.request, compact);
+            if (!projected) {
+                byId('terminal-command').textContent = foldTerminalCommand(replay);
+                byId('terminal-replay').hidden = false;
+            }
+            byId('raw-request').textContent = JSON.stringify(replay, null, 2);
         })();
         if (byId('raw-command-panel').open) inspectRequest();
         const counts = result.rows.filter((row) => row.kind === 'fold').length;

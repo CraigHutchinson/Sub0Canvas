@@ -119,23 +119,31 @@ the file summary, or apply a detail level to a named target or line range. In th
 range. Select a named scope and choose its **Summary level**. **Apply level to** selects the scope itself, its direct children, or its entire subtree.
 Drag a sidebar level chip horizontally to preview a level and vertically to preview its application scope. A collapsed parent can keep its children's levels until you open the parent again.
 Use **Reveal range** for a positional source range and **Undo scope change** to restore earlier choices.
-**Raw command** shows how to reproduce the current view without replaying superseded actions. Open **Command** on an applied action to replay that action by itself.
-For an active saved view, both show requests for the current projection session. **Raw canvas text** uses range prefixes such as `8-9| __init__`;
+**Raw command** shows a terminal replay from the checkout root and its JSON equivalent, without superseded actions. Open **Command** on an applied action
+to replay that action by itself. For an active saved view, both show requests for the current projection session. **Raw canvas text** uses range prefixes such as `8-9| __init__`;
 choose which source lines are numbered. **Copy canvas** copies the selected text format.
 The canvas compacts adjacent blank lines into the surrounding rows and preserves their source coordinates and copied text.
 Adjacent body folds share their single-line function or method signature. **File structure** shows the same hierarchy the
 fold planner uses. **Auto-expand bodies up to (lines)** defaults to zero.
-The whole-file expansion budget controls requests to unfold the entire file. The lab reads its tracked sample files.
+The view budget limits rendered content. If the requested view is too large, the planner chooses a lower level and keeps at least a one-line summary. The lab reads its tracked sample files.
 
 **Run checks** exercises the scenarios declared in [the capability manifest](fixtures/fold-lab/capabilities.json). When
 both API modes are configured, it also compares their rows and rendered text. The controls, API choices, and scenarios
 come from that manifest. Both modes call the same C++ folding utility through `sub0canvas fold --request` or
 `sub0canvas.fold_json(request_json)`. The utility takes JSON containing `path` (language detection), `text` (inline source),
 `level`, optional `budget` (bytes), and optional ordered `requests`. Each request supplies a `target` and a `kind`.
-Use `{"kind":"setFoldLevel","target":"Route","level":"names","scope":"children"}` to set an exact level or
-`{"kind":"revealSourceRange","target":"8-9"}` to reveal a positional range. Add `autoExpandBodyLines` only for a positive limit.
+Use `{"target":"src/routes.py#Route/*","fold":"names"}` to set an exact level or `{"reveal":"8-9"}` to reveal a positional range. Add `autoExpandBodyLines` only for a positive limit.
 The result carries `path`, `rendered`, and structured `rows` with source line numbers or fold ranges. See the
 [folding request contract](docs/FOLDING.md#44-requests) for the text options and existing client commands.
+
+From a checkout, a terminal or shell agent can read a file and choose its level directly:
+
+```sh
+sub0canvas fold src/routes.py context
+sub0canvas fold src/routes.py context --fold 'src/routes.py#Route/*' names --reveal 8-9
+```
+
+`context` is the signatures/headings level. Quote wildcard targets in the shell. Run `sub0canvas fold --help` for text and budget options.
 
 For an out-of-tree build, set `SUB0CANVAS_EXE` to the built CLI. To enable the Python SDK mode, set
 `SUB0CANVAS_SDK_PYTHON` to the Python interpreter used for the SDK build and `SUB0CANVAS_SDK_PATH` to the build's

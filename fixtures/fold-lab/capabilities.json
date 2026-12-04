@@ -31,7 +31,7 @@
     {"key": "target", "label": "Target", "type": "text", "placeholder": "Symbol, label, or 12-15", "max": 1024},
     {"key": "apply", "label": "Apply level to", "type": "select", "choices": "apply", "initial": "target"},
     {"key": "autoExpandBodyLines", "label": "Auto-expand bodies up to (lines)", "type": "number", "min": 0, "max": 262144, "initial": 0},
-    {"key": "budget", "label": "Whole-file expansion budget (bytes)", "type": "number", "min": 0, "max": 1048576, "initial": 65536}
+    {"key": "budget", "label": "View budget (bytes)", "type": "number", "min": 0, "max": 1048576, "initial": 65536}
   ],
   "actions": [
     {"id": "refold", "label": "Undo scope change"},

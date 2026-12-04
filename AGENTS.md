@@ -149,6 +149,8 @@ assistant's local memory, a chat, a session card). When the owner gives a new st
 * **The one gate that may be skipped, for now:** the timing gate, as [RESUME.md](docs/RESUME.md) "Performance gate" says; never the others.
 * **The backbone is C++** (owner, 2026-12-03). Sub0Canvas and Sub0Squad are built as a C++ backbone: outlining, folding, edits and claims have one
   implementation, in C++. The Python viewer is wanted and stays, as a client of the C++ browse API; it implements none of the backbone.
+* **Keep terminal and agent actions direct** (owner, 2026-12-04). A local operation that takes ordinary arguments should be usable as a short command with readable text output.
+  JSON is an interchange form for Web and programmatic clients. All forms map to the same typed operation in the backbone. See [DECISIONS.md](docs/DECISIONS.md#13-terminal-commands-and-interchange).
 * **Ask before downloads, installs or credentials.**
 * **Do not stop at an open question** (2026-11-30): take the best-judgment choice, record it as provisional in [DECISIONS.md](docs/DECISIONS.md) section 9 with each
   arm's pros and cons and the real data or use case that would settle it, and reassess it when that exists; where one must be settled to go on, measure the arms

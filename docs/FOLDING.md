@@ -135,8 +135,10 @@ drops below names.
 A structural request addresses a **scope** by its native outline target. Scope ancestry comes from the outline traversal.
 A **source range** is a revision-bound interval used for precise source reads. Two scopes may have equal source ranges.
 
-- **Set fold level** sends `{"kind":"setFoldLevel","target":"Route","level":"names","scope":"children"}`. The required scope is `target`, `children`, or `subtree`.
-  The level is absolute. Use `{"kind":"revealSourceRange","target":"8-9"}` for a positional read.
+- **Set fold level** sends `{"target":"src/routes.py#Route/*","fold":"names"}`. The level is absolute. Use `{"reveal":"8-9"}` for a positional read.
+  A plain target selects itself. The outline suffix `#*` selects a file's immediate children and `#**` selects the file and all descendants.
+  For named scopes, `#Route/*` selects immediate children and `#Route/**` includes the named scope and all descendants. Resolution follows outline ancestry.
+  Existing `setFoldLevel` and `revealSourceRange` requests still work. Use the explicit `scope` form to address a literal name that ends in a wildcard suffix.
 - Existing clients can send `summary` for an absolute level or `adjust` with signed `steps`. The planner saturates an adjustment at Line and Full.
   An optional `fromLevel` declares a common reference level for mixed-detail projections. The planner accepts one through four levels in either direction
   and treats zero as a no-op. A mixed-detail projection requires an explicit reference or an exact summary.
@@ -157,9 +159,27 @@ such as `8-8|`. The `lineNumbers` setting takes `all`, `nonWhitespace`, or `fold
 the structured rows retain every coordinate. The default renderer stays descriptive with all source lines numbered. The text options affect presentation;
 they use the same folding policy and budget.
 
+The terminal command reads its source file directly. Use `sub0canvas fold FILE context` for the signatures/headings level,
+`--fold TARGET LEVEL` to add an absolute setting, or `--reveal FIRST-LAST` to show a source range. The CLI and JSON adapter call
+the same planner. Each command renders its input request from the specified file, so a team can replay it without hidden session state.
+
 ### 4.5 The budget picks levels deterministically
 
-Cost is the rendered size of a target at a level, in characters (pure, no tokenizer in the library); a consumer that has a tokenizer passes a cost function,
+The current planner measures the selected text format after applying the initial level and the requested actions. When the content exceeds its budget,
+it tries the file's levels in descending order without the extra expansions. It reports the resulting level and keeps at least one summary per file or
+per selected projection span. Those minimum summaries and diagnostics can exceed very small budgets. A saved view measures the combined, clipped
+projection so text outside the selection cannot consume its allowance.
+
+Both file and projected views use the same budget fitter. Its candidate policy stages the next reduction and supplies the total byte cost. The fitter
+stops at the first candidate that fits, or retains the policy's minimum candidate. A workspace policy can supply incremental totals computed from cached
+scope costs through this same interface.
+
+**Follow-up.** Give the most recently expanded scopes and source ranges first claim on available detail. Keep explicit demands in view according to
+their priority and use stable source order to break ties. Cache per-scope costs and update the affected scope and its ancestors after an action instead
+of rendering the entire document to test each candidate. Prove budget adherence and preservation of recent expansions across large documents, overlapping
+scopes, and saved-view changes. Gate deterministic work counts and use Sub0Perf for local timing comparisons.
+
+The planned policy picker below uses a per-target cost. Cost is the rendered size of a target at a level, in characters (pure, no tokenizer in the library); a consumer that has a tokenizer passes a cost function,
 which must be pure. Given a budget:
 
 1. Every target starts at its policy level (4.3); requested targets are fixed at what was asked.
@@ -891,5 +911,5 @@ The lab omits `autoExpandBodyLines` when it is zero. An explicit `setFoldLevel` 
 
 **Visible-context shortcut.** Native clients can use the planner's existing `detail` request. From a container summary it reveals
 the immediate child context. Repeated requests can expose declarations while leaving descendant bodies available as folds.
-**Full unfold** uses `expand` to show the whole selected scope recursively. Both a full-file request and an explicit Full
-file summary use the whole-file budget. A positional source-range fold still opens only its source range.
+**Full unfold** uses `expand` to show the whole selected scope recursively. Both initial detail and subsequent actions are subject to the
+[view budget](#45-the-budget-picks-levels-deterministically). A positional source-range action opens only its source range when it fits.

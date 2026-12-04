@@ -185,9 +185,10 @@ struct FoldSpec
     std::vector<FoldRequest> requests;
     std::vector<FoldOverlay> overlays{};
     std::size_t overlaysPerLine = 3;
-    std::optional<std::size_t> budget{};   ///< maximum rendered bytes for expanding a whole file
+    std::optional<std::size_t> budget{};   ///< content bytes per file, with a one-line summary as the minimum
     bool includeStructure = false;        ///< include the addressable hierarchy used to plan the rows
     std::size_t autoExpandBodyLines = 0;   ///< show a callable body in full when its source line count is at most this value
+    FoldTextOptions textOptions{};        ///< format used to measure the content budget
 };
 
 /// A view at one requested source revision. Missing and unknown files keep their status.
@@ -203,7 +204,7 @@ struct FoldFileView
 [[nodiscard]] std::vector<FoldFileView> foldView(const DocumentSource& source, const std::vector<FileRef>& files, const FoldSpec& spec = {});
 
 /// Size in bytes of the pinned textual rendering. No external tokenizer or context is read.
-[[nodiscard]] std::size_t foldViewCost(const FoldView& view);
+[[nodiscard]] std::size_t foldViewCost(const FoldView& view, FoldTextOptions options = {});
 /// Rendered bytes for a single target span at the selected level. Ambiguous or unknown addresses have no cost.
 [[nodiscard]] std::optional<std::size_t> foldTargetCost(const FileRef& file, const std::string& text,
                                                         std::string_view target, FoldLevel level, std::size_t autoExpandBodyLines = 0);

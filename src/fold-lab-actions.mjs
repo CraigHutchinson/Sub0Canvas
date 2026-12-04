@@ -61,3 +61,28 @@ export async function compactFoldRequests(actions, path, matches, { projected, c
     }
     return kept;
 }
+
+export function foldActionInput(path, action) {
+    if (action.kind === 'revealSourceRange') return { reveal: action.target };
+    if (action.scope === 'target') return { target: action.target, fold: action.level };
+    const wildcard = action.scope === 'children' ? '*' : '**';
+    const target = action.target === path ? path + '#' + wildcard :
+        (action.target.startsWith(path + '#') ? action.target : path + '#' + action.target) + '/' + wildcard;
+    return { target, fold: action.level };
+}
+
+// Printable POSIX shell arguments for the native terminal client.
+export function foldTerminalCommand(input) {
+    const { path, level, requests, budget, autoExpandBodyLines, textFormat, lineNumbers } = input;
+    const levelWord = (name) => name === 'signatures' ? 'context' : name;
+    const args = ['sub0canvas', 'fold', path, levelWord(level), '--root', 'fixtures/fold-lab/sample'];
+    for (const action of requests ?? []) {
+        if (action.reveal) args.push('--reveal', action.reveal);
+        else args.push('--fold', action.target, levelWord(action.fold));
+    }
+    if (textFormat && textFormat !== 'descriptive') args.push('--format', textFormat);
+    if (lineNumbers && lineNumbers !== 'all') args.push('--line-numbers', lineNumbers);
+    if (budget !== undefined) args.push('--budget', String(budget));
+    if (autoExpandBodyLines) args.push('--short-bodies', String(autoExpandBodyLines));
+    return args.map((arg) => /^[\w./-]+$/.test(arg) ? arg : "'" + arg.replaceAll("'", "'\\''") + "'").join(' ');
+}

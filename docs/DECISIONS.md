@@ -193,3 +193,13 @@ A plain terminal block keeps common model output simple. A model emitting multip
 appear in the body. The token uses letters, digits, underscores or hyphens. All other lines are payload. The byte count
 remains available to programmatic callers that need to represent files without a terminating newline. The recorded cases for an unclosed fenced FILE and SEARCH inferred from a FILE now expect refusal.
 The owner accepted an independent Astra review of this decision on 2026-12-03.
+
+## 13. Terminal commands and interchange
+
+The owner's direction on 2026-12-04 is to make common terminal and agent actions readable as short commands. An action such as
+`sub0canvas fold src/routes.py context` reads the named source and emits the text a caller needs. JSON carries the same operation for
+Web, SDK, and other programmatic clients. Native clients can pass typed requests directly. Each form uses the same planner.
+
+The wildcard suffixes in [the folding request contract](FOLDING.md#44-requests) are a provisional convenience. They separate the file syntax from
+the outline syntax and collapse target and scope into one operand. The explicit scope form is useful for literal addresses and remains accepted.
+Revisit the shorthand when the same commands operate on folders and saved views across multiple repositories.

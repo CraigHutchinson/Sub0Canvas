@@ -72,7 +72,7 @@ test('the raw folding request reproduces the canvas output', { skip: !exe && 'bu
     const { choices } = await (await fetch(origin + '/fold-lab/capabilities')).json();
     const input = { path: 'src/routes.py', level: 'signatures', budget: 65536, structure: true,
         textFormat: 'ranges', lineNumbers: 'nonWhitespace',
-        requests: [{ kind: 'setFoldLevel', target: 'Route', scope: 'children', level: 'full' }] };
+        requests: [{ target: 'src/routes.py#Route/*', fold: 'full' }] };
     const direct = { ...input, text: samples[input.path] };
     const expected = JSON.parse(execFileSync(exe, ['fold', '--request'], { input: JSON.stringify(direct) }));
     for (const { value: mode } of choices.modes.filter(({ available }) => available)) {
@@ -87,6 +87,81 @@ test('the raw folding request reproduces the canvas output', { skip: !exe && 'bu
         assert.doesNotMatch(result.rendered, /^ +2\|/m);
         const positive = await request(origin, { ...input, mode, inspect: true, autoExpandBodyLines: 2 });
         assert.equal((await positive.json()).invocation.request.autoExpandBodyLines, 2);
+    }
+});
+
+test('the budget caps initial full views, local expansions, and selected spans', { skip: !exe && 'build the native CLI' }, async (t) => {
+    const path = 'src/routes.py';
+    const input = { path, text: samples[path], level: 'full', structure: true, textFormat: 'ranges', lineNumbers: 'all' };
+    const direct = (fields) => JSON.parse(execFileSync(exe, ['fold', '--request'], {
+        input: JSON.stringify({ ...input, ...fields }),
+    }));
+    const origin = await startCanvasServer(t, exe);
+    const { choices } = await (await fetch(origin + '/fold-lab/capabilities')).json();
+    for (const budget of [0, 1]) {
+        const minimal = direct({ budget });
+        assert.equal(minimal.structure.level, 'line');
+        assert.deepEqual(minimal.rows.filter((row) => row.kind !== 'notice').map(({ kind, first, last }) => [kind, first, last]),
+            [['fold', 1, 26]]);
+        assert.ok(minimal.rows.some((row) => row.kind === 'notice' && row.text.includes('budget')));
+        const { text, ...fields } = input;
+        for (const { value: mode } of choices.modes.filter(({ available }) => available))
+            assert.deepEqual(await (await request(origin, { ...fields, budget, mode })).json(), minimal);
+    }
+    const reveals = { level: 'context', requests: [{ target: path + '#Route/**', fold: 'full' }, { reveal: '22-26' }] };
+    const within = (view, budget) => {
+        const text = view.rendered.split('\n').filter((line) => line && !line.startsWith('(')).join('\n') + '\n';
+        assert.ok(Buffer.byteLength(text) <= budget, text);
+    };
+    for (const budget of [125, 320]) {
+        within(direct({ budget }), budget);
+        within(direct({ ...reveals, budget }), budget);
+    }
+    const selection = [{ first: 3, last: 3, level: 'full' }, { first: 11, last: 13, level: 'full' }];
+    const restricted = direct({ selection, budget: 1 });
+    assert.deepEqual(restricted.rows.filter((row) => row.kind !== 'notice').map(({ kind, first, last }) => [kind, first, last]),
+        [['fold', 3, 3], ['fold', 11, 13]]);
+    const justOneLine = direct({ selection: selection.slice(0, 1), budget: 32 });
+    assert.deepEqual(justOneLine.rows, [{ kind: 'source', line: 3, text: 'from pathlib import Path' }]);
+    within(justOneLine, 32);
+});
+
+test('terminal words and compact interchange produce the same view', { skip: !exe && 'build the native CLI' }, async (t) => {
+    const { foldActionInput, foldTerminalCommand } = await import('../src/fold-lab-actions.mjs');
+    const path = 'src/routes.py';
+    const file = 'fixtures/fold-lab/sample/' + path;
+    const origin = await startCanvasServer(t, exe);
+    const { choices } = await (await fetch(origin + '/fold-lab/capabilities')).json();
+    const input = { path, level: 'context', budget: 65536, textFormat: 'ranges', lineNumbers: 'folds', autoExpandBodyLines: 2 };
+    const children = foldActionInput(path, { kind: 'setFoldLevel', target: 'Route', level: 'names', scope: 'children' });
+    const reveal = foldActionInput(path, { kind: 'revealSourceRange', target: '12-13' });
+    const requests = [children, reveal];
+    assert.deepEqual(requests, [{ target: path + '#Route/*', fold: 'names' }, { reveal: '12-13' }]);
+    assert.equal(foldTerminalCommand({ ...input, requests }), 'sub0canvas fold ' + path +
+        " context --root fixtures/fold-lab/sample --fold '" + path + "#Route/*' names --reveal 12-13 --format ranges --line-numbers folds --budget 65536 --short-bodies 2");
+    const cli = (args) => execFileSync(exe, ['fold', file, ...args], { encoding: 'utf8' }).replaceAll('\r\n', '\n');
+    assert.equal(cli(['context']), cli([]));
+    const terminal = cli(['context', '--fold', file + '#Route/*', 'names', '--reveal', '12-13',
+        '--format', 'ranges', '--line-numbers', 'folds', '--budget', '65536', '--short-bodies', '2']);
+    for (const { value: mode } of choices.modes.filter(({ available }) => available)) {
+        const replay = await request(origin, { ...input, mode, requests });
+        assert.equal(replay.status, 200, mode);
+        assert.equal((await replay.json()).rendered, terminal, mode);
+        const render = async (requests) => (await request(origin, { ...input, mode, structure: true, requests })).json();
+        const base = await render([]);
+        const line = await render([{ target: path, fold: 'line' }]);
+        const rooted = execFileSync(exe, ['fold', path, 'context', '--root', 'fixtures/fold-lab/sample', '--fold', path, 'line',
+            '--format', 'ranges', '--line-numbers', 'folds', '--short-bodies', '2'], { encoding: 'utf8' }).replaceAll('\r\n', '\n');
+        assert.equal(rooted, line.rendered);
+        const direct = await render([{ target: path + '#*', fold: 'line' }]);
+        assert.equal(direct.structure.level, base.structure.level);
+        assert.equal(direct.structure.scopes.find(({ name }) => name === 'Route').level, 'line');
+        const recursive = await render([{ target: path + '#**', fold: 'full' }]);
+        assert.equal(recursive.structure.level, 'full');
+        assert.ok(recursive.structure.scopes.every(({ level }) => level === 'full'));
+        assert.deepEqual(recursive, await render([{ kind: 'setFoldLevel', target: path, scope: 'subtree', level: 'full' }]));
+        assert.equal((await request(origin, { ...input, mode,
+            requests: [{ ...children, scope: 'target' }] })).status, 422);
     }
 });
 
@@ -138,7 +213,7 @@ test('compact replay drops cancelled settings and preserves hidden child choices
     })).json();
     const expected = JSON.stringify(await low(refused));
     assert.deepEqual(await compactFoldRequests(refused, path, async (candidate) =>
-        JSON.stringify(await low(candidate)) === expected), refused);
+        JSON.stringify(await low(candidate)) === expected), [refused[1]]);
 });
 
 test('root-owned source gaps have an exact range, distinct from the file scope', { skip: !exe && 'build the native CLI' }, () => {
@@ -242,7 +317,7 @@ test('root Unfold shows context while Full unfold opens descendants recursively'
     const input = { mode: 'cli', path: 'src/routes.py', level: 'line', structure: true };
     const view = async (requests, budget) => (await request(origin, { ...input, requests, budget })).json();
     const unfold = { kind: 'detail', target: '' };
-    const context = await view([unfold], 1);
+    const context = await view([unfold], 65536);
     assert.ok(context.rows.some((row) => row.kind === 'source' && row.line === 3));
     assert.ok(context.rows.some((row) => row.kind === 'fold' && row.target === 'Route' && row.first === 6 && row.last === 20));
     assert.ok(context.rows.some((row) => row.kind === 'fold' && row.target === 'read_route' && row.first === 24));
@@ -363,7 +438,8 @@ test('application scope preserves hidden child levels and adjusts them from one 
     for (const target of ['Route', init.target, itinerary.target, reverse.target]) assert.equal(level(subtree, target), 'full');
     assert.ok(subtree.rows.some((row) => row.kind === 'fold' && row.target === 'read_route'));
     const refused = await evaluate([set('', 'full', 'subtree')], 'cli', 1);
-    assert.deepEqual(refused.rows.filter((row) => row.kind !== 'notice'), base.rows);
+    assert.deepEqual(refused.rows.filter((row) => row.kind !== 'notice').map(({ first, last, level }) => [first, last, level]),
+        [[1, base.structure.lines, 'line']]);
     assert.ok(refused.rows.some((row) => row.kind === 'notice' && row.text.includes('budget')));
     if (process.env.SUB0CANVAS_SDK_PYTHON) assert.deepEqual(await evaluate(edits, 'python'), hidden);
 });

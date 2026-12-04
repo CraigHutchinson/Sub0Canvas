@@ -1,6 +1,7 @@
 // Block discovery behind the provider seam (docs/BLOCK_DISCOVERY.md section 2.1; docs/REQUIREMENTS.md, R-BLK): every provider is total,
 // deterministic and returns well-formed nesting; the language is detected from the path, filename and first line; folding is a policy over the outline, so the
 // outline never depends on the view asked for; and the faults of BLOCK_DISCOVERY.md section 2 are pinned one by one (each case written first and seen failing).
+#include "sub0canvas/fold_budget.hpp"
 #include "sub0platform/testing/check.hpp"
 #include "sub0canvas/blocks.hpp"
 #include "sub0canvas/doc_layers.hpp"
@@ -127,6 +128,22 @@ int main()
         CHECK(!foldedViewFor("a.cpp", cpp, {}, 10000).contains('\r'));
         CHECK(!sectionViewFor("a.cpp", cpp, {}).contains('\r'));
         CHECK(!answerRead({"a.cpp", 1, 3, {}}, cpp).contains('\r'));
+    }
+    {   // The budget fitter consumes ranked incremental totals and stops when a candidate fits.
+        std::size_t calls = 0;
+        const auto unchanged = fitFoldBudget(3000, 3000, [&]() -> std::optional<std::size_t> {
+            ++calls;
+            return std::nullopt;
+        });
+        CHECK(unchanged.outcome == FoldBudgetOutcome::requested && calls == 0);
+        const auto fitted = fitFoldBudget(2480, 3000, [&]() -> std::optional<std::size_t> { return 3000 - ++calls; });
+        CHECK(fitted.outcome == FoldBudgetOutcome::reduced && fitted.bytes == 2480 && calls == 520);
+        const auto floor = fitFoldBudget(0, 10, [staged = false]() mutable -> std::optional<std::size_t> {
+            if (staged) return std::nullopt;
+            staged = true;
+            return 4;
+        });
+        CHECK(floor.outcome == FoldBudgetOutcome::minimum && floor.bytes == 4);
     }
     {   // overlay-unplaced-multi-file, target cost and the whole-file expansion budget
         const std::string text = "int f() {\n    first();\n    second();\n    third();\n    return 1;\n}\n";

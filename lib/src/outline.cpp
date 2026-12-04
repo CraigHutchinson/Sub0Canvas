@@ -1,3 +1,4 @@
+#include "sub0canvas/fold_budget.hpp"
 #include "sub0canvas/outline.hpp"
 #include "sub0canvas/markers.hpp"
 
@@ -727,12 +728,15 @@ FoldView detail::planFoldFile(const FileRef& file, const std::string& text, cons
     Ancestors summaries, independent;
     std::vector<NameDiagnostic> notices;
     std::vector<std::pair<int, int>> ranges;
+    std::optional<std::size_t> fullFileBytes;
+    auto baseLevel = spec.level;
+    auto shortBodies = spec.autoExpandBodyLines;
     const auto planRanges = [&](Levels* observed = nullptr) {
         Ancestors ancestors, reveals;
         if (!levels.empty()) markAncestors(root, levels, independent, ancestors, reveals);
-        FoldPlan plan(levels, ancestors, reveals, summaries, addresses, spec.autoExpandBodyLines);
+        FoldPlan plan(levels, ancestors, reveals, summaries, addresses, shortBodies);
         plan.observed = observed;
-        plan.plan(root, spec.level);
+        plan.plan(root, baseLevel);
         return std::move(plan.ranges);
     };
     const auto logicalLevel = [&](const OutlineNode* node, const Levels& observed, const std::vector<Hidden>& folds) {
@@ -791,9 +795,9 @@ FoldView detail::planFoldFile(const FileRef& file, const std::string& text, cons
         }
         const auto fullFileFits = [&] {
             if (selected != &root || !spec.budget) return true;
-            const auto required = foldViewCost(viewRows(lines, {}));
-            if (required <= *spec.budget) return true;
-            notices.push_back({std::format("(full file needs {} bytes; exceeds the {} byte view budget)", required, *spec.budget), false});
+            if (!fullFileBytes) fullFileBytes = foldViewCost(viewRows(lines, {}), spec.textOptions);
+            if (*fullFileBytes <= *spec.budget) return true;
+            notices.push_back({std::format("(full file needs {} bytes; exceeds the {} byte view budget)", *fullFileBytes, *spec.budget), false});
             return false;
         };
         const auto closeRanges = [&](const OutlineNode& scope) {
@@ -896,13 +900,43 @@ FoldView detail::planFoldFile(const FileRef& file, const std::string& text, cons
         }
     }
     Levels observed;
-    auto planned = planRanges(structure ? &observed : nullptr);
-    if (structure) {
+    auto planned = planRanges(structure || spec.budget ? &observed : nullptr);
+    const auto describe = [&] {
+        if (!structure) return;
         structure->level = logicalLevel(&root, observed, planned);
         for (std::size_t i = 0; i < names.size(); ++i)
             structure->scopes[i].level = logicalLevel(names[i].node, observed, planned);
-    }
+    };
+    describe();
+    const auto requested = spec.budget ? observed.at(&root) : spec.level;
     auto view = viewRows(std::move(lines), openSourceRanges(std::move(planned), ranges), file.path, file.revision);
+    if (spec.budget) {
+        const bool retryLevel = !levels.empty() || !ranges.empty() || shortBodies > 0;
+        auto next = static_cast<int>(requested) - (retryLevel ? 0 : 1);
+        bool staged = false;
+        const auto fit = fitFoldBudget(*spec.budget, foldViewCost(view, spec.textOptions), [&]() -> std::optional<std::size_t> {
+            if (next < static_cast<int>(FoldLevel::line)) return std::nullopt;
+            if (!staged) {
+                levels.clear();
+                summaries.clear();
+                independent.clear();
+                shortBodies = 0;
+                staged = true;
+            }
+            baseLevel = static_cast<FoldLevel>(next--);
+            observed.clear();
+            planned = planRanges(structure ? &observed : nullptr);
+            view = viewRows(splitLines(text), planned, file.path, file.revision);
+            return foldViewCost(view, spec.textOptions);
+        });
+        if (staged) describe();
+        if (fit.outcome != FoldBudgetOutcome::requested) {
+            const auto message = fit.outcome == FoldBudgetOutcome::minimum ?
+                "(minimum summary needs {} bytes; exceeds the {} byte view budget)" :
+                "(view reduced to {} bytes for the {} byte view budget)";
+            notices.push_back({std::vformat(message, std::make_format_args(fit.bytes, *spec.budget)), false});
+        }
+    }
     for (auto& notice : notices) view.rows.push_back({FoldRowKind::notice, std::move(notice.text)});
     if (outline.partial || outline.markerPartial) view.rows.push_back({FoldRowKind::notice, "(some fold targets are incomplete)"});
     return view;
@@ -938,12 +972,12 @@ std::vector<FoldFileView> foldView(const DocumentSource& source, const std::vect
     return views;
 }
 
-std::size_t foldViewCost(const FoldView& view)
+std::size_t foldViewCost(const FoldView& view, FoldTextOptions options)
 {
     std::size_t bytes = 0;
     writeFoldRows(view, [&]<class... Args>(std::format_string<Args...> format, Args&&... args) {
         bytes += std::formatted_size(format, std::forward<Args>(args)...);
-    });
+    }, options);
     return bytes;
 }
 
