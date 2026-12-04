@@ -182,3 +182,27 @@ test('root Unfold shows context while Full unfold opens descendants recursively'
         assert.ok((await view([unfold, whole], 1)).rows.some((row) => row.kind === 'notice' && row.text.includes('budget')));
     }
 });
+
+test('folding back the file restores its previous summary after unfolding descendants', { skip: !exe && 'build the native CLI' }, async (t) => {
+    const { foldBackActions, foldBackFileActions } = await import('../src/fold-lab-actions.mjs');
+    const origin = await startCanvasServer(t, exe);
+    const path = 'src/routes.py';
+    const input = { mode: 'cli', path, level: 'line', structure: true };
+    const view = async (applied) => (await request(origin, { ...input, requests: applied.map(({ action }) => action) })).json();
+    const action = (target, first, last) => ({ action: { kind: 'detail', target }, range: { first, last } });
+    const initial = await view([]);
+    const itinerary = initial.structure.scopes.find(({ name }) => name === 'itinerary');
+    const opened = [action(path, 1, 26), action('Route', 6, 20), action(itinerary.target, 11, 15), action('read_route', 23, 26)];
+    assert.ok((await view(opened)).rows.some((row) => row.kind === 'source' && row.line === 12));
+    const classClosed = foldBackActions(opened, 1, path);
+    assert.deepEqual(classClosed, [opened[0], opened[3]]);
+    const rows = (await view(classClosed)).rows;
+    assert.ok(rows.some((row) => row.kind === 'fold' && row.target === 'Route'));
+    assert.ok(rows.some((row) => row.kind === 'source' && row.line === 24));
+    assert.deepEqual(await view(foldBackActions(opened, 0, path)), initial);
+    assert.deepEqual(foldBackActions([opened[3], ...opened], 1, path), [opened[3]]);
+    assert.deepEqual(foldBackActions([{ action: { kind: 'expand', target: '' } }, ...opened.slice(1)], 0, path), []);
+    assert.deepEqual(foldBackFileActions(opened.slice(1), path), []);
+    const summary = { action: { kind: 'summary', target: path, level: 'signatures' } };
+    assert.deepEqual(foldBackFileActions([summary, ...opened.slice(1)], path), [summary]);
+});

@@ -117,7 +117,7 @@ Build the CLI, run `npm run serve`, and open the [folding lab](http://127.0.0.1:
 It opens a small route-planning project with Python, CMake and Markdown files. Choose a folder and file on the left, change
 the file summary, or apply a detail level to a named target or line range. In the canvas, use a line gutter to select its
 range. **Unfold** shows the next level of context. At a file or class summary it reveals immediate children. **Full unfold**
-recursively opens the selected scope. Use **Set summary** to choose an exact level and **Fold back** to undo an open action.
+recursively opens the selected scope. Use **Set summary** to choose an exact level and **Fold back** to close an open action and the descendant actions opened after it.
 The canvas compacts adjacent blank lines into the surrounding rows and preserves their source coordinates and copied text.
 Adjacent body folds share their single-line function or method signature. **File structure** shows the same hierarchy the
 fold planner uses. **Auto-expand bodies up to (lines)** defaults to zero.

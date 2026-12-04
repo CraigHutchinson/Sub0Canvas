@@ -1,3 +1,4 @@
+import { foldBackActions, foldBackFileActions, isFileAction } from './fold-lab-actions.mjs';
 import { combineSignatureRows, compactBlankRows } from './fold-lab-rows.mjs';
 import { setupSavedViews } from './saved-views.mjs';
 const byId = (id) => document.getElementById(id);
@@ -65,6 +66,18 @@ function removeAction(index) {
     refresh();
 }
 
+function foldBack(index) {
+    applied = foldBackActions(applied, index, value('file'));
+    refresh();
+}
+
+function foldBackFile() {
+    const remaining = foldBackFileActions(applied, value('file'));
+    if (remaining.length === applied.length) { status('The file already shows its summary.'); return; }
+    applied = remaining;
+    refresh();
+}
+
 function showStructure(result) {
     const pane = byId('file-structure');
     const structure = result.structure;
@@ -78,6 +91,8 @@ function showStructure(result) {
         selectTarget(result.path);
         perform('unfold');
     };
+    byId('file-fold-back').disabled = foldBackFileActions(applied, result.path).length === applied.length;
+    byId('file-fold-back').onclick = foldBackFile;
     byId('file-one-line').onclick = () => {
         selectTarget(result.path);
         perform('one-line');
@@ -116,7 +131,7 @@ function show(result) {
     const openedAt = new Map();
     for (const [index, entry] of applied.entries()) {
         if (entry.action.kind === 'summary') continue;
-        const inSection = (row) => row.kind === 'source' && (!entry.action.target || contains(entry.range, row.line));
+        const inSection = (row) => row.kind === 'source' && (isFileAction(entry, result.path) || contains(entry.range, row.line));
         const source = result.rows.find((row) => inSection(row) && row.text.trim()) ?? result.rows.find(inSection);
         const header = source && displayed.find(({ row }) => row.kind === 'source' && row.line === entry.header);
         const anchor = header ?? (source && displayed.find(({ first, last }) => first <= source.line && source.line <= last));
@@ -164,17 +179,17 @@ function show(result) {
         if (openedAt.has(display)) {
             line.classList.add('opened');
             for (const index of openedAt.get(display)) {
-                const { action, range } = applied[index];
-                const label = !action.target ? 'file' : range.first === range.last ? 'line ' + range.first :
+                const { range } = applied[index];
+                const label = isFileAction(applied[index], result.path) ? 'file' : range.first === range.last ? 'line ' + range.first :
                     'lines ' + range.first + '–' + range.last;
-                const fold = button('Fold back', () => removeAction(index));
+                const fold = button('Fold back', () => foldBack(index));
                 fold.setAttribute('aria-label', 'Fold back ' + label);
                 actions.append(fold);
             }
         } else if (row.kind === 'source') {
             const index = applied.findLastIndex((entry) => entry.action.kind !== 'summary' &&
-                (!entry.action.target || contains(entry.range, first)));
-            if (index >= 0) actions.append(button('Fold back', () => removeAction(index)));
+                (isFileAction(entry, result.path) || contains(entry.range, first)));
+            if (index >= 0) actions.append(button('Fold back', () => foldBack(index)));
         }
         const scope = row.kind === 'source' ? scopeByLine.get(row.line) : scopeByTarget.get(row.target);
         if (scope && (row.kind === 'source' || row.level !== 'line')) {
@@ -242,7 +257,11 @@ function rangeFor(target) {
     if (target === current?.path && current.structure?.lines) return { first: 1, last: current.structure.lines };
     const match = /^(\d+)-(\d+)$/.exec(target);
     if (match) return { first: Number(match[1]), last: Number(match[2]) };
-    const row = current?.rows.find((row) => row.kind === 'fold' && row.target === target);
+    const scopes = current?.structure?.scopes ?? [];
+    const exact = scopes.find((scope) => scope.target === target);
+    const named = scopes.filter((scope) => scope.name === target);
+    const row = exact ?? (named.length === 1 ? named[0] : undefined) ??
+        current?.rows.find((row) => row.kind === 'fold' && row.target === target);
     return row ? { first: row.first, last: row.last } : undefined;
 }
 
@@ -255,13 +274,17 @@ async function perform(id) {
         const action = { kind: spec.kind, target: spec.target === 'file' ? '' : target };
         if (spec.levelControl) action.level = value(spec.levelControl);
         if (spec.level) action.level = spec.level;
-        applied.push({ action, range: action.target ? selectedRange ?? rangeFor(target) : undefined, header: selectedHeader });
+        applied.push({ action, range: action.target ? rangeFor(action.target) ?? selectedRange : undefined, header: selectedHeader });
     } else if (id === 'refold') {
         const range = selectedRange ?? rangeFor(target);
-        const index = applied.findLastIndex((entry) => entry.action.target === target ||
-            (range && (entry.action.target === '' || contains(entry.range, range.first, range.last))));
+        const path = value('file');
+        if (!target || target === path) { foldBackFile(); return; }
+        const index = applied.findLastIndex((entry) => entry.action.kind !== 'summary' &&
+            (entry.action.target === target ||
+            (range && (isFileAction(entry, path) || contains(entry.range, range.first, range.last)))));
         if (index < 0) { status('This target has no applied action to undo.'); return; }
-        applied.splice(index, 1);
+        foldBack(index);
+        return;
     } else if (id === 'reset') {
         applied = [];
         controls.get('level').value = capabilities.controls.find((control) => control.key === 'level').initial;
