@@ -116,7 +116,8 @@ text read. Real checkout paths stay out of the structured rows.
 
 The wide fixture returns 128 children on the first page. The `entriesListed` counter records 129 materialized immediate children on the cold listing
 and zero additional entries on the next cached page. This separates page size from backend work. F8 still needs to settle the bound for a cold, very
-wide directory.
+wide directory. The full Firefox dogfood walk at the same Squad pin listed 529 directory entries and expanded 2,237 targets.
+The live walk took 9.57 s with 18 ms p95 file paint. The captured-response control performed zero directory or file reads.
 
 ## Native desktop viewer
 
