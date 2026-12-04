@@ -172,3 +172,7 @@ are built on one reader.
 24. **Generate the third-party license registry** ([brief](sessions/dependency-license-registry.md)). Use the dependencies resolved by CMake to generate
     the registry, release notices and SPDX SBOM from one inventory. Prove the approach on the Tree-sitter grammars and optional viewers, then gate
     missing or changed license evidence in CI. Reuse that inventory for the Tree-sitter notices once it reproduces the existing attributions.
+25. **Safe Canvas writes and Unix-style tooling** ([Astra-reviewed brief](sessions/write-tooling.md)). Start with virtual draft files that materialize through
+    create-if-absent, directional insertion with explicit newline policy, and last-put reads. Then prove guarded continuation seams and ordered batches with
+    typed references and transactional publication. Define a narrow Unix-style CLI and tool subset first, with exact patching and constrained awk/sed later.
+    Reuse the edit-bound and scratch-block contracts, and give every tool explicit defaults and repair hints.

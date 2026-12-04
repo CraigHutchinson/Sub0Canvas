@@ -40,6 +40,7 @@ Backlog: <item>. Design: <BACKBONE.md section and slice>.
 
 | Brief | Task |
 |---|---|
+| [write-tooling.md](write-tooling.md) | Virtual draft files, safe writes, cursor reads, ordered batches and Unix-style CLI operations |
 | [canvas-front-door.md](canvas-front-door.md) | **Part of the next milestone, the Canvas backbone:** the viewer as the backbone of the portal view (the front door): shell, provider, follow, layer views, link health, deep links |
 | [agent-review/](agent-review/README.md) | The agent takes part in a review round: review commands, git-ref log, `sub0canvas review` (four packages left) |
 | [folding/](folding/README.md) | Folding and outlining: wrong writes (E1-E8), the tree-sitter default, coherence (C1-C8), hard edit bounds (four packages) |
