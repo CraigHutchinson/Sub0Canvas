@@ -873,3 +873,8 @@ with its body fold when they are adjacent. It still sends the exact body range w
 leave callable bodies with at most that many source lines visible. The count excludes the signature and a closing delimiter.
 An explicit `summary` request selects an absolute level for a named scope or the file and supersedes earlier open requests inside it.
 The lab uses this request for **One-line summary** and **Set summary**. Later requests can reopen the scope or its children.
+
+**Unfolding levels.** The lab's **Unfold** is the planner's relative `detail` request. From a container summary it reveals
+the immediate child context. Repeated requests can expose declarations while leaving descendant bodies available as folds.
+**Full unfold** uses `expand` to show the whole selected scope recursively. Both a full-file request and an explicit Full
+file summary use the whole-file budget. A positional source-range fold still opens only its source range.

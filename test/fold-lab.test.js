@@ -162,3 +162,23 @@ test('short body threshold and ordered one-line summaries apply to named scopes'
         assert.deepEqual(await evaluate({ ...collapseRequest, mode: 'python' }), collapsed);
     }
 });
+
+test('root Unfold shows context while Full unfold opens descendants recursively', { skip: !exe && 'build the native CLI' }, async (t) => {
+    const origin = await startCanvasServer(t, exe);
+    const input = { mode: 'cli', path: 'src/routes.py', level: 'line', structure: true };
+    const view = async (requests, budget) => (await request(origin, { ...input, requests, budget })).json();
+    const unfold = { kind: 'detail', target: '' };
+    const context = await view([unfold], 1);
+    assert.ok(context.rows.some((row) => row.kind === 'source' && row.line === 3));
+    assert.ok(context.rows.some((row) => row.kind === 'fold' && row.target === 'Route' && row.first === 6 && row.last === 20));
+    assert.ok(context.rows.some((row) => row.kind === 'fold' && row.target === 'read_route' && row.first === 24));
+    const more = await view([unfold, unfold, unfold]);
+    assert.ok(more.rows.some((row) => row.kind === 'fold' && row.first === 12));
+    assert.ok(more.rows.some((row) => row.kind === 'notice' && row.text.includes('unfold a child')));
+
+    const full = { kind: 'expand', target: '' };
+    assert.ok((await view([unfold, full], 65536)).rows.every((row) => row.kind === 'source'));
+    for (const whole of [full, { kind: 'summary', target: '', level: 'full' }]) {
+        assert.ok((await view([unfold, whole], 1)).rows.some((row) => row.kind === 'notice' && row.text.includes('budget')));
+    }
+});

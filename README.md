@@ -116,20 +116,19 @@ The page uses classic scripts, not ES modules, so it runs when opened straight f
 Build the CLI, run `npm run serve`, and open the [folding lab](http://127.0.0.1:8765/fold-lab.html).
 It opens a small route-planning project with Python, CMake and Markdown files. Choose a folder and file on the left, change
 the file summary, or apply a detail level to a named target or line range. In the canvas, use a line gutter to select its
-range and use **Unfold** to open the displayed lines. The first revealed line keeps a **Fold back** button visible so you can
-restore the section. **More detail** increases the summary level of a named section. The canvas compacts adjacent blank
-lines into the surrounding display rows and preserves their source coordinates and copied text. Adjacent body folds share
-their single-line function or method signature. **File structure** shows the same hierarchy the fold planner uses, including
-the Route class members and separate whole-file controls. **Auto-expand bodies up to (lines)** defaults to zero.
-Use **One line** on a heading or choose a target and use **Set summary** to reduce its detail.
+range. **Unfold** shows the next level of context. At a file or class summary it reveals immediate children. **Full unfold**
+recursively opens the selected scope. Use **Set summary** to choose an exact level and **Fold back** to undo an open action.
+The canvas compacts adjacent blank lines into the surrounding rows and preserves their source coordinates and copied text.
+Adjacent body folds share their single-line function or method signature. **File structure** shows the same hierarchy the
+fold planner uses. **Auto-expand bodies up to (lines)** defaults to zero.
 The whole-file expansion budget controls requests to unfold the entire file. The lab reads its tracked sample files.
 
 **Run checks** exercises the scenarios declared in [the capability manifest](fixtures/fold-lab/capabilities.json). When
 both API modes are configured, it also compares their rows and rendered text. The controls, API choices, and scenarios
 come from that manifest. Both modes call the same C++ folding utility through `sub0canvas fold --request` or
 `sub0canvas.fold_json(request_json)`. The utility takes JSON containing `path` (language detection), `text` (inline source),
-`level`, optional `budget` (bytes), and optional ordered `requests` with `target`, `kind` (`expand` or `detail`) and an optional
-`level` for detail requests. It returns `path`, `rendered`, and structured `rows` with source line numbers or fold ranges.
+`level`, optional `budget` (bytes), and optional ordered `requests`. Each request supplies a `target` and a `kind`.
+Use `detail` for progressive unfolding, `expand` for recursive unfolding, or `summary` with a `level` for an exact summary. It returns `path`, `rendered`, and structured `rows` with source line numbers or fold ranges.
 
 For an out-of-tree build, set `SUB0CANVAS_EXE` to the built CLI. To enable the Python SDK mode, set
 `SUB0CANVAS_SDK_PYTHON` to the Python interpreter used for the SDK build and `SUB0CANVAS_SDK_PATH` to the build's

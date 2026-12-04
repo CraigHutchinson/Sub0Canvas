@@ -174,7 +174,8 @@ int main()
             }
         }
         const auto detailed = foldView(source, files, {FoldLevel::line, {{"a.cpp", "", FoldRequestKind::detail, {}}}});
-        CHECK(!detailed[0].view.folds.empty() && detailed[0].view.folds.front().level == FoldLevel::names);
+        CHECK(!detailed[0].view.folds.empty());
+        CHECK(std::ranges::none_of(detailed[0].view.folds, [](const FoldRecord& fold) { return fold.target == "a.cpp"; }));
         const auto opened = foldView(source, files, {FoldLevel::line, {{"a.cpp", "core/compute", FoldRequestKind::expand, {}}}});
         CHECK(renderFoldView(opened[0].view).contains("return value;"));
         CHECK(!renderFoldView(opened[1].view).contains("return value;"));

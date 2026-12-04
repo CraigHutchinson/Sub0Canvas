@@ -74,9 +74,9 @@ function showStructure(result) {
     if (!structure) return;
     byId('structure-provider').textContent =
         [structure.provider || structure.language || 'Plain text', structure.partial ? 'Recovered outline' : ''].filter(Boolean).join(' · ');
-    byId('file-more-detail').onclick = () => {
+    byId('file-unfold').onclick = () => {
         selectTarget(result.path);
-        perform('detail');
+        perform('unfold');
     };
     byId('file-one-line').onclick = () => {
         selectTarget(result.path);
@@ -89,7 +89,7 @@ function showStructure(result) {
         const title = labels.get(scope.name) ?? (scope.name || scope.kind);
         const target = button(title + ' · ' + (scope.first === scope.last ? scope.first : scope.first + '–' + scope.last), () => {
             selectTarget(scope.target, scope.first, scope.last);
-            perform('detail');
+            perform('unfold');
         });
         target.title = scope.kind + ' · ' + scope.target;
         const children = element('ul');
@@ -138,7 +138,9 @@ function show(result) {
         line.dataset.last = last;
         const lineLabel = first === last ? String(first) : first + '–' + last;
         const wholeFile = row.target === result.path && first === 1 && last === result.structure?.lines;
-        const select = () => wholeFile ? selectTarget(result.path) : selectTarget(row.target || rangeTarget, first, last, row.displayFirst);
+        const scoped = row.target && (wholeFile || row.target !== result.path);
+        const select = () => wholeFile ? selectTarget(result.path) :
+            selectTarget(scoped ? row.target : rangeTarget, first, last, row.displayFirst);
         const displayLabel = row.signature ? display.first + '–' + last :
             row.kind === 'source' && display.first !== display.last ? display.first + '–' + display.last : lineLabel;
         const gutter = button(displayLabel, select);
@@ -149,15 +151,14 @@ function show(result) {
         }
         const actions = element('div', undefined, 'row-actions');
         if (row.kind === 'fold') {
-            const unfold = button('Unfold', () => { select(); perform('expand'); });
-            unfold.setAttribute('aria-label', wholeFile ? 'Unfold file' : 'Unfold lines ' + lineLabel);
+            const name = wholeFile ? 'file' : scoped ? scopeByTarget.get(row.target)?.name || row.target : 'lines ' + lineLabel;
+            const unfold = button('Unfold', () => { select(); perform('unfold'); });
+            unfold.setAttribute('aria-label', 'Unfold ' + name);
             actions.append(unfold);
-            if (row.target && (wholeFile || row.target !== result.path)) {
-                actions.append(button(wholeFile ? 'More file detail' : 'More detail', () => {
-                    if (wholeFile) select();
-                    else selectTarget(row.target, first, last, row.displayFirst);
-                    perform('detail');
-                }));
+            if (scoped) {
+                const full = button('Full unfold', () => { select(); perform('full-unfold'); });
+                full.setAttribute('aria-label', 'Full unfold ' + name);
+                actions.append(full);
             }
         }
         if (openedAt.has(display)) {
@@ -192,7 +193,7 @@ function show(result) {
     const fallback = focused >= 0 ? focused : displayed.findIndex((display) => contains(display, Number(activeLine)));
     rows[fallback]?.querySelector('.gutter').focus({ preventScroll: true });
     byId('applied').replaceChildren(...applied.map(({ action }, index) => {
-        const item = element('li', action.kind + ' · ' + (action.target || 'whole file') +
+        const item = element('li', ({ detail: 'Unfold', expand: 'Full unfold', summary: 'Summary' })[action.kind] + ' · ' + (action.target || 'whole file') +
             (action.level ? ' · ' + action.level : '') + ' ');
         item.append(button('Remove', () => removeAction(index)));
         return item;
@@ -251,8 +252,7 @@ async function perform(id) {
     if (spec.kind) {
         if (spec.target === 'selection' && !target) { status('Select a line or enter a target.'); return; }
         if (applied.length >= 64) { status('Remove an applied action before adding another.'); return; }
-        const section = id === 'expand' && selectedRange ? selectedRange.first + '-' + selectedRange.last : target;
-        const action = { kind: spec.kind, target: spec.target === 'file' ? '' : section };
+        const action = { kind: spec.kind, target: spec.target === 'file' ? '' : target };
         if (spec.levelControl) action.level = value(spec.levelControl);
         if (spec.level) action.level = spec.level;
         applied.push({ action, range: action.target ? selectedRange ?? rangeFor(target) : undefined, header: selectedHeader });
@@ -352,7 +352,7 @@ function setup() {
     for (const key of ['mode', 'level', 'budget', 'autoExpandBodyLines']) controls.get(key).addEventListener('change', refresh);
     const target = controls.get('target');
     target.addEventListener('input', () => { selectTarget(target.value); });
-    target.addEventListener('keydown', (event) => { if (event.key === 'Enter') perform('expand'); });
+    target.addEventListener('keydown', (event) => { if (event.key === 'Enter') perform('unfold'); });
     for (const action of capabilities.actions) {
         const trigger = button(action.label, () => perform(action.id));
         trigger.id = 'action-' + action.id;

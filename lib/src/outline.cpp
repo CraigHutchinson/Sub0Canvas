@@ -746,6 +746,15 @@ FoldView detail::planFoldFile(const FileRef& file, const std::string& text, cons
             if (matched.empty()) continue;
             selected = *matched.begin();
         }
+        const auto fullFileFits = [&] {
+            if (selected != &root || !spec.budget) return true;
+            const auto required = foldViewCost(viewRows(lines, {}));
+            if (required <= *spec.budget) return true;
+            notices.push_back({std::format("(full file needs {} bytes; exceeds the {} byte view budget)", required, *spec.budget), false});
+            return false;
+        };
+        if ((request.kind == FoldRequestKind::expand || request.level == FoldLevel::full) && !fullFileFits())
+            continue;
         const auto inside = [&](const auto& node) {
             return selected->first <= node->first && node->last <= selected->last;
         };
@@ -766,13 +775,6 @@ FoldView detail::planFoldFile(const FileRef& file, const std::string& text, cons
             continue;
         }
         if (request.kind == FoldRequestKind::expand) {
-            if (selected == &root && spec.budget) {
-                const auto required = foldViewCost(viewRows(lines, {}));
-                if (required > *spec.budget) {
-                    notices.push_back({std::format("(full file needs {} bytes; exceeds the {} byte view budget)", required, *spec.budget), false});
-                    continue;
-                }
-            }
             std::erase_if(summaries, [&](const auto* node) {
                 if (!inside(node)) return false;
                 levels.erase(node);
@@ -793,13 +795,21 @@ FoldView detail::planFoldFile(const FileRef& file, const std::string& text, cons
                 level->second = *request.level;
             continue;
         }
-        bool changed = false;
-        while (level->second != FoldLevel::full) {
-            level->second = more(level->second);
+        const bool container = !selected->children.empty();
+        const auto limit = container ? FoldLevel::declarations : FoldLevel::full;
+        bool changed = false, blocked = false;
+        while (level->second < limit) {
+            const auto next = container && level->second < FoldLevel::signatures ? FoldLevel::signatures : more(level->second);
+            if (next == FoldLevel::full && !fullFileFits()) { blocked = true; break; }
+            level->second = next;
             if (!sameRanges(before, planRanges())) { changed = true; break; }
         }
-        if (!changed)
-            notices.push_back({"(already at full detail for " + std::string(addresses.at(selected)) + ")", false});
+        if (!changed && !blocked) {
+            const auto address = std::string(addresses.at(selected));
+            notices.push_back({container && level->second < FoldLevel::full ?
+                "(context is open for " + address + "; unfold a child or use Full unfold)" :
+                "(already at full detail for " + address + ")", false});
+        }
     }
     auto view = viewRows(std::move(lines), openSourceRanges(planRanges(), ranges), file.path, file.revision);
     for (auto& notice : notices) view.rows.push_back({FoldRowKind::notice, std::move(notice.text)});

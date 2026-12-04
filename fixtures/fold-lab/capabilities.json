@@ -29,11 +29,11 @@
     {"key": "budget", "label": "Whole-file expansion budget (bytes)", "type": "number", "min": 0, "max": 1048576, "initial": 65536}
   ],
   "actions": [
-    {"id": "expand", "label": "Unfold", "kind": "expand", "target": "selection"},
-    {"id": "detail", "label": "More detail", "kind": "detail", "target": "selection"},
+    {"id": "unfold", "label": "Unfold", "kind": "detail", "target": "selection"},
+    {"id": "full-unfold", "label": "Full unfold", "kind": "expand", "target": "selection"},
     {"id": "set-detail", "label": "Set summary", "kind": "summary", "target": "selection", "levelControl": "targetLevel"},
     {"id": "one-line", "label": "One-line summary", "kind": "summary", "target": "selection", "level": "line"},
-    {"id": "whole", "label": "Unfold file", "kind": "expand", "target": "file"},
+    {"id": "whole", "label": "Full unfold file", "kind": "expand", "target": "file"},
     {"id": "refold", "label": "Fold back"},
     {"id": "reset", "label": "Reset view"},
     {"id": "copy", "label": "Copy canvas"},
@@ -42,6 +42,7 @@
   "scenarios": [
     {"label": "Python signatures hide method bodies", "request": {"path": "src/routes.py", "level": "signatures"}, "expect": {"kind": "fold", "contains": "itinerary"}},
     {"label": "Opening a line range reveals its source", "request": {"path": "src/routes.py", "level": "signatures", "requests": [{"kind": "expand", "target": "12-15"}]}, "expect": {"kind": "source", "line": 12, "contains": "numbered ="}},
+    {"label": "Unfolding a file summary keeps child blocks folded", "request": {"path": "src/routes.py", "level": "line", "requests": [{"kind": "detail", "target": ""}]}, "expect": {"kind": "fold", "contains": "class Route"}},
     {"label": "Whole-file expansion respects its budget", "request": {"path": "src/routes.py", "level": "line", "budget": 1, "requests": [{"kind": "expand", "target": ""}]}, "expect": {"kind": "notice", "contains": "budget"}},
     {"label": "CMake function folds into a summary", "request": {"path": "cmake/Routes.cmake", "level": "signatures"}, "expect": {"kind": "fold", "contains": "add_route_tests"}},
     {"label": "Markdown heading retains its sections", "request": {"path": "README.md", "level": "full"}, "expect": {"kind": "source", "contains": "## Run the tests"}}
