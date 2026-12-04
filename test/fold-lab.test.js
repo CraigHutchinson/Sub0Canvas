@@ -66,3 +66,16 @@ test('folding lab scenarios exercise the shared CLI tool and each configured API
     assert.notEqual(invalid.status, 0);
     assert.match(invalid.stderr, /Expected a folding request object/);
 });
+
+test('opening the 2–5 row keeps the other sections folded', { skip: !exe && 'build the native CLI' }, async (t) => {
+    const origin = await startCanvasServer(t, exe);
+    const input = { mode: 'cli', path: 'src/routes.py', level: 'signatures' };
+    const view = async (body) => (await request(origin, body)).json();
+    const initial = await view(input);
+    const row = initial.rows.find((row) => row.kind === 'fold' && row.first === 2 && row.last === 5);
+    assert.equal(row.target, input.path);
+    const open = await view({ ...input, requests: [{ kind: 'expand', target: row.first + '-' + row.last }] });
+    assert.ok(open.rows.some((row) => row.kind === 'source' && row.line === 2));
+    assert.deepEqual(open.rows.filter((row) => row.kind === 'fold'), initial.rows.filter((fold) => fold.kind === 'fold' && fold !== row));
+    assert.deepEqual(await view({ ...input, requests: [] }), initial);
+});

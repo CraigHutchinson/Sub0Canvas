@@ -116,7 +116,8 @@ The page uses classic scripts, not ES modules, so it runs when opened straight f
 Build the CLI, run `npm run serve`, and open the [folding lab](http://127.0.0.1:8765/fold-lab.html).
 It opens a small route-planning project with Python, CMake and Markdown files. Choose a folder and file on the left, change
 the file summary, or apply a detail level to a named target or line range. In the canvas, use a line gutter to select its
-range and use the row buttons to unfold, increase detail, or fold back. Fold back removes the latest applicable request.
+range and use **Unfold** to open the displayed lines. The first revealed line keeps a **Fold back** button visible so you can
+restore the section. **More detail** increases the summary level of a named section.
 The whole-file expansion budget controls requests to unfold the entire file. The lab reads its tracked sample files.
 
 **Run checks** exercises the scenarios declared in [the capability manifest](fixtures/fold-lab/capabilities.json). When

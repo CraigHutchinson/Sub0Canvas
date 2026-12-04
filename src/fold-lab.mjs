@@ -58,8 +58,21 @@ function contains(range, first, last = first) {
     return range && range.first <= first && last <= range.last;
 }
 
+function removeAction(index) {
+    applied.splice(index, 1);
+    refresh();
+}
+
 function show(result) {
     const activeLine = document.activeElement.closest('#rows .row')?.dataset.first;
+    const openedAt = new Map();
+    for (const [index, entry] of applied.entries()) {
+        const source = result.rows.find((row) => row.kind === 'source' &&
+            (!entry.action.target || contains(entry.range, row.line)));
+        if (!source) continue;
+        if (!openedAt.has(source.line)) openedAt.set(source.line, []);
+        openedAt.get(source.line).push(index);
+    }
     const rows = result.rows.map((row) => {
         const line = element('div', undefined, 'row ' + row.kind);
         if (row.kind === 'notice') {
@@ -68,20 +81,38 @@ function show(result) {
         }
         const first = row.first ?? row.line;
         const last = row.last ?? first;
-        const target = row.target ?? first + '-' + last;
+        const rangeTarget = first + '-' + last;
         line.dataset.first = first;
         line.dataset.last = last;
         const lineLabel = first === last ? String(first) : first + '–' + last;
-        const select = () => selectTarget(target, first, last);
+        const select = () => selectTarget(row.target || rangeTarget, first, last);
         const gutter = button(lineLabel, select);
         gutter.className = 'gutter';
         gutter.setAttribute('aria-label', 'Select ' + (row.kind === 'fold' ? 'lines ' : 'line ') + lineLabel);
         const actions = element('div', undefined, 'row-actions');
         if (row.kind === 'fold') {
-            actions.append(button('Unfold', () => { select(); perform('expand'); }),
-                button('More detail', () => { select(); perform('detail'); }));
-        } else if (applied.some((entry) => entry.action.target === '' || contains(entry.range, first))) {
-            actions.append(button('Fold back', () => { select(); perform('refold'); }));
+            const unfold = button('Unfold', () => { select(); perform('expand'); });
+            unfold.setAttribute('aria-label', 'Unfold lines ' + lineLabel);
+            actions.append(unfold);
+            if (row.target && row.target !== result.path) {
+                actions.append(button('More detail', () => {
+                    selectTarget(row.target, first, last);
+                    perform('detail');
+                }));
+            }
+        } else if (openedAt.has(first)) {
+            line.classList.add('opened');
+            for (const index of openedAt.get(first)) {
+                const { action, range } = applied[index];
+                const label = !action.target ? 'file' : range.first === range.last ? 'line ' + range.first :
+                    'lines ' + range.first + '–' + range.last;
+                const fold = button('Fold back', () => removeAction(index));
+                fold.setAttribute('aria-label', 'Fold back ' + label);
+                actions.append(fold);
+            }
+        } else {
+            const index = applied.findLastIndex((entry) => !entry.action.target || contains(entry.range, first));
+            if (index >= 0) actions.append(button('Fold back', () => removeAction(index)));
         }
         line.append(gutter, element('code', row.text), actions);
         return line;
@@ -92,7 +123,7 @@ function show(result) {
     byId('applied').replaceChildren(...applied.map(({ action }, index) => {
         const item = element('li', action.kind + ' · ' + (action.target || 'whole file') +
             (action.level ? ' · ' + action.level : '') + ' ');
-        item.append(button('Remove', () => { applied.splice(index, 1); refresh(); }));
+        item.append(button('Remove', () => removeAction(index)));
         return item;
     }));
     if (!applied.length) byId('applied').append(element('li', 'None'));
@@ -140,7 +171,8 @@ async function perform(id) {
     if (spec.kind) {
         if (spec.target === 'selection' && !target) { status('Select a line or enter a target.'); return; }
         if (applied.length >= 64) { status('Remove an applied action before adding another.'); return; }
-        const action = { kind: spec.kind, target: spec.target === 'file' ? '' : target };
+        const section = id === 'expand' && selectedRange ? selectedRange.first + '-' + selectedRange.last : target;
+        const action = { kind: spec.kind, target: spec.target === 'file' ? '' : section };
         if (spec.levelControl) action.level = value(spec.levelControl);
         applied.push({ action, range: action.target ? selectedRange ?? rangeFor(target) : undefined });
     } else if (id === 'refold') {
