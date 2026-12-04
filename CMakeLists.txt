@@ -93,7 +93,7 @@ if(SUB0CANVAS_TOP_LEVEL OR SUB0CANVAS_BUILD_TESTING OR SUB0CANVAS_BUILD_IO OR SU
   endif()
   include(${CMAKE_CURRENT_LIST_DIR}/cmake/platform_msvc.cmake)
   sub0canvas_fix_platform_msvc()
-  add_library(sub0canvas_io STATIC app/browse_session.cpp app/cli_util.cpp app/event_log_codec.cpp app/file_body_store.cpp app/file_log.cpp app/filesystem_source.cpp app/git_ref_document.cpp
+  add_library(sub0canvas_io STATIC app/browse_session.cpp app/cli_util.cpp app/event_log_codec.cpp app/file_body_store.cpp app/file_log.cpp app/filesystem_source.cpp app/fold_tool.cpp app/git_ref_document.cpp
               app/git_ref_log.cpp app/git_source.cpp app/scope_archive.cpp app/scope_dir.cpp app/workspace_browse.cpp)
   add_library(sub0canvas::io ALIAS sub0canvas_io)
   target_compile_features(sub0canvas_io PUBLIC cxx_std_23)
@@ -431,6 +431,10 @@ if(SUB0CANVAS_BUILD_TESTING)
         add_dependencies(Sub0Canvas_Wasm_bench native_block_reader)
       endif()
       set_tests_properties(test_viewer PROPERTIES ENVIRONMENT "SUB0CANVAS_EXE=$<TARGET_FILE:sub0canvas_app>;SUB0CANVAS_NATIVE_READER=$<TARGET_FILE:native_block_reader>")
+    endif()
+    if(TARGET sub0canvas_python)
+      set_property(TEST test_viewer APPEND PROPERTY ENVIRONMENT
+        "SUB0CANVAS_SDK_PYTHON=${Python_EXECUTABLE}" "SUB0CANVAS_SDK_PATH=${CMAKE_CURRENT_BINARY_DIR}/python")
     endif()
     # K0, the viewer's interactivity timing (docs/K0.md): headless Edge or Chrome over DevTools, local only, label timing (set below, so quick and full exclude
     # it). It prints a line beginning "SKIP timing" and exits 0 on battery, on a busy machine or without a browser; ctest then reports it skipped.

@@ -1,34 +1,17 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { spawn, execFileSync } = require('node:child_process');
-const { once } = require('node:events');
+const { execFileSync } = require('node:child_process');
 const { join } = require('node:path');
-const { builtTool } = require('./support.js');
+const { builtTool, startCanvasServer } = require('./support.js');
 
 const root = join(__dirname, '..');
 const exe = builtTool('sub0canvas', 'SUB0CANVAS_EXE');
 const native = builtTool('native_block_reader', 'SUB0CANVAS_NATIVE_READER');
 
-async function startServer(t) {
-    const server = spawn(process.execPath, ['tools/serve.mjs', '0'], {
-        cwd: root, env: { ...process.env, PORT: '0', SUB0CANVAS_EXE: exe },
-        stdio: ['ignore', 'pipe', 'inherit'],
-    });
-    t.after(async () => {
-        if (server.exitCode === null && server.signalCode === null) {
-            const closed = once(server, 'close');
-            server.kill();
-            await closed;
-        }
-    });
-    const [output] = await once(server.stdout, 'data', { signal: AbortSignal.timeout(5000) });
-    return /http:\/\/127\.0\.0\.1:\d+/.exec(output.toString())[0];
-}
-
 test('live Git outlines have matching JSON and native frames for a pinned scope', {
     skip: (!exe || !native) && 'build the native CLI and reader',
 }, async (t) => {
-    const origin = await startServer(t);
+    const origin = await startCanvasServer(t, exe);
     const revision = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
     const query = new URLSearchParams({ repo: 'self', rev: revision, paths: 'app', history: '4' });
     const [json, binary] = await Promise.all([
@@ -57,7 +40,7 @@ test('live Git outlines have matching JSON and native frames for a pinned scope'
 test('Git browsing pins a revision and returns identical folder and file pages across installed adapters', {
     skip: !exe && 'build the native CLI',
 }, async (t) => {
-    const origin = await startServer(t);
+    const origin = await startCanvasServer(t, exe);
     const head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
     const sessionURL = (backend) => origin + '/browse/session?' + new URLSearchParams({ rev: head, backend });
     const read = async (id, op, path, cursor = 0) => {

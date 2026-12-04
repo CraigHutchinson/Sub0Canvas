@@ -1,4 +1,5 @@
 #include "browse_session.hpp"
+#include "fold_tool.hpp"
 
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
@@ -113,8 +114,16 @@ private:
 
 PYBIND11_MODULE(_browse, module)
 {
-    module.doc() = "Read-only, revision-pinned access to a local Git repository.";
+    module.doc() = "Revision-pinned Git browsing and folded views.";
     py::register_exception<BrowseFailure>(module, "BrowseError");
+    module.def("fold_json", [](const std::string& request) {
+        auto result = [&] {
+            py::gil_scoped_release release;
+            return io::foldToolJson(request);
+        }();
+        if (!result) throw py::value_error(result.error());
+        return std::move(*result);
+    }, py::arg("request"), "Return structured rows and rendered text for a JSON folding request.");
     py::enum_<io::BrowseFileStatus>(module, "FileStatus")
         .value("TEXT", io::BrowseFileStatus::text)
         .value("BINARY", io::BrowseFileStatus::binary)

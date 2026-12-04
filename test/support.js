@@ -1,4 +1,6 @@
 // Shared by the node tests (CommonJS; the name does not match *.test.js, so the runner does not load it as a test).
+const { spawn } = require('node:child_process');
+const { once } = require('node:events');
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -24,4 +26,20 @@ function builtTool(name, variable) {
     return [process.env[variable], path.join(dir, `${name}.exe`), path.join(dir, name)].find((p) => p && fs.existsSync(p));
 }
 
-module.exports = { readEntries, readTree, builtTool };
+async function startCanvasServer(t, exe) {
+    const server = spawn(process.execPath, ['tools/serve.mjs', '0'], {
+        cwd: path.join(__dirname, '..'), env: { ...process.env, PORT: '0', SUB0CANVAS_EXE: exe },
+        stdio: ['ignore', 'pipe', 'inherit'],
+    });
+    t.after(async () => {
+        if (server.exitCode === null && server.signalCode === null) {
+            const closed = once(server, 'close');
+            server.kill();
+            await closed;
+        }
+    });
+    const [output] = await once(server.stdout, 'data', { signal: AbortSignal.timeout(5000) });
+    return /http:\/\/127\.0\.0\.1:\d+/.exec(output.toString())[0];
+}
+
+module.exports = { readEntries, readTree, builtTool, startCanvasServer };

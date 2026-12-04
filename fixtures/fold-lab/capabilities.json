@@ -1,0 +1,46 @@
+{
+  "project": "Route sample",
+  "initialFile": "src/routes.py",
+  "files": [
+    "CMakeLists.txt", "README.md", "cmake/Routes.cmake", "src/routes.py", "tests/test_routes.py"
+  ],
+  "choices": {
+    "levels": [
+      {"value": "line", "label": "One line"},
+      {"value": "names", "label": "Names"},
+      {"value": "signatures", "label": "Signatures"},
+      {"value": "declarations", "label": "Declarations"},
+      {"value": "full", "label": "Full source"}
+    ],
+    "modes": [
+      {"value": "cli", "label": "Native CLI"},
+      {"value": "python", "label": "Python SDK"}
+    ]
+  },
+  "controls": [
+    {"key": "mode", "label": "API mode", "type": "select", "choices": "modes", "initial": "cli"},
+    {"key": "folder", "label": "Folder", "type": "folder"},
+    {"key": "file", "label": "File", "type": "file"},
+    {"key": "level", "label": "File summary", "type": "select", "choices": "levels", "initial": "signatures"},
+    {"key": "target", "label": "Target", "type": "text", "placeholder": "Symbol, label, or 12-15", "max": 1024},
+    {"key": "targetLevel", "label": "Target summary", "type": "select", "choices": "levels", "initial": "declarations"},
+    {"key": "budget", "label": "Whole-file expansion budget (bytes)", "type": "number", "min": 0, "max": 1048576, "initial": 65536}
+  ],
+  "actions": [
+    {"id": "expand", "label": "Unfold", "kind": "expand", "target": "selection"},
+    {"id": "detail", "label": "More detail", "kind": "detail", "target": "selection"},
+    {"id": "set-detail", "label": "Set summary", "kind": "detail", "target": "selection", "levelControl": "targetLevel"},
+    {"id": "whole", "label": "Unfold file", "kind": "expand", "target": "file"},
+    {"id": "refold", "label": "Fold back"},
+    {"id": "reset", "label": "Reset view"},
+    {"id": "copy", "label": "Copy canvas"},
+    {"id": "check", "label": "Run checks"}
+  ],
+  "scenarios": [
+    {"label": "Python signatures hide method bodies", "request": {"path": "src/routes.py", "level": "signatures"}, "expect": {"kind": "fold", "contains": "itinerary"}},
+    {"label": "Opening a line range reveals its source", "request": {"path": "src/routes.py", "level": "signatures", "requests": [{"kind": "expand", "target": "12-15"}]}, "expect": {"kind": "source", "line": 12, "contains": "numbered ="}},
+    {"label": "Whole-file expansion respects its budget", "request": {"path": "src/routes.py", "level": "line", "budget": 1, "requests": [{"kind": "expand", "target": ""}]}, "expect": {"kind": "notice", "contains": "budget"}},
+    {"label": "CMake function folds into a summary", "request": {"path": "cmake/Routes.cmake", "level": "signatures"}, "expect": {"kind": "fold", "contains": "add_route_tests"}},
+    {"label": "Markdown heading retains its sections", "request": {"path": "README.md", "level": "full"}, "expect": {"kind": "source", "contains": "## Run the tests"}}
+  ]
+}

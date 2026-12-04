@@ -1,0 +1,256 @@
+const byId = (id) => document.getElementById(id);
+const controls = new Map();
+let capabilities, current, applied = [], selectedRange, generation = 0;
+const folderOf = (path) => path.slice(0, path.lastIndexOf('/') + 1);
+const value = (name) => controls.get(name).value;
+const status = (message) => { byId('status').textContent = message; };
+
+function element(tag, text, className) {
+    const node = document.createElement(tag);
+    if (text !== undefined) node.textContent = text;
+    if (className) node.className = className;
+    return node;
+}
+
+function options(select, entries, selected) {
+    select.replaceChildren(...entries.map(({ value, label, available }) => {
+        const option = element('option', label);
+        option.value = value;
+        option.disabled = available === false;
+        return option;
+    }));
+    if (entries.some((entry) => entry.value === selected)) select.value = selected;
+}
+
+function chooseFiles(path) {
+    const folder = value('folder');
+    const files = capabilities.files.filter((file) => folderOf(file) === folder);
+    options(controls.get('file'), files.map((file) => ({ value: file, label: file.slice(folder.length) })), path);
+}
+
+function selectTarget(target, first, last) {
+    controls.get('target').value = target;
+    selectedRange = first === undefined ? undefined : { first, last };
+    for (const row of byId('rows').children) {
+        const chosen = first !== undefined && Number(row.dataset.first) === first && Number(row.dataset.last) === last;
+        row.classList.toggle('selected', chosen);
+    }
+}
+
+function button(label, callback) {
+    const node = element('button', label);
+    node.type = 'button';
+    node.addEventListener('click', callback);
+    return node;
+}
+
+async function run(request, mode = value('mode')) {
+    const response = await fetch('/fold-lab/run', {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...request, mode }),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error);
+    return result;
+}
+
+function contains(range, first, last = first) {
+    return range && range.first <= first && last <= range.last;
+}
+
+function show(result) {
+    const activeLine = document.activeElement.closest('#rows .row')?.dataset.first;
+    const rows = result.rows.map((row) => {
+        const line = element('div', undefined, 'row ' + row.kind);
+        if (row.kind === 'notice') {
+            line.append(element('span'), element('code', row.text));
+            return line;
+        }
+        const first = row.first ?? row.line;
+        const last = row.last ?? first;
+        const target = row.target ?? first + '-' + last;
+        line.dataset.first = first;
+        line.dataset.last = last;
+        const lineLabel = first === last ? String(first) : first + '–' + last;
+        const select = () => selectTarget(target, first, last);
+        const gutter = button(lineLabel, select);
+        gutter.className = 'gutter';
+        gutter.setAttribute('aria-label', 'Select ' + (row.kind === 'fold' ? 'lines ' : 'line ') + lineLabel);
+        const actions = element('div', undefined, 'row-actions');
+        if (row.kind === 'fold') {
+            actions.append(button('Unfold', () => { select(); perform('expand'); }),
+                button('More detail', () => { select(); perform('detail'); }));
+        } else if (applied.some((entry) => entry.action.target === '' || contains(entry.range, first))) {
+            actions.append(button('Fold back', () => { select(); perform('refold'); }));
+        }
+        line.append(gutter, element('code', row.text), actions);
+        return line;
+    });
+    byId('rows').replaceChildren(...rows);
+    const focused = rows.find((row) => contains({ first: Number(row.dataset.first), last: Number(row.dataset.last) }, Number(activeLine)));
+    focused?.querySelector('.gutter').focus({ preventScroll: true });
+    byId('applied').replaceChildren(...applied.map(({ action }, index) => {
+        const item = element('li', action.kind + ' · ' + (action.target || 'whole file') +
+            (action.level ? ' · ' + action.level : '') + ' ');
+        item.append(button('Remove', () => { applied.splice(index, 1); refresh(); }));
+        return item;
+    }));
+    if (!applied.length) byId('applied').append(element('li', 'None'));
+    if (selectedRange) selectTarget(value('target'), selectedRange.first, selectedRange.last);
+}
+
+async function refresh() {
+    const ticket = ++generation;
+    current = undefined;
+    const path = value('file');
+    if (byId('file-title').textContent !== path) byId('rows').replaceChildren();
+    byId('file-title').textContent = path;
+    if (!value('mode')) {
+        status('Build the CLI or configure the Python SDK to run the lab.');
+        return;
+    }
+    status('Rendering…');
+    const budget = controls.get('budget');
+    try {
+        if (!budget.value || !budget.validity.valid) throw new Error('Enter a whole-file budget from 0 to 1048576 bytes.');
+        const result = await run({ path, level: value('level'), budget: budget.valueAsNumber,
+            requests: applied.map((entry) => entry.action) });
+        if (ticket !== generation) return;
+        current = result;
+        show(result);
+        const counts = result.rows.filter((row) => row.kind === 'fold').length;
+        status(result.rows.length + ' rows · ' + counts + ' folded spans');
+    } catch (error) {
+        if (ticket !== generation) return;
+        byId('rows').replaceChildren();
+        status(error.message);
+    }
+}
+
+function rangeFor(target) {
+    const match = /^(\d+)-(\d+)$/.exec(target);
+    if (match) return { first: Number(match[1]), last: Number(match[2]) };
+    const row = current?.rows.find((row) => row.kind === 'fold' && row.target === target);
+    return row ? { first: row.first, last: row.last } : undefined;
+}
+
+async function perform(id) {
+    const spec = capabilities.actions.find((action) => action.id === id);
+    const target = value('target').trim();
+    if (spec.kind) {
+        if (spec.target === 'selection' && !target) { status('Select a line or enter a target.'); return; }
+        if (applied.length >= 64) { status('Remove an applied action before adding another.'); return; }
+        const action = { kind: spec.kind, target: spec.target === 'file' ? '' : target };
+        if (spec.levelControl) action.level = value(spec.levelControl);
+        applied.push({ action, range: action.target ? selectedRange ?? rangeFor(target) : undefined });
+    } else if (id === 'refold') {
+        const range = selectedRange ?? rangeFor(target);
+        const index = applied.findLastIndex((entry) => entry.action.target === target ||
+            (range && (entry.action.target === '' || contains(entry.range, range.first, range.last))));
+        if (index < 0) { status('This target has no applied action to undo.'); return; }
+        applied.splice(index, 1);
+    } else if (id === 'reset') {
+        applied = [];
+        controls.get('level').value = capabilities.controls.find((control) => control.key === 'level').initial;
+        controls.get('budget').value = capabilities.controls.find((control) => control.key === 'budget').initial;
+        selectTarget('');
+    } else if (id === 'copy') {
+        if (!current) return;
+        try { await navigator.clipboard.writeText(current.rendered); status('Canvas copied.'); }
+        catch (error) { status(error.message); }
+        return;
+    } else if (id === 'check') {
+        await runChecks();
+        return;
+    }
+    await refresh();
+}
+
+async function runChecks() {
+    const trigger = byId('action-check');
+    const results = byId('results');
+    const heading = byId('check-status');
+    const modes = capabilities.choices.modes.filter((mode) => mode.available);
+    const selected = modes.find((mode) => mode.value === value('mode'));
+    const comparison = modes.filter((mode) => mode !== selected);
+    trigger.disabled = true;
+    byId('checks').hidden = false;
+    byId('checks').open = true;
+    results.replaceChildren();
+    heading.textContent = 'Running checks…';
+    let passed = 0;
+    for (const { label, request, expect } of capabilities.scenarios) {
+        try {
+            if (!selected) throw new Error('No API mode available');
+            const result = await run(request, selected.value);
+            const match = result.rows.some((row) => row.kind === expect.kind &&
+                (expect.line === undefined || row.line === expect.line) && row.text.includes(expect.contains));
+            if (!match) throw new Error('Expected ' + expect.kind + ' row containing ' + expect.contains);
+            for (const mode of comparison) {
+                const other = await run(request, mode.value);
+                if (JSON.stringify(result) !== JSON.stringify(other)) throw new Error(mode.label + ' returned a different view');
+            }
+            passed++;
+            results.append(element('li', 'Pass · ' + label));
+        } catch (error) {
+            results.append(element('li', 'Fail · ' + label + ' · ' + error.message));
+        }
+    }
+    heading.textContent = passed + '/' + capabilities.scenarios.length + ' passed · ' +
+        (modes.map((mode) => mode.label).join(' + ') || 'no API mode');
+    trigger.disabled = false;
+}
+
+function setup() {
+    byId('project').textContent = capabilities.project;
+    for (const spec of capabilities.controls) {
+        const select = ['select', 'folder', 'file'].includes(spec.type);
+        const control = element(select ? 'select' : 'input');
+        control.id = 'control-' + spec.key;
+        controls.set(spec.key, control);
+        const label = element('label', spec.label);
+        label.htmlFor = control.id;
+        byId('controls').append(label, control);
+        if (spec.type === 'select') {
+            const choices = capabilities.choices[spec.choices];
+            const initial = choices.find((choice) => choice.value === spec.initial && choice.available !== false) ??
+                choices.find((choice) => choice.available !== false);
+            options(control, choices, initial?.value);
+            if (!initial) control.selectedIndex = -1;
+        } else if (!select) {
+            control.type = spec.type;
+            if (spec.initial !== undefined) control.value = spec.initial;
+            if (spec.min !== undefined) control.min = spec.min;
+            if (spec.max !== undefined) {
+                if (spec.type === 'text') control.maxLength = spec.max;
+                else control.max = spec.max;
+            }
+            if (spec.placeholder) control.placeholder = spec.placeholder;
+        }
+    }
+    const folders = [...new Set(capabilities.files.map(folderOf))];
+    options(controls.get('folder'), folders.map((folder) => ({ value: folder, label: folder || 'Project root' })),
+        folderOf(capabilities.initialFile));
+    chooseFiles(capabilities.initialFile);
+    const changeFile = () => { applied = []; selectTarget(''); refresh(); };
+    controls.get('folder').addEventListener('change', () => { chooseFiles(); changeFile(); });
+    controls.get('file').addEventListener('change', changeFile);
+    for (const key of ['mode', 'level', 'budget']) controls.get(key).addEventListener('change', refresh);
+    const target = controls.get('target');
+    target.addEventListener('input', () => { selectTarget(target.value); });
+    target.addEventListener('keydown', (event) => { if (event.key === 'Enter') perform('expand'); });
+    for (const action of capabilities.actions) {
+        const trigger = button(action.label, () => perform(action.id));
+        trigger.id = 'action-' + action.id;
+        byId('actions').append(trigger);
+    }
+}
+
+try {
+    const response = await fetch('/fold-lab/capabilities');
+    if (!response.ok) throw new Error('Start the local Canvas server to load the folding lab.');
+    capabilities = await response.json();
+    setup();
+    await refresh();
+} catch (error) {
+    status(error.message);
+}

@@ -1,5 +1,8 @@
 #include "cli_util.hpp"
 #include "filesystem_source.hpp"
+#include "fold_tool.hpp"
+
+#include <iostream>
 
 #include "sub0canvas/outline.hpp"
 
@@ -7,6 +10,15 @@ namespace sub0canvas::app {
 
 int foldCommand(int argc, char** argv)
 {
+    if (argc == 3 && std::string_view(argv[2]) == "--request") {
+        std::string request(io::kMaxFoldToolRequestBytes + 1, '\0');
+        std::cin.read(request.data(), static_cast<std::streamsize>(request.size()));
+        request.resize(static_cast<std::size_t>(std::cin.gcount()));
+        const auto result = io::foldToolJson(request);
+        if (!result) fail(result.error());
+        std::print("{}\n", *result);
+        return 0;
+    }
     Args args(argc, argv, 2);
     std::string path;
     std::vector<std::string> open;

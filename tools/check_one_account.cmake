@@ -77,6 +77,8 @@ set(homes
   "slurp@string slurp[ ]*[(]@lib/tests/test_support.hpp,consumer/mock_squad/tests/test_consumer_contract.cpp"
   "repositories@^@(export )?function repositories[ ]*[(]@tools/repos.mjs"
   "builtTool@^@function builtTool[ ]*[(]@test/support.js"
+  "startCanvasServer@^@async function startCanvasServer[ ]*[(]@test/support.js"
+  "foldToolJson@expected<.+>[ ]+foldToolJson[ ]*[(]@app/fold_tool.cpp"
   "gitObjectId@^@(export )?function gitObjectId[ ]*[(]@tools/format/layered_doc.js"
   "blobId@^@(export )?function blobId[ ]*[(]@tools/format/layered_doc.js"
   "fileRef@^@(export )?function fileRef[ ]*[(]@tools/format/layered_doc.js"

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Folding lab · Sub0Canvas</title>
+    <link rel="stylesheet" href="src/fold-lab.css">
+    <script type="module" src="src/fold-lab.mjs"></script>
+</head>
+<body>
+    <header class="masthead">
+        <a href="index.html">Sub0Canvas</a>
+        <h1>Folding lab</h1>
+    </header>
+    <main>
+        <aside aria-label="Folding controls">
+            <h2 id="project">Worked project</h2>
+            <div id="controls"></div>
+            <div id="actions" class="actions"></div>
+            <h3>Applied actions</h3>
+            <ol id="applied"></ol>
+            <details id="checks" hidden><summary id="check-status">Scenario results</summary><ol id="results"></ol></details>
+        </aside>
+        <section class="canvas" aria-labelledby="file-title">
+            <header>
+                <h2 id="file-title">Folded canvas</h2>
+                <p id="status" role="status">Loading lab…</p>
+            </header>
+            <div id="rows" class="rows" aria-label="Folded file content"></div>
+        </section>
+    </main>
+</body>
+</html>

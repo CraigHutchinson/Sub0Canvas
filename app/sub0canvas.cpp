@@ -328,6 +328,7 @@ int main(int argc, char** argv)
         eprintln("       sub0canvas history --repo DIR [--rev REV] [--max N] [--checkpoint N] [--no-follow] [--name NAME]... [--blocks | --blocks-binary | --blocks-native | --blocks-json] [--] PATH...");
         eprintln("       sub0canvas browse REPO REV cli|libgit2");
         eprintln("       sub0canvas fold FILE [--open NAME]...");
+        eprintln("       sub0canvas fold --request < request.json");
         eprintln("       sub0canvas review <command> --as person/NAME|agent/NAME ...   (sub0canvas review --help)");
         return 2;
     }
