@@ -60,6 +60,35 @@ paint every 64 blocks. Folder and file actions each wait for the next painted fr
 paths. The control repeats the same interactions with captured responses already in browser memory. It issues no browse requests during
 the walk. Reports are written to `out/wasm/git-walk.json` with the pinned revision, raw samples, response sizes and subprocess counts.
 
+## Squad dogfood and workspace probe
+
+Use the pinned Web Git browser against a named local repository. The walk resolves the alias through the same allowlist as the server and compares
+the visited files and folders against the selected repository's Git tree. Put the report outside the checkout to retain the usual Canvas baseline.
+
+```sh
+SUB0CANVAS_REPOS="squad=/path/to/Sub0Squad" SUB0CANVAS_WALK_REPO=squad \
+SUB0CANVAS_WALK_REV=8a66bd7 SUB0CANVAS_WALK_MODES=cli,control \
+SUB0CANVAS_EXE=/path/to/build/sub0canvas SUB0CANVAS_WALK_REPORT=/path/to/squad-walk.json \
+GECKODRIVER=/path/to/geckodriver FIREFOX=/path/to/firefox node wasm/browser.mjs --walk
+```
+
+Firefox 161 opened all 484 committed regular files in 45 folders and expanded 2,221 blocks at Squad `8a66bd7`. The CLI arm took 9.56 s, with
+18 ms p95 file paint. The replay of the captured responses took 9.38 s with zero Git requests. These are single test runs and the walk waits for
+display frames, so the duration includes those waits.
+
+A headless composition probe used the same C++ browse workers with separate commit pins for Squad and Canvas. The local Squad CMake cache listed ten
+configured CPM packages. The CMake syntax tree at the Squad pin exposed seven direct `CPMAddPackage(NAME ...)` declarations. Its `Sub0Canvas` declaration at
+`cmake/dependencies.cmake` lines 58–62 linked to the local Canvas override. Opening that mount issued one root-page request and one file request.
+When closed it received zero requests. Each repository's `CMakeLists.txt` resolved with a distinct qualified address and content hash.
+Repeating the pinned data projection produced the same data. This probe used committed inputs, so the Git pins describe the browsed files even when
+the configured build uses a local working checkout.
+
+The out-of-tree CMake probe fetched [Tree-sitter CMake v0.7.6](https://github.com/uyha/tree-sitter-cmake/tree/v0.7.6) through CPM. Its MIT-licensed
+generated C parser and scanner parsed all ten committed Squad CMake files without an error. A focused case checked case-insensitive command
+recognition and excluded comments, bracket strings and a dynamic package name from static package spans. The current viewer still lacks a CMake
+folding provider. The [language rollout](sessions/treesitter-language-rollout.md) owns that work, and the
+[workspace spike](sessions/folding/08-workspace-surface-spike.md) owns product composition above the existing single-repository worker.
+
 ## Native desktop viewer
 
 ![Native desktop viewer with query.cpp open and the selected block highlighted](screenshots/desktop-git.png)

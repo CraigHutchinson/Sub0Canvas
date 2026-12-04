@@ -447,7 +447,31 @@ two files is refused naming both; the same bytes twice) and `surface-view-determ
 `surface-view-cost-proportional` (10^5 files in 10^3 folders: `visited` grows with the open files and their depth, not with the file count). Switch: none in
 Canvas; Sub0Squad behind `SUB0SQUAD_FOLDS=surface`; the viewer as a view definition (backlog item 1).
 
-### 11.10 Owner choices (default in bold)
+### 11.10 Workspaces and repository mounts
+
+A workspace view can show several repositories from one or more workspace roots as a single ordered document. Each workspace root and repository mount
+is a derived fold target above folders. A named project may group mounts if the caller supplies that grouping. The initial design needs one grouping
+level and independent mount pins. The existing `Workspace` continues to own sessions over its Canvas and Store.
+
+* **Composition and addressing.** A workspace manifest fixes membership and order. Each mount has an opaque workspace-local ID, a repository identity and
+  an independent resolved revision. Display names, checkout locations and requested refs are separate fields. Address a source location with workspace ID, mount ID,
+  repository-relative path and a file-local target or range. `CMakeLists.txt` in two repositories has two addresses. In a single-repository view, the
+  existing path shorthand is resolved within that repository. Refuse a cross-mount ambiguity with qualified candidates.
+* **One model for both presentations.** Keep ordered target IDs, parent IDs, levels, diagnostics and source coordinates in structured rows. The flat
+  text view renders those rows in depth-first order. The tree projects their parentage and selection. Both make the same requests and resolve the same
+  pinned source. Derived rows carry no editable source coordinates. Read, edit, overlay and claim routing use the mount-qualified source location;
+  a later edit still applies to one authorized file at one revision.
+* **Dependencies are links.** A declared package records its source span and requested ref. Configuration evidence can attach an observed package
+  source and a resolved repository target. A shared dependency may have several inbound links. Cycles are navigable without expanding the same mount
+  recursively. An unconfigured, unavailable or unauthorized target cannot reveal names, counts or paths outside the allowed view.
+* **Bounded reads.** Compose above `DocumentSource` and use each adapter's bounded children operation. Opening a workspace or mount lists its immediate
+  children before reading any file bodies. An adapter that lacks bounded children must surface that limitation. Counts and diagnostics obey the same
+  visibility scope as source reads. A commit pin covers committed content. A dirty worktree needs a captured snapshot to be reproducible.
+
+The [read-only workspace spike](sessions/folding/08-workspace-surface-spike.md) tests the data boundary before F8 fixes public addresses. Production F8
+uses F4's shared budget and its existing single-repository folding rules. Revisions, histories and write boundaries remain per repository.
+
+### 11.11 Owner choices (default in bold)
 
 | # | choice | default | alternative |
 |---|---|---|---|
