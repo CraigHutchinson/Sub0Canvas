@@ -71,18 +71,74 @@ test('the raw folding request reproduces the canvas output', { skip: !exe && 'bu
     const origin = await startCanvasServer(t, exe);
     const { choices } = await (await fetch(origin + '/fold-lab/capabilities')).json();
     const input = { path: 'src/routes.py', level: 'signatures', budget: 65536, structure: true,
-        autoExpandBodyLines: 0, requests: [{ kind: 'adjust', target: 'Route', apply: 'children', steps: 1 }] };
+        textFormat: 'ranges', lineNumbers: 'nonWhitespace',
+        requests: [{ kind: 'setFoldLevel', target: 'Route', scope: 'children', level: 'full' }] };
     const direct = { ...input, text: samples[input.path] };
     const expected = JSON.parse(execFileSync(exe, ['fold', '--request'], { input: JSON.stringify(direct) }));
     for (const { value: mode } of choices.modes.filter(({ available }) => available)) {
-        const response = await request(origin, { ...input, mode, inspect: true });
+        const response = await request(origin, { ...input, mode, inspect: true, autoExpandBodyLines: 0 });
         assert.equal(response.status, 200);
         const { result, invocation } = await response.json();
         assert.equal(invocation.command, mode === 'cli' ? 'sub0canvas fold --request < request.json' :
             'sub0canvas.fold_json(request_json)');
         assert.deepEqual(invocation.request, direct);
         assert.deepEqual(result, expected);
+        assert.match(result.rendered, /^6-20\| class Route/m);
+        assert.doesNotMatch(result.rendered, /^ +2\|/m);
+        const positive = await request(origin, { ...input, mode, inspect: true, autoExpandBodyLines: 2 });
+        assert.equal((await positive.json()).invocation.request.autoExpandBodyLines, 2);
     }
+});
+
+test('raw line numbers vary without changing the folded rows', { skip: !exe && 'build the native CLI' }, () => {
+    const path = 'src/routes.py';
+    const render = (fields) => JSON.parse(execFileSync(exe, ['fold', '--request'], {
+        input: JSON.stringify({ path, text: samples[path], level: 'signatures', ...fields }),
+    }));
+    const original = render({});
+    const all = render({ textFormat: 'ranges', lineNumbers: 'all' });
+    const folds = render({ textFormat: 'ranges', lineNumbers: 'folds' });
+    assert.deepEqual(all.rows, original.rows);
+    assert.deepEqual(folds.rows, original.rows);
+    assert.match(original.rendered, /\.\.\. \(15 lines folded: 6-20;/);
+    assert.match(all.rendered, /^ +2\| $/m);
+    assert.match(folds.rendered, /^from pathlib import Path$/m);
+    assert.match(folds.rendered, /^6-20\| class Route/m);
+    assert.doesNotMatch(folds.rendered, /^ +[0-9]+\|/m);
+    const revealed = render({ requests: [{ kind: 'revealSourceRange', target: '8-9' }] });
+    assert.ok(revealed.rows.some((row) => row.kind === 'source' && row.line === 8));
+    const invalid = render({ requests: [{ kind: 'revealSourceRange', target: 'Route' }] });
+    assert.match(invalid.rendered, /expected a source range/);
+    assert.deepEqual(invalid.rows.slice(0, -1), original.rows);
+});
+
+test('compact replay drops cancelled settings and preserves hidden child choices', { skip: !exe && 'build the native CLI' }, async (t) => {
+    const { compactFoldRequests } = await import('../src/fold-lab-actions.mjs');
+    const origin = await startCanvasServer(t, exe);
+    const path = 'src/routes.py';
+    const view = async (requests) => (await request(origin, { path, mode: 'cli', level: 'signatures', structure: true, requests })).json();
+    const base = await view([]);
+    const member = base.structure.scopes.find(({ name }) => name === '__init__').target;
+    const set = (target, level, scope = 'target') => ({ kind: 'setFoldLevel', target, level, scope });
+    const roundTrip = [set(path, 'full'), set(path, 'signatures')];
+    const compact = async (requests, projected) => {
+        const expected = await view(requests);
+        return compactFoldRequests(requests, path, async (candidate) =>
+            JSON.stringify(await view(candidate)) === JSON.stringify(expected), { projected });
+    };
+    assert.deepEqual(await compact(roundTrip), []);
+    const finalChild = set(member, 'full');
+    const collapsed = set('Route', 'line');
+    const history = [set('Route', 'declarations'), set(member, 'line'), finalChild, collapsed];
+    assert.deepEqual(await compact(history), [finalChild, collapsed]);
+    assert.deepEqual(await compact(history, true), [finalChild, collapsed]);
+    const refused = [set(path, 'line'), set(path, 'full')];
+    const low = async (requests) => (await request(origin, {
+        path, mode: 'cli', level: 'signatures', budget: 1, structure: true, requests,
+    })).json();
+    const expected = JSON.stringify(await low(refused));
+    assert.deepEqual(await compactFoldRequests(refused, path, async (candidate) =>
+        JSON.stringify(await low(candidate)) === expected), refused);
 });
 
 test('root-owned source gaps have an exact range, distinct from the file scope', { skip: !exe && 'build the native CLI' }, () => {

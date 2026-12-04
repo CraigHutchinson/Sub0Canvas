@@ -39,6 +39,21 @@ std::expected<std::string, std::string> foldToolJson(std::string_view request)
     const auto initial = levelOf(level);
     if (!initial) return std::unexpected("Unknown fold level");
 
+    FoldTextOptions textOptions;
+    if (const auto field = input["textFormat"]; field.error() != simdjson::NO_SUCH_FIELD) {
+        std::string_view format;
+        if (field.get_string().get(format) || (format != "descriptive" && format != "ranges"))
+            return std::unexpected("Expected textFormat descriptive or ranges");
+        if (format == "ranges") textOptions.format = FoldTextFormat::ranges;
+    }
+    if (const auto field = input["lineNumbers"]; field.error() != simdjson::NO_SUCH_FIELD) {
+        std::string_view numbering;
+        if (field.get_string().get(numbering)) return std::unexpected("Invalid lineNumbers");
+        if (numbering == "nonWhitespace") textOptions.lineNumbers = FoldLineNumbers::nonWhitespace;
+        else if (numbering == "folds") textOptions.lineNumbers = FoldLineNumbers::folds;
+        else if (numbering != "all") return std::unexpected("Expected lineNumbers all, nonWhitespace or folds");
+    }
+
     const FileRef file{kWorktreeRevision, std::string(path)};
     FoldSpec spec{*initial, {}};
     if (const auto budget = input["budget"]; budget.error() != simdjson::NO_SUCH_FIELD) {
@@ -69,8 +84,10 @@ std::expected<std::string, std::string> foldToolJson(std::string_view request)
                     if (reference.get_string().get(value) || !(fold.referenceLevel = levelOf(value)))
                         return std::unexpected("Invalid adjustment reference level");
                 }
-            } else if (kind == "detail" || kind == "summary") {
-                fold.kind = kind == "summary" ? FoldRequestKind::summary : FoldRequestKind::detail;
+            } else if (kind == "revealSourceRange") {
+                fold.kind = FoldRequestKind::revealRange;
+            } else if (kind == "detail" || kind == "summary" || kind == "setFoldLevel") {
+                fold.kind = kind == "detail" ? FoldRequestKind::detail : FoldRequestKind::summary;
                 if (const auto parameter = action["level"]; parameter.error() != simdjson::NO_SUCH_FIELD) {
                     std::string_view value;
                     if (parameter.get_string().get(value) || !(fold.level = levelOf(value))) return std::unexpected("Invalid action level");
@@ -78,14 +95,17 @@ std::expected<std::string, std::string> foldToolJson(std::string_view request)
             } else if (kind != "expand") {
                 return std::unexpected("Unknown folding action");
             }
-            if (auto application = action["apply"]; application.error() != simdjson::NO_SUCH_FIELD) {
+            const bool explicitSet = kind == "setFoldLevel";
+            if (explicitSet && (!fold.level || action["scope"].error() == simdjson::NO_SUCH_FIELD))
+                return std::unexpected("setFoldLevel requires a level and scope");
+            if (auto application = action[explicitSet ? "scope" : "apply"]; application.error() != simdjson::NO_SUCH_FIELD) {
                 std::string_view scope;
                 if (application.get_string().get(scope) || (fold.kind != FoldRequestKind::summary && fold.kind != FoldRequestKind::adjust))
                     return std::unexpected("Expected apply on a summary or adjustment");
                 if (scope == "target") fold.apply = FoldApply::target;
                 else if (scope == "children") fold.apply = FoldApply::children;
                 else if (scope == "subtree") fold.apply = FoldApply::subtree;
-                else return std::unexpected("Unknown apply scope");
+                else return std::unexpected("Unknown fold scope");
             }
             spec.requests.push_back(std::move(fold));
         }
@@ -175,7 +195,7 @@ std::expected<std::string, std::string> foldToolJson(std::string_view request)
     }
     const auto lines = structure ? scan::splitViews(text) : std::vector<std::string_view>{};
     json::Writer out;
-    out.beginObject().kv("path", file.path).kv("rendered", renderFoldView(view)).key("rows").beginArray();
+    out.beginObject().kv("path", file.path).kv("rendered", renderFoldView(view, textOptions)).key("rows").beginArray();
     for (const auto& row : view.rows) {
         out.beginObject();
         if (row.kind == FoldRowKind::source) {

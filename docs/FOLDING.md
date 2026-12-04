@@ -135,8 +135,9 @@ drops below names.
 A structural request addresses a **scope** by its native outline target. Scope ancestry comes from the outline traversal.
 A **source range** is a revision-bound interval used for precise source reads. Two scopes may have equal source ranges.
 
-- **Set summary** uses `summary` with an exact level. Expanding to Full or collapsing to Line is a choice on the same scale.
-- **+ / − Detail** uses `adjust` with signed `steps`. The planner applies the offset to the logical level and saturates at Line and Full.
+- **Set fold level** sends `{"kind":"setFoldLevel","target":"Route","level":"names","scope":"children"}`. The required scope is `target`, `children`, or `subtree`.
+  The level is absolute. Use `{"kind":"revealSourceRange","target":"8-9"}` for a positional read.
+- Existing clients can send `summary` for an absolute level or `adjust` with signed `steps`. The planner saturates an adjustment at Line and Full.
   An optional `fromLevel` declares a common reference level for mixed-detail projections. The planner accepts one through four levels in either direction
   and treats zero as a no-op. A mixed-detail projection requires an explicit reference or an exact summary.
 - **Unfold** uses the existing `detail` request to reveal the next visible context. It can skip levels that render alike. **Full unfold** uses
@@ -147,6 +148,14 @@ A **source range** is a revision-bound interval used for precise source reads. T
   Omit `apply` for the existing request semantics.
 
 Missing and ambiguous targets receive diagnostics. These are session view actions. The source and event refresh delta has a separate lifecycle.
+The lab keeps an editable action history and shows each command with its own replay input. Its current view request removes commands only after a replay
+matches the same rows, notices, and reported levels. A saved projection may omit hidden grades, so it drops only absolute assignments superseded by a later
+assignment to the same target and scope. The normalizer runs when the raw request is inspected.
+
+For the CLI and SDK JSON folding entry points, `textFormat: "ranges"` prints folded spans as `8-9| __init__`. A one-line fold still uses a range
+such as `8-8|`. The `lineNumbers` setting takes `all`, `nonWhitespace`, or `folds`. It applies to visible source rows. Fold ranges always carry coordinates, and
+the structured rows retain every coordinate. The default renderer stays descriptive with all source lines numbered. The text options affect presentation;
+they use the same folding policy and budget.
 
 ### 4.5 The budget picks levels deterministically
 
@@ -878,8 +887,7 @@ with its body fold when they are adjacent. It still sends the exact body range w
 
 **Short bodies and explicit summaries.** The structured planner's `autoExpandBodyLines` setting defaults to zero. Positive values
 leave callable bodies with at most that many source lines visible. The count excludes the signature and a closing delimiter.
-An explicit `summary` request selects an absolute level for a named scope or the file and supersedes earlier open requests inside it.
-The lab uses this request for **One-line summary** and **Set summary**. Later requests can reopen the scope or its children.
+The lab omits `autoExpandBodyLines` when it is zero. An explicit `setFoldLevel` changes only its selected scope. Later requests can reopen the scope or its children.
 
 **Visible-context shortcut.** Native clients can use the planner's existing `detail` request. From a container summary it reveals
 the immediate child context. Repeated requests can expose declarations while leaving descendant bodies available as folds.

@@ -137,23 +137,32 @@ void writeOverlayRow(const FoldRow& row, Write write)
 }
 
 template<class Write>
-void writeFoldRow(const FoldView& view, const FoldRow& row, Write write)
+void writeFoldRow(const FoldView& view, const FoldRow& row, Write write, FoldTextOptions options = {})
 {
     switch (row.kind) {
     case FoldRowKind::source:
     case FoldRowKind::changed:
-        write("{:4}|{}{}\n", row.number, row.kind == FoldRowKind::changed ? '+' : ' ', row.text);
+        if (row.kind == FoldRowKind::changed || options.lineNumbers == FoldLineNumbers::all ||
+            (options.lineNumbers == FoldLineNumbers::nonWhitespace && row.text.find_first_not_of(" \t\r\v\f") != row.text.npos))
+            write("{:4}|{}{}\n", row.number, row.kind == FoldRowKind::changed ? '+' : ' ', row.text);
+        else write("{}\n", row.text);
         break;
     case FoldRowKind::fold: {
         const auto& fold = view.folds.at(row.foldIndex);
-        write("      ... ({} lines folded: {}-{}", fold.last - fold.first + 1, fold.first, fold.last);
-        if (!fold.label.empty()) write("; {}", fold.label);
+        if (options.format == FoldTextFormat::ranges) {
+            write("{}-{}|", fold.first, fold.last);
+            if (!fold.label.empty()) write(" {}", fold.label);
+        } else {
+            write("      ... ({} lines folded: {}-{}", fold.last - fold.first + 1, fold.first, fold.last);
+            if (!fold.label.empty()) write("; {}", fold.label);
+        }
         for (const auto& count : fold.overlayCounts) {
             write("; {}:", count.layer);
             for (const auto& address : count.addresses) write(" {}", address);
             if (count.total > count.addresses.size()) write(" +{}", count.total - count.addresses.size());
         }
-        write(")\n");
+        if (options.format == FoldTextFormat::ranges) write("\n");
+        else write(")\n");
         break;
     }
     case FoldRowKind::unchanged:
@@ -174,19 +183,19 @@ void writeFoldRow(const FoldView& view, const FoldRow& row, Write write)
 }
 
 template<class Write>
-void writeFoldRows(const FoldView& view, Write write)
+void writeFoldRows(const FoldView& view, Write write, FoldTextOptions options = {})
 {
-    for (const auto& row : view.rows) writeFoldRow(view, row, write);
+    for (const auto& row : view.rows) writeFoldRow(view, row, write, options);
 }
 
 }  // namespace
 
-std::string renderFoldView(const FoldView& view)
+std::string renderFoldView(const FoldView& view, FoldTextOptions options)
 {
     std::string out;
     writeFoldRows(view, [&]<class... Args>(std::format_string<Args...> format, Args&&... args) {
         std::format_to(std::back_inserter(out), format, std::forward<Args>(args)...);
-    });
+    }, options);
     return out;
 }
 
@@ -768,6 +777,10 @@ FoldView detail::planFoldFile(const FileRef& file, const std::string& text, cons
                     }
                 }
             }
+            continue;
+        }
+        if (request.kind == FoldRequestKind::revealRange) {
+            notices.push_back({"(expected a source range such as 8-9)", false});
             continue;
         }
         const OutlineNode* selected = &root;

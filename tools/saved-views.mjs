@@ -537,7 +537,8 @@ export function savedViewRoutes(root, executable) {
                 const selection = result.spans.filter((span) => span.path === input.path);
                 if (!file || !selection.length) return send({ path: input.path, rendered: '', rows: [] });
                 const rendered = await modeCall(mode, 'fold_json', { path: file.path, text: file.text,
-                    level: 'line', selection, requests: input.requests, budget: input.budget, autoExpandBodyLines: input.autoExpandBodyLines }, res);
+                    level: 'line', selection, requests: input.requests, budget: input.budget, textFormat: input.textFormat, lineNumbers: input.lineNumbers,
+                    autoExpandBodyLines: input.autoExpandBodyLines }, res);
                 requireView(saved === session.state, 'Session changed; refresh again', 409, 'stale-review');
                 importsOf(actor, saved);
                 return send(rendered);

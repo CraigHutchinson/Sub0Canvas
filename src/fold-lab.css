@@ -98,8 +98,7 @@ summary { cursor: pointer; color: var(--accent); font-size: .9rem; }
 .level-strip { display: flex; flex-wrap: wrap; gap: .2rem; }
 .level-strip button { font-size: .73rem; padding-inline: .28rem; flex: 1 0 auto; }
 .level-strip button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: white; }
-.level-picker { display: flex; align-items: stretch; gap: .15rem; }
-.level-picker select { width: auto; min-height: 1.6rem; font: .76rem system-ui, sans-serif; }
+.level-picker { width: auto; min-height: 1.6rem; font: .76rem system-ui, sans-serif; }
 #reveal-range { margin-top: .35rem; }
 .row { grid-template-columns: 5.1rem minmax(0, 1fr) auto; min-width: 0; }
 .row code { overflow-x: auto; }
@@ -109,7 +108,7 @@ summary { cursor: pointer; color: var(--accent); font-size: .9rem; }
 
 #raw-output { padding: .35rem 1rem; border-bottom: 1px solid var(--border); }
 #raw-output details { padding-block: .25rem; }
-#raw-output pre {
+#raw-output pre, .action-command pre {
     margin: .4rem 0;
     padding: .6rem;
     max-height: 45vh;
@@ -118,3 +117,7 @@ summary { cursor: pointer; color: var(--accent); font-size: .9rem; }
     background: #f5f8f6;
     font: .83rem/1.5 ui-monospace, monospace;
 }
+
+#line-numbers { width: auto; max-width: 100%; font-size: .85rem; }
+.action-command { margin: .25rem 0 .5rem; }
+.action-command p { margin-top: .35rem; }

@@ -25,7 +25,8 @@ in that subtree. Signed changes use the logical levels before the command, with 
 
 The lab exposes this with a level strip and an explicit application selector. Drag a sidebar level chip horizontally to
 preview a different level and vertically to preview a different application scope. Release commits one request and
-cancelling leaves the prior state in place. The same explicit controls remain available for keyboard use.
+cancelling leaves the prior state in place. The same explicit controls remain available for keyboard use. The lab sends exact `setFoldLevel` commands with a target, level and application scope.
+The editable action history supplies individual replay requests. The raw view request reduces the history against the pinned projection.
 
 ## Remaining integration
 

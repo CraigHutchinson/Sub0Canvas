@@ -87,7 +87,14 @@ struct FoldView
 };
 
 /// Render the numbered and derived rows used by agent views. Frontends can consume the same rows directly.
-[[nodiscard]] std::string renderFoldView(const FoldView& view);
+enum class FoldTextFormat { descriptive, ranges };
+enum class FoldLineNumbers { all, nonWhitespace, folds };
+struct FoldTextOptions
+{
+    FoldTextFormat format = FoldTextFormat::descriptive;
+    FoldLineNumbers lineNumbers = FoldLineNumbers::all;
+};
+[[nodiscard]] std::string renderFoldView(const FoldView& view, FoldTextOptions options = {});
 
 /// Exact lines emitted by the renderer that represent view data rather than source.
 using FoldEchoes = std::set<std::string, std::less<>>;
@@ -104,7 +111,7 @@ private:
     std::map<std::string, std::deque<FoldEchoes>, std::less<>> recent_;
 };
 
-enum class FoldRequestKind { expand, detail, summary, adjust };
+enum class FoldRequestKind { expand, detail, summary, adjust, revealRange };
 enum class FoldApply { automatic, target, children, subtree };
 
 /// A line range the caller has mapped forward through its hunks to a specific revision.

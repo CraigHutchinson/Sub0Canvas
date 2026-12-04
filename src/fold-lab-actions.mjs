@@ -22,7 +22,7 @@ export function foldBackActions(actions, index, path) {
 // Without a previous file unfold, close the ad hoc opens above the chosen file summary.
 export function foldBackFileActions(actions, path) {
     const root = actions.findLastIndex((entry) => isFileAction(entry, path));
-    if (root >= 0 && actions[root].action.kind !== 'summary') return foldBackActions(actions, root, path);
+    if (root >= 0 && !['summary', 'setFoldLevel'].includes(actions[root].action.kind)) return foldBackActions(actions, root, path);
     return actions.slice(0, root + 1);
 }
 
@@ -31,4 +31,33 @@ export function levelDrag(level, apply, dx, dy, levelCount, applyCount) {
     const shift = (index, delta, count) => Math.min(count - 1, Math.max(0, index + Math.trunc(delta / 28)));
     if (Math.max(Math.abs(dx), Math.abs(dy)) < 28) return undefined;
     return { level: shift(level, dx, levelCount), apply: shift(apply, dy, applyCount) };
+}
+
+
+// Remove shadowed absolute commands within a run of settings, then use the planner to
+// prove which remaining commands can disappear from a full-file snapshot.
+export async function compactFoldRequests(actions, path, matches, { projected, cancelled } = {}) {
+    const seen = new Set();
+    const shadowed = actions.slice();
+    for (let index = actions.length - 1; index >= 0; index--) {
+        const action = actions[index];
+        if (action.kind !== 'setFoldLevel') { seen.clear(); continue; }
+        const key = JSON.stringify([action.target, action.scope]);
+        if (seen.has(key)) shadowed[index] = undefined;
+        if (action.target !== path || action.level !== 'full') seen.add(key);
+    }
+    let kept = actions;
+    const candidate = shadowed.filter(Boolean);
+    if (cancelled?.()) return kept;
+    if (candidate.length < kept.length && await matches(candidate)) kept = candidate;
+    // Cropped projections omit hidden grades. Only remove settings superseded by a
+    // later write to the exact same target and scope in this case.
+    if (projected || kept.length === 0 || cancelled?.()) return kept;
+    if (await matches([])) return [];
+    for (let i = 0; i < kept.length && kept.length > 1 && !cancelled?.();) {
+        const without = kept.toSpliced(i, 1);
+        if (await matches(without)) kept = without;
+        else i++;
+    }
+    return kept;
 }

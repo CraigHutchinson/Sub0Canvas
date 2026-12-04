@@ -68,13 +68,19 @@
                 <p id="status" role="status">Loading lab…</p>
             </header>
             <div id="raw-output" hidden>
-                <details>
+                <details id="raw-command-panel">
                     <summary>Raw command</summary>
                     <pre><code id="raw-command"></code></pre>
                     <pre tabindex="0" aria-label="JSON request"><code id="raw-request"></code></pre>
                 </details>
                 <details>
                     <summary>Raw canvas text</summary>
+                    <label for="line-numbers">Line numbers</label>
+                    <select id="line-numbers">
+                        <option value="all">All source lines</option>
+                        <option value="nonWhitespace">Nonblank source lines</option>
+                        <option value="folds">Folds only</option>
+                    </select>
                     <pre tabindex="0" aria-label="Plain-text canvas"><code id="raw-canvas-text"></code></pre>
                 </details>
             </div>

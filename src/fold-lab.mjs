@@ -1,9 +1,9 @@
-import { foldBackActions, foldBackFileActions, isFileAction, levelDrag } from './fold-lab-actions.mjs';
+import { compactFoldRequests, foldBackActions, foldBackFileActions, isFileAction, levelDrag } from './fold-lab-actions.mjs';
 import { combineSignatureRows, compactBlankRows } from './fold-lab-rows.mjs';
 import { setupSavedViews } from './saved-views.mjs';
 const byId = (id) => document.getElementById(id);
 const controls = new Map();
-let savedViews, capabilities, current, applied = [], selectedRange, selectedLevel, generation = 0;
+let savedViews, capabilities, current, inspectRequest, applied = [], selectedRange, selectedLevel, generation = 0;
 const folderOf = (path) => path.slice(0, path.lastIndexOf('/') + 1);
 const value = (name) => controls.get(name).value;
 const status = (message) => { byId('status').textContent = message; };
@@ -116,22 +116,15 @@ function addAction(action) {
     refresh();
 }
 
-function changeLevel(level, direction) {
+function changeLevel(level) {
     const target = value('target').trim() || value('file');
     if (rangePattern.test(target)) { status('Select a named scope to change its level.'); return; }
-    const apply = value('apply');
-    if (direction) {
-        const action = { kind: 'adjust', target, apply, steps: direction };
-        if (savedViews?.active && apply === 'target' && selectedLevel) action.fromLevel = selectedLevel;
-        addAction(action);
-    } else {
-        addAction({ kind: 'summary', target, apply, level });
-    }
+    addAction({ kind: 'setFoldLevel', target, level, scope: value('apply') });
 }
 
 function revealRange() {
     const target = value('target').trim();
-    if (rangePattern.test(target)) addAction({ kind: 'expand', target });
+    if (rangePattern.test(target)) addAction({ kind: 'revealSourceRange', target });
 }
 
 function updateLevelStrip() {
@@ -189,11 +182,6 @@ function enableLevelDrag(strip) {
 
 function levelStrip() {
     const strip = byId('summary-levels');
-    const less = button('−', () => changeLevel(undefined, -1));
-    less.setAttribute('aria-label', 'Lower summary level');
-    const more = button('+', () => changeLevel(undefined, 1));
-    more.setAttribute('aria-label', 'Raise summary level');
-    strip.append(less);
     for (const level of capabilities.choices.levels) {
         const choice = button(level.short, () => changeLevel(level.value));
         choice.title = level.label;
@@ -201,27 +189,21 @@ function levelStrip() {
         choice.setAttribute('aria-label', level.label);
         strip.append(choice);
     }
-    strip.append(more);
     byId('reveal-range').onclick = revealRange;
     enableLevelDrag(strip);
     updateLevelStrip();
 }
 
 function addLevelPicker(actions, select, level, name) {
-    const picker = element('div', undefined, 'level-picker');
-    const less = button('−', () => { select(); changeLevel(undefined, -1); });
-    const more = button('+', () => { select(); changeLevel(undefined, 1); });
-    less.setAttribute('aria-label', 'Lower level for ' + name);
-    more.setAttribute('aria-label', 'Raise level for ' + name);
     const choices = element('select');
     choices.setAttribute('aria-label', 'Summary level for ' + name);
     options(choices, capabilities.choices.levels.map((entry) => ({ value: entry.value, label: entry.short })), level);
     choices.addEventListener('change', () => { select(); changeLevel(choices.value); });
-    picker.append(less, choices, more);
-    actions.append(picker);
+    choices.className = 'level-picker';
+    actions.append(choices);
 }
 
-function show(result) {
+function show(result, invocation) {
     const activeLine = document.activeElement.closest('#rows .row')?.dataset.first;
     const scopes = result.structure?.scopes ?? [];
     const scopeByTarget = new Map(scopes.map((scope) => [scope.target, scope]));
@@ -274,9 +256,19 @@ function show(result) {
     const focused = displayed.findIndex((display) => contains(display, Number(activeLine)));
     rows[focused]?.querySelector('.gutter').focus({ preventScroll: true });
     byId('applied').replaceChildren(...applied.map(({ action }, index) => {
-        const item = element('li', ({ detail: 'Unfold', expand: 'Full unfold', summary: 'Summary', adjust: (action.steps > 0 ? '+' : '−') + Math.abs(action.steps) })[action.kind] + ' · ' + (action.target || 'whole file') +
-            (action.level ? ' · ' + action.level : '') + ' ');
-        item.append(button('Remove', () => removeAction(index)));
+        const scope = capabilities.choices.apply.find(({ value }) => value === action.scope)?.label;
+        const label = action.kind === 'setFoldLevel' ?
+            ['Set fold level', action.target, action.level, scope] : ['Reveal source range', action.target];
+        const item = element('li', label.join(' · ') + ' ');
+        const command = element('details', undefined, 'action-command');
+        command.append(element('summary', 'Command'));
+        command.addEventListener('toggle', () => {
+            if (!command.open || command.childElementCount > 1) return;
+            const input = element('pre', JSON.stringify({ ...invocation.request, requests: [action] }, null, 2));
+            input.tabIndex = 0;
+            command.append(element('p', invocation.command), input);
+        });
+        item.append(button('Remove', () => removeAction(index)), command);
         return item;
     }));
     if (!applied.length) byId('applied').append(element('li', 'None'));
@@ -287,13 +279,18 @@ function show(result) {
     return displayed.length;
 }
 
+function withFoldRequests(request, requests) {
+    const { requests: previous, ...base } = request;
+    return requests.length ? { ...base, requests } : base;
+}
+
 async function refresh() {
     const ticket = ++generation;
     current = undefined;
+    inspectRequest = undefined;
     byId('raw-command').textContent = '';
     byId('raw-request').textContent = '';
     byId('raw-canvas-text').textContent = '';
-    byId('raw-output').hidden = true;
     const path = value('file');
     if (byId('file-title').textContent !== path) {
         byId('rows').replaceChildren();
@@ -310,17 +307,40 @@ async function refresh() {
     try {
         if (!budget.value || !budget.validity.valid) throw new Error('Enter a whole-file budget from 0 to 1048576 bytes.');
         if (!threshold.value || !threshold.validity.valid) throw new Error('Enter a nonnegative short-body line limit.');
-        const request = { path, structure: true, level: value('level'), budget: budget.valueAsNumber,
-            autoExpandBodyLines: threshold.valueAsNumber, requests: applied.map((entry) => entry.action) };
-        const { result, invocation } = savedViews?.active ? await savedViews.project(request) :
-            await run({ ...request, inspect: true });
+        const actions = applied.map((entry) => entry.action);
+        const projected = savedViews?.active;
+        const request = { path, budget: budget.valueAsNumber, textFormat: 'ranges', lineNumbers: byId('line-numbers').value };
+        if (!projected) Object.assign(request, { structure: true, level: value('level') });
+        if (threshold.valueAsNumber) request.autoExpandBodyLines = threshold.valueAsNumber;
+        const mode = value('mode');
+        const input = withFoldRequests(request, actions);
+        const { result, invocation } = projected ? await savedViews.project(input) :
+            await run({ ...input, inspect: true }, mode);
         if (ticket !== generation) return;
         current = result;
-        const rowCount = show(result);
+        const rowCount = show(result, invocation);
         byId('raw-command').textContent = invocation.command;
-        byId('raw-request').textContent = JSON.stringify(invocation.request, null, 2);
         byId('raw-canvas-text').textContent = result.rendered;
         byId('raw-output').hidden = false;
+        const cancelled = () => ticket !== generation;
+        let inspection;
+        inspectRequest = () => inspection ??= (async () => {
+            byId('raw-request').textContent = 'Preparing view request…';
+            let compact = actions;
+            try {
+                const expected = JSON.stringify(result);
+                compact = await compactFoldRequests(actions, path, async (candidate) => {
+                    const replay = withFoldRequests(request, candidate);
+                    const output = projected ? (await savedViews.project(replay)).result : await run(replay, mode);
+                    return JSON.stringify(output) === expected;
+                }, { projected, cancelled });
+            } catch {
+                // The exact original request remains usable if a comparison fails.
+            }
+            if (!cancelled())
+                byId('raw-request').textContent = JSON.stringify(withFoldRequests(invocation.request, compact), null, 2);
+        })();
+        if (byId('raw-command-panel').open) inspectRequest();
         const counts = result.rows.filter((row) => row.kind === 'fold').length;
         status(rowCount + (rowCount === 1 ? ' row · ' : ' rows · ') + counts + (counts === 1 ? ' folded span' : ' folded spans'));
     } catch (error) {
@@ -451,6 +471,10 @@ function setup() {
     controls.get('folder').addEventListener('change', () => { chooseFiles(); changeFile(); });
     controls.get('file').addEventListener('change', changeFile);
     for (const key of ['mode', 'level', 'budget', 'autoExpandBodyLines']) controls.get(key).addEventListener('change', refresh);
+    byId('line-numbers').addEventListener('change', refresh);
+    byId('raw-command-panel').addEventListener('toggle', (event) => {
+        if (event.target.open) inspectRequest?.();
+    });
     const target = controls.get('target');
     target.addEventListener('input', () => { selectTarget(target.value); });
     target.addEventListener('keydown', (event) => { if (event.key === 'Enter' && rangePattern.test(target.value.trim())) revealRange(); });

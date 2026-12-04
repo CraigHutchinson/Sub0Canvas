@@ -134,6 +134,10 @@ test('two game contexts review or follow durable model and view publications ind
     assert.equal((await call(physics, 'evaluate')).dependencies.find((item) => item.id === model).revision, geometry.revision);
     const projected = await call(physics, 'project', { path: 'game/geometry.cpp' });
     assert.ok(projected.rows.some((row) => row.text.includes('float dot')));
+    const compactText = await call(physics, 'project', { path, textFormat: 'ranges', lineNumbers: 'folds' });
+    assert.deepEqual(compactText.rows, projected.rows);
+    assert.doesNotMatch(compactText.rendered, /^ +[0-9]+\|/m);
+    assert.match(compactText.rendered, /float dot/);
     assert.deepEqual((await call(physics, 'project', { path: 'game/rendering.cpp' })).rows, []);
 
     const overlap = await call(physics, 'evaluate', { expression: operator('intersection',
