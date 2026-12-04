@@ -221,6 +221,7 @@ struct Request : envelope::Common
     std::string path, cursor, textId, layer, source = "index";
     std::optional<std::int64_t> limit, revision, offset, from, maxBytes;
     std::vector<std::string> have;
+    std::optional<Frontier> frontier;
     Filter filter;
     bool count = false;
     bool hasPath = false;
@@ -254,6 +255,11 @@ Request parseRequest(std::string_view text)
         else if (key == "revision") r.revision = whole();
         else if (key == "offset") r.offset = whole();
         else if (key == "from") r.from = whole();
+        else if (key == "frontier") {
+            auto frontier = Frontier::fromJson(v.raw_json());
+            if (!frontier) throw Failure{"bad-request", key, frontier.error()};
+            r.frontier = std::move(*frontier);
+        }
         else if (key == "maxBytes") r.maxBytes = whole();
         else if (key == "textId") r.textId = stringValue(v, key);
         else if (key == "layer") r.layer = stringValue(v, key);
@@ -320,7 +326,9 @@ void opInfo(Ctx& c)
     for (const char* op : {"info", "tree", "file", "revisions", "blocks", "layers", "layer", "events"}) c.w.str(op);
     c.w.endArray().kvRaw("policy", queryPolicyJson(c.policy)).kv("files", num(c.doc.fileCount()));
     c.w.kvBool("index", c.doc.index() != nullptr).kvBool("store", c.doc.store() != nullptr);
-    if (c.doc.store() != nullptr) c.w.kv("layerCount", num(c.doc.store()->state().layers.size()));
+    if (const Store* store = c.doc.store()) {
+        c.w.kv("layerCount", num(store->state().layers.size())).kvRaw("storeFrontier", store->frontier().toJson());
+    }
     c.stats.visited += 1;
     finish(c);
 }
@@ -625,38 +633,80 @@ bool visibleStoreEvent(const Store& store, const Event& event, const QueryPolicy
     return found && !hidden;
 }
 
-void opEvents(Ctx& c)
+void opStoreEvents(Ctx& c)
 {
-    const std::uint64_t from = c.req.from ? static_cast<std::uint64_t>(*c.req.from) : 0;
-    if (c.req.source != "index" && c.req.source != "store") throw Failure{"bad-request", "source", "must be index or store"};
-    const bool fromStore = c.req.source == "store";
-    const std::uint64_t end = fromStore ? (c.doc.store() ? c.doc.store()->eventCount() : 0) : (c.doc.index() ? c.doc.index()->events().size() : 0);
-    if (fromStore ? c.doc.store() == nullptr : c.doc.index() == nullptr) throw Failure{"not-available", "source", "this document has no " + c.req.source};
-    std::uint64_t base = 0;   // the position of the first event held (a restored store holds only those since its checkpoint)
-    if (fromStore) base = end - c.doc.store()->events().size();
-    if (from > end) throw Failure{"bad-request", "from", "past the end of the log (" + std::to_string(end) + " events)"};
-    if (from < base) throw Failure{"gone", "from", "events before position " + std::to_string(base) + " are not held; read a snapshot and continue from its position"};
+    if (c.req.from) throw Failure{"bad-request", "from", "store events resume by frontier"};
+    const Store* store = c.doc.store();
+    if (!store) throw Failure{"not-available", "source", "this document has no store"};
+
+    const Frontier empty;
+    const Frontier& from = c.req.frontier ? *c.req.frontier : empty;
+    const auto first = store->firstUnseenEvent(from);
+    if (!first) throw Failure{"gone", "frontier", "unseen events are no longer held; read a snapshot and resume from its frontier"};
+    const auto& events = store->events();
+    std::uint64_t highestSeen = 0;
+    for (const auto& writer : from.writers()) highestSeen = std::max(highestSeen, writer.second);
+    // Bind an opaque page token to this cut, the requested frontier and the visibility policy.
+    const auto cut = [&] {
+        Writer w;
+        w.beginArray().num(static_cast<std::int64_t>(store->eventCount())).num(static_cast<std::int64_t>(store->restoreGeneration()))
+            .num(num(events.size())).raw(from.toJson()).raw(store->frontier().toJson()).beginArray();
+        for (const auto& prefix : c.policy.hiddenTagPrefixes) w.str(prefix);
+        w.endArray().endArray();
+        return contentId(w.view());
+    };
+    std::string pageCut;
+    std::size_t pos = *first;
+    if (!c.req.cursor.empty()) {
+        pageCut = cut();
+        pos = envelope::pageOffset(c.req.cursor, pageCut);
+        if (pos <= *first || pos >= events.size()) throw Failure{"bad-cursor", "cursor", "outside the event page range"};
+    }
+
     begin(c);
-    c.w.kv("source", c.req.source).kv("from", static_cast<std::int64_t>(from)).kv("end", static_cast<std::int64_t>(end));
+    c.w.kv("source", c.req.source);
     const std::size_t limit = pageSize(c, c.policy.events);
     c.w.key("entries").beginArray();
     std::size_t sent = 0, scanned = 0;
-    std::uint64_t pos = from;
-    for (; pos < end; ++pos) {
-        if (sent >= limit || (fromStore && scanned >= c.policy.maxScan) || (sent > 0 && full(c))) break;
+    for (; pos < events.size(); ++pos) {
+        if (sent >= limit || scanned >= c.policy.maxScan || (sent > 0 && full(c))) break;
         ++scanned;
-        if (fromStore) {
-            const Store& store = *c.doc.store();
-            const Event& event = store.events()[static_cast<std::size_t>(pos - base)];
-            if (!visibleStoreEvent(store, event, c.policy)) continue;
-            c.w.raw(eventJson(event));
-        } else {
-            projection::writeIndexEvent(c.w, *c.doc.index(), static_cast<std::size_t>(pos));
-        }
+        const Event& event = events[pos];
+        if ((event.lamport <= highestSeen && from.covers(event)) || !visibleStoreEvent(*store, event, c.policy)) continue;
+        c.w.raw(eventJson(event));
         ++sent;
     }
-    c.w.endArray().kv("next", static_cast<std::int64_t>(pos));   // the next position follows scanned records, including withheld ones
+    c.w.endArray();
+    if (pos < events.size()) nextCursor(c, envelope::pageToken(pos, pageCut.empty() ? cut() : pageCut));
+    else {
+        nextCursor(c, std::nullopt);
+        c.w.kvRaw("frontier", store->frontier().toJson());
+    }
     c.stats.visited += scanned;
+    c.stats.entries = sent;
+    finish(c);
+}
+
+void opEvents(Ctx& c)
+{
+    if (c.req.source == "store") return opStoreEvents(c);
+    if (c.req.source != "index") throw Failure{"bad-request", "source", "must be index or store"};
+    if (c.req.frontier) throw Failure{"bad-request", "frontier", "index events use from"};
+    if (c.doc.index() == nullptr) throw Failure{"not-available", "source", "this document has no index"};
+    const std::size_t end = c.doc.index()->events().size();
+    const auto from = c.req.from ? static_cast<std::uint64_t>(*c.req.from) : 0;
+    if (from > end) throw Failure{"bad-request", "from", "past the end of the log (" + std::to_string(end) + " events)"};
+    begin(c);
+    c.w.kv("source", c.req.source).kv("from", static_cast<std::int64_t>(from)).kv("end", num(end));
+    const std::size_t limit = pageSize(c, c.policy.events);
+    c.w.key("entries").beginArray();
+    std::size_t pos = static_cast<std::size_t>(from), sent = 0;
+    for (; pos < end; ++pos, ++sent) {
+        if (sent >= limit || (sent > 0 && full(c))) break;
+        projection::writeIndexEvent(c.w, *c.doc.index(), pos);
+    }
+    c.w.endArray().kv("next", num(pos));
+    c.stats.visited += sent;
     c.stats.entries = sent;
     finish(c);
 }

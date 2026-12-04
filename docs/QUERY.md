@@ -32,20 +32,29 @@ use the `next` of the previous page; `next` is `null` on the last page). Every l
 
 | op | request | answer |
 |---|---|---|
-| `info` | | `ops`, `policy`, `files`, `index`/`store` present, `layerCount` |
+| `info` | | `ops`, `policy`, `files`, `index`/`store` present, `layerCount`, `storeFrontier` when attached |
 | `tree` | `path` (folder, `""` the root) | `path`, `folders`, `files` (direct), `filesBelow`; `entries`: folders first then files, by name. Folder `{name,kind:"folder",folders,files,filesBelow}`; file `{name,kind:"file",revision,revisionId,textId,bytes,lines}`. No text, no block. Cursor `d:<name>` or `f:<name>` (the last name sent: a page costs its entries, not its offset) |
 | `file` | `path` [+ `revision`], or `textId`; `offset`, `maxBytes`, `have[]` | `path`/`revision`/`revisionId`/`textId`/`lines` (by path), `bytes`, then `offset`, `length`, `text`, `next` (a byte offset, never inside a character). `have` lists content ids the client holds: a text it holds is answered `"have":true` and not sent (R-AUTH-14). Invalid UTF-8 is `"binary":true`, not text. A text over `maxTextBytes` is read in chunks |
 | `revisions` | `path` | `total`; `entries` `{revision,revisionId,textId,bytes,lines}` ascending; cursor the last revision number |
 | `blocks` | `path` (required: one file) | `total`; `entries` the file's blocks `{id,path,name,signature,first,last}` in file order; cursor an offset |
 | `layers` | | `total`; `entries` `{name,items[,label,description,producer]}` |
 | `layer` | `layer`, `query{kinds,states,tags,sources,text}`, `count` | `total` (the layer's size), `matched` (only when `count` is true and the layer is within `maxScan`), `scanned`; `entries` the bundle's item `{id,number,kind,title,detail,anchors}` plus the store's `source`, `state`, `tags`. `number` is the item's place in its whole layer (what `READ ISSUE n` names), whatever the filter. Private tags (`hiddenTagPrefixes`) hide an item unless `query.tags` names the tag exactly (R-BB-10) |
-| `events` | `source` (`index` default, or `store`), `from` | `from`, `end`, `entries`, `next` (**always a position**: a reader that is caught up keeps it and asks again). `index`: the bundle's `events`; `store`: visible events as `eventJson` writes them. A position before the events held (a store restored from a checkpoint) is `gone` |
+| `events` | `source: index` (default), `from` | The bundle's index events and numeric `from`, `end`, `next`. Continue from `next` until it reaches `end` |
+| `events` | `source: store`, `frontier`, `cursor` | Visible unseen events as `eventJson` writes them. `next` is an opaque page token or `null`. Only the last page carries the store's `frontier` |
+
+Store event reads start from an empty frontier unless the request supplies a Fabric `frontier-1` object. Clients that previously used a numeric
+`from` for the merged store use the frontier here. Use the same input frontier and `next` as `cursor` across all pages of one read. A page may have
+no visible entries and still supply a cursor. Once the final page arrives, retain its frontier. If a page returns `gone` for `cursor`, discard the
+incomplete attempt and retry from the original frontier. A late event can then appear before records already seen from another writer. Those records
+are still covered by the reader's frontier. A reader that joins reads across stores combines completed frontiers per writer, as defined by Fabric.
+
+If unseen records are unavailable after checkpoint restore or on a store that discarded history, the response is `gone` for `frontier`. Reacquire the
+state at a known store frontier before resuming. A reader acquiring state through separate queries can use `info.storeFrontier` from the same store cut.
 
 Store event queries apply `hiddenTagPrefixes` to the current store state, including tags retained by checkpoints. They withhold events for hidden subjects,
-links or unlinks targeting hidden items, and changes to private tags. Trusted callers can configure an empty prefix list. A request cannot override the
-event visibility policy. `from`, `next` and `end` count positions in the underlying log, including withheld records. A page may have no entries and still
-advance. Continue from `next` until it reaches `end`. Read a fresh snapshot when changing visibility policy or when a client needs to reconcile items
-previously withheld or delivered.
+links or unlinks targeting hidden items, and changes to private tags. Trusted callers can configure an empty prefix list. An event request cannot override
+the server policy. The final frontier covers all records in the cut, including withheld ones. Refresh the snapshot when visibility changes and the client
+needs to reconcile items previously withheld or delivered.
 
 **Cursors are places, not snapshots.** The `layer` cursor is the number of the last item examined, `blocks` an offset, `tree` the last name, `revisions` the last number:
 items appended between two pages neither repeat nor skip one, and a state change cannot move a page. The set a client pages through is what existed when each page was cut;

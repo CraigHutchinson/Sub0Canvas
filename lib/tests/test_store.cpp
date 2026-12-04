@@ -500,6 +500,15 @@ int main()
             mkEv("q", "w2", 6, "item.state@1", "b", R"({"to":"done","actor":"me"})"),
             mkEv("q", "w2", 7, "item.put@1", "b", put("M", "B2")),
         };
+        {
+            Store sparse;
+            sparse.merge({all[0], all[2], all[6], all[10], all[12]});
+            CHECK_EQ(sparse.firstUnseenEvent({}), std::optional<std::size_t>{0});
+            CHECK_EQ(sparse.firstUnseenEvent(sparse.frontierUpTo(1)), std::optional<std::size_t>{1});
+            CHECK_EQ(sparse.firstUnseenEvent(sparse.frontierUpTo(3)), std::optional<std::size_t>{2});
+            CHECK_EQ(sparse.firstUnseenEvent(sparse.frontierUpTo(5)), std::optional<std::size_t>{3});
+            CHECK_EQ(sparse.firstUnseenEvent(sparse.frontier()), std::optional<std::size_t>{5});
+        }
         auto keys = [&](const Store& st, const char* layer) {
             Query q;
             q.layers = {layer};
@@ -587,6 +596,8 @@ int main()
         Store thin(lean);
         for (const Event& e : all) CHECK(thin.append(e));
         CHECK(thin.events().empty());
+        CHECK(!thin.firstUnseenEvent({}));
+        CHECK_EQ(thin.firstUnseenEvent(thin.frontier()), std::optional<std::size_t>{0});
         CHECK_EQ(thin.snapshotJson(), full.snapshotJson());
         CHECK_EQ(thin.checkpoint().json, fullCp.json);
         CHECK_EQ(sink.size(), std::uint64_t{13});

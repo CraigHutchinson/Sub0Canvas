@@ -29,7 +29,7 @@
     "query viewer index events, 2e3 lines: response bytes": {"kind": "max", "limit": 1600, "unit": "B"},
     "query viewer store poll, caught up: entries": {"kind": "exact", "expected": 0, "unit": "n"},
     "query viewer store poll, caught up: visited": {"kind": "max", "limit": 0, "unit": "n"},
-    "query viewer store poll, caught up: response bytes": {"kind": "max", "limit": 250, "unit": "B"},
+    "query viewer store poll, caught up: response bytes": {"kind": "max", "limit": 300, "unit": "B"},
     "query viewer store poll, one new event: entries": {"kind": "exact", "expected": 1, "unit": "n"},
     "query viewer store poll, one new event: visited": {"kind": "max", "limit": 1, "unit": "n"},
     "query viewer store poll, one new event: response bytes": {"kind": "max", "limit": 700, "unit": "B"},

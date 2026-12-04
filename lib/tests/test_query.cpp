@@ -69,6 +69,18 @@ std::unique_ptr<Resp> ask(const QueryServer& s, const std::string& request, Quer
     return std::make_unique<Resp>(s.handle(request, stats));
 }
 
+std::string storeEventsRequest(const Frontier& frontier, std::string_view cursor = {}, std::string_view extra = {})
+{
+    std::string request = R"({"op":"events","source":"store","frontier":)" + frontier.toJson();
+    if (!cursor.empty()) request += ",\"cursor\":\"" + std::string(cursor) + "\"";
+    return request + std::string(extra) + "}";
+}
+
+std::expected<Frontier, std::string> responseFrontier(const Resp& response)
+{
+    return Frontier::fromJson(simdjson::minify(response.root["frontier"].value()));
+}
+
 /// Every entry of a paged answer, following `next` from `request` (a JSON object without its closing brace and `cursor`): the names of `member`.
 Strings allPages(const QueryServer& s, const std::string& head, std::string_view member, std::size_t* pages = nullptr)
 {
@@ -492,51 +504,41 @@ int main(int argc, char** argv)
             CHECK_EQ(pieces, (Strings{"added", "added", "added", "merged", "added"}));
             CHECK_EQ(ask(server, R"({"op":"events","from":99})")->errorCode(), std::string{"bad-request"});
             CHECK_EQ(ask(server, R"({"op":"events","source":"mars"})")->errorCode(), std::string{"bad-request"});
-            // The store's events: each event as the log holds it; a store restored from a checkpoint holds only the tail, and an older position is `gone`.
+            // A restored store can only answer from a frontier that covers its checkpoint.
             (void)w.store.putLayer("issues", "squad/gate", std::vector<LayerItem>{item("k1", "error", "t")});
             (void)w.store.tag("k1", "t", "me");
-            auto se = ask(server, R"({"op":"events","source":"store"})");
-            CHECK_EQ(se->num("end"), 2);
+            const auto se = ask(server, storeEventsRequest({}));
             CHECK_EQ(se->names("kind"), (Strings{"item.put@1", "item.tag@1"}));
+            CHECK(se->isNull("next") && responseFrontier(*se) == w.store.frontier());
             CHECK(se->entries().at(1)["subject"].get_string().value() == std::string_view{"k1"});
+            const auto info = ask(server, R"({"op":"info"})");
+            CHECK(Frontier::fromJson(simdjson::minify(info->root["storeFrontier"].value())) == w.store.frontier());
             Store restored([] { StoreOptions o; o.writer = {"proj", "w-2"}; return o; }());
             CHECK(restored.restore(w.store.checkpoint()).has_value());
-            (void)restored.tag("k1", "u", "me");
-            QueryDocument d2(nullptr, &restored);
-            const QueryServer s2(d2);
-            auto gone = ask(s2, R"({"op":"events","source":"store","from":0})");
-            CHECK(!gone->ok() && gone->errorCode() == "gone");
-            auto ok2 = ask(s2, R"({"op":"events","source":"store","from":2})");
-            CHECK(ok2->ok() && ok2->names("kind") == (Strings{"item.tag@1"}) && ok2->num("end") == 3);
-            // Resume from the snapshot position. A slow reader must receive each later event once even when a new event arrives between pages.
+            const Frontier checkpoint = restored.frontier();
+            CHECK(restored.tag("k1", "u", "me"));
+            const QueryDocument d2(nullptr, &restored);
+
             QueryPolicy oneEvent;
-            oneEvent.maxResponseBytes = 1;  // even an over-budget first entry is sent so the cursor advances
+            oneEvent.maxResponseBytes = 1;   // even an over-budget first entry is sent
             const QueryServer reconnecting(d2, oneEvent);
+            CHECK_EQ(ask(reconnecting, storeEventsRequest({}))->errorCode(), std::string{"gone"});
+            CHECK_EQ(ask(reconnecting, R"({"op":"events","source":"store","from":2})")->errorCode(), std::string{"bad-request"});
+            CHECK_EQ(ask(reconnecting, R"({"op":"events","source":"store","frontier":[]})")->errorCode(), std::string{"bad-request"});
             CHECK(restored.tag("k1", "v", "me"));
-            QueryStats firstPage, secondPage, poll;
-            const auto resume = [&](std::int64_t from, QueryStats& stats) {
-                return ask(reconnecting, R"({"op":"events","source":"store","from":)" + std::to_string(from) + "}", &stats);
-            };
-            const auto first = resume(2, firstPage);
-            CHECK(first->ok() && first->num("next") == 3 && first->num("end") == 4);
-            CHECK(restored.tag("k1", "w", "me"));
-            const auto second = resume(first->num("next"), secondPage);
-            const auto third = resume(second->num("next"), poll);
-            CHECK(second->ok() && second->num("next") == 4 && second->num("end") == 5);
-            CHECK(third->ok() && third->num("next") == 5 && third->num("end") == 5);
-            for (const Resp* page : {first.get(), second.get(), third.get()}) {
-                CHECK_EQ(page->names("subject"), (Strings{"k1"}));
-                CHECK_EQ(page->names("kind"), (Strings{"item.tag@1"}));
-            }
+            QueryStats stats;
+            const auto first = ask(reconnecting, storeEventsRequest(checkpoint), &stats);
+            CHECK(first->ok() && !first->has("frontier") && first->entries().size() == 1);
+            CHECK_EQ(stats.visited, std::size_t{1});
+            CHECK_EQ(ask(reconnecting, storeEventsRequest(restored.frontier(), first->str("next")))->errorCode(), std::string{"gone"});
+            const auto second = ask(reconnecting, storeEventsRequest(checkpoint, first->str("next")), &stats);
+            CHECK(second->ok() && second->isNull("next") && responseFrontier(*second) == restored.frontier());
+            CHECK_EQ(stats.visited, std::size_t{1});
             CHECK(first->entries().at(0)["payload"]["tag"].get_string().value() == std::string_view{"u"});
             CHECK(second->entries().at(0)["payload"]["tag"].get_string().value() == std::string_view{"v"});
-            CHECK(third->entries().at(0)["payload"]["tag"].get_string().value() == std::string_view{"w"});
-            CHECK_EQ(firstPage.visited, std::size_t{1});
-            CHECK_EQ(secondPage.visited, std::size_t{1});
-            CHECK_EQ(poll.visited, std::size_t{1});
-            const auto idle = resume(third->num("next"), poll);
-            CHECK(idle->ok() && idle->num("next") == 5 && idle->entries().size() == 0);
-            CHECK_EQ(poll.visited, std::size_t{0});
+            const auto idle = ask(reconnecting, storeEventsRequest(*responseFrontier(*second)), &stats);
+            CHECK(idle->ok() && idle->isNull("next") && idle->entries().size() == 0);
+            CHECK_EQ(stats.visited, std::size_t{0});
         }
         {
             World w;
@@ -559,34 +561,82 @@ int main(int argc, char** argv)
                 R"({"op":"events","source":"store","query":{"tags":["secret/owner"]}})", &stats);
             CHECK_EQ(visible->names("subject"), (Strings{"issues/public", "issues/released", "issues/public"}));
             CHECK_EQ(visible->names("kind"), (Strings{"item.put@1", "item.put@1", "item.tag@1"}));
-            CHECK_EQ(visible->num("next"), std::int64_t{10});
-            CHECK_EQ(visible->num("end"), std::int64_t{10});
+            CHECK(visible->isNull("next") && responseFrontier(*visible) == w.store.frontier());
             CHECK_EQ(stats.visited, std::size_t{10});
             CHECK_EQ(stats.entries, std::size_t{3});
 
             policy.maxScan = 2;
             const QueryServer bounded(w.doc, policy);
-            const auto empty = ask(bounded, R"({"op":"events","source":"store","from":3})", &stats);
+            const auto empty = ask(bounded, storeEventsRequest(w.store.frontierUpTo(3)), &stats);
             CHECK(empty->ok() && empty->entries().size() == 0);
-            CHECK_EQ(empty->num("next"), std::int64_t{5});
+            CHECK(!empty->isNull("next") && !empty->has("frontier"));
             CHECK_EQ(stats.visited, std::size_t{2});
-            const auto later = ask(bounded, R"({"op":"events","source":"store","from":8,"limit":1})", &stats);
+            auto next = empty->str("next");
+            Strings remaining;
+            for (int page = 0; page < 4 && !next.empty(); ++page) {
+                const auto response = ask(bounded, storeEventsRequest(w.store.frontierUpTo(3), next), &stats);
+                CHECK(response->ok());
+                CHECK(stats.visited <= std::size_t{2});
+                const auto subjects = response->names("subject");
+                remaining.insert(remaining.end(), subjects.begin(), subjects.end());
+                if (response->isNull("next")) {
+                    CHECK(responseFrontier(*response) == w.store.frontier());
+                    next.clear();
+                } else {
+                    CHECK(!response->has("frontier"));
+                    next = response->str("next");
+                }
+            }
+            CHECK(next.empty());
+            CHECK_EQ(remaining, (Strings{"issues/public"}));
+            const auto later = ask(bounded, storeEventsRequest(w.store.frontierUpTo(8), {}, R"(,"limit":1)"), &stats);
             CHECK_EQ(later->names("subject"), (Strings{"issues/public"}));
-            CHECK_EQ(later->num("next"), std::int64_t{10});
+            CHECK(later->isNull("next") && responseFrontier(*later) == w.store.frontier());
             CHECK_EQ(stats.visited, std::size_t{2});
 
             Store restored;
             CHECK(restored.restore(w.store.checkpoint()).has_value());
             CHECK(restored.tag("issues/hidden", "triaged", "owner"));
             const QueryDocument restoredDoc(nullptr, &restored);
-            const auto checkpointTail = ask(QueryServer(restoredDoc, policy), R"({"op":"events","source":"store","from":10})");
+            const auto checkpointTail = ask(QueryServer(restoredDoc, policy), storeEventsRequest(w.store.frontier()));
             CHECK(checkpointTail->ok() && checkpointTail->entries().size() == 0);
-            CHECK_EQ(checkpointTail->num("next"), std::int64_t{11});
+            CHECK(responseFrontier(*checkpointTail) == restored.frontier());
 
             policy.hiddenTagPrefixes.clear();
             policy.maxScan = 100;
             const auto unfiltered = ask(QueryServer(w.doc, policy), R"({"op":"events","source":"store"})");
             CHECK_EQ(unfiltered->entries().size(), std::size_t{10});
+        }
+        {
+            World w;
+            (void)w.store.emit("capture.note@1", "first", "{}");
+            (void)w.store.emit("capture.note@1", "second", "{}");
+            const Frontier acknowledged = w.store.frontier();
+            (void)w.store.emit("capture.note@1", "third", "{}");
+            (void)w.store.emit("capture.note@1", "fourth", "{}");
+            const QueryServer server(w.doc);
+            const auto openPage = ask(server, storeEventsRequest(acknowledged, {}, R"(,"limit":1)"));
+            CHECK_EQ(openPage->names("subject"), (Strings{"third"}));
+            CHECK(!openPage->has("frontier"));
+
+            Event late = w.store.events().front();
+            late.writer = {"proj", "other"};
+            late.subject = "late";
+            CHECK(w.store.append(late));
+            const auto stale = ask(server, storeEventsRequest(acknowledged, openPage->str("next")));
+            CHECK_EQ(stale->errorCode(), std::string{"gone"});
+            const auto retry = ask(server, storeEventsRequest(acknowledged));
+            CHECK_EQ(retry->names("subject"), (Strings{"late", "third", "fourth"}));
+            CHECK(retry->isNull("next") && responseFrontier(*retry) == w.store.frontier());
+            const auto idle = ask(server, storeEventsRequest(*responseFrontier(*retry)));
+            CHECK(idle->ok() && idle->entries().size() == 0);
+
+            // Restore and replay can keep the same event count and frontier. A cursor from before the restore is still stale.
+            const auto beforeRestore = ask(server, storeEventsRequest(acknowledged, {}, R"(,"limit":1)"));
+            const auto heldEvents = w.store.events();
+            CHECK(w.store.restore(Store{}.checkpoint()).has_value());
+            w.store.merge(heldEvents);
+            CHECK_EQ(ask(server, storeEventsRequest(acknowledged, beforeRestore->str("next")))->errorCode(), std::string{"gone"});
         }
         {
             // R-AUTH-16: every failure is a structured error, in the same envelope, naming the operation and echoing the id when they are known.

@@ -504,9 +504,7 @@ std::expected<void, std::string> Store::restore(const Checkpoint& cp)
     events_.clear();
     seen_.runs_ = std::move(meta.seen);
     baseSeen_ = seen_;
-    base_ = cp;
-    base_->head = meta.head;
-    base_->events = meta.events;
+    base_ = ReplayBase{meta.events, restoreGeneration() + 1, cp.json};
     headLamport_ = baseLamport_ = meta.head;
     headWriter_ = baseWriter_ = meta.headWriter;
     eventCount_ = meta.events;
@@ -802,6 +800,27 @@ std::expected<PutOutcome, std::string> Store::putItem(const std::string& layer, 
 }
 
 Frontier Store::frontier() const { return frontierUpTo(std::numeric_limits<std::uint64_t>::max()); }
+
+std::optional<std::size_t> Store::firstUnseenEvent(const Frontier& from) const
+{
+    const SeenSet& discarded = options_.retainEvents ? baseSeen_ : seen_;
+    for (const auto& [writer, runs] : discarded.runs_)
+        if (runs.rbegin()->second > from.seen(writer)) return std::nullopt;
+    if (events_.empty()) return 0;
+
+    std::optional<std::uint64_t> first;
+    for (const auto& [writer, runs] : seen_.runs_) {
+        const auto seen = from.seen(writer);
+        if (runs.rbegin()->second <= seen) continue;
+        const auto next = runs.upper_bound(seen);
+        // Either the frontier cuts a consecutive run, or the next run begins at the first unseen record.
+        const auto value = next != runs.begin() && std::prev(next)->second > seen ? seen + 1 : next->first;
+        first = first ? std::min(*first, value) : value;
+    }
+    if (!first) return events_.size();
+    const auto firstPossible = std::ranges::lower_bound(events_, *first, {}, &Event::lamport);
+    return static_cast<std::size_t>(firstPossible - events_.begin());
+}
 
 Frontier Store::frontierUpTo(std::uint64_t position) const
 {

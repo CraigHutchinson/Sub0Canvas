@@ -52,6 +52,9 @@ void close(json::Writer& w, const Common& request, bool echo);
 /// Writes `next`: the page token, or null on the last page.
 void next(json::Writer& w, const std::optional<std::string>& token);
 /// A page token that is a number this server issued; throws `bad-cursor` otherwise (E6).
-[[nodiscard]] std::size_t tokenNumber(const std::string& token);
+[[nodiscard]] std::size_t tokenNumber(std::string_view token);
+/// A page offset is valid only for the cut that issued it. The cut is opaque to the envelope.
+[[nodiscard]] std::size_t pageOffset(std::string_view token, std::string_view cut);
+[[nodiscard]] std::string pageToken(std::size_t offset, std::string_view cut);
 
 }  // namespace sub0canvas::envelope

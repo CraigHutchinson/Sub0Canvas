@@ -160,19 +160,6 @@ void writeItem(json::Writer& w, const Store& store, const StoredItem& it, bool d
     w.endArray().endObject();
 }
 
-/// A page token: the offset, and the number of events the answer was computed over. A log that has grown could shift the offsets, so such a token is `gone`
-/// (clause E6).
-std::size_t pageStart(const Store& store, const std::optional<std::string>& cursor)
-{
-    if (!cursor || cursor->empty()) return 0;
-    const std::size_t dot = cursor->find('.');
-    if (dot == std::string::npos) throw Failure{"bad-cursor", "cursor", "not a cursor this server issued"};
-    const std::size_t offset = envelope::tokenNumber(cursor->substr(0, dot));
-    if (envelope::tokenNumber(cursor->substr(dot + 1)) != store.eventCount())
-        throw Failure{"gone", "cursor", "the log has grown since that page: ask again without a cursor"};
-    return offset;
-}
-
 struct Ctx
 {
     Store& store;
@@ -204,7 +191,8 @@ const Subscription& ownSubscription(const Ctx& c, const std::string& id)
 /// One page of items with its summary and `next`; true when it is the last page.
 bool writePage(Ctx& c, const std::vector<const StoredItem*>& items)
 {
-    const std::size_t start = pageStart(c.store, c.req.cursor);
+    const std::string cut = std::to_string(c.store.eventCount());
+    const std::size_t start = c.req.cursor && !c.req.cursor->empty() ? envelope::pageOffset(*c.req.cursor, cut) : 0;
     const std::size_t limit = envelope::pageLimit(c.w, c.req.limit, c.policy.defaultItems, c.policy.maxItems);
     c.w.key("summary").beginArray();
     for (std::size_t i = 0; i < items.size() && i < c.policy.maxSummaryLines; ++i) c.w.str(summaryLine(*items[i]));
@@ -214,7 +202,7 @@ bool writePage(Ctx& c, const std::vector<const StoredItem*>& items)
     for (std::size_t sent = 0; end < items.size() && sent < limit; ++end, ++sent) writeItem(c.w, c.store, *items[end], c.req.detail.value_or(true));
     c.w.endArray();
     const bool last = end >= items.size();
-    envelope::next(c.w, last ? std::nullopt : std::optional<std::string>{std::format("{}.{}", end, c.store.eventCount())});
+    envelope::next(c.w, last ? std::nullopt : std::optional<std::string>{envelope::pageToken(end, cut)});
     return last;
 }
 

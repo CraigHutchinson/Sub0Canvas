@@ -265,6 +265,10 @@ public:
     [[nodiscard]] std::uint64_t head() const { return eventCount_ == 0 ? 0 : headLamport_; }
     /// What this store holds, as a frontier: per writer, the highest lamport value folded (clause C4 of Fabric's contract: of ALL the events held).
     [[nodiscard]] Frontier frontier() const;
+    /// First possibly unseen offset in the retained vector, or its size when caught up. An empty result means the reader needs records that are no longer held.
+    [[nodiscard]] std::optional<std::size_t> firstUnseenEvent(const Frontier& from) const;
+    /// Changes even when a restored checkpoint has the same event count as the previous history.
+    [[nodiscard]] std::uint64_t restoreGeneration() const { return base_ ? base_->generation : 0; }
     /// The same, counting only values at or below `position`: what "everything up to this lamport value" means for the events held NOW. An event that
     /// arrives later is not covered, whatever its lamport value, unless its writer already has a higher one here.
     [[nodiscard]] Frontier frontierUpTo(std::uint64_t position) const;
@@ -308,7 +312,12 @@ private:
     Event lastEmitted_;           ///< what `emit` returns when events are not retained
     StoreState state_;
     SeenSet seen_, baseSeen_;   ///< baseSeen_: what the restored checkpoint had seen (a rebuild starts from it)
-    std::optional<Checkpoint> base_;   ///< the restored checkpoint: what a rebuild starts from
+    struct ReplayBase
+    {
+        std::uint64_t events, generation;   ///< discarded event count and the local restore sequence
+        std::string json;
+    };
+    std::optional<ReplayBase> base_;   ///< the restored checkpoint: what a rebuild starts from
     WriterId headWriter_, baseWriter_;
     std::uint64_t headLamport_ = 0, baseLamport_ = 0, eventCount_ = 0;
     std::uint32_t droppedLate_ = 0;   ///< 32 bits each, so the two counters cost one word (the lean store budget is exact)

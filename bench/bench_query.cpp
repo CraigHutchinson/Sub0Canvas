@@ -143,10 +143,10 @@ void viewerQueries(sub0bench::BenchRunner& runner)
         return R"({"op":"events","from":20,"limit":10})";
     });
     measure("query viewer store poll, caught up", largeDocument, [](const Served& served) {
-        return R"({"op":"events","source":"store","from":)" + std::to_string(served.store->eventCount()) + "}";
+        return R"({"op":"events","source":"store","frontier":)" + served.store->frontier().toJson() + "}";
     });
     measure("query viewer store poll, one new event", largeDocument, [](const Served& served) {
-        return R"({"op":"events","source":"store","from":)" + std::to_string(served.store->eventCount() - 1) + "}";
+        return R"({"op":"events","source":"store","frontier":)" + served.store->frontierUpTo(served.store->head() - 1).toJson() + "}";
     });
     const auto hiddenRun = []() -> const HiddenEventRun& {
         static const HiddenEventRun run;
@@ -154,8 +154,8 @@ void viewerQueries(sub0bench::BenchRunner& runner)
     };
     QueryPolicy bounded;
     bounded.maxScan = 256;
-    measure("query viewer store poll, hidden run", hiddenRun, [](const HiddenEventRun&) {
-        return R"({"op":"events","source":"store","from":2})";
+    measure("query viewer store poll, hidden run", hiddenRun, [](const HiddenEventRun& run) {
+        return R"({"op":"events","source":"store","frontier":)" + run.store.frontierUpTo(2).toJson() + "}";
     }, bounded);
     measure("query viewer text, cached by id", largeDocument, [](const Served& served) {
         return R"({"op":"file","textId":")" + served.largestTextId + R"(","have":[")" + served.largestTextId + R"("]})";

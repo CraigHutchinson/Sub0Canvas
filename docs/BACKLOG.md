@@ -151,8 +151,9 @@ are built on one reader.
     leg on with a runner label that is still served. What failed is in [TESTING.md](TESTING.md#legs-outside-the-full-tier).
 20. **The Sub0 substrate and reuse** ([review, 2026-11-30](reviews/2026-11-30-fabric-substrate.md); [DECISIONS.md](DECISIONS.md) section 11): the shared contracts are
     **settled** in Sub0Fabric ([CONTRACTS.md](https://github.com/CraigHutchinson/Sub0Fabric/blob/main/docs/CONTRACTS.md)), and its [adoption plan](https://github.com/CraigHutchinson/Sub0Fabric/blob/main/docs/BACKLOG.md) names every package and its owner. Sub0Canvas's are the agent review
-    packages (item 7), and after them: `events` over the store paged by frontier, so a late event shifts no page (E7, its A6); and `app/` on Sub0Fabric's store, with a
-    one-time converter, retiring `FileLog` (A7). The first
+    packages (item 7). The store query part of E7 (Fabric A6) uses frontiers and rejects stale page tokens. The changes provider still needs to consume it.
+    Measure frontier request and receipt sizes as the number of writers grows in FD2. Moving `app/` onto Sub0Fabric's store with a one-time converter and retiring
+    `FileLog` (A7) also remain open. The first
     thing to do before Canvas links Fabric is elsewhere: one Sub0Platform tag pinned across the family (P1).
 21. **Later: extension script with isolation, and agentic self-extension** (owner, 2026-12-02). For development convenience the squad's own extension may run script in the shell
     for now; every other extension stays data. Later: provision isolation and security so third-party and user extensions can run script (what each may read and call, and no reach

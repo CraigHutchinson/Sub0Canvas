@@ -50,7 +50,7 @@ that the timing gate did not run). Say so when reporting the push. Re-baselining
 [backbone plan](https://github.com/CraigHutchinson/Sub0Squad/blob/main/docs/sessions/canvas-backbone-adoption.md) (backlog item 2 here); the viewer part is the front door (backlog item 1,
 [brief](sessions/canvas-front-door.md)). The [capture and lifetime](sessions/capture-and-lifetime.md) prerequisite now guards directory writer admission,
 sealing, and removal. Directory archives verify the full inventory and flush files before publication, with directory sync on POSIX.
-The native `scope` commands seal, archive, verify and export verified events. The store event query applies hidden-tag policy with bounded paging.
+The native `scope` commands seal, archive, verify and export verified events. The store event query applies hidden-tag policy and resumes by Fabric frontier with bounded paging.
 Provider and viewer visibility reconciliation, Windows directory durability, captured-body reachability and consumer capture remain open.
 
 Also open: the [agent review](sessions/agent-review/README.md) has four packages left (03, 05 and 06 can start now; the shared contracts are settled,

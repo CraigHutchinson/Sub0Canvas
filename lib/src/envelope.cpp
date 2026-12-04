@@ -1,6 +1,7 @@
 #include "envelope.hpp"
 
 #include <charconv>
+#include <format>
 
 namespace sub0canvas::envelope {
 
@@ -121,12 +122,26 @@ void next(json::Writer& w, const std::optional<std::string>& token)
     if (token) w.str(*token); else w.null();
 }
 
-std::size_t tokenNumber(const std::string& token)
+std::size_t tokenNumber(std::string_view token)
 {
+    if (token.empty()) throw Failure{"bad-cursor", "cursor", "not a cursor this server issued"};
     std::size_t n = 0;
     const auto [end, ec] = std::from_chars(token.data(), token.data() + token.size(), n);
-    if (token.empty() || ec != std::errc{} || end != token.data() + token.size()) throw Failure{"bad-cursor", "cursor", "not a cursor this server issued"};
+    if (ec != std::errc{} || end != token.data() + token.size()) throw Failure{"bad-cursor", "cursor", "not a cursor this server issued"};
     return n;
 }
+
+std::size_t pageOffset(std::string_view token, std::string_view cut)
+{
+    const auto split = token.find('.');
+    if (split == std::string_view::npos)
+        throw Failure{"bad-cursor", "cursor", "not a cursor this server issued"};
+    const auto offset = tokenNumber(token.substr(0, split));
+    if (token.substr(split + 1) != cut)
+        throw Failure{"gone", "cursor", "the answer changed since that page; retry without the cursor"};
+    return offset;
+}
+
+std::string pageToken(std::size_t offset, std::string_view cut) { return std::format("{}.{}", offset, cut); }
 
 }  // namespace sub0canvas::envelope
