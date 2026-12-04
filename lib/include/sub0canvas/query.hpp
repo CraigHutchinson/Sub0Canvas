@@ -54,11 +54,11 @@ struct QueryPolicy
     std::size_t maxTextBytes = std::size_t{256} << 10;
     std::size_t maxRequestBytes = std::size_t{64} << 10;   ///< a longer request is refused unparsed
     std::size_t maxHave = 1000;                            ///< content ids a `file` request may list as already held (R-AUTH-14)
-    /// The most layer items one `layer` request examines (a filter that matches nothing must not walk a million items to say so): the page ends there with a
-    /// cursor, possibly with fewer entries than `limit`, and `scanned` says how far it got.
+    /// The most items a layer request or records a store events request may examine. A page can end at this bound with fewer entries than its limit.
+    /// Layer replies report scanned items and store event replies advance next over every examined record.
     std::size_t maxScan = 100'000;
     UnknownFields unknownFields = UnknownFields::echo;
-    /// Tag prefixes that hide a layer item unless the request names that tag exactly (A11, R-BB-10): the store's rule, as data here.
+    /// Tag prefixes that hide a layer item unless the request names that tag exactly (A11, R-BB-10). Store event queries always apply these prefixes.
     std::vector<std::string> hiddenTagPrefixes{"private/"};
 };
 
@@ -125,7 +125,7 @@ private:
 };
 
 /// What one request cost, for the metrics and the tests of R-AUTH-1: `visited` counts the nodes the handler touched to answer (folder entries and path steps for
-/// `tree`, the blocks of the file for `blocks`, the layer items examined for `layer`, the events returned for `events`, ...); `entries` the entries returned.
+/// `tree`, the blocks of the file for `blocks`, the layer items examined for `layer`, the records examined for `events`, ...); `entries` the entries returned.
 struct QueryStats
 {
     std::size_t visited = 0, entries = 0, responseBytes = 0;

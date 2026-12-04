@@ -39,7 +39,13 @@ use the `next` of the previous page; `next` is `null` on the last page). Every l
 | `blocks` | `path` (required: one file) | `total`; `entries` the file's blocks `{id,path,name,signature,first,last}` in file order; cursor an offset |
 | `layers` | | `total`; `entries` `{name,items[,label,description,producer]}` |
 | `layer` | `layer`, `query{kinds,states,tags,sources,text}`, `count` | `total` (the layer's size), `matched` (only when `count` is true and the layer is within `maxScan`), `scanned`; `entries` the bundle's item `{id,number,kind,title,detail,anchors}` plus the store's `source`, `state`, `tags`. `number` is the item's place in its whole layer (what `READ ISSUE n` names), whatever the filter. Private tags (`hiddenTagPrefixes`) hide an item unless `query.tags` names the tag exactly (R-BB-10) |
-| `events` | `source` (`index` default, or `store`), `from` | `from`, `end`, `entries`, `next` (**always a position**: a reader that is caught up keeps it and asks again). `index`: the bundle's `events`; `store`: each event as `eventJson` writes it. A position before the events held (a store restored from a checkpoint) is `gone` |
+| `events` | `source` (`index` default, or `store`), `from` | `from`, `end`, `entries`, `next` (**always a position**: a reader that is caught up keeps it and asks again). `index`: the bundle's `events`; `store`: visible events as `eventJson` writes them. A position before the events held (a store restored from a checkpoint) is `gone` |
+
+Store event queries apply `hiddenTagPrefixes` to the current store state, including tags retained by checkpoints. They withhold events for hidden subjects,
+links or unlinks targeting hidden items, and changes to private tags. Trusted callers can configure an empty prefix list. A request cannot override the
+event visibility policy. `from`, `next` and `end` count positions in the underlying log, including withheld records. A page may have no entries and still
+advance. Continue from `next` until it reaches `end`. Read a fresh snapshot when changing visibility policy or when a client needs to reconcile items
+previously withheld or delivered.
 
 **Cursors are places, not snapshots.** The `layer` cursor is the number of the last item examined, `blocks` an offset, `tree` the last name, `revisions` the last number:
 items appended between two pages neither repeat nor skip one, and a state change cannot move a page. The set a client pages through is what existed when each page was cut;
@@ -48,10 +54,8 @@ items appended between two pages neither repeat nor skip one, and a state change
 ## 3. Bounds (R-AUTH-1)
 
 A response is bounded three ways, all policy: a page of at most `limit` entries; a page that stops adding entries once the response reaches `maxResponseBytes` (the first
-entry is always added, so one entry over the cap, such as an item with a huge `detail`, goes alone: the bound is the cap plus one entry); and for `layer`, at most `maxScan`
-items **examined**, so a filter that matches nothing cannot walk a million items to say so (the page ends early with a cursor and `scanned`). Work is proportional to the
-answer: `QueryStats::visited` counts the nodes a request touched (path steps and entries for `tree`; the file's blocks for `blocks`; items examined for `layer`; events
-returned for `events`) and is a metric (section 9). Asking for one folder never visits another.
+entry is always added, so one entry over the cap, such as an item with a huge `detail`, goes alone: the bound is the cap plus one entry); and at most `maxScan` items or records examined by `layer` and store `events`. A filtered page can stop early and still supply the next position. `QueryStats::visited`
+counts path steps and entries for `tree`, the file's blocks for `blocks`, items examined for `layer`, and records examined for `events` (section 9). Asking for one folder never visits another.
 
 ## 4. Texts by content id (R-AUTH-14)
 

@@ -5,6 +5,7 @@
 #include "json_util.hpp"
 #include "projection.hpp"
 #include "sub0canvas/content_id.hpp"
+#include "tag_visibility.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -539,8 +540,7 @@ bool matches(const StoredItem& it, const Filter& q, const std::vector<std::strin
     if (!q.tags.empty() && std::none_of(it.tags.begin(), it.tags.end(), [&](const std::string& t) { return inList(q.tags, t); })) return false;
     if (!q.text.empty() && it.item.title.find(q.text) == std::string::npos && it.item.detail.find(q.text) == std::string::npos) return false;
     for (const std::string& t : it.tags)
-        for (const std::string& prefix : hidden)
-            if (t.starts_with(prefix) && std::find(q.tags.begin(), q.tags.end(), t) == q.tags.end()) return false;
+        if (hasHiddenTagPrefix(t, hidden) && std::find(q.tags.begin(), q.tags.end(), t) == q.tags.end()) return false;
     return true;
 }
 
@@ -593,6 +593,38 @@ void opLayer(Ctx& c)
 
 // ---- events -------------------------------------------------------------------------------------------------------------------------------------------------
 
+/// Store events are delivered against the current projection, including tags restored from a checkpoint.
+bool visibleStoreEvent(const Store& store, const Event& event, const QueryPolicy& policy)
+{
+    const auto& prefixes = policy.hiddenTagPrefixes;
+    if (prefixes.empty()) return true;
+    const auto hiddenItem = [&](std::string_view key) {
+        const StoredItem* item = store.item(key);
+        return item != nullptr && std::ranges::any_of(item->tags, [&](const auto& tag) { return hasHiddenTagPrefix(tag, prefixes); });
+    };
+    if (hiddenItem(event.subject)) return false;
+
+    const bool tag = event.kind == "item.tag@1" || event.kind == "item.untag@1";
+    const bool link = event.kind == "item.link@1" || event.kind == "item.unlink@1";
+    if (!tag && !link) return true;
+
+    // These core envelopes can name a hidden tag or item beyond their subject.
+    bool found = false, hidden = false;
+    try {
+        json::withObject(event.payload, [&](simdjson::ondemand::object& obj) {
+            for (auto field : obj) {
+                if (json::keyOf(field) != (tag ? "tag" : "key")) continue;
+                const std::string_view value = field.value().get_string();
+                found = true;
+                hidden |= tag ? hasHiddenTagPrefix(value, prefixes) : hiddenItem(value);
+            }
+        });
+    } catch (const simdjson::simdjson_error&) {
+        return false;
+    }
+    return found && !hidden;
+}
+
 void opEvents(Ctx& c)
 {
     const std::uint64_t from = c.req.from ? static_cast<std::uint64_t>(*c.req.from) : 0;
@@ -608,16 +640,23 @@ void opEvents(Ctx& c)
     c.w.kv("source", c.req.source).kv("from", static_cast<std::int64_t>(from)).kv("end", static_cast<std::int64_t>(end));
     const std::size_t limit = pageSize(c, c.policy.events);
     c.w.key("entries").beginArray();
-    std::size_t sent = 0;
+    std::size_t sent = 0, scanned = 0;
     std::uint64_t pos = from;
     for (; pos < end; ++pos) {
-        if (sent >= limit || (sent > 0 && full(c))) break;
-        if (fromStore) c.w.raw(eventJson(c.doc.store()->events()[static_cast<std::size_t>(pos - base)]));
-        else projection::writeIndexEvent(c.w, *c.doc.index(), static_cast<std::size_t>(pos));
+        if (sent >= limit || (fromStore && scanned >= c.policy.maxScan) || (sent > 0 && full(c))) break;
+        ++scanned;
+        if (fromStore) {
+            const Store& store = *c.doc.store();
+            const Event& event = store.events()[static_cast<std::size_t>(pos - base)];
+            if (!visibleStoreEvent(store, event, c.policy)) continue;
+            c.w.raw(eventJson(event));
+        } else {
+            projection::writeIndexEvent(c.w, *c.doc.index(), static_cast<std::size_t>(pos));
+        }
         ++sent;
     }
-    c.w.endArray().kv("next", static_cast<std::int64_t>(pos));   // always a position: a caught-up reader keeps it and asks again
-    c.stats.visited += sent;
+    c.w.endArray().kv("next", static_cast<std::int64_t>(pos));   // the next position follows scanned records, including withheld ones
+    c.stats.visited += scanned;
     c.stats.entries = sent;
     finish(c);
 }

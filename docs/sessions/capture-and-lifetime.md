@@ -48,6 +48,9 @@ unaccounted file or hidden directory, and a mismatched header are errors. Body s
 state remain open. Each plan currently reads all segments under the root. **Provisional:** a link out of the removed scope to a
 kept item does not refuse.
 
+**CL4, store query slice:** `events` with `source: store` withholds records for hidden subjects, links to hidden items, and changes to hidden tags.
+The query keeps its underlying log position even across pages of withheld records. The changes provider, removal state and viewer reconciliation remain open.
+
 **CL5, directory archive (2026-12-04):** `app::sealScope` rewrites each header as sealed, keeping the event lines byte for byte. `app::archiveScope` copies
 a sealed scope into a directory: its segments, `parent.ndjson` (other scopes' events on its subjects), the bodies the caller names, and `manifest.json`
 (`canvas-archive-1`, each file's content id and size). The reader checks the manifest against the entire regular-file inventory, the body names against

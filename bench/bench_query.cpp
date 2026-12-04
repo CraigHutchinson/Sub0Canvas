@@ -92,15 +92,31 @@ const Served& largeDocument()
     return served;
 }
 
+struct HiddenEventRun
+{
+    Store store;
+    QueryDocument doc{nullptr, &store};
+
+    HiddenEventRun()
+    {
+        LayerItem item;
+        item.key = "issues/hidden";
+        item.kind = "test";
+        (void)store.putLayer("issues", "bench", std::vector<LayerItem>{item});
+        (void)store.tag(item.key, "private/bench", "bench");
+        for (int i = 0; i < 8'192; ++i) (void)store.emit("fixture.change@1", item.key, "{}");
+    }
+};
+
 /// Rows matching an outline window, event polling and a file opened by content id. Setup stays outside each timed request.
 void viewerQueries(sub0bench::BenchRunner& runner)
 {
-    const auto measure = [&](const char* name, const Served& (*fixture)(), auto makeRequest) {
+    const auto measure = [&](const char* name, auto fixture, auto makeRequest, QueryPolicy policy = {}) {
         std::optional<QueryServer> server;
         std::string request;
         runner.setup(name, [&] {
             const auto& served = fixture();
-            server.emplace(served.doc);
+            server.emplace(served.doc, policy);
             request = makeRequest(served);
         });
         Once once;
@@ -132,6 +148,15 @@ void viewerQueries(sub0bench::BenchRunner& runner)
     measure("query viewer store poll, one new event", largeDocument, [](const Served& served) {
         return R"({"op":"events","source":"store","from":)" + std::to_string(served.store->eventCount() - 1) + "}";
     });
+    const auto hiddenRun = []() -> const HiddenEventRun& {
+        static const HiddenEventRun run;
+        return run;
+    };
+    QueryPolicy bounded;
+    bounded.maxScan = 256;
+    measure("query viewer store poll, hidden run", hiddenRun, [](const HiddenEventRun&) {
+        return R"({"op":"events","source":"store","from":2})";
+    }, bounded);
     measure("query viewer text, cached by id", largeDocument, [](const Served& served) {
         return R"({"op":"file","textId":")" + served.largestTextId + R"(","have":[")" + served.largestTextId + R"("]})";
     });

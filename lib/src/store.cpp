@@ -2,6 +2,7 @@
 
 #include "json_util.hpp"
 #include "layer_json.hpp"
+#include "tag_visibility.hpp"
 
 #include <algorithm>
 #include <limits>
@@ -887,8 +888,7 @@ bool Store::matches(const StoredItem& it, const Query& q) const
     if (!q.tags.empty() && std::none_of(it.tags.begin(), it.tags.end(), [&](const std::string& t) { return q.tags.contains(t); })) return false;
     if (!q.text.empty() && it.item.title.find(q.text) == std::string::npos && it.item.detail.find(q.text) == std::string::npos) return false;
     for (const std::string& t : it.tags)
-        for (const std::string& prefix : q.hiddenTagPrefixes)
-            if (t.starts_with(prefix) && !q.tags.contains(t)) return false;   // a private item leaves only when asked for by name (R-BB-10)
+        if (hasHiddenTagPrefix(t, q.hiddenTagPrefixes) && !q.tags.contains(t)) return false;   // a private item leaves only when asked for by name (R-BB-10)
     return true;
 }
 

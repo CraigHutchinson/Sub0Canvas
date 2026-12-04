@@ -539,6 +539,56 @@ int main(int argc, char** argv)
             CHECK_EQ(poll.visited, std::size_t{0});
         }
         {
+            World w;
+            (void)w.store.putLayer("issues", "gate", std::vector<LayerItem>{
+                item("issues/hidden", "error", "private title"),
+                item("issues/public", "error", "public title"),
+                item("issues/released", "error", "released title")});
+            CHECK(w.store.tag("issues/hidden", "secret/owner", "owner"));
+            CHECK(w.store.tag("issues/released", "secret/old", "owner"));
+            CHECK(w.store.untag("issues/released", "secret/old", "owner"));
+            CHECK(w.store.link("issues/public", "relates", "issues/hidden", "owner"));
+            CHECK(w.store.unlink("issues/public", "relates", "issues/hidden", "owner"));
+            (void)w.store.emit("capture.note@1", "issues/hidden", R"({"note":"private event"})");
+            CHECK(w.store.tag("issues/public", "triaged", "owner"));
+
+            QueryPolicy policy;
+            policy.hiddenTagPrefixes = {"secret/"};
+            QueryStats stats;
+            const auto visible = ask(QueryServer(w.doc, policy),
+                R"({"op":"events","source":"store","query":{"tags":["secret/owner"]}})", &stats);
+            CHECK_EQ(visible->names("subject"), (Strings{"issues/public", "issues/released", "issues/public"}));
+            CHECK_EQ(visible->names("kind"), (Strings{"item.put@1", "item.put@1", "item.tag@1"}));
+            CHECK_EQ(visible->num("next"), std::int64_t{10});
+            CHECK_EQ(visible->num("end"), std::int64_t{10});
+            CHECK_EQ(stats.visited, std::size_t{10});
+            CHECK_EQ(stats.entries, std::size_t{3});
+
+            policy.maxScan = 2;
+            const QueryServer bounded(w.doc, policy);
+            const auto empty = ask(bounded, R"({"op":"events","source":"store","from":3})", &stats);
+            CHECK(empty->ok() && empty->entries().size() == 0);
+            CHECK_EQ(empty->num("next"), std::int64_t{5});
+            CHECK_EQ(stats.visited, std::size_t{2});
+            const auto later = ask(bounded, R"({"op":"events","source":"store","from":8,"limit":1})", &stats);
+            CHECK_EQ(later->names("subject"), (Strings{"issues/public"}));
+            CHECK_EQ(later->num("next"), std::int64_t{10});
+            CHECK_EQ(stats.visited, std::size_t{2});
+
+            Store restored;
+            CHECK(restored.restore(w.store.checkpoint()).has_value());
+            CHECK(restored.tag("issues/hidden", "triaged", "owner"));
+            const QueryDocument restoredDoc(nullptr, &restored);
+            const auto checkpointTail = ask(QueryServer(restoredDoc, policy), R"({"op":"events","source":"store","from":10})");
+            CHECK(checkpointTail->ok() && checkpointTail->entries().size() == 0);
+            CHECK_EQ(checkpointTail->num("next"), std::int64_t{11});
+
+            policy.hiddenTagPrefixes.clear();
+            policy.maxScan = 100;
+            const auto unfiltered = ask(QueryServer(w.doc, policy), R"({"op":"events","source":"store"})");
+            CHECK_EQ(unfiltered->entries().size(), std::size_t{10});
+        }
+        {
             // R-AUTH-16: every failure is a structured error, in the same envelope, naming the operation and echoing the id when they are known.
             World w;
             w.file("a.txt", 1, "x\n");
