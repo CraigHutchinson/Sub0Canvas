@@ -79,3 +79,17 @@ test('opening the 2–5 row keeps the other sections folded', { skip: !exe && 'b
     assert.deepEqual(open.rows.filter((row) => row.kind === 'fold'), initial.rows.filter((fold) => fold.kind === 'fold' && fold !== row));
     assert.deepEqual(await view({ ...input, requests: [] }), initial);
 });
+
+test('adjacent blank lines use one display row without changing source or fold coordinates', async () => {
+    const { compactBlankRows } = await import('../src/fold-lab-rows.mjs');
+    const source = (line, text = '') => ({ kind: 'source', line, text });
+    const folded = { kind: 'fold', first: 6, last: 10, target: 'example' };
+    const rows = [source(1), source(2, 'hello'), source(3, '\t '), source(4), source(5, 'world'),
+        folded, source(11), source(15), source(16, 'other scope')];
+    const compact = compactBlankRows(rows);
+    assert.deepEqual(compact.map(({ row, first, last }) => [row.line ?? row.first, first, last]),
+        [[2, 1, 4], [5, 5, 5], [6, 6, 11], [16, 15, 16]]);
+    assert.deepEqual(compact[2].row, { kind: 'fold', first: 6, last: 10, target: 'example' });
+    assert.equal(rows.length, 9);
+    assert.deepEqual(compactBlankRows([source(1), source(2)]).map(({ first, last }) => [first, last]), [[1, 2]]);
+});

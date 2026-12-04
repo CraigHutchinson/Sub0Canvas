@@ -1,3 +1,4 @@
+import { compactBlankRows } from './fold-lab-rows.mjs';
 import { setupSavedViews } from './saved-views.mjs';
 const byId = (id) => document.getElementById(id);
 const controls = new Map();
@@ -65,15 +66,18 @@ function removeAction(index) {
 
 function show(result) {
     const activeLine = document.activeElement.closest('#rows .row')?.dataset.first;
+    const displayed = compactBlankRows(result.rows);
     const openedAt = new Map();
     for (const [index, entry] of applied.entries()) {
-        const source = result.rows.find((row) => row.kind === 'source' &&
-            (!entry.action.target || contains(entry.range, row.line)));
-        if (!source) continue;
-        if (!openedAt.has(source.line)) openedAt.set(source.line, []);
-        openedAt.get(source.line).push(index);
+        const inSection = (row) => row.kind === 'source' && (!entry.action.target || contains(entry.range, row.line));
+        const source = result.rows.find((row) => inSection(row) && row.text.trim()) ?? result.rows.find(inSection);
+        const anchor = source && displayed.find(({ first, last }) => first <= source.line && source.line <= last);
+        if (!anchor) continue;
+        if (!openedAt.has(anchor)) openedAt.set(anchor, []);
+        openedAt.get(anchor).push(index);
     }
-    const rows = result.rows.map((row) => {
+    const rows = displayed.map((display) => {
+        const { row } = display;
         const line = element('div', undefined, 'row ' + row.kind);
         if (row.kind === 'notice') {
             line.append(element('span'), element('code', row.text));
@@ -86,9 +90,14 @@ function show(result) {
         line.dataset.last = last;
         const lineLabel = first === last ? String(first) : first + '–' + last;
         const select = () => selectTarget(row.target || rangeTarget, first, last);
-        const gutter = button(lineLabel, select);
+        const displayLabel = row.kind === 'source' && display.first !== display.last ?
+            display.first + '–' + display.last : lineLabel;
+        const gutter = button(displayLabel, select);
         gutter.className = 'gutter';
         gutter.setAttribute('aria-label', 'Select ' + (row.kind === 'fold' ? 'lines ' : 'line ') + lineLabel);
+        if (display.first !== first || display.last !== last) {
+            gutter.title = 'Includes adjacent blank source lines';
+        }
         const actions = element('div', undefined, 'row-actions');
         if (row.kind === 'fold') {
             const unfold = button('Unfold', () => { select(); perform('expand'); });
@@ -100,9 +109,10 @@ function show(result) {
                     perform('detail');
                 }));
             }
-        } else if (openedAt.has(first)) {
+        }
+        if (openedAt.has(display)) {
             line.classList.add('opened');
-            for (const index of openedAt.get(first)) {
+            for (const index of openedAt.get(display)) {
                 const { action, range } = applied[index];
                 const label = !action.target ? 'file' : range.first === range.last ? 'line ' + range.first :
                     'lines ' + range.first + '–' + range.last;
@@ -110,7 +120,7 @@ function show(result) {
                 fold.setAttribute('aria-label', 'Fold back ' + label);
                 actions.append(fold);
             }
-        } else {
+        } else if (row.kind === 'source') {
             const index = applied.findLastIndex((entry) => !entry.action.target || contains(entry.range, first));
             if (index >= 0) actions.append(button('Fold back', () => removeAction(index)));
         }
@@ -118,8 +128,10 @@ function show(result) {
         return line;
     });
     byId('rows').replaceChildren(...rows);
-    const focused = rows.find((row) => contains({ first: Number(row.dataset.first), last: Number(row.dataset.last) }, Number(activeLine)));
-    focused?.querySelector('.gutter').focus({ preventScroll: true });
+    const focused = displayed.findIndex((display) => openedAt.get(display)?.some((index) =>
+        applied[index].range?.first === Number(activeLine)));
+    const fallback = focused >= 0 ? focused : displayed.findIndex((display) => contains(display, Number(activeLine)));
+    rows[fallback]?.querySelector('.gutter').focus({ preventScroll: true });
     byId('applied').replaceChildren(...applied.map(({ action }, index) => {
         const item = element('li', action.kind + ' · ' + (action.target || 'whole file') +
             (action.level ? ' · ' + action.level : '') + ' ');
@@ -128,6 +140,7 @@ function show(result) {
     }));
     if (!applied.length) byId('applied').append(element('li', 'None'));
     if (selectedRange) selectTarget(value('target'), selectedRange.first, selectedRange.last);
+    return displayed.length;
 }
 
 async function refresh() {
@@ -148,9 +161,9 @@ async function refresh() {
         const result = savedViews?.active ? await savedViews.project(request) : await run(request);
         if (ticket !== generation) return;
         current = result;
-        show(result);
+        const rowCount = show(result);
         const counts = result.rows.filter((row) => row.kind === 'fold').length;
-        status(result.rows.length + ' rows · ' + counts + ' folded spans');
+        status(rowCount + ' rows · ' + counts + ' folded spans');
     } catch (error) {
         if (ticket !== generation) return;
         byId('rows').replaceChildren();

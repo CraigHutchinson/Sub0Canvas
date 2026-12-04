@@ -117,7 +117,8 @@ Build the CLI, run `npm run serve`, and open the [folding lab](http://127.0.0.1:
 It opens a small route-planning project with Python, CMake and Markdown files. Choose a folder and file on the left, change
 the file summary, or apply a detail level to a named target or line range. In the canvas, use a line gutter to select its
 range and use **Unfold** to open the displayed lines. The first revealed line keeps a **Fold back** button visible so you can
-restore the section. **More detail** increases the summary level of a named section.
+restore the section. **More detail** increases the summary level of a named section. The canvas compacts adjacent blank
+lines into the surrounding display rows and preserves their source coordinates and copied text.
 The whole-file expansion budget controls requests to unfold the entire file. The lab reads its tracked sample files.
 
 **Run checks** exercises the scenarios declared in [the capability manifest](fixtures/fold-lab/capabilities.json). When
