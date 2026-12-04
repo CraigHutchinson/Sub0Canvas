@@ -1,8 +1,8 @@
-import { compactBlankRows } from './fold-lab-rows.mjs';
+import { combineSignatureRows, compactBlankRows } from './fold-lab-rows.mjs';
 import { setupSavedViews } from './saved-views.mjs';
 const byId = (id) => document.getElementById(id);
 const controls = new Map();
-let savedViews, capabilities, current, applied = [], selectedRange, generation = 0;
+let savedViews, capabilities, current, applied = [], selectedRange, selectedHeader, generation = 0;
 const folderOf = (path) => path.slice(0, path.lastIndexOf('/') + 1);
 const value = (name) => controls.get(name).value;
 const status = (message) => { byId('status').textContent = message; };
@@ -30,9 +30,10 @@ function chooseFiles(path) {
     options(controls.get('file'), files.map((file) => ({ value: file, label: file.slice(folder.length) })), path);
 }
 
-function selectTarget(target, first, last) {
+function selectTarget(target, first, last, header) {
     controls.get('target').value = target;
     selectedRange = first === undefined ? undefined : { first, last };
+    selectedHeader = header;
     for (const row of byId('rows').children) {
         const chosen = first !== undefined && Number(row.dataset.first) === first && Number(row.dataset.last) === last;
         row.classList.toggle('selected', chosen);
@@ -64,14 +65,46 @@ function removeAction(index) {
     refresh();
 }
 
+function showStructure(result) {
+    const pane = byId('file-structure');
+    const structure = result.structure;
+    pane.hidden = !structure;
+    const list = byId('structure-scopes');
+    list.replaceChildren();
+    if (!structure) return;
+    byId('structure-provider').textContent =
+        [structure.provider || structure.language || 'Plain text', structure.partial ? 'Recovered outline' : ''].filter(Boolean).join(' · ');
+    byId('file-more-detail').onclick = () => {
+        selectTarget(result.path);
+        perform('detail');
+    };
+    const branches = [];
+    const labels = new Map([['#docstring', 'Module docstring'], ['#imports', 'Imports'], ['#includes', 'Includes'], ['#header', 'Header']]);
+    for (const scope of structure.scopes) {
+        const item = element('li');
+        const title = labels.get(scope.name) ?? (scope.name || scope.kind);
+        const target = button(title + ' · ' + (scope.first === scope.last ? scope.first : scope.first + '–' + scope.last), () => {
+            selectTarget(scope.target, scope.first, scope.last);
+            perform('detail');
+        });
+        target.title = scope.kind + ' · ' + scope.target;
+        const children = element('ul');
+        item.append(target, children);
+        (branches[scope.parent] ?? list).append(item);
+        branches.push(children);
+    }
+}
+
 function show(result) {
     const activeLine = document.activeElement.closest('#rows .row')?.dataset.first;
-    const displayed = compactBlankRows(result.rows);
+    const displayed = compactBlankRows(combineSignatureRows(result.rows, result.structure?.scopes ?? []));
+    showStructure(result);
     const openedAt = new Map();
     for (const [index, entry] of applied.entries()) {
         const inSection = (row) => row.kind === 'source' && (!entry.action.target || contains(entry.range, row.line));
         const source = result.rows.find((row) => inSection(row) && row.text.trim()) ?? result.rows.find(inSection);
-        const anchor = source && displayed.find(({ first, last }) => first <= source.line && source.line <= last);
+        const header = source && displayed.find(({ row }) => row.kind === 'source' && row.line === entry.header);
+        const anchor = header ?? (source && displayed.find(({ first, last }) => first <= source.line && source.line <= last));
         if (!anchor) continue;
         if (!openedAt.has(anchor)) openedAt.set(anchor, []);
         openedAt.get(anchor).push(index);
@@ -89,23 +122,25 @@ function show(result) {
         line.dataset.first = first;
         line.dataset.last = last;
         const lineLabel = first === last ? String(first) : first + '–' + last;
-        const select = () => selectTarget(row.target || rangeTarget, first, last);
-        const displayLabel = row.kind === 'source' && display.first !== display.last ?
-            display.first + '–' + display.last : lineLabel;
+        const wholeFile = row.target === result.path && first === 1 && last === result.structure?.lines;
+        const select = () => wholeFile ? selectTarget(result.path) : selectTarget(row.target || rangeTarget, first, last, row.displayFirst);
+        const displayLabel = row.signature ? display.first + '–' + last :
+            row.kind === 'source' && display.first !== display.last ? display.first + '–' + display.last : lineLabel;
         const gutter = button(displayLabel, select);
         gutter.className = 'gutter';
         gutter.setAttribute('aria-label', 'Select ' + (row.kind === 'fold' ? 'lines ' : 'line ') + lineLabel);
-        if (display.first !== first || display.last !== last) {
+        if (display.first !== (row.displayFirst ?? first) || display.last !== last) {
             gutter.title = 'Includes adjacent blank source lines';
         }
         const actions = element('div', undefined, 'row-actions');
         if (row.kind === 'fold') {
             const unfold = button('Unfold', () => { select(); perform('expand'); });
-            unfold.setAttribute('aria-label', 'Unfold lines ' + lineLabel);
+            unfold.setAttribute('aria-label', wholeFile ? 'Unfold file' : 'Unfold lines ' + lineLabel);
             actions.append(unfold);
-            if (row.target && row.target !== result.path) {
-                actions.append(button('More detail', () => {
-                    selectTarget(row.target, first, last);
+            if (row.target && (wholeFile || row.target !== result.path)) {
+                actions.append(button(wholeFile ? 'More file detail' : 'More detail', () => {
+                    if (wholeFile) select();
+                    else selectTarget(row.target, first, last, row.displayFirst);
                     perform('detail');
                 }));
             }
@@ -124,7 +159,8 @@ function show(result) {
             const index = applied.findLastIndex((entry) => !entry.action.target || contains(entry.range, first));
             if (index >= 0) actions.append(button('Fold back', () => removeAction(index)));
         }
-        line.append(gutter, element('code', row.text), actions);
+        const text = row.signature ?? (row.role === 'file-content' ? 'File content' : row.text);
+        line.append(gutter, element('code', text), actions);
         return line;
     });
     byId('rows').replaceChildren(...rows);
@@ -139,7 +175,7 @@ function show(result) {
         return item;
     }));
     if (!applied.length) byId('applied').append(element('li', 'None'));
-    if (selectedRange) selectTarget(value('target'), selectedRange.first, selectedRange.last);
+    if (selectedRange) selectTarget(value('target'), selectedRange.first, selectedRange.last, selectedHeader);
     return displayed.length;
 }
 
@@ -147,7 +183,10 @@ async function refresh() {
     const ticket = ++generation;
     current = undefined;
     const path = value('file');
-    if (byId('file-title').textContent !== path) byId('rows').replaceChildren();
+    if (byId('file-title').textContent !== path) {
+        byId('rows').replaceChildren();
+        byId('file-structure').hidden = true;
+    }
     byId('file-title').textContent = path;
     if (!value('mode')) {
         status('Build the CLI or configure the Python SDK to run the lab.');
@@ -157,21 +196,23 @@ async function refresh() {
     const budget = controls.get('budget');
     try {
         if (!budget.value || !budget.validity.valid) throw new Error('Enter a whole-file budget from 0 to 1048576 bytes.');
-        const request = { path, level: value('level'), budget: budget.valueAsNumber, requests: applied.map((entry) => entry.action) };
+        const request = { path, structure: true, level: value('level'), budget: budget.valueAsNumber, requests: applied.map((entry) => entry.action) };
         const result = savedViews?.active ? await savedViews.project(request) : await run(request);
         if (ticket !== generation) return;
         current = result;
         const rowCount = show(result);
         const counts = result.rows.filter((row) => row.kind === 'fold').length;
-        status(rowCount + ' rows · ' + counts + ' folded spans');
+        status(rowCount + (rowCount === 1 ? ' row · ' : ' rows · ') + counts + (counts === 1 ? ' folded span' : ' folded spans'));
     } catch (error) {
         if (ticket !== generation) return;
         byId('rows').replaceChildren();
+        byId('file-structure').hidden = true;
         status(error.message);
     }
 }
 
 function rangeFor(target) {
+    if (target === current?.path && current.structure?.lines) return { first: 1, last: current.structure.lines };
     const match = /^(\d+)-(\d+)$/.exec(target);
     if (match) return { first: Number(match[1]), last: Number(match[2]) };
     const row = current?.rows.find((row) => row.kind === 'fold' && row.target === target);
@@ -187,7 +228,7 @@ async function perform(id) {
         const section = id === 'expand' && selectedRange ? selectedRange.first + '-' + selectedRange.last : target;
         const action = { kind: spec.kind, target: spec.target === 'file' ? '' : section };
         if (spec.levelControl) action.level = value(spec.levelControl);
-        applied.push({ action, range: action.target ? selectedRange ?? rangeFor(target) : undefined });
+        applied.push({ action, range: action.target ? selectedRange ?? rangeFor(target) : undefined, header: selectedHeader });
     } else if (id === 'refold') {
         const range = selectedRange ?? rangeFor(target);
         const index = applied.findLastIndex((entry) => entry.action.target === target ||

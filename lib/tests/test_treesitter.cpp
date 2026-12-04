@@ -65,7 +65,7 @@ int main()
     const auto outline = [](std::string_view text, OutlineDetail detail = OutlineDetail::blocks) {
         return defaultLanguages().outline("fixture.py", text, detail);
     };
-    CHECK_EQ(outline("").provider, std::string("treesitter-python@2"));
+    CHECK_EQ(outline("").provider, std::string("treesitter-python@3"));
 
     {   // valid text: decorators, a signature over two lines, a nested function inside its owner, a def inside a string
         const Outline o = outline(kModule);
@@ -76,6 +76,21 @@ int main()
         std::string crlf;
         for (const char c : kModule) crlf += c == '\n' ? std::string("\r\n") : std::string(1, c);
         CHECK_EQ(shape(outline(crlf).nodes), kShape);
+    }
+    {
+        constexpr std::string_view module = R"py("""Request routes.
+from imaginary import ghost
+"""
+from pathlib import Path
+
+def route(path):
+    return Path(path)
+)py";
+        CHECK_EQ(shape(outline(module).nodes), std::string("route 6-6-7-7;"));
+        CHECK_EQ(shape(outline(module, OutlineDetail::foldTargets).nodes),
+                 std::string("#docstring 1-1-0-3;#imports 4-4-0-4;route 6-6-7-7;"));
+        constexpr std::string_view noDocstring = "f\"not a docstring\"\nfrom pathlib import Path\n";
+        CHECK(outline(noDocstring, OutlineDetail::foldTargets).nodes.empty());
     }
     // half-written text: every other function keeps its span, and the outline says it is partial
     for (const auto& [from, to] : std::vector<std::pair<std::string, std::string>>{

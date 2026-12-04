@@ -67,29 +67,66 @@ test('folding lab scenarios exercise the shared CLI tool and each configured API
     assert.match(invalid.stderr, /Expected a folding request object/);
 });
 
-test('opening the 2–5 row keeps the other sections folded', { skip: !exe && 'build the native CLI' }, async (t) => {
+test('root-owned source gaps have an exact range, distinct from the file scope', { skip: !exe && 'build the native CLI' }, () => {
+    const path = 'src/routes.py';
+    const text = samples[path].replace('from pathlib import Path', 'project_version = 1');
+    const view = (requests) => JSON.parse(execFileSync(exe, ['fold', '--request'], {
+        input: JSON.stringify({ path, text, level: 'signatures', structure: true, requests }),
+    }));
+    const initial = view([]);
+    const row = initial.rows.find((row) => row.kind === 'fold' && row.first === 2 && row.last === 5);
+    assert.equal(row.target, path);
+    assert.equal(row.role, 'file-content');
+    const open = view([{ kind: 'expand', target: row.first + '-' + row.last }]);
+    assert.ok(open.rows.some((row) => row.kind === 'source' && row.line === 3));
+    assert.deepEqual(open.rows.filter((row) => row.kind === 'fold'), initial.rows.filter((fold) => fold.kind === 'fold' && fold !== row));
+    assert.deepEqual(view([]), initial);
+});
+
+test('the Route outline exposes imports and class members with planner addresses', { skip: !exe && 'build the native CLI' }, async (t) => {
     const origin = await startCanvasServer(t, exe);
-    const input = { mode: 'cli', path: 'src/routes.py', level: 'signatures' };
+    const input = { mode: 'cli', path: 'src/routes.py', level: 'signatures', structure: true };
     const view = async (body) => (await request(origin, body)).json();
     const initial = await view(input);
-    const row = initial.rows.find((row) => row.kind === 'fold' && row.first === 2 && row.last === 5);
-    assert.equal(row.target, input.path);
-    const open = await view({ ...input, requests: [{ kind: 'expand', target: row.first + '-' + row.last }] });
-    assert.ok(open.rows.some((row) => row.kind === 'source' && row.line === 2));
-    assert.deepEqual(open.rows.filter((row) => row.kind === 'fold'), initial.rows.filter((fold) => fold.kind === 'fold' && fold !== row));
-    assert.deepEqual(await view({ ...input, requests: [] }), initial);
+    assert.match(initial.structure.provider, /^treesitter-python@/);
+    assert.deepEqual(initial.structure.scopes.filter(({ parent }) => parent === undefined).map(({ name }) => name),
+        ['#docstring', '#imports', 'Route', 'read_route']);
+    assert.ok(initial.rows.some((row) => row.kind === 'source' && row.line === 3 && row.text.includes('from pathlib')));
+    const index = initial.structure.scopes.findIndex((scope) => scope.target === 'Route');
+    const members = initial.structure.scopes.filter((scope) => scope.parent === index);
+    assert.deepEqual(members.map(({ name }) => name), ['__init__', 'itinerary', 'reverse']);
+    const detailed = await view({ ...input, requests: [{ kind: 'detail', target: 'Route' }] });
+    assert.ok(detailed.rows.some((row) => row.kind === 'source' && row.line === 11 && row.text.includes('def itinerary')));
+    const { combineSignatureRows } = await import('../src/fold-lab-rows.mjs');
+    const compact = combineSignatureRows(detailed.rows, detailed.structure.scopes);
+    const itinerary = compact.find((row) => row.kind === 'fold' && row.target === members[1].target);
+    assert.equal(itinerary.displayFirst, 11);
+    assert.equal(itinerary.first, 12);
+    assert.match(itinerary.signature, /def itinerary/);
+    const read = compact.find((row) => row.target === 'read_route');
+    assert.equal(read.displayFirst, 23);
+    assert.equal(read.first, 24);
+    assert.match(read.signature, /def read_route/);
+    if (process.env.SUB0CANVAS_SDK_PYTHON) {
+        assert.deepEqual(await view({ ...input, mode: 'python' }), initial);
+    }
+    const cmake = await view({ ...input, path: 'cmake/Routes.cmake' });
+    assert.match(cmake.structure.provider, /^treesitter-cmake@/);
+    assert.ok(cmake.structure.scopes.some((scope) => scope.name === 'add_route_tests'));
+    const markdown = await view({ ...input, path: 'README.md' });
+    assert.ok(markdown.structure.scopes.some((scope) => scope.name.includes('Run the tests')));
 });
 
 test('adjacent blank lines use one display row without changing source or fold coordinates', async () => {
     const { compactBlankRows } = await import('../src/fold-lab-rows.mjs');
     const source = (line, text = '') => ({ kind: 'source', line, text });
     const folded = { kind: 'fold', first: 6, last: 10, target: 'example' };
-    const rows = [source(1), source(2, 'hello'), source(3, '\t '), source(4), source(5, 'world'),
+    const rows = [source(1), source(2, 'hello'), { kind: 'fold', first: 3, last: 4, blank: true }, source(5, 'world'),
         folded, source(11), source(15), source(16, 'other scope')];
     const compact = compactBlankRows(rows);
     assert.deepEqual(compact.map(({ row, first, last }) => [row.line ?? row.first, first, last]),
         [[2, 1, 4], [5, 5, 5], [6, 6, 11], [16, 15, 16]]);
     assert.deepEqual(compact[2].row, { kind: 'fold', first: 6, last: 10, target: 'example' });
-    assert.equal(rows.length, 9);
+    assert.equal(rows.length, 8);
     assert.deepEqual(compactBlankRows([source(1), source(2)]).map(({ first, last }) => [first, last]), [[1, 2]]);
 });

@@ -235,6 +235,44 @@ void recover(TSParser* parser, const std::vector<View>& lines, int offset, int s
     }
 }
 
+bool docstringLiteral(TSNode node, View text)
+{
+    const View kind = ts_node_type(node);
+    if (kind == "string") {
+        const auto source = detail::syntax::sourceOf(node, text);
+        const auto quote = source.find_first_of("\"'");
+        return quote != View::npos && source.substr(0, quote).find_first_of("fFbB") == View::npos;
+    }
+    if (kind != "concatenated_string") return false;
+    for (std::uint32_t i = 0; i < ts_node_named_child_count(node); ++i) {
+        if (!docstringLiteral(ts_node_named_child(node, i), text)) return false;
+    }
+    return ts_node_named_child_count(node) != 0;
+}
+
+/// A module docstring may precede its import run. Use the syntax tree to skip the entire literal, including embedded newlines.
+void modulePreamble(const Tree& tree, View text, const std::vector<View>& lines, std::vector<OutlineNode>& targets)
+{
+    detail::leadingTargets(targets, lines, true);
+    if (!tree) return;
+    const auto root = ts_tree_root_node(tree.get());
+    for (std::uint32_t i = 0; i < ts_node_named_child_count(root); ++i) {
+        const auto child = ts_node_named_child(root, i);
+        const View kind = ts_node_type(child);
+        if (kind == "comment") continue;
+        if (kind != "expression_statement" || ts_node_named_child_count(child) != 1) return;
+        const auto literal = ts_node_named_child(child, 0);
+        if (docstringLiteral(literal, text)) {
+            const auto first = lineOf(ts_node_start_point(child));
+            const auto last = lineOf(ts_node_end_point(child));
+            targets.push_back({"boilerplate", "#docstring", "#docstring", first, last, first, 0, 0,
+                               scan::collapse(lines[static_cast<std::size_t>(first - 1)]), {}});
+            detail::leadingTargets(targets, lines, true, static_cast<std::size_t>(last));
+        }
+        return;
+    }
+}
+
 void projectPython(TSParser* parser, const Tree& tree, std::string_view text, OutlineDetail detail, Outline& out)
 {
     out.partial = damaged(tree);
@@ -247,7 +285,7 @@ void projectPython(TSParser* parser, const Tree& tree, std::string_view text, Ou
 
     const bool targets = detail == OutlineDetail::foldTargets;
     std::vector<OutlineNode> extras;
-    if (targets) detail::leadingTargets(extras, lines, true);
+    if (targets) modulePreamble(tree, text, lines, extras);
     std::vector<std::pair<int, std::string>> enclosing;   // (last line, qualified name) of the classes around the current line
     int functionLast = 0;                                 // declarations inside an outermost function belong to its block
     for (const Declaration& d : found) {
@@ -282,7 +320,7 @@ void projectPython(TSParser* parser, const Tree& tree, std::string_view text, Ou
 
 const OutlineProvider& detail::treeSitterPythonProvider()
 {
-    static const syntax::Provider provider({"treesitter-python@2", tree_sitter_python, projectPython});
+    static const syntax::Provider provider({"treesitter-python@3", tree_sitter_python, projectPython});
     return provider;
 }
 

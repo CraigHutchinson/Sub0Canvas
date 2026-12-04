@@ -91,7 +91,7 @@ int main()
         CHECK(prose.language == "markdown" && prose.provider == "markdown@1" && prose.nodes.size() == 2);
         CHECK(prose.nodes[0].name == "Start" && prose.nodes[0].first == 1 && prose.nodes[0].last == 5);
         CHECK(prose.nodes[1].name == "Next" && prose.nodes[1].first == 6 && prose.nodes[1].last == 7);
-        CHECK(l.provider("python") != nullptr && l.provider("python")->name() == "treesitter-python@2");
+        CHECK(l.provider("python") != nullptr && l.provider("python")->name() == "treesitter-python@3");
         CHECK(l.provider("")->name() == "braces@5");
         // the registry is data: a language added by a client wins by priority, and a filename beats an extension
         Languages mine;

@@ -9,10 +9,10 @@
 namespace sub0canvas::detail {
 
 /// Recognize only the leading license/comment and include/import runs; markers and shebangs are separate source.
-inline void leadingTargets(std::vector<OutlineNode>& targets, const std::vector<std::string_view>& lines, bool python)
+inline void leadingTargets(std::vector<OutlineNode>& targets, const std::vector<std::string_view>& lines, bool python, std::size_t start = 0)
 {
     bool inComment = false;
-    for (std::size_t i = 0; i < lines.size(); ++i) {
+    for (std::size_t i = start; i < lines.size(); ++i) {
         const auto raw = lines[i];
         const auto first = raw.find_first_not_of(" \t\r");
         const auto line = first == raw.npos ? std::string_view{} : raw.substr(first, raw.find_last_not_of(" \t\r") - first + 1);

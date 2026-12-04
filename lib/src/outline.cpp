@@ -648,6 +648,24 @@ std::vector<Hidden> openSourceRanges(std::vector<Hidden> hidden, std::vector<std
     return out;
 }
 
+FoldStructure structureOf(const Outline& outline, std::string_view text)
+{
+    FoldStructure result{outline.language, outline.provider, static_cast<int>(scan::splitViews(text).size()),
+                         outline.partial || outline.markerPartial, {}};
+    const auto targets = openables(outline.nodes);
+    std::vector<std::size_t> parents;
+    result.scopes.reserve(targets.size());
+    for (const auto& target : targets) {
+        const auto& node = *target.node;
+        while (!parents.empty() && node.first > result.scopes[parents.back()].last) parents.pop_back();
+        const auto index = result.scopes.size();
+        result.scopes.push_back({node.kind, node.name, target.address, node.first, node.nameLine, node.last,
+                                 parents.empty() ? std::nullopt : std::optional(parents.back())});
+        parents.push_back(index);
+    }
+    return result;
+}
+
 }  // namespace
 
 FoldView detail::planFoldFile(const FileRef& file, const std::string& text, const FoldSpec& spec, Outline outline)
@@ -752,7 +770,9 @@ std::vector<FoldFileView> foldView(const DocumentSource& source, const std::vect
         FoldFileView filed{files[i], i < texts.size() ? texts[i].presence : Presence::unknown, {}};
         if (filed.presence == Presence::present) {
             const auto& text = texts[i].text;
-            filed.view = detail::planFoldFile(filed.file, text, spec, foldTargets(filed.file.path, text));
+            auto outline = foldTargets(filed.file.path, text);
+            if (spec.includeStructure) filed.structure = structureOf(outline, text);
+            filed.view = detail::planFoldFile(filed.file, text, spec, std::move(outline));
         }
         views.push_back(std::move(filed));
     }

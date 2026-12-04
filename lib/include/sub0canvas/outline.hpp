@@ -148,6 +148,23 @@ struct FoldOverlay
     std::vector<FoldOverlayItem> items;
 };
 
+/// A target in the same language-neutral hierarchy and address space used by the fold planner.
+struct FoldScope
+{
+    std::string kind, name, target;
+    int first, nameLine, last;
+    std::optional<std::size_t> parent;
+};
+
+/// File scope and its addressable children in preorder, with provider provenance.
+struct FoldStructure
+{
+    std::string language, provider;
+    int lines;
+    bool partial;
+    std::vector<FoldScope> scopes;
+};
+
 /// The initial detail level and ordered requests applied to the pinned files.
 struct FoldSpec
 {
@@ -156,6 +173,7 @@ struct FoldSpec
     std::vector<FoldOverlay> overlays{};
     std::size_t overlaysPerLine = 3;
     std::optional<std::size_t> budget{};   ///< maximum rendered bytes for expanding a whole file
+    bool includeStructure = false;        ///< include the addressable hierarchy used to plan the rows
 };
 
 /// A view at one requested source revision. Missing and unknown files keep their status.
@@ -164,6 +182,7 @@ struct FoldFileView
     FileRef file;
     Presence presence = Presence::unknown;
     FoldView view;
+    std::optional<FoldStructure> structure{};
 };
 
 /// Fetch one batch from the source and build each pinned view in request order.

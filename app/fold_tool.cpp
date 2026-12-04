@@ -1,6 +1,7 @@
 #include "fold_tool.hpp"
 
 #include "json_util.hpp"
+#include "scan.hpp"
 #include "sub0canvas/memory_source.hpp"
 #include "sub0canvas/outline.hpp"
 
@@ -69,9 +70,14 @@ std::expected<std::string, std::string> foldToolJson(std::string_view request)
     const MemorySource::Files files{{file.path, std::string(text)}};
     const MemorySource source(files);
     FoldView view;
+    std::optional<FoldStructure> structure;
     const auto selection = input["selection"];
     if (selection.error() == simdjson::NO_SUCH_FIELD) {
-        view = std::move(foldView(source, {file}, spec).front().view);
+        bool includeStructure = false;
+        spec.includeStructure = !input["structure"].get_bool().get(includeStructure) && includeStructure;
+        auto result = foldView(source, {file}, spec);
+        view = std::move(result.front().view);
+        structure = std::move(result.front().structure);
     } else {
         simdjson::dom::array spans;
         if (selection.get_array().get(spans) || spans.size() > 512) return std::unexpected("Invalid projection selection");
@@ -124,6 +130,7 @@ std::expected<std::string, std::string> foldToolJson(std::string_view request)
             }
         }
     }
+    const auto lines = structure ? scan::splitViews(text) : std::vector<std::string_view>{};
     json::Writer out;
     out.beginObject().kv("path", file.path).kv("rendered", renderFoldView(view)).key("rows").beginArray();
     for (const auto& row : view.rows) {
@@ -134,12 +141,30 @@ std::expected<std::string, std::string> foldToolJson(std::string_view request)
             const auto& fold = view.folds[row.foldIndex];
             out.kv("kind", "fold").kv("first", fold.first).kv("last", fold.last).kv("target", fold.target).kv("text", fold.label)
                 .kv("level", kLevels[static_cast<std::size_t>(fold.level)]);
+            if (structure && fold.target == path && (fold.first != 1 || fold.last != structure->lines)) {
+                out.kv("role", "file-content");
+                const auto gap = std::span{lines}.subspan(static_cast<std::size_t>(fold.first - 1),
+                                                          static_cast<std::size_t>(fold.last - fold.first + 1));
+                if (std::ranges::all_of(gap, [](auto line) { return line.find_first_not_of(" \t\r") == line.npos; }))
+                    out.kvBool("blank", true);
+            }
         } else {
             out.kv("kind", "notice").kv("text", row.text);
         }
         out.endObject();
     }
     out.endArray();
+    if (structure) {
+        out.key("structure").beginObject().kv("language", structure->language).kv("provider", structure->provider)
+            .kv("lines", structure->lines).kvBool("partial", structure->partial).key("scopes").beginArray();
+        for (const auto& scope : structure->scopes) {
+            out.beginObject().kv("kind", scope.kind).kv("name", scope.name).kv("target", scope.target)
+                .kv("first", scope.first).kv("nameLine", scope.nameLine).kv("last", scope.last);
+            if (scope.parent) out.kv("parent", static_cast<std::int64_t>(*scope.parent));
+            out.endObject();
+        }
+        out.endArray().endObject();
+    }
     bool symbols = false;
     if (!input["symbols"].get_bool().get(symbols) && symbols) {
         out.key("symbols").beginArray();

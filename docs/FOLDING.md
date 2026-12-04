@@ -57,7 +57,7 @@ reader: a `/*` inside a script regular expression opens a comment to it, and mul
 The default projection contains the blocks used for identity and replay. Ask the same provider for `OutlineDetail::foldTargets` to expose
 larger regions and declarations without changing the base block names and ranges. Marker regions have their own nesting pass.
 
-| Fold target or detail | `braces@5` (C-like) | `treesitter-python@1` (Python) | `markdown@1` |
+| Fold target or detail | `braces@5` (C-like) | `treesitter-python@3` (Python) | `markdown@1` |
 |---|---|---|---|
 | Functions and methods | Existing function blocks and their signatures | `def` and `async def`, with decorators | |
 | Containers | Named class, struct, namespace, interface and enum headers | Nested class headers | Headings |
@@ -857,3 +857,14 @@ edit spans scratch and destination (section 15).
 1. Must an ordinary block creation (a plain edit that adds a function) give what and why? **No:** requiring it would refuse normal edits.
 2. Does a scratch block survive the run? **Yes:** pre-integration work may wait for its integrator.
 3. May a scratch block be compiled or tested in place? **Not in the first slice.**
+
+### Structure and rows in the Folding Lab
+
+The Web lab can ask the fold planner for its language-neutral target hierarchy. The hierarchy comes from the same parse that produces the rows.
+It includes provider provenance, parent scopes, source spans, and the addresses accepted by the planner. A file-level control changes the file's
+detail. A fold row opens the hidden source span it represents. A gap between named targets belongs to the surrounding scope. It appears as **File content**
+when that scope is the file. The gap can be unfolded on its own.
+
+In the route sample, `treesitter-python@3` recognizes the module docstring and the following import run as separate fold targets. The `Route`
+class owns `__init__`, `itinerary`, and `reverse`. `read_route` is a sibling of the class. The lab displays a single-line function or method signature
+with its body fold when they are adjacent. It still sends the exact body range when the user selects **Unfold**.

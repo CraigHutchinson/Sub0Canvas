@@ -85,3 +85,11 @@ summary { cursor: pointer; color: var(--accent); font-size: .9rem; }
 #saved-views textarea { width: 100%; resize: vertical; font: .78rem ui-monospace, monospace; }
 #saved-status, #saved-changes { font-size: .83rem; overflow-wrap: anywhere; }
 #saved-status { margin-top: .35rem; }
+
+#file-structure { margin: .8rem 0; }
+#structure-provider { margin: .35rem 0; font-size: .8rem; }
+#structure-scopes { padding-left: .7rem; }
+#structure-scopes ul { padding-left: 1rem; }
+#structure-scopes ul:empty { display: none; }
+#structure-scopes li { list-style: none; margin: .15rem 0; }
+#structure-scopes button { min-height: 1.5rem; text-align: left; font-size: .8rem; }
