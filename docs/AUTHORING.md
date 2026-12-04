@@ -65,7 +65,7 @@ short view. The rule (R-AUTH-1): **a view is bounded by attention, not by the da
 library's `Canvas` transaction model is present, but it is pure and has no current CLI or extension adapter to create a file, apply a transaction
 to the live worktree, and persist the resulting revision. Built-in editor write tools therefore bypass Canvas and cannot prove that an agent authored
 a new file through it. The exact missing acceptance path is tracked in
-[the agent workspace authoring brief](sessions/agent-canvas-authoring.md). HTML semantic outline discovery is also not built; a small HTML page can
+[the write-tooling receiving proof](sessions/write-tooling.md#editor-tool-receiving-proof). HTML semantic outline discovery is also not built; a small HTML page can
 be read with source ranges, but its markup is not yet a structured Canvas outline ([BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 4.8).
 
 ### 3.1 Live views: scoped queries in, events out, patches on the page

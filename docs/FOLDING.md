@@ -892,6 +892,9 @@ a summary is (4.6). Opening, folding and detail levels then work as for any file
 **Integrating** is ordinary edits to the destination, of the whole block or of blocks inside it, followed by an event that records where they went. No single
 edit spans scratch and destination (section 15).
 
+A draft that should become a new source file needs an explicit create-if-absent materialization through the same typed CLI and tool operations. The
+[write-tooling brief](sessions/write-tooling.md) carries the publication, retry and acceptance rules.
+
 **Other blocks.** Who and when are recorded for every block creation the canvas sees. What and why are carried when given, as an annotation (4.6).
 
 **Open, with the recommendation taken until the owner says otherwise:**

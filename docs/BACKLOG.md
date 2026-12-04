@@ -172,8 +172,7 @@ are built on one reader.
 24. **Generate the third-party license registry** ([brief](sessions/dependency-license-registry.md)). Use the dependencies resolved by CMake to generate
     the registry, release notices and SPDX SBOM from one inventory. Prove the approach on the Tree-sitter grammars and optional viewers, then gate
     missing or changed license evidence in CI. Reuse that inventory for the Tree-sitter notices once it reproduces the existing attributions.
-25. **Agent workspace authoring through Canvas** ([brief](sessions/agent-canvas-authoring.md); [AUTHORING.md](AUTHORING.md), sections 3 and 5). The
-    current VS Code Copilot SDK tool folds existing files only; `Canvas` transactions have no agent-facing adapter that creates or edits and persists
-    a file to the worktree. Prove a subagent can author a new single-file HTML page in an empty sandbox through Canvas, without built-in editor write
-    tools, and inspect its complete tool-call trace. Smoke checks must pass before the full suite. Settle and document the write/persistence boundary
-    before implementation; do not claim the existing read-only fold tool provides authoring.
+25. **Safe Canvas writes and Unix-style tooling** ([Astra-reviewed brief](sessions/write-tooling.md)). Start with virtual draft files that materialize through
+    create-if-absent, directional insertion with explicit newline policy, and last-put reads. Then prove guarded continuation seams and ordered batches with
+    typed references and transactional publication. Define a narrow Unix-style CLI and tool subset first, with exact patching and constrained awk/sed later.
+    Reuse the edit-bound and scratch-block contracts, and give every tool explicit defaults and repair hints.

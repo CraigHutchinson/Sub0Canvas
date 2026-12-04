@@ -1,12 +1,44 @@
 import { spawn } from "node:child_process";
-import { access, realpath } from "node:fs/promises";
+import { access, realpath, stat } from "node:fs/promises";
 import { isAbsolute, relative, resolve, sep, win32 } from "node:path";
 
 const kMaxFilePathLength = 1024;
 const kMaxFiles = 16;
+const kMaxSourceBytes = 8 * 1024 * 1024;
+const kDefaultLevel = "context";
+const kDefaultBudget = 16_000;
+const kLevels = ["line", "names", "context", "declarations", "full"];
+const kRangePattern = "^[0-9]{1,7}-[0-9]{1,7}$";
 const kMaxBudgetBytes = 64 * 1024;
 const kMaxOutputBytes = 128 * 1024;
 const kTimeoutMs = 30_000;
+
+export const foldWorkspaceParameters = {
+    type: "object",
+    properties: {
+        files: {
+            type: "array",
+            minItems: 1,
+            maxItems: kMaxFiles,
+            items: { type: "string" },
+            description: "Workspace-relative source files in display order, up to 8 MiB total.",
+        },
+        level: {
+            type: "string", enum: kLevels, default: kDefaultLevel,
+            description: "Context shows signatures and headings.",
+        },
+        budget: {
+            type: "integer", minimum: 0, maximum: kMaxBudgetBytes, default: kDefaultBudget,
+            description: "Rendered source byte budget. A minimal fold can exceed a very small budget and reports its size.",
+        },
+        reveal: {
+            type: "string", pattern: kRangePattern,
+            description: "Positive line range in the first file, for example 12-24.",
+        },
+    },
+    required: ["files"],
+    additionalProperties: false,
+};
 
 export class FoldToolError extends Error {}
 
@@ -15,24 +47,41 @@ function isWithin(root, candidate) {
     return fromRoot !== "" && fromRoot !== ".." && !fromRoot.startsWith(`..${sep}`) && !isAbsolute(fromRoot);
 }
 
-export async function resolveWorkspaceFile(workspaceRoot, file) {
+async function resolveFile(root, file) {
     if (typeof file !== "string" || file.length === 0 || file.length > kMaxFilePathLength ||
-        file.includes("\0") || isAbsolute(file) || win32.isAbsolute(file)) {
+        file.includes("\0") || isAbsolute(file) || win32.parse(file).root || file.split(/[\\/]/).includes("..")) {
         throw new FoldToolError("file must be a non-empty workspace-relative path");
     }
 
-    let root;
     let candidate;
     try {
-        root = await realpath(workspaceRoot);
         candidate = await realpath(resolve(root, file));
     } catch (error) {
-        throw new FoldToolError(`Cannot resolve the workspace file: ${error.message}`);
+        throw new FoldToolError(`Cannot resolve the workspace file (${error.code ?? "unknown error"}): ${file}`);
     }
     if (!isWithin(root, candidate)) {
         throw new FoldToolError("file must resolve to a file inside the workspace");
     }
-    return { root, file: relative(root, candidate) };
+    let details;
+    try {
+        details = await stat(candidate);
+    } catch (error) {
+        throw new FoldToolError(`Cannot inspect the workspace file (${error.code ?? "unknown error"}): ${file}`);
+    }
+    if (!details.isFile()) throw new FoldToolError("file must be a regular file");
+    return { root, file: relative(root, candidate), bytes: details.size };
+}
+
+async function resolveRoot(workspaceRoot) {
+    try {
+        return await realpath(workspaceRoot);
+    } catch (error) {
+        throw new FoldToolError(`Cannot resolve the workspace root (${error.code ?? "unknown error"})`);
+    }
+}
+
+export async function resolveWorkspaceFile(workspaceRoot, file) {
+    return resolveFile(await resolveRoot(workspaceRoot), file);
 }
 
 function runFold(executable, root, args) {
@@ -83,51 +132,56 @@ function runFold(executable, root, args) {
                 const details = Buffer.concat(stderr).toString("utf8").trim();
                 rejectResult(new FoldToolError(details || `Sub0Canvas fold exited with code ${code}`));
             } else {
-                resolveResult(Buffer.concat(stdout).toString("utf8").trimEnd());
+                resolveResult(Buffer.concat(stdout).toString("utf8"));
             }
         });
     });
 }
 
-export async function foldWorkspaceFiles({ workspaceRoot, files, level = "context", budget = 16_000, reveal }) {
+export async function foldWorkspaceFiles({ workspaceRoot, files, level = kDefaultLevel, budget = kDefaultBudget, reveal }) {
     if (!Array.isArray(files) || files.length === 0 || files.length > kMaxFiles) {
         throw new FoldToolError("files must contain between 1 and 16 workspace-relative paths");
     }
-    if (!["line", "names", "context", "declarations", "full"].includes(level)) {
+    if (!kLevels.includes(level)) {
         throw new FoldToolError("level must be line, names, context, declarations, or full");
     }
     if (!Number.isInteger(budget) || budget < 0 || budget > kMaxBudgetBytes) {
         throw new FoldToolError("budget must be an integer from 0 to 65536 bytes");
     }
     if (reveal !== undefined) {
-        const range = typeof reveal === "string" ? /^(\d{1,7})-(\d{1,7})$/.exec(reveal) : null;
-        if (!range || Number(range[1]) > Number(range[2])) {
-            throw new FoldToolError("reveal must be an ordered source line range such as 12-24");
+        const range = typeof reveal === "string" && new RegExp(kRangePattern).test(reveal) ? reveal.split("-").map(Number) : null;
+        if (!range || range[0] < 1 || range[0] > range[1]) {
+            throw new FoldToolError("reveal must be an ordered positive source line range such as 12-24");
         }
     }
 
+    const root = await resolveRoot(workspaceRoot);
     const resolvedFiles = [];
+    let sourceBytes = 0;
     for (const file of files) {
-        const resolvedFile = await resolveWorkspaceFile(workspaceRoot, file);
+        const resolvedFile = await resolveFile(root, file);
+        sourceBytes += resolvedFile.bytes;
+        if (sourceBytes > kMaxSourceBytes) throw new FoldToolError("Workspace inputs exceed 8 MiB; select fewer or smaller files");
         if (resolvedFiles.some((existing) => existing.file === resolvedFile.file)) {
             throw new FoldToolError("files must resolve to distinct workspace paths");
         }
         resolvedFiles.push(resolvedFile);
     }
-    const root = resolvedFiles[0].root;
     const executableName = process.platform === "win32" ? "sub0canvas.exe" : "sub0canvas";
-    const executable = resolve(root, "build", "default", executableName);
+    const executable = process.env.SUB0CANVAS_EXE
+        ? resolve(process.env.SUB0CANVAS_EXE)
+        : resolve(root, "build", "default", executableName);
     try {
         await access(executable);
     } catch (error) {
         if (error.code === "ENOENT") {
-            throw new FoldToolError("Sub0Canvas CLI is not built at build/default; build the sub0canvas_app target first");
+            throw new FoldToolError("Sub0Canvas CLI is unavailable; build the sub0canvas_app target and set SUB0CANVAS_EXE for an external build");
         }
         throw new FoldToolError(`Cannot access the Sub0Canvas CLI: ${error.message}`);
     }
 
     const args = [
-        "fold", resolvedFiles[0].file, level,
+        "fold",
         "--root", root,
         "--workspace-budget", String(budget),
         "--format", "ranges",
@@ -135,5 +189,6 @@ export async function foldWorkspaceFiles({ workspaceRoot, files, level = "contex
     ];
     if (reveal !== undefined) args.push("--reveal", reveal);
     for (const resolvedFile of resolvedFiles.slice(1)) args.push("--file", resolvedFile.file);
+    args.push("--", resolvedFiles[0].file, level);
     return runFold(executable, root, args);
 }
