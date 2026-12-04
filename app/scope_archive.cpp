@@ -259,7 +259,8 @@ std::expected<std::vector<Event>, std::string> readArchive(const fs::path& archi
         if (object.size() != 3 || object["schema"].get_string().value() != kSchema)
             return std::unexpected(std::format("not a {} manifest", kSchema));
         scope = object["scope"].get_string().value();
-        for (const auto entry : object["files"].get_array().value()) {
+        const simdjson::dom::array entries = object["files"].get_array().value();
+        for (const auto entry : entries) {
             const auto item = entry.get_object().value();
             if (item.size() != 3) return std::unexpected("each manifest file requires path, id and size");
             files.push_back({std::string(item["path"].get_string().value()), std::string(item["id"].get_string().value()),
