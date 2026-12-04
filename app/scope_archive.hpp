@@ -19,13 +19,12 @@ namespace sub0canvas::app {
 /// Successful sealing closes the scope and its descendants to later writer admission.
 [[nodiscard]] std::expected<std::size_t, std::string> sealScope(const std::filesystem::path& root, std::string_view scope);
 
-/// Copies the sealed `scope` into the new directory `destination`: built at `<destination>.tmp`, read back, then renamed. `bodies` are the ids to take from
-/// `source` (no event kind names a body yet, so the caller says). Errors, leaving no `destination`: an unsealed segment, a body not held, an existing
-/// `destination`, anything `planRemoval` cannot judge.
+/// Copies the sealed scope into a new directory, flushing and verifying a unique sibling staging directory before publication.
+/// The caller supplies the body ids until the capture records name them. If the final directory sync fails, the verified archive stays published.
 [[nodiscard]] std::expected<void, std::string> archiveScope(const std::filesystem::path& root, std::string_view scope, const std::filesystem::path& destination,
                                                             std::span<const std::string> bodies, const BodyStore& source);
 
-/// Every event of an archive, after checking each file the manifest names against its id and size.
+/// Replays the archive after verifying its inventory, digests, body names and sealed scope segments.
 [[nodiscard]] std::expected<std::vector<Event>, std::string> readArchive(const std::filesystem::path& archive);
 
 }  // namespace sub0canvas::app

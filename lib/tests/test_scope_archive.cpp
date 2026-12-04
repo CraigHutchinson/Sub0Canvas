@@ -4,6 +4,7 @@
 #include "file_body_store.hpp"
 #include "file_log.hpp"
 #include "scope_archive.hpp"
+#include "sub0canvas/content_id.hpp"
 #include "sub0canvas/store.hpp"
 #include "test_support.hpp"
 
@@ -114,7 +115,7 @@ int main()
         CHECK(!app::readArchive(dir / "r1-archive.tmp").has_value());
         const auto done = app::archiveScope(root, "p/r1", archive, wanted, bodies);
         CHECK(done.has_value());
-        CHECK(!fs::exists(dir / "r1-archive.tmp"));
+        CHECK_EQ(slurp(dir / "r1-archive.tmp" / "junk"), std::string("x"));
         const auto back = app::readArchive(archive);
         CHECK(back.has_value());
         if (back) {
@@ -125,6 +126,60 @@ int main()
         CHECK(bodies.get(*body).has_value());          // copied, not moved
         CHECK(fs::exists(root / "p/r1/a1/att.ndjson"));
         CHECK(!app::archiveScope(root, "p/r1", archive, wanted, bodies).has_value());   // never over an existing one
+    }
+    {
+        const fs::path manifest = archive / "manifest.json";
+        const std::string original = slurp(manifest);
+        auto replaceManifest = [&](std::string_view text) {
+            std::ofstream(manifest, std::ios::binary | std::ios::trunc) << text;
+        };
+        replaceManifest(R"({"schema":"canvas-archive-1","scope":"p/r1"})");
+        CHECK(!app::readArchive(archive).has_value());
+        replaceManifest(R"({"schema":"canvas-archive-1","scope":"p/r1","files":[]})");
+        CHECK(!app::readArchive(archive).has_value());
+
+        replaceManifest(original + " trailing text");
+        CHECK(!app::readArchive(archive).has_value());
+        replaceManifest(R"({"scope":"p/r2",)" + original.substr(1));
+        CHECK(!app::readArchive(archive).has_value());
+
+        const std::size_t first = original.find("[{") + 1, last = original.find('}', first);
+        replaceManifest(original.substr(0, first) + original.substr(first, last - first + 1) + "," + original.substr(first));
+        CHECK(!app::readArchive(archive).has_value());
+
+        std::string wrongScope = original;
+        wrongScope.replace(wrongScope.find(R"("scope":"p/r1")"), std::string_view(R"("scope":"p/r1")").size(), R"("scope":"p/r2")");
+        replaceManifest(wrongScope);
+        CHECK(!app::readArchive(archive).has_value());
+        replaceManifest(original);
+
+        const auto segment = archive / "p/r1/run.ndjson";
+        const std::string sealed = slurp(segment);
+        std::string unsealed = sealed;
+        unsealed.replace(unsealed.find(R"("sealed":true)"), std::string_view(R"("sealed":true)").size(), R"("sealed":false)");
+        for (const auto& invalid : {unsealed, sealed + "torn"}) {
+            std::ofstream(segment, std::ios::binary | std::ios::trunc) << invalid;
+            std::string updated = original;
+            const std::size_t entry = updated.find(R"("path":"p/r1/run.ndjson")");
+            updated.replace(updated.find(contentId(sealed), entry), contentId(sealed).size(), contentId(invalid));
+            const std::size_t size = updated.find(R"("size":)", entry) + std::string_view(R"("size":)").size();
+            updated.replace(size, std::to_string(sealed.size()).size(), std::to_string(invalid.size()));
+            replaceManifest(updated);
+            CHECK(!app::readArchive(archive).has_value());
+        }
+        std::ofstream(segment, std::ios::binary | std::ios::trunc) << sealed;
+        replaceManifest(original);
+        std::ofstream(archive / "extra.txt") << "unexpected";
+        CHECK(!app::readArchive(archive).has_value());
+        fs::remove(archive / "extra.txt");
+
+        fs::copy_file(segment, dir / "outside.ndjson");
+        fs::remove(segment);
+        fs::create_symlink(dir / "outside.ndjson", segment, ec);
+        if (!ec) CHECK(!app::readArchive(archive).has_value());
+        fs::remove(segment);
+        fs::rename(dir / "outside.ndjson", segment);
+        CHECK(app::readArchive(archive).has_value());
     }
     {
         // A damaged archive is not read as whole.

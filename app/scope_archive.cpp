@@ -10,8 +10,15 @@
 #include <format>
 #include <fstream>
 #include <iterator>
+#include <random>
 #include <set>
 #include <system_error>
+
+#ifndef _WIN32
+#include <cerrno>
+#include <fcntl.h>
+#include <unistd.h>
+#endif
 
 namespace sub0canvas::app {
 
@@ -33,26 +40,102 @@ std::expected<void, std::string> writeBytes(const fs::path& file, std::string_vi
 {
     std::error_code ec;
     fs::create_directories(file.parent_path(), ec);
-    std::ofstream out(file, std::ios::binary | std::ios::trunc);
-    out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
-    out.flush();
-    if (!out) return std::unexpected(std::format("cannot write {}", file.string()));
+    if (ec) return std::unexpected(std::format("cannot create {}: {}", file.parent_path().string(), ec.message()));
+    auto out = sub0platform::AppendFile::open(file);
+    if (!out) return std::unexpected(out.error().message);
+    if (auto ok = out->truncate(0); !ok) return std::unexpected(ok.error().message);
+    if (auto ok = out->append(bytes); !ok) return std::unexpected(ok.error().message);
+    if (auto ok = out->sync(); !ok) return std::unexpected(ok.error().message);
     return {};
+}
+
+// A staging directory is owned only by the invocation that created it.
+std::expected<fs::path, std::string> makeStagingDirectory(const fs::path& parent)
+{
+    std::error_code ec;
+    fs::create_directories(parent, ec);
+    if (ec) return std::unexpected(std::format("cannot create {}: {}", parent.string(), ec.message()));
+    std::random_device random;
+    for (int attempt = 0; attempt < 8; ++attempt) {
+        const fs::path stage = parent / std::format(".canvas-archive-{:08x}{:08x}.tmp", random(), random());
+        if (fs::create_directory(stage, ec)) return stage;
+        if (ec && ec != std::errc::file_exists) return std::unexpected(std::format("cannot create {}: {}", stage.string(), ec.message()));
+    }
+    return std::unexpected(std::format("cannot reserve archive staging in {}", parent.string()));
+}
+
+#ifndef _WIN32
+std::expected<void, std::string> syncDirectory(const fs::path& path)
+{
+    int fd;
+    do { fd = ::open(path.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC); } while (fd < 0 && errno == EINTR);
+    if (fd < 0) return std::unexpected(std::format("cannot open {} for sync: {}", path.string(), std::generic_category().message(errno)));
+    int result;
+    do { result = ::fsync(fd); } while (result != 0 && errno == EINTR);
+    const int error = result == 0 ? 0 : errno;
+    ::close(fd);
+    if (error) return std::unexpected(std::format("cannot sync {}: {}", path.string(), std::generic_category().message(error)));
+    return {};
+}
+#endif
+
+std::expected<void, std::string> syncStagingDirectories(const fs::path& stage)
+{
+#ifndef _WIN32
+    std::error_code ec;
+    std::vector<fs::path> directories{stage};
+    for (fs::recursive_directory_iterator it(stage, ec), end; !ec && it != end; it.increment(ec)) {
+        if (fs::is_directory(it->symlink_status(ec))) directories.push_back(it->path());
+        if (ec) break;
+    }
+    if (ec) return std::unexpected(std::format("cannot list {}: {}", stage.string(), ec.message()));
+    for (auto it = directories.rbegin(); it != directories.rend(); ++it)
+        if (auto ok = syncDirectory(*it); !ok) return ok;
+#else
+    // Sub0Platform flushes file contents on Windows. Directory entry persistence is platform-specific.
+    (void)stage;
+#endif
+    return {};
+}
+
+std::expected<void, std::string> checkDestination(const fs::path& destination)
+{
+    std::error_code ec;
+    const auto state = fs::symlink_status(destination, ec);
+    if (fs::exists(state)) return std::unexpected(std::format("{} exists already", destination.string()));
+    if (ec && ec != std::errc::no_such_file_or_directory)
+        return std::unexpected(std::format("cannot inspect {}: {}", destination.string(), ec.message()));
+    return {};
+}
+
+std::expected<std::set<std::string>, std::string> archiveFiles(const fs::path& dir)
+{
+    std::error_code ec;
+    if (!fs::is_directory(fs::symlink_status(dir, ec))) return std::unexpected(std::format("{} is not an archive directory", dir.string()));
+    std::set<std::string> files;
+    for (fs::recursive_directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
+        const auto state = it->symlink_status(ec);
+        if (ec) break;
+        if (fs::is_directory(state)) continue;
+        const auto name = it->path().lexically_relative(dir).generic_string();
+        if (!fs::is_regular_file(state)) return std::unexpected(std::format("{} is not a regular archive file", name));
+        files.insert(name);
+    }
+    if (ec) return std::unexpected(std::format("cannot list {}: {}", dir.string(), ec.message()));
+    return files;
 }
 
 std::expected<void, std::string> writeManifest(const fs::path& dir, std::string_view scope)
 {
+    auto files = archiveFiles(dir);
+    if (!files) return std::unexpected(files.error());
     json::Writer w;
     w.beginObject().kv("schema", kSchema).kv("scope", scope).key("files").beginArray();
-    std::error_code ec;
-    for (fs::recursive_directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
-        if (!it->is_regular_file()) continue;
-        const auto bytes = bytesOf(it->path());
+    for (const auto& name : *files) {
+        const auto bytes = bytesOf(dir / name);
         if (!bytes) return std::unexpected(bytes.error());
-        w.beginObject().kv("path", it->path().lexically_relative(dir).generic_string()).kv("id", contentId(*bytes))
-            .kv("size", static_cast<std::int64_t>(bytes->size())).endObject();
+        w.beginObject().kv("path", name).kv("id", contentId(*bytes)).kv("size", static_cast<std::int64_t>(bytes->size())).endObject();
     }
-    if (ec) return std::unexpected(std::format("cannot list {}: {}", dir.string(), ec.message()));
     w.endArray().endObject();
     return writeBytes(dir / kManifest, w.take());
 }
@@ -75,11 +158,10 @@ std::expected<void, std::string> build(const fs::path& root, const ScopeContents
     for (const Event& e : read.others)
         if (subjects.contains(e.subject)) parent += eventJson(e) + "\n";
     if (auto ok = writeBytes(into / "parent.ndjson", parent); !ok) return ok;
-    FileBodyStore archived(into / ".bodies");
     for (const std::string& id : bodies) {
         const auto body = source.get(id);
-        if (!body) return std::unexpected(std::format("body {} is not held", id));
-        if (auto put = archived.put(*body); !put) return std::unexpected(put.error());
+        if (!body || contentId(*body) != id) return std::unexpected(std::format("body {} is not held intact", id));
+        if (auto ok = writeBytes(into / ".bodies" / bodyPath(id), *body); !ok) return ok;
     }
     return writeManifest(into, scope);
 }
@@ -120,8 +202,7 @@ std::expected<std::size_t, std::string> sealScope(const fs::path& root, std::str
 std::expected<void, std::string> archiveScope(const fs::path& root, std::string_view scope, const fs::path& destination, std::span<const std::string> bodies,
                                               const BodyStore& source)
 {
-    std::error_code ec;
-    if (fs::exists(destination, ec)) return std::unexpected(std::format("{} exists already", destination.string()));
+    if (auto ok = checkDestination(destination); !ok) return ok;
     auto access = ScopeAccess::lock(root);
     if (!access) return std::unexpected(access.error());
     auto barrier = access->closed(scope);
@@ -131,70 +212,87 @@ std::expected<void, std::string> archiveScope(const fs::path& root, std::string_
     if (!read) return std::unexpected(read.error());
     for (const ScopeSegment& s : read->segments)
         if (!s.sealed) return std::unexpected(std::format("{} is not sealed", s.name));
-    fs::path temporary = destination;
-    temporary += ".tmp";
-    fs::remove_all(temporary, ec);   // what an interrupted run left
-    if (ec) return std::unexpected(std::format("cannot clear {}: {}", temporary.string(), ec.message()));
-    auto ok = build(root, *read, scope, temporary, bodies, source);
+    const fs::path parent = destination.has_parent_path() ? destination.parent_path() : fs::path{"."};
+    auto temporary = makeStagingDirectory(parent);
+    if (!temporary) return std::unexpected(temporary.error());
+    auto ok = build(root, *read, scope, *temporary, bodies, source);
     if (ok)
-        if (auto back = readArchive(temporary); !back) ok = std::unexpected(back.error());
+        if (auto back = readArchive(*temporary); !back) ok = std::unexpected(back.error());
+    if (ok) ok = syncStagingDirectories(*temporary);
+    if (ok) ok = checkDestination(destination);
+    std::error_code ec;
     if (ok) {
-        fs::rename(temporary, destination, ec);
+        fs::rename(*temporary, destination, ec);
         if (ec) ok = std::unexpected(std::format("cannot name {}: {}", destination.string(), ec.message()));
     }
-    if (!ok) fs::remove_all(temporary, ec);
-    return ok;
+    if (!ok) {
+        fs::remove_all(*temporary, ec);
+        return ok;
+    }
+#ifndef _WIN32
+    // A failure here is reported after publication. Leave the complete archive in place.
+    return syncDirectory(parent);
+#else
+    return {};
+#endif
 }
 
 std::expected<std::vector<Event>, std::string> readArchive(const fs::path& archive)
 {
+    auto inventory = archiveFiles(archive);
+    if (!inventory) return std::unexpected(inventory.error());
+    if (!inventory->erase(kManifest) || !inventory->contains("parent.ndjson"))
+        return std::unexpected("the archive requires manifest.json and parent.ndjson");
     const auto manifest = bytesOf(archive / kManifest);
     if (!manifest) return std::unexpected(manifest.error());
+
     struct File
     {
         std::string path, id;
-        std::uint64_t size = 0;
+        std::uint64_t size;
     };
     std::vector<File> files;
-    bool schemaOk = false;
+    std::string scope;
     try {
-        json::withObject(*manifest, [&](simdjson::ondemand::object& obj) {
-            for (auto f : obj) {
-                const std::string key{json::keyOf(f)};
-                auto v = f.value();
-                if (key == "schema") schemaOk = json::toString(v) == kSchema;
-                else if (key == "files") {
-                    for (auto entry : v.get_array()) {
-                        File file;
-                        simdjson::ondemand::object o = entry.get_object();
-                        for (auto m : o) {
-                            const std::string k{json::keyOf(m)};
-                            auto value = m.value();
-                            if (k == "path") file.path = json::toString(value);
-                            else if (k == "id") file.id = json::toString(value);
-                            else if (k == "size") file.size = value.get_uint64();
-                        }
-                        files.push_back(std::move(file));
-                    }
-                }
-            }
-        });
+        simdjson::dom::parser parser;
+        const simdjson::dom::object object = parser.parse(*manifest).get_object();
+        if (object.size() != 3 || object["schema"].get_string().value() != kSchema)
+            return std::unexpected(std::format("not a {} manifest", kSchema));
+        scope = object["scope"].get_string().value();
+        for (const auto entry : object["files"].get_array().value()) {
+            const auto item = entry.get_object().value();
+            if (item.size() != 3) return std::unexpected("each manifest file requires path, id and size");
+            files.push_back({std::string(item["path"].get_string().value()), std::string(item["id"].get_string().value()),
+                             item["size"].get_uint64().value()});
+        }
     } catch (const simdjson::simdjson_error& err) {
         return std::unexpected(std::format("the manifest is not readable: {}", err.what()));
     }
-    if (!schemaOk) return std::unexpected(std::format("not a {} manifest", kSchema));
+    if (!validScopeName(scope)) return std::unexpected(std::format("not a {} manifest with a valid scope", kSchema));
+
     std::vector<Event> events;
     for (const File& file : files) {
+        if (!inventory->erase(file.path)) return std::unexpected(std::format("{} is missing or listed twice", file.path));
         const fs::path relative{file.path};
-        if (relative.is_absolute() || file.path.find("..") != std::string::npos) return std::unexpected(std::format("'{}' leaves the archive", file.path));
         const auto bytes = bytesOf(archive / relative);
         if (!bytes) return std::unexpected(bytes.error());
         if (bytes->size() != file.size || contentId(*bytes) != file.id) return std::unexpected(std::format("{} is not what the manifest names", file.path));
-        if (relative.extension() != ".ndjson") continue;
+        if (relative == fs::path(".bodies") / bodyPath(file.id)) continue;
+
+        const bool parent = file.path == "parent.ndjson";
+        const std::string expectedScope = parent ? parentScope(scope) : relative.parent_path().generic_string();
+        if (!parent && (relative.extension() != ".ndjson" || !validScopeName(expectedScope) ||
+                        (expectedScope != scope && !expectedScope.starts_with(scope + '/'))))
+            return std::unexpected(std::format("{} does not belong to scope '{}'", file.path, scope));
         auto log = FileLog::read(archive / relative);
         if (!log) return std::unexpected(log.error());
-        for (Event& e : log->since(0)) events.push_back(std::move(e));
+        if (!log->header().sealed || log->tornBytes() != 0 || log->header().scope != expectedScope)
+            return std::unexpected(std::format("{} is not a complete sealed segment of '{}'", file.path, expectedScope));
+        auto records = log->since(0);
+        if (records.size() != log->size()) return std::unexpected(std::format("{} could not be read whole", file.path));
+        events.insert(events.end(), std::make_move_iterator(records.begin()), std::make_move_iterator(records.end()));
     }
+    if (!inventory->empty()) return std::unexpected(std::format("{} is absent from the manifest", *inventory->begin()));
     return events;
 }
 

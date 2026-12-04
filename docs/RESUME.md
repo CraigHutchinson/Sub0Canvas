@@ -49,7 +49,8 @@ that the timing gate did not run). Say so when reporting the push. Re-baselining
 **The next milestone is the Canvas backbone, which includes the Canvas viewer as the backbone of the portal view (owner, 2026-12-01).** The squad's side is its
 [backbone plan](https://github.com/CraigHutchinson/Sub0Squad/blob/main/docs/sessions/canvas-backbone-adoption.md) (backlog item 2 here); the viewer part is the front door (backlog item 1,
 [brief](sessions/canvas-front-door.md)). The [capture and lifetime](sessions/capture-and-lifetime.md) prerequisite now guards directory writer admission,
-sealing, and removal. Reachability for captured bodies, archive durability and consumer capture remain before the milestone is complete.
+sealing, and removal. Directory archives verify the full inventory and flush files before publication, with directory sync on POSIX.
+The archive CLI, Windows directory durability, reachability for captured bodies, consumer capture, and the viewer front door remain open.
 
 Also open: the [agent review](sessions/agent-review/README.md) has four packages left (03, 05 and 06 can start now; the shared contracts are settled,
 [DECISIONS.md](DECISIONS.md) section 11). The whole ordered list is [BACKLOG.md](BACKLOG.md). **What has been done is in `git log`.**

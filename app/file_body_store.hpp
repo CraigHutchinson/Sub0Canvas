@@ -7,6 +7,9 @@
 
 namespace sub0canvas::app {
 
+/// Relative path for a validated content id.
+[[nodiscard]] std::filesystem::path bodyPath(std::string_view id);
+
 class FileBodyStore final : public BodyStore
 {
 public:
@@ -17,7 +20,6 @@ public:
     [[nodiscard]] std::optional<std::string> get(std::string_view id) const override;
 
 private:
-    [[nodiscard]] std::filesystem::path pathOf(std::string_view id) const;
     std::filesystem::path dir_;
 };
 

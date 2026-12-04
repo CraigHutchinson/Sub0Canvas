@@ -20,16 +20,6 @@ bool safePart(std::string_view part)
            part.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.") == std::string_view::npos;
 }
 
-bool safeScope(std::string_view scope)
-{
-    for (std::size_t start = 0;;) {
-        const std::size_t slash = scope.find('/', start);
-        if (!safePart(scope.substr(start, slash == std::string_view::npos ? std::string_view::npos : slash - start))) return false;
-        if (slash == std::string_view::npos) return true;
-        start = slash + 1;
-    }
-}
-
 std::expected<std::vector<fs::path>, std::string> listFiles(const fs::path& root)
 {
     std::error_code ec;
@@ -73,7 +63,7 @@ fs::path writerLock(const fs::path& root, const fs::path& file)
 
 std::expected<void, std::string> checkScopePath(const fs::path& root, std::string_view scope)
 {
-    if (!safeScope(scope)) return std::unexpected(std::format("'{}' is not a scope name", scope));
+    if (!validScopeName(scope)) return std::unexpected(std::format("'{}' is not a scope name", scope));
     fs::path path = root;
     for (const auto& part : fs::path(scope)) {
         path /= part;
@@ -88,7 +78,7 @@ std::expected<void, std::string> checkScopePath(const fs::path& root, std::strin
 
 std::expected<bool, std::string> scopeClosed(const fs::path& root, std::string_view scope)
 {
-    if (!safeScope(scope)) return std::unexpected("invalid scope name");
+    if (!validScopeName(scope)) return std::unexpected("invalid scope name");
     for (std::string ancestor(scope); !ancestor.empty(); ancestor = parentScope(ancestor)) {
         std::error_code ec;
         const auto marker = root / kScopeMetadata / "closed" / ancestor / ".closed";
@@ -133,6 +123,16 @@ std::expected<ScopeContents, std::string> readRoot(const fs::path& root, std::st
 }
 
 }  // namespace
+
+bool validScopeName(std::string_view scope)
+{
+    for (std::size_t start = 0;;) {
+        const std::size_t slash = scope.find('/', start);
+        if (!safePart(scope.substr(start, slash == std::string_view::npos ? std::string_view::npos : slash - start))) return false;
+        if (slash == std::string_view::npos) return true;
+        start = slash + 1;
+    }
+}
 
 std::expected<bool, std::string> hasScopeRoot(const fs::path& directory)
 {

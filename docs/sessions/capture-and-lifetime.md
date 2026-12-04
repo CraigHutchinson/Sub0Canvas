@@ -48,13 +48,17 @@ unaccounted file or hidden directory, and a mismatched header are errors. Body s
 state remain open. Each plan currently reads all segments under the root. **Provisional:** a link out of the removed scope to a
 kept item does not refuse.
 
-**CL5, first slice, as built (2026-12-02):** `app::sealScope` rewrites each header as sealed, keeping the event lines byte for byte. `app::archiveScope` copies
+**CL5, directory archive (2026-12-04):** `app::sealScope` rewrites each header as sealed, keeping the event lines byte for byte. `app::archiveScope` copies
 a sealed scope into a directory: its segments, `parent.ndjson` (other scopes' events on its subjects), the bodies the caller names, and `manifest.json`
-(`canvas-archive-1`, each file's content id and size), built at a temporary name, read back, then renamed. `app::readArchive` checks every named file.
+(`canvas-archive-1`, each file's content id and size). The reader checks the manifest against the entire regular-file inventory, the body names against
+their content ids, and each log against its expected scope. Logs must be sealed and complete, including `parent.ndjson`. The writer flushes the files,
+verifies a unique staging directory, and renames it to publish the archive. On POSIX it syncs that directory tree before the rename and syncs the
+destination's parent afterward. For power-loss durability use an already durable parent directory. Windows flushes the files through Sub0Platform.
+Directory-entry durability on Windows and a shared Sub0Platform directory sync API are follow-up work.
 Scoped writers use `FileLog::openScoped`. They open under the directory root's admission lock and hold only their own segment lease
 while appending. Sealing takes all leases in the subtree before writing a persistent closure marker. The marker rejects new writers and descendants,
 survives removal, and lets a retry finish a partially sealed scope. Archiving shares the admission lock with sealing and removal. The caller still
-lists body ids, and disk sync, a `git bundle` form and the command line remain open.
+lists body ids. A `git bundle` form and the command line remain open.
 
 **Measured before moving a consumer's capture onto bodies (2026-12-02):** one run, 146 captured calls, 3.8 MB. Storing each whole message once would save about
 10% within a job and 15% across the run, so the repetition the compression figures below suggested is mostly *within* differing messages, not whole repeats.

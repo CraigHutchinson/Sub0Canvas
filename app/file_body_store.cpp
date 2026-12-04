@@ -17,12 +17,12 @@ bool isContentId(std::string_view id) { return id.size() == 40 && id.find_first_
 
 }  // namespace
 
-std::filesystem::path FileBodyStore::pathOf(std::string_view id) const { return dir_ / id.substr(0, 2) / id.substr(2); }
+std::filesystem::path bodyPath(std::string_view id) { return std::filesystem::path(id.substr(0, 2)) / id.substr(2); }
 
 std::optional<std::string> FileBodyStore::get(std::string_view id) const
 {
     if (!isContentId(id)) return std::nullopt;
-    std::ifstream in(pathOf(id), std::ios::binary);
+    std::ifstream in(dir_ / bodyPath(id), std::ios::binary);
     if (!in) return std::nullopt;
     std::string body{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
     if (contentId(body) != id) return std::nullopt;   // damaged: never passed off as the body
@@ -33,7 +33,7 @@ std::expected<std::string, std::string> FileBodyStore::put(std::string_view body
 {
     const std::string id = contentId(body);
     if (get(id)) return id;
-    const std::filesystem::path path = pathOf(id);
+    const std::filesystem::path path = dir_ / bodyPath(id);
     std::error_code ec;
     std::filesystem::create_directories(path.parent_path(), ec);
     std::random_device random;   // two writers of one body must not share a temporary

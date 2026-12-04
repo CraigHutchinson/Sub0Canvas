@@ -15,6 +15,9 @@ namespace sub0canvas::app {
 
 inline constexpr std::string_view kScopeMetadata = ".canvas-scopes";
 
+/// A non-root scope name built from portable directory components.
+[[nodiscard]] bool validScopeName(std::string_view scope);
+
 /// True when `directory` is in an existing managed directory root.
 [[nodiscard]] std::expected<bool, std::string> hasScopeRoot(const std::filesystem::path& directory);
 
