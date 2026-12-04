@@ -125,7 +125,7 @@ choose which source lines are numbered. **Copy canvas** copies the selected text
 The canvas compacts adjacent blank lines into the surrounding rows and preserves their source coordinates and copied text.
 Adjacent body folds share their single-line function or method signature. **File structure** shows the same hierarchy the
 fold planner uses. **Auto-expand bodies up to (lines)** defaults to zero.
-The view budget limits rendered content. If the requested view is too large, the planner chooses a lower level and keeps at least a one-line summary. The lab reads its tracked sample files.
+The view budget limits rendered content. A requested unfold takes priority over background detail, and recent requests take precedence when space runs out. The planner keeps at least a one-line summary per visible range. The lab reads its tracked sample files.
 
 **Run checks** exercises the scenarios declared in [the capability manifest](fixtures/fold-lab/capabilities.json). When
 both API modes are configured, it also compares their rows and rendered text. The controls, API choices, and scenarios
@@ -141,6 +141,7 @@ From a checkout, a terminal or shell agent can read a file and choose its level 
 ```sh
 sub0canvas fold src/routes.py context
 sub0canvas fold src/routes.py context --fold 'src/routes.py#Route/*' names --reveal 8-9
+sub0canvas fold src/routes.py full --file tests/test_routes.py --workspace-budget 512 --reveal 'src/routes.py#12-15'
 ```
 
 `context` is the signatures/headings level. Quote wildcard targets in the shell. Run `sub0canvas fold --help` for text and budget options.

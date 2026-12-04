@@ -145,6 +145,41 @@ int main()
         });
         CHECK(floor.outcome == FoldBudgetOutcome::minimum && floor.bytes == 4);
     }
+    {   // One workspace allowance. Reclaim background and then the oldest demand before the newest.
+        const auto body = [](std::string_view word) {
+            std::string text;
+            for (int i = 0; i < 20; ++i) text += std::string(word) + " payload that takes room\n";
+            return text;
+        };
+        const MemorySource::Files files{{"a.txt", body("older")}, {"b.txt", body("newest")}, {"c.txt", body("background")}};
+        const MemorySource source(files);
+        const std::vector<FileRef> refs{{"worktree", "a.txt"}, {"worktree", "b.txt"}, {"worktree", "c.txt"}};
+        FoldSpec spec{FoldLevel::full, {{"a.txt", "5-8", FoldRequestKind::revealRange, {}},
+                                       {"b.txt", "5-8", FoldRequestKind::revealRange, {}}}};
+        spec.textOptions.format = FoldTextFormat::ranges;
+        spec.workspaceBudget = 240;
+        FoldBudgetAudit audit;
+        const auto views = foldView(source, refs, spec, &audit);
+        CHECK_EQ(views.size(), refs.size());
+        if (views.size() == refs.size()) {
+            const auto showing = [](const FoldFileView& file, int first, int last) {
+                return std::ranges::count_if(file.view.rows, [&](const auto& row) {
+                    return row.kind == FoldRowKind::source && row.number >= first && row.number <= last;
+                });
+            };
+            CHECK_EQ(showing(views[0], 5, 8), 0);
+            CHECK_EQ(showing(views[1], 5, 8), 4);
+            CHECK_EQ(showing(views[2], 1, 20), 0);
+        }
+        CHECK(audit.rowsExamined == 60 && audit.finalBytes <= *spec.workspaceBudget && !audit.usedMinimum);
+        CHECK(!audit.reductions.empty() && audit.reductions.front().requestOrder == 0);
+        auto remaining = audit.requestedBytes;
+        for (const auto& decision : audit.reductions) {
+            CHECK(decision.requestOrder < 2);
+            remaining = remaining - decision.bytesBefore + decision.bytesAfter;
+        }
+        CHECK_EQ(remaining, audit.finalBytes);
+    }
     {   // overlay-unplaced-multi-file, target cost and the whole-file expansion budget
         const std::string text = "int f() {\n    first();\n    second();\n    third();\n    return 1;\n}\n";
         const MemorySource::Files texts{{"a.cpp", text}, {"b.cpp", "int b;\n"}};

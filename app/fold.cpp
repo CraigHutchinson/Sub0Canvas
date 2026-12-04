@@ -2,8 +2,10 @@
 #include "filesystem_source.hpp"
 #include "fold_tool.hpp"
 
+#include <algorithm>
 #include <charconv>
 #include <iostream>
+#include <limits>
 
 #include "sub0canvas/outline.hpp"
 
@@ -24,11 +26,13 @@ int foldCommand(int argc, char** argv)
         std::println("sub0canvas fold FILE [LEVEL] [--fold TARGET LEVEL]... [--reveal FIRST-LAST]...");
         std::println("Levels: line, names, context, declarations, full");
         std::println("Targets: FILE, FILE#*, FILE#**, FILE#NAME, FILE#NAME/* or FILE#NAME/**");
+        std::println("Workspace: --file FILE (repeatable), --workspace-budget BYTES");
         std::println("Options: --root DIR, --format descriptive|ranges, --line-numbers all|nonWhitespace|folds, --budget BYTES, --short-bodies LINES");
         return 0;
     }
     Args args(argc, argv, 2);
     std::string path;
+    std::vector<std::string> additionalFiles;
     std::optional<std::string> root;
     std::optional<FoldLevel> initial;
     FoldSpec spec;
@@ -66,6 +70,8 @@ int foldCommand(int argc, char** argv)
             if (!numbering) fail("expected --line-numbers all, nonWhitespace or folds");
             textOptions.lineNumbers = *numbering;
         } else if (arg->text == "--root") root = orFail(args.value(arg->text));
+        else if (arg->text == "--file") additionalFiles.push_back(orFail(args.value(arg->text)));
+        else if (arg->text == "--workspace-budget") spec.workspaceBudget = readCount(arg->text, std::numeric_limits<std::size_t>::max());
         else if (arg->text == "--budget") spec.budget = readCount(arg->text, 1024 * 1024);
         else if (arg->text == "--short-bodies") spec.autoExpandBodyLines = readCount(arg->text, 256 * 1024);
         else fail("unknown fold option: " + arg->text + " (see sub0canvas fold --help)");
@@ -75,29 +81,50 @@ int foldCommand(int argc, char** argv)
     std::error_code error;
     const auto file = std::filesystem::absolute(std::filesystem::path(std::u8string(path.begin(), path.end())), error);
     if (error) fail("cannot resolve " + path, kOperationalError);
-    const auto rootPath = root ? std::filesystem::path(std::u8string(root->begin(), root->end())) : file.parent_path();
+    const bool workspace = !additionalFiles.empty();
+    const auto rootPath = root ? std::filesystem::path(std::u8string(root->begin(), root->end())) :
+        workspace ? std::filesystem::path(".") : file.parent_path();
     const FileSystemSource source(rootPath);
     const auto revision = source.resolve(kWorktreeRevision);
     if (!revision) fail("cannot open the worktree for " + path, kOperationalError);
-    const auto filename = root ? std::filesystem::path(std::u8string(path.begin(), path.end())).generic_u8string() :
-        file.filename().generic_u8string();
-    const std::string sourcePath(filename.begin(), filename.end());
-    const FileRef ref{*revision, sourcePath};
+    const auto sourcePath = [](const std::string& name) {
+        const auto portable = std::filesystem::path(std::u8string(name.begin(), name.end())).generic_u8string();
+        return std::string(portable.begin(), portable.end());
+    };
+    const auto filename = file.filename().generic_u8string();
+    std::vector<FileRef> refs{{*revision, root || workspace ? sourcePath(path) : std::string(filename.begin(), filename.end())}};
+    for (const auto& name : additionalFiles) {
+        const auto portable = sourcePath(name);
+        if (portable.empty() || std::ranges::any_of(refs, [&](const auto& ref) { return ref.path == portable; }))
+            fail("expected distinct, nonempty --file arguments");
+        refs.push_back({*revision, portable});
+    }
     spec.level = initial.value_or(FoldLevel::signatures);
     spec.textOptions = textOptions;
     for (auto& request : spec.requests) {
-        if (request.kind == FoldRequestKind::summary) {
-            if (request.target == path) request.target = sourcePath;
-            else if (request.target.starts_with(path + "#")) request.target.replace(0, path.size(), sourcePath);
-            request = io::foldSetting(ref, request.target, *request.level);
-        } else {
-            request.path = ref.path;
-            request.revisionSeen = ref.revision;
+        const FileRef* selected = &refs.front();
+        if (request.target == path || request.target.starts_with(path + "#"))
+            request.target.replace(0, path.size(), selected->path);
+        std::size_t matched = 0;
+        for (const auto& ref : refs) {
+            if (ref.path.size() > matched && (request.target == ref.path || request.target.starts_with(ref.path + "#"))) {
+                matched = ref.path.size();
+                selected = &ref;
+            }
+        }
+        if (request.kind == FoldRequestKind::summary) request = io::foldSetting(*selected, request.target, *request.level);
+        else {
+            request.path = selected->path;
+            request.revisionSeen = selected->revision;
         }
     }
-    const auto views = foldView(source, {ref}, spec);
-    if (views.front().presence != Presence::present) fail("cannot read " + path, kOperationalError);
-    std::print("{}", renderFoldView(views.front().view, textOptions));
+    const auto views = foldView(source, refs, spec);
+    for (const auto& view : views)
+        if (view.presence != Presence::present) fail("cannot read " + (workspace ? view.file.path : path), kOperationalError);
+    for (const auto& view : views) {
+        if (workspace) std::println("=== {} ===", view.file.path);
+        std::print("{}", renderFoldView(view.view, textOptions));
+    }
     return 0;
 }
 

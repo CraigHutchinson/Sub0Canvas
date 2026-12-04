@@ -2,6 +2,8 @@
 
 #include <cstddef>
 #include <optional>
+#include <string>
+#include <vector>
 
 namespace sub0canvas {
 
@@ -11,6 +13,33 @@ struct FoldBudgetFit
 {
     std::size_t bytes;
     FoldBudgetOutcome outcome;
+};
+
+/// A resolved request protects the visible rows in this interval. Later requests rank higher.
+struct FoldBudgetDemand
+{
+    int first, last;
+    std::size_t order;
+};
+
+struct FoldBudgetReduction
+{
+    std::string path;
+    int first, last;
+    std::size_t requestOrder, bytesBefore, bytesAfter;
+};
+
+struct FoldBudgetPolicy
+{
+    std::size_t backgroundRowsPerCandidate = 64; ///< zero keeps each background run intact
+};
+
+struct FoldBudgetAudit
+{
+    std::size_t limit = 0, requestedBytes = 0, finalBytes = 0;
+    std::size_t rowsExamined = 0, candidates = 0;
+    bool usedMinimum = false;
+    std::vector<FoldBudgetReduction> reductions;
 };
 
 /// Try candidates in policy order until one fits. The caller stages each next candidate and

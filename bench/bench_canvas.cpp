@@ -815,6 +815,43 @@ int main(int argc, char** argv)
         });
     }
 
+    {
+        heavy(11);
+        bench.minEpochIterations(3);
+        Once budgetMetrics;
+        runner.run("fold view, 1e3 files, fit a requested range", [&] {
+            static const auto fixture = [] {
+                MemorySource::Files files;
+                std::vector<FileRef> refs;
+                std::string text;
+                for (int line = 0; line < 100; ++line) text += "a visible line with source context\n";
+                for (int index = 0; index < 1000; ++index) {
+                    auto path = "workspace/file-" + std::to_string(index) + ".txt";
+                    refs.push_back({kWorktreeRevision, path});
+                    files.emplace(std::move(path), text);
+                }
+                return std::pair(std::move(files), std::move(refs));
+            }();
+            const auto& [files, refs] = fixture;
+            const MemorySource source(files);
+            FoldSpec spec{FoldLevel::full, {{refs.back().path, "55-60", FoldRequestKind::revealRange, {}}}};
+            spec.workspaceBudget = 48 * 1024;
+            spec.textOptions.format = FoldTextFormat::ranges;
+            FoldBudgetAudit audit;
+            const auto views = foldView(source, refs, spec, &audit);
+            budgetMetrics([&] {
+                const auto kept = std::ranges::count_if(views.back().view.rows, [](const auto& row) {
+                    return row.kind == FoldRowKind::source && row.number >= 55 && row.number <= 60;
+                });
+                runner.metric("fold workspace budget: source rows examined", static_cast<double>(audit.rowsExamined), "n");
+                runner.metric("fold workspace budget: candidates", static_cast<double>(audit.candidates), "n");
+                runner.metric("fold workspace budget: content bytes", static_cast<double>(audit.finalBytes), "B");
+                runner.metric("fold workspace budget: requested rows retained", static_cast<double>(kept), "n");
+            });
+            ankerl::nanobench::doNotOptimizeAway(views.data());
+        });
+    }
+
     // applyReply: a canvas of five corpus files (copied each iteration, so the copy is in the time), a reply of N single-line replaceLines operations.
     for (const int ops : {1, 10, 50})
     {

@@ -4,6 +4,7 @@
 /// (includes, class and namespace lines, function signatures) with long bodies folded to one line that names the folded line range, and the worker asks
 /// for the lines it needs with a READ request. Language-light and deterministic: braces for C++, JavaScript and the like, tree-sitter for Python.
 
+#include "sub0canvas/fold_budget.hpp"
 #include <cstddef>
 #include <deque>
 #include <map>
@@ -189,6 +190,9 @@ struct FoldSpec
     bool includeStructure = false;        ///< include the addressable hierarchy used to plan the rows
     std::size_t autoExpandBodyLines = 0;   ///< show a callable body in full when its source line count is at most this value
     FoldTextOptions textOptions{};        ///< format used to measure the content budget
+    std::optional<std::size_t> workspaceBudget{}; ///< combined content bytes across this batch of pinned files
+    bool includeBudgetDemands = false;     ///< retain resolved demands for later projection
+    FoldBudgetPolicy budgetPolicy{};
 };
 
 /// A view at one requested source revision. Missing and unknown files keep their status.
@@ -198,10 +202,15 @@ struct FoldFileView
     Presence presence = Presence::unknown;
     FoldView view;
     std::optional<FoldStructure> structure{};
+    std::vector<FoldBudgetDemand> budgetDemands{};
 };
 
 /// Fetch one batch from the source and build each pinned view in request order.
-[[nodiscard]] std::vector<FoldFileView> foldView(const DocumentSource& source, const std::vector<FileRef>& files, const FoldSpec& spec = {});
+[[nodiscard]] std::vector<FoldFileView> foldView(const DocumentSource& source, const std::vector<FileRef>& files, const FoldSpec& spec = {}, FoldBudgetAudit* audit = nullptr);
+
+/// Fit resolved file or projected rows to a shared budget, keeping later demands ahead of unrelated context.
+[[nodiscard]] FoldBudgetFit budgetFoldViews(std::span<FoldFileView> views, std::size_t limit, FoldTextOptions options = {},
+                                           FoldBudgetAudit* audit = nullptr, FoldBudgetPolicy policy = {});
 
 /// Size in bytes of the pinned textual rendering. No external tokenizer or context is read.
 [[nodiscard]] std::size_t foldViewCost(const FoldView& view, FoldTextOptions options = {});

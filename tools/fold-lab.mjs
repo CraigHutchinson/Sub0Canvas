@@ -27,13 +27,13 @@ export function foldLabRoutes(root, executable) {
 
             let input;
             try { input = await readRequest(req); } catch (error) { return json(res, 400, { error: error.message }); }
-            const { path, mode, level, requests, budget, structure, autoExpandBodyLines, textFormat, lineNumbers } = input;
+            const { path, mode, level, requests, budget, structure, autoExpandBodyLines, textFormat, lineNumbers, budgetAudit } = input;
             if (!manifest.files.includes(path)) return json(res, 400, { error: 'Select a file from the worked project' });
             if (typeof mode !== 'string' || !Object.hasOwn(modes, mode)) return json(res, 400, { error: 'Unknown API mode' });
             const { command, args } = modes[mode];
             if (!command) return json(res, 503, { error: 'This API mode needs a local build' });
             const text = await readFile(join(directory, 'sample', path), 'utf8');
-            const request = { path, text, level, requests, budget, structure, textFormat, lineNumbers,
+            const request = { path, text, level, requests, budget, structure, textFormat, lineNumbers, budgetAudit,
                 ...(autoExpandBodyLines === 0 ? {} : { autoExpandBodyLines }) };
             try {
                 const result = await invoke(command, args, request, res);

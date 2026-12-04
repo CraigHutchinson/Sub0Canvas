@@ -13,3 +13,12 @@ execute_process(COMMAND "${FOLD_EXE}" fold "${FOLD_TEST_DIR}" RESULT_VARIABLE st
 if(NOT status EQUAL 1 OR NOT diagnostics MATCHES "cannot read")
   message(FATAL_ERROR "fold did not report a directory as unreadable: ${status}\n${diagnostics}")
 endif()
+set(second "${FOLD_TEST_DIR}/second.txt")
+file(WRITE "${second}" "one background row\na second background row\nthird background row\nlast background row\n")
+execute_process(COMMAND "${FOLD_EXE}" fold "section with spaces.js" full --root "${FOLD_TEST_DIR}"
+  --file "second.txt" --reveal "section with spaces.js#4-5" --workspace-budget 128 --format ranges
+  RESULT_VARIABLE status OUTPUT_VARIABLE result ERROR_VARIABLE diagnostics)
+if(NOT status EQUAL 0 OR NOT result MATCHES "prepare\\(\\)" OR result MATCHES "third background row"
+   OR NOT result MATCHES "=== second.txt ===")
+  message(FATAL_ERROR "workspace budget did not prioritize its qualified reveal: ${status}\n${result}\n${diagnostics}")
+endif()

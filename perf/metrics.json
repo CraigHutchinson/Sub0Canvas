@@ -1,6 +1,10 @@
 {
   "schema": "sub0perf-metrics-spec-1",
   "metrics": {
+    "fold workspace budget: source rows examined": {"kind": "max", "limit": 100000, "unit": "n"},
+    "fold workspace budget: candidates": {"kind": "max", "limit": 2002, "unit": "n"},
+    "fold workspace budget: content bytes": {"kind": "max", "limit": 49152, "unit": "B"},
+    "fold workspace budget: requested rows retained": {"kind": "exact", "expected": 6, "unit": "n"},
     "saved view stack: retained spans": {"kind": "exact", "expected": 8064, "unit": "n"},
     "saved view delta: changed spans": {"kind": "exact", "expected": 128, "unit": "n"},
     "native protocol v1: fingerprint low": {"kind": "exact", "expected": 906796549, "unit": "n"},

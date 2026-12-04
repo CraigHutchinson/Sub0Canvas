@@ -165,19 +165,25 @@ the same planner. Each command renders its input request from the specified file
 
 ### 4.5 The budget picks levels deterministically
 
-The current planner measures the selected text format after applying the initial level and the requested actions. When the content exceeds its budget,
-it tries the file's levels in descending order without the extra expansions. It reports the resulting level and keeps at least one summary per file or
-per selected projection span. Those minimum summaries and diagnostics can exceed very small budgets. A saved view measures the combined, clipped
-projection so text outside the selection cannot consume its allowance.
+The planner measures the output in the selected text format. The per-file budget and the combined workspace budget are independent.
+The latter covers content across the pinned file batch. File headers, diagnostics and overlays are outside the content allowance.
+A saved view measures the clipped projection so text outside the selection cannot consume its allowance.
 
-Both file and projected views use the same budget fitter. Its candidate policy stages the next reduction and supplies the total byte cost. The fitter
-stops at the first candidate that fits, or retains the policy's minimum candidate. A workspace policy can supply incremental totals computed from cached
-scope costs through this same interface.
+The ranked budget pass resolves explicit unfolds to source intervals. A sweep assigns each visible row its latest covering request.
+Candidates cover contiguous rows with equal priority. Background runs are offered in bounded chunks so a small shortage need not close a long run.
+The pass folds unrequested context first, then older requests before newer ones.
+Within each priority it tries the biggest byte savings first, breaking ties by file and source order. Adjacent reductions can merge,
+but a projection gap is a hard boundary. The pass measures the original rows once, updates the total by byte deltas, and materializes the
+result once. If no candidate can meet the allowance, the minimum is a single summary per contiguous visible range.
 
-**Follow-up.** Give the most recently expanded scopes and source ranges first claim on available detail. Keep explicit demands in view according to
-their priority and use stable source order to break ties. Cache per-scope costs and update the affected scope and its ancestors after an action instead
-of rendering the entire document to test each candidate. Prove budget adherence and preservation of recent expansions across large documents, overlapping
-scopes, and saved-view changes. Gate deterministic work counts and use Sub0Perf for local timing comparisons.
+The native `workspaceBudget` option uses the same pass as a per-file unfold and a saved projection. The terminal accepts repeated
+`--file FILE` operands and `--workspace-budget BYTES`. Explicit reads can be qualified, for example `--reveal 'src/routes.py#7-9'`.
+Native callers can set the background chunk size through `FoldBudgetPolicy`. The native audit and JSON `budgetAudit: true` report the original and final content bytes, rows examined, candidate count, and ordered
+reductions with intervals, priorities and before/after costs. A native consumer can pass ranked demands to `budgetFoldViews` directly.
+
+**Follow-up.** Keep the ranked pass as the cost-accounting layer for finer summary candidates, pinned floors, and distance from focus.
+Cache costs and update only affected scopes after an action across workspace revisions. The 1,000-file Sub0Perf workload gates rows
+examined, candidate count, content bytes and retention of the demanded range.
 
 The planned policy picker below uses a per-target cost. Cost is the rendered size of a target at a level, in characters (pure, no tokenizer in the library); a consumer that has a tokenizer passes a cost function,
 which must be pure. Given a budget:

@@ -341,7 +341,7 @@ int main(int argc, char** argv)
         eprintln("usage: sub0canvas snapshot --repo DIR [--rev REV] [--history N] [--max-files N] [--max-file-bytes N] [--] PATHSPEC...");
         eprintln("       sub0canvas history --repo DIR [--rev REV] [--max N] [--checkpoint N] [--no-follow] [--name NAME]... [--blocks | --blocks-binary | --blocks-native | --blocks-json] [--] PATH...");
         eprintln("       sub0canvas browse REPO REV cli|libgit2");
-        eprintln("       sub0canvas fold FILE [LEVEL] [--fold TARGET LEVEL]... [--reveal FIRST-LAST]...");
+        eprintln("       sub0canvas fold FILE [LEVEL] [--fold TARGET LEVEL]... [--file FILE]... [--workspace-budget BYTES]");
         eprintln("       sub0canvas fold --request < request.json");
         eprintln("       sub0canvas view < request.json");
         eprintln("       sub0canvas review <command> --as person/NAME|agent/NAME ...   (sub0canvas review --help)");

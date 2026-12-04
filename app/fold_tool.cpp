@@ -177,11 +177,14 @@ std::expected<std::string, std::string> foldToolJson(std::string_view request)
     const MemorySource source(files);
     FoldView view;
     std::optional<FoldStructure> structure;
+    bool includeAudit = false;
+    includeAudit = !input["budgetAudit"].get_bool().get(includeAudit) && includeAudit;
+    FoldBudgetAudit audit;
     const auto selection = input["selection"];
     if (selection.error() == simdjson::NO_SUCH_FIELD) {
         bool includeStructure = false;
         spec.includeStructure = !input["structure"].get_bool().get(includeStructure) && includeStructure;
-        auto result = foldView(source, {file}, spec);
+        auto result = foldView(source, {file}, spec, includeAudit ? &audit : nullptr);
         view = std::move(result.front().view);
         structure = std::move(result.front().structure);
     } else {
@@ -208,6 +211,8 @@ std::expected<std::string, std::string> foldToolJson(std::string_view request)
             return request.kind == FoldRequestKind::adjust && request.steps != 0 && !request.referenceLevel;
         }) != 0;
         const auto budget = std::exchange(spec.budget, std::nullopt);
+        spec.includeBudgetDemands = budget.has_value();
+        std::vector<FoldBudgetDemand> demands;
         const auto project = [&](FoldLevel ceiling) {
             struct IndexedView { FoldView view; std::vector<const FoldRow*> rows; };
             std::map<FoldLevel, IndexedView> projected;
@@ -218,7 +223,9 @@ std::expected<std::string, std::string> foldToolJson(std::string_view request)
                 if (inserted) {
                     spec.level = level;
                     auto& index = entry->second;
-                    index.view = std::move(foldView(source, {file}, spec).front().view);
+                    auto planned = foldView(source, {file}, spec);
+                    index.view = std::move(planned.front().view);
+                    demands.insert(demands.end(), planned.front().budgetDemands.begin(), planned.front().budgetDemands.end());
                     for (const auto& row : index.view.rows)
                         if (row.kind == FoldRowKind::source || row.kind == FoldRowKind::fold) index.rows.push_back(&row);
                 }
@@ -249,17 +256,31 @@ std::expected<std::string, std::string> foldToolJson(std::string_view request)
             return combined;
         };
         view = project(FoldLevel::full);
-        if (budget && !selected.empty()) {
+        if (budget && !demands.empty()) {
+            FoldFileView combined{file, Presence::present, std::move(view), {}, std::move(demands)};
+            const auto fit = budgetFoldViews(std::span(&combined, 1), *budget, textOptions, includeAudit ? &audit : nullptr);
+            view = std::move(combined.view);
+            if (fit.outcome != FoldBudgetOutcome::requested)
+                view.rows.push_back({FoldRowKind::notice, std::format(
+                    "(projection budget {} bytes; content uses {} bytes)", *budget, fit.bytes)});
+        } else if (budget && !selected.empty()) {
+            const auto initialCost = foldViewCost(view, textOptions);
             const auto requested = std::ranges::max(selected, {}, &SelectionSpan::level).level;
             const bool retryLevel = !spec.requests.empty() || spec.autoExpandBodyLines > 0;
             auto next = static_cast<int>(requested) - (retryLevel ? 0 : 1);
-            const auto fit = fitFoldBudget(*budget, foldViewCost(view, textOptions), [&]() -> std::optional<std::size_t> {
+            const auto fit = fitFoldBudget(*budget, initialCost, [&]() -> std::optional<std::size_t> {
                 if (next < static_cast<int>(FoldLevel::line)) return std::nullopt;
                 spec.requests.clear();
                 spec.autoExpandBodyLines = 0;
                 view = project(static_cast<FoldLevel>(next--));
                 return foldViewCost(view, textOptions);
             });
+            if (includeAudit) {
+                audit.limit = *budget;
+                audit.requestedBytes = initialCost;
+                audit.finalBytes = fit.bytes;
+                audit.usedMinimum = fit.outcome == FoldBudgetOutcome::minimum;
+            }
             if (fit.outcome != FoldBudgetOutcome::requested) {
                 const auto message = fit.outcome == FoldBudgetOutcome::minimum ?
                     "(minimum projection summaries need {} bytes; exceed the {} byte view budget)" :
@@ -306,6 +327,20 @@ std::expected<std::string, std::string> foldToolJson(std::string_view request)
             if (scope.parent) out.kv("parent", static_cast<std::int64_t>(*scope.parent));
             out.endObject();
         }
+        out.endArray().endObject();
+    }
+    if (includeAudit) {
+        out.key("budgetAudit").beginObject().kv("limit", static_cast<std::int64_t>(audit.limit))
+            .kv("requestedBytes", static_cast<std::int64_t>(audit.requestedBytes))
+            .kv("finalBytes", static_cast<std::int64_t>(audit.finalBytes))
+            .kv("rowsExamined", static_cast<std::int64_t>(audit.rowsExamined))
+            .kv("candidates", static_cast<std::int64_t>(audit.candidates)).kvBool("minimum", audit.usedMinimum)
+            .key("reductions").beginArray();
+        for (const auto& decision : audit.reductions)
+            out.beginObject().kv("path", decision.path).kv("first", decision.first).kv("last", decision.last)
+                .kv("requestOrder", static_cast<std::int64_t>(decision.requestOrder))
+                .kv("bytesBefore", static_cast<std::int64_t>(decision.bytesBefore))
+                .kv("bytesAfter", static_cast<std::int64_t>(decision.bytesAfter)).endObject();
         out.endArray().endObject();
     }
     bool symbols = false;

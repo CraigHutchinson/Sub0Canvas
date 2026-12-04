@@ -126,6 +126,29 @@ test('the budget caps initial full views, local expansions, and selected spans',
     within(justOneLine, 32);
 });
 
+test('budget reclamation preserves the requested body in file and saved projections', { skip: !exe && 'build the native CLI' }, async (t) => {
+    const origin = await startCanvasServer(t, exe);
+    const path = 'src/routes.py';
+    const input = { path, level: 'full', budget: 310, textFormat: 'ranges', budgetAudit: true,
+        requests: [{ target: path + '#Route/itinerary', fold: 'full' }] };
+    const { choices } = await (await fetch(origin + '/fold-lab/capabilities')).json();
+    const check = (view) => {
+        assert.ok(view.rows.some(({ kind, line }) => kind === 'source' && line === 12));
+        assert.ok(view.rows.some(({ kind, first, last }) => kind === 'fold' && (last < 11 || first > 15)));
+        assert.ok(view.budgetAudit.finalBytes <= input.budget);
+        assert.ok(view.budgetAudit.reductions.every(({ requestOrder }) => requestOrder === 0));
+        assert.equal(view.budgetAudit.reductions.reduce((bytes, change) => bytes - change.bytesBefore + change.bytesAfter,
+            view.budgetAudit.requestedBytes), view.budgetAudit.finalBytes);
+    };
+    for (const { value: mode } of choices.modes.filter(({ available }) => available))
+        check(await (await request(origin, { ...input, mode })).json());
+    const projected = JSON.parse(execFileSync(exe, ['fold', '--request'], { input: JSON.stringify({
+        ...input, text: samples[path], selection: [{ first: 1, last: 5, level: 'full' }, { first: 8, last: 22, level: 'full' }],
+    }) }));
+    check(projected);
+    assert.ok(projected.rows.every((row) => row.kind !== 'fold' || row.last <= 5 || row.first >= 8));
+});
+
 test('terminal words and compact interchange produce the same view', { skip: !exe && 'build the native CLI' }, async (t) => {
     const { foldActionInput, foldTerminalCommand } = await import('../src/fold-lab-actions.mjs');
     const path = 'src/routes.py';
