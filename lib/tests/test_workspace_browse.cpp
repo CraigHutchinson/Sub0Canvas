@@ -131,6 +131,10 @@ int main(int argc, char** argv)
     CHECK(init(b, "function(configure)\nendfunction()\nCPMAddPackage(\n  NAME Cycle\n  GIT_TAG main\n)\n"));
     fs::create_directories(b / "wide");
     for (int i = 100; i <= 228; ++i) std::ofstream(b / "wide" / std::to_string(i)) << "message(Entry)\n";
+    for (const auto* name : {"z", "z.c"}) {
+        fs::create_directories(b / "wide" / name);
+        std::ofstream(b / "wide" / name / "child.cmake") << "message(Source)\n";
+    }
     CHECK(commit(b));
     auto primary = BrowseSession::open(a.string(), "HEAD");
     auto dependency = BrowseSession::open(b.string(), "HEAD");
@@ -228,18 +232,34 @@ int main(int argc, char** argv)
     if (firstPage) {
         const auto notListed = resolveWorkspaceFile(*firstPage, "wide/228");
         CHECK(!notListed && notListed.error().empty());
+        const auto folder = std::ranges::find_if(*firstPage, [&](const auto& row) {
+            return row.id.location == WorkspacePath{dep, "wide"};
+        });
+        CHECK(folder != firstPage->end());
+        if (folder != firstPage->end()) {
+            const auto first = folder + 1;
+            CHECK(firstPage->end() - first >= 3);
+            if (firstPage->end() - first >= 3) {
+                CHECK(first[0].id.kind == WorkspaceRowKind::folder && first[0].id.location.path == "wide/z");
+                CHECK(first[1].id.kind == WorkspaceRowKind::folder && first[1].id.location.path == "wide/z.c");
+                CHECK(first[2].id.kind == WorkspaceRowKind::file && first[2].id.location.path == "wide/100");
+            }
+        }
     }
     CHECK(firstPage && std::ranges::any_of(*firstPage, [&](const auto& row) {
         return row.id.location == WorkspacePath{dep, "wide"} && row.next == 128;
     }));
-    CHECK_EQ(dependency->stats().entriesListed - beforeWide.entriesListed, std::size_t{129});
+    CHECK_EQ(dependency->stats().entriesListed - beforeWide.entriesListed, std::size_t{131});
     CHECK_EQ(dependency->stats().oidReads, beforeWide.oidReads);
     wide.folders.at({dep, "wide"}) = 128;
     const auto tail = browseWorkspace(roots, wide);
+    CHECK(tail && std::ranges::none_of(*tail, [&](const auto& row) {
+        return row.id.kind == WorkspaceRowKind::folder && row.id.location.path.starts_with("wide/");
+    }));
     CHECK(tail && std::ranges::any_of(*tail, [&](const auto& row) {
         return row.id.location == WorkspacePath{dep, "wide/228"} && row.text == "message(Entry)\n";
     }));
-    CHECK_EQ(dependency->stats().entriesListed - beforeWide.entriesListed, std::size_t{129});
+    CHECK_EQ(dependency->stats().entriesListed - beforeWide.entriesListed, std::size_t{131});
     CHECK_EQ(dependency->stats().oidReads - beforeWide.oidReads, std::size_t{1});
 
     auto unavailable = roots;

@@ -47,6 +47,10 @@ int main(int argc, char** argv)
     for (int i = 100; i <= 228; ++i) {
         std::ofstream entry(repo / "wide" / std::to_string(i));
     }
+    for (const auto* name : {"z", "z.c"}) {
+        fs::create_directories(repo / "wide" / name);
+        std::ofstream(repo / "wide" / name / "child.txt") << "inside\n";
+    }
     CHECK(git("add a.cpp b.cpp assets wide"));
     CHECK(git("-c user.name=Test -c user.email=test@example.test commit --quiet -m first"));
     app::GitSource source(repo.string());
@@ -106,13 +110,29 @@ int main(int argc, char** argv)
         CHECK(cached && cached->blocks.size() == 1 && cached->blocks.front().first == 1 && cached->blocks.front().last == 1);
         CHECK(uncached && cached && !uncached->blocks.empty() && !cached->blocks.empty()
               && uncached->blocks.front().id == cached->blocks.front().id);
+        const auto cold = session.stats();
         const auto page = session.tree("wide");
+        CHECK_EQ(session.stats().entriesListed - cold.entriesListed, std::size_t{131});
         CHECK(page && page->entries.size() == 128 && page->entries.front().name == "100" && page->next == 128);
         if (page && page->next) {
             const auto tail = session.tree("wide", *page->next);
-            CHECK(tail && tail->entries.size() == 1 && tail->entries.front().name == "228" && !tail->next);
+            CHECK(tail && tail->entries.size() == 3 && tail->entries.front().name == "228" && !tail->next);
         }
-        CHECK(session.tree("wide", 130).error_or(io::BrowseError::invalidPath) == io::BrowseError::cursorPastFolder);
+        const auto before = session.stats();
+        const auto ordered = session.tree("wide", 0, io::BrowseOrder::foldersFirst);
+        CHECK(ordered && ordered->entries.size() == 128 && ordered->next == 128);
+        if (ordered && ordered->entries.size() == 128) {
+            CHECK(ordered->entries[0].folder && ordered->entries[0].name == "z");
+            CHECK(ordered->entries[1].folder && ordered->entries[1].name == "z.c");
+            CHECK(!ordered->entries[2].folder && ordered->entries[2].name == "100");
+        }
+        const auto tail = session.tree("wide", 128, io::BrowseOrder::foldersFirst);
+        CHECK(tail && tail->entries.size() == 3 && tail->entries.front().name == "226" && tail->entries.back().name == "228" && !tail->next);
+        CHECK_EQ(session.stats().entriesListed, before.entriesListed);
+        CHECK_EQ(session.stats().gitCommands, before.gitCommands);
+        CHECK(session.file("wide/228").value_or(io::BrowseFile{}).status == io::BrowseFileStatus::text);
+        CHECK_EQ(session.stats().oidReads, before.oidReads + 1);
+        CHECK(session.tree("wide", 132).error_or(io::BrowseError::invalidPath) == io::BrowseError::cursorPastFolder);
         CHECK(session.tree("missing").error_or(io::BrowseError::invalidPath) == io::BrowseError::folderUnavailable);
         CHECK(session.tree("../wide").error_or(io::BrowseError::folderUnavailable) == io::BrowseError::invalidPath);
         CHECK(session.file("").error_or(io::BrowseError::openUnavailable) == io::BrowseError::invalidPath);

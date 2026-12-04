@@ -239,7 +239,8 @@ std::optional<std::vector<GitEntry>> GitSource::children(const std::string& revi
                 out->push_back({entry.path, entry.oid, entry.type == "tree"});
         }
     }
-    if (out) std::ranges::sort(*out, {}, &GitEntry::name);
+    // Git normally supplies name order already. Its directory suffix rule can reorder prefix names.
+    if (out && !std::ranges::is_sorted(*out, {}, &GitEntry::name)) std::ranges::sort(*out, {}, &GitEntry::name);
     return out;
 }
 

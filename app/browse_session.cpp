@@ -43,35 +43,49 @@ bool BrowseSession::validPath(std::string_view path)
     return true;
 }
 
-const std::vector<app::GitEntry>* BrowseSession::cachedFolder(std::string_view path)
+BrowseSession::Folder* BrowseSession::cachedFolder(std::string_view path)
 {
-    const auto it = std::ranges::find(folders_, path, &Folder::first);
+    const auto it = std::ranges::find(folders_, path, &Folder::path);
     if (it == folders_.end()) return nullptr;
     folders_.splice(folders_.begin(), folders_, it);
-    return &folders_.front().second;
+    return &folders_.front();
 }
 
-std::expected<BrowsePage, BrowseError> BrowseSession::tree(std::string_view path, std::uint64_t cursor)
+std::expected<BrowsePage, BrowseError> BrowseSession::tree(std::string_view path, std::uint64_t cursor, BrowseOrder order)
 {
     if (!validPath(path)) return std::unexpected(BrowseError::invalidPath);
-    const auto* entries = cachedFolder(path);
-    if (!entries) {
-        std::string folder(path);
-        auto found = source_.children(revision_, folder);
+    auto* folder = cachedFolder(path);
+    if (!folder) {
+        auto found = source_.children(revision_, std::string(path));
         if (!found) return std::unexpected(BrowseError::folderUnavailable);
         entriesListed_ += found->size();
-        folders_.emplace_front(std::move(folder), std::move(*found));
+        folders_.emplace_front(std::string(path), std::move(*found));
         if (folders_.size() > kFolderCache) folders_.pop_back();
-        entries = &folders_.front().second;
+        folder = &folders_.front();
     }
-    if (cursor > entries->size()) return std::unexpected(BrowseError::cursorPastFolder);
+    const auto& entries = folder->entries;
+    if (cursor > entries.size()) return std::unexpected(BrowseError::cursorPastFolder);
+    if (order == BrowseOrder::foldersFirst && !folder->folderOrder) {
+        // Keep the name-sorted records for file lookup. Partition the directory once before slicing any page.
+        auto& ordered = folder->folderOrder.emplace();
+        if (!std::ranges::is_partitioned(entries, &app::GitEntry::folder)) {
+            ordered.reserve(entries.size());
+            for (bool directories : {true, false})
+                for (std::size_t i = 0; i < entries.size(); ++i)
+                    if (entries[i].folder == directories) ordered.push_back(i);
+        }
+    }
+
     const auto start = static_cast<std::size_t>(cursor);
-    const auto end = start + std::min(kPage, entries->size() - start);
+    const auto end = start + std::min(kPage, entries.size() - start);
+    const bool indexed = order == BrowseOrder::foldersFirst && !folder->folderOrder->empty();
     BrowsePage page;
     page.entries.reserve(end - start);
-    for (std::size_t i = start; i < end; ++i)
-        page.entries.push_back({(*entries)[i].name, (*entries)[i].folder});
-    if (end < entries->size()) page.next = end;
+    for (std::size_t i = start; i < end; ++i) {
+        const auto& entry = entries[indexed ? (*folder->folderOrder)[i] : i];
+        page.entries.push_back({entry.name, entry.folder});
+    }
+    if (end < entries.size()) page.next = end;
     return page;
 }
 
@@ -84,9 +98,10 @@ std::expected<BrowseFile, BrowseError> BrowseSession::file(std::string_view path
     BrowseFile result;
     result.path = path;
     FileText text;
-    if (const auto* entries = cachedFolder(folder)) {
-        const auto entry = std::ranges::lower_bound(*entries, name, {}, &app::GitEntry::name);
-        if (entry != entries->end() && entry->name == name && !entry->folder) {
+    if (const auto* cached = cachedFolder(folder)) {
+        const auto& entries = cached->entries;
+        const auto entry = std::ranges::lower_bound(entries, name, {}, &app::GitEntry::name);
+        if (entry != entries.end() && entry->name == name && !entry->folder) {
             ++oidReads_;
             text = source_.blob(entry->oid);
         }

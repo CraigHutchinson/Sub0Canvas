@@ -16,7 +16,7 @@ pins, selection and read policy.
    Apply the workspace visibility scope before emitting any rows or counts. Treat dirty local files as a separate explicitly captured worktree pin.
 3. Measure directory work as well as text reads. The current browse adapter materializes one immediate directory and pages the cached listing.
    Use `entriesListed` to verify the cost of opening a very wide folder, including caps and unknown counts where the source cannot page.
-   Keep the folder-first order across continuation pages. Check a folder whose name sorts after more than one page of files.
+   Preserve the verified folder-first order across continuation pages when replacing the current listing adapter.
 4. Add edit routing for one authorized mounted source file and pinned revision, and verify whole-edit refusal across files and mounts.
    Retire equivalent presentation-only grouping when both views use the same row set.
 

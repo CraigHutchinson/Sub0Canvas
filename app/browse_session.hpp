@@ -18,6 +18,7 @@ using app::GitAccess;
 
 enum class BrowseError { openUnavailable, invalidPath, folderUnavailable, cursorPastFolder };
 enum class BrowseFileStatus { text, binary, oversized, unavailable };
+enum class BrowseOrder { name, foldersFirst };
 
 /// One immediate child of a repository folder.
 struct BrowseEntry {
@@ -25,7 +26,7 @@ struct BrowseEntry {
     bool folder;
 };
 
-/// Children in name order, with a continuation cursor scoped to the folder and revision.
+/// A page of children. The continuation cursor uses the same folder, revision and order.
 struct BrowsePage {
     std::vector<BrowseEntry> entries;
     std::optional<std::uint64_t> next;
@@ -67,18 +68,24 @@ public:
     [[nodiscard]] std::string_view revision() const { return revision_; }
     /// Check repository-relative path syntax. The empty path denotes the root folder.
     [[nodiscard]] static bool validPath(std::string_view path);
-    /// Return up to 128 children. Use zero to start paging a folder.
-    [[nodiscard]] std::expected<BrowsePage, BrowseError> tree(std::string_view path, std::uint64_t cursor = 0);
+    /// Return up to 128 children. Use zero to start, and keep the same order for later pages.
+    [[nodiscard]] std::expected<BrowsePage, BrowseError> tree(std::string_view path, std::uint64_t cursor = 0,
+                                                             BrowseOrder order = BrowseOrder::name);
     /// Read a file and its outline. Binary and oversized files report their size without returning a preview.
     [[nodiscard]] std::expected<BrowseFile, BrowseError> file(std::string_view path);
     /// Counters for tracing the work performed by this session.
     [[nodiscard]] BrowseStats stats() const;
 
 private:
-    using Folder = std::pair<std::string, std::vector<app::GitEntry>>;
+    struct Folder
+    {
+        std::string path;
+        std::vector<app::GitEntry> entries;
+        std::optional<std::vector<std::size_t>> folderOrder{};   ///< Empty vector means entries already satisfy folder-first order.
+    };
 
     BrowseSession(app::GitSource source, std::string revision);
-    [[nodiscard]] const std::vector<app::GitEntry>* cachedFolder(std::string_view path);
+    [[nodiscard]] Folder* cachedFolder(std::string_view path);
 
     app::GitSource source_;
     std::string revision_;

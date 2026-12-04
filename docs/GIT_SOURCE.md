@@ -114,10 +114,18 @@ then uses the inventory to bind an observed source to an explicitly supplied mou
 seven direct declarations and 79 visible rows. The closed Canvas mount made zero Git calls. Opening its root and one file made one listing call and one
 text read. Real checkout paths stay out of the structured rows.
 
-The wide fixture returns 128 children on the first page. The `entriesListed` counter records 129 materialized immediate children on the cold listing
-and zero additional entries on the next cached page. This separates page size from backend work. F8 still needs to settle the bound for a cold, very
-wide directory. The full Firefox dogfood walk at the same Squad pin listed 529 directory entries and expanded 2,237 targets.
-The live walk took 9.57 s with 18 ms p95 file paint. The captured-response control performed zero directory or file reads.
+The workspace orders directories before files across the full immediate listing, with byte-wise name order in each group. It applies the cursor after
+choosing that order. The wide fixture puts two folders after 129 file names in the ordinary browse order. Both folders appear first in the workspace's
+first 128-entry page. The continuation reuses the same listing. Git browse clients can still request name-order pages.
+
+The test materializes 131 immediate entries on the cold request and zero additional entries on the continuation. In a 15-round local Sub0Perf timing
+lease with 8,194 immediate entries, CLI median time for the cold first page was 5.61 ms and libgit2 took 1.38 ms. Cached continuation medians were about
+1–2 µs. Both backends materialized all 8,194 entries on the cold page and zero on the cached page, without reading file bodies. CLI made one Git
+subprocess during the cold page. libgit2 stayed in process. F8 still needs a bound for cold, very wide directories.
+
+The full Firefox dogfood walk at the same Squad pin listed 529 directory entries and expanded 2,237 targets. The live walk took 9.57 s with
+18 ms p95 file paint. The captured-response control performed zero directory or file reads.
+
 
 ## Native desktop viewer
 
