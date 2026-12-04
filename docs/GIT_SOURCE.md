@@ -123,8 +123,9 @@ lease with 8,194 immediate entries, CLI median time for the cold first page was 
 1–2 µs. Both backends materialized all 8,194 entries on the cold page and zero on the cached page, without reading file bodies. CLI made one Git
 subprocess during the cold page. libgit2 stayed in process. F8 still needs a bound for cold, very wide directories.
 
-The full Firefox dogfood walk at the same Squad pin listed 529 directory entries and expanded 2,237 targets. The live walk took 9.57 s with
-18 ms p95 file paint. The captured-response control performed zero directory or file reads.
+The full Firefox dogfood walk at the same Squad pin expanded 2,237 targets in each arm. Both live arms listed 529 entries and recorded an 18 ms
+p95 file paint. The Git CLI walk took 9.57 s with 1.74 ms median backend file service. libgit2 took 9.37 s with 0.16 ms median backend service.
+The captured-response control took 9.38 s and performed zero directory or file reads. These are single walks that include display-frame waits.
 
 
 ## Native desktop viewer
