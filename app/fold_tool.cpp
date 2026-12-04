@@ -59,7 +59,17 @@ std::expected<std::string, std::string> foldToolJson(std::string_view request)
             if (action["target"].get_string().get(target) || target.size() > 1024 || action["kind"].get_string().get(kind))
                 return std::unexpected("Expected an action with target and kind");
             FoldRequest fold{file.path, std::string(target), FoldRequestKind::expand, {}, file.revision};
-            if (kind == "detail" || kind == "summary") {
+            if (kind == "adjust") {
+                std::int64_t steps = 0;
+                if (action["steps"].get_int64().get(steps) || steps < -4 || steps > 4) return std::unexpected("Invalid level adjustment");
+                fold.kind = FoldRequestKind::adjust;
+                fold.steps = static_cast<int>(steps);
+                if (auto reference = action["fromLevel"]; reference.error() != simdjson::NO_SUCH_FIELD) {
+                    std::string_view value;
+                    if (reference.get_string().get(value) || !(fold.referenceLevel = levelOf(value)))
+                        return std::unexpected("Invalid adjustment reference level");
+                }
+            } else if (kind == "detail" || kind == "summary") {
                 fold.kind = kind == "summary" ? FoldRequestKind::summary : FoldRequestKind::detail;
                 if (const auto parameter = action["level"]; parameter.error() != simdjson::NO_SUCH_FIELD) {
                     std::string_view value;
@@ -67,6 +77,15 @@ std::expected<std::string, std::string> foldToolJson(std::string_view request)
                 }
             } else if (kind != "expand") {
                 return std::unexpected("Unknown folding action");
+            }
+            if (auto application = action["apply"]; application.error() != simdjson::NO_SUCH_FIELD) {
+                std::string_view scope;
+                if (application.get_string().get(scope) || (fold.kind != FoldRequestKind::summary && fold.kind != FoldRequestKind::adjust))
+                    return std::unexpected("Expected apply on a summary or adjustment");
+                if (scope == "target") fold.apply = FoldApply::target;
+                else if (scope == "children") fold.apply = FoldApply::children;
+                else if (scope == "subtree") fold.apply = FoldApply::subtree;
+                else return std::unexpected("Unknown apply scope");
             }
             spec.requests.push_back(std::move(fold));
         }
@@ -86,6 +105,23 @@ std::expected<std::string, std::string> foldToolJson(std::string_view request)
     } else {
         simdjson::dom::array spans;
         if (selection.get_array().get(spans) || spans.size() > 512) return std::unexpected("Invalid projection selection");
+        const auto implicitAdjustment = [](const FoldRequest& request) {
+            return request.kind == FoldRequestKind::adjust && request.steps != 0 && !request.referenceLevel;
+        };
+        bool skippedAdjustment = false;
+        if (std::ranges::any_of(spec.requests, implicitAdjustment)) {
+            std::optional<std::string_view> firstLevel;
+            for (const auto span : spans) {
+                std::string_view grade;
+                if (span["level"].get_string().get(grade)) return std::unexpected("Invalid projection detail");
+                if (firstLevel && grade != *firstLevel) {
+                    std::erase_if(spec.requests, implicitAdjustment);
+                    skippedAdjustment = true;
+                    break;
+                }
+                firstLevel = grade;
+            }
+        }
         struct IndexedView { FoldView view; std::vector<const FoldRow*> rows; };
         std::map<FoldLevel, IndexedView> projected;
         int previous = 0;
@@ -134,6 +170,8 @@ std::expected<std::string, std::string> foldToolJson(std::string_view request)
                 view.rows.push_back(std::move(row));
             }
         }
+        if (skippedAdjustment)
+            view.rows.push_back({FoldRowKind::notice, "(select a reference level or set an exact summary for a mixed-detail view)"});
     }
     const auto lines = structure ? scan::splitViews(text) : std::vector<std::string_view>{};
     json::Writer out;
@@ -161,10 +199,13 @@ std::expected<std::string, std::string> foldToolJson(std::string_view request)
     out.endArray();
     if (structure) {
         out.key("structure").beginObject().kv("language", structure->language).kv("provider", structure->provider)
-            .kv("lines", structure->lines).kvBool("partial", structure->partial).key("scopes").beginArray();
+            .kv("lines", structure->lines).kvBool("partial", structure->partial);
+        if (structure->level) out.kv("level", kLevels[static_cast<std::size_t>(*structure->level)]);
+        out.key("scopes").beginArray();
         for (const auto& scope : structure->scopes) {
             out.beginObject().kv("kind", scope.kind).kv("name", scope.name).kv("target", scope.target)
                 .kv("first", scope.first).kv("nameLine", scope.nameLine).kv("last", scope.last);
+            if (scope.level) out.kv("level", kLevels[static_cast<std::size_t>(*scope.level)]);
             if (scope.parent) out.kv("parent", static_cast<std::int64_t>(*scope.parent));
             out.endObject();
         }

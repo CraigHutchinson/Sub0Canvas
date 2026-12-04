@@ -46,13 +46,17 @@
                 <summary>File structure</summary>
                 <p id="structure-provider"></p>
                 <div class="actions">
-                    <button id="file-unfold" type="button">Unfold file</button>
+                    <button id="file-select" type="button">Select file scope</button>
                     <button id="file-fold-back" type="button">Fold back file</button>
-                    <button id="file-one-line" type="button">One-line file summary</button>
                 </div>
                 <ul id="structure-scopes"></ul>
             </details>
             <div id="controls"></div>
+            <div class="summary-controls">
+                <h3>Summary level</h3>
+                <div id="summary-levels" class="level-strip" role="group" aria-label="Summary level"></div>
+                <button id="reveal-range" type="button" hidden>Reveal range</button>
+            </div>
             <div id="actions" class="actions"></div>
             <h3>Applied actions</h3>
             <ol id="applied"></ol>

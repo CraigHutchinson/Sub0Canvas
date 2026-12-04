@@ -89,6 +89,16 @@ int main()
         CHECK_EQ(l.detect("cmd/example.go"), std::string("go"));
         const auto prose = l.outline("guide.md", "# Start ###\nbody\n~~~markdown\n# Example\n~~~\n## Next\nbody\n");
         CHECK(prose.language == "markdown" && prose.provider == "markdown@1" && prose.nodes.size() == 2);
+        const auto nested = defaultLanguages().outline("a.md", "# Guide\nIntro.\n## Details\nContent.\n", OutlineDetail::foldTargets);
+        CHECK_EQ(nested.provider, std::string("markdown@2"));
+        CHECK_EQ(nested.nodes.size(), std::size_t{1});
+        if (!nested.nodes.empty()) {
+            CHECK_EQ(nested.nodes.front().last, 4);
+            CHECK_EQ(nested.nodes.front().children.size(), std::size_t{1});
+        }
+        const auto identities = defaultLanguages().outline("a.md", "# Guide\nIntro.\n## Details\nContent.\n");
+        CHECK_EQ(identities.nodes.size(), std::size_t{2});
+        CHECK_EQ(identities.nodes.front().last, 2);
         CHECK(prose.nodes[0].name == "Start" && prose.nodes[0].first == 1 && prose.nodes[0].last == 5);
         CHECK(prose.nodes[1].name == "Next" && prose.nodes[1].first == 6 && prose.nodes[1].last == 7);
         CHECK(l.provider("python") != nullptr && l.provider("python")->name() == "treesitter-python@3");

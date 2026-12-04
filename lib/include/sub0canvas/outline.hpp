@@ -104,7 +104,8 @@ private:
     std::map<std::string, std::deque<FoldEchoes>, std::less<>> recent_;
 };
 
-enum class FoldRequestKind { expand, detail, summary };
+enum class FoldRequestKind { expand, detail, summary, adjust };
+enum class FoldApply { automatic, target, children, subtree };
 
 /// A line range the caller has mapped forward through its hunks to a specific revision.
 struct FoldMappedRange
@@ -121,6 +122,9 @@ struct FoldRequest
     std::optional<FoldLevel> level;
     std::string revisionSeen{};
     std::optional<FoldMappedRange> mappedRange{};
+    int steps = 0;                     ///< signed logical levels for adjust, saturated at the level bounds
+    std::optional<FoldLevel> referenceLevel{}; ///< optional common baseline for a mixed-grade projection
+    FoldApply apply = FoldApply::automatic;    ///< explicit structural selection for summary and adjust
 };
 
 enum class FoldPlacement { exact, moved, stale };
@@ -154,6 +158,7 @@ struct FoldScope
     std::string kind, name, target;
     int first, nameLine, last;
     std::optional<std::size_t> parent;
+    std::optional<FoldLevel> level{};
 };
 
 /// File scope and its addressable children in preorder, with provider provenance.
@@ -163,6 +168,7 @@ struct FoldStructure
     int lines;
     bool partial;
     std::vector<FoldScope> scopes;
+    std::optional<FoldLevel> level{};
 };
 
 /// The initial detail level and ordered requests applied to the pinned files.

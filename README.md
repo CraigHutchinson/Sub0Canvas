@@ -116,8 +116,9 @@ The page uses classic scripts, not ES modules, so it runs when opened straight f
 Build the CLI, run `npm run serve`, and open the [folding lab](http://127.0.0.1:8765/fold-lab.html).
 It opens a small route-planning project with Python, CMake and Markdown files. Choose a folder and file on the left, change
 the file summary, or apply a detail level to a named target or line range. In the canvas, use a line gutter to select its
-range. **Unfold** shows the next level of context. At a file or class summary it reveals immediate children. **Full unfold**
-recursively opens the selected scope. Use **Set summary** to choose an exact level and **Fold back** to close an open action and the descendant actions opened after it.
+range. Select a named scope and choose its **Summary level** between − and +. **Apply level to** selects the scope itself,
+its direct children, or its entire subtree. Drag a sidebar level chip horizontally to preview a level and vertically to preview its application scope. A collapsed parent can keep its children's levels until you open the parent again.
+Use **Reveal range** for a positional source range and **Undo scope change** to restore earlier choices.
 The canvas compacts adjacent blank lines into the surrounding rows and preserves their source coordinates and copied text.
 Adjacent body folds share their single-line function or method signature. **File structure** shows the same hierarchy the
 fold planner uses. **Auto-expand bodies up to (lines)** defaults to zero.
@@ -128,7 +129,8 @@ both API modes are configured, it also compares their rows and rendered text. Th
 come from that manifest. Both modes call the same C++ folding utility through `sub0canvas fold --request` or
 `sub0canvas.fold_json(request_json)`. The utility takes JSON containing `path` (language detection), `text` (inline source),
 `level`, optional `budget` (bytes), and optional ordered `requests`. Each request supplies a `target` and a `kind`.
-Use `detail` for progressive unfolding, `expand` for recursive unfolding, or `summary` with a `level` for an exact summary. It returns `path`, `rendered`, and structured `rows` with source line numbers or fold ranges.
+Use `summary` with a `level` for an exact summary, `adjust` with signed `steps` for logical levels, `detail` for the next visible context, or `expand` for recursive unfolding. A `summary` or `adjust` request can include `apply` (`target`, `children`, or `subtree`). The result carries
+`path`, `rendered`, and structured `rows` with source line numbers or fold ranges.
 
 For an out-of-tree build, set `SUB0CANVAS_EXE` to the built CLI. To enable the Python SDK mode, set
 `SUB0CANVAS_SDK_PYTHON` to the Python interpreter used for the SDK build and `SUB0CANVAS_SDK_PATH` to the build's

@@ -55,9 +55,10 @@ reader: a `/*` inside a script regular expression opens a comment to it, and mul
 ## 3. What the outline providers can supply
 
 The default projection contains the blocks used for identity and replay. Ask the same provider for `OutlineDetail::foldTargets` to expose
-larger regions and declarations without changing the base block names and ranges. Marker regions have their own nesting pass.
+larger regions and declarations without changing the base block names and ranges. Markdown fold targets nest by heading
+depth. Markdown identity blocks keep their existing flat headings and anchors. Marker regions have their own nesting pass.
 
-| Fold target or detail | `braces@5` (C-like) | `treesitter-python@3` (Python) | `markdown@1` |
+| Fold target or detail | `braces@5` (C-like) | `treesitter-python@3` (Python) | `markdown@2` fold targets |
 |---|---|---|---|
 | Functions and methods | Existing function blocks and their signatures | `def` and `async def`, with decorators | |
 | Containers | Named class, struct, namespace, interface and enum headers | Nested class headers | Headings |
@@ -94,18 +95,17 @@ renders as a range fold inside the function, never as a change to what the funct
 
 Five levels, ordered; each shows everything the one below shows (R-FOLD-6). Line numbers are always the file's.
 
-| level | shows | region, namespace, class | function | access section, boilerplate |
-|---|---|---|---|---|
-| **L0 line** | one elision line: kind, name, range, line count | `region app.core 2-9` | `startLoop 3-5` | `private 12-13`, `includes 1-4` |
-| **L1 names** | L0 plus the names of the direct children, capped (`+12 more`), types first, then functions; public only when the policy says so | `region core.math: Vec3, Quat; dot, cross` | the signature line, body elided (today's fold) | the member names |
-| **L2 signatures** | the real signature lines of the children, numbered, each child at L1; nested containers at L1 | the class line, each member signature, the closing line | L1 plus its doc comment | each declaration line |
-| **L3 declarations** | every line that is not a function body: fields, types, comments, signatures (today's `sectionView` inside the target) | all of it but bodies | L2 plus nested functions' signatures (lambdas, local `def`) | whole |
-| **L4 full** | the lines as they are | whole | whole | whole |
+| level | shows | region, namespace, class | function | access section, boilerplate | Markdown heading |
+|---|---|---|---|---|---|---|
+| **L0 line** | one elision line: kind, name, range, line count | `region app.core 2-9` | `startLoop 3-5` | `private 12-13`, `includes 1-4` | heading label and span |
+| **L1 names** | L0 plus the names of the direct children, capped (`+12 more`), types first, then functions; public only when the policy says so | `region core.math: Vec3, Quat; dot, cross` | the signature line, body elided (today's fold) | the member names | heading and immediate child titles |
+| **L2 signatures** | the real signature lines of the children, numbered, each child at L1; nested containers at L1 | the class line, each member signature, the closing line | L1 plus its doc comment | each declaration line | heading and summarized child sections |
+| **L3 declarations** | every line that is not a function body: fields, types, comments, signatures (today's `sectionView` inside the target) | all of it but bodies | L2 plus nested functions' signatures (lambdas, local `def`) | whole | local prose with child sections summarized |
+| **L4 full** | the lines as they are | whole | whole | whole | whole section including descendants |
 
-A level that adds nothing for a kind (L3 of a short function) renders as the next higher one. A fold that would hide fewer than three lines is not made:
-the lines show (R-VIEW-2, R-FOLD-12). The existing views are presets: `foldedView` is "functions at L1, focus at L4, within a budget"; `sectionView` is
-"named functions L4, the rest L1"; `regionView` is "named regions L4, other regions L1, functions inside an open-holding region L1". They stay as wrappers
-(Sub0Squad calls them).
+Adjacent levels can produce identical rows. The logical level still changes when adjusted. The structured planner folds nonempty callable
+bodies by default. Use `autoExpandBodyLines` for a view that keeps short bodies visible. The legacy callable and region presets retain their own
+short-body policies while their consumers migrate to `FoldSpec`.
 
 The source-backed API is `foldView(source, files, spec)`, where each `FileRef` carries its own revision. It returns ordered file results with
 presence, source rows and fold records. A file path can be addressed as a target. An expand request can open an inclusive line range, including
@@ -132,14 +132,21 @@ drops below names.
 
 ### 4.4 Requests
 
-Two requests, each naming a target by the name in its fold line (stable across reflow, unlike a per-view counter):
+A structural request addresses a **scope** by its native outline target. Scope ancestry comes from the outline traversal.
+A **source range** is a revision-bound interval used for precise source reads. Two scopes may have equal source ranges.
 
-* **expand**: the target to L4 (today's `READ ... SYMBOL` / `LINES`, extended to every target kind: defect 14);
-* **detail**: the target one level up, or to a named level (`names`, `signatures`, `declarations`).
+- **Set summary** uses `summary` with an exact level. Expanding to Full or collapsing to Line is a choice on the same scale.
+- **+ / − Detail** uses `adjust` with signed `steps`. The planner applies the offset to the logical level and saturates at Line and Full.
+  An optional `fromLevel` declares a common reference level for mixed-detail projections. The planner accepts one through four levels in either direction
+  and treats zero as a no-op. A mixed-detail projection requires an explicit reference or an exact summary.
+- **Unfold** uses the existing `detail` request to reveal the next visible context. It can skip levels that render alike. **Full unfold** uses
+  `expand` to recursively open a named scope or reveal an exact numeric source range.
+- **Undo scope change** restores prior view state. It is independent of lowering a level.
+- `apply` can be `target`, `children`, or `subtree` for `summary` and `adjust`. Explicit application updates just those scopes.
+  A collapsed parent masks its children's levels, which persist until the parent opens. Each child adjustment uses its pre-request level.
+  Omit `apply` for the existing request semantics.
 
-A request for a target not in the view, or an ambiguous name, gets a short message naming the candidates (R-FOLD-7, R-FOLD-8). A third, **collapse**, is
-an owner choice (section 8): it lets an agent give budget back. Requests are view state for the session (VIEWS.md: a reader's view state, never a
-document event).
+Missing and ambiguous targets receive diagnostics. These are session view actions. The source and event refresh delta has a separate lifecycle.
 
 ### 4.5 The budget picks levels deterministically
 
@@ -874,7 +881,7 @@ leave callable bodies with at most that many source lines visible. The count exc
 An explicit `summary` request selects an absolute level for a named scope or the file and supersedes earlier open requests inside it.
 The lab uses this request for **One-line summary** and **Set summary**. Later requests can reopen the scope or its children.
 
-**Unfolding levels.** The lab's **Unfold** is the planner's relative `detail` request. From a container summary it reveals
+**Visible-context shortcut.** Native clients can use the planner's existing `detail` request. From a container summary it reveals
 the immediate child context. Repeated requests can expose declarations while leaving descendant bodies available as folds.
 **Full unfold** uses `expand` to show the whole selected scope recursively. Both a full-file request and an explicit Full
 file summary use the whole-file budget. A positional source-range fold still opens only its source range.

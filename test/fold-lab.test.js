@@ -206,3 +206,98 @@ test('folding back the file restores its previous summary after unfolding descen
     const summary = { action: { kind: 'summary', target: path, level: 'signatures' } };
     assert.deepEqual(foldBackFileActions([summary, ...opened.slice(1)], path), [summary]);
 });
+
+test('signed adjustments follow logical levels across Python, CMake and Markdown', { skip: !exe && 'build the native CLI' }, async (t) => {
+    const origin = await startCanvasServer(t, exe);
+    for (const path of ['src/routes.py', 'cmake/Routes.cmake', 'README.md']) {
+        const apply = async (requests, budget) => (await request(origin, {
+            mode: 'cli', path, level: 'line', structure: true, requests, budget,
+        })).json();
+        const root = (steps) => ({ kind: 'adjust', target: '', steps });
+        const names = await apply([root(1)]);
+        assert.ok(names.rows.some((row) => row.target === path && row.first === 1 && row.level === 'names'), path);
+        const signatures = await apply([root(2)]);
+        assert.ok(signatures.rows.some((row) => row.kind === 'source' || (row.kind === 'fold' && row.target !== path)), path);
+        assert.deepEqual((await apply([root(2), root(-1)])).rows, names.rows, path);
+        const full = await apply([root(4)]);
+        assert.ok(full.rows.every((row) => row.kind === 'source'), path);
+        assert.ok((await apply([root(4)], 1)).rows.some((row) => row.kind === 'notice' && row.text.includes('budget')), path);
+        assert.ok((await apply([root(-4)])).rows.some((row) => row.level === 'line'), path);
+    }
+    const range = await request(origin, { mode: 'cli', path: 'src/routes.py', level: 'line',
+        requests: [{ kind: 'adjust', target: '12-15', steps: -1 }] });
+    assert.ok((await range.json()).rows.some((row) => row.kind === 'notice' && row.text.includes('named scope')));
+});
+
+test('Markdown local prose and child headings have separate detail, even at a coextensive root', { skip: !exe && 'build the native CLI' }, async () => {
+    const path = 'one.md';
+    const text = '# Guide\nIntro paragraph.\nAnother introduction.\n\n## Examples\nExample one.\nExample two.\nExample three.\n';
+    const view = (requests, selection) => JSON.parse(execFileSync(exe, ['fold', '--request'], {
+        input: JSON.stringify({ path, text, level: 'line', structure: true, requests, selection }),
+    }));
+    const outline = view([]).structure;
+    const [guide, examples] = outline.scopes;
+    assert.equal(guide.first, 1);
+    assert.equal(guide.last, outline.lines);
+    assert.equal(examples.parent, 0);
+    const declarations = { kind: 'summary', target: path, level: 'declarations' };
+    const child = { kind: 'summary', target: guide.target, level: 'line' };
+    const raised = view([declarations]);
+    assert.ok(raised.rows.some((row) => row.kind === 'source' && row.text === 'Intro paragraph.'));
+    assert.ok(raised.rows.some((row) => row.kind === 'fold' && row.target === examples.target));
+    assert.ok(view([declarations, child, { kind: 'adjust', target: path, steps: -2 }]).rows.some(
+        (row) => row.kind === 'fold' && row.target === path && row.level === 'names'));
+    const mixed = [{ first: 1, last: 4, level: 'line' }, { first: 5, last: outline.lines, level: 'signatures' }];
+    assert.ok(view([{ kind: 'adjust', target: guide.target, steps: 1 }], mixed).rows.some(
+        (row) => row.kind === 'notice' && row.text.includes('mixed-detail')));
+    assert.equal(view([{ kind: 'adjust', target: guide.target, steps: 1, fromLevel: 'line' }], mixed).rows.some(
+        (row) => row.kind === 'notice'), false);
+
+    const { foldBackActions } = await import('../src/fold-lab-actions.mjs');
+    const range = { first: 1, last: outline.lines };
+    const parent = { action: { target: 'parent' }, range, parents: [] };
+    const nested = { action: { target: 'nested' }, range, parents: ['parent'] };
+    assert.deepEqual(foldBackActions([nested, parent], 0, path), [parent]);
+    assert.deepEqual(foldBackActions([parent, nested], 0, path), []);
+});
+
+test('application scope preserves hidden child levels and adjusts them from one baseline', { skip: !exe && 'build the native CLI' }, async (t) => {
+    const origin = await startCanvasServer(t, exe);
+    const path = 'src/routes.py';
+    const evaluate = async (requests, mode = 'cli', budget) => (await request(origin, {
+        mode, path, level: 'signatures', structure: true, requests, budget,
+    })).json();
+    const base = await evaluate([]);
+    const init = base.structure.scopes.find(({ name }) => name === '__init__');
+    const itinerary = base.structure.scopes.find(({ name }) => name === 'itinerary');
+    const reverse = base.structure.scopes.find(({ name }) => name === 'reverse');
+    const set = (target, level, apply = 'target') => ({ kind: 'summary', target, level, apply });
+    const edits = [set('Route', 'line'), set(init.target, 'names'), set(itinerary.target, 'declarations'),
+        { kind: 'adjust', target: 'Route', steps: 1, apply: 'children' }];
+    const level = (result, target) => result.structure.scopes.find((scope) => scope.target === target).level;
+    const hidden = await evaluate(edits);
+    assert.equal(level(hidden, 'Route'), 'line');
+    assert.equal(level(hidden, init.target), 'signatures');
+    assert.equal(level(hidden, itinerary.target), 'full');
+    assert.ok(hidden.rows.some((row) => row.kind === 'fold' && row.target === 'Route'));
+    assert.equal(hidden.rows.some((row) => row.kind === 'source' && row.line === 12), false);
+    const opened = await evaluate([...edits, set('Route', 'signatures')]);
+    assert.ok(opened.rows.some((row) => row.kind === 'fold' && row.target === init.target));
+    assert.ok(opened.rows.some((row) => row.kind === 'source' && row.line === 12));
+    assert.equal(level(opened, itinerary.target), 'full');
+    const subtree = await evaluate([...edits, set('Route', 'full', 'subtree')]);
+    for (const target of ['Route', init.target, itinerary.target, reverse.target]) assert.equal(level(subtree, target), 'full');
+    assert.ok(subtree.rows.some((row) => row.kind === 'fold' && row.target === 'read_route'));
+    const refused = await evaluate([set('', 'full', 'subtree')], 'cli', 1);
+    assert.deepEqual(refused.rows.filter((row) => row.kind !== 'notice'), base.rows);
+    assert.ok(refused.rows.some((row) => row.kind === 'notice' && row.text.includes('budget')));
+    if (process.env.SUB0CANVAS_SDK_PYTHON) assert.deepEqual(await evaluate(edits, 'python'), hidden);
+});
+
+test('level drag samples signed steps on independent level and application axes', async () => {
+    const { levelDrag } = await import('../src/fold-lab-actions.mjs');
+    assert.equal(levelDrag(2, 1, 12, -14, 5, 3), undefined);
+    assert.deepEqual(levelDrag(1, 0, 60, 30, 5, 3), { level: 3, apply: 1 });
+    assert.deepEqual(levelDrag(2, 1, -32, 200, 5, 3), { level: 1, apply: 2 });
+    assert.deepEqual(levelDrag(4, 0, 400, -400, 5, 3), { level: 4, apply: 0 });
+});

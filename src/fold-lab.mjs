@@ -1,9 +1,9 @@
-import { foldBackActions, foldBackFileActions, isFileAction } from './fold-lab-actions.mjs';
+import { foldBackActions, foldBackFileActions, isFileAction, levelDrag } from './fold-lab-actions.mjs';
 import { combineSignatureRows, compactBlankRows } from './fold-lab-rows.mjs';
 import { setupSavedViews } from './saved-views.mjs';
 const byId = (id) => document.getElementById(id);
 const controls = new Map();
-let savedViews, capabilities, current, applied = [], selectedRange, selectedHeader, generation = 0;
+let savedViews, capabilities, current, applied = [], selectedRange, selectedLevel, generation = 0;
 const folderOf = (path) => path.slice(0, path.lastIndexOf('/') + 1);
 const value = (name) => controls.get(name).value;
 const status = (message) => { byId('status').textContent = message; };
@@ -31,10 +31,11 @@ function chooseFiles(path) {
     options(controls.get('file'), files.map((file) => ({ value: file, label: file.slice(folder.length) })), path);
 }
 
-function selectTarget(target, first, last, header) {
+function selectTarget(target, first, last, level) {
     controls.get('target').value = target;
     selectedRange = first === undefined ? undefined : { first, last };
-    selectedHeader = header;
+    selectedLevel = level;
+    updateLevelStrip();
     for (const row of byId('rows').children) {
         const chosen = first !== undefined && Number(row.dataset.first) === first && Number(row.dataset.last) === last;
         row.classList.toggle('selected', chosen);
@@ -87,38 +88,139 @@ function showStructure(result) {
     if (!structure) return;
     byId('structure-provider').textContent =
         [structure.provider || structure.language || 'Plain text', structure.partial ? 'Recovered outline' : ''].filter(Boolean).join(' · ');
-    byId('file-unfold').onclick = () => {
-        selectTarget(result.path);
-        perform('unfold');
-    };
+    byId('file-select').onclick = () => selectTarget(result.path, undefined, undefined, structure.level);
     byId('file-fold-back').disabled = foldBackFileActions(applied, result.path).length === applied.length;
     byId('file-fold-back').onclick = foldBackFile;
-    byId('file-one-line').onclick = () => {
-        selectTarget(result.path);
-        perform('one-line');
-    };
     const branches = [];
     const labels = new Map([['#docstring', 'Module docstring'], ['#imports', 'Imports'], ['#includes', 'Includes'], ['#header', 'Header']]);
     for (const scope of structure.scopes) {
         const item = element('li');
         const title = labels.get(scope.name) ?? (scope.name || scope.kind);
         const target = button(title + ' · ' + (scope.first === scope.last ? scope.first : scope.first + '–' + scope.last), () => {
-            selectTarget(scope.target, scope.first, scope.last);
-            perform('unfold');
+            selectTarget(scope.target, scope.first, scope.last, scope.nameLine, scope.level);
         });
         target.title = scope.kind + ' · ' + scope.target;
         const children = element('ul');
-        const summarize = button('One line', () => summarizeScope(scope));
-        summarize.setAttribute('aria-label', 'One-line summary for ' + title);
-        item.append(target, summarize, children);
+        item.append(target, children);
         (branches[scope.parent] ?? list).append(item);
         branches.push(children);
     }
 }
 
-function summarizeScope(scope) {
-    selectTarget(scope.target, scope.first, scope.last, scope.nameLine);
-    perform('one-line');
+const rangePattern = /^\d+-\d+$/;
+
+function addAction(action) {
+    if (applied.length >= 64) { status('Remove an applied action before adding another.'); return; }
+    applied.push({ action, range: action.target ? rangeFor(action.target) ?? selectedRange : undefined,
+        parents: parentTargets(action.target) });
+    refresh();
+}
+
+function changeLevel(level, direction) {
+    const target = value('target').trim() || value('file');
+    if (rangePattern.test(target)) { status('Select a named scope to change its level.'); return; }
+    const apply = value('apply');
+    if (direction) {
+        const steps = controls.get('levelSteps');
+        if (!steps.value || !steps.validity.valid) { status('Enter 1 to 4 levels.'); return; }
+        const action = { kind: 'adjust', target, apply, steps: steps.valueAsNumber * direction };
+        if (savedViews?.active && apply === 'target' && selectedLevel) action.fromLevel = selectedLevel;
+        addAction(action);
+    } else {
+        addAction({ kind: 'summary', target, apply, level });
+    }
+}
+
+function revealRange() {
+    const target = value('target').trim();
+    if (rangePattern.test(target)) addAction({ kind: 'expand', target });
+}
+
+function updateLevelStrip() {
+    const target = value('target').trim();
+    const range = rangePattern.test(target);
+    byId('reveal-range').hidden = !range;
+    const level = selectedLevel ?? (!target || target === value('file') ? current?.structure?.level : undefined);
+    for (const child of byId('summary-levels').children) {
+        child.disabled = range;
+        if (child.dataset.level) child.setAttribute('aria-pressed', String(child.dataset.level === level));
+    }
+}
+
+function enableLevelDrag(strip) {
+    let drag, suppressClick;
+    const levels = capabilities.choices.levels, scopes = capabilities.choices.apply;
+    strip.addEventListener('pointerdown', (event) => {
+        const choice = event.target.closest('button[data-level]');
+        if (!choice || choice.disabled || event.button !== 0 || drag) return;
+        suppressClick = undefined;
+        drag = { choice, pointer: event.pointerId, x: event.clientX, y: event.clientY,
+            level: levels.findIndex((entry) => entry.value === choice.dataset.level),
+            apply: scopes.findIndex((entry) => entry.value === value('apply')), previous: byId('status').textContent };
+        choice.setPointerCapture(event.pointerId);
+    });
+    strip.addEventListener('pointermove', (event) => {
+        if (!drag || event.pointerId !== drag.pointer) return;
+        const preview = levelDrag(drag.level, drag.apply, event.clientX - drag.x, event.clientY - drag.y, levels.length, scopes.length);
+        if (preview) drag.moved = true;
+        if (!drag.moved) return;
+        drag.preview = preview ?? { level: drag.level, apply: drag.apply };
+        for (const chip of strip.querySelectorAll('[data-level]'))
+            chip.classList.toggle('preview', chip.dataset.level === levels[drag.preview.level].value);
+        status('Preview · ' + levels[drag.preview.level].label + ' · ' + scopes[drag.preview.apply].label);
+    });
+    const finish = (event) => {
+        if (!drag || event.pointerId !== drag.pointer) return;
+        const previous = drag;
+        drag = undefined;
+        for (const chip of strip.querySelectorAll('.preview')) chip.classList.remove('preview');
+        if (!previous.moved) return;
+        if (event.type === 'pointercancel') { status(previous.previous); return; }
+        suppressClick = previous.choice;
+        controls.get('apply').value = scopes[previous.preview.apply].value;
+        changeLevel(levels[previous.preview.level].value);
+    };
+    strip.addEventListener('pointerup', finish);
+    strip.addEventListener('pointercancel', finish);
+    strip.addEventListener('click', (event) => {
+        if (suppressClick !== event.target || event.detail === 0) return;
+        suppressClick = undefined;
+        event.stopImmediatePropagation();
+    }, true);
+}
+
+function levelStrip() {
+    const strip = byId('summary-levels');
+    const less = button('−', () => changeLevel(undefined, -1));
+    less.setAttribute('aria-label', 'Lower summary level');
+    const more = button('+', () => changeLevel(undefined, 1));
+    more.setAttribute('aria-label', 'Raise summary level');
+    strip.append(less);
+    for (const level of capabilities.choices.levels) {
+        const choice = button(level.short, () => changeLevel(level.value));
+        choice.title = level.label;
+        choice.dataset.level = level.value;
+        choice.setAttribute('aria-label', level.label);
+        strip.append(choice);
+    }
+    strip.append(more);
+    byId('reveal-range').onclick = revealRange;
+    enableLevelDrag(strip);
+    updateLevelStrip();
+}
+
+function addLevelPicker(actions, select, level, name) {
+    const picker = element('div', undefined, 'level-picker');
+    const less = button('−', () => { select(); changeLevel(undefined, -1); });
+    const more = button('+', () => { select(); changeLevel(undefined, 1); });
+    less.setAttribute('aria-label', 'Lower level for ' + name);
+    more.setAttribute('aria-label', 'Raise level for ' + name);
+    const choices = element('select');
+    choices.setAttribute('aria-label', 'Summary level for ' + name);
+    options(choices, capabilities.choices.levels.map((entry) => ({ value: entry.value, label: entry.short })), level);
+    choices.addEventListener('change', () => { select(); changeLevel(choices.value); });
+    picker.append(less, choices, more);
+    actions.append(picker);
 }
 
 function show(result) {
@@ -128,17 +230,6 @@ function show(result) {
     const scopeByLine = new Map(scopes.filter((scope) => scope.last > scope.first).map((scope) => [scope.nameLine, scope]));
     const displayed = compactBlankRows(combineSignatureRows(result.rows, scopes));
     showStructure(result);
-    const openedAt = new Map();
-    for (const [index, entry] of applied.entries()) {
-        if (entry.action.kind === 'summary') continue;
-        const inSection = (row) => row.kind === 'source' && (isFileAction(entry, result.path) || contains(entry.range, row.line));
-        const source = result.rows.find((row) => inSection(row) && row.text.trim()) ?? result.rows.find(inSection);
-        const header = source && displayed.find(({ row }) => row.kind === 'source' && row.line === entry.header);
-        const anchor = header ?? (source && displayed.find(({ first, last }) => first <= source.line && source.line <= last));
-        if (!anchor) continue;
-        if (!openedAt.has(anchor)) openedAt.set(anchor, []);
-        openedAt.get(anchor).push(index);
-    }
     const rows = displayed.map((display) => {
         const { row } = display;
         const line = element('div', undefined, 'row ' + row.kind);
@@ -154,8 +245,8 @@ function show(result) {
         const lineLabel = first === last ? String(first) : first + '–' + last;
         const wholeFile = row.target === result.path && first === 1 && last === result.structure?.lines;
         const scoped = row.target && (wholeFile || row.target !== result.path);
-        const select = () => wholeFile ? selectTarget(result.path) :
-            selectTarget(scoped ? row.target : rangeTarget, first, last, row.displayFirst);
+        const select = () => wholeFile ? selectTarget(result.path, undefined, undefined, row.level) :
+            selectTarget(scoped ? row.target : rangeTarget, first, last, row.level);
         const displayLabel = row.signature ? display.first + '–' + last :
             row.kind === 'source' && display.first !== display.last ? display.first + '–' + display.last : lineLabel;
         const gutter = button(displayLabel, select);
@@ -165,56 +256,36 @@ function show(result) {
             gutter.title = 'Includes adjacent blank source lines';
         }
         const actions = element('div', undefined, 'row-actions');
-        if (row.kind === 'fold') {
-            const name = wholeFile ? 'file' : scoped ? scopeByTarget.get(row.target)?.name || row.target : 'lines ' + lineLabel;
-            const unfold = button('Unfold', () => { select(); perform('unfold'); });
-            unfold.setAttribute('aria-label', 'Unfold ' + name);
-            actions.append(unfold);
-            if (scoped) {
-                const full = button('Full unfold', () => { select(); perform('full-unfold'); });
-                full.setAttribute('aria-label', 'Full unfold ' + name);
-                actions.append(full);
-            }
-        }
-        if (openedAt.has(display)) {
-            line.classList.add('opened');
-            for (const index of openedAt.get(display)) {
-                const { range } = applied[index];
-                const label = isFileAction(applied[index], result.path) ? 'file' : range.first === range.last ? 'line ' + range.first :
-                    'lines ' + range.first + '–' + range.last;
-                const fold = button('Fold back', () => foldBack(index));
-                fold.setAttribute('aria-label', 'Fold back ' + label);
-                actions.append(fold);
-            }
-        } else if (row.kind === 'source') {
-            const index = applied.findLastIndex((entry) => entry.action.kind !== 'summary' &&
-                (isFileAction(entry, result.path) || contains(entry.range, first)));
-            if (index >= 0) actions.append(button('Fold back', () => foldBack(index)));
-        }
         const scope = row.kind === 'source' ? scopeByLine.get(row.line) : scopeByTarget.get(row.target);
-        if (scope && (row.kind === 'source' || row.level !== 'line')) {
-            const summarize = button('One line', () => summarizeScope(scope));
-            summarize.setAttribute('aria-label', 'One-line summary for ' + (scope.name || scope.kind));
-            actions.append(summarize);
+        if (wholeFile || (scope && !rangePattern.test(scope.target))) {
+            const name = wholeFile ? 'file' : scope.name || scope.kind;
+            const level = wholeFile ? result.structure.level : scope.level ?? row.level;
+            const selectScope = wholeFile ? select : () => selectTarget(scope.target, scope.first, scope.last, level);
+            addLevelPicker(actions, selectScope, level, name);
             if (row.kind === 'source') line.classList.add('scope-heading');
+        } else if (row.kind === 'fold') {
+            const reveal = button('Reveal', () => { selectTarget(rangeTarget, first, last); revealRange(); });
+            reveal.setAttribute('aria-label', 'Reveal lines ' + lineLabel);
+            actions.append(reveal);
         }
         const text = row.signature ?? (row.role === 'file-content' ? 'File content' : row.text);
         line.append(gutter, element('code', text), actions);
         return line;
     });
     byId('rows').replaceChildren(...rows);
-    const focused = displayed.findIndex((display) => openedAt.get(display)?.some((index) =>
-        applied[index].range?.first === Number(activeLine)));
-    const fallback = focused >= 0 ? focused : displayed.findIndex((display) => contains(display, Number(activeLine)));
-    rows[fallback]?.querySelector('.gutter').focus({ preventScroll: true });
+    const focused = displayed.findIndex((display) => contains(display, Number(activeLine)));
+    rows[focused]?.querySelector('.gutter').focus({ preventScroll: true });
     byId('applied').replaceChildren(...applied.map(({ action }, index) => {
-        const item = element('li', ({ detail: 'Unfold', expand: 'Full unfold', summary: 'Summary' })[action.kind] + ' · ' + (action.target || 'whole file') +
+        const item = element('li', ({ detail: 'Unfold', expand: 'Full unfold', summary: 'Summary', adjust: (action.steps > 0 ? '+' : '−') + Math.abs(action.steps) })[action.kind] + ' · ' + (action.target || 'whole file') +
             (action.level ? ' · ' + action.level : '') + ' ');
         item.append(button('Remove', () => removeAction(index)));
         return item;
     }));
     if (!applied.length) byId('applied').append(element('li', 'None'));
-    if (selectedRange) selectTarget(value('target'), selectedRange.first, selectedRange.last, selectedHeader);
+    const target = value('target');
+    const level = !target || target === result.path ? result.structure?.level :
+        scopeByTarget.get(target)?.level ?? result.rows.find((row) => row.kind === 'fold' && row.target === target)?.level;
+    selectTarget(target, selectedRange?.first, selectedRange?.last, level);
     return displayed.length;
 }
 
@@ -265,30 +336,30 @@ function rangeFor(target) {
     return row ? { first: row.first, last: row.last } : undefined;
 }
 
+function parentTargets(target) {
+    const scopes = current?.structure?.scopes;
+    const scope = scopes?.find((candidate) => candidate.target === target);
+    if (!scope) return undefined;
+    const result = [];
+    for (let index = scope.parent; index !== undefined; index = scopes[index].parent) result.push(scopes[index].target);
+    return result;
+}
+
 async function perform(id) {
-    const spec = capabilities.actions.find((action) => action.id === id);
     const target = value('target').trim();
-    if (spec.kind) {
-        if (spec.target === 'selection' && !target) { status('Select a line or enter a target.'); return; }
-        if (applied.length >= 64) { status('Remove an applied action before adding another.'); return; }
-        const action = { kind: spec.kind, target: spec.target === 'file' ? '' : target };
-        if (spec.levelControl) action.level = value(spec.levelControl);
-        if (spec.level) action.level = spec.level;
-        applied.push({ action, range: action.target ? rangeFor(action.target) ?? selectedRange : undefined, header: selectedHeader });
-    } else if (id === 'refold') {
+    if (id === 'refold') {
         const range = selectedRange ?? rangeFor(target);
         const path = value('file');
         if (!target || target === path) { foldBackFile(); return; }
-        const index = applied.findLastIndex((entry) => entry.action.kind !== 'summary' &&
-            (entry.action.target === target ||
-            (range && (isFileAction(entry, path) || contains(entry.range, range.first, range.last)))));
+        const index = applied.findLastIndex((entry) => entry.action.target === target ||
+            (range && (isFileAction(entry, path) || contains(entry.range, range.first, range.last))));
         if (index < 0) { status('This target has no applied action to undo.'); return; }
         foldBack(index);
         return;
     } else if (id === 'reset') {
         applied = [];
         controls.get('level').value = capabilities.controls.find((control) => control.key === 'level').initial;
-        for (const key of ['budget', 'autoExpandBodyLines'])
+        for (const key of ['budget', 'autoExpandBodyLines', 'levelSteps', 'apply'])
             controls.get(key).value = capabilities.controls.find((control) => control.key === key).initial;
         selectTarget('');
     } else if (id === 'copy') {
@@ -375,7 +446,8 @@ function setup() {
     for (const key of ['mode', 'level', 'budget', 'autoExpandBodyLines']) controls.get(key).addEventListener('change', refresh);
     const target = controls.get('target');
     target.addEventListener('input', () => { selectTarget(target.value); });
-    target.addEventListener('keydown', (event) => { if (event.key === 'Enter') perform('unfold'); });
+    target.addEventListener('keydown', (event) => { if (event.key === 'Enter' && rangePattern.test(target.value.trim())) revealRange(); });
+    levelStrip();
     for (const action of capabilities.actions) {
         const trigger = button(action.label, () => perform(action.id));
         trigger.id = 'action-' + action.id;

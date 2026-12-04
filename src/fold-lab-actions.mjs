@@ -11,8 +11,11 @@ export function foldBackActions(actions, index, path) {
         if (at < index) return true;
         if (at === index) return false;
         if (wholeFile || entry.action.target === scope.action.target) return false;
-        return !scope.range || !entry.range || isFileAction(entry, path) ||
-            entry.range.first < scope.range.first || entry.range.last > scope.range.last;
+        if (!scope.range || !entry.range || isFileAction(entry, path) ||
+            entry.range.first < scope.range.first || entry.range.last > scope.range.last) return true;
+        if (scope.range.first === entry.range.first && scope.range.last === entry.range.last &&
+            scope.parents && entry.parents) return !entry.parents.includes(scope.action.target);
+        return false;
     });
 }
 
@@ -21,4 +24,11 @@ export function foldBackFileActions(actions, path) {
     const root = actions.findLastIndex((entry) => isFileAction(entry, path));
     if (root >= 0 && actions[root].action.kind !== 'summary') return foldBackActions(actions, root, path);
     return actions.slice(0, root + 1);
+}
+
+// One gesture step per 28 pixels, with the same bounds as the explicit controls.
+export function levelDrag(level, apply, dx, dy, levelCount, applyCount) {
+    const shift = (index, delta, count) => Math.min(count - 1, Math.max(0, index + Math.trunc(delta / 28)));
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < 28) return undefined;
+    return { level: shift(level, dx, levelCount), apply: shift(apply, dy, applyCount) };
 }

@@ -7,11 +7,16 @@
   ],
   "choices": {
     "levels": [
-      {"value": "line", "label": "One line"},
-      {"value": "names", "label": "Names"},
-      {"value": "signatures", "label": "Signatures"},
-      {"value": "declarations", "label": "Declarations"},
-      {"value": "full", "label": "Full source"}
+      {"value": "line", "label": "One line", "short": "Line"},
+      {"value": "names", "label": "Names", "short": "Names"},
+      {"value": "signatures", "label": "Signatures or headings", "short": "Context"},
+      {"value": "declarations", "label": "Declarations or local prose", "short": "Decls"},
+      {"value": "full", "label": "Full source", "short": "Full"}
+    ],
+    "apply": [
+      {"value": "target", "label": "Selected scope"},
+      {"value": "children", "label": "Direct children"},
+      {"value": "subtree", "label": "Entire subtree"}
     ],
     "modes": [
       {"value": "cli", "label": "Native CLI"},
@@ -22,19 +27,15 @@
     {"key": "mode", "label": "API mode", "type": "select", "choices": "modes", "initial": "cli"},
     {"key": "folder", "label": "Folder", "type": "folder"},
     {"key": "file", "label": "File", "type": "file"},
-    {"key": "level", "label": "File summary", "type": "select", "choices": "levels", "initial": "signatures"},
+    {"key": "level", "label": "Initial file level", "type": "select", "choices": "levels", "initial": "signatures"},
     {"key": "target", "label": "Target", "type": "text", "placeholder": "Symbol, label, or 12-15", "max": 1024},
-    {"key": "targetLevel", "label": "Target summary", "type": "select", "choices": "levels", "initial": "declarations"},
+    {"key": "apply", "label": "Apply level to", "type": "select", "choices": "apply", "initial": "target"},
+    {"key": "levelSteps", "label": "Levels per + / −", "type": "number", "min": 1, "max": 4, "initial": 1},
     {"key": "autoExpandBodyLines", "label": "Auto-expand bodies up to (lines)", "type": "number", "min": 0, "max": 262144, "initial": 0},
     {"key": "budget", "label": "Whole-file expansion budget (bytes)", "type": "number", "min": 0, "max": 1048576, "initial": 65536}
   ],
   "actions": [
-    {"id": "unfold", "label": "Unfold", "kind": "detail", "target": "selection"},
-    {"id": "full-unfold", "label": "Full unfold", "kind": "expand", "target": "selection"},
-    {"id": "set-detail", "label": "Set summary", "kind": "summary", "target": "selection", "levelControl": "targetLevel"},
-    {"id": "one-line", "label": "One-line summary", "kind": "summary", "target": "selection", "level": "line"},
-    {"id": "whole", "label": "Full unfold file", "kind": "expand", "target": "file"},
-    {"id": "refold", "label": "Fold back"},
+    {"id": "refold", "label": "Undo scope change"},
     {"id": "reset", "label": "Reset view"},
     {"id": "copy", "label": "Copy canvas"},
     {"id": "check", "label": "Run checks"}
@@ -45,6 +46,7 @@
     {"label": "Unfolding a file summary keeps child blocks folded", "request": {"path": "src/routes.py", "level": "line", "requests": [{"kind": "detail", "target": ""}]}, "expect": {"kind": "fold", "contains": "class Route"}},
     {"label": "Whole-file expansion respects its budget", "request": {"path": "src/routes.py", "level": "line", "budget": 1, "requests": [{"kind": "expand", "target": ""}]}, "expect": {"kind": "notice", "contains": "budget"}},
     {"label": "CMake function folds into a summary", "request": {"path": "cmake/Routes.cmake", "level": "signatures"}, "expect": {"kind": "fold", "contains": "add_route_tests"}},
+    {"label": "A two-level Markdown adjustment shows heading context", "request": {"path": "README.md", "level": "line", "requests": [{"kind": "adjust", "target": "", "steps": 2}]}, "expect": {"kind": "fold", "contains": "heading Route sample"}},
     {"label": "Markdown heading retains its sections", "request": {"path": "README.md", "level": "full"}, "expect": {"kind": "source", "contains": "## Run the tests"}}
   ]
 }

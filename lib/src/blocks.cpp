@@ -455,10 +455,14 @@ class MarkdownProvider final : public OutlineProvider
 public:
     std::string name() const override { return "markdown@1"; }
 
-    Outline outline(std::string_view text) const override
+    Outline outline(std::string_view text) const override { return outline(text, OutlineDetail::blocks); }
+
+    Outline outline(std::string_view text, OutlineDetail detail) const override
     {
+        const bool nested = detail == OutlineDetail::foldTargets;
         Outline out;
-        out.provider = name();
+        out.provider = nested ? "markdown@2" : name();
+        std::vector<std::pair<std::size_t, OutlineNode*>> parents;
         char fence = 0;
         std::size_t fenceWidth = 0;
         const auto lines = splitViews(text);
@@ -491,13 +495,25 @@ public:
             if (tail != View::npos && tail + 1 < title.size() && (title[tail] == ' ' || title[tail] == '\t'))
                 title = trimEnd(title.substr(0, tail + 1));
             const int number = static_cast<int>(i + 1);
-            if (!out.nodes.empty()) {
-                out.nodes.back().last = number - 1;
-                out.nodes.back().bodyTo = number - 1;
+            OutlineNode heading{"heading", std::string(title), std::string(title), number, number, number,
+                                nested ? 0 : number, number, scan::collapse(line), {}};
+            if (!nested) {
+                if (!out.nodes.empty()) out.nodes.back().last = out.nodes.back().bodyTo = number - 1;
+                out.nodes.push_back(std::move(heading));
+                continue;
             }
-            out.nodes.push_back({"heading", std::string(title), std::string(title), number, number, number, number, number, scan::collapse(line), {}});
+            while (!parents.empty() && parents.back().first >= marker) {
+                auto& completed = *parents.back().second;
+                completed.last = completed.bodyTo = number - 1;
+                parents.pop_back();
+            }
+            auto& siblings = parents.empty() ? out.nodes : parents.back().second->children;
+            siblings.push_back(std::move(heading));
+            parents.emplace_back(marker, &siblings.back());
         }
-        if (!out.nodes.empty()) out.nodes.back().last = out.nodes.back().bodyTo = static_cast<int>(lines.size());
+        const int last = static_cast<int>(lines.size());
+        if (!nested && !out.nodes.empty()) out.nodes.back().last = out.nodes.back().bodyTo = last;
+        for (const auto& parent : parents) parent.second->last = parent.second->bodyTo = last;
         out.partial = fence != 0;
         return out;
     }

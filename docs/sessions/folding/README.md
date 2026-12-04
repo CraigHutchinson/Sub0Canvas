@@ -25,3 +25,5 @@ None block the work. Scratch blocks have three, with defaults (FOLDING.md 16). T
 ## Environment and constraints
 
 [AGENTS.md](../../../AGENTS.md). Sub0Squad builds from this checkout: push here first, then read both CI runs.
+
+[Summary levels across the Canvas](09-summary-levels.md) covers the remaining shared projection and preset migration.

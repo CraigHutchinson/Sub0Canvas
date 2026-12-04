@@ -20,7 +20,7 @@ export function compactBlankRows(rows) {
 
 // Keep a single-line signature beside the control for its immediately following folded body.
 export function combineSignatureRows(rows, scopes) {
-    const callable = new Map(scopes.filter(({ kind }) => ['function', 'method', 'command'].includes(kind))
+    const callable = new Map(scopes.filter(({ kind }) => ['function', 'method', 'command', 'heading'].includes(kind))
         .map((scope) => [scope.target, scope]));
     const result = [];
     for (const row of rows) {
