@@ -106,7 +106,8 @@ public:
     {
         if (auto refs = input["refs"]; refs.error() != simdjson::NO_SUCH_FIELD)
             refs_ = refs.get_object().value();
-        for (const auto entry : input["files"].get_array().value()) {
+        const simdjson::dom::array files = input["files"].get_array().value();
+        for (const auto entry : files) {
             const auto mount = string(entry["mount"].value());
             const auto path = pathString(entry["path"].value(), false);
             const auto revision = string(entry["revision"].value());
@@ -141,7 +142,8 @@ public:
         if (kind == "stack") {
             std::vector<ViewStackLayer> layers;
             std::size_t inputSpans = 0;
-            for (const auto layer : expr["layers"].get_array().value()) {
+            const simdjson::dom::array expressions = expr["layers"].get_array().value();
+            for (const auto layer : expressions) {
                 auto& current = layers.emplace_back();
                 if (auto exclude = layer["exclude"]; exclude.error() != simdjson::NO_SUCH_FIELD)
                     current.exclude = evaluate(exclude.value(), depth + 1);
@@ -218,7 +220,8 @@ private:
             } else {
                 const auto target = string(expr["target"].value());
                 int matches = 0;
-                for (auto block : file.metadata["blocks"].get_array().value()) {
+                const simdjson::dom::array blocks = file.metadata["blocks"].get_array().value();
+                for (auto block : blocks) {
                     if (string(block["target"].value()) != target) continue;
                     if (++matches > 1) throw std::invalid_argument("Block target is ambiguous");
                     first = line(block["first"].value(), 1);
