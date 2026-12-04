@@ -34,7 +34,7 @@ CL1 and CL2 come before F1 writes much data. CL3 and then CL5 follow.
 
 **CL1 as built (2026-12-02):** `FileLogHeader` states `scope`, `class` and `sealed`; a member at its default is not written; `FileLog::open` refuses a sealed
 log. `Store::conflicts()` counts a different event under a seen writer and lamport; the first delivery stays. **Not covered:** a store without retained events
-and the part before a restored checkpoint cannot compare, the git-ref segment header has none of the three fields, and nothing seals a log yet (CL5 needs that).
+and the part before a restored checkpoint cannot compare. The git-ref segment header has none of the three fields. Directory log sealing is covered under CL5.
 
 **CL2 as built (2026-12-02):** `BodyStore` (`put` gives the content id, `get` reads it back) with `MemoryBodyStore` in the library and `FileBodyStore` in the
 application: one uncompressed file a body, written under a temporary name and renamed; a damaged body is not returned, and putting it again repairs it. No
@@ -58,7 +58,11 @@ Directory-entry durability on Windows and a shared Sub0Platform directory sync A
 Scoped writers use `FileLog::openScoped`. They open under the directory root's admission lock and hold only their own segment lease
 while appending. Sealing takes all leases in the subtree before writing a persistent closure marker. The marker rejects new writers and descendants,
 survives removal, and lets a retry finish a partially sealed scope. Archiving shares the admission lock with sealing and removal. The caller still
-lists body ids. A `git bundle` form and the command line remain open.
+lists body ids. The archive must be outside managed scope roots so it cannot re-enter the live event stream.
+
+The native CLI exposes `sub0canvas scope seal ROOT SCOPE`, `sub0canvas scope archive ROOT SCOPE DESTINATION [--body ID]...`, and
+`sub0canvas scope verify ARCHIVE`. To replay elsewhere, `sub0canvas scope events ARCHIVE` exports verified NDJSON in Canvas merge order.
+A `git bundle` form remains open.
 
 **Measured before moving a consumer's capture onto bodies (2026-12-02):** one run, 146 captured calls, 3.8 MB. Storing each whole message once would save about
 10% within a job and 15% across the run, so the repetition the compression figures below suggested is mostly *within* differing messages, not whole repeats.

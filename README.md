@@ -243,6 +243,20 @@ The importable API includes a context-managed `BrowseSession` and typed file, tr
 The app shares the native viewer's layout, pinned source ranges and paging. Enable the bundled panel with `--block-details`.
 For the API and frontend comparison, see [Python desktop viewer](docs/GIT_SOURCE.md#python-desktop-viewer).
 
+## Scope archives from the command line
+
+Seal a directory-backed run after its writers close, then archive it to a new directory outside the live scope root.
+
+```sh
+sub0canvas scope seal ./live project/run
+sub0canvas scope archive ./live project/run ./run-archive
+sub0canvas scope verify ./run-archive
+sub0canvas scope events ./run-archive > run-events.ndjson
+```
+
+Archiving leaves the live scope in place. Repeat `--body ID` to copy captured body files from the live root's body store. The `events` command verifies
+the entire archive before writing any events and emits them in Canvas merge order. See [capture and lifetime](docs/sessions/capture-and-lifetime.md).
+
 ## The C++ library (`lib/`)
 
 The canvas tooling that writes `layered-doc-1` lives here too, as a C++23 library, `sub0canvas::sub0canvas` (one static target per module, [docs/MODULES.md](docs/MODULES.md)). It works on its own and does not depend on Sub0Squad. Sub0Squad is its first consumer. Python and CMake block discovery use tree-sitter through the C++ language registry, with the parsers built privately from pinned C sources.

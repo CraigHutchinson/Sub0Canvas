@@ -19,7 +19,7 @@ namespace sub0canvas::app {
 /// Successful sealing closes the scope and its descendants to later writer admission.
 [[nodiscard]] std::expected<std::size_t, std::string> sealScope(const std::filesystem::path& root, std::string_view scope);
 
-/// Copies the sealed scope into a new directory, flushing and verifying a unique sibling staging directory before publication.
+/// Copies the sealed scope into a new directory outside managed scope roots. Flushes and verifies unique sibling staging before publication.
 /// The caller supplies the body ids until the capture records name them. If the final directory sync fails, the verified archive stays published.
 [[nodiscard]] std::expected<void, std::string> archiveScope(const std::filesystem::path& root, std::string_view scope, const std::filesystem::path& destination,
                                                             std::span<const std::string> bodies, const BodyStore& source);

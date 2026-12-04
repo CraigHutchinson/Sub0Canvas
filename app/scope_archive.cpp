@@ -205,6 +205,10 @@ std::expected<void, std::string> archiveScope(const fs::path& root, std::string_
     if (auto ok = checkDestination(destination); !ok) return ok;
     auto access = ScopeAccess::lock(root);
     if (!access) return std::unexpected(access.error());
+    const fs::path parent = destination.has_parent_path() ? destination.parent_path() : fs::path{"."};
+    const auto liveDestination = hasScopeRoot(parent);
+    if (!liveDestination) return std::unexpected(liveDestination.error());
+    if (*liveDestination) return std::unexpected("archive destination must be outside managed scope roots");
     auto barrier = access->closed(scope);
     if (!barrier) return std::unexpected(barrier.error());
     if (!*barrier) return std::unexpected(std::format("scope '{}' must be sealed before archiving", scope));
@@ -212,7 +216,6 @@ std::expected<void, std::string> archiveScope(const fs::path& root, std::string_
     if (!read) return std::unexpected(read.error());
     for (const ScopeSegment& s : read->segments)
         if (!s.sealed) return std::unexpected(std::format("{} is not sealed", s.name));
-    const fs::path parent = destination.has_parent_path() ? destination.parent_path() : fs::path{"."};
     auto temporary = makeStagingDirectory(parent);
     if (!temporary) return std::unexpected(temporary.error());
     auto ok = build(root, *read, scope, *temporary, bodies, source);

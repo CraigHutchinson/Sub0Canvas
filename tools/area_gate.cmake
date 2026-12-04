@@ -82,7 +82,7 @@ else()
       endforeach()
     elseif(path MATCHES "^(lib/|bench/|cmake/|perf/metrics\\.json$|CMakeLists\\.txt$|tools/(area_gate|check_modules|modules_read)\\.cmake$)")
       list(APPEND changed ${MODULES})   # shared by every area
-    elseif(path MATCHES "^app/")
+    elseif(path MATCHES "^app/|^tools/check_(fold|scope)_cli[.]cmake$")
       set(appChanged TRUE)
     elseif(path MATCHES "^(src/|test/|wasm/|index\\.html$|tools/.*\\.m?js$)")
       set(webChanged TRUE)

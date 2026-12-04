@@ -103,6 +103,10 @@ int main()
         CHECK_EQ(slurp(root / "p/r1/run.ndjson"), after);
     }
 
+    // An archive under the live root would be scanned again as live segments.
+    CHECK(!app::archiveScope(root, "p/r1", root / "archives" / "r1", wanted, bodies).has_value());
+    CHECK(!fs::exists(root / "archives"));
+
     // A body that is not held refuses the archive.
     const std::vector<std::string> missing{std::string(40, '0')};
     CHECK(!app::archiveScope(root, "p/r1", archive, missing, bodies).has_value());

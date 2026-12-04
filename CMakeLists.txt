@@ -114,7 +114,7 @@ if(SUB0CANVAS_TOP_LEVEL OR SUB0CANVAS_BUILD_TESTING OR SUB0CANVAS_BUILD_IO OR SU
   endif()
 endif()
 if(SUB0CANVAS_TOP_LEVEL)
-  add_executable(sub0canvas_app app/sub0canvas.cpp app/history.cpp app/browse.cpp app/fold.cpp app/review_cli.cpp)
+  add_executable(sub0canvas_app app/sub0canvas.cpp app/history.cpp app/browse.cpp app/fold.cpp app/review_cli.cpp app/scope_cli.cpp)
   set_target_properties(sub0canvas_app PROPERTIES OUTPUT_NAME sub0canvas)
   target_compile_options(sub0canvas_app PRIVATE ${SUB0CANVAS_STRICT})
   target_include_directories(sub0canvas_app PRIVATE lib/src)     # json_util.hpp: one JSON writer for the library and its tools
@@ -322,6 +322,10 @@ if(SUB0CANVAS_BUILD_TESTING)
       -DFOLD_EXE=$<TARGET_FILE:sub0canvas_app> -DFOLD_TEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/test-fold-cli
       -P ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_fold_cli.cmake)
     set_property(GLOBAL APPEND PROPERTY SUB0CANVAS_AREA_TESTS "test_fold_cli=app")
+    add_test(NAME test_scope_cli COMMAND ${CMAKE_COMMAND}
+      -DSCOPE_EXE=$<TARGET_FILE:sub0canvas_app> -DSCOPE_TEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/test-scope-cli
+      -P ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_scope_cli.cmake)
+    set_property(GLOBAL APPEND PROPERTY SUB0CANVAS_AREA_TESTS "test_scope_cli=app")
   endif()
   if(SUB0CANVAS_VERIFY_REFLECTION)
     set_target_properties(test_native_block_table PROPERTIES CXX_STANDARD 23 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS NO)

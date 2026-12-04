@@ -317,6 +317,7 @@ int historyCommand(int argc, char** argv);
 int browseCommand(int argc, char** argv);
 int foldCommand(int argc, char** argv);
 int reviewCommand(int argc, char** argv);
+int scopeCommand(int argc, char** argv);
 }
 
 int main(int argc, char** argv)
@@ -337,7 +338,7 @@ int main(int argc, char** argv)
         std::println("{}", *output);
         return 0;
     }
-    if (command != "snapshot" && command != "history" && command != "browse" && command != "fold" && command != "review") {
+    if (command != "snapshot" && command != "history" && command != "browse" && command != "fold" && command != "review" && command != "scope") {
         eprintln("usage: sub0canvas snapshot --repo DIR [--rev REV] [--history N] [--max-files N] [--max-file-bytes N] [--] PATHSPEC...");
         eprintln("       sub0canvas history --repo DIR [--rev REV] [--max N] [--checkpoint N] [--no-follow] [--name NAME]... [--blocks | --blocks-binary | --blocks-native | --blocks-json] [--] PATH...");
         eprintln("       sub0canvas browse REPO REV cli|libgit2");
@@ -345,10 +346,12 @@ int main(int argc, char** argv)
         eprintln("       sub0canvas fold --request < request.json");
         eprintln("       sub0canvas view < request.json");
         eprintln("       sub0canvas review <command> --as person/NAME|agent/NAME ...   (sub0canvas review --help)");
+        eprintln("       sub0canvas scope <command> ...    (sub0canvas scope --help)");
         return 2;
     }
     try {
         if (!app::setBinaryStdout()) fail("could not set binary output mode");   // the output is bytes
+        if (command == "scope") return app::scopeCommand(argc, argv);
         if (command == "review") return sub0canvas::app::reviewCommand(argc, argv);
         if (command == "browse") return sub0canvas::app::browseCommand(argc, argv);
         if (command == "fold") return sub0canvas::app::foldCommand(argc, argv);
