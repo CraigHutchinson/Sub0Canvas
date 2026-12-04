@@ -59,6 +59,7 @@ std::expected<BrowsePage, BrowseError> BrowseSession::tree(std::string_view path
         std::string folder(path);
         auto found = source_.children(revision_, folder);
         if (!found) return std::unexpected(BrowseError::folderUnavailable);
+        entriesListed_ += found->size();
         folders_.emplace_front(std::move(folder), std::move(*found));
         if (folders_.size() > kFolderCache) folders_.pop_back();
         entries = &folders_.front().second;
@@ -126,7 +127,7 @@ std::expected<BrowseFile, BrowseError> BrowseSession::file(std::string_view path
 
 BrowseStats BrowseSession::stats() const
 {
-    return {source_.commands().size(), oidReads_, pathReads_};
+    return {source_.commands().size(), oidReads_, pathReads_, entriesListed_};
 }
 
 }  // namespace sub0canvas::io

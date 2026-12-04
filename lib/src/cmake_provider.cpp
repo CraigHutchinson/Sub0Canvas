@@ -1,5 +1,7 @@
 #include "cmake_provider.hpp"
 
+#include "sub0canvas/cmake_syntax.hpp"
+
 #include "outline_targets.hpp"
 #include "treesitter_engine.hpp"
 
@@ -35,22 +37,49 @@ TSNode arguments(TSNode node)
     return namedChild(node, "argument_list");
 }
 
-std::string commandName(TSNode node, std::string_view text)
+bool cpmCall(std::string_view name)
 {
-    auto name = std::string(sourceOf(namedChild(node, "identifier"), text));
     constexpr std::string_view cpm = "cpmaddpackage";
-    if (!std::ranges::equal(name, cpm, [](unsigned char value, char lower) { return std::tolower(value) == lower; })) return name;
+    return std::ranges::equal(name, cpm, [](unsigned char value, char lower) { return std::tolower(value) == lower; });
+}
+
+struct CpmArguments { std::string_view name, ref; };
+
+CpmArguments cpmArguments(TSNode node, std::string_view text)
+{
+    CpmArguments result;
     const auto args = arguments(node);
-    if (ts_node_is_null(args)) return name;
-    bool packageNext = false;
+    if (ts_node_is_null(args)) return result;
+    std::string_view option;
     for (auto arg = ts_node_named_child(args, 0); !ts_node_is_null(arg); arg = ts_node_next_named_sibling(arg)) {
         if (kindOf(arg) != "argument") continue;
         const auto literal = literalArgument(arg, text);
-        if (packageNext) {
-            if (!literal.empty()) name += "(" + std::string(literal) + ")";
-            break;
+        if (option == "NAME") {
+            result.name = literal;
+            option = {};
+            continue;
         }
-        packageNext = literal == "NAME";
+        if (option == "GIT_TAG") {
+            auto ref = sourceOf(arg, text);
+            if (ref.size() >= 2 && ref.starts_with('"') && ref.ends_with('"')) {
+                ref.remove_prefix(1);
+                ref.remove_suffix(1);
+            }
+            if (!ref.empty() && ref.find_first_of("$; \t\r\n\\") == ref.npos) result.ref = ref;
+            option = {};
+            continue;
+        }
+        option = literal;
+    }
+    return result;
+}
+
+std::string commandName(TSNode node, std::string_view text)
+{
+    auto name = std::string(sourceOf(namedChild(node, "identifier"), text));
+    if (cpmCall(name)) {
+        const auto package = cpmArguments(node, text).name;
+        if (!package.empty()) name += "(" + std::string(package) + ")";
     }
     return name;
 }
@@ -93,6 +122,22 @@ void projectCMake(TSParser*, const Tree& tree, std::string_view text, OutlineDet
 }
 
 }  // namespace
+
+std::vector<CpmDeclaration> cmakeCpmDeclarations(std::string_view text)
+{
+    if (text.starts_with("\xef\xbb\xbf")) text.remove_prefix(3);
+    auto* parser = detail::syntax::parserFor(tree_sitter_cmake());
+    if (!parser || !detail::syntax::fitsOffsets(text)) return {};
+    const auto tree = detail::syntax::parse(parser, text);
+    std::vector<CpmDeclaration> declarations;
+    detail::syntax::walk(tree, [&](TSNode node) {
+        if (kindOf(node) != "normal_command" || ts_node_has_error(node) ||
+            !cpmCall(sourceOf(namedChild(node, "identifier"), text))) return;
+        const auto args = cpmArguments(node, text);
+        declarations.push_back({std::string(args.name), std::string(args.ref), lineOf(ts_node_start_point(node)), lineOf(ts_node_end_point(node))});
+    });
+    return declarations;
+}
 
 const OutlineProvider& detail::treeSitterCMakeProvider()
 {

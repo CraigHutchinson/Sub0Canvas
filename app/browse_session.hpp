@@ -46,9 +46,9 @@ struct BrowseFile {
     std::vector<BrowseBlock> blocks;
 };
 
-/// Git subprocess count and file lookup counts for the current session.
+/// Git subprocesses, file lookups and materialized directory entries for the current session.
 struct BrowseStats {
-    std::size_t gitCommands, oidReads, pathReads;
+    std::size_t gitCommands, oidReads, pathReads, entriesListed;
 };
 
 /// Read-only access to a local Git revision. Call a session from one thread at a time. Results own their data.
@@ -83,7 +83,7 @@ private:
     app::GitSource source_;
     std::string revision_;
     std::list<Folder> folders_;
-    std::size_t oidReads_ = 0, pathReads_ = 0;
+    std::size_t oidReads_ = 0, pathReads_ = 0, entriesListed_ = 0;
 };
 
 }  // namespace sub0canvas::io

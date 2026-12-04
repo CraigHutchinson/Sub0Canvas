@@ -141,7 +141,8 @@ PYBIND11_MODULE(_browse, module)
     py::class_<io::BrowseStats>(module, "BrowseStats")
         .def_readonly("git_commands", &io::BrowseStats::gitCommands)
         .def_readonly("oid_reads", &io::BrowseStats::oidReads)
-        .def_readonly("path_reads", &io::BrowseStats::pathReads);
+        .def_readonly("path_reads", &io::BrowseStats::pathReads)
+        .def_readonly("entries_listed", &io::BrowseStats::entriesListed);
 
     py::class_<PythonSession>(module, "BrowseSession")
         .def(py::init([](const py::object& repo, std::string revision, std::string backend) {

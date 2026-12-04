@@ -468,8 +468,9 @@ level and independent mount pins. The existing `Workspace` continues to own sess
   children before reading any file bodies. An adapter that lacks bounded children must surface that limitation. Counts and diagnostics obey the same
   visibility scope as source reads. A commit pin covers committed content. A dirty worktree needs a captured snapshot to be reproducible.
 
-The [read-only workspace spike](sessions/folding/08-workspace-surface-spike.md) tests the data boundary before F8 fixes public addresses. Production F8
-uses F4's shared budget and its existing single-repository folding rules. Revisions, histories and write boundaries remain per repository.
+The [headless workspace fixture and Squad run](GIT_SOURCE.md#repeatable-headless-workspace-check) exercise the row boundary. The
+[F8 workspace surface](sessions/folding/08-workspace-surface.md) uses F4's shared budget and its single-repository folding rules. Revisions,
+histories and write boundaries remain per repository.
 
 ### 11.11 Owner choices (default in bold)
 

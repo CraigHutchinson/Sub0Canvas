@@ -93,8 +93,30 @@ and added 15. The reconciliation held two old brace matches for review: embedded
 Functions and macros carry identities. Commands of three or more lines are navigable in the shared Git browse result with an empty identity field.
 At the same pin the browse worker exposes all seven declarations. From the Squad checkout,
 `sub0canvas fold cmake/dependencies.cmake --open 'CPMAddPackage(Sub0Canvas)'` opens lines 58–62.
-Dynamic command arguments can still be folded as source. The [workspace spike](sessions/folding/08-workspace-surface-spike.md) owns package resolution
+Dynamic command arguments can still be folded as source. The [F8 workspace surface](sessions/folding/08-workspace-surface.md) owns package resolution
 and replacing the browse projection with the shared workspace rows.
+
+### Repeatable headless workspace check
+
+Run `test_workspace_browse` through CTest for the two-repository fixture. It tests two workspace roots, shared repository identity, duplicate paths,
+qualified block selection, unresolved and cyclic dependencies, hidden mounts and a branch advance under an existing pin. Its ordered rows carry the
+parent indices used by a tree. The headless test checks that traversal and the flat row order agree.
+
+Run the same C++ composition against the actual configured Squad build:
+
+```sh
+cmake -DBUILD=/path/to/squad-build -DOUTPUT=/path/to/local/squad-cpm.tsv -P tools/export_cpm_sources.cmake
+/path/to/canvas-build/test_workspace_browse --squad /path/to/Sub0Squad /path/to/Sub0Canvas /path/to/local/squad-cpm.tsv
+```
+
+The local TSV carries configured checkout paths. Keep it with the build. The test reads the pinned CMake source for declaration spans and requested refs,
+then uses the inventory to bind an observed source to an explicitly supplied mount. With Squad at `8a66bd7`, the build reported 11 configured packages,
+seven direct declarations and 79 visible rows. The closed Canvas mount made zero Git calls. Opening its root and one file made one listing call and one
+text read. Real checkout paths stay out of the structured rows.
+
+The wide fixture returns 128 children on the first page. The `entriesListed` counter records 129 materialized immediate children on the cold listing
+and zero additional entries on the next cached page. This separates page size from backend work. F8 still needs to settle the bound for a cold, very
+wide directory.
 
 ## Native desktop viewer
 

@@ -53,7 +53,7 @@ const walkPage = String.raw`
         }
         await visit(document.getElementById('browse-tree'));
         const elapsedMs = performance.now() - started;
-        const backend = control.replay ? { gitCommands: 0, oidReads: 0, pathReads: 0 } : await app.stats();
+        const backend = control.replay ? { gitCommands: 0, oidReads: 0, pathReads: 0, entriesListed: 0 } : await app.stats();
         if (!control.keep) await app.close();
         return { elapsedMs, files, folders, folderPaint, filePaint, blockLayout, blockPaint, backend, requests: control.replay ? app.metrics.slice(firstRequest) : app.metrics };
     })().then(done, error => done({ error: error.message }));
@@ -104,7 +104,7 @@ export async function measureWalk({ go, waitFor, asyncScript, browser, root }) {
             initialSession: stage('session', 'elapsedMs'), rootPaint: stage('rootPaint', 'elapsedMs'), backendFile: stage('file', 'serverMs'), fetchFile: stage('file', 'elapsedMs'),
             fileJson: stage('file', 'parseMs'), folderPaint: stats(measured.folderPaint), filePaint: stats(measured.filePaint),
             blockLayout: stats(measured.blockLayout), blockPaint: stats(measured.blockPaint), gitCommands: measured.backend.gitCommands,
-            oidReads: measured.backend.oidReads, pathReads: measured.backend.pathReads };
+            oidReads: measured.backend.oidReads, pathReads: measured.backend.pathReads, entriesListed: measured.backend.entriesListed };
         console.log(JSON.stringify(measured.summary));
         results.push(measured);
     }

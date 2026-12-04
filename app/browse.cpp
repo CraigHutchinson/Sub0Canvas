@@ -51,7 +51,7 @@ std::string request(io::BrowseSession& session, simdjson::dom::parser& parser, s
     if (op == "stats") {
         const auto stats = session.stats();
         out.kv("gitCommands", static_cast<std::int64_t>(stats.gitCommands)).kv("oidReads", static_cast<std::int64_t>(stats.oidReads))
-            .kv("pathReads", static_cast<std::int64_t>(stats.pathReads));
+            .kv("pathReads", static_cast<std::int64_t>(stats.pathReads)).kv("entriesListed", static_cast<std::int64_t>(stats.entriesListed));
     } else if (op == "file" && !path.empty()) {
         const auto file = session.file(path);
         if (!file) return failure(errorName(file.error()));
