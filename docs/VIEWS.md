@@ -217,6 +217,36 @@ on the spans it selects. In an ordered stack, the physics view can therefore col
 the detail underneath it. Layers can themselves reference composite views. The native sweep resolves ordered directives in one pass over sorted boundaries.
 A session's final local patch can override detail or exclude coverage. It is distinct from the source refresh delta in section 3.
 
+### Appending a saved selection across files
+
+The Folding Lab proves this on its pinned sample mount. **Append** adds another selection to the receiving view. It keeps the receiver's current
+selection and presents newly introduced files after the existing files in the flat document. The tree can still use workspace order.
+Default composition is additive union. An ordered override remains an explicit stack operation.
+
+| Operation | What the receiving view stores | What happens on publication |
+|---|---|---|
+| **Append reference** | Stable definition ID, accepted revision, source pins, and the update policy | Keep the accepted revision by default. A review or follow policy can advance it. |
+| **Append copy** | A local snapshot of the authorized, evaluated selection at its source pins, with requested detail and optional origin metadata | The copy stays at its own pins. Changes to the origin's definition or dependencies do not change it. |
+
+A copy captures the selection before the renderer lowers detail to fit the budget. Both forms carry source selections. Source bytes, scratch edits, write authority, and copied access rights stay outside the bookmark. Opening, sharing, or re-pinning either form checks
+authorization at the referenced mounts. A copied selection carries its evaluated spans and has no live dependency on its origin or
+transitive model definitions. The origin ID and revision can still be shown as provenance.
+
+On overlap, coalesce spans by mount, file, and source revision. Keep one presentation entry for the file and take the greater requested
+detail on overlapping spans. When the same mounted file is already present at a different revision, surface the conflict and keep the
+receiving view unchanged until the user chooses a pin or an explicit comparison. The receiving workspace fits one budget across both
+selections, with its recent explicit unfolds taking priority. Budget reductions leave the stored selection and bookmark reproducible.
+
+For example, a gameplay session can append the tagged **Maths & Geometry** selection to show geometry headers alongside its current
+source. A reference can preview updated geometry coverage when the team publishes it. A copy keeps the original pinned selection while
+the developer makes local changes to which blocks it shows. Tags find definitions. Sessions store the selected IDs and revisions so a
+newly tagged view cannot silently enter an existing composition.
+
+The lab's `append` operation takes `as: "reference"` or `as: "copy"`. `project-workspace` builds one ordered batch for the
+CLI or SDK, then applies the native workspace budget after clipping each file to authorized spans. Interactive fold actions are retained
+per file during the lab session. Bookmarks capture the composed selection and source pins. F8 still owns the product tree, multi-mount
+authorization, and resolving conflicting or historical pins through the shared anchor resolver.
+
 ### Publication and delivery
 
 The loopback provider serves `saved-view-1` operations at `POST /fold-lab/views`. Open returns an actor credential, session token, feed key,

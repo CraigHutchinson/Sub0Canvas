@@ -17,10 +17,13 @@
             <h2 id="project">Worked project</h2>
             <details id="saved-views">
                 <summary>Saved views</summary>
+                <label for="saved-tag">Filter by tag</label>
+                <input id="saved-tag" type="search" spellcheck="false">
                 <label for="saved-resource">Catalog resource</label>
                 <select id="saved-resource"></select>
                 <div class="actions">
-                    <button id="saved-attach">Import view</button>
+                    <button id="saved-attach">Append reference</button>
+                    <button id="saved-copy-selection">Append copy</button>
                     <button id="saved-preview">Preview update</button>
                     <button id="saved-accept" disabled>Accept update</button>
                     <button id="saved-publish">Publish example</button>
@@ -87,7 +90,10 @@
                     <pre tabindex="0" aria-label="Plain-text canvas"><code id="raw-canvas-text"></code></pre>
                 </details>
             </div>
+            <div id="workspace-before"></div>
+            <h3 id="workspace-current" class="workspace-heading" hidden></h3>
             <div id="rows" class="rows" aria-label="Folded file content"></div>
+            <div id="workspace-after"></div>
         </section>
     </main>
 </body>

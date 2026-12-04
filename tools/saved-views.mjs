@@ -76,8 +76,51 @@ function prepare(catalog, actor, expression, baseline, bindings = {}, additions 
     return { expression: current, baseline: old, refs, dependencies, selectors };
 }
 
+function union(expressions, first = 0, last = expressions.length) {
+    if (first === last) return empty;
+    if (last - first === 1) return expressions[first];
+    const middle = first + Math.floor((last - first) / 2);
+    return combine(union(expressions, first, middle), union(expressions, middle, last));
+}
+
+const levels = new Set(['line', 'names', 'signatures', 'declarations', 'full']);
+const pathsIn = (spans) => [...new Set(spans.map(({ path }) => path))];
+const rememberPaths = (state, spans) => { state.fileOrder = [...new Set([...state.fileOrder, ...pathsIn(spans)])]; };
+
+function copyExpression(copy) {
+    return union(copy.spans.map(({ mount, path, revision, first, last, level }) =>
+        ({ op: 'range', mount, path, pin: revision, first, last, level })));
+}
+
+function normalizeCopies(source, copies) {
+    requireView(Array.isArray(copies) && copies.length <= 32 && Buffer.byteLength(JSON.stringify(copies)) <= 20 * 1024,
+        'Copied selections exceed the bookmark limit', 413, 'too-large');
+    return copies.map((copy) => {
+        requireView(isViewId(copy?.origin?.id) && isRevision(copy.origin.revision) && Array.isArray(copy.spans),
+            'Invalid copied selection');
+        const spans = copy.spans.map((span) => {
+            const file = source.files.get(span?.path);
+            requireView(file && span.mount === file.mount && span.revision === file.revision,
+                'Copied selection source is unavailable', 422, 'unresolved');
+            const { mount, path, revision, first, last, level } = span;
+            requireView(Number.isInteger(first) && Number.isInteger(last) &&
+                first >= 1 && last >= first && last <= file.lines && levels.has(level), 'Invalid copied source range');
+            return { mount, path, revision, first, last, level };
+        });
+        return { origin: { id: copy.origin.id, revision: copy.origin.revision }, spans };
+    });
+}
+
+function normalizeBase(source, base) {
+    if (base == null) return null;
+    const file = source.files.get(base.path);
+    requireView(base.op === 'file' && file && base.mount === file.mount && base.pin === file.revision &&
+        levels.has(base.level), 'Base file source is unavailable', 422, 'unresolved');
+    return { ...scope(file.path, base.level), pin: file.revision };
+}
+
 function expressionOf(state) {
-    const shared = state.imports.map(ref).reduce((left, right) => combine(left, right), empty);
+    const shared = union([...(state.base ? [state.base] : []), ...state.imports.map(ref), ...state.copies.map(copyExpression)]);
     const local = state.local ? combine(shared, state.local, 'patch') : shared;
     return state.exclude ? { op: 'patch', left: local, right: empty, exclude: state.exclude } : local;
 }
@@ -270,6 +313,7 @@ export function savedViewRoutes(root, executable) {
         const next = await authorizedProjection(source, session, proposed, input.mode, res);
         const compare = (before, after) => modeCall(input.mode, 'evaluate_view_json', { coverage: { before, after } }, res);
         const { changes } = await compare(old.spans, next.spans);
+        rememberPaths(proposed, next.spans);
         let masked = [];
         if (input.op === 'preview' && (session.state.local || session.state.exclude)) {
             const strip = (state) => ({ ...state, local: null, exclude: null });
@@ -305,7 +349,8 @@ export function savedViewRoutes(root, executable) {
             }
             if (!updates.length) return {};
             const proposed = choose(session, updates);
-            await authorizedProjection(source, session, proposed, mode, res);
+            const selection = await authorizedProjection(source, session, proposed, mode, res);
+            rememberPaths(proposed, selection.spans);
             const dependencies = importsOf(session.actor, proposed);
             requireView(current === session.state && updates.every((item) => catalog.get(item.id, null, session.actor).revision === item.revision),
                 'A newer publication arrived during refresh', 409, 'stale-review');
@@ -325,7 +370,7 @@ export function savedViewRoutes(root, executable) {
         const token = randomBytes(24).toString('hex'), actor = 'actor-' + revisionOf(identity).slice(0, 32);
         const session = { token, actor, feed: randomBytes(24).toString('hex'), generation: 0,
             dependencies: new Map(), explicit: new Set(), known: new Set(), delivered: new Set(), expires: Date.now() + 60 * 60 * 1000,
-            state: { imports: [], local: null, exclude: null, models: {}, policies: {} } };
+            state: { imports: [], copies: [], base: null, fileOrder: [], local: null, exclude: null, models: {}, policies: {} } };
         if (input.watch) {
             requireView(Array.isArray(input.watch) && input.watch.length <= 32 && input.watch.every(isViewId), 'Invalid watch list');
             for (const id of input.watch) { catalog.get(id, null, actor); session.explicit.add(id); }
@@ -484,13 +529,36 @@ export function savedViewRoutes(root, executable) {
                 const dependencies = [...prepare(catalog, actor, document.expression).dependencies.values()];
                 return send({ package: { document, dependencies } });
             }
-            if (op === 'attach' || op === 'patch' || op === 'restore' || op === 'policy') {
+            if (['attach', 'append', 'patch', 'restore', 'policy'].includes(op)) {
                 const generation = session.generation;
                 let state = structuredClone(session.state);
-                if (op === 'attach') {
+                let copiedOrigin;
+                if (op === 'attach' || op === 'append') {
                     const document = catalog.get(resource, input.revision, actor);
-                    requireView(document.kind === 'view', 'Attach a saved view');
-                    state.imports = [...state.imports.filter((entry) => entry.id !== resource), ref(document)];
+                    requireView(document.kind === 'view', 'Select a saved view');
+                    if (op === 'append' && input.base) {
+                        requireView(!state.base && state.imports.length === 0 && state.copies.length === 0 && !state.local,
+                            'The session already has a base selection', 409, 'conflict');
+                        const file = source.files.get(input.base.path);
+                        requireView(file && levels.has(input.base.level), 'Base file source is unavailable', 422, 'unresolved');
+                        state.base = { ...scope(file.path, input.base.level), pin: file.revision };
+                    }
+                    if (op === 'append') {
+                        requireView(input.as === 'copy' || input.as === 'reference', 'Append as copy or reference');
+                        const before = await authorizedProjection(source, session, state, mode, res);
+                        rememberPaths(state, before.spans);
+                    }
+                    if (op === 'append' && input.as === 'copy') {
+                        const snapshot = await evaluate(source, actor, ref(document), undefined, { mode, bindings: state.models }, res);
+                        const copy = { origin: { id: document.id, revision: document.revision }, spans: snapshot.spans };
+                        if (!state.copies.some((entry) => revisionOf(entry) === revisionOf(copy))) state.copies.push(copy);
+                        state.copies = normalizeCopies(source, state.copies);
+                        copiedOrigin = ref(document);
+                    } else {
+                        const index = state.imports.findIndex((entry) => entry.id === resource);
+                        if (index === -1) state.imports.push(ref(document));
+                        else if (op === 'attach') state.imports[index] = ref(document);
+                    }
                     requireView(state.imports.length <= 32, 'Too many view imports');
                 } else if (op === 'patch') {
                     state.local = input.expression ?? null;
@@ -500,22 +568,31 @@ export function savedViewRoutes(root, executable) {
                     requireView(bookmark?.format === 'canvas-bookmark-1' && bookmark.pin === source.pin,
                         'Bookmark source is unavailable', 422, 'unresolved');
                     requireView(Array.isArray(bookmark.imports) && bookmark.imports.length <= 32, 'Invalid bookmark');
-                    state = { imports: bookmark.imports, local: bookmark.local, exclude: bookmark.exclude,
+                    const copies = normalizeCopies(source, bookmark.copies ?? []);
+                    const fileOrder = bookmark.fileOrder ?? [];
+                    const base = normalizeBase(source, bookmark.base);
+                    requireView(Array.isArray(fileOrder) && fileOrder.length <= source.files.size &&
+                        new Set(fileOrder).size === fileOrder.length && fileOrder.every((path) => source.files.has(path)),
+                        'Invalid bookmark file order');
+                    state = { imports: bookmark.imports, copies, base, fileOrder, local: bookmark.local, exclude: bookmark.exclude,
                         models: bookmark.models ?? {}, policies: {} };
                 } else {
                     requireView(session.dependencies.has(resource) && ['review', 'auto'].includes(input.policy), 'Invalid update policy');
                     state.policies[resource] = input.policy;
                 }
-                await authorizedProjection(source, session, state, mode, res);
+                const selection = await authorizedProjection(source, session, state, mode, res);
+                rememberPaths(state, selection.spans);
                 const dependencies = importsOf(actor, state);
+                if (copiedOrigin) prepare(catalog, actor, copiedOrigin, undefined, state.models);
                 requireView(generation === session.generation, 'Session changed; retry', 409, 'stale-review');
                 install(session, state, dependencies);
                 return send({ generation: session.generation, heads: heads(session), cursor: catalog.token(session.token) });
             }
             if (op === 'bookmark') {
                 importsOf(actor, session.state);
-                const { imports, models, local, exclude } = session.state;
-                return send({ bookmark: { format: 'canvas-bookmark-1', pin: source.pin, imports, models, local, exclude } });
+                const { imports, models, local, exclude, base, copies, fileOrder } = session.state;
+                return send({ bookmark: { format: 'canvas-bookmark-1', pin: source.pin, imports, models, local, exclude,
+                    ...(base && { base }), ...(copies.length && { copies }), ...(fileOrder.length && { fileOrder }) } });
             }
             if (op === 'preview' || op === 'accept') {
                 requireView(op === 'preview' || isRevision(input.fingerprint), 'Acceptance requires the reviewed fingerprint');
@@ -529,6 +606,33 @@ export function savedViewRoutes(root, executable) {
                     delete result.generation;
                 }
                 return send(result);
+            }
+            if (op === 'project-workspace') {
+                const saved = session.state;
+                const result = await authorizedProjection(source, session, saved, mode, res);
+                const byPath = new Map();
+                for (const span of result.spans) {
+                    const file = source.files.get(span.path);
+                    requireView(file && span.mount === file.mount && span.revision === file.revision,
+                        'Workspace source pin is unavailable', 422, 'unresolved');
+                    if (!byPath.has(span.path)) byPath.set(span.path, []);
+                    byPath.get(span.path).push(span);
+                }
+                const order = [...new Set([...saved.fileOrder, ...byPath.keys()])].filter((path) => byPath.has(path));
+                const others = input.otherActions ?? [];
+                requireView(Array.isArray(others) && others.length <= source.files.size, 'Invalid workspace folding actions');
+                const actions = new Map([[input.path, { requests: input.requests, requestOrders: input.requestOrders }]]);
+                for (const item of others) {
+                    requireView(item && source.files.has(item.path) && !actions.has(item.path), 'Invalid workspace action file');
+                    actions.set(item.path, { requests: item.requests, requestOrders: item.requestOrders });
+                }
+                const documents = order.map((path) => ({ path, text: source.files.get(path).text, level: 'line',
+                    selection: byPath.get(path), ...actions.get(path), autoExpandBodyLines: input.autoExpandBodyLines }));
+                const rendered = await modeCall(mode, 'fold_json', { documents, budget: input.budget,
+                    textFormat: input.textFormat, lineNumbers: input.lineNumbers }, res);
+                requireView(saved === session.state, 'Session changed; refresh again', 409, 'stale-review');
+                importsOf(actor, saved);
+                return send(rendered);
             }
             if (op === 'project') {
                 const saved = session.state;

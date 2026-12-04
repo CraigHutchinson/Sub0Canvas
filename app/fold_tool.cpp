@@ -10,6 +10,7 @@
 #include <array>
 #include <ranges>
 #include <map>
+#include <set>
 #include <utility>
 
 namespace sub0canvas::io {
@@ -61,21 +62,10 @@ FoldRequest foldSetting(const FileRef& file, std::string_view target, FoldLevel 
     return setting;
 }
 
-std::expected<std::string, std::string> foldToolJson(std::string_view request)
+namespace {
+
+std::expected<FoldTextOptions, std::string> textOptionsOf(const simdjson::dom::object& input)
 {
-    if (request.size() > kMaxFoldToolRequestBytes) return std::unexpected("Folding request exceeds 1 MiB");
-    simdjson::dom::parser parser;
-    const simdjson::padded_string storage(request);
-    simdjson::dom::object input;
-    if (parser.parse(storage).get(input)) return std::unexpected("Expected a folding request object");
-
-    std::string_view path, text, level;
-    if (input["path"].get_string().get(path) || path.empty() || path.size() > 1024 ||
-        input["text"].get_string().get(text) || text.size() > 256 * 1024 ||
-        input["level"].get_string().get(level)) return std::unexpected("Expected path, text and level within the folding limits");
-    const auto initial = parseFoldLevel(level);
-    if (!initial) return std::unexpected("Unknown fold level");
-
     FoldTextOptions textOptions;
     if (const auto field = input["textFormat"]; field.error() != simdjson::NO_SUCH_FIELD) {
         std::string_view format;
@@ -92,14 +82,42 @@ std::expected<std::string, std::string> foldToolJson(std::string_view request)
         textOptions.lineNumbers = *parsed;
     }
 
+    return textOptions;
+}
+
+std::expected<std::optional<std::size_t>, std::string> budgetOf(const simdjson::dom::object& input)
+{
+    const auto budget = input["budget"];
+    if (budget.error() == simdjson::NO_SUCH_FIELD) return std::optional<std::size_t>{};
+    std::uint64_t bytes = 0;
+    if (budget.get_uint64().get(bytes) || bytes > 1024 * 1024) return std::unexpected("Invalid view budget");
+    return std::optional<std::size_t>{static_cast<std::size_t>(bytes)};
+}
+
+struct PlannedDocument
+{
+    FoldFileView file;
+    std::string_view text;
+    bool symbols;
+    std::optional<FoldBudgetAudit> audit;
+};
+
+std::expected<PlannedDocument, std::string> planDocument(const simdjson::dom::object& input, FoldTextOptions textOptions, bool collectDemands)
+{
+    std::string_view path, text, level;
+    if (input["path"].get_string().get(path) || path.empty() || path.size() > 1024 ||
+        input["text"].get_string().get(text) || text.size() > 256 * 1024 ||
+        input["level"].get_string().get(level)) return std::unexpected("Expected path, text and level within the folding limits");
+    const auto initial = parseFoldLevel(level);
+    if (!initial) return std::unexpected("Unknown fold level");
+
     const FileRef file{kWorktreeRevision, std::string(path)};
     FoldSpec spec{*initial, {}};
     spec.textOptions = textOptions;
-    if (const auto budget = input["budget"]; budget.error() != simdjson::NO_SUCH_FIELD) {
-        std::uint64_t bytes = 0;
-        if (budget.get_uint64().get(bytes) || bytes > 1024 * 1024) return std::unexpected("Invalid view budget");
-        spec.budget = static_cast<std::size_t>(bytes);
-    }
+    const auto readBudget = budgetOf(input);
+    if (!readBudget) return std::unexpected(readBudget.error());
+    spec.budget = *readBudget;
+    spec.includeBudgetDemands = collectDemands;
     if (auto threshold = input["autoExpandBodyLines"]; threshold.error() != simdjson::NO_SUCH_FIELD) {
         std::uint64_t lines = 0;
         if (threshold.get_uint64().get(lines) || lines > 256 * 1024) return std::unexpected("Invalid short-body line limit");
@@ -173,6 +191,20 @@ std::expected<std::string, std::string> foldToolJson(std::string_view request)
         }
     }
 
+    std::vector<std::size_t> requestOrders;
+    if (const auto field = input["requestOrders"]; field.error() != simdjson::NO_SUCH_FIELD) {
+        simdjson::dom::array entries;
+        if (!collectDemands || field.get_array().get(entries) || entries.size() != spec.requests.size())
+            return std::unexpected("Expected one workspace order per folding action");
+        for (const auto entry : entries) {
+            std::uint64_t order = 0;
+            if (entry.get_uint64().get(order) || order == 0 || order > 0xffffffffu ||
+                (!requestOrders.empty() && order <= requestOrders.back()))
+                return std::unexpected("Workspace action orders must increase");
+            requestOrders.push_back(static_cast<std::size_t>(order));
+        }
+    }
+
     const MemorySource::Files files{{file.path, std::string(text)}};
     const MemorySource source(files);
     FoldView view;
@@ -180,6 +212,7 @@ std::expected<std::string, std::string> foldToolJson(std::string_view request)
     bool includeAudit = false;
     includeAudit = !input["budgetAudit"].get_bool().get(includeAudit) && includeAudit;
     FoldBudgetAudit audit;
+    std::vector<FoldBudgetDemand> resolvedDemands;
     const auto selection = input["selection"];
     if (selection.error() == simdjson::NO_SUCH_FIELD) {
         bool includeStructure = false;
@@ -187,6 +220,7 @@ std::expected<std::string, std::string> foldToolJson(std::string_view request)
         auto result = foldView(source, {file}, spec, includeAudit ? &audit : nullptr);
         view = std::move(result.front().view);
         structure = std::move(result.front().structure);
+        resolvedDemands = std::move(result.front().budgetDemands);
     } else {
         simdjson::dom::array spans;
         if (selection.get_array().get(spans) || spans.size() > 512) return std::unexpected("Invalid projection selection");
@@ -207,11 +241,18 @@ std::expected<std::string, std::string> foldToolJson(std::string_view request)
         const bool mixed = !selected.empty() && std::ranges::any_of(selected, [&](const auto& span) {
             return span.level != selected.front().level;
         });
-        const bool skippedAdjustment = mixed && std::erase_if(spec.requests, [](const FoldRequest& request) {
+        const auto implicitAdjustment = [](const FoldRequest& request) {
             return request.kind == FoldRequestKind::adjust && request.steps != 0 && !request.referenceLevel;
-        }) != 0;
+        };
+        if (mixed && !requestOrders.empty()) {
+            std::vector<std::size_t> retained;
+            for (std::size_t i = 0; i < spec.requests.size(); ++i)
+                if (!implicitAdjustment(spec.requests[i])) retained.push_back(requestOrders[i]);
+            requestOrders = std::move(retained);
+        }
+        const bool skippedAdjustment = mixed && std::erase_if(spec.requests, implicitAdjustment) != 0;
         const auto budget = std::exchange(spec.budget, std::nullopt);
-        spec.includeBudgetDemands = budget.has_value();
+        spec.includeBudgetDemands = collectDemands || budget.has_value();
         std::vector<FoldBudgetDemand> demands;
         const auto project = [&](FoldLevel ceiling) {
             struct IndexedView { FoldView view; std::vector<const FoldRow*> rows; };
@@ -288,12 +329,42 @@ std::expected<std::string, std::string> foldToolJson(std::string_view request)
                 view.rows.push_back({FoldRowKind::notice, std::vformat(message, std::make_format_args(fit.bytes, *budget))});
             }
         }
+        if (collectDemands) resolvedDemands = std::move(demands);
         if (skippedAdjustment)
             view.rows.push_back({FoldRowKind::notice, "(select a reference level or set an exact summary for a mixed-detail view)"});
     }
+    if (!requestOrders.empty())
+        for (auto& demand : resolvedDemands) demand.order = requestOrders.at(demand.order - 1);
+    bool symbols = false;
+    symbols = !input["symbols"].get_bool().get(symbols) && symbols;
+    return PlannedDocument{{file, Presence::present, std::move(view), std::move(structure), std::move(resolvedDemands)},
+        text, symbols, includeAudit ? std::optional(std::move(audit)) : std::nullopt};
+}
+
+void writeBudgetAudit(json::Writer& out, const FoldBudgetAudit& audit)
+{
+    out.key("budgetAudit").beginObject().kv("limit", static_cast<std::int64_t>(audit.limit))
+        .kv("requestedBytes", static_cast<std::int64_t>(audit.requestedBytes))
+        .kv("finalBytes", static_cast<std::int64_t>(audit.finalBytes))
+        .kv("rowsExamined", static_cast<std::int64_t>(audit.rowsExamined))
+        .kv("candidates", static_cast<std::int64_t>(audit.candidates)).kvBool("minimum", audit.usedMinimum)
+        .key("reductions").beginArray();
+    for (const auto& decision : audit.reductions)
+        out.beginObject().kv("path", decision.path).kv("first", decision.first).kv("last", decision.last)
+            .kv("requestOrder", static_cast<std::int64_t>(decision.requestOrder))
+            .kv("bytesBefore", static_cast<std::int64_t>(decision.bytesBefore))
+            .kv("bytesAfter", static_cast<std::int64_t>(decision.bytesAfter)).endObject();
+    out.endArray().endObject();
+}
+
+void writeDocument(json::Writer& out, const PlannedDocument& document, FoldTextOptions textOptions)
+{
+    const auto& view = document.file.view;
+    const auto& structure = document.file.structure;
+    const std::string_view path = document.file.file.path;
+    const auto text = document.text;
     const auto lines = structure ? scan::splitViews(text) : std::vector<std::string_view>{};
-    json::Writer out;
-    out.beginObject().kv("path", file.path).kv("rendered", renderFoldView(view, textOptions)).key("rows").beginArray();
+    out.beginObject().kv("path", path).kv("rendered", renderFoldView(view, textOptions)).key("rows").beginArray();
     for (const auto& row : view.rows) {
         out.beginObject();
         if (row.kind == FoldRowKind::source) {
@@ -329,22 +400,8 @@ std::expected<std::string, std::string> foldToolJson(std::string_view request)
         }
         out.endArray().endObject();
     }
-    if (includeAudit) {
-        out.key("budgetAudit").beginObject().kv("limit", static_cast<std::int64_t>(audit.limit))
-            .kv("requestedBytes", static_cast<std::int64_t>(audit.requestedBytes))
-            .kv("finalBytes", static_cast<std::int64_t>(audit.finalBytes))
-            .kv("rowsExamined", static_cast<std::int64_t>(audit.rowsExamined))
-            .kv("candidates", static_cast<std::int64_t>(audit.candidates)).kvBool("minimum", audit.usedMinimum)
-            .key("reductions").beginArray();
-        for (const auto& decision : audit.reductions)
-            out.beginObject().kv("path", decision.path).kv("first", decision.first).kv("last", decision.last)
-                .kv("requestOrder", static_cast<std::int64_t>(decision.requestOrder))
-                .kv("bytesBefore", static_cast<std::int64_t>(decision.bytesBefore))
-                .kv("bytesAfter", static_cast<std::int64_t>(decision.bytesAfter)).endObject();
-        out.endArray().endObject();
-    }
-    bool symbols = false;
-    if (!input["symbols"].get_bool().get(symbols) && symbols) {
+    if (document.audit) writeBudgetAudit(out, *document.audit);
+    if (document.symbols) {
         out.key("symbols").beginArray();
         for (const auto& region : foldRegionsFor(path, std::string(text), true)) {
             if (region.name.empty()) continue;
@@ -352,6 +409,62 @@ std::expected<std::string, std::string> foldToolJson(std::string_view request)
         }
         out.endArray();
     }
+    out.endObject();
+}
+
+}  // namespace
+
+std::expected<std::string, std::string> foldToolJson(std::string_view request)
+{
+    if (request.size() > kMaxFoldToolRequestBytes) return std::unexpected("Folding request exceeds 1 MiB");
+    simdjson::dom::parser parser;
+    const simdjson::padded_string storage(request);
+    simdjson::dom::object input;
+    if (parser.parse(storage).get(input)) return std::unexpected("Expected a folding request object");
+
+    const auto options = textOptionsOf(input);
+    if (!options) return std::unexpected(options.error());
+    json::Writer out;
+    const auto documents = input["documents"];
+    if (documents.error() == simdjson::NO_SUCH_FIELD) {
+        const auto document = planDocument(input, *options, false);
+        if (!document) return std::unexpected(document.error());
+        writeDocument(out, *document, *options);
+        return out.take();
+    }
+
+    simdjson::dom::array entries;
+    if (documents.get_array().get(entries) || entries.size() > 64)
+        return std::unexpected("Expected at most 64 folding documents");
+    const auto budget = budgetOf(input);
+    if (!budget) return std::unexpected(budget.error());
+    std::vector<PlannedDocument> planned;
+    std::vector<FoldFileView> views;
+    std::set<std::string, std::less<>> paths;
+    for (const auto entry : entries) {
+        simdjson::dom::object object;
+        if (entry.get_object().get(object)) return std::unexpected("Expected a folding document object");
+        auto document = planDocument(object, *options, budget->has_value());
+        if (!document) return std::unexpected(document.error());
+        if (!paths.insert(document->file.file.path).second) return std::unexpected("Duplicate folding document path");
+        views.push_back(std::move(document->file));
+        planned.push_back(std::move(*document));
+    }
+
+    FoldBudgetAudit audit;
+    if (*budget) {
+        const auto fit = budgetFoldViews(views, **budget, *options, &audit);
+        if (fit.outcome != FoldBudgetOutcome::requested && !views.empty())
+            views.front().view.rows.push_back({FoldRowKind::notice, std::format(
+                "(workspace view budget {} bytes; content uses {} bytes)", **budget, fit.bytes)});
+    }
+    out.beginObject().key("documents").beginArray();
+    for (std::size_t i = 0; i < planned.size(); ++i) {
+        planned[i].file = std::move(views[i]);
+        writeDocument(out, planned[i], *options);
+    }
+    out.endArray();
+    if (*budget) writeBudgetAudit(out, audit);
     out.endObject();
     return out.take();
 }

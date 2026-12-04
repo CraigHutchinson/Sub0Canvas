@@ -1,4 +1,4 @@
-export function setupSavedViews({ mode, refresh, selectFile }) {
+export function setupSavedViews({ mode, refresh, selectFile, baseFile, resetActions }) {
     const node = (id) => document.getElementById('saved-' + id);
     let opened, session, connection, preview, catalog = [], active = false, cursor;
     const resource = () => node('resource').value;
@@ -22,7 +22,8 @@ export function setupSavedViews({ mode, refresh, selectFile }) {
 
     async function list() {
         const selected = resource();
-        catalog = (await request('list')).entries;
+        const tag = node('tag').value.trim();
+        catalog = (await request('list', tag ? { tag } : undefined)).entries;
         node('resource').replaceChildren(...catalog.map((entry) => new Option(entry.name, entry.id)));
         if (catalog.some((entry) => entry.id === selected)) node('resource').value = selected;
         else if (catalog.some((entry) => entry.id === 'math-geometry')) node('resource').value = 'math-geometry';
@@ -83,12 +84,12 @@ export function setupSavedViews({ mode, refresh, selectFile }) {
     async function open() {
         let identity;
         try { identity = localStorage.getItem('sub0canvas-fold-lab-actor') ?? undefined; } catch {}
-        session = await request('open', { watch: ['math-geometry', 'geometry-index'], identity });
+        session = await request('open', { identity });
         try { localStorage.setItem('sub0canvas-fold-lab-actor', session.identity); } catch {}
         cursor = session.cursor;
         await list();
         connect();
-        report('Import a saved view to show it on the canvas.');
+        report('Append a saved view to the canvas.');
     }
 
     function action(id, handler) {
@@ -102,14 +103,19 @@ export function setupSavedViews({ mode, refresh, selectFile }) {
         if (event.target.open) (opened ??= open()).catch((error) => { opened = undefined; report(error.message); });
     });
     node('resource').addEventListener('change', resetPreview);
-    action('attach', async () => {
-        await request('attach', { resource: resource() });
-        active = true;
-        selectFile('game/geometry.cpp');
-        resetPreview();
-        report('Imported ' + resource());
-        await refresh();
+    node('tag').addEventListener('change', async () => {
+        try { await (opened ??= open()); resetPreview(); await list(); }
+        catch (error) { report(error.message); }
     });
+    const append = (as) => async () => {
+        await request('append', { resource: resource(), as, ...(!active && { base: baseFile() }) });
+        active = true;
+        resetPreview();
+        report(as === 'copy' ? 'Appended an independent copy.' : 'Appended a reference.');
+        await refresh();
+    };
+    action('attach', append('reference'));
+    action('copy-selection', append('copy'));
     action('context', async () => {
         const context = node('context').value;
         const path = 'game/' + context + '.cpp';
@@ -190,17 +196,20 @@ export function setupSavedViews({ mode, refresh, selectFile }) {
     });
     action('restore', async () => {
         await request('restore', { bookmark: JSON.parse(node('payload').value) });
+        resetActions();
         active = true;
         resetPreview();
-        selectFile('game/geometry.cpp');
         await refresh();
         report('Bookmark restored.');
     });
     return {
         get active() { return active; },
         async project(fields) {
-            const request = envelope('project', fields);
-            return { result: await send(request), invocation: { command: 'POST ' + endpoint, request } };
+            const request = envelope('project-workspace', fields);
+            const { documents, budgetAudit } = await send(request);
+            const file = documents.find(({ path }) => path === fields.path) ?? { path: fields.path, rows: [] };
+            const rendered = documents.map((document) => '=== ' + document.path + ' ===\n' + document.rendered).join('');
+            return { result: { ...file, documents, rendered, budgetAudit }, invocation: { command: 'POST ' + endpoint, request } };
         },
     };
 }

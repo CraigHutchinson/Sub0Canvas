@@ -150,8 +150,9 @@ For an out-of-tree build, set `SUB0CANVAS_EXE` to the built CLI. To enable the P
 `SUB0CANVAS_SDK_PYTHON` to the Python interpreter used for the SDK build and `SUB0CANVAS_SDK_PATH` to the build's
 `python` directory before running the server.
 
-Open **Saved views** in the lab to import **Maths & Geometry**, add a physics or rendering caller, and publish an example
-view or geometry-index update in a second tab. Choose **Preview update** and **Accept update**, or enable automatic follow
+Open **Saved views** in the lab, filter by tag, and append **Maths & Geometry** as a reference or an independent copy.
+The current file and the appended files appear in one budgeted canvas. Select a file heading to work on its folds.
+Publish an example view or geometry-index update in a second tab to test how a reference follows changes. Choose **Preview update** and **Accept update**, or enable automatic follow
 for the selected resource. **Copy bookmark** captures exact accepted revisions. The CLI evaluator is
 `sub0canvas view < request.json` and the SDK equivalent is `sub0canvas.evaluate_view_json(request_json)`.
 See the [saved-view contract](docs/VIEWS.md#9-saved-definitions-composition-and-catalog-review) for composition and replay.

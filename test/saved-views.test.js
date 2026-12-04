@@ -202,6 +202,68 @@ test('named utility layers can collapse one another or be combined additively', 
         ['full', 'full']);
 });
 
+test('reference and copy append share a workspace budget and diverge on publication', { skip }, async (t) => {
+    const { call } = await environment(t);
+    const owner = await call(null, 'open');
+    const reference = await call(null, 'open');
+    const snapshot = await call(null, 'open');
+    const base = { path: 'src/routes.py', level: 'full' };
+    const resource = 'append-context';
+    const file = (path, level) => ({ op: 'file', mount, path, level });
+    const publication = async (expression, expected = null) => (await call(owner, 'publish', {
+        resource, expected, document: { format: 'canvas-view-1', id: resource, kind: 'view', name: resource,
+            tags: ['workspace-example'], expression },
+    })).document;
+    const original = await publication(operator('union', file(path, 'full'), file(base.path, 'names')));
+    assert.deepEqual((await call(reference, 'list', { tag: 'workspace-example' })).entries.map(({ id }) => id), [resource]);
+    await call(reference, 'append', { resource, base, as: 'reference' });
+    await call(snapshot, 'append', { resource, base, as: 'copy' });
+    assert.deepEqual((await call(reference, 'heads')).heads.map(({ id }) => id), [resource]);
+    assert.deepEqual((await call(snapshot, 'heads')).heads, []);
+    const request = { path: base.path, budget: 250, textFormat: 'ranges', requests: [{ reveal: '12-15' }] };
+    const first = await call(reference, 'project-workspace', request);
+    assert.deepEqual(first.documents.map(({ path }) => path), [base.path, path]);
+    assert.ok(first.documents[0].rows.some((row) => row.kind === 'source' && row.line === 12));
+    assert.ok(first.documents[1].rows.some((row) => row.kind === 'fold'));
+    assert.ok(first.budgetAudit.finalBytes <= request.budget);
+    assert.deepEqual((await call(snapshot, 'project-workspace', request)).documents, first.documents);
+    const switched = await call(reference, 'project-workspace', { ...request, path,
+        requests: [{ reveal: '5-23' }], requestOrders: [1],
+        otherActions: [{ path: base.path, requests: request.requests, requestOrders: [7] }] });
+    assert.ok(switched.documents[0].rows.some((row) => row.kind === 'source' && row.line === 12));
+    assert.ok(switched.budgetAudit.reductions.some((change) => change.path === path && change.requestOrder === 1));
+    assert.ok(switched.budgetAudit.reductions.every((change) => change.requestOrder < 7));
+    await call(reference, 'project-workspace', { ...request, requestOrders: [0] }, 422);
+    assert.equal((await call(snapshot, 'evaluate')).spans.find((span) => span.path === base.path).level, 'full');
+    const latest = await publication(file('game/rendering.cpp', 'full'), original.revision);
+    assert.deepEqual((await call(reference, 'project-workspace', request)).documents, first.documents);
+    const pending = await call(reference, 'preview', { resource });
+    await call(reference, 'accept', { resource, fingerprint: pending.fingerprint });
+    assert.deepEqual((await call(reference, 'project-workspace', request)).documents.map(({ path }) => path),
+        [base.path, 'game/rendering.cpp']);
+    assert.deepEqual((await call(snapshot, 'project-workspace', request)).documents, first.documents);
+
+    const { bookmark } = await call(snapshot, 'bookmark');
+    assert.deepEqual(bookmark.copies[0].origin, { id: resource, revision: original.revision });
+    assert.deepEqual(bookmark.imports, []);
+    assert.ok(bookmark.copies[0].spans.every((span) => !Object.hasOwn(span, 'text')));
+    const tampered = structuredClone(bookmark);
+    tampered.copies[0].spans[0].revision = latest.revision;
+    await call(snapshot, 'restore', { bookmark: tampered }, 422);
+    assert.deepEqual((await call(snapshot, 'project-workspace', request)).documents, first.documents);
+
+    await call(owner, 'withdraw', { resource, expected: latest.revision });
+    await call(reference, 'project-workspace', request, 404);
+    await call(await call(null, 'open'), 'append', { resource, as: 'copy' }, 404);
+    const separate = await environment(t);
+    const reopened = await separate.call(null, 'open');
+    await separate.call(reopened, 'restore', { bookmark });
+    assert.deepEqual((await separate.call(reopened, 'project-workspace', request)).documents, first.documents);
+    if (process.env.SUB0CANVAS_SDK_PYTHON)
+        assert.deepEqual(await separate.call(reopened, 'project-workspace', { ...request, mode: 'python' }),
+            await separate.call(reopened, 'project-workspace', request));
+});
+
 test('catalog replay expires cleanly and reopens exact durable publications', async (t) => {
     const { ViewCatalog } = await import('../tools/view-catalog.mjs');
     const directory = await mkdtemp(join(tmpdir(), 'sub0canvas-catalog-'));

@@ -58,7 +58,8 @@ are built on one reader.
   Apply the [summary-level review](sessions/folding/09-summary-levels.md) when integrating mixed-grade saved views with the shared planner.
   The [ranked workspace budget](FOLDING.md#45-the-budget-picks-levels-deterministically) keeps recent expansions ahead of background detail and gates a
   1,000-file workload. Next add finer summary candidates and pinned floors, and measure incremental reuse across repeated expansions and changing budgets.
-  Route saved-view selection and comparison through the F8 workspace projection and connect historical rebinding to the shared anchor resolver.
+  Route [copy and reference appends](VIEWS.md#appending-a-saved-selection-across-files) through the F8 workspace projection, including overlap, source pins,
+  and a shared render budget. Connect historical rebinding to the shared anchor resolver.
   W4/W7 own hosted publication delivery and discovery. [Saved-view contracts](VIEWS.md#9-saved-definitions-composition-and-catalog-review).
 * **Folding reads through one source seam, and other layers fold and show inline** (owner, 2026-12-02): `DocumentSource` reused as the seam (moved to a
   header-only `source` module, an in-memory and a file-system implementation added); any layer folds with the same levels; hybrid views write an active layer's

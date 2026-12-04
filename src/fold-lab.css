@@ -121,3 +121,7 @@ summary { cursor: pointer; color: var(--accent); font-size: .9rem; }
 #line-numbers { width: auto; max-width: 100%; font-size: .85rem; }
 .action-command { margin: .25rem 0 .5rem; }
 .action-command p { margin-top: .35rem; }
+
+.workspace-heading, .workspace-file h3 { margin: 0; padding: .55rem 1rem; background: #e7efeb; overflow-wrap: anywhere; }
+.workspace-file { border-top: 1px solid var(--border); }
+.workspace-file pre { padding: .6rem 1rem; margin: 0; max-height: 28rem; overflow: auto; background: #f5f8f6; }

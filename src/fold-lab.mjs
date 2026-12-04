@@ -31,6 +31,16 @@ function chooseFiles(path) {
     options(controls.get('file'), files.map((file) => ({ value: file, label: file.slice(folder.length) })), path);
 }
 
+const fileActions = new Map();
+let nextActionOrder = 1;
+
+function selectFile(path) {
+    controls.get('folder').value = folderOf(path);
+    chooseFiles(path);
+    applied = savedViews?.active ? fileActions.get(path) ?? [] : [];
+    selectTarget('');
+}
+
 function selectTarget(target, first, last, level) {
     controls.get('target').value = target;
     selectedRange = first === undefined ? undefined : { first, last };
@@ -111,7 +121,7 @@ const rangePattern = /^\d+-\d+$/;
 
 function addAction(action) {
     if (applied.length >= 64) { status('Remove an applied action before adding another.'); return; }
-    applied.push({ action, range: action.target ? rangeFor(action.target) ?? selectedRange : undefined,
+    applied.push({ action, order: nextActionOrder++, range: action.target ? rangeFor(action.target) ?? selectedRange : undefined,
         parents: parentTargets(action.target) });
     refresh();
 }
@@ -255,7 +265,7 @@ function show(result, invocation) {
     byId('rows').replaceChildren(...rows);
     const focused = displayed.findIndex((display) => contains(display, Number(activeLine)));
     rows[focused]?.querySelector('.gutter').focus({ preventScroll: true });
-    byId('applied').replaceChildren(...applied.map(({ action }, index) => {
+    byId('applied').replaceChildren(...applied.map(({ action, order }, index) => {
         const scope = capabilities.choices.apply.find(({ value }) => value === action.scope)?.label;
         const label = action.kind === 'setFoldLevel' ?
             ['Set fold level', action.target, action.level, scope] : ['Reveal source range', action.target];
@@ -264,7 +274,8 @@ function show(result, invocation) {
         command.append(element('summary', 'Command'));
         command.addEventListener('toggle', () => {
             if (!command.open || command.childElementCount > 1) return;
-            const request = { ...invocation.request, requests: [foldActionInput(result.path, action)] };
+            const { otherActions, requestOrders, ...base } = invocation.request;
+            const request = { ...base, requests: [foldActionInput(result.path, action)], ...(requestOrders && { requestOrders: [order] }) };
             if (request.text !== undefined) command.append(element('pre', foldTerminalCommand(request)));
             const input = element('pre', JSON.stringify(request, null, 2));
             input.tabIndex = 0;
@@ -281,9 +292,37 @@ function show(result, invocation) {
     return displayed.length;
 }
 
-function withFoldRequests(request, requests) {
-    const { requests: previous, ...base } = request;
-    return requests.length ? { ...base, requests: requests.map((action) => foldActionInput(base.path, action)) } : base;
+function showWorkspace(documents, activePath) {
+    const before = byId('workspace-before');
+    const after = byId('workspace-after');
+    const currentFile = byId('workspace-current');
+    before.replaceChildren();
+    after.replaceChildren();
+    currentFile.hidden = !documents?.some(({ path }) => path === activePath);
+    currentFile.textContent = activePath;
+    let container = before;
+    for (const document of documents ?? []) {
+        if (document.path === activePath) {
+            container = after;
+            continue;
+        }
+        const section = element('section', undefined, 'workspace-file');
+        const header = element('h3');
+        header.append(button(document.path, () => {
+            selectFile(document.path);
+            refresh();
+        }));
+        const preview = element('pre', document.rendered);
+        preview.tabIndex = 0;
+        section.append(header, preview);
+        container.append(section);
+    }
+}
+
+function withFoldRequests(request, requests, ranks) {
+    const { requests: previous, requestOrders: previousOrders, ...base } = request;
+    return requests.length ? { ...base, requests: requests.map((action) => foldActionInput(base.path, action)),
+        ...(ranks && { requestOrders: requests.map((action) => ranks.get(action)) }) } : base;
 }
 
 async function refresh() {
@@ -295,6 +334,7 @@ async function refresh() {
     byId('raw-command').textContent = '';
     byId('raw-request').textContent = '';
     byId('raw-canvas-text').textContent = '';
+    showWorkspace(undefined, '');
     const path = value('file');
     if (byId('file-title').textContent !== path) {
         byId('rows').replaceChildren();
@@ -315,14 +355,25 @@ async function refresh() {
         const projected = savedViews?.active;
         const request = { path, budget: budget.valueAsNumber, textFormat: 'ranges', lineNumbers: byId('line-numbers').value };
         if (!projected) Object.assign(request, { structure: true, level: value('level') });
+        else {
+            if (applied.length) fileActions.set(path, applied);
+            else fileActions.delete(path);
+            const otherActions = [...fileActions].filter(([other]) => other !== path).map(([other, entries]) => ({
+                path: other, requests: entries.map(({ action }) => foldActionInput(other, action)),
+                requestOrders: entries.map(({ order }) => order),
+            }));
+            if (otherActions.length) request.otherActions = otherActions;
+        }
+        const ranks = projected ? new Map(applied.map(({ action, order }) => [action, order])) : undefined;
         if (threshold.valueAsNumber) request.autoExpandBodyLines = threshold.valueAsNumber;
         const mode = value('mode');
-        const input = withFoldRequests(request, actions);
+        const input = withFoldRequests(request, actions, ranks);
         const { result, invocation } = projected ? await savedViews.project(input) :
             await run({ ...input, inspect: true }, mode);
         if (ticket !== generation) return;
         current = result;
         const rowCount = show(result, invocation);
+        showWorkspace(result.documents, path);
         byId('raw-command').textContent = invocation.command;
         byId('raw-canvas-text').textContent = result.rendered;
         byId('raw-output').hidden = false;
@@ -334,7 +385,7 @@ async function refresh() {
             try {
                 const expected = JSON.stringify(result);
                 compact = await compactFoldRequests(actions, path, async (candidate) => {
-                    const replay = withFoldRequests(request, candidate);
+                    const replay = withFoldRequests(request, candidate, ranks);
                     const output = projected ? (await savedViews.project(replay)).result : await run(replay, mode);
                     return JSON.stringify(output) === expected;
                 }, { projected, cancelled });
@@ -342,7 +393,7 @@ async function refresh() {
                 // The exact original request remains usable if a comparison fails.
             }
             if (cancelled()) return;
-            const replay = withFoldRequests(invocation.request, compact);
+            const replay = withFoldRequests(invocation.request, compact, ranks);
             if (!projected) {
                 byId('terminal-command').textContent = foldTerminalCommand(replay);
                 byId('terminal-replay').hidden = false;
@@ -351,7 +402,11 @@ async function refresh() {
         })();
         if (byId('raw-command-panel').open) inspectRequest();
         const counts = result.rows.filter((row) => row.kind === 'fold').length;
-        status(rowCount + (rowCount === 1 ? ' row · ' : ' rows · ') + counts + (counts === 1 ? ' folded span' : ' folded spans'));
+        if (result.documents) {
+            const { finalBytes, limit } = result.budgetAudit;
+            status(result.documents.length + (result.documents.length === 1 ? ' file · ' : ' files · ') +
+                finalBytes + ' / ' + limit + ' content bytes');
+        } else status(rowCount + (rowCount === 1 ? ' row · ' : ' rows · ') + counts + (counts === 1 ? ' folded span' : ' folded spans'));
     } catch (error) {
         if (ticket !== generation) return;
         byId('rows').replaceChildren();
@@ -393,6 +448,7 @@ async function perform(id) {
         foldBack(index);
         return;
     } else if (id === 'reset') {
+        fileActions.clear();
         applied = [];
         controls.get('level').value = capabilities.controls.find((control) => control.key === 'level').initial;
         for (const key of ['budget', 'autoExpandBodyLines', 'apply'])
@@ -476,7 +532,7 @@ function setup() {
     options(controls.get('folder'), folders.map((folder) => ({ value: folder, label: folder || 'Project root' })),
         folderOf(capabilities.initialFile));
     chooseFiles(capabilities.initialFile);
-    const changeFile = () => { applied = []; selectTarget(''); refresh(); };
+    const changeFile = () => { selectFile(value('file')); refresh(); };
     controls.get('folder').addEventListener('change', () => { chooseFiles(); changeFile(); });
     controls.get('file').addEventListener('change', changeFile);
     for (const key of ['mode', 'level', 'budget', 'autoExpandBodyLines']) controls.get(key).addEventListener('change', refresh);
@@ -500,12 +556,10 @@ try {
     if (!response.ok) throw new Error('Start the local Canvas server to load the folding lab.');
     capabilities = await response.json();
     setup();
-    savedViews = setupSavedViews({ mode: () => value('mode'), refresh, selectFile(path) {
-        controls.get('folder').value = folderOf(path);
-        chooseFiles(path);
-        applied = [];
-        selectTarget('');
-    } });
+    savedViews = setupSavedViews({
+        mode: () => value('mode'), refresh, selectFile, baseFile: () => ({ path: value('file'), level: value('level') }),
+        resetActions() { fileActions.clear(); applied = []; selectTarget(''); },
+    });
     await refresh();
 } catch (error) {
     status(error.message);
