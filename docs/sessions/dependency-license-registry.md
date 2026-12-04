@@ -34,7 +34,7 @@ Run a CI check that brings new or changed license evidence to review.
 ## Done means
 
 - The inventory covers the default build and one optional viewer build, including a system package. With tests enabled, it records the C and C++ grammar
-  fixtures as test dependencies until promoted. The release notices cover the statically linked Tree-sitter runtime and Python grammar.
+  fixtures as test dependencies until promoted. The release notices cover the statically linked Tree-sitter runtime and the Python and CMake grammars.
 - Re-running a configuration produces equivalent inventory and notices without machine-specific paths. Tests demonstrate that missing or changed license
   text triggers review and that test-only dependencies stay out of release notices.
 - CI can run the check independently of a regular developer build. The repository documents how to review and regenerate the outputs on dependency updates.

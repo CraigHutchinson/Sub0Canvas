@@ -151,6 +151,7 @@ if(SUB0CANVAS_BUILD_PYTHON)
   endforeach()
   configure_file(app/desktop.qss "${pythonPackageDir}/desktop.qss" COPYONLY)
   install(FILES app/desktop.qss DESTINATION sub0canvas COMPONENT python)
+  install(FILES treesitter/NOTICES.md DESTINATION sub0canvas COMPONENT python)   # the module links tree-sitter statically: its MIT notices go with it
   install(TARGETS sub0canvas_python LIBRARY DESTINATION sub0canvas COMPONENT python RUNTIME DESTINATION sub0canvas COMPONENT python)
 endif()
 

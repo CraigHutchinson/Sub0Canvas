@@ -39,7 +39,7 @@ without overwriting each other, and attach what they know to the code it is abou
 
 | feature | status |
 |---|---|
-| Block outlines: Python by tree-sitter; brace languages and Markdown headings by hand-written readers | built |
+| Block outlines: Python and CMake by tree-sitter; brace languages and Markdown headings by hand-written readers | built |
 | One folding model over files, regions, classes and functions, with five levels and requests for more | built (library and `sub0canvas fold`); some older string views remain |
 | Records shown inline below their lines, and counted on fold lines | partly: placement built; policy and consumer use not |
 | Skeletons expanded into files; READ requests by lines or symbol | built |

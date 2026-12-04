@@ -60,7 +60,7 @@ that case belongs in the next benchmark revision.
 **Left (D0's faults and gaps):** a one-line definition whose header the rule does not read is still no block unless its line holds a `;` (a Rust `where` clause with two bounds, a literal union return type, a constructor with a member initialiser list); a constructor whose member initialiser list is on its own line above a multi-line body is named after a member; `answerRead` for a SYMBOL in a brace language reads one line past the closing line; a Rust lifetime on a signature line (`fn f<'a>(x: &'a str) {`) opens a "character literal" that never closes, so that function is not found; CRLF text keeps a `
 ` on every line, which defeats the Allman rule (a signature line followed by a lone `{`);
 multi-line decorators and the doc comments and attributes of C-like text are not yet inside the span; nested functions and classes are not nodes (outlines are flat); unnamed nodes still carry an identity (skipping them is an identity-policy change: check it against the golden replay first);
-R-BLK-4 is asserted for the probe cases, not for arbitrary text; `index.outliners` is not in the snapshot (it is additive, R-FMT-2, but changes `layeredJson` and so every snapshot fixture and the exact byte metrics: one reviewed batch with the format change).
+R-BLK-4 is asserted for the probe cases, not for arbitrary text.
 
 A block with no name breaks two rules at once: identity's second rule (same name, new signature) and `SYMBOL name` editing. A file whose blocks
 vanish orphans every item anchored to it. These are the failure modes the design below must make impossible to ship unnoticed (section 6).
@@ -224,7 +224,7 @@ In an isolated trial with C and C++ registered by default, resolver, query, revi
 failed ten checks over three recorded attempts, including one additional initial identity in each. The real-run re-capture remains the gate for the
 constructor and qualified-name changes ([DECISIONS.md](DECISIONS.md) section 9 and [BACKLOG.md](BACKLOG.md) item 2).
 
-#### Declared and used names (owner, 2026-12-03; proposed, not reviewed, not built)
+#### Declared and used names (owner, 2026-12-03; reviewed 2026-12-04, not built)
 
 The owner's words:
 
@@ -235,13 +235,20 @@ Two lists from the same parse, derived and never stored as truth (R-BLK-13 and 1
 
 * **Declared:** functions and types with scoped name, signature, doc comment summary and span: for summaries, and for a scratch block's card
   ([FOLDING.md](FOLDING.md) 16).
-* **Used:** call sites and type mentions as written: the name, any qualifier or receiver text, the site and the enclosing block. **Deliberately over-eager:**
-  every `x.run()` is a use of `run`, whichever `run` it is. For API audits ("is `X` still called anywhere?") and integration checks ("what does this block need
-  that the destination does not declare?").
+* **Used:** every identifier written that matches the name, each classed as a call, other reference (a function passed as a value, `&run`, a decorator), type
+  or construction, or import and alias; an alias (`from m import run as r`, `using ns::run`) is reported as a use of the original name. Each site carries any
+  qualifier or receiver text and its enclosing block, or the file for a top-level site. **Deliberately over-eager:** every `x.run()` is a use of `run`, whichever
+  `run` it is. A qualified query matches the last name and drops only sites whose written qualifier contradicts it. Names compare as the language does (CMake
+  command names ignore case). For API audits ("is `X` still used anywhere?") and integration checks ("what does this block need that the destination does not
+  declare?").
 
 **An answer of "none found" must be honest.** It covers only what the tree shows: a file with errors, a language with no grammar, a skipped file, calls made by a
 macro, a string, reflection or a function pointer can all hide a use. The answer names the files not read reliably, and the limits are stated with it.
 Resolving a name to its definition is not part of this; a compiler index could be a later provider.
+
+**What it needs first.** C and C++ in the product: while they use `braces@5` an answer must call every such file unreadable. In the engine: a second projection
+beside the outline (`syntax::Language::project` writes only an `Outline`), a doc summary field, and a cache that does not reparse a whole scope on each query,
+with its cost bound stated. It then replaces the text scans that do this job today (`suspects` in `layer_text.cpp`, `callAt` in Sub0Squad's `contract.cpp`).
 
 ### 4.6 What a change of provider does to identity
 
