@@ -91,7 +91,8 @@ The Firefox re-run at the same pin expanded 2,237 targets in 9.55 s at the same 
 and added 15. The reconciliation held two old brace matches for review: embedded C++ in `cmake/protocol_reflection.cmake` and a
 `cmake_parse_arguments` call in `tools/modules_read.cmake`.
 Functions and macros carry identities. Commands of three or more lines are navigable in the shared Git browse result with an empty identity field.
-At the same pin the browse worker exposes all seven declarations, and `sub0canvas fold --open 'CPMAddPackage(Sub0Canvas)'` opens lines 58–62.
+At the same pin the browse worker exposes all seven declarations. From the Squad checkout,
+`sub0canvas fold cmake/dependencies.cmake --open 'CPMAddPackage(Sub0Canvas)'` opens lines 58–62.
 Dynamic command arguments can still be folded as source. The [workspace spike](sessions/folding/08-workspace-surface-spike.md) owns package resolution
 and replacing the browse projection with the shared workspace rows.
 
