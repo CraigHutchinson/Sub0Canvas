@@ -83,3 +83,12 @@ For U8, a reader should be able to go from an observed failure to its recorded e
 ## U12. Change views (design)
 
 A topic of work in a large repository is rarely one pull request. It is an exploratory spike, focused changes carved out of it, stacks, supersessions, an integration change and ports to release branches, spread over weeks. The forge shows a flat list. U12 shows the set: what each change came from and depends on, where changes meet at block level (not file level, which is noise), what of a spike has landed, and every pending variant of one block side by side. It needs no new mechanism: changes and topics are items, lineage is links, footprints are anchors ([CHANGE_VIEWS.md](CHANGE_VIEWS.md)).
+
+### Share game geometry context
+
+A physics programmer and a rendering programmer import the same **Maths & Geometry** view, then add their own caller. Their common geometry
+appears in an intersection, and each caller remains in that actor's difference. They can union two utility views to keep both modules open or place
+views in an ordered stack when a top view should collapse a lower view's details. When the geometry index changes, a subscriber can review the
+definition and effective selection deltas or choose automatic follow. A pinned bookmark keeps its accepted revisions.
+The worked example is in the local Folding Lab. Multi-repository historical rebinding, team discovery, and scratch checkpoint sharing follow the
+[view roadmap](VIEWS.md#boundaries-and-next-consumers).

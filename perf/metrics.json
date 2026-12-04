@@ -1,6 +1,8 @@
 {
   "schema": "sub0perf-metrics-spec-1",
   "metrics": {
+    "saved view stack: retained spans": {"kind": "exact", "expected": 8064, "unit": "n"},
+    "saved view delta: changed spans": {"kind": "exact", "expected": 128, "unit": "n"},
     "native protocol v1: fingerprint low": {"kind": "exact", "expected": 906796549, "unit": "n"},
     "native protocol v1: fingerprint high": {"kind": "exact", "expected": 3510053877, "unit": "n"},
     "native protocol 1: bytes": {"kind": "exact", "expected": 183, "unit": "B"},
@@ -224,6 +226,8 @@
       "commit": "24892fe5c7eef7300a9fc1e00353b62bb07ef878",
       "reason": "B1b: add the lean-store (retainEvents=false) heap and the checkpoint metrics; no existing limit moves",
       "metrics": {
+    "saved view stack: retained spans": {"kind": "exact", "expected": 8064, "unit": "n"},
+    "saved view delta: changed spans": {"kind": "exact", "expected": 128, "unit": "n"},
         "store lean replay 1e5: snapshot equals the full store's": {
           "from": null,
           "to": 1,
@@ -261,6 +265,8 @@
       "commit": "955998e7ac58d5e38aa07ff93e018395bfcf9e90",
       "reason": "add the session and view metrics (views and sessions foundation)",
       "metrics": {
+    "saved view stack: retained spans": {"kind": "exact", "expected": 8064, "unit": "n"},
+    "saved view delta: changed spans": {"kind": "exact", "expected": 128, "unit": "n"},
         "session refresh brief: bytes (20 edits, 100 events)": {
           "from": null,
           "to": 355,
@@ -343,6 +349,8 @@
       "commit": "bfdaf2cd79530aeb0032fdac2d10c091731d041a",
       "reason": "S1: block ids are deterministic birth ids (A16), 13 characters ('b' and 12 hex digits) instead of the counter's b1..b4800, so every written byte count that carries ids grows by the id width; nothing else in the output changed (fixtures/mock reviewed: identical after ids are canonicalised)",
       "metrics": {
+    "saved view stack: retained spans": {"kind": "exact", "expected": 8064, "unit": "n"},
+    "saved view delta: changed spans": {"kind": "exact", "expected": 128, "unit": "n"},
         "layeredJson 1 turn 2e4: output bytes": {
           "from": 777088,
           "to": 795317,
@@ -395,6 +403,8 @@
       "commit": "bfdaf2cd79530aeb0032fdac2d10c091731d041a",
       "reason": "S1: compact index (interned strings, no token sets, no held texts, ids by table): the ceiling follows the measured value so a regression shows",
       "metrics": {
+    "saved view stack: retained spans": {"kind": "exact", "expected": 8064, "unit": "n"},
+    "saved view delta: changed spans": {"kind": "exact", "expected": 128, "unit": "n"},
         "index cold 1e5: allocations": {
           "from": 917863,
           "to": 14298,
@@ -462,6 +472,8 @@
       "commit": "bfdaf2cd79530aeb0032fdac2d10c091731d041a",
       "reason": "S1: the string pool's index by chunks (no vector doubling) moved the ceilings by under 0.1%: 1,531,392 B and 351 allocations",
       "metrics": {
+    "saved view stack: retained spans": {"kind": "exact", "expected": 8064, "unit": "n"},
+    "saved view delta: changed spans": {"kind": "exact", "expected": 128, "unit": "n"},
         "index cold 1e5: live heap bytes": {
           "from": 1530784,
           "to": 1531392,
@@ -479,6 +491,8 @@
       "commit": "9e6d42a467e9a963659e563cf95544cffffa45ee",
       "reason": "block ids are now 13-character birth ids (S1): the compacted delta carries 19 ids, 11 characters longer each (+209 B); owner approved 2026-11-24",
       "metrics": {
+    "saved view stack: retained spans": {"kind": "exact", "expected": 8064, "unit": "n"},
+    "saved view delta: changed spans": {"kind": "exact", "expected": 128, "unit": "n"},
         "session refresh compacted: bytes (20 edits, 100 events)": {
           "from": 10259,
           "to": 10468,
@@ -491,6 +505,8 @@
       "commit": "bef8aa12d88cde62aeda674f1ae65a223ac1bed5",
       "reason": "cleanup slice 5: the cumulative and inline layeredJson arms are removed with SnapshotSpec::textsById (one format: texts by id, per-turn events); the 1-turn row now writes the one format, so its output bytes move. Rows removed by hand (the tooling has no removal): 'layeredJson 8 turns 2e4 cumulative: allocations' (max 2518), 'bytes, cumulative events, inline texts' (6377890), 'bytes, per-turn events, inline texts' (5570170), 'bytes, cumulative events, texts by id' (3020511); and from the platform's timing baseline the row 'layeredJson 8 turns 2e4 lines, cumulative events and inline texts'",
       "metrics": {
+    "saved view stack: retained spans": {"kind": "exact", "expected": 8064, "unit": "n"},
+    "saved view delta: changed spans": {"kind": "exact", "expected": 128, "unit": "n"},
         "layeredJson 1 turn 2e4: output bytes": {
           "from": 795317,
           "to": 797415,
@@ -503,6 +519,8 @@
       "commit": "d8944cfd0a15309819ddecaefe9a8c7c3ede7a56",
       "reason": "Record libstdc++ for the Sub0Perf v0.4.0 metrics guard using the recording GCC toolchain",
       "metrics": {
+    "saved view stack: retained spans": {"kind": "exact", "expected": 8064, "unit": "n"},
+    "saved view delta: changed spans": {"kind": "exact", "expected": 128, "unit": "n"},
         "corpus 1e5: lines": {
           "from": 100145,
           "to": 100145,
@@ -515,6 +533,8 @@
       "commit": "5a2e157a104caf832d2c6c31543a2f226f126772",
       "reason": "Gate new backend workloads. Pin counts and binary bytes. Allocation ceilings allow standard-library variation and protect the zero-copy decoder from per-row allocations.",
       "metrics": {
+    "saved view stack: retained spans": {"kind": "exact", "expected": 8064, "unit": "n"},
+    "saved view delta: changed spans": {"kind": "exact", "expected": 128, "unit": "n"},
         "index cold 1e3: blocks found": {
           "from": null,
           "to": 56,
@@ -612,6 +632,8 @@
       "commit": "ae2eda3da538faed1baf288ef045df6377fa754b",
       "reason": "Gate live viewer request page sizes, work and response bytes. Ceilings allow smaller responses and cheaper paging.",
       "metrics": {
+    "saved view stack: retained spans": {"kind": "exact", "expected": 8064, "unit": "n"},
+    "saved view delta: changed spans": {"kind": "exact", "expected": 128, "unit": "n"},
         "query viewer blocks, 2e3 lines: entries": {
           "from": null,
           "to": 10,
@@ -709,6 +731,8 @@
       "commit": "59d151efc053bb0f9fff340839c1d8632baa8a39",
       "reason": "Pin native frame sizes and row counts, require equivalent traversal, and protect allocation-free reading.",
       "metrics": {
+    "saved view stack: retained spans": {"kind": "exact", "expected": 8064, "unit": "n"},
+    "saved view delta: changed spans": {"kind": "exact", "expected": 128, "unit": "n"},
         "native protocol 1: bytes": {
           "from": null,
           "to": 183,
@@ -776,6 +800,8 @@
       "commit": "15673eb3cb747c1788fe00186d51eed6b45aad30",
       "reason": "Protect the v1 wire layout fingerprint while adding the C++26 reflection verifier.",
       "metrics": {
+    "saved view stack: retained spans": {"kind": "exact", "expected": 8064, "unit": "n"},
+    "saved view delta: changed spans": {"kind": "exact", "expected": 128, "unit": "n"},
         "native protocol v1: fingerprint low": {
           "from": null,
           "to": 906796549,
@@ -793,6 +819,8 @@
       "commit": "cfc25be1e866fbc369411fd235b04d74bd903c8e",
       "reason": "R-BLK-10: snapshots record outliner versions and identity reconciliation. The added metadata is 97 bytes per benchmark snapshot.",
       "metrics": {
+    "saved view stack: retained spans": {"kind": "exact", "expected": 8064, "unit": "n"},
+    "saved view delta: changed spans": {"kind": "exact", "expected": 128, "unit": "n"},
         "layeredJson 1 turn 2e4: output bytes": {
           "from": 797415,
           "to": 797512,

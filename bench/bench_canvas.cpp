@@ -18,6 +18,7 @@
 #include "sub0canvas/markers.hpp"
 #include "sub0canvas/memory_source.hpp"
 #include "sub0canvas/outline.hpp"
+#include "sub0canvas/view_definition.hpp"
 
 #include <algorithm>
 #include <cstdio>
@@ -748,6 +749,42 @@ int main(int argc, char** argv)
         runner.run("region view, 1e5 C++ lines in regions, one open", [&] {
             const std::string view = regionView("page.cpp", *page(), {"f1"});
             ankerl::nanobench::doNotOptimizeAway(view.size());
+        });
+    }
+
+    {
+        heavy(11);
+        bench.minEpochIterations(3);
+        const ViewFileKey file{"game", "pin", "geometry.cpp"};
+        const std::vector<ViewSpan> a{{file, 1, 64, FoldLevel::full}};
+        const std::vector<ViewSpan> b{{file, 8, 16, FoldLevel::names}};
+        runner.run("saved view primitive, additive and ordered detail", [&] {
+            const auto result = combineViewSpans(a, b, ViewSetOp::overlay);
+            ankerl::nanobench::doNotOptimizeAway(result.data());
+        });
+        std::vector<ViewStackLayer> layers(65);
+        std::vector<ViewSpan> baseline;
+        for (int i = 0; i < 64; ++i) {
+            for (int j = 0; j < 128; ++j) {
+                const int line = (i * 128 + j) * 3 + 1;
+                const ViewSpan span{file, line, line + 1, FoldLevel::full};
+                layers[static_cast<std::size_t>(i)].selection.push_back(span);
+                baseline.push_back(span);
+            }
+        }
+        layers.back().exclude = layers.front().selection;
+        const auto effective = stackViewSpans(layers);
+        Once stackMetrics;
+        runner.run("saved view stack, 64 layers and 8192 spans", [&] {
+            const auto result = stackViewSpans(layers);
+            ankerl::nanobench::doNotOptimizeAway(result.data());
+            stackMetrics([&] { runner.metric("saved view stack: retained spans", static_cast<double>(result.size()), "n"); });
+        });
+        Once deltaMetrics;
+        runner.run("saved view delta, sparse removal from 8192 spans", [&] {
+            const auto result = compareViewSpans(baseline, effective);
+            ankerl::nanobench::doNotOptimizeAway(result.data());
+            deltaMetrics([&] { runner.metric("saved view delta: changed spans", static_cast<double>(result.size()), "n"); });
         });
     }
 

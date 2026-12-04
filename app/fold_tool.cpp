@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <array>
 #include <ranges>
+#include <map>
 
 namespace sub0canvas::io {
 namespace {
@@ -67,8 +68,62 @@ std::expected<std::string, std::string> foldToolJson(std::string_view request)
 
     const MemorySource::Files files{{file.path, std::string(text)}};
     const MemorySource source(files);
-    const auto views = foldView(source, {file}, spec);
-    const auto& view = views.front().view;
+    FoldView view;
+    const auto selection = input["selection"];
+    if (selection.error() == simdjson::NO_SUCH_FIELD) {
+        view = std::move(foldView(source, {file}, spec).front().view);
+    } else {
+        simdjson::dom::array spans;
+        if (selection.get_array().get(spans) || spans.size() > 512) return std::unexpected("Invalid projection selection");
+        struct IndexedView { FoldView view; std::vector<const FoldRow*> rows; };
+        std::map<FoldLevel, IndexedView> projected;
+        int previous = 0;
+        for (const auto span : spans) {
+            int first = 0, last = 0;
+            std::int64_t start = 0, end = 0;
+            std::string_view grade;
+            if (span["first"].get_int64().get(start) || span["last"].get_int64().get(end) || start <= previous ||
+                end < start || end > 256 * 1024 + 1 || span["level"].get_string().get(grade))
+                return std::unexpected("Invalid projection span");
+            first = static_cast<int>(start);
+            last = static_cast<int>(end);
+            const auto detail = levelOf(grade);
+            if (!detail) return std::unexpected("Invalid projection detail");
+            previous = last;
+            auto [entry, inserted] = projected.try_emplace(*detail);
+            if (inserted) {
+                spec.level = *detail;
+                auto& index = entry->second;
+                index.view = std::move(foldView(source, {file}, spec).front().view);
+                for (const auto& row : index.view.rows) {
+                    if (row.kind == FoldRowKind::source || row.kind == FoldRowKind::fold) index.rows.push_back(&row);
+                }
+            }
+            const auto& index = entry->second;
+            const auto& plan = index.view;
+            auto rowEnding = [&](const FoldRow* row) {
+                return row->kind == FoldRowKind::source ? row->number : plan.folds[row->foldIndex].last;
+            };
+            for (auto found = std::ranges::lower_bound(index.rows, first, {}, rowEnding); found != index.rows.end(); ++found) {
+                auto row = **found;
+                if ((row.kind == FoldRowKind::source ? row.number : plan.folds[row.foldIndex].first) > last) break;
+                if (row.kind == FoldRowKind::source && row.number >= first && row.number <= last) view.rows.push_back(std::move(row));
+                if (row.kind != FoldRowKind::fold) continue;
+                auto fold = plan.folds[row.foldIndex];
+                if (fold.last < first || fold.first > last) continue;
+                if (fold.first < first || fold.last > last) {
+                    fold.first = std::max(fold.first, first);
+                    fold.last = std::min(fold.last, last);
+                    fold.target = std::to_string(fold.first) + "-" + std::to_string(fold.last);
+                    fold.label = fold.target;
+                    row.text.clear();
+                }
+                row.foldIndex = view.folds.size();
+                view.folds.push_back(std::move(fold));
+                view.rows.push_back(std::move(row));
+            }
+        }
+    }
     json::Writer out;
     out.beginObject().kv("path", file.path).kv("rendered", renderFoldView(view)).key("rows").beginArray();
     for (const auto& row : view.rows) {
@@ -84,7 +139,17 @@ std::expected<std::string, std::string> foldToolJson(std::string_view request)
         }
         out.endObject();
     }
-    out.endArray().endObject();
+    out.endArray();
+    bool symbols = false;
+    if (!input["symbols"].get_bool().get(symbols) && symbols) {
+        out.key("symbols").beginArray();
+        for (const auto& region : foldRegionsFor(path, std::string(text), true)) {
+            if (region.name.empty()) continue;
+            out.beginObject().kv("target", region.name).kv("first", region.spanFirst > 0 ? region.spanFirst : region.first).kv("last", region.bodyTo).endObject();
+        }
+        out.endArray();
+    }
+    out.endObject();
     return out.take();
 }
 

@@ -78,6 +78,7 @@ set(homes
   "repositories@^@(export )?function repositories[ ]*[(]@tools/repos.mjs"
   "builtTool@^@function builtTool[ ]*[(]@test/support.js"
   "startCanvasServer@^@async function startCanvasServer[ ]*[(]@test/support.js"
+  "evaluateViewJson@expected<.+>[ ]+evaluateViewJson[ ]*[(]@lib/src/view_definition.cpp"
   "foldToolJson@expected<.+>[ ]+foldToolJson[ ]*[(]@app/fold_tool.cpp"
   "gitObjectId@^@(export )?function gitObjectId[ ]*[(]@tools/format/layered_doc.js"
   "blobId@^@(export )?function blobId[ ]*[(]@tools/format/layered_doc.js"

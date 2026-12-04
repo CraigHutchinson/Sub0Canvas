@@ -2,7 +2,8 @@
   "project": "Route sample",
   "initialFile": "src/routes.py",
   "files": [
-    "CMakeLists.txt", "README.md", "cmake/Routes.cmake", "src/routes.py", "tests/test_routes.py"
+    "CMakeLists.txt", "README.md", "cmake/Routes.cmake", "src/routes.py", "tests/test_routes.py",
+    "game/geometry.cpp", "game/physics.cpp", "game/rendering.cpp"
   ],
   "choices": {
     "levels": [

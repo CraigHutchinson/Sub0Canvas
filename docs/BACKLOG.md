@@ -55,7 +55,8 @@ are built on one reader.
   F4; what F0 to F3 must keep so it stays additive is its 11.8 (R-FOLD-21).
   **Workspace composition:** the headless check proves pinned mounts and CPM dependency links. Use its rows to build one structured selection for flat
   text and the tree. The [F8 workspace brief](sessions/folding/08-workspace-surface.md) owns the receiving view, source bounds and edit routing (R-FOLD-34 to 37).
-  Extend the folding lab scenarios to exercise file and folder fold targets through the same workspace projection when F8 lands.
+  Route saved-view selection and comparison through the F8 workspace projection and connect historical rebinding to the shared anchor resolver.
+  W4/W7 own hosted publication delivery and discovery. [Saved-view contracts](VIEWS.md#9-saved-definitions-composition-and-catalog-review).
 * **Folding reads through one source seam, and other layers fold and show inline** (owner, 2026-12-02): `DocumentSource` reused as the seam (moved to a
   header-only `source` module, an in-memory and a file-system implementation added); any layer folds with the same levels; hybrid views write an active layer's
   records (compile errors first) below their lines, counted on fold lines, stale ones never placed ([FOLDING.md](FOLDING.md) section 13, R-FOLD-22..28;

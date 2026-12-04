@@ -49,6 +49,12 @@ sub0canvas_module(folding
   TEST_DEPENDS identity
   BENCH "foldRegions" "marker read" "region view" "fold view")
 
+sub0canvas_module(view_definition
+  SOURCES view_definition.cpp
+  HEADERS view_definition.hpp
+  DEPENDS folding support
+  BENCH "saved view ")
+
 sub0canvas_module(replies
   SOURCES skeleton.cpp edits.cpp canvas.cpp turn_control.cpp
   HEADERS skeleton.hpp edits.hpp canvas.hpp turn_control.hpp reply_rows.hpp

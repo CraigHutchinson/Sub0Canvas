@@ -15,6 +15,33 @@
     <main>
         <aside aria-label="Folding controls">
             <h2 id="project">Worked project</h2>
+            <details id="saved-views">
+                <summary>Saved views</summary>
+                <label for="saved-resource">Catalog resource</label>
+                <select id="saved-resource"></select>
+                <div class="actions">
+                    <button id="saved-attach">Import view</button>
+                    <button id="saved-preview">Preview update</button>
+                    <button id="saved-accept" disabled>Accept update</button>
+                    <button id="saved-publish">Publish example</button>
+                    <button id="saved-bookmark">Copy bookmark</button>
+                    <button id="saved-restore">Restore bookmark</button>
+                </div>
+                <label for="saved-policy">Update handling</label>
+                <select id="saved-policy"><option value="review">Review first</option><option value="auto">Follow automatically</option></select>
+                <label for="saved-context">Local game context</label>
+                <select id="saved-context"><option value="">None</option><option value="physics">Physics</option><option value="rendering">Rendering</option></select>
+                <div class="actions">
+                    <button id="saved-export">Export definition</button>
+                    <button id="saved-import">Import package</button>
+                    <button id="saved-save">Publish definition</button>
+                    <button id="saved-apply">Apply selection</button>
+                </div>
+                <label for="saved-payload">View or bookmark JSON</label>
+                <textarea id="saved-payload" rows="3" spellcheck="false"></textarea>
+                <p id="saved-status" role="status"></p>
+                <ul id="saved-changes"></ul>
+            </details>
             <div id="controls"></div>
             <div id="actions" class="actions"></div>
             <h3>Applied actions</h3>

@@ -1,3 +1,4 @@
+#include "sub0canvas/view_definition.hpp"
 #include "browse_session.hpp"
 #include "fold_tool.hpp"
 
@@ -116,6 +117,14 @@ PYBIND11_MODULE(_browse, module)
 {
     module.doc() = "Revision-pinned Git browsing and folded views.";
     py::register_exception<BrowseFailure>(module, "BrowseError");
+    module.def("evaluate_view_json", [](const std::string& request) {
+        auto result = [&] {
+            py::gil_scoped_release release;
+            return sub0canvas::evaluateViewJson(request);
+        }();
+        if (!result) throw py::value_error(result.error());
+        return std::move(*result);
+    }, py::arg("request"));
     module.def("fold_json", [](const std::string& request) {
         auto result = [&] {
             py::gil_scoped_release release;

@@ -18,6 +18,7 @@ In dependency order: a module uses only modules above it.
 | `source` | header-only: the document source seam and its in-memory implementation | nothing |
 | `layers` | layer data (an item and its places) and its JSON | `support` |
 | `folding` | fold regions, the folded views, read requests and their answers | `blocks`, `support`, `source`, `layers` |
+| `view_definition` | fold-grade interval sets, ordered stacks, portable selection evaluation and effective comparisons | `folding`, `support` |
 | `replies` | edits, skeletons, the revisioned canvas, turn control: what a model writes | `folding`, `blocks` |
 | `log` | the event envelope, the log seam (amendment A18) and the acknowledgement frontier | `support` |
 | `store` | the state folded from events, and inboxes over it | `log`, `layers` |

@@ -1,4 +1,4 @@
-# Pinned and unpinned views: a tip workflow and a pinned workflow
+# Canvas view definitions and sessions
 
 Status: **design, 2026-11-24; built except the channel and presence (section 8).** The channel and presence are not built. This is the one home for the idea; the mechanisms it rests on are described where they are built
 and are linked, not copied.
@@ -186,3 +186,58 @@ Files: `lib/include/sub0canvas/view.hpp` and `session.hpp`, `lib/src/view.cpp` a
   returns copies; an atomic `land` over several base revisions copies the canvas (so does `applyReply`'s all-or-nothing); the caller keeps its `BlockIndex` fed, and `advance` resolves held anchors against
   the index as it stands (the session's own landed lines are not yet in it). The channel (R-PIN-8) and presence (R-PIN-13) are not built; `openChannel` refuses a pinned view naming the pin.
 * **Limits, in the order they should be taken.** Quick, tests or `SessionPolicy` data only: an atomic land over two base revisions rolls back fully; `advance` with the index unfed reports an anchor in the session's own landed lines as moved; a scope by path prefix gives the same delta as the whole canvas; `isStale` with `notify=flag`; the first refresh after `unpin` is the delta since the old pin (probably covered in `test_views_sessions`); quotas as `SessionPolicy` data (pending bytes per actor). Need design: the canvas-path scan in `currentPosition` and `makeDelta` (a per-scope change index), `Canvas::textAt` copies, the canvas copy on atomic land (a canvas undo), the workspace feeding the `BlockIndex`, paging inside a form, the channel (R-PIN-8, with Fabric W4), presence and peer patches (R-PIN-13), `Pin.overrides`.
+
+## 9. Saved definitions, composition, and catalog review
+
+A **view definition** is reusable intent. It names source through logical mounts and contains a selection expression with fold detail.
+A **definition revision** is immutable. A **catalog head** is the published revision of a stable view or model ID.
+A **session** applies named definitions and local overrides against source pins. A **bookmark** records the exact revisions and effective overrides
+needed to reproduce that selection. Session cursors, scratch edits, and authority to write belong to the actor's session. A shared bookmark grants
+no access to source, catalog records, or edit addresses.
+
+### Local contract
+
+The Folding Lab implements this contract against its pinned worked project. `canvas-view-1` documents carry `id`, `revision`, `parent`,
+`kind` (`view` or `model`), `name`, `tags`, and `expression`. A model names a registered type and content, currently `geometry-index`.
+Canonical JSON of these application fields determines the revision digest. A reference is `{"op":"ref","id":"…","revision":"…"}`.
+`canvas-bookmark-1` binds the sample source fingerprint, imports, accepted model revisions, and local overrides.
+Export definitions with their dependency revisions and install those definitions before restoring a bookmark on another catalog.
+The file format carries logical mounts and pinned digests. Providers resolve their own mounts and enforce access.
+
+Selectors include explicit empty, file, component-aware folder, revision-bound numeric range, and a named block at a pinned source.
+Booleans operate on canonical intervals. Union keeps greater detail, intersection keeps lesser detail, and difference keeps the left detail outside
+the right coverage. Complement names a finite universe. The unfolded domain includes only requested full coverage and is independent of the
+renderer and its budget. A request with a range from another source revision returns an unresolved error.
+The core resolves exact symbols at a supplied pin. Mapping targets between historical revisions belongs to the shared anchor resolver integration.
+
+**Additive imports and ordered stacks have different rules.** A session imports its definitions with union by default. If a geometry view opens `math.cpp`
+and summarizes `collision.cpp`, and a physics view does the reverse, their union opens both. A `stack` applies `layers` from bottom to top;
+each layer has an `expression` and may have an `exclude` expression. Within a layer exclusion applies first, then the layer's expression wins
+on the spans it selects. In an ordered stack, the physics view can therefore collapse the math spans it summarizes. Removing that layer restores
+the detail underneath it. Layers can themselves reference composite views. The native sweep resolves ordered directives in one pass over sorted boundaries.
+A session's final local patch can override detail or exclude coverage. It is distinct from the source refresh delta in section 3.
+
+### Publication and delivery
+
+The loopback provider serves `saved-view-1` operations at `POST /fold-lab/views`. Open returns an actor credential, session token, feed key,
+and initial authorized heads plus cursor. The actor credential may be kept across provider restarts. Subsequent commands use the session bearer token.
+`publish` and `withdraw` check the expected head. A single durable `view.catalog@1` event is both commit and notification source.
+The local event segment has one writer. Its per-writer position is masked and signed in a cursor scoped to the session. The registry is stored
+outside the checkout. Supply a dedicated directory with `SUB0CANVAS_VIEW_CATALOG` to isolate a lab or integration test.
+
+`attach` and `watch` establish explicit and transitive subscriptions. Read changes through `changes` or the SSE feed at
+`/fold-lab/views/events`, independently of source pins. The feed coalesces intermediate publications by resource under backlog and signals
+when it does so. A replay expired from the local window returns `gone`; `heads` obtains a new cursor and the current authorized heads.
+`ack` advances the delivered cursor independently of accepted revisions. Pull and SSE can include a small definition delta. The exact revision pair can also be requested through `definition-delta`. Access is checked again when resolving a reference, applying a catalog change, or serving the source projection.
+
+**Review by default.** `preview` describes definition changes (including changed geometry-index keys) and effective coverage changes
+with local overrides applied at the same source pin. The review fingerprint binds the session generation, the candidate, and the resolved dependencies.
+`accept` takes this fingerprint and refuses a stale review. `policy` enables automatic follow per attached definition or model. `refresh`
+applies compatible changes together and retains the last accepted selection when it cannot apply a candidate. `bookmark` captures unchanged
+bindings even when the catalog advances. `restore` verifies the source fingerprint and authorization again.
+
+### Boundaries and next consumers
+
+The loopback provider proves a local catalog, expiring sessions, and authenticated per-session review and delivery. Hosted catalog discovery and federation
+belong to W7 and the Fabric W4 transport. The lab uses one pinned sample mount. F8 will supply the shared workspace projection, and the source-addressing
+work will supply historical range rebinding and the separate actor checkpoint. Full collaboration source-event delivery remains tracked in section 4.

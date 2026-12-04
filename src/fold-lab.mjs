@@ -1,6 +1,7 @@
+import { setupSavedViews } from './saved-views.mjs';
 const byId = (id) => document.getElementById(id);
 const controls = new Map();
-let capabilities, current, applied = [], selectedRange, generation = 0;
+let savedViews, capabilities, current, applied = [], selectedRange, generation = 0;
 const folderOf = (path) => path.slice(0, path.lastIndexOf('/') + 1);
 const value = (name) => controls.get(name).value;
 const status = (message) => { byId('status').textContent = message; };
@@ -112,8 +113,8 @@ async function refresh() {
     const budget = controls.get('budget');
     try {
         if (!budget.value || !budget.validity.valid) throw new Error('Enter a whole-file budget from 0 to 1048576 bytes.');
-        const result = await run({ path, level: value('level'), budget: budget.valueAsNumber,
-            requests: applied.map((entry) => entry.action) });
+        const request = { path, level: value('level'), budget: budget.valueAsNumber, requests: applied.map((entry) => entry.action) };
+        const result = savedViews?.active ? await savedViews.project(request) : await run(request);
         if (ticket !== generation) return;
         current = result;
         show(result);
@@ -250,6 +251,12 @@ try {
     if (!response.ok) throw new Error('Start the local Canvas server to load the folding lab.');
     capabilities = await response.json();
     setup();
+    savedViews = setupSavedViews({ mode: () => value('mode'), refresh, selectFile(path) {
+        controls.get('folder').value = folderOf(path);
+        chooseFiles(path);
+        applied = [];
+        selectTarget('');
+    } });
     await refresh();
 } catch (error) {
     status(error.message);

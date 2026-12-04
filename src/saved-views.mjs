@@ -1,0 +1,196 @@
+export function setupSavedViews({ mode, refresh, selectFile }) {
+    const node = (id) => document.getElementById('saved-' + id);
+    let opened, session, connection, preview, catalog = [], active = false, cursor;
+    const resource = () => node('resource').value;
+    const report = (message) => { node('status').textContent = message; };
+    const resetPreview = () => { preview = undefined; node('accept').disabled = true; node('changes').replaceChildren(); };
+
+    async function request(op, fields = {}) {
+        const response = await fetch('/fold-lab/views', {
+            method: 'POST', headers: { 'content-type': 'application/json',
+                ...(session && { authorization: 'Bearer ' + session.token }) },
+            body: JSON.stringify({ schema: 'saved-view-1', op, mode: mode(), ...fields }),
+        });
+        const value = await response.json();
+        if (!response.ok) throw new Error(value.error.message);
+        return value;
+    }
+
+    async function list() {
+        const selected = resource();
+        catalog = (await request('list')).entries;
+        node('resource').replaceChildren(...catalog.map((entry) => new Option(entry.name, entry.id)));
+        if (catalog.some((entry) => entry.id === selected)) node('resource').value = selected;
+        else if (catalog.some((entry) => entry.id === 'math-geometry')) node('resource').value = 'math-geometry';
+    }
+
+    async function applyRefresh() {
+        const state = await request('refresh');
+        if (state.blocked) report('Automatic update paused · ' + state.blocked);
+        if (state.followed?.length) {
+            active = true;
+            report('Followed ' + state.followed.map((entry) => entry.id).join(', '));
+            await refresh();
+        }
+    }
+
+    async function changes(batch) {
+        cursor = batch.cursor;
+        await request('ack', { cursor });
+        resetPreview();
+        if (batch.entries.some((entry) => entry.unavailable)) {
+            report('A watched resource is unavailable.');
+            await refresh();
+            return;
+        }
+        if (batch.entries.length) {
+            report('Update available · ' + batch.entries.map((entry) => entry.id).join(', '));
+            await list();
+            await applyRefresh();
+        }
+    }
+
+    function connect() {
+        connection?.close();
+        const params = new URLSearchParams({ session: session.token, key: session.feed, cursor });
+        connection = new EventSource('/fold-lab/views/events?' + params);
+        connection.addEventListener('changes', (event) => changes(JSON.parse(event.data)).catch((error) => report(error.message)));
+        connection.addEventListener('reset', () => reconnect().catch((error) => report(error.message)));
+        connection.onerror = () => {
+            if (connection.readyState === EventSource.CLOSED) reconnect().catch((error) => report(error.message));
+        };
+    }
+
+    async function reconnect() {
+        connection?.close();
+        try { await changes(await request('changes', { cursor })); }
+        catch {
+            const state = await request('heads');
+            cursor = state.cursor;
+            const effective = await request('evaluate');
+            const refs = new Map(effective.dependencies.map((entry) => [entry.id, entry.revision]));
+            report(state.heads.some((entry) => entry.unavailable || refs.get(entry.id) !== entry.revision) ?
+                'Review the current catalog heads.' : 'Catalog connection restored.');
+            await applyRefresh();
+        }
+        connect();
+    }
+
+    async function open() {
+        let identity;
+        try { identity = localStorage.getItem('sub0canvas-fold-lab-actor') ?? undefined; } catch {}
+        session = await request('open', { watch: ['math-geometry', 'geometry-index'], identity });
+        try { localStorage.setItem('sub0canvas-fold-lab-actor', session.identity); } catch {}
+        cursor = session.cursor;
+        await list();
+        connect();
+        report('Import a saved view to show it on the canvas.');
+    }
+
+    function action(id, handler) {
+        node(id).addEventListener(node(id).tagName === 'SELECT' ? 'change' : 'click', async () => {
+            try { await (opened ??= open()); await handler(); }
+            catch (error) { report(error.message); }
+        });
+    }
+
+    document.getElementById('saved-views').addEventListener('toggle', (event) => {
+        if (event.target.open) (opened ??= open()).catch((error) => { opened = undefined; report(error.message); });
+    });
+    node('resource').addEventListener('change', resetPreview);
+    action('attach', async () => {
+        await request('attach', { resource: resource() });
+        active = true;
+        selectFile('game/geometry.cpp');
+        resetPreview();
+        report('Imported ' + resource());
+        await refresh();
+    });
+    action('context', async () => {
+        const context = node('context').value;
+        const path = 'game/' + context + '.cpp';
+        await request('patch', { expression: context ? { op: 'file', mount: 'sample', path, level: 'full' } : null });
+        active = true;
+        selectFile(context ? path : 'game/geometry.cpp');
+        resetPreview();
+        await refresh();
+    });
+    action('policy', async () => {
+        await request('policy', { resource: resource(), policy: node('policy').value });
+        await applyRefresh();
+    });
+    action('preview', async () => {
+        resetPreview();
+        const selected = resource();
+        const result = await request('preview', { resource: selected });
+        if (selected !== resource()) return;
+        preview = result.fingerprint;
+        node('accept').disabled = result.from === result.to;
+        const items = [
+            ...result.definition.entries.map((entry) => (entry.key ?? entry.field) + ' changed'),
+            ...result.effective.entries.map((entry) => entry.path + ' ' + entry.first + '–' + entry.last + ' · ' +
+                (entry.before ?? 'excluded') + ' → ' + (entry.after ?? 'excluded')),
+            ...result.masked.entries.map((entry) => entry.path + ' ' + entry.first + '–' + entry.last + ' · masked by local selection'),
+        ];
+        for (const text of items) {
+            const item = document.createElement('li');
+            item.textContent = text;
+            node('changes').append(item);
+        }
+        report(result.from === result.to ? 'This revision is already applied.' :
+            'Review ' + result.from.slice(0, 8) + ' → ' + result.to.slice(0, 8));
+    });
+    action('accept', async () => {
+        await request('accept', { resource: resource(), fingerprint: preview });
+        resetPreview();
+        report('Update accepted.');
+        await refresh();
+    });
+    action('publish', async () => {
+        const selected = resource();
+        const head = catalog.find((entry) => entry.id === selected);
+        await request('publish-example', { resource: selected, expected: head?.revision });
+        await list();
+    });
+    action('bookmark', async () => {
+        const { bookmark } = await request('bookmark');
+        node('payload').value = JSON.stringify(bookmark, null, 2);
+        try { await navigator.clipboard.writeText(node('payload').value); report('Bookmark copied.'); }
+        catch { report('Bookmark is ready to copy from the field.'); }
+    });
+    action('export', async () => {
+        const value = await request('export-definition', { resource: resource() });
+        node('payload').value = JSON.stringify(value.package, null, 2);
+        report('Definition and its references are ready to copy.');
+    });
+    action('import', async () => {
+        const value = JSON.parse(node('payload').value);
+        const id = value.document.id;
+        await request('import-definition', { resource: id, expected: catalog.find((entry) => entry.id === id)?.revision ?? null, package: value });
+        await list();
+        node('resource').value = id;
+        report('Imported definition ' + id);
+    });
+    action('save', async () => {
+        const document = JSON.parse(node('payload').value);
+        await request('publish', { resource: document.id, expected: catalog.find((entry) => entry.id === document.id)?.revision ?? null, document });
+        await list();
+        node('resource').value = document.id;
+        report('Published definition ' + document.id);
+    });
+    action('apply', async () => {
+        await request('patch', { expression: JSON.parse(node('payload').value) });
+        active = true;
+        resetPreview();
+        await refresh();
+    });
+    action('restore', async () => {
+        await request('restore', { bookmark: JSON.parse(node('payload').value) });
+        active = true;
+        resetPreview();
+        selectFile('game/geometry.cpp');
+        await refresh();
+        report('Bookmark restored.');
+    });
+    return { get active() { return active; }, project(requestFields) { return request('project', requestFields); } };
+}

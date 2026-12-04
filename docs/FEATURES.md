@@ -93,3 +93,9 @@ Roughly in order; the order that counts is [BACKLOG.md](BACKLOG.md).
 * It is not a compiler or language server. Outlines can be wrong on unusual or half-written text; known faults are in
   [BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md).
 * Windows (MinGW) and Linux are the working platforms. macOS does not build yet.
+
+### Saved views and review
+
+The Folding Lab can import named views additively, apply an ordered folding stack through the shared evaluator, save exact bookmarks, and review
+or automatically follow publications of a view or its registered geometry index. The local catalog and its limit are specified in
+[Canvas view definitions and sessions](VIEWS.md#9-saved-definitions-composition-and-catalog-review).

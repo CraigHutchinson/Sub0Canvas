@@ -79,3 +79,8 @@ summary { cursor: pointer; color: var(--accent); font-size: .9rem; }
 @media (pointer: coarse) {
     .row-actions { visibility: visible; }
 }
+
+#saved-views { margin: .8rem 0; }
+#saved-views textarea { width: 100%; resize: vertical; font: .78rem ui-monospace, monospace; }
+#saved-status, #saved-changes { font-size: .83rem; overflow-wrap: anywhere; }
+#saved-status { margin-top: .35rem; }
