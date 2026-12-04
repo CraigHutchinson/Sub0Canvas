@@ -15,7 +15,8 @@
 namespace sub0canvas::app {
 
 /// Marks every segment of `scope` (nested scopes included) sealed: the header is rewritten, the event lines are kept byte for byte (a torn tail is dropped).
-/// Returns how many were not sealed before. Close the scope first: a writer still appending is not stopped.
+/// Returns how many were not sealed before. A live writer anywhere in the scope refuses sealing without changing it.
+/// Successful sealing closes the scope and its descendants to later writer admission.
 [[nodiscard]] std::expected<std::size_t, std::string> sealScope(const std::filesystem::path& root, std::string_view scope);
 
 /// Copies the sealed `scope` into the new directory `destination`: built at `<destination>.tmp`, read back, then renamed. `bodies` are the ids to take from

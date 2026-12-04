@@ -3,6 +3,8 @@
 #include "sub0platform/testing/check.hpp"
 #include "file_log.hpp"
 #include "scope_dir.hpp"
+#include "scope_archive.hpp"
+#include <fstream>
 #include "sub0canvas/store.hpp"
 #include "test_support.hpp"
 
@@ -33,7 +35,7 @@ void write(const fs::path& root, const std::string& scope, const std::string& wr
 {
     FileLogHeader h{scope, {}, {}};
     h.scope = stated;
-    auto log = FileLog::open(root / scope / (writer + ".ndjson"), h);
+    auto log = FileLog::openScoped(root, scope, writer, h);
     CHECK(log.has_value());
     if (log) log->append(e);
 }
@@ -52,6 +54,9 @@ int main()
     const std::string parentBefore = slurp(parent), attemptBefore = slurp(attempt);
 
     {
+        const auto unsealed = app::planRemoval(root, "p/r1/a1", 100);
+        CHECK(unsealed.has_value() && !unsealed->allowed());
+        CHECK(app::sealScope(root, "p/r1/a1").has_value());
         const auto dry = app::planRemoval(root, "p/r1/a1", 100);
         CHECK(dry.has_value());
         if (dry) {
@@ -60,7 +65,8 @@ int main()
             CHECK_EQ(dry->segments.size(), std::size_t{2});
         }
         CHECK_EQ(slurp(parent), parentBefore);
-        CHECK_EQ(slurp(attempt), attemptBefore);
+        const auto sealed = slurp(attempt);
+        CHECK_EQ(sealed.substr(sealed.find('\n')), attemptBefore.substr(attemptBefore.find('\n')));
     }
     {
         // Never a root, a name that leaves the root, or a directory holding what is not a segment of that scope.
@@ -68,7 +74,10 @@ int main()
         CHECK(!app::removeScope(root, "p", "r", self, 100, "").has_value());
         CHECK(!app::removeScope(root, "p/r1/..", "r", self, 100, "").has_value());
         CHECK(!app::removeScope(root, "p/r1/none", "r", self, 100, "").has_value());
-        write(root, "p/r1/odd", "w", put("w", 4, "odd"), "p/r1/elsewhere");
+        fs::create_directories(root / "p/r1/odd");
+        FileLogHeader wrong;
+        wrong.scope = "p/r1/elsewhere";
+        std::ofstream(root / "p/r1/odd/w.ndjson") << app::fileLogHeaderLine(wrong) << '\n';
         CHECK(!app::removeScope(root, "p/r1/odd", "r", self, 100, "").has_value());
         CHECK(fs::exists(root / "p/r1/odd/w.ndjson"));
         fs::remove_all(root / "p/r1/odd");
@@ -87,9 +96,20 @@ int main()
         fs::remove(root / "p/r1/run2.ndjson");
     }
     {
+        auto parentWriter = FileLog::openScoped(root, "p/r1", "run");
+        CHECK(parentWriter.has_value());
+        CHECK(!app::removeScope(root, "p/r1/a1", "attempt over", {"p", "clean"}, 100, "").has_value());
+        CHECK(fs::exists(attempt));
+        CHECK(!fs::exists(root / "p/r1/clean.ndjson"));
+    }
+    {
         const auto done = app::removeScope(root, "p/r1/a1", "attempt over", {"p", "clean"}, 100, "2026-12-02T00:00:00Z");
         CHECK(done.has_value());
         if (done) CHECK(done->allowed());
+        CHECK(!fs::exists(root / "p/r1/a1"));
+        CHECK(!FileLog::openScoped(root, "p/r1/a1/new-child", "new").has_value());
+        CHECK(!FileLog::open(root / "p/r1/a1/unscoped.ndjson").has_value());
+        CHECK(!FileLog::openScoped(root / "p/r1/a1", "nested", "new").has_value());
         CHECK(!fs::exists(root / "p/r1/a1"));
         CHECK_EQ(slurp(parent), parentBefore);
         const auto record = FileLog::read(root / "p/r1/clean.ndjson");
@@ -104,6 +124,33 @@ int main()
                 CHECK_EQ(events[0].lamport, std::uint64_t{4});   // after everything seen, the removed events included
             }
         }
+    }
+    {
+        // An interruption after the parent record leaves the sealed files to be removed.
+        // Resuming consumes that record instead of appending a second removal.
+        write(root, "p/r1/a2", "retry", put("retry", 6, "retry/one"), "p/r1/a2");
+        CHECK(app::sealScope(root, "p/r1/a2").has_value());
+        {
+            auto parentLog = FileLog::openScoped(root, "p/r1", "clean");
+            CHECK(parentLog.has_value());
+            if (parentLog) {
+                Event record = put("clean", 7, "p/r1/a2");
+                record.kind = "scope.removed@1";
+                record.payload = R"({"reason":"interrupted","events":1,"bytes":1})";
+                parentLog->append(record);
+            }
+        }
+        CHECK(app::removeScope(root, "p/r1/a2", "retry", {"p", "clean"}, 100, "").has_value());
+        CHECK(!fs::exists(root / "p/r1/a2"));
+        const auto parentLog = FileLog::read(root / "p/r1/clean.ndjson");
+        CHECK(parentLog.has_value() && parentLog->size() == 2);
+    }
+    {
+        // A hidden directory in the deletion tree is unexpected retained data.
+        fs::create_directories(root / "p/r1/hidden/.notes");
+        std::ofstream(root / "p/r1/hidden/.notes/keep") << "keep";
+        CHECK(!app::sealScope(root, "p/r1/hidden").has_value());
+        CHECK(fs::exists(root / "p/r1/hidden/.notes/keep"));
     }
     fs::remove_all(root, ec);
     return finish();

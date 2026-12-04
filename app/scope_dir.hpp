@@ -1,8 +1,10 @@
 #pragma once
 // Scopes on disk (docs/sessions/capture-and-lifetime.md, CL3): scope `p/r1/a1` is the directory `<root>/p/r1/a1`, each `*.ndjson` file in it one writer's
 // segment whose header states that scope, each subdirectory a nested scope. `<root>/.bodies` is not a scope (no scope part starts with a dot).
-// The planning is `sub0canvas/scope_removal.hpp`'s; this reads, records and deletes. Nothing stops a writer that is still writing: close the scope first.
+// The planning is `sub0canvas/scope_removal.hpp`'s. ScopeAccess coordinates writer admission and maintenance for this root.
+#include "file_log.hpp"
 #include "sub0canvas/scope_removal.hpp"
+#include "sub0platform/file.hpp"
 
 #include <expected>
 #include <filesystem>
@@ -10,6 +12,29 @@
 #include <vector>
 
 namespace sub0canvas::app {
+
+inline constexpr std::string_view kScopeMetadata = ".canvas-scopes";
+
+/// True when `directory` is in an existing managed directory root.
+[[nodiscard]] std::expected<bool, std::string> hasScopeRoot(const std::filesystem::path& directory);
+
+/// Short root-wide admission lock. Open writers keep a per-segment lease, so
+/// independent writers can still append concurrently after admission.
+class ScopeAccess
+{
+public:
+    [[nodiscard]] static std::expected<ScopeAccess, std::string> lock(const std::filesystem::path& root, bool create = false);
+    [[nodiscard]] std::expected<FileLog, std::string> openWriter(std::string_view scope, std::string_view writer,
+                                                               FileLogHeader header = {}) const;
+    [[nodiscard]] std::expected<std::vector<sub0platform::FileLock>, std::string> holdWriters(std::string_view scope = {}) const;
+    [[nodiscard]] std::expected<bool, std::string> closed(std::string_view scope) const;
+    [[nodiscard]] std::expected<void, std::string> close(std::string_view scope) const;
+
+private:
+    ScopeAccess(std::filesystem::path root, sub0platform::FileLock lock) : root_(std::move(root)), lock_(std::move(lock)) {}
+    std::filesystem::path root_;
+    sub0platform::FileLock lock_;
+};
 
 /// A scope's segments (nested scopes included) with their events, and every other event under the root.
 struct ScopeContents
@@ -26,8 +51,8 @@ struct ScopeContents
 /// judged: a bad or root scope name, no such directory, an unreadable segment, a file in the scope that is not a segment of it.
 [[nodiscard]] std::expected<RemovalPlan, std::string> planRemoval(const std::filesystem::path& root, std::string_view scope, Instant now);
 
-/// Plans, and when allowed appends `scope.removed@1` to `<parent>/<self.writer>.ndjson` and then deletes the scope's directory: an interruption can leave a
-/// record with files still there (run it again), never files gone without a record. A refused plan is returned with nothing changed.
+/// Removes a sealed scope only while its root has no admitted writers. It records `scope.removed@1` in the parent first, reusing that record on retry.
+/// A refused plan leaves the source segments and parent log intact.
 [[nodiscard]] std::expected<RemovalPlan, std::string> removeScope(const std::filesystem::path& root, std::string_view scope, std::string_view reason,
                                                                   const WriterId& self, Instant now, std::string time);
 

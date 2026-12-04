@@ -88,8 +88,13 @@ std::expected<void, std::string> build(const fs::path& root, const ScopeContents
 
 std::expected<std::size_t, std::string> sealScope(const fs::path& root, std::string_view scope)
 {
+    auto access = ScopeAccess::lock(root);
+    if (!access) return std::unexpected(access.error());
+    auto held = access->holdWriters(scope);
+    if (!held) return std::unexpected(held.error());
     auto read = readScope(root, scope);
     if (!read) return std::unexpected(read.error());
+    if (auto ok = access->close(scope); !ok) return std::unexpected(ok.error());
     std::size_t sealed = 0;
     for (const ScopeSegment& s : read->segments) {
         if (s.sealed) continue;
@@ -102,8 +107,7 @@ std::expected<std::size_t, std::string> sealScope(const fs::path& root, std::str
         header.sealed = true;
         const std::size_t first = bytes->find('\n'), last = bytes->rfind('\n');   // a read log has a whole header line
         const std::string whole = fileLogHeaderLine(header) + bytes->substr(first, last - first + 1);
-        fs::path temporary = file;
-        temporary += ".sealing";
+        const auto temporary = root / kScopeMetadata / "sealing" / s.name;
         if (auto ok = writeBytes(temporary, whole); !ok) return std::unexpected(ok.error());
         std::error_code ec;
         fs::rename(temporary, file, ec);
@@ -118,6 +122,11 @@ std::expected<void, std::string> archiveScope(const fs::path& root, std::string_
 {
     std::error_code ec;
     if (fs::exists(destination, ec)) return std::unexpected(std::format("{} exists already", destination.string()));
+    auto access = ScopeAccess::lock(root);
+    if (!access) return std::unexpected(access.error());
+    auto barrier = access->closed(scope);
+    if (!barrier) return std::unexpected(barrier.error());
+    if (!*barrier) return std::unexpected(std::format("scope '{}' must be sealed before archiving", scope));
     auto read = readScope(root, scope);
     if (!read) return std::unexpected(read.error());
     for (const ScopeSegment& s : read->segments)

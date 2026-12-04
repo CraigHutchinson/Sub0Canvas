@@ -1,4 +1,5 @@
 #include "file_log.hpp"
+#include "scope_dir.hpp"
 
 #include "json_util.hpp"   // the library's one JSON writer and reader (CMake gives the app lib/src on its include path)
 
@@ -128,6 +129,22 @@ std::expected<FileLog, std::string> FileLog::read(const std::filesystem::path& p
 
 std::expected<FileLog, std::string> FileLog::open(const std::filesystem::path& path, FileLogHeader header)
 {
+    const auto scoped = hasScopeRoot(path.parent_path());
+    if (!scoped) return std::unexpected(scoped.error());
+    if (*scoped) return std::unexpected("use openScoped to write inside a scope root");
+    return openImpl(path, std::move(header), {});
+}
+
+std::expected<FileLog, std::string> FileLog::openScoped(const std::filesystem::path& root, std::string_view scope, std::string_view writer,
+                                                      FileLogHeader header)
+{
+    auto access = ScopeAccess::lock(root, true);
+    if (!access) return std::unexpected(access.error());
+    return access->openWriter(scope, writer, std::move(header));
+}
+
+std::expected<FileLog, std::string> FileLog::openImpl(const std::filesystem::path& path, FileLogHeader header, std::string_view scope)
+{
     std::error_code ec;
     const bool exists = std::filesystem::exists(path, ec) && std::filesystem::file_size(path, ec) > 0;
     FileLog log;
@@ -135,6 +152,7 @@ std::expected<FileLog, std::string> FileLog::open(const std::filesystem::path& p
         auto s = scan(path);
         if (!s) return std::unexpected(s.error());
         if (s->header.sealed) return std::unexpected(std::format("{} is sealed: it can be read, not appended to", path.string()));
+        if (s->header.scope != scope) return std::unexpected("scoped segment must be opened at its declared scope");
         if (s->torn != 0) {
             std::filesystem::resize_file(path, s->whole, ec);   // cut back to the last whole line so the next append starts clean
             if (ec) return std::unexpected(std::format("cannot cut the torn tail of {}: {}", path.string(), ec.message()));
@@ -144,6 +162,7 @@ std::expected<FileLog, std::string> FileLog::open(const std::filesystem::path& p
         log.end_ = s->whole;
         log.torn_ = s->torn;
     } else {
+        if (header.scope != scope || header.sealed) return std::unexpected("cannot create this writer segment");
         if (path.has_parent_path()) std::filesystem::create_directories(path.parent_path(), ec);
         const std::string line = fileLogHeaderLine(header) + "\n";
         std::ofstream create(path, std::ios::binary | std::ios::trunc);

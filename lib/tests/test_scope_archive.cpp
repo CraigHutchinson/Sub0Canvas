@@ -41,7 +41,7 @@ void write(const fs::path& root, const std::string& scope, const std::string& wr
 {
     FileLogHeader h{scope, {}, {}};
     h.scope = scope;
-    auto log = FileLog::open(root / scope / (writer + ".ndjson"), h);
+    auto log = FileLog::openScoped(root, scope, writer, h);
     CHECK(log.has_value());
     if (log)
         for (const Event& e : events) log->append(e);
@@ -73,6 +73,15 @@ int main()
     if (!body) return finish();
     const std::vector<std::string> wanted{*body};
 
+    {
+        auto live = FileLog::openScoped(root, "p/r1/a1", "att");
+        CHECK(live.has_value());
+        CHECK(!FileLog::openScoped(root, "p/r1/a1", "att").has_value());
+        CHECK(!app::sealScope(root, "p/r1").has_value());
+        const auto unchanged = FileLog::read(root / "p/r1/run.ndjson");
+        CHECK(unchanged.has_value() && !unchanged->header().sealed);
+    }
+
     // An unsealed segment is refused, and nothing is left behind.
     CHECK(!app::archiveScope(root, "p/r1", archive, wanted, bodies).has_value());
     CHECK(!fs::exists(archive));
@@ -85,7 +94,9 @@ int main()
         if (sealed) CHECK_EQ(*sealed, std::size_t{2});
         const std::string after = slurp(root / "p/r1/run.ndjson");
         CHECK_EQ(after.substr(after.find('\n')), before.substr(before.find('\n')));
-        CHECK(!FileLog::open(root / "p/r1/run.ndjson").has_value());
+        CHECK(!FileLog::openScoped(root, "p/r1", "run").has_value());
+        CHECK(!FileLog::openScoped(root, "p/r1/new-child", "new").has_value());
+        CHECK(!fs::exists(root / "p/r1/new-child"));
         const auto again = app::sealScope(root, "p/r1");
         CHECK(again.has_value() && *again == 0);
         CHECK_EQ(slurp(root / "p/r1/run.ndjson"), after);

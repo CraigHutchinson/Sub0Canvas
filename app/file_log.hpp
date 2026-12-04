@@ -7,6 +7,7 @@
 // mid-append): it is discarded on open and the file is cut back to the last whole line, so the next append starts on a clean line. A line that is whole but
 // is not an event is an error wherever it sits: a corrupt file is reported, not silently shortened. Unknown header members are kept in `header().extra`.
 #include "sub0canvas/event.hpp"
+#include "sub0platform/file.hpp"
 
 #include <cstdint>
 #include <expected>
@@ -41,6 +42,10 @@ public:
     /// sealed log.
     [[nodiscard]] static std::expected<FileLog, std::string> open(const std::filesystem::path& path, FileLogHeader header = {});
 
+    /// Admits a scoped writer and holds its segment lease until this handle closes.
+    [[nodiscard]] static std::expected<FileLog, std::string> openScoped(const std::filesystem::path& root, std::string_view scope,
+                                                                       std::string_view writer, FileLogHeader header = {});
+
     /// Reads a log without opening it for writing (a reader that must not touch the file): the header and every whole event.
     [[nodiscard]] static std::expected<FileLog, std::string> read(const std::filesystem::path& path);
 
@@ -59,12 +64,16 @@ public:
     [[nodiscard]] const std::string& error() const { return error_; }
 
 private:
+    friend class ScopeAccess;
     FileLog() = default;
+    [[nodiscard]] static std::expected<FileLog, std::string> openImpl(const std::filesystem::path& path, FileLogHeader header,
+                                                                     std::string_view scope);
     std::filesystem::path path_;
     FileLogHeader header_;
     std::vector<std::uint64_t> offsets_;   ///< the byte offset of each event's line, so `since(n)` seeks instead of scanning
     std::uint64_t end_ = 0;                ///< the file's length: where the next line goes
     std::uint64_t torn_ = 0;
+    sub0platform::FileLock lease_;           ///< scoped writer only, released after closing the stream
     std::ofstream out_;                    ///< open for appending (empty in a read-only log)
     std::string error_;
 };
