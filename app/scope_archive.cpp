@@ -288,13 +288,9 @@ std::expected<std::vector<Event>, std::string> readArchive(const fs::path& archi
         if (!parent && (relative.extension() != ".ndjson" || !validScopeName(expectedScope) ||
                         (expectedScope != scope && !expectedScope.starts_with(scope + '/'))))
             return std::unexpected(std::format("{} does not belong to scope '{}'", file.path, scope));
-        auto log = FileLog::read(archive / relative);
-        if (!log) return std::unexpected(log.error());
-        if (!log->header().sealed || log->tornBytes() != 0 || log->header().scope != expectedScope)
-            return std::unexpected(std::format("{} is not a complete sealed segment of '{}'", file.path, expectedScope));
-        auto records = log->since(0);
-        if (records.size() != log->size()) return std::unexpected(std::format("{} could not be read whole", file.path));
-        events.insert(events.end(), std::make_move_iterator(records.begin()), std::make_move_iterator(records.end()));
+        auto records = sealedFileLogEvents(*bytes, expectedScope);
+        if (!records) return std::unexpected(std::format("{}: {}", file.path, records.error()));
+        events.insert(events.end(), std::make_move_iterator(records->begin()), std::make_move_iterator(records->end()));
     }
     if (!inventory->empty()) return std::unexpected(std::format("{} is absent from the manifest", *inventory->begin()));
     return events;

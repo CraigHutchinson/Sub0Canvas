@@ -60,6 +60,18 @@ needs to reconcile items previously withheld or delivered.
 items appended between two pages neither repeat nor skip one, and a state change cannot move a page. The set a client pages through is what existed when each page was cut;
 `at` tells it whether anything moved.
 
+### Verified archive provider
+
+Set `SUB0CANVAS_ARCHIVE` to a verified directory archive, run `npm run serve`, and open the local viewer with `?archive=1`.
+The development loopback endpoint starts one `sub0canvas scope provider ARCHIVE` worker. It verifies the archive, folds its events into a native Store once,
+and reads one request and writes one reply per line. The browser sends `manifest` and `changes` over the shared envelope. `changes` uses the same
+event page tokens and visibility rules as `query-1`. The transport carries the final `frontier-1` JSON as a string to preserve 64-bit Lamport values.
+The configured archive is pinned for the server lifetime. Restart the server to open another archive.
+
+The viewer lists visible event changes. Archive receipts apply to this replay. The archive supplies only verified event segments and captured
+bodies. Live scoped capture, a document snapshot projection, and access to captured bodies from the viewer have separate work in
+[the front-door brief](sessions/canvas-front-door.md).
+
 ## 3. Bounds (R-AUTH-1)
 
 A response is bounded three ways, all policy: a page of at most `limit` entries; a page that stops adding entries once the response reaches `maxResponseBytes` (the first

@@ -1,10 +1,14 @@
 #include "cli_util.hpp"
+#include "envelope.hpp"
 #include "file_body_store.hpp"
 #include "scope_archive.hpp"
 #include "scope_dir.hpp"
+#include "sub0canvas/query.hpp"
 
 #include <algorithm>
+#include <cstdio>
 #include <filesystem>
+#include <iostream>
 #include <string>
 #include <vector>
 
@@ -18,8 +22,88 @@ void printHelp()
     std::println("       sub0canvas scope archive ROOT SCOPE DESTINATION [--body ID]...");
     std::println("       sub0canvas scope verify ARCHIVE");
     std::println("       sub0canvas scope events ARCHIVE");
+    std::println("       sub0canvas scope provider ARCHIVE  (read-only viewer requests as NDJSON on stdin)");
     std::println("Close a directory-backed scope, archive it outside live roots, or inspect a verified archive.");
     std::println("The events command writes one NDJSON event per line in Canvas merge order.");
+}
+
+constexpr std::string_view kArchiveProviderSchema = "canvas-archive-provider-1";
+
+/// Use the native query for event order, bounds, paging, and visibility. The archive binding carries
+/// its frontier as text so a JavaScript receiver can round-trip the 64-bit Lamport values.
+std::string providerReply(const QueryServer& server, std::string_view line)
+{
+    using envelope::Failure;
+    envelope::Common request;
+    auto error = [&](const Failure& cause) { return envelope::errorResponse(kArchiveProviderSchema, request.op, request.idJson, cause); };
+    if (line.size() > server.policy().maxRequestBytes) return error({"too-large", "", "the provider request exceeds the query limit"});
+
+    try {
+        std::optional<Frontier> frontier;
+        std::optional<std::int64_t> limit;
+        std::string cursor;
+        envelope::parse(line, kArchiveProviderSchema, request, [&](const std::string& name, simdjson::ondemand::value value) {
+            if (name == "cursor") {
+                if (!value.is_null()) cursor = envelope::stringValue(value, name);
+            } else if (name == "frontier") {
+                auto result = Frontier::fromJson(envelope::stringValue(value, name));
+                if (!result) throw Failure{"bad-request", name, result.error()};
+                frontier = std::move(*result);
+            } else if (name == "limit") {
+                limit = envelope::wholeValue(value, name);
+            } else return false;
+            return true;
+        });
+        if (!request.unknown.empty()) return error({"unknown-field", request.unknown.front(), "archive provider fields are fixed"});
+        const bool manifest = request.op == "manifest";
+        if (!manifest && request.op != "changes") return error({"unknown-op", "op", "this archive offers manifest and changes"});
+        if (manifest && (frontier || limit || !cursor.empty())) return error({"bad-request", "op", "manifest takes no paging fields"});
+
+        json::Writer query;
+        query.beginObject().kv("op", manifest ? "info" : "events");
+        if (!request.idJson.empty()) query.kvRaw("id", request.idJson);
+        if (!manifest) {
+            query.kv("source", "store");
+            if (frontier) query.kvRaw("frontier", frontier->toJson());
+            if (limit) query.key("limit").num(*limit);
+            if (!cursor.empty()) query.kv("cursor", cursor);
+        }
+        query.endObject();
+
+        const std::string reply = server.handle(query.view());
+        json::Writer out;
+        out.beginObject().kv("schema", kArchiveProviderSchema).kv("op", request.op);
+        json::withObject(reply, [&](simdjson::ondemand::object& object) {
+            for (auto member : object) {
+                const std::string_view name = json::keyOf(member);
+                if (name == "op" || name == "schema") continue;
+                if (manifest && name != "at" && name != "ok" && name != "id" && name != "error") continue;
+                const std::string_view raw = member.value().raw_json();
+                if (name == "frontier") out.kv(name, raw);
+                else out.kvRaw(name, raw);
+            }
+        });
+        if (manifest) out.kvRaw("documents", "[]");
+        return out.endObject().take();
+    } catch (const Failure& cause) {
+        return error(cause);
+    } catch (const simdjson::simdjson_error&) {
+        return error({"bad-request", "", "expected a JSON request object"});
+    }
+}
+
+int serveArchive(std::vector<Event> events)
+{
+    Store store;
+    store.merge(std::move(events));
+    if (store.conflicts() != 0) fail("the archive contains conflicting records for one writer and Lamport value", kOperationalError);
+    const QueryDocument document(nullptr, &store);
+    const QueryServer query(document);
+    for (std::string request; std::getline(std::cin, request);) {
+        std::println("{}", providerReply(query, request));
+        if (std::fflush(stdout) != 0) return kOperationalError;
+    }
+    return 0;
 }
 
 }  // namespace
@@ -31,8 +115,8 @@ int scopeCommand(int argc, char** argv)
         printHelp();
         return 0;
     }
-    if (command != "seal" && command != "archive" && command != "verify" && command != "events")
-        fail("expected scope seal, archive, verify or events (see sub0canvas scope --help)");
+    if (command != "seal" && command != "archive" && command != "verify" && command != "events" && command != "provider")
+        fail("expected scope seal, archive, verify, events or provider (see sub0canvas scope --help)");
 
     Args args(argc, argv, 3);
     auto operand = [&](std::string_view name) {
@@ -43,11 +127,12 @@ int scopeCommand(int argc, char** argv)
     auto finishArgs = [&] {
         if (const auto arg = args.next()) fail(std::format("unexpected argument to scope {}: {}", command, arg->text));
     };
-    if (command == "verify" || command == "events") {
+    if (command == "verify" || command == "events" || command == "provider") {
         const std::filesystem::path archive{operand("ARCHIVE")};
         finishArgs();
         auto events = readArchive(archive);
         if (!events) fail(events.error(), kOperationalError);
+        if (command == "provider") return serveArchive(std::move(*events));
         if (command == "verify") {
             std::println("verified {} events", events->size());
         } else {

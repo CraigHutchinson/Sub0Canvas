@@ -268,3 +268,55 @@ test('provider authorization recovery re-reads feed declarations after clearing 
     assert.equal(manifests, 2);
     assert.equal(updates.at(-1)[0].answer.chunks[0].text, 'visible');
 });
+
+test('the loopback archive provider replays native filtered pages without truncating the frontier', async (t) => {
+    const { execFileSync } = require('node:child_process');
+    const fs = require('node:fs');
+    const { tmpdir } = require('node:os');
+    const { join } = require('node:path');
+    const { createHttpProvider } = require('../src/provider.js');
+    const { builtTool, startCanvasServer } = require('./support.js');
+    const exe = builtTool('sub0canvas', 'SUB0CANVAS_EXE');
+    if (!exe) return t.skip('build the native CLI');
+
+    const directory = fs.mkdtempSync(join(tmpdir(), 'canvas-provider-'));
+    t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+    const root = join(directory, 'working scopes');
+    const archive = join(directory, 'verified archive');
+    const segment = join(root, 'p', 'attempt');
+    fs.mkdirSync(segment, { recursive: true });
+    fs.writeFileSync(join(segment, 'lane.ndjson'), `{"schema":"canvas-events-1","document":"fixture","scope":"p/attempt"}
+{"kind":"item.put@1","writer":{"namespace":"p","writer":"lane"},"lamport":9007199254740993,"subject":"issues/first","payload":{"layer":"issues","title":"one"}}
+{"kind":"item.put@1","writer":{"namespace":"p","writer":"lane"},"lamport":9007199254740994,"subject":"issues/hidden","payload":{"layer":"issues","title":"hidden"}}
+{"kind":"item.tag@1","writer":{"namespace":"p","writer":"lane"},"lamport":9007199254740995,"subject":"issues/hidden","payload":{"tag":"private/lane"}}
+{"kind":"item.put@1","writer":{"namespace":"p","writer":"lane"},"lamport":9007199254740996,"subject":"issues/second","payload":{"layer":"issues","title":"two"}}
+`);
+    execFileSync(exe, ['scope', 'seal', root, 'p/attempt']);
+    execFileSync(exe, ['scope', 'archive', root, 'p/attempt', archive]);
+    const base = await startCanvasServer(t, exe, { SUB0CANVAS_ARCHIVE: archive });
+    const endpoint = base + '/archive-provider';
+    const provider = createHttpProvider(endpoint, { schema: 'canvas-archive-provider-1' });
+    const requests = [];
+    const updates = [];
+    const reader = createProviderReader({
+        ...provider, changes: async (options) => {
+            requests.push(options);
+            return provider.changes({ ...options, limit: 1 });
+        },
+    }, { commit: (cut) => updates.push(cut) });
+    t.after(() => reader.close());
+    await reader.refresh();
+    assert.equal(requests.length, 2, 'read multiple native pages');
+    assert.equal(requests[0].frontier, requests[1].frontier);
+    assert.equal(updates.length, 1);
+    assert.deepEqual(updates[0].events.map((entry) => entry.subject), ['issues/first', 'issues/second']);
+    assert.match(updates[0].frontier, /9007199254740996/);
+    await reader.refresh();
+    assert.equal(requests.at(-1).frontier, updates[0].frontier);
+    assert.equal(updates.length, 1, 'a completed frontier does not repeat public events');
+    await assert.rejects(provider.changes({ hiddenTagPrefixes: [] }), /fields are fixed/);
+    const unauthorized = await fetch(endpoint, {
+        method: 'POST', headers: { origin: 'https://other.example', 'content-type': 'application/json' }, body: '{}',
+    });
+    assert.equal(unauthorized.status, 403);
+});

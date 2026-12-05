@@ -31,8 +31,8 @@ Sizes: small (Haiku-class), medium (Sonnet-class). Each item is a change of its 
 | FD3 | **`activity.touch@1`** (the design, section 4.2): writer and reader with conformance vectors, the projection of touches per subject (C++), the selector over targets | medium | the vectors round-trip; a two-lane fixture gives each lane its own newest focus | F1 | open |
 | FD4 | **Follow** (4.3): following, held, pinned, free; active now; dwell policy as data; the URL form with a frontier | medium | following lane A, an event of lane B moves nothing; a click holds and counts; a late event changes nothing under a pin | F1 | open |
 | FD5 | **Extension registry:** `extension-1` as data, pages and panels composed of shell renderers, a fixture extension, a check that the shell code (`src/`, `index.html`) names no consumer. **Starts by settling the contract's home** with Fabric W7 and the panel contract in [MODULES.md](../MODULES.md) | medium | the fixture's page and panel appear with it and are absent without it | F1 | open |
-| E7 | `events` over the store resumes by frontier (backlog item 20, Fabric's adoption plan A6; A5 is built) | as there | a late event is neither repeated nor skipped across completed reads | F1 | Store query built. The changes provider still needs to consume it |
-| FD12 | **Hidden tags apply to `events`** and to anything the changes operation serves | small | a private item's put appears in no reply to a reader whose policy hides it | F1 | Store query built. The changes provider and live visibility reconciliation remain open |
+| E7 | `events` over the store resumes by frontier (backlog item 20, Fabric's adoption plan A6; A5 is built) | as there | a late event is neither repeated nor skipped across completed reads | F1 | Archive provider consumes the native store query. Live scoped changes delivery remains open |
+| FD12 | **Hidden tags apply to `events`** and to anything the changes operation serves | small | a private item's put appears in no reply to a reader whose policy hides it | F1 | Archive changes enforce native policy. Live scope and snapshot visibility reconciliation remain open |
 | FD6 | **Commands:** schema and class, the shell's forms and confirmations, request ids, the shared envelope, structured refusals | medium | a `spend` command cannot be sent without the shell's confirmation | F2 (answering), F4 | open |
 | FD7 | **Layers in full:** state, tags, links and data on layer items in the one projection (snapshot and `query-1`), a backlinks operation, any layer drawn from its `layerMeta` | medium | a bundle with a `deficiencies` layer shows state and links | F2 | open |
 | FD8a | **`view-spec-1`**, the renderer registry, `list@1` and a table, budgets | medium | one fixture draws by spec; an unknown renderer falls back and says so | F2 | open |
@@ -63,7 +63,10 @@ The loopback test exercises the [shared request envelope](https://github.com/Cra
 with a fixture schema. The host supplies the endpoint and schema. The reader treats the serialized `frontier-1` as opaque and preserves
 large Lamport values byte for byte. The fixture's wire fields are provisional until the production endpoint and Fabric W4 transport are wired.
 The endpoint must supply the complete set of visible document versions when it changes and return E7/FD12's policy-filtered store cuts.
-The reader consumes the policy-filtered order. The native endpoint and visibility reconciliation for retained document state remain open.
+The reader consumes the policy-filtered order. The loopback archive provider reads a verified archive into one native Store for the local
+server and delegates every change page to its QueryServer. Browser requests cannot override the store's hidden-tag policy. The archive
+frontier is scoped to the archive replay. Live scoped changes and visibility reconciliation for retained document state remain open.
+See the [archive receiving path](../QUERY.md#verified-archive-provider) for the setup.
 
 The growing-text fixture adds complete visible feed declarations to the manifest and completed changes. Each `text@1` feed has a stable key
 and a label. The reader asks for the next UTF-8 byte offset of each channel independently and appends only complete replies for the requested key.

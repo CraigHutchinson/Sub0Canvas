@@ -22,6 +22,7 @@ import { spawn } from 'node:child_process';
 import { savedViewRoutes } from './saved-views.mjs';
 import { foldLabRoutes } from './fold-lab.mjs';
 import { browseRoutes } from './browse.mjs';
+import { archiveProviderRoute } from './archive-provider.mjs';
 import { repositories } from './repos.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -116,6 +117,7 @@ function outline(req, url, res) {
 const browse = browseRoutes(repositories, executable);
 const foldLab = foldLabRoutes(root, executable);
 const savedViews = savedViewRoutes(root, executable);
+const archiveProvider = archiveProviderRoute(process.env.SUB0CANVAS_ARCHIVE, executable);
 
 createServer(async (req, res) => {
     const url = new URL(req.url, 'http://x');
@@ -123,6 +125,7 @@ createServer(async (req, res) => {
     if (!/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(req.headers.host ?? '')) { res.writeHead(403).end(); return; }
     if (url.pathname === '/fold-lab/views' || url.pathname === '/fold-lab/views/events') { await savedViews(req, url, res); return; }
     if (url.pathname.startsWith('/fold-lab/')) { await foldLab(req, url, res); return; }
+    if (url.pathname === '/archive-provider') { await archiveProvider(req, res); return; }
     if (url.pathname.startsWith('/browse/')) { await browse(req, url, res); return; }
     if (url.pathname === '/outline') { outline(req, url, res); return; }
     if (url.pathname === '/snapshot' || url.pathname === '/snapshot/repos') { snapshot(url, res); return; }

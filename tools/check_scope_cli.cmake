@@ -50,3 +50,32 @@ scope_call(1 "not what the manifest names" events "${archive}")
 if(NOT scope_output STREQUAL "")
   message(FATAL_ERROR "an invalid archive produced event output")
 endif()
+
+# A receiving scope runs through the native store policy and consumes the final per-writer frontier.
+set(source "${SCOPE_TEST_DIR}/provider root")
+set(receiving "${SCOPE_TEST_DIR}/provider archive")
+file(MAKE_DIRECTORY "${source}/p/a")
+file(WRITE "${source}/p/a/w.ndjson" [=[{"schema":"canvas-events-1","document":"fixture","scope":"p/a"}
+{"kind":"item.put@1","writer":{"namespace":"p","writer":"w"},"lamport":9007199254740993,"subject":"issues/visible","payload":{"layer":"issues","title":"visible"}}
+{"kind":"item.put@1","writer":{"namespace":"p","writer":"w"},"lamport":9007199254740994,"subject":"issues/hidden","payload":{"layer":"issues","title":"stays private"}}
+{"kind":"item.tag@1","writer":{"namespace":"p","writer":"w"},"lamport":9007199254740995,"subject":"issues/hidden","payload":{"tag":"private/me"}}
+]=])
+scope_call(0 "sealed 1" seal "${source}" p/a)
+scope_call(0 "archived" archive "${source}" p/a "${receiving}")
+set(input "${SCOPE_TEST_DIR}/provider-request.ndjson")
+file(WRITE "${input}" [=[{"schema":"canvas-archive-provider-1","op":"manifest","id":"manifest"}
+{"schema":"canvas-archive-provider-1","op":"changes","id":"first","cursor":null,"frontier":"{\"format\":\"frontier-1\",\"writers\":[]}"}
+{"schema":"canvas-archive-provider-1","op":"changes","id":"resume","cursor":null,"frontier":"{\"format\":\"frontier-1\",\"writers\":[{\"namespace\":\"p\",\"writer\":\"w\",\"lamport\":9007199254740995}]}"}
+{"schema":"canvas-archive-provider-1","op":"changes","id":"policy","hiddenTagPrefixes":[]}
+{"schema":"canvas-archive-provider-1","op":"layer","id":"layer"}
+]=])
+execute_process(COMMAND "${SCOPE_EXE}" scope provider "${receiving}" INPUT_FILE "${input}"
+  RESULT_VARIABLE status OUTPUT_VARIABLE replies ERROR_VARIABLE errors)
+if(NOT status EQUAL 0 OR NOT replies MATCHES "\"id\":\"manifest\".*\"documents\":\\[\\]"
+   OR NOT replies MATCHES "\"id\":\"first\"[^\n]*issues/visible[^\n]*9007199254740995"
+   OR NOT replies MATCHES "\"id\":\"resume\"[^\n]*\"entries\":\\[\\]"
+   OR NOT replies MATCHES "\"id\":\"policy\"[^\n]*unknown-field"
+   OR NOT replies MATCHES "\"id\":\"layer\"[^\n]*unknown-op"
+   OR replies MATCHES "issues/hidden|stays private|private/me")
+  message(FATAL_ERROR "unexpected native archive provider replies (status ${status})\n${replies}\n${errors}")
+endif()

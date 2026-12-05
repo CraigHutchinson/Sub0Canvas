@@ -83,13 +83,11 @@ struct Scanned
     std::uint64_t whole = 0, torn = 0;
 };
 
-std::expected<Scanned, std::string> scan(const std::filesystem::path& path)
+std::expected<Scanned, std::string> scanText(std::string_view text, std::vector<Event>* records = nullptr)
 {
-    std::ifstream in(path, std::ios::binary);
-    if (!in) return std::unexpected(std::format("cannot read {}", path.string()));
-    const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
     Scanned out;
     std::size_t pos = 0;
+    std::size_t lineNumber = 1;
     bool first = true;
     while (pos < text.size()) {
         const std::size_t nl = text.find('\n', pos);
@@ -101,10 +99,13 @@ std::expected<Scanned, std::string> scan(const std::filesystem::path& path)
             out.header = std::move(*h);
             first = false;
         } else {
-            if (auto e = parseEvent(line); !e) return std::unexpected(std::format("line {}: {}", out.offsets.size() + 2, e.error()));
-            out.offsets.push_back(pos);
+            auto event = parseEvent(line);
+            if (!event) return std::unexpected(std::format("line {}: {}", lineNumber, event.error()));
+            if (records) records->push_back(std::move(*event));
+            else out.offsets.push_back(pos);
         }
         pos = nl + 1;
+        ++lineNumber;
     }
     out.whole = pos;
     out.torn = text.size() - pos;
@@ -112,7 +113,25 @@ std::expected<Scanned, std::string> scan(const std::filesystem::path& path)
     return out;
 }
 
+std::expected<Scanned, std::string> scan(const std::filesystem::path& path)
+{
+    std::ifstream in(path, std::ios::binary);
+    if (!in) return std::unexpected(std::format("cannot read {}", path.string()));
+    const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    return scanText(text);
+}
+
 }  // namespace
+
+std::expected<std::vector<Event>, std::string> sealedFileLogEvents(std::string_view text, std::string_view scope)
+{
+    std::vector<Event> events;
+    auto scanned = scanText(text, &events);
+    if (!scanned) return std::unexpected(scanned.error());
+    if (!scanned->header.sealed || scanned->torn != 0 || scanned->header.scope != scope)
+        return std::unexpected(std::format("not a complete sealed segment of '{}'", scope));
+    return events;
+}
 
 std::expected<FileLog, std::string> FileLog::read(const std::filesystem::path& path)
 {

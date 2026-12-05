@@ -33,10 +33,14 @@
 <script src="src/provider.js"></script>
 <script src="src/view.js"></script>
 <script>
+const canvasParams = new URLSearchParams(window.location.search);
+const archiveMode = canvasParams.get('archive') === '1';
 window.S0View = window.S0CanvasViewer.mount(document.body, {
   demo: window.SUB0CANVAS_DEMO,
   route: window.S0CanvasViewer.browserRoute(window),
-  bundle: new URLSearchParams(window.location.search).get('bundle'),
+  bundle: canvasParams.get('bundle'),
+  provider: archiveMode ? window.S0CanvasProviders.createHttpProvider('/archive-provider', { schema: 'canvas-archive-provider-1' }) : undefined,
+  providerPollMs: archiveMode ? 0 : undefined,
 });
 </script>
 </body>
