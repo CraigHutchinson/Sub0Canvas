@@ -406,6 +406,100 @@ test('live scoped changes deliver late records and clear events that became priv
     assert.deepEqual(tester.entries.map((entry) => entry.subject), ['tests/sample.cpp']);
 });
 
+test('native live cuts advertise exact source snapshots, including same-turn rewrites', async (t) => {
+    const { mkdtempSync, mkdirSync, writeFileSync, renameSync, appendFileSync, rmSync } = require('node:fs');
+    const { tmpdir } = require('node:os');
+    const { join } = require('node:path');
+    const { blobId, fileRef } = require('../tools/format/layered_doc.js');
+    const { createHttpProvider } = require('../src/provider.js');
+    const { builtTool, startCanvasServer } = require('./support.js');
+    const exe = builtTool('sub0canvas', 'SUB0CANVAS_EXE');
+    if (!exe) return t.skip('build the native CLI');
+
+    const work = mkdtempSync(join(tmpdir(), 'canvas-live-snapshot-'));
+    t.after(() => rmSync(work, { recursive: true, force: true }));
+    const root = join(work, 'scopes');
+    const source = join(work, 'source.json');
+    const staging = join(work, 'source.next');
+    const segment = join(root, 'p', 'a', 'writer.ndjson');
+    mkdirSync(join(root, 'p', 'a'), { recursive: true });
+    mkdirSync(join(root, '.canvas-scopes'));
+    const header = '{"schema":"canvas-events-1","document":"fixture","scope":"p/a"}\n';
+    writeFileSync(segment, header);
+
+    function publish(value) {
+        const text = `int count = ${value};\n`;
+        const turn = {
+            schema: 'layered-doc-1', turn: 1, files: { 'count.cpp': fileRef(value, blobId(text)) },
+            blocks: [], texts: { [blobId(text)]: text }, eventsFrom: 0,
+            layers: { issues: [{ id: 'secret', title: 'Unchecked layer must never reach the source projection' }] },
+        };
+        writeFileSync(staging, JSON.stringify([{ path: 'work/layers/turn-1.json', text: JSON.stringify(turn) }]));
+        renameSync(staging, source);
+    }
+
+    const base = await startCanvasServer(t, exe, { SUB0CANVAS_SCOPE_ROOT: root, SUB0CANVAS_LIVE_SNAPSHOT: source });
+    const provider = createHttpProvider(base + '/event-provider/live', { schema: 'canvas-event-provider-1' });
+    const cuts = [];
+    let checkedPartial = false;
+    const reader = createProviderReader({
+        ...provider, async changes(options) {
+            const page = await provider.changes({ ...options, limit: 1 });
+            if (page.next) {
+                assert.equal(page.documents, undefined);
+                checkedPartial = true;
+            }
+            return page;
+        },
+    }, { commit: (cut) => cuts.push(cut) });
+    t.after(() => reader.close());
+    assert.deepEqual((await provider.manifest()).documents, []);
+    await reader.refresh();
+    assert.deepEqual(cuts.at(-1).entries, []);
+
+    function readValue(entries, value) {
+        const turn = JSON.parse(entries[0].text);
+        assert.equal(turn.turn, 1);
+        assert.deepEqual(Object.values(turn.texts), [`int count = ${value};\n`]);
+        assert.deepEqual(turn.layers, {});
+    }
+
+    publish(1);
+    const initial = (await provider.manifest()).documents[0];
+    await reader.refresh();
+    readValue(cuts.at(-1).entries, 1);
+
+    publish(2);
+    appendFileSync(segment, JSON.stringify({ writer: { namespace: 'p', writer: 'one' }, lamport: 3,
+        kind: 'item.put@1', subject: 'issues/example', payload: { layer: 'issues', title: 'New item' } }) + '\n');
+    writeFileSync(join(root, 'p', 'a', 'second.ndjson'), header + JSON.stringify({ writer: { namespace: 'p', writer: 'two' }, lamport: 4,
+        kind: 'item.put@1', subject: 'issues/another', payload: { layer: 'issues', title: 'Second lane' } }) + '\n');
+    await reader.refresh();
+    readValue(cuts.at(-1).entries, 2);
+    assert.equal(checkedPartial, true);
+    assert.deepEqual(cuts.at(-1).events.map((entry) => entry.subject), ['issues/example', 'issues/another']);
+    const updated = (await provider.manifest()).documents[0];
+    assert.notEqual(updated.sequence, initial.sequence);
+    readValue(await provider.document(initial), 1);
+
+    const count = cuts.length;
+    writeFileSync(staging, '{');
+    renameSync(staging, source);
+    appendFileSync(segment, JSON.stringify({ writer: { namespace: 'p', writer: 'one' }, lamport: 5,
+        kind: 'item.put@1', subject: 'issues/retained', payload: { layer: 'issues', title: 'Retained item' } }) + '\n');
+    await assert.rejects(reader.refresh(), { code: 'not-available' });
+    assert.equal(cuts.length, count);
+    publish(3);
+    await reader.refresh();
+    readValue(cuts.at(-1).entries, 3);
+    assert.deepEqual(cuts.at(-1).events.map((entry) => entry.subject), ['issues/retained']);
+    await assert.rejects(provider.document(initial), { code: 'gone', field: 'sequence' });
+    rmSync(source);
+    await reader.refresh();
+    assert.deepEqual(cuts.at(-1).entries, []);
+    await assert.rejects(provider.document(updated), { code: 'gone', field: 'sequence' });
+});
+
 test('a provider pin reopens the exact archived snapshot and refuses a different publication', async (t) => {
     const { execFileSync } = require('node:child_process');
     const fs = require('node:fs');

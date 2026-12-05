@@ -10,6 +10,7 @@
 #include <filesystem>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace sub0canvas::app {
@@ -18,6 +19,9 @@ namespace sub0canvas::app {
 /// Returns how many were not sealed before. A live writer anywhere in the scope refuses sealing without changing it.
 /// Successful sealing closes the scope and its descendants to later writer admission.
 [[nodiscard]] std::expected<std::size_t, std::string> sealScope(const std::filesystem::path& root, std::string_view scope);
+
+/// Validates a layered document bundle and projects only source fields for a scope provider.
+[[nodiscard]] std::expected<std::string, std::string> sourceSnapshot(std::string_view bundle);
 
 /// Copies the sealed scope into a new directory outside managed scope roots. Flushes and verifies unique sibling staging before publication.
 /// The caller supplies the body ids until the capture records name them. If the final directory sync fails, the verified archive stays published.

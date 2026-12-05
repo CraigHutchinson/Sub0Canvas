@@ -103,7 +103,17 @@ cuts reparse only changed segments. The worker currently rebuilds its native Sto
 
 The viewer lists visible event changes. A live cursor is revalidated against the current cut on every page, including after a tag changes visibility.
 The viewer drops its previous event list when a completed cut advances and has no visible changes. Use receipts with the same configured provider.
-A snapshot projection, native growing-text delivery, and viewer access to captured bodies have separate work in
+For source in the live viewer, also set `SUB0CANVAS_LIVE_SNAPSHOT` to a bundle file, or run
+`sub0canvas scope provider --live ROOT --snapshot FILE`. Publish the bundle by writing a sibling temporary file and renaming it over `FILE`.
+The provider reads this operator-selected file from a trusted directory. It accepts one bundle of up to 32 MiB, validates the referenced texts and
+uses the same source projection as archives. Publish source before recording activity that refers to it. The source and the managed event root have
+independent lifetimes and publication is coordinated by the producer.
+
+The manifest and final changes page advertise the projected content ID. A same-turn rewrite with changed source gets a new version even if no
+event was written. A document request names one exact version. The worker retains the two most recently observed versions, returns `gone` once an
+older version is evicted, and clears both when the configured file is removed. A malformed replacement fails the read so the browser can retry
+from its last committed frontier. The development provider rereads the bounded file and reuses its projection when the input bytes match.
+An indexed publication source for larger runs, native growing-text delivery, and viewer access to captured bodies are tracked by
 [the front-door brief](sessions/canvas-front-door.md).
 
 ## 3. Bounds (R-AUTH-1)

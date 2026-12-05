@@ -33,9 +33,11 @@ constexpr std::string_view kSchema = "canvas-archive-1";
 constexpr const char* kManifest = "manifest.json";
 constexpr const char* kSnapshot = "snapshot.json";
 
+}  // namespace
+
 std::expected<std::string, std::string> sourceSnapshot(std::string_view bundle)
 {
-    // The archived source cut has a separate authority from the store. Only source projection
+    // A source snapshot has a separate authority from the store. Only source projection
     // fields cross this boundary, so unchecked layer items cannot outrun the store's tag policy.
     try {
         simdjson::dom::parser parser, turnParser;
@@ -92,6 +94,8 @@ std::expected<std::string, std::string> sourceSnapshot(std::string_view bundle)
         return std::unexpected("invalid layered document snapshot bundle");
     }
 }
+
+namespace {
 
 std::expected<std::string, std::string> bytesOf(const fs::path& file)
 {

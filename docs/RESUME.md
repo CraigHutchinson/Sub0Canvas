@@ -53,9 +53,9 @@ sealing, and removal. Directory archives verify the full inventory and flush fil
 The native `scope` commands seal, archive, verify and export verified events. The store event query applies hidden-tag policy and resumes by Fabric frontier with bounded paging.
 The viewer mounts in independent hosts, patches panes by key, and receives live snapshots, event cuts and growing text from fixtures. The native archive
 and live scope providers deliver policy-filtered events. Source-bearing archives support reopening a pin at the recorded publication. The Canvas-owned
-[extension registry](EXTENSIONS.md) adds data-driven pages and panels to the shell, with a fixture that reads from the current document. Native live
-snapshot and feed delivery, offline folder replay, durable text retrieval, Windows directory durability, captured-body reachability and consumer capture
-remain open. Start Sub0Squad integration once the Sub0Canvas backbone backlog is near complete.
+[extension registry](EXTENSIONS.md) adds data-driven pages and panels to the shell. The native live provider delivers exact source versions from an
+operator-selected bundle at the end of a cut. Native feed delivery, indexed live publications, offline folder replay, durable text retrieval, Windows
+directory durability, captured-body reachability and consumer capture remain open. Start Sub0Squad integration once the Sub0Canvas backbone backlog is near complete.
 
 Also open: the [agent review](sessions/agent-review/README.md) has four packages left (03, 05 and 06 can start now; the shared contracts are settled,
 [DECISIONS.md](DECISIONS.md) section 11). The whole ordered list is [BACKLOG.md](BACKLOG.md). **What has been done is in `git log`.**

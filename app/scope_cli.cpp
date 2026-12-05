@@ -26,22 +26,63 @@ void printHelp()
     std::println("       sub0canvas scope verify ARCHIVE");
     std::println("       sub0canvas scope events ARCHIVE");
     std::println("       sub0canvas scope provider ARCHIVE");
-    std::println("       sub0canvas scope provider --live ROOT  (viewer requests as NDJSON on stdin)");
+    std::println("       sub0canvas scope provider --live ROOT [--snapshot FILE]  (viewer requests as NDJSON on stdin)");
     std::println("Close a directory-backed scope, archive it outside live roots, or inspect a verified archive.");
     std::println("The events command writes one NDJSON event per line in Canvas merge order.");
 }
 
 constexpr std::string_view kEventProviderSchema = "canvas-event-provider-1";
-constexpr std::string_view kArchiveDocument = "source";
+constexpr std::string_view kSourceDocument = "source";
 
-struct ArchiveDocument
+struct DocumentVersion
 {
-    std::string snapshot, sequence, pin;
+    std::string snapshot, sequence;
+};
+
+struct ProviderSource
+{
+    std::filesystem::path file;
+    std::string pin;
+    DocumentVersion current, previous;
+    std::string lastInput;
+
+    // The development binding reads one producer-owned bundle. Writers publish by atomic
+    // replacement so an open input names one complete file even if a writer publishes again.
+    std::expected<void, std::string> refresh()
+    {
+        if (file.empty()) return {};
+        std::error_code ec;
+        const auto status = std::filesystem::symlink_status(file, ec);
+        if (ec == std::errc::no_such_file_or_directory || status.type() == std::filesystem::file_type::not_found) {
+            current = previous = {};
+            lastInput.clear();
+            return {};
+        }
+        if (ec || !std::filesystem::is_regular_file(status)) return std::unexpected("the live source snapshot is not a regular file");
+        std::ifstream input(file, std::ios::binary | std::ios::ate);
+        if (!input) return std::unexpected("cannot open the live source snapshot");
+        constexpr std::streamoff kMaxSnapshotBytes = 32 * 1024 * 1024;
+        const auto end = input.tellg();
+        if (end < 0 || end > kMaxSnapshotBytes) return std::unexpected("the live source snapshot exceeds the read limit");
+        std::string bytes(static_cast<std::size_t>(end), '\0');
+        if (!input.seekg(0).read(bytes.data(), static_cast<std::streamsize>(bytes.size())) || input.peek() != std::char_traits<char>::eof() || input.bad())
+            return std::unexpected("the live source snapshot changed while reading");
+        if (bytes == lastInput && !current.sequence.empty()) return {};
+        auto snapshot = sourceSnapshot(bytes);
+        if (!snapshot) return std::unexpected(snapshot.error());
+        auto sequence = contentId(*snapshot);
+        if (sequence != current.sequence) {
+            previous = std::move(current);
+            current = {std::move(*snapshot), std::move(sequence)};
+        }
+        lastInput = std::move(bytes);
+        return {};
+    }
 };
 
 /// Use the native query for event order, bounds, paging, and visibility. The archive binding carries
 /// its frontier as text so a JavaScript receiver can round-trip the 64-bit Lamport values.
-std::string providerReply(Store& store, LiveScopeEvents* live, const ArchiveDocument& archived, bool& conflicted, std::string_view line)
+std::string providerReply(Store& store, LiveScopeEvents* live, ProviderSource& source, bool& conflicted, std::string_view line)
 {
     using envelope::Failure;
     envelope::Common request;
@@ -76,9 +117,7 @@ std::string providerReply(Store& store, LiveScopeEvents* live, const ArchiveDocu
         if (!manifest && !state && !document && request.op != "changes")
             return error({"unknown-op", "op", "this provider offers manifest, document, changes and state"});
         if (!manifest && !pin.empty()) return error({"bad-request", "pin", "send an archive pin to manifest"});
-        if (manifest && !pin.empty() && pin != archived.pin) return error({"gone", "pin", "the pinned archive is unavailable"});
-        if (document && (documentId != kArchiveDocument || sequence.empty() || sequence != archived.sequence))
-            return error({"gone", "sequence", "the exact archived document version is unavailable"});
+        if (manifest && !pin.empty() && pin != source.pin) return error({"gone", "pin", "the pinned archive is unavailable"});
         if (!document && (!documentId.empty() || !sequence.empty())) return error({"bad-request", "op", "only document takes a snapshot version"});
         if (manifest && (frontier || limit || !cursor.empty())) return error({"bad-request", "op", "manifest takes no paging fields"});
         if (state && stateName != "activity") return error({"not-found", "name", "this provider offers activity state"});
@@ -96,6 +135,15 @@ std::string providerReply(Store& store, LiveScopeEvents* live, const ArchiveDocu
             }
         }
         if (conflicted) return error({"not-available", "", "the source contains conflicting writer records"});
+        const DocumentVersion* version = nullptr;
+        if (document) {
+            if (const auto ready = source.refresh(); !ready) return error({"not-available", "document", ready.error()});
+            if (documentId == kSourceDocument && !sequence.empty()) {
+                if (sequence == source.current.sequence) version = &source.current;
+                else if (sequence == source.previous.sequence) version = &source.previous;
+            }
+            if (!version) return error({"gone", "sequence", "the exact source document version is unavailable"});
+        }
         const QueryDocument projection(nullptr, &store);
         const QueryServer server(projection);
         json::Writer query;
@@ -115,23 +163,28 @@ std::string providerReply(Store& store, LiveScopeEvents* live, const ArchiveDocu
         const std::string reply = server.handle(query.view());
         json::Writer out;
         out.beginObject().kv("schema", kEventProviderSchema).kv("op", request.op);
+        bool completedChanges = false;
         json::withObject(reply, [&](simdjson::ondemand::object& object) {
             for (auto member : object) {
                 const std::string_view name = json::keyOf(member);
                 if (name == "op" || name == "schema") continue;
                 if ((manifest || document) && name != "at" && name != "ok" && name != "id" && name != "error") continue;
                 const std::string_view raw = member.value().raw_json();
-                if (name == "frontier") out.kv(name, raw);
+                if (name == "frontier") {
+                    completedChanges = request.op == "changes";
+                    out.kv(name, raw);
+                }
                 else out.kvRaw(name, raw);
             }
         });
-        if (manifest) {
+        if (manifest || (completedChanges && !source.file.empty())) {
+            if (const auto ready = source.refresh(); !ready) return error({"not-available", "document", ready.error()});
             out.key("documents").beginArray();
-            if (!archived.snapshot.empty()) out.beginObject().kv("id", kArchiveDocument).kv("sequence", archived.sequence).endObject();
+            if (!source.current.sequence.empty()) out.beginObject().kv("id", kSourceDocument).kv("sequence", source.current.sequence).endObject();
             out.endArray();
-            if (!archived.pin.empty()) out.kv("pin", archived.pin);
+            if (manifest && !source.pin.empty()) out.kv("pin", source.pin);
         }
-        if (document) out.kv("document", kArchiveDocument).kv("sequence", archived.sequence).kvRaw("entries", archived.snapshot);
+        if (version) out.kv("document", kSourceDocument).kv("sequence", version->sequence).kvRaw("entries", version->snapshot);
         return out.endObject().take();
     } catch (const Failure& cause) {
         return error(cause);
@@ -140,11 +193,11 @@ std::string providerReply(Store& store, LiveScopeEvents* live, const ArchiveDocu
     }
 }
 
-int serveProvider(Store store, LiveScopeEvents* live = nullptr, ArchiveDocument archived = {})
+int serveProvider(Store store, LiveScopeEvents* live = nullptr, ProviderSource source = {})
 {
     bool conflicted = store.conflicts() != 0;
     for (std::string request; std::getline(std::cin, request);) {
-        std::println("{}", providerReply(store, live, archived, conflicted, request));
+        std::println("{}", providerReply(store, live, source, conflicted, request));
         if (std::fflush(stdout) != 0) return kOperationalError;
     }
     return 0;
@@ -175,8 +228,15 @@ int scopeCommand(int argc, char** argv)
         const auto flag = args.next();
         (void)flag;
         LiveScopeEvents live(operand("ROOT"));
+        ProviderSource source;
+        if (const auto snapshot = args.next()) {
+            if (snapshot->operand || snapshot->text != "--snapshot")
+                fail(std::format("unexpected argument to scope provider: {}", snapshot->text));
+            source.file = orFail(args.value(snapshot->text));
+            if (source.file.empty()) fail("scope provider needs a snapshot file");
+        }
         finishArgs();
-        return serveProvider(Store{}, &live);
+        return serveProvider(Store{}, &live, std::move(source));
     }
     if (command == "verify" || command == "events" || command == "provider") {
         const std::filesystem::path archive{operand("ARCHIVE")};
@@ -186,10 +246,10 @@ int scopeCommand(int argc, char** argv)
             if (!verified) fail(verified.error(), kOperationalError);
             Store store;
             store.merge(std::move(verified->events));
-            ArchiveDocument document;
+            ProviderSource document;
             if (!verified->snapshot.empty()) {
-                document.snapshot = std::move(verified->snapshot);
-                document.sequence = contentId(document.snapshot);
+                document.current.snapshot = std::move(verified->snapshot);
+                document.current.sequence = contentId(document.current.snapshot);
                 json::Writer pin;
                 document.pin = pin.beginObject().kv("publication", verified->publication)
                     .kvRaw("frontier", store.frontier().toJson()).endObject().take();
