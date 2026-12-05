@@ -973,6 +973,28 @@ int main(int argc, char** argv)
         code.path = "src/a.cpp";
         code.blockId = "b4";
         touch.targets.push_back(code);
+        {
+            auto versioned = touch;
+            auto& target = versioned.targets.front();
+            target.revision = "r2";
+            target.sourceDocument = "source";
+            target.sourceVersion = std::string(40, 'a');
+            auto encoded = makeActivityEvent({"home/run", "a"}, 1, {}, versioned);
+            CHECK(encoded.has_value());
+            if (encoded) {
+                auto decoded = readActivityTouch(*encoded);
+                CHECK(decoded.has_value());
+                if (decoded) {
+                    CHECK_EQ(decoded->targets.front().sourceDocument, std::string("source"));
+                    CHECK_EQ(decoded->targets.front().sourceVersion, std::string(40, 'a'));
+                }
+            }
+            target.sourceDocument.clear();
+            CHECK(!makeActivityEvent({"home/run", "a"}, 1, {}, versioned));
+            target.sourceDocument = "source";
+            target.sourceVersion = "latest";
+            CHECK(!makeActivityEvent({"home/run", "a"}, 1, {}, versioned));
+        }
         Store store;
         const auto add = [&](std::string_view lane, std::uint64_t clock) {
             const auto e = makeActivityEvent({"home/run", std::string(lane)}, clock, {}, touch);

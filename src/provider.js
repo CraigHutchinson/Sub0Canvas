@@ -241,6 +241,21 @@ function createProviderReader(provider, { commit, updateFeeds = () => {}, pin })
         publishFeeds(next);
     }
 
+    async function fetchDocument(id, sequence) {
+        const files = await provider.document({ id, sequence, signal });
+        if (signal.aborted) return undefined;
+        if (!Array.isArray(files) || files.some((file) => typeof file?.path !== 'string' || typeof file.text !== 'string'))
+            throw new Error('Invalid snapshot entries from the provider.');
+        return files;
+    }
+
+    async function readDocument(id, sequence) {
+        const snapshot = documents?.get(id);
+        if (!snapshot || signal.aborted) return undefined;
+        if (snapshot.sequence === sequence) return snapshot.files;
+        return fetchDocument(id, sequence);
+    }
+
     async function read() {
         let manifest = documents ? null : await manifestCut();
         if (signal.aborted) return;
@@ -277,11 +292,8 @@ function createProviderReader(provider, { commit, updateFeeds = () => {}, pin })
             for (const [id, sequence] of wanted) {
                 let snapshot = reset ? undefined : documents?.get(id);
                 if (snapshot?.sequence !== sequence) {
-                    const files = await provider.document({ id, sequence, signal });
-                    if (signal.aborted) return;
-                    if (!Array.isArray(files) || files.some((file) => typeof file?.path !== 'string' || typeof file.text !== 'string')) {
-                        throw new Error('Invalid snapshot entries from the provider.');
-                    }
+                    const files = await fetchDocument(id, sequence);
+                    if (files === undefined) return;
                     snapshot = { sequence, files };
                 }
                 next.set(id, snapshot);
@@ -339,7 +351,9 @@ function createProviderReader(provider, { commit, updateFeeds = () => {}, pin })
         return pending;
     }
 
-    return { refresh, close: () => lifetime.abort() };
+    return {
+        refresh, readDocument, hasDocument: (id) => documents?.has(id) === true, close: () => lifetime.abort(),
+    };
 }
 
 // A host supplies the endpoint and schema. Operations share Fabric's request envelope.

@@ -134,6 +134,11 @@ function mountCanvasViewer(host, options = {}) {
         if (state.docIdx) p.set('doc', state.docIdx);
         p.set('turn', state.turn);
         if (focusMode === 'pinned' && archivedPin) p.set('pin', archivedPin);
+        const exactSource = focusSource ?? pendingFocusSource;
+        if (exactSource && (focusMode === 'held' || focusMode === 'pinned')) {
+            p.set('sourceDocument', exactSource.id);
+            p.set('sourceVersion', exactSource.version);
+        }
         if (focusMode === 'following' || focusMode === 'held') {
             p.set('follow', JSON.stringify(focusSelector));
             if (focusMode === 'held') p.set('held', '1');
@@ -205,9 +210,13 @@ function mountCanvasViewer(host, options = {}) {
         const sourceEntries = (entries) => Array.isArray(entries)
             && entries.every((entry) => typeof entry?.path === 'string' && typeof entry.text === 'string');
         const history = data?.history ?? [];
+        const sourceVersions = data?.sourceVersions;
         if (data?.schema !== 'canvas-replay-1' || typeof data.publication !== 'string' || !replayId.test(data.publication)
             || !sourceEntries(data.entries) || !Array.isArray(history) || !history.every(sourceEntries)
-            || !Array.isArray(data.touches)) throw new Error('Invalid Canvas replay file.');
+            || !Array.isArray(data.touches) || (sourceVersions !== undefined &&
+                (!Array.isArray(sourceVersions) || sourceVersions.length !== history.length + 1
+                    || !sourceVersions.every((reference) => sourceReceipt(reference?.id, reference?.version)))))
+            throw new Error('Invalid Canvas replay file.');
         const lanes = new Map();
         const ids = new Set();
         for (const row of data.touches) {
@@ -227,7 +236,7 @@ function mountCanvasViewer(host, options = {}) {
             lanes.get(key).push(row);
         }
         const transcripts = browser.S0CanvasProviders.createReplayTranscriptProvider(data.transcripts, data.bodies);
-        return { entries: data.entries, history,
+        return { entries: data.entries, history, sourceVersions,
             replay: { publication: data.publication, lanes: [...lanes.values()], lane: 0, position: 0, message: '', transcripts } };
 
     }
@@ -253,6 +262,7 @@ function mountCanvasViewer(host, options = {}) {
         replay = recording?.replay;
         if (replay) {
             replay.sources = [{ docs }, ...recording.history.map((entries) => ({ entries }))];
+            recording.sourceVersions?.forEach((reference, index) => { replay.sources[index].reference = reference; });
             replay.matches = new Map();
         }
         state.docs = docs;
@@ -290,6 +300,9 @@ function mountCanvasViewer(host, options = {}) {
     let focusLastMove = -Infinity;
     let activityDirty = true;
     let activityEpoch = 0;
+    let tipDocs = [];
+    let focusSource;
+    let pendingFocusSource;
     let currentFrontier;
     let archivedPin;
     const pinFromRoute = () => new URLSearchParams(routeHash().slice(1)).get('pin');
@@ -314,6 +327,8 @@ function mountCanvasViewer(host, options = {}) {
         focusLastMove = -Infinity;
         activityDirty = true;
         ++activityEpoch;
+        if (mode === 'free') clearFocusSource();
+        else if (mode === 'following') pendingFocusSource = undefined;
         if (activityPart && write && state.doc && !lifetime.signal.aborted) writeHash();
         renderActivity();
     }
@@ -387,10 +402,10 @@ function mountCanvasViewer(host, options = {}) {
                 h('span', { class: 'muted' }, `${unpinnedUpdates} visible change${unpinnedUpdates === 1 ? '' : 's'} received while pinned`) : null,
             focusMode === 'held' ? action('resume-follow', 'Resume', () => {
                 focusMode = 'following';
+                if (pendingFocusSource) clearFocusSource();
                 focusUpdates = 0;
                 focusLastMove = -Infinity;
                 if (state.doc) writeHash();
-                applyFocus();
                 requestActivity();
             }) : null,
             (focusMode === 'following' || focusMode === 'held') ? action('unfollow', 'Unfollow', () => setFocus(null)) : null,
@@ -413,34 +428,31 @@ function mountCanvasViewer(host, options = {}) {
                 })));
     }
 
-    function resolveFocus(event, historical = false, documents = state.docs) {
-        const locations = event.payload.targets ?? [];
-        for (const target of locations) {
-            const matches = [];
-            for (const [docIdx, doc] of documents.entries()) {
-                if (target.document && doc.name !== target.document) continue;
-                for (const turn of doc.turns.slice().reverse()) {
-                    if (target.item) {
-                        for (const [layer, items] of Object.entries(turn.layers)) {
-                            const found = items.find((item) => item.id === target.item || M.itemKey(layer, item) === target.item);
-                            if (found) matches.push({ ...documentView(), docIdx, turn: turn.turn, centre: layer, item: M.itemKey(layer, found) });
-                        }
-                        if (matches.some((match) => match.docIdx === docIdx)) break;
-                        continue;
+    function resolveFocus(target, documents, historical) {
+        if (historical && !target.item && !target.revision && !target.textId) return null;
+        const matches = [];
+        for (const [docIdx, doc] of documents.entries()) {
+            if (target.document && doc.name !== target.document) continue;
+            for (let i = doc.turns.length - 1; i >= 0; --i) {
+                const turn = doc.turns[i];
+                if (target.item) {
+                    for (const [layer, items] of Object.entries(turn.layers)) {
+                        const found = items.find((item) => item.id === target.item || M.itemKey(layer, item) === target.item);
+                        if (found) matches.push({ ...documentView(), docIdx, turn: turn.turn, centre: layer, item: M.itemKey(layer, found) });
                     }
-                    if (historical && !target.revision && !target.textId) continue;
-                    const file = Object.hasOwn(turn.files, target.path) ? turn.files[target.path] : undefined;
-                    if (!file || (target.revision && target.revision !== file.revisionId)
-                        || (target.textId && target.textId !== file.textId)) continue;
-                    if (target.to && target.to > M.fileLines(doc, turn.turn, target.path).length) continue;
-                    if (target.blockId && !turn.blocks.some((block) => block.id === target.blockId && block.path === target.path)) continue;
-                    matches.push({ ...documentView(), docIdx, turn: turn.turn, file: target.path, block: target.blockId || '', focusLine: target.from });
-                    break;
+                    if (matches.some((match) => match.docIdx === docIdx)) break;
+                    continue;
                 }
+                const file = Object.hasOwn(turn.files, target.path) ? turn.files[target.path] : undefined;
+                if (!file || (target.revision && target.revision !== file.revisionId)
+                    || (target.textId && target.textId !== file.textId)) continue;
+                if (target.to && target.to > M.fileLines(doc, turn.turn, target.path).length) continue;
+                if (target.blockId && !turn.blocks.some((block) => block.id === target.blockId && block.path === target.path)) continue;
+                matches.push({ ...documentView(), docIdx, turn: turn.turn, file: target.path, block: target.blockId || '', focusLine: target.from });
+                break;
             }
-            if (matches.length === 1) return matches[0];
         }
-        return null;
+        return matches.length === 1 ? matches[0] : null;
     }
 
     function stopReplay() {
@@ -452,20 +464,26 @@ function mountCanvasViewer(host, options = {}) {
     function matchReplay(row) {
         if (replay.matches.has(row.id)) return replay.matches.get(row.id);
         let match;
-        for (const source of replay.sources) {
-            if (!source.docs) {
-                try {
-                    source.docs = M.loadEntries(source.entries).docs;
-                } catch {
-                    source.docs = [];
+        for (const target of row.event.payload.targets) {
+            const ref = sourceReceipt(target.sourceDocument, target.sourceVersion);
+            if (!ref && (target.sourceDocument || target.sourceVersion)) continue;
+            for (const source of replay.sources) {
+                if (ref && (ref.id !== source.reference?.id || ref.version !== source.reference?.version)) continue;
+                if (!source.docs) {
+                    try {
+                        source.docs = M.loadEntries(source.entries).docs;
+                    } catch {
+                        source.docs = [];
+                    }
+                    source.entries = undefined;
                 }
-                source.entries = undefined;
+                const move = resolveFocus(target, source.docs, true);
+                if (move) {
+                    match = { move, docs: source.docs };
+                    break;
+                }
             }
-            const move = resolveFocus(row.event, true, source.docs);
-            if (move) {
-                match = { move, docs: source.docs };
-                break;
-            }
+            if (match) break;
         }
         replay.matches.set(row.id, match);
         return match;
@@ -582,25 +600,103 @@ function mountCanvasViewer(host, options = {}) {
                 : replay.message || 'No recorded activity'));
     }
 
-    function applyFocus() {
-        if (focusMode !== 'following' || !focusCandidate) {
+    function clearFocusSource() {
+        if (!focusSource && !pendingFocusSource) return;
+        focusSource = pendingFocusSource = undefined;
+        const previous = state.doc?.name;
+        state.docs = tipDocs;
+        state.docIdx = Math.max(0, tipDocs.findIndex((doc) => doc.name === previous));
+        state.doc = tipDocs[state.docIdx] ?? null;
+        if (state.doc) state.turn = M.pickTurn(state.doc.turnNumbers, state.turn);
+        render();
+    }
+
+    function sourceReceipt(id, version) {
+        if (typeof id !== 'string' || !id || id.length > 256 || id.includes('\0') || typeof version !== 'string' || !/^[0-9a-f]{40}$/.test(version)) return null;
+        return { id, version };
+    }
+
+    function readFocusSourceRoute() {
+        const params = new URLSearchParams(routeHash().slice(1));
+        pendingFocusSource = params.has('pin') || params.get('held') === '1'
+            ? sourceReceipt(params.get('sourceDocument'), params.get('sourceVersion')) ?? undefined
+            : undefined;
+    }
+
+    async function restoreFocusSource(reader) {
+        const receipt = pendingFocusSource;
+        if (!receipt || (focusMode !== 'held' && focusMode !== 'pinned')) return;
+        const current = () => pendingFocusSource === receipt && reader === providerReader;
+        try {
+            const files = await reader.readDocument(receipt.id, receipt.version);
+            if (!current()) return;
+            if (files) {
+                const { docs } = M.loadEntries(files);
+                if (docs.length) {
+                    focusSource = { ...receipt, docs };
+                    pendingFocusSource = undefined;
+                    state.docs = docs;
+                    readHash();
+                    render();
+                    return;
+                }
+            }
+        } catch {
+            if (!current()) return;
+        }
+        focusMessage = 'Recorded source unavailable';
+        state.doc = null;
+        render();
+    }
+
+    async function applyFocus(reader) {
+        const candidate = focusCandidate;
+        if (focusMode !== 'following' || !candidate || candidate.id === focusApplied) {
             renderActivity();
             return;
         }
-        if (focusCandidate.id === focusApplied) { renderActivity(); return; }
         const now = browser.performance?.now() ?? Date.now();
-        const move = resolveFocus(focusCandidate.event);
-        if (!move) focusMessage = 'Recorded target unavailable';
-        else if (!focusSelector.writer && now - focusLastMove < followDwellMs) focusMessage = 'New focus waiting';
-        else {
-            focusApplied = focusCandidate.id;
+        if (!focusSelector.writer && now - focusLastMove < followDwellMs) {
+            focusMessage = 'New focus waiting';
+            renderActivity();
+            return;
+        }
+        const epoch = activityEpoch;
+        const stillFollowing = () => reader === providerReader && epoch === activityEpoch &&
+            focusMode === 'following' && focusCandidate === candidate;
+        for (const target of candidate.event.payload.targets ?? []) {
+            let source;
+            if (target.sourceVersion || target.sourceDocument) {
+                const ref = sourceReceipt(target.sourceDocument, target.sourceVersion);
+                if (!ref || !reader.hasDocument(ref.id)) continue;
+                const { id, version } = ref;
+                if (focusSource?.id === id && focusSource.version === version) source = focusSource;
+                else {
+                    try {
+                        const files = await reader.readDocument(id, version);
+                        if (!stillFollowing()) return;
+                        if (files) source = { id, version, docs: M.loadEntries(files).docs };
+                    } catch {
+                        if (!stillFollowing()) return;
+                    }
+                }
+                if (!source) continue;
+            }
+            const documents = source?.docs ?? tipDocs;
+            const move = resolveFocus(target, documents, Boolean(source));
+            if (!move) continue;
+            focusSource = source;
+            state.docs = documents;
+            focusApplied = candidate.id;
             focusLastMove = now;
             focusMessage = '';
             set(move, true);
-            if (Number.isSafeInteger(move.focusLine) && move.focusLine > 0) {
+            if (Number.isSafeInteger(move.focusLine) && move.focusLine > 0)
                 part('centre').querySelector(`[data-line="${move.focusLine}"]`)?.scrollIntoView({ block: 'nearest' });
-            }
+            renderActivity();
+            return;
         }
+        focusMessage = 'Recorded target unavailable';
         renderActivity();
     }
 
@@ -611,7 +707,25 @@ function mountCanvasViewer(host, options = {}) {
     }
 
     async function syncActivity(reader) {
-        if (!activityPart || focusMode === 'pinned') return;
+        if (!activityPart) return;
+        await restoreFocusSource(reader);
+        if (providerReader !== reader) return;
+        if (focusSource && !reader.hasDocument(focusSource.id)) {
+            if (focusMode === 'pinned') {
+                focusSource = undefined;
+                state.docs = [];
+                state.doc = null;
+                focusMessage = 'Recorded source unavailable';
+                render();
+            } else {
+                clearFocusSource();
+                focusApplied = undefined;
+            }
+        }
+        if (focusMode === 'pinned') {
+            renderActivity();
+            return;
+        }
         const epoch = activityEpoch;
         if (activityDirty) {
             try {
@@ -632,7 +746,7 @@ function mountCanvasViewer(host, options = {}) {
                     focusObserved = focusCandidate.id;
                 }
                 activityDirty = false;
-                focusMessage = selector && !focusCandidate ? 'No matching activity' : '';
+                if (!pendingFocusSource) focusMessage = selector && !focusCandidate ? 'No matching activity' : '';
             } catch {
                 if (providerReader !== reader || epoch !== activityEpoch) return;
                 focusRows = [];
@@ -640,7 +754,7 @@ function mountCanvasViewer(host, options = {}) {
                 focusMessage = 'Activity unavailable';
             }
         }
-        applyFocus();
+        await applyFocus(reader);
     }
 
     if (activityPart) {
@@ -818,8 +932,13 @@ function mountCanvasViewer(host, options = {}) {
         archivedPin = pin;
         activityDirty = true;
         if (entries !== undefined) {
+            tipDocs = loaded.docs;
+            showProblems(loaded.problems);
+        }
+        if (entries !== undefined && (!focusSource || !tipDocs.length)) {
+            focusSource = undefined;
             focusApplied = undefined;
-            const { docs, problems } = loaded;
+            const { docs } = loaded;
             const previous = state.doc;
             state.docs = docs;
             const existing = previous ? docs.findIndex((doc) => doc.name === previous.name) : -1;
@@ -834,7 +953,7 @@ function mountCanvasViewer(host, options = {}) {
             }
             providerEverOpened ||= docs.length > 0;
             if (requestedPin && pin === requestedPin && docs.length) focusMode = 'pinned';
-            showProblems(problems);
+            if (pendingFocusSource) state.doc = null;
         }
         state.events = events;
         if (entries !== undefined || nextExtensions) render();
@@ -879,6 +998,8 @@ function mountCanvasViewer(host, options = {}) {
         extensions = hostExtensions;
         state.events = [];
         focusRows = [];
+        tipDocs = [];
+        focusSource = pendingFocusSource = undefined;
         currentFrontier = stagedCut = stagedStreams = archivedPin = undefined;
         requestedPin = null;
         setFocus(null, '', 'free', false);
@@ -1453,6 +1574,7 @@ function mountCanvasViewer(host, options = {}) {
         });
         extensions = compileExtensions([]);
         if (!pin) readFocusRoute();
+        readFocusSourceRoute();
         readTranscriptRoute();
         render();
         renderProvider();
@@ -1482,8 +1604,15 @@ function mountCanvasViewer(host, options = {}) {
             if (savedTranscript && !savedTranscript.version && !savedTranscript.error) refreshProvider();
         }
         if (focusMode === 'pinned') return;
-        if (activityPart) readFocusRoute();
-        if (state.docs.length) { readHash(); render(); }
+        if (activityPart) {
+            readFocusRoute();
+            readFocusSourceRoute();
+        }
+        if (state.docs.length) {
+            readHash();
+            if (pendingFocusSource) state.doc = null;
+            render();
+        }
         else if (!providerReader && routeHash().length > 1 && !replayFromRoute()) loadDemo(true);
         if (activityPart && providerReader) requestActivity();
     });

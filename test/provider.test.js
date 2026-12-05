@@ -693,6 +693,15 @@ test('indexed source publications retain every exact same-turn version in live a
     const live = createHttpProvider(base + '/event-provider/live', { schema: 'canvas-event-provider-1' });
     assert.deepEqual((await live.manifest()).documents, [{ id: 'source', sequence: published[2] }]);
     published.push(publish('p/attempt', 4));
+    const sourceTarget = { document: 'work', path: 'release.cpp', revision: 'r1', sourceDocument: 'source', sourceVersion: published[0] };
+    writeFileSync(join(root, 'p', 'attempt', 'worker.ndjson'), [
+        '{"schema":"canvas-events-1","document":"work","scope":"p/attempt"}',
+        JSON.stringify({ writer: { namespace: 'p/attempt', writer: 'worker' }, lamport: 8, subject: 'release.cpp', kind: 'activity.touch@1',
+            payload: { actor: { kind: 'agent', id: 'worker' }, conversation: { part: 'worker', attempt: 1 }, part: 'worker',
+                attempt: 1, verb: 'read', outcome: 'served', targets: [sourceTarget] } }),
+        '',
+    ].join('\n'));
+    assert.deepEqual((await live.state({ name: 'activity' })).entries[0].payload.targets[0], sourceTarget);
     const final = await live.changes({ frontier: frontier(), limit: 100 });
     assert.deepEqual(final.documents, [{ id: 'source', sequence: published[3] }]);
     run('seal', root, 'p/attempt');
@@ -715,6 +724,8 @@ test('indexed source publications retain every exact same-turn version in live a
     const revisionOf = (entries) => JSON.parse(entries[0].text).files['release.cpp'].revision;
     assert.equal(revisionOf(replay.entries), 4);
     assert.deepEqual(replay.history.map(revisionOf).sort(), [1, 2, 3]);
+    assert.deepEqual(replay.sourceVersions, [published[3], ...published.slice(0, 3).sort()].map((version) => ({ id: 'source', version })));
+    assert.deepEqual(replay.touches[0].event.payload.targets[0], sourceTarget);
 
     const policy = join(root, 'p', 'policy');
     mkdirSync(policy, { recursive: true });

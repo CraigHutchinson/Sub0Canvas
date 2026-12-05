@@ -33,9 +33,13 @@ std::string_view invalid(const ActivityTouch& touch)
     if (!validActivityVerb(touch.verb)) return "unknown activity verb";
     if (!std::ranges::contains(kOutcomes, touch.outcome)) return "unknown activity outcome";
     for (const auto& target : touch.targets) {
+        const bool hasSource = !target.sourceDocument.empty() || !target.sourceVersion.empty();
+        if (hasSource && (target.sourceDocument.empty() || target.sourceDocument.size() > 256 || target.sourceDocument.contains('\0') ||
+            target.sourceVersion.size() != 40 || target.sourceVersion.find_first_not_of("0123456789abcdef") != std::string::npos ||
+            (target.revision.empty() && target.textId.empty()))) return "a source publication requires a document ID, content ID and exact revision or text ID";
         if (!target.item.empty()) {
             if (!target.document.empty() || !target.path.empty() || !target.revision.empty() || !target.textId.empty() ||
-                !target.blockId.empty() || target.from != 0 || target.to != 0) return "item and source target fields cannot be mixed";
+                !target.blockId.empty() || target.from != 0 || target.to != 0 || hasSource) return "item and source target fields cannot be mixed";
         } else if (target.path.empty() || target.from < 0 || target.to < target.from || (target.from == 0 && target.to != 0)) {
             return "source target requires a path and a valid optional range";
         }
@@ -70,6 +74,8 @@ std::string payload(const ActivityTouch& t)
         optionalText(w, "blockId", target.blockId);
         optionalText(w, "item", target.item);
         if (target.from != 0) w.kv("from", target.from).kv("to", target.to);
+        optionalText(w, "sourceDocument", target.sourceDocument);
+        optionalText(w, "sourceVersion", target.sourceVersion);
         w.endObject();
     }
     w.endArray().kv("outcome", t.outcome);
@@ -116,6 +122,8 @@ ActivityTarget target(simdjson::ondemand::value value)
         else if (key == "item") result.item = json::toString(f.value());
         else if (key == "from") result.from = f.value().get_int64();
         else if (key == "to") result.to = f.value().get_int64();
+        else if (key == "sourceDocument") result.sourceDocument = json::toString(f.value());
+        else if (key == "sourceVersion") result.sourceVersion = json::toString(f.value());
     }
     return result;
 }

@@ -33,6 +33,7 @@ struct ActivityTarget
 {
     std::string document, path, revision, textId, blockId, item;
     std::int64_t from = 0, to = 0;
+    std::string sourceDocument{}, sourceVersion{};  ///< optional provider document ID and content-addressed publication
 };
 
 /// A single which-work-did-what record. Capture bodies travel by content identity elsewhere.

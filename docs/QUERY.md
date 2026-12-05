@@ -67,6 +67,12 @@ part and attempt, verb, targets and outcome. Optional section, call, reason and 
 and can also name the document, revision or text ID, block and one-based inclusive range. An item target names the item key. The envelope subject comes
 from the first target's block, path or item. The event log retains these touches independently of ephemeral presence.
 
+A producer that serves from a published snapshot can also record `sourceDocument` and `sourceVersion` on the source target. The pair names the
+provider's opaque document ID and the 40-digit lowercase content ID returned by source publication. Supply a revision or text ID with the pair.
+The viewer resolves that exact document version before locating the target. An unavailable receipt leaves the recorded target unavailable even
+if another snapshot carries the same revision label. Held follow links and archive pins retain the receipt so they can reopen the same source
+after a reload. A provider withdrawal clears the historical source when the selected document is no longer visible.
+
 The `activity` query returns the newest matching touch per writer, part, attempt and section in descending merge order. `selector` accepts
 `run` (the writer namespace), `writer`, `part`, `attempt`, `section`, `role`,
 `conversation` (the conversation part), `session`, `actor`, `verbs`, and
@@ -184,8 +190,8 @@ the live query's visibility policy to the final archive store state. It exports 
 Choose a lane to step through its own sequence. **Next turn** skips to the next distinct source turn with a resolvable touch in that lane.
 **Play** advances that lane at a fixed review pace. The viewer looks up the recorded revision or text ID, and reports unavailable source when
 the archive omitted it. A replay bookmark names the publication and touch ID. Reopen the same replay folder to resolve it after reloading the page.
-Regular attempt folders open through the same file picker. An indexed archive also exports its older source projections. Replay can resolve earlier same-turn text from these projections using the recorded
-revision or text ID.
+Regular attempt folders open through the same file picker. An indexed archive also exports its older source projections. The optional `sourceVersions` array names the exact provider source receipts in order, first
+for `entries` and then for each `history` bundle. Replay uses a touch's recorded source receipt when present, then resolves its revision or text ID inside that bundle.
 
 The **Saved transcripts** selector opens captured text offline through the same paged reader as the live viewer. Export includes visible control-item
 metadata and each referenced, verified UTF-8 body once, keyed by content ID. A record whose archive omitted a body stays listed and reports that the

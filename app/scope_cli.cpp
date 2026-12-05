@@ -265,13 +265,22 @@ void exportReplay(VerifiedScopeArchive archive, const std::filesystem::path& bod
     json::Writer out;
     out.beginObject().kv("schema", "canvas-replay-1").kv("publication", archive.publication)
         .kvRaw("entries", archive.snapshot.empty() ? "[]" : std::string_view(archive.snapshot));
+    std::vector<std::string_view> historicalSequences;
     if (publications.versions.size() > 1) {
         out.key("history").beginArray();
         for (const auto& id : publications.versions) {
             if (id == publications.head) continue;
+            historicalSequences.push_back(id);
             out.raw(read(id));
             if (out.view().size() >= maxReplayBytes) fail("the replay export exceeds 64 MiB", kOperationalError);
         }
+        out.endArray();
+    }
+    if (!archive.snapshot.empty()) {
+        out.key("sourceVersions").beginArray();
+        out.beginObject().kv("id", kSourceDocument).kv("version", contentId(archive.snapshot)).endObject();
+        for (const auto sequence : historicalSequences)
+            out.beginObject().kv("id", kSourceDocument).kv("version", sequence).endObject();
         out.endArray();
     }
     out.key("touches").beginArray();

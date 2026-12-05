@@ -662,16 +662,17 @@ test('two snapshots of the same turn replay their exact recorded text', () => {
         const text = `int same_turn = ${revision};\n`;
         const id = blobId(text);
         return [{ path: 'work/layers/turn-1.json', text: JSON.stringify({
-            schema: 'layered-doc-1', turn: 1, files: { 'file.cpp': fileRef(revision, id) }, blocks: [],
+            schema: 'layered-doc-1', turn: 1, files: { 'file.cpp': fileRef(1, id) }, blocks: [],
             layers: {}, texts: { [id]: text }, eventsFrom: 0,
         }) }];
     };
     const touches = [1, 2].map((revision) => ({
         id: String(revision).repeat(40), event: { kind: 'activity.touch@1', writer: { namespace: 'p', writer: 'a' },
-            payload: { part: 'a', attempt: 1, verb: 'read', targets: [{ document: 'work', path: 'file.cpp', revision: 'r' + revision }] } },
+            payload: { part: 'a', attempt: 1, verb: 'read', targets: [{ document: 'work', path: 'file.cpp', revision: 'r1', sourceDocument: 'source', sourceVersion: String(revision).repeat(40) }] } },
     }));
     viewer.load([{ path: 'canvas-replay.json', text: JSON.stringify({
         schema: 'canvas-replay-1', publication: 'a'.repeat(40), entries: source(2), history: [source(1)], touches,
+        sourceVersions: ['2', '1'].map((version) => ({ id: 'source', version: version.repeat(40) })),
     }) }]);
     assert.match(part('centre').textContent, /same_turn = 1/);
     part('activity').querySelector('[data-action="next-replay-touch"]').click();
@@ -784,6 +785,90 @@ test('the native transcript panel opens the complete record, pages it, and clear
     await viewer.refreshProvider();
     assert.doesNotMatch(pane.textContent, /entire answer/);
     assert.match(pane.textContent, /Saved transcript unavailable/);
+});
+
+test('live follow reads the recorded publication even when the tip reuses a revision label', async (t) => {
+    const browser = loadViewer();
+    const { host, part } = makeHost(browser);
+    const head = 'a'.repeat(40), old = 'b'.repeat(40), newest = 'c'.repeat(40);
+    let tip = head, clock = 1, allowed = true;
+    const route = {
+        hash: '', read() { return this.hash; }, replace(hash) { this.hash = hash; }, subscribe() {},
+    };
+    const requests = [];
+    let startHistory, finishHistory;
+    const historyStarted = new Promise((resolve) => { startHistory = resolve; });
+    const historyReplied = new Promise((resolve) => { finishHistory = resolve; });
+    let firstOld = true;
+    const payload = { actor: { id: 'worker' }, part: 'lane', attempt: 1, verb: 'read',
+        targets: [{ document: 'work', path: 'file.cpp', revision: 'r1', sourceDocument: 'source', sourceVersion: old }] };
+    const event = { writer: { namespace: 'work', writer: 'worker' }, payload };
+    const snapshot = (sequence) => {
+        const text = `int value = ${sequence === old ? 1 : sequence === head ? 2 : 3};\n`;
+        const id = blobId(text);
+        return [{ path: 'work/layers/turn-1.json', text: JSON.stringify({
+            schema: 'layered-doc-1', turn: 1, files: { 'file.cpp': fileRef(1, id) }, blocks: [],
+            layers: {}, texts: { [id]: text }, eventsFrom: 0,
+        }) }];
+    };
+    const provider = {
+        manifest: async () => ({ pin: 'archive-publication', documents: [{ id: 'source', sequence: tip }] }),
+        changes: async () => ({
+            entries: [], next: null, frontier: '{"format":"frontier-1","writers":[]}', at: { clock },
+            documents: allowed ? [{ id: 'source', sequence: tip }] : [],
+        }),
+        state: async () => ({ entries: allowed ? [event] : [], touchIds: allowed ? ['touch'] : [] }),
+        document: async ({ id, sequence }) => {
+            requests.push([id, sequence]);
+            if (sequence === old && firstOld) {
+                firstOld = false;
+                startHistory();
+                await historyReplied;
+            }
+            return snapshot(sequence);
+        },
+    };
+    const viewer = browser.S0CanvasViewer.mount(host, { provider, activity: true, providerPollMs: 0, route });
+    t.after(() => viewer.destroy());
+    await viewer.refreshProvider();
+    assert.match(part('centre').textContent, /value = 2/);
+    part('activity').querySelector('[data-lane="lane"]').click();
+    await historyStarted;
+    part('centre').dispatchEvent(new Event('wheel'));
+    finishHistory();
+    await viewer.refreshProvider();
+    assert.match(part('centre').textContent, /value = 2/, 'a response cannot move a held viewer');
+    part('activity').querySelector('[data-action="resume-follow"]').click();
+    await viewer.refreshProvider();
+    assert.match(part('centre').textContent, /value = 1/);
+    assert.deepEqual(requests, [['source', head], ['source', old], ['source', old]]);
+
+    part('centre').dispatchEvent(new Event('wheel'));
+    tip = newest;
+    ++clock;
+    await viewer.refreshProvider();
+    assert.match(part('activity').textContent, /Held/);
+    assert.match(part('centre').textContent, /value = 1/);
+    assert.equal(new URLSearchParams(route.hash.slice(1)).get('sourceVersion'), old);
+    const other = makeHost(browser);
+    const reopened = browser.S0CanvasViewer.mount(other.host, { provider, activity: true, providerPollMs: 0, route });
+    await reopened.refreshProvider();
+    assert.match(other.part('activity').textContent, /Held/);
+    assert.match(other.part('centre').textContent, /value = 1/);
+
+    other.part('activity').querySelector('[data-action="pin-focus"]').click();
+    const archivedHost = makeHost(browser);
+    const archived = browser.S0CanvasViewer.mount(archivedHost.host, { provider, activity: true, providerPollMs: 0, route });
+    await archived.refreshProvider();
+    assert.match(archivedHost.part('activity').textContent, /Pinned archive/);
+    assert.match(archivedHost.part('centre').textContent, /value = 1/);
+    archived.destroy();
+    reopened.destroy();
+
+    allowed = false;
+    ++clock;
+    await viewer.refreshProvider();
+    assert.doesNotMatch(part('centre').textContent, /value = [123]/);
 });
 
 test('the viewer follows one lane, holds on navigation and resumes at the recorded revision', async (t) => {

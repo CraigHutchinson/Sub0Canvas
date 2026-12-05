@@ -78,8 +78,8 @@ confirmed offsets and reports that the feed is unavailable. The local native pro
 item to its captured text in both live and archived stores. Offline export includes visible saved transcripts from the same archive. A capture writer into this binding remains open.
 
 **Follow and hold.** The viewer reads the native activity projection and uses its opaque touch identities. Clicking a lane selects its exact writer
-and section. Latest uses the empty selector and a configurable dwell. Navigating or scrolling holds the selection. Resume applies the newest
-matching focus when its recorded target is available. Focus links carry `follow` as an encoded selector and optionally `held=1`.
+and section. An activity receipt names an exact provider document version and can follow a retained revision past the tip. Latest uses the empty selector and a configurable dwell. Navigating or scrolling holds the selection. Resume applies the newest
+matching focus when its recorded target is available. Focus links carry `follow` as an encoded selector and optionally `held=1`. Held links and archive pins carry the exact source receipt when one was recorded.
 
 A session pin freezes the displayed document snapshot, event batch and streams. Check changes reports visible events received while pinned.
 Unpin returns to the tip. Live session pins stay in this browser instance. A source-bearing verified archive can issue a shareable pin that reopens the exact publication and
