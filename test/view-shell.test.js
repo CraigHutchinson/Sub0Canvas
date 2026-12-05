@@ -871,6 +871,116 @@ test('live follow reads the recorded publication even when the tip reuses a revi
     assert.doesNotMatch(part('centre').textContent, /value = [123]/);
 });
 
+test('Canvas front door follows, holds, pins and replays one native two-lane run', async (t) => {
+    const { tmpdir } = require('node:os');
+    const { builtTool, startCanvasServer } = require('./support.js');
+    const { createHttpProvider } = require('../src/provider.js');
+    const { createFrontDoorFixture, scenario } = require('./front-door-fixture.js');
+    const exe = builtTool('sub0canvas', 'SUB0CANVAS_EXE');
+    if (!exe) return t.skip('build the native CLI');
+    const directory = fs.mkdtempSync(path.join(tmpdir(), 'canvas-front-door-'));
+    t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+    const fixture = createFrontDoorFixture(exe, directory);
+    const base = await startCanvasServer(t, exe, fixture.environment);
+    const browser = loadViewer();
+    const { host, part } = makeHost(browser);
+    const route = {
+        hash: '', read() { return this.hash; }, replace(hash) { this.hash = hash; }, subscribe() {},
+    };
+    const native = createHttpProvider(base + '/event-provider/live', { schema: 'canvas-event-provider-1' });
+    const extension = {
+        ...native, async manifest(options) {
+            return { ...await native.manifest(options), extensions: [fixtureExtension] };
+        },
+    };
+    const viewer = browser.S0CanvasViewer.mount(host, { provider: extension, activity: true, providerPollMs: 0, route });
+    t.after(() => viewer.destroy());
+    const code = () => part('centre').textContent;
+    const action = (name) => part('activity').querySelector(`[data-action="${name}"]`);
+    const follow = (lane) => part('activity').querySelector(`[data-lane="${lane}"]`).click();
+
+    await viewer.refreshProvider();
+    assert.equal(viewer.state.doc, null);
+    assert.match(part('streams').textContent, /Route plan.*Waiting/);
+    fixture.advance(1);
+    await viewer.refreshProvider();
+    assert.match(part('nav').textContent, /Findings/);
+    assert.match(part('inspector').textContent, /Review queue/);
+    part('nav').querySelector('button.extension-page-link').click();
+    assert.match(code(), /Findings.*Review findings/);
+    part('nav').querySelector('button.layerbtn').click();
+    follow('developer');
+    await viewer.refreshProvider();
+    assert.equal(viewer.state.file, scenario.codePath);
+    assert.match(code(), /return 1;/);
+
+    fixture.advance(2);
+    await viewer.refreshProvider();
+    assert.match(code(), /return 1;/, 'the late tester event cannot move the developer view');
+    assert.match(part('provider').textContent, /tests\/route.cpp/, 'late events still enter the completed event cut');
+    part('centre').dispatchEvent(new Event('wheel'));
+    fixture.advance(3);
+    await viewer.refreshProvider();
+    assert.match(code(), /return 1;/);
+    assert.match(part('activity').textContent, /Held.*1 focus update/);
+    action('resume-follow').click();
+    await viewer.refreshProvider();
+    assert.equal(viewer.state.turn, 1);
+    assert.match(code(), /return 3;/);
+
+    action('pin-focus').click();
+    const pinned = viewer.state.doc;
+    fixture.advance(4);
+    fixture.finish();
+    await viewer.refreshProvider();
+    assert.equal(viewer.state.doc, pinned);
+    action('pinned-changes').click();
+    assert.match(part('activity').textContent, /visible change/);
+    action('unpin-focus').click();
+    await viewer.refreshProvider();
+    assert.match(code(), /return 4;/);
+    assert.doesNotMatch(part('provider').textContent, /review\/hidden/);
+    await part('streams').querySelector('[data-action="open-record"]').onclick();
+    assert.match(part('streams').querySelector('.saved-transcript').textContent, /original order/);
+
+    const savedProvider = createHttpProvider(base + '/event-provider/archive', { schema: 'canvas-event-provider-1' });
+    const archived = makeHost(browser);
+    const savedRoute = { ...route, hash: '' };
+    const saved = browser.S0CanvasViewer.mount(archived.host, { provider: savedProvider, activity: true, providerPollMs: 0, route: savedRoute });
+    t.after(() => saved.destroy());
+    await saved.refreshProvider();
+    archived.part('activity').querySelector('[data-lane="developer"]').click();
+    await saved.refreshProvider();
+    archived.part('activity').querySelector('[data-action="pin-focus"]').click();
+    assert.match(archived.part('centre').textContent, /return 3;/);
+    const reopened = makeHost(browser);
+    const pin = browser.S0CanvasViewer.mount(reopened.host, { provider: savedProvider, activity: true, providerPollMs: 0, route: savedRoute });
+    t.after(() => pin.destroy());
+    await pin.refreshProvider();
+    assert.match(reopened.part('activity').textContent, /Pinned archive/);
+    assert.match(reopened.part('centre').textContent, /return 3;/);
+
+    const offline = makeHost(browser);
+    browser.fetch = () => assert.fail('offline replay must not fetch');
+    const replay = browser.S0CanvasViewer.mount(offline.host);
+    t.after(() => replay.destroy());
+    const recording = fixture.replay();
+    assert.doesNotMatch(recording[0].text, /Private fixture note|review\/hidden/);
+    await replay.load(recording, 'the folder');
+    assert.equal(offline.part('nav').querySelector('.extension-pages'), null);
+    assert.equal(offline.part('inspector').querySelector('.extension-panel'), null);
+    const lanes = offline.part('activity').querySelector('select[aria-label="Replay lane"]');
+    lanes.value = String(lanes.childNodes.findIndex((node) => node.textContent.startsWith('developer')));
+    lanes.onchange({ target: lanes });
+    assert.match(offline.part('centre').textContent, /return 1;/);
+    offline.part('activity').querySelector('[data-action="next-replay-touch"]').click();
+    assert.match(offline.part('centre').textContent, /return 3;/);
+    const transcripts = offline.part('activity').querySelector('select[aria-label="Saved transcript"]');
+    transcripts.value = scenario.capture.key;
+    await transcripts.onchange({ target: transcripts });
+    assert.match(offline.part('streams').textContent, /original order/);
+});
+
 test('the viewer follows one lane, holds on navigation and resumes at the recorded revision', async (t) => {
     const browser = loadViewer();
     const { host, part } = makeHost(browser);

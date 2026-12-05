@@ -1,0 +1,18 @@
+{
+  "scope": "route/attempt",
+  "document": "route",
+  "codePath": "src/route.cpp",
+  "testPath": "tests/route.cpp",
+  "capture": {
+    "key": "control/route-planning",
+    "title": "Route plan",
+    "thinking": "Check the recorded route first. ",
+    "answer": "Return the route in its original order."
+  },
+  "stages": [
+    { "revision": 1, "touches": [{"lane": "developer", "clock": 8}, {"lane": "tester", "clock": 1}] },
+    { "revision": 2, "touches": [{"lane": "tester", "clock": 2}] },
+    { "revision": 3, "touches": [{"lane": "developer", "clock": 9}] },
+    { "revision": 4, "touches": [{"lane": "tester", "clock": 3}] }
+  ]
+}

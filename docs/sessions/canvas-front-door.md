@@ -86,8 +86,11 @@ Unpin returns to the tip. Live session pins stay in this browser instance. A sou
 frontier. Reopening a pin against another publication reports it unavailable. The [offline replay export](../QUERY.md#offline-archive-replay) provides per-lane touch, turn and play controls
 from an opened folder. Durable live pins remain open.
 
-**First slice, F1a:** a hand-written fixture of one run with two concurrent lanes (snapshots and touches, appended while the page is open) and a fixture
-extension, with FD1a to FD5, E7 and FD12, and no consumer. The consumer's half is in the design, section 9.
+**F1a acceptance fixture.** The [two-lane scenario](../../fixtures/front-door/scenario.json) is driven by
+[`test/view-shell.test.js`](../../test/view-shell.test.js) through the native provider. It starts with a waiting stream, publishes exact same-turn
+source versions while the viewer is open, delivers a late event from another lane, and exercises follow, hold, resume, pin and return to the tip.
+It opens the saved transcript, reopens an archive pin, and replays that same archive through the plain offline shell without the fixture extension.
+The fixture checks that the private item stays out of delivery and replay. The consumer's half is in the design, section 9.
 
 ## Done means
 
