@@ -7,6 +7,7 @@
 #include "bench_runner.hpp"
 
 #include "bench/corpus.hpp"
+#include "sub0canvas/activity.hpp"
 #include "sub0canvas/content_id.hpp"
 #include "sub0canvas/doc_layers.hpp"
 #include "sub0canvas/query.hpp"
@@ -108,6 +109,36 @@ struct HiddenEventRun
     }
 };
 
+struct ActivityRun
+{
+    Store store;
+    QueryDocument doc{nullptr, &store};
+
+    ActivityRun()
+    {
+        ActivityTouch touch;
+        touch.attempt = 1;
+        touch.conversation.attempt = 1;
+        touch.verb = "read";
+        touch.outcome = "served";
+        ActivityTarget source;
+        source.document = "work";
+        source.path = "src/sample.cpp";
+        touch.targets.push_back(std::move(source));
+
+        std::vector<Event> events;
+        events.reserve(10'000);
+        for (std::uint64_t n = 1; n <= 10'000; ++n) {
+            const char* lane = n % 2 == 0 ? "a" : "b";
+            touch.actor = {"agent", lane, "worker"};
+            touch.part = lane;
+            touch.conversation.part = lane;
+            events.push_back(makeActivityEvent({"bench", lane}, n, {}, touch).value());
+        }
+        store.merge(std::move(events));
+    }
+};
+
 /// Rows matching an outline window, event polling and a file opened by content id. Setup stays outside each timed request.
 void viewerQueries(sub0bench::BenchRunner& runner)
 {
@@ -156,6 +187,13 @@ void viewerQueries(sub0bench::BenchRunner& runner)
     bounded.maxScan = 256;
     measure("query viewer store poll, hidden run", hiddenRun, [](const HiddenEventRun& run) {
         return R"({"op":"events","source":"store","frontier":)" + run.store.frontierUpTo(2).toJson() + "}";
+    }, bounded);
+    const auto activityRun = []() -> const ActivityRun& {
+        static const ActivityRun run;
+        return run;
+    };
+    measure("query viewer activity, two lanes", activityRun, [](const ActivityRun&) {
+        return R"({"op":"activity","selector":{"document":"work"}})";
     }, bounded);
     measure("query viewer text, cached by id", largeDocument, [](const Served& served) {
         return R"({"op":"file","textId":")" + served.largestTextId + R"(","have":[")" + served.largestTextId + R"("]})";

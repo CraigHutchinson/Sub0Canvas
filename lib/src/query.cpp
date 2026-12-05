@@ -4,6 +4,7 @@
 #include "envelope.hpp"
 #include "json_util.hpp"
 #include "projection.hpp"
+#include "sub0canvas/activity.hpp"
 #include "sub0canvas/content_id.hpp"
 #include "tag_visibility.hpp"
 
@@ -23,7 +24,7 @@ using envelope::Failure;
 using envelope::stringList;
 using envelope::stringValue;
 
-constexpr std::string_view kOps = "info, tree, file, revisions, blocks, layers, layer, events";
+constexpr std::string_view kOps = "info, tree, file, revisions, blocks, layers, layer, events, activity";
 constexpr std::size_t kMaxFilterValues = 64;
 
 // ---- the policy --------------------------------------------------------------------------------------------------------------------------------------------
@@ -223,6 +224,7 @@ struct Request : envelope::Common
     std::vector<std::string> have;
     std::optional<Frontier> frontier;
     Filter filter;
+    ActivitySelector activity;
     bool count = false;
     bool hasPath = false;
 };
@@ -240,6 +242,32 @@ void parseFilter(simdjson::ondemand::value v, Filter& f, std::vector<std::string
         else if (key == "sources") f.sources = stringList(fv, "query.sources", kMaxFilterValues);
         else if (key == "text") f.text = stringValue(fv, "query.text");
         else unknown.push_back("query." + key);
+    }
+}
+
+void parseActivitySelector(simdjson::ondemand::value value, ActivitySelector& selector, std::vector<std::string>& unknown)
+{
+    simdjson::ondemand::object object;
+    if (value.get_object().get(object) != simdjson::SUCCESS) throw Failure{"bad-request", "selector", "must be an object"};
+    for (auto member : object) {
+        const std::string key{json::keyOf(member)};
+        auto field = member.value().value();
+        const auto text = [&] { return stringValue(field, "selector." + key); };
+        if (key == "run") selector.run = text();
+        else if (key == "part") selector.part = text();
+        else if (key == "role") selector.role = text();
+        else if (key == "conversation") selector.conversation = text();
+        else if (key == "session") selector.session = text();
+        else if (key == "actor") selector.actor = text();
+        else if (key == "document") selector.document = text();
+        else if (key == "path") selector.path = text();
+        else if (key == "blockId") selector.blockId = text();
+        else if (key == "item") selector.item = text();
+        else if (key == "verbs") {
+            selector.verbs = stringList(field, "selector.verbs", kMaxFilterValues);
+            if (!std::ranges::all_of(selector.verbs, validActivityVerb))
+                throw Failure{"bad-request", "selector.verbs", "give supported activity verbs"};
+        } else unknown.push_back("selector." + key);
     }
 }
 
@@ -267,6 +295,7 @@ Request parseRequest(std::string_view text)
         else if (key == "have") r.have = stringList(v, key, std::size_t{1} << 20);
         else if (key == "count") r.count = envelope::boolValue(v, key);
         else if (key == "query") parseFilter(v, r.filter, r.unknown);
+        else if (key == "selector") parseActivitySelector(v, r.activity, r.unknown);
         else return false;
         return true;
     });
@@ -323,7 +352,7 @@ void opInfo(Ctx& c)
 {
     begin(c);
     c.w.key("ops").beginArray();
-    for (const char* op : {"info", "tree", "file", "revisions", "blocks", "layers", "layer", "events"}) c.w.str(op);
+    for (const char* op : {"info", "tree", "file", "revisions", "blocks", "layers", "layer", "events", "activity"}) c.w.str(op);
     c.w.endArray().kvRaw("policy", queryPolicyJson(c.policy)).kv("files", num(c.doc.fileCount()));
     c.w.kvBool("index", c.doc.index() != nullptr).kvBool("store", c.doc.store() != nullptr);
     if (const Store* store = c.doc.store()) {
@@ -601,15 +630,52 @@ void opLayer(Ctx& c)
 
 // ---- events -------------------------------------------------------------------------------------------------------------------------------------------------
 
+bool hiddenStoreItem(const Store& store, const QueryPolicy& policy, std::string_view key)
+{
+    const StoredItem* item = store.item(key);
+    return item != nullptr && std::ranges::any_of(item->tags, [&](const auto& tag) { return hasHiddenTagPrefix(tag, policy.hiddenTagPrefixes); });
+}
+
+bool visibleActivity(const Store& store, const QueryPolicy& policy, const Event& event, const ActivityTouch& touch)
+{
+    if (policy.hiddenTagPrefixes.empty()) return true;
+    if (hiddenStoreItem(store, policy, event.subject) || hiddenStoreItem(store, policy, touch.because)) return false;
+    return std::ranges::none_of(touch.targets, [&](const ActivityTarget& target) { return hiddenStoreItem(store, policy, target.item); });
+}
+
+void opActivity(Ctx& c)
+{
+    const Store* store = c.doc.store();
+    if (!store) throw Failure{"not-available", "", "this document has no store"};
+    if (store->eventCount() != store->events().size())
+        throw Failure{"gone", "", "activity history is not fully retained"};
+    begin(c);
+    const std::size_t limit = pageSize(c, c.policy.events);
+    const auto projection = latestActivity(store->events(), c.req.activity, c.policy.maxScan, limit,
+        [&](const Event& event, const ActivityTouch& touch) { return visibleActivity(*store, c.policy, event, touch); });
+    c.w.key("entries").beginArray();
+    std::size_t sent = 0;
+    for (const Event* event : projection.latest) {
+        if (sent != 0 && full(c)) break;
+        c.w.raw(eventJson(*event));
+        ++sent;
+    }
+    c.w.endArray().kv("scanned", num(projection.scanned)).kvBool("truncated", projection.truncated || sent < projection.latest.size());
+    c.stats.visited = projection.scanned;
+    c.stats.entries = sent;
+    finish(c);
+}
+
 /// Store events are delivered against the current projection, including tags restored from a checkpoint.
 bool visibleStoreEvent(const Store& store, const Event& event, const QueryPolicy& policy)
 {
     const auto& prefixes = policy.hiddenTagPrefixes;
     if (prefixes.empty()) return true;
-    const auto hiddenItem = [&](std::string_view key) {
-        const StoredItem* item = store.item(key);
-        return item != nullptr && std::ranges::any_of(item->tags, [&](const auto& tag) { return hasHiddenTagPrefix(tag, prefixes); });
-    };
+    if (event.kind == kActivityTouch) {
+        const auto touch = readActivityTouch(event);
+        return touch && visibleActivity(store, policy, event, *touch);
+    }
+    const auto hiddenItem = [&](std::string_view key) { return hiddenStoreItem(store, policy, key); };
     if (hiddenItem(event.subject)) return false;
 
     const bool tag = event.kind == "item.tag@1" || event.kind == "item.untag@1";
@@ -745,6 +811,7 @@ std::string QueryServer::handle(std::string_view requestText, QueryStats* stats)
         else if (req.op == "layers") opLayers(c);
         else if (req.op == "layer") opLayer(c);
         else if (req.op == "events") opEvents(c);
+        else if (req.op == "activity") opActivity(c);
         else return out(envelope::errorResponse(kQuerySchema, req.op, req.idJson, {"unknown-op", "op", "one of " + std::string{kOps}}));
     } catch (const Failure& f) {
         st = {};

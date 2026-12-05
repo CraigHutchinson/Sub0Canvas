@@ -42,7 +42,7 @@ std::string providerReply(Store& store, LiveScopeEvents* live, bool& conflicted,
     try {
         std::optional<Frontier> frontier;
         std::optional<std::int64_t> limit;
-        std::string cursor;
+        std::string cursor, stateName, selector;
         envelope::parse(line, kEventProviderSchema, request, [&](const std::string& name, simdjson::ondemand::value value) {
             if (name == "cursor") {
                 if (!value.is_null()) cursor = envelope::stringValue(value, name);
@@ -52,13 +52,20 @@ std::string providerReply(Store& store, LiveScopeEvents* live, bool& conflicted,
                 frontier = std::move(*result);
             } else if (name == "limit") {
                 limit = envelope::wholeValue(value, name);
-            } else return false;
+            } else if (name == "name") stateName = envelope::stringValue(value, name);
+            else if (name == "selector") selector = value.raw_json().value();
+            else return false;
             return true;
         });
         if (!request.unknown.empty()) return error({"unknown-field", request.unknown.front(), "event provider fields are fixed"});
         const bool manifest = request.op == "manifest";
-        if (!manifest && request.op != "changes") return error({"unknown-op", "op", "this provider offers manifest and changes"});
+        const bool state = request.op == "state";
+        if (!manifest && !state && request.op != "changes")
+            return error({"unknown-op", "op", "this provider offers manifest, changes and state"});
         if (manifest && (frontier || limit || !cursor.empty())) return error({"bad-request", "op", "manifest takes no paging fields"});
+        if (state && stateName != "activity") return error({"not-found", "name", "this provider offers activity state"});
+        if (!state && (!stateName.empty() || !selector.empty())) return error({"bad-request", "op", "only state takes name or selector"});
+        if (state && (frontier || !cursor.empty())) return error({"bad-request", "op", "state takes a selector and limit"});
 
         if (live) {
             auto cut = live->refresh();
@@ -74,9 +81,12 @@ std::string providerReply(Store& store, LiveScopeEvents* live, bool& conflicted,
         const QueryDocument document(nullptr, &store);
         const QueryServer server(document);
         json::Writer query;
-        query.beginObject().kv("op", manifest ? "info" : "events");
+        query.beginObject().kv("op", manifest ? "info" : state ? "activity" : "events");
         if (!request.idJson.empty()) query.kvRaw("id", request.idJson);
-        if (!manifest) {
+        if (state) {
+            if (!selector.empty()) query.kvRaw("selector", selector);
+            if (limit) query.key("limit").num(*limit);
+        } else if (!manifest) {
             query.kv("source", "store");
             if (frontier) query.kvRaw("frontier", frontier->toJson());
             if (limit) query.key("limit").num(*limit);

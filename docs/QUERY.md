@@ -60,6 +60,23 @@ needs to reconcile items previously withheld or delivered.
 items appended between two pages neither repeat nor skip one, and a state change cannot move a page. The set a client pages through is what existed when each page was cut;
 `at` tells it whether anything moved.
 
+### Durable lane activity
+
+`activity.touch@1` is written with `makeActivityEvent` and read with `readActivityTouch`. Its payload identifies the actor, conversation,
+part and attempt, verb, targets and outcome. Optional section, call, reason and prompting item explain the touch. A source target records the path
+and can also name the document, revision or text ID, block and one-based inclusive range. An item target names the item key. The envelope subject comes
+from the first target's block, path or item. The event log retains these touches independently of ephemeral presence.
+
+The `activity` query returns the newest matching touch per writer, part, attempt and section in descending merge order. `selector` accepts
+`run` (the writer namespace), `part`, `role`, `conversation` (the conversation part), `session`, `actor`, `verbs`, and
+`document`, `path`, `blockId`, or `item` on the same target. All supplied fields must match, with any of the supplied verbs satisfying that
+field. A touch with a hidden subject, prompting item or item target is withheld by both activity and event queries.
+
+The answer reports `scanned` and `truncated`. It uses the event page limit and the policy's scan and response bounds. A store whose
+history was discarded cannot reconstruct activity and returns `gone`. On the loopback provider, read the same projection with
+`state({name:"activity", selector:{...}})`. The current projection scans retained events within its bound. The deterministic Sub0Perf two-lane
+case has 10,000 touches and caps each query at 256 inspected events. The follow UI is planned in FD4.
+
 ### Verified archive provider
 
 Set `SUB0CANVAS_ARCHIVE` to a verified directory archive, run `npm run serve`, and open the local viewer with `?archive=1`.

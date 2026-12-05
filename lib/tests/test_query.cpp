@@ -4,6 +4,7 @@
 // being served and the server. Expected values are written by hand from the requirements, never read back from the code under test, except where a test says it
 // compares two answers of the system to each other (paging against the unpaged list, the store's own filter against ours).
 #include "sub0platform/testing/check.hpp"
+#include "sub0canvas/activity.hpp"
 #include "sub0canvas/content_id.hpp"
 #include "sub0canvas/doc_layers.hpp"
 #include "sub0canvas/query.hpp"
@@ -940,5 +941,81 @@ int main(int argc, char** argv)
         std::fprintf(stderr, "test_query: uncaught exception: %s\n", e.what());
         CHECK(false);
     }
+    {
+        // FD3. Independent vector: escapes, named source revision, and an item target in one touch.
+        const auto line = R"json({"kind":"activity.touch@1","writer":{"namespace":"home/run","writer":"a/a1"},"lamport":9,"subject":"b4","time":"2026-12-05T01:00:00Z","payload":{"actor":{"kind":"agent","id":"agent-a","role":"developer"},"conversation":{"part":"a","attempt":1,"section":"src","session":"s-a"},"part":"a","attempt":1,"section":"src","call":"req-1","verb":"read","targets":[{"document":"work","path":"src/café.cpp","revision":"r2","blockId":"b4","from":2,"to":4},{"item":"issues/hidden"}],"outcome":"served","because":"plan/request"}})json";
+        const auto parsed = parseEvent(line);
+        CHECK(parsed.has_value());
+        if (parsed) {
+            const auto touch = readActivityTouch(*parsed);
+            CHECK(touch.has_value());
+            if (touch) {
+                const auto written = makeActivityEvent(parsed->writer, parsed->lamport, parsed->time, *touch);
+                CHECK(written.has_value());
+                if (written) CHECK_EQ(eventJson(*written), std::string(line));
+            }
+            auto mismatched = *parsed;
+            mismatched.subject = "wrong";
+            CHECK(!readActivityTouch(mismatched));
+        }
+
+        ActivityTouch touch;
+        touch.actor = {"agent", "agent-a", "developer"};
+        touch.conversation = {"a", "src", "s-a", 1};
+        touch.part = "a";
+        touch.attempt = 1;
+        touch.section = "src";
+        touch.call = "req-1";
+        touch.verb = "read";
+        touch.outcome = "served";
+        ActivityTarget code;
+        code.document = "work";
+        code.path = "src/a.cpp";
+        code.blockId = "b4";
+        touch.targets.push_back(code);
+        Store store;
+        const auto add = [&](std::string_view lane, std::uint64_t clock) {
+            const auto e = makeActivityEvent({"home/run", std::string(lane)}, clock, {}, touch);
+            CHECK(e.has_value());
+            if (e) store.merge({*e});
+        };
+        add("a/a1", 1);
+        touch.targets[0].path = "src/new.cpp";
+        add("a/a1", 8);
+        touch.actor.id = "agent-b";
+        touch.actor.role = "tester";
+        touch.part = "b";
+        touch.conversation = {"b", "", "s-b", 1};
+        touch.targets[0].path = "tests/test.cpp";
+        add("b/a1", 3);  // arrives late, but still independently newest for this lane
+
+        const QueryDocument doc(nullptr, &store);
+        QueryServer server(doc);
+        auto focus = ask(server, R"({"op":"activity"})");
+        CHECK(focus->ok());
+        CHECK_EQ(focus->names("subject"), (Strings{"b4", "b4"}));
+        CHECK_EQ(focus->entries().size(), std::size_t{2});
+        focus = ask(server, R"({"op":"activity","selector":{"role":"tester","path":"tests/test.cpp"}})");
+        CHECK(focus->ok());
+        CHECK_EQ(focus->entries().size(), std::size_t{1});
+        CHECK_EQ(focus->entries().at(0)["writer"]["writer"].get_string().value(), std::string_view{"b/a1"});
+        focus = ask(server, R"({"op":"activity","selector":{"role":"tester","path":"src/new.cpp"}})");
+        CHECK(focus->ok());
+        CHECK_EQ(focus->entries().size(), std::size_t{0});
+
+        ItemInput item;
+        item.item.key = "issues/hidden";
+        item.item.title = "Hidden";
+        CHECK(store.putItem("issues", "probe", item).has_value());
+        CHECK(store.tag("issues/hidden", "private/me", "owner"));
+        ActivityTarget hidden;
+        hidden.item = "issues/hidden";
+        touch.targets.push_back(hidden);
+        add("b/a1", 11);
+        CHECK_EQ(ask(server, R"({"op":"activity","selector":{"role":"tester"}})")->entries().at(0)["lamport"].get_uint64().value(),
+                 std::uint64_t{3});
+        CHECK(server.handle(R"({"op":"events","source":"store"})").find("issues/hidden") == std::string::npos);
+    }
+
     return finish();
 }

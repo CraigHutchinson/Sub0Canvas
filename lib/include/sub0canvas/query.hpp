@@ -132,7 +132,7 @@ struct QueryStats
 };
 
 /// Answers requests over a document. JSON text in, JSON text out; every failure is a structured error response, never an exception or an empty string.
-/// Operations (docs/QUERY.md): `info`, `tree`, `file`, `revisions`, `blocks`, `layers`, `layer`, `events`.
+/// Operations (docs/QUERY.md): `info`, `tree`, `file`, `revisions`, `blocks`, `layers`, `layer`, `events`, `activity`.
 class QueryServer
 {
 public:

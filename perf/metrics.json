@@ -701,6 +701,21 @@
           "to": 700,
           "kind": "max"
         },
+        "query viewer activity, two lanes: entries": {
+          "from": null,
+          "to": 2,
+          "kind": "exact"
+        },
+        "query viewer activity, two lanes: visited": {
+          "from": null,
+          "to": 256,
+          "kind": "max"
+        },
+        "query viewer activity, two lanes: response bytes": {
+          "from": null,
+          "to": 1600,
+          "kind": "max"
+        },
         "query viewer text, cached by id: entries": {
           "from": null,
           "to": 0,

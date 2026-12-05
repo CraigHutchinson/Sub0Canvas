@@ -389,4 +389,15 @@ test('live scoped changes deliver late records and clear events that became priv
     assert.deepEqual(changes.at(-1).events.map((entry) => entry.subject), ['issues/still-visible']);
     assert.deepEqual(pageRequests.slice(beforePaging).map((request) => Boolean(request.cursor)), [false, true, false, true]);
     assert.ok(pageRequests.slice(beforePaging).every((request) => request.frontier === acknowledged));
+
+    const touch = (writer, lamport, role, path) => write('activity.touch@1', writer, lamport, path, {
+        actor: { kind: 'agent', id: writer, role }, conversation: { part: writer, attempt: 1 },
+        part: writer, attempt: 1, verb: 'read', targets: [{ document: 'work', path }], outcome: 'served',
+    });
+    appendFileSync(first, touch('first', 12, 'developer', 'src/main.cpp'));
+    appendFileSync(late, touch('late', 5, 'tester', 'tests/sample.cpp'));
+    const activity = await provider.state({ name: 'activity' });
+    assert.deepEqual(activity.entries.map((entry) => entry.subject), ['src/main.cpp', 'tests/sample.cpp']);
+    const tester = await provider.state({ name: 'activity', selector: { role: 'tester', path: 'tests/sample.cpp' } });
+    assert.deepEqual(tester.entries.map((entry) => entry.subject), ['tests/sample.cpp']);
 });

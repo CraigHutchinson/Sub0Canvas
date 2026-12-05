@@ -69,8 +69,8 @@ sub0canvas_module(log
   DEPENDS support)
 
 sub0canvas_module(store
-  SOURCES store.cpp inbox.cpp
-  HEADERS store.hpp inbox.hpp tag_visibility.hpp
+  SOURCES store.cpp inbox.cpp activity.cpp
+  HEADERS store.hpp inbox.hpp activity.hpp tag_visibility.hpp
   DEPENDS log layers support
   TESTS test_store test_inbox
   TEST_DEPENDS document

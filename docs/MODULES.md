@@ -21,7 +21,7 @@ In dependency order: a module uses only modules above it.
 | `view_definition` | fold-grade interval sets, ordered stacks, portable selection evaluation and effective comparisons | `folding`, `support` |
 | `replies` | edits, skeletons, the revisioned canvas, turn control: what a model writes | `folding`, `blocks` |
 | `log` | the event envelope, the log seam (amendment A18) and the acknowledgement frontier | `support` |
-| `store` | the state folded from events, and inboxes over it | `log`, `layers` |
+| `store` | the state folded from events, inboxes and durable activity projections | `log`, `layers` |
 | `identity` | block identity over revisions (`BlockIndex`), diff hunks, content ids | `blocks` |
 | `document` | the layers as a document: the snapshot writer, the diagnostic parser, layers rendered for a model | `identity`, `layers`, `store`, `replies` |
 | `git` | parsing git's output | `source`, `support` |
