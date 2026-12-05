@@ -34,7 +34,7 @@ not left on a second mechanism.
 3. **The other languages**, in this order:
    * the brace languages in the registry: JavaScript, TypeScript (with TSX and JSX), C#, Java, Go, Rust; then Objective-C, Swift, Kotlin;
    * the project's own files: Markdown, JSON, YAML, Bash, PowerShell, TOML;
-   * web and data: HTML, CSS, XML. HTML first as element blocks; the script and style inside it parsed by their own grammars is a later step (D4);
+   * web and data: [HTML](#html-page-folding), CSS, XML;
    * further languages as a use appears: PHP, Ruby, Lua, SQL, Dockerfile, diff.
 
    Data and markup need their own block kinds (keys, objects, elements) and a rule for which are worth showing, so a large JSON file is not thousands of blocks.
@@ -50,6 +50,19 @@ Each language is one change: grammar, mapping, conformance cases, identity fixtu
 
 **Then declared and used names** (R-BLK-13 and 14; design in [BLOCK_DISCOVERY.md](../BLOCK_DISCOVERY.md) 4.5, reviewed; it needs C and C++ promoted first).
 Make the engine's language description able to carry the queries for them from step 1, using each grammar's `tags.scm` where it is good enough.
+
+## HTML page folding
+
+The CLI can fold the whole file today. On `index.html`, `context` finds the inline
+`mount` call through the fallback, and `index.html#body` does not resolve.
+
+* **Markup:** Add the HTML grammar through CPM and use the shared Tree-sitter provider for `.html` and `.htm`. Prove that file-level context exposes
+  the element hierarchy, that an element can be folded and revealed independently, and that folding it keeps sibling elements at their current detail.
+  Cover nested elements, repeated tags and IDs, void elements, multiline tags, and an incomplete closing tag. Use `index.html` and `fold-lab.html` to
+  exercise the shared CLI, SDK and viewer folding behavior. Include a large page in the cold, warm and edited-content rollout measurements.
+* **Embedded languages (D4):** Use `vscode-canvas-proof.html` to prove that inline JavaScript and CSS can fold inside their owning `script` or `style`
+  element. Keep their ranges in page coordinates and preserve the element hierarchy. Cover external script tags and data scripts so the provider only parses
+  an embedded body with the grammar for its content. See [BLOCK_DISCOVERY.md](../BLOCK_DISCOVERY.md#48-one-file-several-languages-and-discovery-that-arrives-in-pieces-owner-2026-12-01-design-only-nothing-built).
 
 ## Watch
 

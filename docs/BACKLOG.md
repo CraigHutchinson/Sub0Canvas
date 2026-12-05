@@ -41,6 +41,9 @@ Python and CMake use pinned Tree-sitter providers by default ([DECISIONS.md](DEC
 hand-written readers go; the [rollout brief](sessions/treesitter-language-rollout.md). Its engine and C++ steps come before the later folding slices, so those
 are built on one reader.
 
+**HTML page folding** needs element-level targets for `.html` and `.htm`. The [rollout brief](sessions/treesitter-language-rollout.md#html-page-folding)
+owns the markup provider and its viewer checks. D4 owns folding JavaScript, CSS and other supported languages inside the page.
+
 **Declared and used names** (owner, 2026-12-03): list what a block declares, and report where a call of a name occurs, for API audits and integration checks
 (R-BLK-13 and 14), on the one engine.
 
