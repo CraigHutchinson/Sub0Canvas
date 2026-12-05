@@ -47,6 +47,10 @@ h3 { font-size: 13px; margin: 18px 0 6px; }
 .turn.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
 .problems { background: #fff4e6; color: #862e00; padding: 6px 14px; font-size: 12.5px; border-bottom: 1px solid var(--line); max-height: 120px; overflow: auto; }
 
+.activity { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px; }
+.activity summary { cursor: pointer; }
+.activity details > .btn { margin: 3px 4px 0 0; }
+
 /* Live text */
 .streams { max-height: 38vh; overflow: auto; background: var(--panel); border-bottom: 1px solid var(--line); padding: 0 14px; }
 .stream + .stream { border-top: 1px solid var(--line); }

@@ -123,7 +123,7 @@ function makeHost(browser) {
     browser.innerHeight = 900;
     const host = new Element('main', document);
     const part = (name) => host.querySelector(`[data-canvas-part="${name}"]`);
-    for (const name of ['app', 'provider', 'streams', 'nav', 'centre', 'inspector', 'turns', 'doc-select', 'problems', 'drop', 'pick-dir', 'pick-files', 'load-demo']) {
+    for (const name of ['app', 'provider', 'streams', 'activity', 'nav', 'centre', 'inspector', 'turns', 'doc-select', 'problems', 'drop', 'pick-dir', 'pick-files', 'load-demo']) {
         const slot = new Element(name === 'doc-select' ? 'select' : 'div', document);
         slot.setAttribute('data-canvas-part', name);
         host.append(slot);
@@ -432,4 +432,113 @@ test('a live text view can hold its scroll before a document and then open its s
     await viewer.refreshProvider();
     assert.equal(pane.hidden, true);
     assert.equal(pane.textContent, '');
+});
+
+test('the viewer follows one lane, holds on navigation and resumes at the recorded revision', async (t) => {
+    const browser = loadViewer();
+    const { host, part } = makeHost(browser);
+    const receipt = '{"format":"frontier-1","writers":[]}';
+    const entries = readEntries(path.join(__dirname, '..', 'fixtures', 'demo'));
+    let cut = 1;
+    let replaceDocuments = false;
+    let addedEvents = [];
+    const touch = (lane, file, revision, block, number) => ({
+        kind: 'activity.touch@1', subject: block, writer: { namespace: 'fixture', writer: lane }, lamport: number,
+        payload: { actor: { id: lane, role: 'worker' }, part: lane, verb: 'read',
+            targets: [{ document: 'attempt-1', path: file, revision, blockId: block }] },
+    });
+    let a = touch('a', 'src/parser.cpp', 'r1', 'b4', 2);
+    let b = touch('b', 'src/main.cpp', 'r1', 'b7', 1);
+    const reads = [];
+    const provider = {
+        manifest: async () => ({ documents: [{ id: 'demo', sequence: 1 }] }),
+        document: async () => entries,
+        changes: async () => ({
+            next: null, entries: addedEvents, frontier: receipt, at: { cut },
+            documents: replaceDocuments ? [{ id: 'demo', sequence: 2 }] : undefined,
+        }),
+        async state({ name, selector }) {
+            assert.equal(name, 'activity');
+            reads.push(selector);
+            const rows = [b, a].filter((row) => !selector?.part || selector.part === row.payload.part);
+            return { entries: rows, touchIds: rows.map((row) => `${row.writer.writer}/${row.lamport}`) };
+        },
+    };
+    const viewer = browser.S0CanvasViewer.mount(host, { provider, providerPollMs: 0, activity: true });
+    t.after(() => viewer.destroy());
+    await viewer.refreshProvider();
+    const panel = part('activity');
+    assert.match(panel.textContent, /Active now/);
+    panel.querySelector('[data-lane="a"]').click();
+    await viewer.refreshProvider();
+    assert.equal(viewer.state.file, 'src/parser.cpp');
+    assert.equal(viewer.state.block, 'b4');
+
+    b = touch('b', 'tests/test_parser.cpp', 'r1', 'b8', 3);
+    ++cut;
+    await viewer.refreshProvider();
+    assert.equal(viewer.state.block, 'b4');
+    part('turns').querySelector('.turn').click();
+
+    a = touch('a', 'src/parser.cpp', 'r5', 'b3', 4);
+    ++cut;
+    await viewer.refreshProvider();
+    assert.match(panel.textContent, /Held.*1 focus update/);
+    assert.equal(viewer.state.block, 'b4');
+    panel.querySelector('[data-action="resume-follow"]').click();
+    await viewer.refreshProvider();
+    assert.equal(viewer.state.file, 'src/parser.cpp');
+    assert.equal(viewer.state.turn, 3);
+    assert.equal(viewer.state.block, 'b3');
+
+    a = touch('a', 'src/parser.cpp', 'missing-revision', 'b4', 5);
+    ++cut;
+    await viewer.refreshProvider();
+    assert.match(panel.textContent, /Recorded target unavailable/);
+    assert.equal(viewer.state.block, 'b3');
+    assert.ok(reads.some((selector) => selector?.part === 'a'));
+
+
+    const heldDocument = viewer.state.doc;
+    panel.querySelector('[data-action="pin-focus"]').click();
+    replaceDocuments = true;
+    addedEvents = [b];
+    ++cut;
+    await viewer.refreshProvider();
+    assert.ok(viewer.state.doc === heldDocument, 'pin keeps the same snapshot');
+    assert.equal(viewer.state.block, 'b3');
+    panel.querySelector('[data-action="pinned-changes"]').click();
+    assert.match(panel.textContent, /1 visible change/);
+    panel.querySelector('[data-action="unpin-focus"]').click();
+    assert.ok(viewer.state.doc !== heldDocument, 'unpin presents the newer snapshot');
+    assert.equal(viewer.state.turn, 4);
+    await viewer.refreshProvider();
+    assert.match(panel.textContent, /1 visible change received while pinned/);
+});
+
+test('an inbound held-follow link keeps its specified turn and block', async (t) => {
+    const browser = loadViewer();
+    const { host, part } = makeHost(browser);
+    browser.location = new URL('https://canvas.example/index.html');
+    browser.history = { replaceState(_state, _title, url) { browser.location = new URL(url, browser.location); } };
+    const receipt = '{"format":"frontier-1","writers":[]}';
+    const viewer = browser.S0CanvasViewer.mount(host, {
+        route: browser.S0CanvasViewer.browserRoute(browser), activity: true, providerPollMs: 0,
+        provider: {
+            manifest: async () => ({ documents: [{ id: 'demo', sequence: 1 }] }),
+            document: async () => readEntries(path.join(__dirname, '..', 'fixtures', 'demo')),
+            changes: async () => ({ frontier: receipt, entries: [], next: null }),
+            state: async () => ({ entries: [], touchIds: [] }),
+        },
+    });
+    t.after(() => viewer.destroy());
+    await viewer.refreshProvider();
+
+    const route = new URLSearchParams({ turn: '2', centre: 'code', file: 'src/parser.cpp', block: 'b4', follow: '{"part":"a"}', held: '1' });
+    browser.location.hash = route.toString();
+    browser.dispatchEvent(new Event('hashchange'));
+    await viewer.refreshProvider();
+    assert.equal(viewer.state.turn, 2);
+    assert.equal(viewer.state.block, 'b4');
+    assert.match(part('activity').textContent, /Held · a/);
 });

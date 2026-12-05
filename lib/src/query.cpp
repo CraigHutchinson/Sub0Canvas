@@ -254,7 +254,13 @@ void parseActivitySelector(simdjson::ondemand::value value, ActivitySelector& se
         auto field = member.value().value();
         const auto text = [&] { return stringValue(field, "selector." + key); };
         if (key == "run") selector.run = text();
+        else if (key == "writer") selector.writer = text();
         else if (key == "part") selector.part = text();
+        else if (key == "section") selector.section = text();
+        else if (key == "attempt") {
+            selector.attempt = envelope::wholeValue(field, "selector.attempt");
+            if (*selector.attempt == 0) throw Failure{"bad-request", "selector.attempt", "attempts start at one"};
+        }
         else if (key == "role") selector.role = text();
         else if (key == "conversation") selector.conversation = text();
         else if (key == "session") selector.session = text();
@@ -655,11 +661,19 @@ void opActivity(Ctx& c)
         [&](const Event& event, const ActivityTouch& touch) { return visibleActivity(*store, c.policy, event, touch); });
     c.w.key("entries").beginArray();
     std::size_t sent = 0;
+    std::vector<std::string> ids;
+    std::size_t identityBytes = 0;
     for (const Event* event : projection.latest) {
-        if (sent != 0 && full(c)) break;
-        c.w.raw(eventJson(*event));
+        // The identity strings are emitted after the entries, but count toward the same budget.
+        if (sent != 0 && c.w.view().size() + identityBytes >= c.policy.maxResponseBytes) break;
+        const auto encoded = eventJson(*event);
+        ids.push_back(contentId(encoded));
+        identityBytes += ids.back().size() + 3;
+        c.w.raw(encoded);
         ++sent;
     }
+    c.w.endArray().key("touchIds").beginArray();
+    for (const auto& id : ids) c.w.strPlain(id);
     c.w.endArray().kv("scanned", num(projection.scanned)).kvBool("truncated", projection.truncated || sent < projection.latest.size());
     c.stats.visited = projection.scanned;
     c.stats.entries = sent;

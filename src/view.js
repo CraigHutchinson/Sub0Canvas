@@ -7,7 +7,7 @@
 'use strict';
 
 function mountCanvasViewer(host, options = {}) {
-    const { demo, route, bundle, provider, providerPollMs = 1000 } = options;
+    const { demo, route, bundle, provider, providerPollMs = 1000, activity = false, followDwellMs = 1000 } = options;
     const document = host.ownerDocument;
     const browser = document.defaultView;
     const M = browser.S0Model;
@@ -19,6 +19,7 @@ function mountCanvasViewer(host, options = {}) {
     const part = (name) => parts[name];
     const providerPart = host.querySelector('[data-canvas-part="provider"]');
     const streamsPart = host.querySelector('[data-canvas-part="streams"]');
+    const activityPart = activity && provider?.state ? host.querySelector('[data-canvas-part="activity"]') : null;
     const lifetime = new browser.AbortController();
     const on = (target, event, callback) => target.addEventListener(event, callback, { signal: lifetime.signal });
     const routeHash = () => route?.read() ?? '';
@@ -127,6 +128,10 @@ function mountCanvasViewer(host, options = {}) {
         const p = new URLSearchParams();
         if (state.docIdx) p.set('doc', state.docIdx);
         p.set('turn', state.turn);
+        if (focusMode === 'following' || focusMode === 'held') {
+            p.set('follow', JSON.stringify(focusSelector));
+            if (focusMode === 'held') p.set('held', '1');
+        }
         p.set('centre', state.centre);
         if (state.file) p.set('file', state.file);
         if (state.block) p.set('block', state.block);
@@ -156,7 +161,8 @@ function mountCanvasViewer(host, options = {}) {
         state.unified = p.get('unified') || '';
     }
 
-    function set(patch) {
+    function set(patch, fromActivity = false) {
+        if (!fromActivity) holdFocus();
         Object.assign(state, patch);
         if ('docIdx' in patch) state.doc = state.docs[state.docIdx];
         render();
@@ -193,6 +199,230 @@ function mountCanvasViewer(host, options = {}) {
     let providerTimer;
     let providerPending;
     let providerEverOpened = false;
+
+    let focusMode = 'free';
+    let focusSelector = null;
+    let focusLabel = '';
+    let focusRows = [];
+    let focusCandidate;
+    let focusApplied;
+    let focusObserved;
+    let focusUpdates = 0;
+    let focusSkipped = 0;
+    let focusMessage = '';
+    let focusLastMove = -Infinity;
+    let activityDirty = true;
+    let activityEpoch = 0;
+    let currentFrontier;
+    let stagedCut;
+    let stagedStreams;
+    let pinnedUpdates = 0;
+    let unpinnedUpdates = 0;
+    let showPinnedUpdates = false;
+
+    function setFocus(selector, label = '', mode = selector ? 'following' : 'free', write = true) {
+        focusMode = mode;
+        focusSelector = selector;
+        focusLabel = label;
+        focusCandidate = undefined;
+        focusApplied = undefined;
+        focusObserved = undefined;
+        focusUpdates = 0;
+        focusSkipped = 0;
+        unpinnedUpdates = 0;
+        focusMessage = '';
+        focusLastMove = -Infinity;
+        activityDirty = true;
+        ++activityEpoch;
+        if (activityPart && write && state.doc && !lifetime.signal.aborted) writeHash();
+        renderActivity();
+    }
+
+    function readFocusRoute() {
+        if (!activityPart) return;
+        const route = new URLSearchParams(routeHash().slice(1));
+        try {
+            const value = JSON.parse(route.get('follow') ?? 'null');
+            if (value && typeof value === 'object' && !Array.isArray(value)) {
+                setFocus(value, value.part || value.actor || 'Latest', route.get('held') === '1' ? 'held' : 'following', false);
+                return;
+            }
+        } catch { /* An unavailable selector leaves the viewer free. */ }
+        setFocus(null, '', 'free', false);
+    }
+
+    function holdFocus() {
+        if (focusMode !== 'following') return;
+        focusMode = 'held';
+        if (state.doc) writeHash();
+        renderActivity();
+    }
+
+    const laneKey = (event) => JSON.stringify([event.writer.namespace, event.writer.writer, event.payload.part, event.payload.attempt, event.payload.section]);
+
+    function pinFocus() {
+        setFocus(null, '', 'pinned');
+        pinnedUpdates = 0;
+        showPinnedUpdates = false;
+        renderActivity();
+    }
+
+    function unpinFocus() {
+        const cut = stagedCut;
+        const streams = stagedStreams;
+        const updates = pinnedUpdates;
+        stagedCut = stagedStreams = undefined;
+        setFocus(null);
+        if (cut) acceptProviderCut(cut);
+        if (streams) acceptStreams(streams);
+        if (state.doc) set({ turn: state.doc.turnNumbers.at(-1) });
+        unpinnedUpdates = updates;
+        renderActivity();
+        refreshProvider();
+    }
+
+    function requestActivity() {
+        const epoch = activityEpoch;
+        if (!providerPending) return refreshProvider();
+        return providerPending.then(() => {
+            if (epoch === activityEpoch && activityDirty && providerReader) return refreshProvider();
+        });
+    }
+
+    function renderActivity() {
+        if (!activityPart) return;
+        activityPart.hidden = !state.connection || (!focusRows.length && focusMode === 'free' && !focusMessage);
+        const action = (id, label, run) => h('button', { key: id, class: 'btn small', 'data-action': id, onclick: run }, label);
+        put(activityPart,
+            h('span', { role: 'status' }, focusMode === 'held' ? `Held · ${focusLabel}${focusUpdates ? ` · ${focusUpdates} focus update${focusUpdates === 1 ? '' : 's'}` : ''}`
+                : focusMode === 'following' ? `Following · ${focusLabel}` : focusMode === 'pinned' ? 'Pinned for this session' : ''),
+            focusMode === 'pinned' ? action('unpin-focus', 'Unpin', unpinFocus) : action('follow-latest', 'Latest', () => { setFocus({}, 'Latest'); requestActivity(); }),
+            focusMode === 'pinned' ? action('pinned-changes', 'Check changes', () => { showPinnedUpdates = true; renderActivity(); })
+                : currentFrontier && state.doc ? action('pin-focus', 'Pin', pinFocus) : null,
+            focusMode === 'pinned' && showPinnedUpdates ? h('span', { class: 'muted' }, `${pinnedUpdates} visible change${pinnedUpdates === 1 ? '' : 's'} since pin`) : null,
+            focusMode === 'free' && unpinnedUpdates ?
+                h('span', { class: 'muted' }, `${unpinnedUpdates} visible change${unpinnedUpdates === 1 ? '' : 's'} received while pinned`) : null,
+            focusMode === 'held' ? action('resume-follow', 'Resume', () => {
+                focusMode = 'following';
+                focusUpdates = 0;
+                focusLastMove = -Infinity;
+                if (state.doc) writeHash();
+                applyFocus();
+                requestActivity();
+            }) : null,
+            (focusMode === 'following' || focusMode === 'held') ? action('unfollow', 'Unfollow', () => setFocus(null)) : null,
+            focusMessage ? h('span', { class: 'muted' }, focusMessage) : null,
+            focusMode === 'following' && focusSkipped ?
+                h('span', { class: 'muted' }, `Skipped ${focusSkipped} focus update${focusSkipped === 1 ? '' : 's'}`) : null,
+            focusMode === 'held' && focusUpdates && focusCandidate?.event.subject ?
+                h('span', { class: 'muted' }, `Last focus · ${focusCandidate.event.subject}`) : null,
+            focusMode === 'pinned' ? null : h('details', { key: 'active-now' }, h('summary', null, 'Active now'),
+                focusRows.map(({ event }) => {
+                    const { actor, part, conversation, verb } = event.payload;
+                    return h('button', { key: laneKey(event), class: 'btn small', 'data-lane': part, title: event.time, onclick: () => {
+                        const selector = { run: event.writer.namespace, writer: event.writer.writer, part, actor: actor.id,
+                            section: event.payload.section ?? '' };
+                        if (event.payload.attempt) selector.attempt = event.payload.attempt;
+                        if (conversation?.session) selector.session = conversation.session;
+                        setFocus(selector, part);
+                        requestActivity();
+                    } }, `${part} · ${verb}${event.subject ? ` · ${event.subject}` : ''}`);
+                })));
+    }
+
+    function resolveFocus(event) {
+        const locations = event.payload.targets ?? [];
+        for (const target of locations) {
+            const matches = [];
+            for (const [docIdx, doc] of state.docs.entries()) {
+                if (target.document && doc.name !== target.document) continue;
+                for (const turn of doc.turns.slice().reverse()) {
+                    if (target.item) {
+                        for (const [layer, items] of Object.entries(turn.layers)) {
+                            const found = items.find((item) => item.id === target.item || M.itemKey(layer, item) === target.item);
+                            if (found) matches.push({ ...documentView(), docIdx, turn: turn.turn, centre: layer, item: M.itemKey(layer, found) });
+                        }
+                        if (matches.some((match) => match.docIdx === docIdx)) break;
+                        continue;
+                    }
+                    const file = turn.files[target.path];
+                    if (!file || (target.revision && target.revision !== file.revisionId)
+                        || (target.textId && target.textId !== file.textId)) continue;
+                    if (target.to && target.to > M.fileLines(doc, turn.turn, target.path).length) continue;
+                    if (target.blockId && !turn.blocks.some((block) => block.id === target.blockId && block.path === target.path)) continue;
+                    matches.push({ ...documentView(), docIdx, turn: turn.turn, file: target.path, block: target.blockId || '', focusLine: target.from });
+                    break;
+                }
+            }
+            if (matches.length === 1) return matches[0];
+        }
+        return null;
+    }
+
+    function applyFocus() {
+        if (focusMode !== 'following' || !focusCandidate) {
+            renderActivity();
+            return;
+        }
+        if (focusCandidate.id === focusApplied) { renderActivity(); return; }
+        const now = browser.performance?.now() ?? Date.now();
+        const move = resolveFocus(focusCandidate.event);
+        if (!move) focusMessage = 'Recorded target unavailable';
+        else if (!focusSelector.writer && now - focusLastMove < followDwellMs) focusMessage = 'New focus waiting';
+        else {
+            focusApplied = focusCandidate.id;
+            focusLastMove = now;
+            focusMessage = '';
+            set(move, true);
+            if (Number.isSafeInteger(move.focusLine) && move.focusLine > 0) {
+                part('centre').querySelector(`[data-line="${move.focusLine}"]`)?.scrollIntoView({ block: 'nearest' });
+            }
+        }
+        renderActivity();
+    }
+
+    function activityRows(reply) {
+        if (!Array.isArray(reply?.entries) || !Array.isArray(reply.touchIds) || reply.entries.length !== reply.touchIds.length)
+            throw new Error('The provider did not return activity identities.');
+        return reply.entries.map((event, index) => ({ event, id: reply.touchIds[index] }));
+    }
+
+    async function syncActivity(reader) {
+        if (!activityPart || focusMode === 'pinned') return;
+        const epoch = activityEpoch;
+        if (activityDirty) {
+            try {
+                const selector = focusSelector;
+                const options = { name: 'activity', signal: lifetime.signal };
+                const [rows, filtered] = await Promise.all([
+                    provider.state(options),
+                    selector && Object.keys(selector).length ? provider.state({ ...options, selector }) : null,
+                ]);
+                if (providerReader !== reader || epoch !== activityEpoch) return;
+                focusRows = activityRows(rows);
+                const nextFocus = selector ? (filtered ? activityRows(filtered) : focusRows)[0] : undefined;
+                if (focusMode === 'following' && focusMessage === 'New focus waiting' && nextFocus && nextFocus.id !== focusCandidate?.id)
+                    ++focusSkipped;
+                focusCandidate = nextFocus;
+                if (focusCandidate && focusCandidate.id !== focusObserved) {
+                    if (focusMode === 'held' && focusObserved !== undefined) ++focusUpdates;
+                    focusObserved = focusCandidate.id;
+                }
+                activityDirty = false;
+                focusMessage = selector && !focusCandidate ? 'No matching activity' : '';
+            } catch {
+                if (providerReader !== reader || epoch !== activityEpoch) return;
+                focusRows = [];
+                focusCandidate = undefined;
+                focusMessage = 'Activity unavailable';
+            }
+        }
+        applyFocus();
+    }
+
+    if (activityPart) {
+        for (const event of ['pointerdown', 'wheel', 'touchmove']) on(part('centre'), event, holdFocus);
+    }
 
     const heldStreams = new Set();
     const streamPhase = { waiting: 'Waiting', thinking: 'Thinking', answering: 'Answering', ended: 'Ended' };
@@ -256,6 +486,7 @@ function mountCanvasViewer(host, options = {}) {
     }
 
     function acceptStreams(streams) {
+        if (focusMode === 'pinned') { stagedStreams = streams; return; }
         state.streams = streams;
         const active = new Set(streams.map((stream) => stream.key));
         for (const key of heldStreams) if (!active.has(key)) heldStreams.delete(key);
@@ -275,8 +506,17 @@ function mountCanvasViewer(host, options = {}) {
                 state.events.map((event) => h('div', null, event.kind, ' ', event.subject))) : null);
     }
 
-    function acceptProviderCut({ entries, events }) {
+    function acceptProviderCut({ entries, events, frontier }) {
+        if (focusMode === 'pinned') {
+            stagedCut = { entries: entries ?? stagedCut?.entries, events, frontier };
+            pinnedUpdates += events.length;
+            if (showPinnedUpdates) renderActivity();
+            return;
+        }
+        currentFrontier = frontier;
+        activityDirty = true;
         if (entries !== undefined) {
+            focusApplied = undefined;
             const { docs, problems } = M.loadEntries(entries);
             if (entries.length && !docs.length) throw new Error('The provider snapshot has no Canvas document.');
             const previous = state.doc;
@@ -306,7 +546,11 @@ function mountCanvasViewer(host, options = {}) {
         const reader = providerReader;
         if (providerTimer !== undefined) browser.clearTimeout(providerTimer);
         providerPending = reader.refresh().then(
-            () => { if (providerReader === reader) state.connection = { status: 'Connected' }; },
+            async () => {
+                if (providerReader !== reader) return;
+                state.connection = { status: 'Connected' };
+                await syncActivity(reader);
+            },
             (error) => { if (providerReader === reader) state.connection = { status: 'Provider unavailable', error: error.message }; },
         ).finally(() => {
             providerPending = undefined;
@@ -324,6 +568,9 @@ function mountCanvasViewer(host, options = {}) {
         providerTimer = undefined;
         state.connection = null;
         state.events = [];
+        focusRows = [];
+        currentFrontier = stagedCut = stagedStreams = undefined;
+        setFocus(null);
         acceptStreams([]);
         renderProvider();
     }
@@ -842,14 +1089,18 @@ function mountCanvasViewer(host, options = {}) {
     });
 
     const unsubscribe = route?.subscribe(() => {
+        if (focusMode === 'pinned') return;
+        if (activityPart) readFocusRoute();
         if (state.docs.length) { readHash(); render(); }
         else if (!providerReader && routeHash().length > 1) loadDemo(true);
+        if (activityPart && providerReader) requestActivity();
     });
 
     if (streamsPart) streamsPart.hidden = true;
     if (provider) {
         state.connection = { status: 'Connecting' };
         providerReader = browser.S0CanvasProviders.createProviderReader(provider, { commit: acceptProviderCut, updateFeeds: acceptStreams });
+        readFocusRoute();
         render();
         renderProvider();
         refreshProvider();

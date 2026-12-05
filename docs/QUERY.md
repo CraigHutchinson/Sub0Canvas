@@ -68,14 +68,15 @@ and can also name the document, revision or text ID, block and one-based inclusi
 from the first target's block, path or item. The event log retains these touches independently of ephemeral presence.
 
 The `activity` query returns the newest matching touch per writer, part, attempt and section in descending merge order. `selector` accepts
-`run` (the writer namespace), `part`, `role`, `conversation` (the conversation part), `session`, `actor`, `verbs`, and
+`run` (the writer namespace), `writer`, `part`, `attempt`, `section`, `role`,
+`conversation` (the conversation part), `session`, `actor`, `verbs`, and
 `document`, `path`, `blockId`, or `item` on the same target. All supplied fields must match, with any of the supplied verbs satisfying that
 field. A touch with a hidden subject, prompting item or item target is withheld by both activity and event queries.
 
-The answer reports `scanned` and `truncated`. It uses the event page limit and the policy's scan and response bounds. A store whose
+The answer reports `scanned` and `truncated`. Each entry has a corresponding opaque content identity in `touchIds`, computed in native code. It uses the event page limit and the policy's scan and response bounds. A store whose
 history was discarded cannot reconstruct activity and returns `gone`. On the loopback provider, read the same projection with
 `state({name:"activity", selector:{...}})`. The current projection scans retained events within its bound. The deterministic Sub0Perf two-lane
-case has 10,000 touches and caps each query at 256 inspected events. The follow UI is planned in FD4.
+case has 10,000 touches and caps each query at 256 inspected events. The viewer's activity panel uses this projection for Follow and Hold.
 
 ### Verified archive provider
 

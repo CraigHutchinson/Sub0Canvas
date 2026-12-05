@@ -398,6 +398,10 @@ test('live scoped changes deliver late records and clear events that became priv
     appendFileSync(late, touch('late', 5, 'tester', 'tests/sample.cpp'));
     const activity = await provider.state({ name: 'activity' });
     assert.deepEqual(activity.entries.map((entry) => entry.subject), ['src/main.cpp', 'tests/sample.cpp']);
+    assert.equal(new Set(activity.touchIds).size, 2);
+    assert.ok(activity.touchIds.every((id) => /^[0-9a-f]{40}$/.test(id)));
+    const exact = await provider.state({ name: 'activity', selector: { writer: 'late', attempt: 1, section: '' } });
+    assert.deepEqual(exact.touchIds, [activity.touchIds[1]]);
     const tester = await provider.state({ name: 'activity', selector: { role: 'tester', path: 'tests/sample.cpp' } });
     assert.deepEqual(tester.entries.map((entry) => entry.subject), ['tests/sample.cpp']);
 });

@@ -123,7 +123,9 @@ ActivityTarget target(simdjson::ondemand::value value)
 bool matches(const ActivitySelector& filter, const Event& event, const ActivityTouch& touch)
 {
     const auto same = [](const std::string& wanted, const std::string& actual) { return wanted.empty() || wanted == actual; };
-    if (!same(filter.run, event.writer.ns) || !same(filter.part, touch.part) || !same(filter.role, touch.actor.role) ||
+    if (!same(filter.run, event.writer.ns) || !same(filter.writer, event.writer.writer) ||
+        !same(filter.part, touch.part) || (filter.attempt && *filter.attempt != touch.attempt) ||
+        (filter.section && *filter.section != touch.section) || !same(filter.role, touch.actor.role) ||
         !same(filter.actor, touch.actor.id) || !same(filter.conversation, touch.conversation.part) ||
         !same(filter.session, touch.conversation.session) || (!filter.verbs.empty() && !std::ranges::contains(filter.verbs, touch.verb))) return false;
     if (filter.document.empty() && filter.path.empty() && filter.blockId.empty() && filter.item.empty()) return true;

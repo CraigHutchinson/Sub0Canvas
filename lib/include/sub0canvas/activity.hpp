@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <expected>
 #include <functional>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -47,7 +48,9 @@ struct ActivityTouch
 /// A conjunction across fields, with any matching verb. All source or item constraints must match the same target.
 struct ActivitySelector
 {
-    std::string run, part, role, conversation, session, actor, document, path, blockId, item;
+    std::string run, writer, part, role, conversation, session, actor, document, path, blockId, item;
+    std::optional<std::int64_t> attempt;
+    std::optional<std::string> section;
     std::vector<std::string> verbs;
 };
 
