@@ -115,8 +115,8 @@ restores the saved turn and source. An unavailable publication reports an unavai
 A layer item can include a `sourceAnchors` array alongside its local anchors. Each entry has a `document` ID and a `source` object with the
 observed path, revision, optional quote and surrounding text, and optional position and block ID. Snapshot, query and scoped reads carry the
 same address. The resolver can follow block identity inside the origin document. For a different document it searches the named file using the
-quote and context. It reports a probable location or an orphan and grants no edit authority. The browser displays the origin and path until
-the native resolver supplies a placement.
+quote and context. Scoped placement grants no edit authority. The browser displays the origin with the published location, an orphan status,
+or an unavailable placement.
 
 ### Scoped document layers
 
@@ -125,6 +125,13 @@ The cut contains `{document,sequence,version,layers}`. The document and sequence
 authorized layer projection. A reader sends its current `layerVersion` with `changes` to skip retransmitting the same projection. A changed cut
 replaces all previous scoped layers. A null cut withdraws them. If the projection exceeds the query response limit, the provider withdraws it
 and reports `layerProblem`. Source documents remain available on their own.
+
+In live, archive and offline replay cuts over one document, an item with qualified anchors carries a parallel `sourcePlacements` array.
+The selected source scope names the receiving identity space. The route's `source` ID is a transport slot. Each placement is a native
+resolution derived read-only from the exact publication. It can use live block identity only for an anchor from that scope. A null entry
+means placement is unavailable, including when the work allowance is exhausted. Each cut allows up to 2,048 resolutions, 32,000 fuzzy
+windows and 32 MiB charged for scanned text, quote context and block records. Prepared text is shared across anchors. Multi-document
+publications require an explicit receiving document binding.
 
 Records from the source scope and its descendants supply items. Root policy can hide those items, including through private tags written in
 another scope. The verified archive uses the retained related records for the same visibility check. Scoped links require visible endpoints in

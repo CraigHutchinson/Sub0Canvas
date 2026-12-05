@@ -60,6 +60,9 @@ int main()
         Store store(options);
         auto input = mk("note", "Review a return value");
         input.sourceAnchors = {original};
+        CHECK(!store.putItem("", "review", input));
+        CHECK_EQ(store.putLayer("", "review", std::vector{input}).rejected, std::size_t{1});
+        CHECK_EQ(store.eventCount(), std::uint64_t{0});
         CHECK(store.putItem("notes", "review", input) == PutOutcome::created);
         CHECK(store.putItem("notes", "review", input) == PutOutcome::unchanged);
         auto invalid = input;

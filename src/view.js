@@ -314,7 +314,7 @@ function mountCanvasViewer(host, options = {}) {
     const sourcesWithoutLayers = new WeakMap();
 
     function docsWithLayers(docs, cut) {
-        // The native scope has one source. Cross-document anchor ownership is defined by FD11.
+        // Apply placements only to the single source that supplied this cut.
         if (docs.length !== 1 || !cut || !Object.keys(cut.layers).length) return docs;
         const layered = M.overlayLayers(docs[0], cut.layers);
         sourcesWithoutLayers.set(layered, docs[0]);
@@ -517,6 +517,11 @@ function mountCanvasViewer(host, options = {}) {
         return match;
     }
 
+    function focusCodeLine(line) {
+        if (Number.isSafeInteger(line) && line > 0)
+            part('centre').querySelector(`[data-line="${line}"]`)?.scrollIntoView({ block: 'nearest' });
+    }
+
     function seekReplay(lane, position) {
         const row = replay.lanes[lane]?.[position];
         if (!row) return;
@@ -528,8 +533,7 @@ function mountCanvasViewer(host, options = {}) {
         if (move) {
             state.docs = matched.docs;
             set(move, true);
-            if (Number.isSafeInteger(move.focusLine) && move.focusLine > 0)
-                part('centre').querySelector(`[data-line="${move.focusLine}"]`)?.scrollIntoView({ block: 'nearest' });
+            focusCodeLine(move.focusLine);
         } else renderReplay();
         writeHash();
     }
@@ -723,8 +727,7 @@ function mountCanvasViewer(host, options = {}) {
             focusLastMove = now;
             focusMessage = '';
             set(move, true);
-            if (Number.isSafeInteger(move.focusLine) && move.focusLine > 0)
-                part('centre').querySelector(`[data-line="${move.focusLine}"]`)?.scrollIntoView({ block: 'nearest' });
+            focusCodeLine(move.focusLine);
             renderActivity();
             return;
         }
@@ -1369,9 +1372,9 @@ function mountCanvasViewer(host, options = {}) {
         // Lines flagged by the open item's anchors (so the code view shows where a layer item lands too).
         const open = findItem(state.item);
         const marks = new Map();
-        if (open) for (const a of M.fanOut(doc, state.turn, open.item).anchors) if (a.resolved.status !== 'unplaced' && a.resolved.path === path) marks.set(a.resolved.line, open.layer);
-        const lineItems = M.lineAnchored(doc, state.turn).filter((hit) => hit.anchor.path === path);
-        for (const hit of lineItems) if (!marks.has(hit.anchor.line)) marks.set(hit.anchor.line, hit.layer);
+        if (open) for (const a of M.fanOut(doc, state.turn, open.item).anchors) if (a.resolved.status !== 'unplaced' && a.resolved.status !== 'source-orphan' && a.resolved.path === path) marks.set(a.resolved.line, open.layer);
+        const lineItems = M.lineAnchored(doc, state.turn).filter((hit) => hit.resolved.path === path);
+        for (const hit of lineItems) if (!marks.has(hit.resolved.line)) marks.set(hit.resolved.line, hit.layer);
 
         const starts = new Map(blocks.map((b) => [b.first, b]));
         const rows = [];
@@ -1517,7 +1520,7 @@ function mountCanvasViewer(host, options = {}) {
         const fan = M.fanOut(doc, state.turn, item);
         const open = state.item === key;
         const unified = key === state.unified;
-        const orphanCount = fan.anchors.filter((a) => a.resolved.status === 'orphan' || a.resolved.status === 'unknown').length;
+        const orphanCount = fan.anchors.filter((a) => ['orphan', 'unknown', 'source-orphan'].includes(a.resolved.status)).length;
         const mergedCount = fan.anchors.filter((a) => a.resolved.status === 'merged').length;
         const summary = fan.anchors.length === 1
             ? anchorTitle(fan.anchors[0])
@@ -1563,7 +1566,7 @@ function mountCanvasViewer(host, options = {}) {
 
     function anchorTitle(a) {
         const r = a.resolved;
-        if (r.status === 'unplaced') return `${a.anchor.document} · ${r.path}${r.line ? ':' + r.line : ''}`;
+        if (r.status === 'unplaced' || r.status === 'source-orphan') return `${a.anchor.document} · ${r.path}${r.line ? ':' + r.line : ''}`;
         const where = r.block ? `${r.block.name} (${r.block.id}, ${linesLabel(r)})` : `${r.path}:${r.line}`;
         return `${where}${a.anchor.confidence && a.anchor.confidence !== 'exact' ? ` · ${a.anchor.confidence}` : ''}`;
     }
@@ -1577,21 +1580,23 @@ function mountCanvasViewer(host, options = {}) {
         const r = cur.resolved;
         const step = (d) => set({ a: (k + d + fan.anchors.length) % fan.anchors.length });
         let snippet;
-        if (r.status === 'unplaced') {
-            snippet = h('div', { class: 'snippet' }, h('p', null, 'Source location requires resolution in this document.'));
+        if (r.status === 'unplaced' || r.status === 'source-orphan') {
+            snippet = h('div', { class: 'snippet' }, h('p', null, r.status === 'source-orphan'
+                ? 'Source anchor is orphaned at this publication.' : 'Source placement is unavailable in this publication.'));
         } else if (r.status === 'orphan' || r.status === 'unknown') {
             snippet = h('div', { class: 'snippet orphan' }, h('p', null, `Block ${r.orphanId} has no live successor at turn ${state.turn}. `,
                 h('button', { class: 'btn small', onclick: () => selectBlock(r.orphanId) }, `History of ${r.orphanId}`)));
         } else {
             const lines = M.fileLines(doc, state.turn, r.path);
-            const from = r.block ? r.first : Math.max(1, r.line - 3), to = r.block ? r.last : Math.min(lines.length, r.line + 3);
-            const hot = r.status === 'live' || r.status === 'line' ? cur.anchor.line : -1;
+            const from = r.block ? r.first : Math.max(1, r.line - 3), to = Math.min(lines.length, r.block ? r.last : r.line + 3);
+            const hot = cur.anchor.document ? r.line : r.status === 'live' || r.status === 'line' ? cur.anchor.line : -1;
+            const column = cur.anchor.document ? r.column : cur.anchor.column;
             const rows = [];
             for (let n = from; n <= to; ++n) {
                 let text = lines[n - 1] ?? '';
                 let code = h('code', null, text || ' ');
-                if (n === hot && cur.anchor.column) {
-                    const c = cur.anchor.column - 1;
+                if (n === hot && column > 0 && !cur.anchor.document) {
+                    const c = column - 1;
                     const m = text.slice(c).match(/^[\w.:]+(\(\))?|^./);
                     const len = m ? m[0].length : 1;
                     code = h('code', null, text.slice(0, c), h('mark', null, text.slice(c, c + len)), text.slice(c + len));
@@ -1606,19 +1611,25 @@ function mountCanvasViewer(host, options = {}) {
                     h('button', { class: 'btn icon', title: 'Previous anchor', onclick: () => step(-1) }, '◀'),
                     h('span', null, `anchor ${k + 1} of ${fan.anchors.length}`),
                     h('button', { class: 'btn icon', title: 'Next anchor', onclick: () => step(1) }, '▶')) : null,
-                h('span', { class: 'where' }, cur.anchor.document ? `${cur.anchor.document} · ` : '', r.path,
-                    r.line ? `:${r.line}${cur.anchor.column ? ':' + cur.anchor.column : ''}` : ''),
+                h('span', { class: 'where' }, r.path, r.line ? `:${r.line}` : '',
+                    cur.anchor.document ? '' : cur.anchor.column ? ':' + cur.anchor.column : ''),
+                cur.anchor.document ? h('span', { class: 'note' }, `Origin: ${cur.anchor.document} · ${cur.anchor.path}`) : null,
+                r.status === 'source-moved' ? h('span', { class: 'note', title: r.detail }, 'Probable placement') : null,
                 r.block ? h('button', { class: 'btn small', onclick: () => selectBlock(r.block.id) }, `${r.block.id} ${blockLabel(r.block)}`) : null,
                 cur.anchor.confidence && cur.anchor.confidence !== 'exact' ? h('span', { class: `note conf-${cur.anchor.confidence}` }, cur.anchor.confidence) : null,
                 statusNote(r, cur.anchor),
-                r.block ? h('button', { class: 'btn small', onclick: () => set({ centre: 'code', file: r.path, block: r.block.id }) }, 'Open in code') : null),
+                r.block || r.status === 'source-resolved' || r.status === 'source-moved'
+                    ? h('button', { class: 'btn small', onclick: () => {
+                        set({ centre: 'code', file: r.path, block: r.block?.id || '' });
+                        if (cur.anchor.document) focusCodeLine(r.line);
+                    } }, 'Open in code') : null),
             snippet,
             fan.anchors.length > 1 ? h('div', { class: 'fanlist' }, fan.files.map((f) => h('div', { class: 'fanfile' },
                 h('div', { class: 'fanpath' }, f.path, h('span', { class: 'muted' }, ` ${f.anchors.length}`)),
                 f.anchors.map((a) => {
                     const i = fan.anchors.indexOf(a);
                     return h('button', { class: `fanrow ${i === k ? 'on' : ''}`, onclick: () => set({ a: i }) },
-                        h('span', { class: 'ln' }, `${a.resolved.line}${a.anchor.column ? ':' + a.anchor.column : ''}`),
+                        h('span', { class: 'ln' }, `${a.resolved.line}${a.anchor.document || !a.anchor.column ? '' : ':' + a.anchor.column}`),
                         h('span', null, a.resolved.block ? a.resolved.block.name : '—'),
                         a.resolved.status !== 'live' ? h('span', { class: `tag st-${a.resolved.status}` }, a.resolved.status) : null,
                         a.anchor.confidence && a.anchor.confidence !== 'exact' ? h('span', { class: 'tag' }, a.anchor.confidence) : null);

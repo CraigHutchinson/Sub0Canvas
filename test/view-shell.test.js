@@ -1143,13 +1143,23 @@ test('Canvas front door follows, holds, pins and replays one native two-lane run
     assert.match(part('streams').textContent, /Route plan.*Waiting/);
     fixture.advance(1);
     const finding = 'deficiencies/route';
-    fixture.append('review', 1, 'item.put@1', finding, { layer: 'deficiencies', title: 'Route finding' });
+    fixture.append('review', 1, 'item.put@1', finding, {
+        layer: 'deficiencies', title: 'Route finding',
+        sourceAnchors: [{ document: 'other', source: { path: scenario.codePath, revision: 'r1', quote: 'return 1;' } }],
+    });
     await viewer.refreshProvider();
     const selectLayer = (label) => part('nav').querySelector('.layers').childNodes.find((button) => button.textContent.includes(label)).click();
     const sourceFiles = viewer.state.doc.turns.at(-1).files;
     const readsAfterSource = sourceReads;
     selectLayer('deficiencies');
     assert.match(code(), /Route finding/);
+    part('centre').querySelector('.actions').firstChild.click();
+    assert.match(code(), /Probable placement/);
+    assert.match(code(), /return 1;/);
+    part('centre').querySelector('.callout-head').childNodes.find((button) => button.textContent === 'Open in code').click();
+    assert.equal(viewer.state.file, scenario.codePath);
+    assert.match(part('centre').querySelector('.line.marked').textContent, /return 1;/);
+    selectLayer('deficiencies');
     fixture.append('review', 2, 'item.state@1', finding, { to: 'held' });
     await viewer.refreshProvider();
     assert.equal(viewer.state.doc.turns.at(-1).files, sourceFiles);

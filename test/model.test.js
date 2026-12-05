@@ -195,3 +195,24 @@ test('a qualified source anchor never attaches to a local block with the same ID
     assert.equal(M.attachedTo(overlay, 4, local.id).some((hit) => hit.item.id === note.id), false);
     assert.deepEqual(M.previewFix(overlay, 4, note), []);
 });
+
+test('scoped placements attach to the resolved block and stay read-only', () => {
+    const [origin, receiving] = turn(4).blocks;
+    const review = [{
+        id: 'placed', title: 'Cross-document note', anchors: [],
+        sourceAnchors: [{ document: 'other', source: { path: origin.path, line: origin.first, blockId: origin.id, revision: 'r1' } }],
+        sourcePlacements: [{ outcome: 'moved', path: receiving.path, blockId: receiving.id, line: receiving.first, column: 1 }],
+        fix: { kind: 'regex', pattern: '.', replacement: '!' },
+    }];
+    const overlay = M.overlayLayers(doc, { review });
+    const note = M.turnOf(overlay, 4).layers.review[0];
+    assert.equal(M.fanOut(overlay, 4, note).anchors[0].resolved.status, 'source-moved');
+    assert.equal(M.attachedTo(overlay, 4, receiving.id).some((hit) => hit.item.id === note.id), true);
+    assert.equal(M.attachedTo(overlay, 4, origin.id).some((hit) => hit.item.id === note.id), false);
+    assert.deepEqual(M.previewFix(overlay, 4, note), []);
+
+    const invalid = M.overlayLayers(doc, { review: [{ ...review[0], sourcePlacements: [
+        { ...review[0].sourcePlacements[0], line: receiving.last + 1 },
+    ] }] });
+    assert.equal(M.fanOut(invalid, 4, M.turnOf(invalid, 4).layers.review[0]).anchors[0].resolved.status, 'unplaced');
+});

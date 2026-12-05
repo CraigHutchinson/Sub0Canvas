@@ -886,6 +886,10 @@ bool validTag(std::string_view t)
 PutResult Store::putLayer(const std::string& layer, const std::string& source, const std::vector<ItemInput>& items)
 {
     PutResult r;
+    if (layer.empty()) {
+        r.rejected = items.size();
+        return r;
+    }
     ++epoch_;
     for (const ItemInput& in : items) {
         const std::string& key = in.item.key;
@@ -925,6 +929,7 @@ PutResult Store::putLayer(const std::string& layer, const std::string& source, c
 
 std::expected<PutOutcome, std::string> Store::putItem(const std::string& layer, const std::string& source, const ItemInput& in)
 {
+    if (layer.empty()) return std::unexpected("an item needs a layer");
     const std::string& key = in.item.key;
     if (key.empty()) return std::unexpected("an item needs a key");
     const StoredItem* cur = state_.find(key);

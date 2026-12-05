@@ -671,10 +671,13 @@ test('indexed source publications retain every exact same-turn version in live a
     const archive = join(dir, 'archive');
     const run = (...args) => execFileSync(exe, ['scope', ...args], { encoding: 'utf8' }).trim();
     function publish(scope, revision) {
-        const text = 'int release = ' + revision + ';\n';
+        const text = 'int header;\nint release = ' + revision + ';\n';
         const turn = {
             schema: 'layered-doc-1', turn: 1, files: { 'release.cpp': fileRef(revision, blobId(text)) },
-            blocks: [], texts: { [blobId(text)]: text }, eventsFrom: 0,
+            blocks: [
+                { path: 'release.cpp', id: 'b1', name: 'header', first: 1, last: 1 },
+                { path: 'release.cpp', id: 'b2', name: 'release', first: 2, last: 2 },
+            ], texts: { [blobId(text)]: text }, eventsFrom: 0,
             layers: { review: [{ id: 'unchecked', title: 'UNCHECKED' }] },
         };
         writeFileSync(bundle, JSON.stringify([{ path: 'work/layers/turn-1.json', text: JSON.stringify(turn) }]));
@@ -691,7 +694,15 @@ test('indexed source publications retain every exact same-turn version in live a
         if (!existsSync(file)) writeFileSync(file, JSON.stringify({ schema: 'canvas-events-1', document: 'work', scope }) + '\n');
         appendFileSync(file, JSON.stringify({ writer: { namespace: scope, writer }, lamport, kind, subject, payload }) + '\n');
     };
-    append('p/attempt', 'review', 1, 'item.put@1', gap, { layer: 'deficiencies', title: 'Scoped finding', data: { severity: 2 } });
+    const source = { path: 'release.cpp', revision: 'r3', blockId: 'b1', line: 1, column: 1 };
+    append('p/attempt', 'review', 1, 'item.put@1', gap, {
+        layer: 'deficiencies', title: 'Scoped finding', data: { severity: 2 },
+        sourceAnchors: [
+            { document: 'other', source: { ...source, quote: '= 3' } },
+            { document: 'other', source },
+            { document: 'p/attempt', source },
+        ],
+    });
     append('p/unrelated', 'review', 1, 'item.put@1', external, { layer: 'deficiencies', title: 'Unrelated finding' });
     append('p/unrelated', 'review', 2, 'item.put@1', gap, { layer: 'deficiencies', title: 'Unrelated update' });
     append('p/attempt', 'review', 2, 'item.link@1', gap, { kind: 'discusses', key: external });
@@ -710,6 +721,13 @@ test('indexed source publications retain every exact same-turn version in live a
         { id: gap, title: 'Scoped finding', data: { severity: 2 } },
     ]);
     assert.equal(firstCut.layerCut.layers.deficiencies[0].links, undefined);
+    const placements = (cut) => cut.layers.deficiencies[0].sourcePlacements
+        .map(({ outcome, blockId, line, editable }) => ({ outcome, blockId, line, editable }));
+    assert.deepEqual(placements(firstCut.layerCut), [
+        { outcome: 'moved', blockId: 'b2', line: 2, editable: false },
+        { outcome: 'orphaned', blockId: '', line: 0, editable: false },
+        { outcome: 'resolved', blockId: 'b1', line: 1, editable: false },
+    ]);
     const partial = await live.changes({ frontier: frontier(), limit: 1 });
     assert.ok(partial.next);
     assert.equal(partial.layerCut, undefined);
@@ -732,6 +750,8 @@ test('indexed source publications retain every exact same-turn version in live a
     assert.deepEqual((await live.state({ name: 'activity' })).entries[0].payload.targets[0], sourceTarget);
     const final = await live.changes({ frontier: frontier(), limit: 100 });
     assert.deepEqual(final.documents, [{ id: 'source', sequence: published[3] }]);
+    const finalPlacements = placements(final.layerCut);
+    assert.equal(finalPlacements[0].outcome, 'orphaned');
     run('seal', root, 'p/attempt');
     run('archive', root, 'p/attempt', archive);
     const publications = run('events', archive).split('\n').map(JSON.parse).filter((item) => item.kind === 'source.snapshot@1');
@@ -741,6 +761,7 @@ test('indexed source publications retain every exact same-turn version in live a
         const manifest = await provider.manifest();
         assert.deepEqual(manifest.documents, [{ id: 'source', sequence: published[3] }]);
         assert.deepEqual(manifest.layerCut.layers.deficiencies.map(({ id, title }) => [id, title]), [[gap, 'Scoped finding']]);
+        assert.deepEqual(placements(manifest.layerCut), finalPlacements);
         for (const [i, sequence] of published.entries()) {
             const reply = await provider.document({ id: 'source', sequence });
             assert.doesNotMatch(reply[0].text, /UNCHECKED/);
@@ -752,6 +773,7 @@ test('indexed source publications retain every exact same-turn version in live a
     const replay = JSON.parse(run('replay', archive));
     const revisionOf = (entries) => JSON.parse(entries[0].text).files['release.cpp'].revision;
     assert.equal(revisionOf(replay.entries), 4);
+    assert.deepEqual(placements(replay.layerCut), finalPlacements);
     assert.deepEqual(replay.history.map(revisionOf).sort(), [1, 2, 3]);
     assert.deepEqual(replay.sourceVersions, [published[3], ...published.slice(0, 3).sort()].map((version) => ({ id: 'source', version })));
     assert.deepEqual(replay.touches[0].event.payload.targets[0], sourceTarget);
