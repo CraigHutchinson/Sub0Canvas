@@ -1,4 +1,5 @@
 #include "scope_dir.hpp"
+#include "source_publication.hpp"
 
 #include "file_log.hpp"
 
@@ -299,6 +300,9 @@ std::expected<std::optional<std::vector<Event>>, std::string> LiveScopeEvents::r
         if (!validScopeName(scope)) return std::unexpected("a segment is outside the managed scope layout");
         auto events = scopedFileLogEvents(prefix, scope, false);
         if (!events) return std::unexpected(events.error());
+        for (const auto& event : *events)
+            if (event.kind == kSourcePublication && !sourcePublicationId(event, scope))
+                return std::unexpected("invalid live source publication scope or sequence");
         nextSegments[name] = std::make_shared<const std::vector<Event>>(std::move(*events));
     }
 

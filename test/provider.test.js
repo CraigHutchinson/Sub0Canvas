@@ -638,6 +638,92 @@ test('a saved transcript is authorized by its control item and readable after ar
     assert.equal(retained.answer.text, '🌱');
 });
 
+test('indexed source publications retain every exact same-turn version in live and archived providers', async (t) => {
+    const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = require('node:fs');
+    const { execFileSync } = require('node:child_process');
+    const { tmpdir } = require('node:os');
+    const { join } = require('node:path');
+    const { blobId, fileRef } = require('../tools/format/layered_doc.js');
+    const { createHttpProvider } = require('../src/provider.js');
+    const { builtTool, startCanvasServer } = require('./support.js');
+    const exe = builtTool('sub0canvas', 'SUB0CANVAS_EXE');
+    if (!exe) return t.skip('build the native CLI');
+
+    const dir = mkdtempSync(join(tmpdir(), 'canvas-source-history-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const root = join(dir, 'scopes');
+    const bundle = join(dir, 'source.json');
+    const archive = join(dir, 'archive');
+    const run = (...args) => execFileSync(exe, ['scope', ...args], { encoding: 'utf8' }).trim();
+    function publish(scope, revision) {
+        const text = 'int release = ' + revision + ';\n';
+        const turn = {
+            schema: 'layered-doc-1', turn: 1, files: { 'release.cpp': fileRef(revision, blobId(text)) },
+            blocks: [], texts: { [blobId(text)]: text }, eventsFrom: 0,
+            layers: { review: [{ id: 'unchecked', title: 'UNCHECKED' }] },
+        };
+        writeFileSync(bundle, JSON.stringify([{ path: 'work/layers/turn-1.json', text: JSON.stringify(turn) }]));
+        return run('publish-source', root, scope, bundle);
+    }
+
+    const published = [1, 2, 3].map((revision) => publish('p/attempt', revision));
+    assert.equal(publish('p/attempt', 3), published[2], 'duplicate publication keeps the same sequence');
+    const elsewhere = publish('p/unrelated', 5);
+    assert.equal(new Set(published).size, 3);
+    assert.ok(published.every((id) => /^[0-9a-f]{40}$/.test(id)));
+
+    const base = await startCanvasServer(t, exe, {
+        SUB0CANVAS_SCOPE_ROOT: root, SUB0CANVAS_LIVE_SOURCE_SCOPE: 'p/attempt', SUB0CANVAS_ARCHIVE: archive,
+    });
+    const live = createHttpProvider(base + '/event-provider/live', { schema: 'canvas-event-provider-1' });
+    assert.deepEqual((await live.manifest()).documents, [{ id: 'source', sequence: published[2] }]);
+    published.push(publish('p/attempt', 4));
+    const final = await live.changes({ frontier: frontier(), limit: 100 });
+    assert.deepEqual(final.documents, [{ id: 'source', sequence: published[3] }]);
+    run('seal', root, 'p/attempt');
+    run('archive', root, 'p/attempt', archive);
+    const publications = run('events', archive).split('\n').map(JSON.parse).filter((item) => item.kind === 'source.snapshot@1');
+    assert.deepEqual(publications.map((item) => item.payload.sequence), published);
+    const saved = createHttpProvider(base + '/event-provider/archive', { schema: 'canvas-event-provider-1' });
+    for (const provider of [live, saved]) {
+        const manifest = await provider.manifest();
+        assert.deepEqual(manifest.documents, [{ id: 'source', sequence: published[3] }]);
+        for (const [i, sequence] of published.entries()) {
+            const reply = await provider.document({ id: 'source', sequence });
+            assert.doesNotMatch(reply[0].text, /UNCHECKED/);
+            assert.equal(JSON.parse(reply[0].text).files['release.cpp'].revision, i + 1);
+        }
+        await assert.rejects(provider.document({ id: 'source', sequence: elsewhere }), { code: 'gone', field: 'sequence' });
+    }
+    assert.equal(typeof (await saved.manifest()).pin, 'string');
+    const replay = JSON.parse(run('replay', archive));
+    const revisionOf = (entries) => JSON.parse(entries[0].text).files['release.cpp'].revision;
+    assert.equal(revisionOf(replay.entries), 4);
+    assert.deepEqual(replay.history.map(revisionOf).sort(), [1, 2, 3]);
+
+    const policy = join(root, 'p', 'policy');
+    mkdirSync(policy, { recursive: true });
+    const writer = { namespace: 'p', writer: 'policy' };
+    const subject = 'source/p/attempt';
+    writeFileSync(join(policy, 'policy.ndjson'), [
+        '{"schema":"canvas-events-1","document":"work","scope":"p/policy"}',
+        JSON.stringify({ writer, subject, lamport: 6, kind: 'item.put@1', payload: { layer: 'control', title: 'Source policy' } }),
+        JSON.stringify({ writer, subject, lamport: 7, kind: 'item.tag@1', payload: { tag: 'private/source' } }),
+        '',
+    ].join('\n'));
+    assert.deepEqual((await live.manifest()).documents, []);
+    await assert.rejects(live.document({ id: 'source', sequence: published[0] }), { code: 'gone', field: 'sequence' });
+    const denied = join(dir, 'denied-archive');
+    run('archive', root, 'p/attempt', denied);
+    const hidden = JSON.parse(run('replay', denied));
+    assert.deepEqual(hidden.entries, []);
+    assert.equal(hidden.history, undefined);
+    writeFileSync(join(policy, 'policy.ndjson'), '{"schema":"canvas-events-1","document":"work","scope":"p/policy"}\n');
+    rmSync(join(root, '.bodies', published[0].slice(0, 2), published[0].slice(2)));
+    await assert.rejects(live.document({ id: 'source', sequence: published[0] }), { code: 'not-available' });
+    assert.equal(revisionOf(await saved.document({ id: 'source', sequence: published[0] })), 1);
+});
+
 test('native live cuts advertise exact source snapshots, including same-turn rewrites', async (t) => {
     const { mkdtempSync, mkdirSync, writeFileSync, renameSync, appendFileSync, rmSync } = require('node:fs');
     const { tmpdir } = require('node:os');

@@ -120,9 +120,11 @@ const savedViews = savedViewRoutes(root, executable);
 const archiveProvider = eventProviderRoute(process.env.SUB0CANVAS_ARCHIVE ? [process.env.SUB0CANVAS_ARCHIVE] : null, executable);
 const liveSnapshot = process.env.SUB0CANVAS_LIVE_SNAPSHOT;
 const liveFeeds = process.env.SUB0CANVAS_LIVE_FEEDS;
+const liveSourceScope = process.env.SUB0CANVAS_LIVE_SOURCE_SCOPE;
 const liveProvider = eventProviderRoute(process.env.SUB0CANVAS_SCOPE_ROOT
     ? ['--live', process.env.SUB0CANVAS_SCOPE_ROOT, ...(liveSnapshot ? ['--snapshot', liveSnapshot] : []),
-        ...(liveFeeds ? ['--feeds', liveFeeds] : [])] : null, executable);
+        ...(liveFeeds ? ['--feeds', liveFeeds] : []),
+        ...(liveSourceScope ? ['--source-scope', liveSourceScope] : [])] : null, executable);
 
 createServer(async (req, res) => {
     const url = new URL(req.url, 'http://x');

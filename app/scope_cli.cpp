@@ -4,6 +4,7 @@
 #include "live_text.hpp"
 #include "scope_archive.hpp"
 #include "scope_dir.hpp"
+#include "source_publication.hpp"
 #include "tag_visibility.hpp"
 #include "sub0canvas/content_id.hpp"
 #include "sub0canvas/query.hpp"
@@ -29,7 +30,8 @@ void printHelp()
     std::println("       sub0canvas scope events ARCHIVE");
     std::println("       sub0canvas scope replay ARCHIVE > canvas-replay.json");
     std::println("       sub0canvas scope provider ARCHIVE");
-    std::println("       sub0canvas scope provider --live ROOT [--snapshot FILE] [--feeds DIRECTORY]  (viewer requests as NDJSON on stdin)");
+    std::println("       sub0canvas scope provider --live ROOT [--snapshot FILE | --source-scope SCOPE] [--feeds DIRECTORY]");
+    std::println("       sub0canvas scope publish-source ROOT SCOPE SNAPSHOT");
     std::println("Close a directory-backed scope, archive it outside live roots, or inspect a verified archive.");
     std::println("The events command writes one NDJSON event per line in Canvas merge order.");
 }
@@ -45,7 +47,8 @@ struct DocumentVersion
 struct ProviderSource
 {
     std::filesystem::path file, feeds, bodies;
-    std::string pin;
+    std::string pin, sourceScope;
+    SourcePublications publications;
     DocumentVersion current, previous;
     std::string lastInput;
     LiveTextIndex liveText;
@@ -63,23 +66,17 @@ struct ProviderSource
             return {};
         }
         if (ec || !std::filesystem::is_regular_file(status)) return std::unexpected("the live source snapshot is not a regular file");
-        std::ifstream input(file, std::ios::binary | std::ios::ate);
-        if (!input) return std::unexpected("cannot open the live source snapshot");
-        constexpr std::streamoff kMaxSnapshotBytes = 32 * 1024 * 1024;
-        const auto end = input.tellg();
-        if (end < 0 || end > kMaxSnapshotBytes) return std::unexpected("the live source snapshot exceeds the read limit");
-        std::string bytes(static_cast<std::size_t>(end), '\0');
-        if (!input.seekg(0).read(bytes.data(), static_cast<std::streamsize>(bytes.size())) || input.peek() != std::char_traits<char>::eof() || input.bad())
-            return std::unexpected("the live source snapshot changed while reading");
-        if (bytes == lastInput && !current.sequence.empty()) return {};
-        auto snapshot = sourceSnapshot(bytes);
+        auto bytes = readSourceSnapshotBundle(file);
+        if (!bytes) return std::unexpected(bytes.error());
+        if (*bytes == lastInput && !current.sequence.empty()) return {};
+        auto snapshot = sourceSnapshot(*bytes);
         if (!snapshot) return std::unexpected(snapshot.error());
         auto sequence = contentId(*snapshot);
         if (sequence != current.sequence) {
             previous = std::move(current);
             current = {std::move(*snapshot), std::move(sequence)};
         }
-        lastInput = std::move(bytes);
+        lastInput = std::move(*bytes);
         return {};
     }
 };
@@ -156,21 +153,33 @@ std::string providerReply(Store& store, LiveScopeEvents* live, ProviderSource& s
                 Store next;
                 next.merge(std::move(**cut));
                 conflicted = next.conflicts() != 0;
-                if (!conflicted) store = std::move(next);
+                if (!conflicted) {
+                    store = std::move(next);
+                    if (!source.sourceScope.empty()) source.publications.rebuild(store.events(), source.sourceScope);
+                }
             }
         }
         if (conflicted) return error({"not-available", "", "the source contains conflicting writer records"});
+        const QueryDocument projection(nullptr, &store);
+        const QueryServer server(projection);
+        const bool sourceVisible = source.sourceScope.empty() ||
+            !hiddenStoreItem(store, server.policy().hiddenTagPrefixes, sourcePublicationSubject(source.sourceScope));
+        DocumentVersion retained;
         const DocumentVersion* version = nullptr;
         if (document) {
             if (const auto ready = source.refresh(); !ready) return error({"not-available", "document", ready.error()});
-            if (documentId == kSourceDocument && !sequence.empty()) {
+            if (documentId == kSourceDocument && !sequence.empty() && sourceVisible) {
                 if (sequence == source.current.sequence) version = &source.current;
                 else if (sequence == source.previous.sequence) version = &source.previous;
+                else if (source.publications.versions.contains(sequence)) {
+                    auto snapshot = readPublishedSourceSnapshot(source.bodies, sequence);
+                    if (!snapshot) return error({"not-available", "sequence", snapshot.error()});
+                    retained = {std::move(*snapshot), sequence};
+                    version = &retained;
+                }
             }
             if (!version) return error({"gone", "sequence", "the exact source document version is unavailable"});
         }
-        const QueryDocument projection(nullptr, &store);
-        const QueryServer server(projection);
         json::Writer query;
         query.beginObject().kv("op", manifest || document || textRead ? "info" : state ? "activity" : "events");
         if (!request.idJson.empty()) query.kvRaw("id", request.idJson);
@@ -202,12 +211,13 @@ std::string providerReply(Store& store, LiveScopeEvents* live, ProviderSource& s
                 else out.kvRaw(name, raw);
             }
         });
-        if (manifest || (completedChanges && !source.file.empty())) {
+        if (manifest || (completedChanges && (!source.file.empty() || (live && !source.sourceScope.empty())))) {
             if (const auto ready = source.refresh(); !ready) return error({"not-available", "document", ready.error()});
             out.key("documents").beginArray();
-            if (!source.current.sequence.empty()) out.beginObject().kv("id", kSourceDocument).kv("sequence", source.current.sequence).endObject();
+            const auto& head = source.publications.head.empty() ? source.current.sequence : source.publications.head;
+            if (sourceVisible && !head.empty()) out.beginObject().kv("id", kSourceDocument).kv("sequence", head).endObject();
             out.endArray();
-            if (manifest && !source.pin.empty()) out.kv("pin", source.pin);
+            if (manifest && sourceVisible && !source.pin.empty()) out.kv("pin", source.pin);
         }
         if (feedRead || (!source.feeds.empty() && (manifest || completedChanges))) {
             source.liveText.refresh(source.feeds);
@@ -235,16 +245,36 @@ std::string providerReply(Store& store, LiveScopeEvents* live, ProviderSource& s
     }
 }
 
-void exportReplay(VerifiedScopeArchive archive)
+void exportReplay(VerifiedScopeArchive archive, const std::filesystem::path& bodies)
 {
     constexpr std::size_t maxReplayBytes = 64 * 1024 * 1024;
     Store store;
     store.merge(std::move(archive.events));
     if (store.conflicts()) fail("the archive contains conflicting writer records", kOperationalError);
     const QueryPolicy policy;
+    SourcePublications publications;
+    const bool visible = !hiddenStoreItem(store, policy.hiddenTagPrefixes, sourcePublicationSubject(archive.scope));
+    if (visible) publications.rebuild(store.events(), archive.scope);
+    const auto read = [&](const std::string& id) {
+        auto snapshot = readPublishedSourceSnapshot(bodies, id);
+        if (!snapshot) fail(snapshot.error(), kOperationalError);
+        return std::move(*snapshot);
+    };
+    if (!visible) archive.snapshot.clear();
+    else if (!publications.head.empty()) archive.snapshot = read(publications.head);
     json::Writer out;
     out.beginObject().kv("schema", "canvas-replay-1").kv("publication", archive.publication)
-        .kvRaw("entries", archive.snapshot.empty() ? "[]" : std::string_view(archive.snapshot)).key("touches").beginArray();
+        .kvRaw("entries", archive.snapshot.empty() ? "[]" : std::string_view(archive.snapshot));
+    if (publications.versions.size() > 1) {
+        out.key("history").beginArray();
+        for (const auto& id : publications.versions) {
+            if (id == publications.head) continue;
+            out.raw(read(id));
+            if (out.view().size() >= maxReplayBytes) fail("the replay export exceeds 64 MiB", kOperationalError);
+        }
+        out.endArray();
+    }
+    out.key("touches").beginArray();
     for (const auto& event : store.events()) {
         if (event.kind != kActivityTouch) continue;
         const auto touch = readActivityTouch(event);
@@ -277,8 +307,8 @@ int scopeCommand(int argc, char** argv)
         printHelp();
         return 0;
     }
-    if (command != "seal" && command != "archive" && command != "verify" && command != "events" && command != "replay" && command != "provider")
-        fail("expected scope seal, archive, verify, events, replay or provider (see sub0canvas scope --help)");
+    if (command != "seal" && command != "archive" && command != "verify" && command != "events" && command != "replay" && command != "provider" && command != "publish-source")
+        fail("expected scope seal, archive, verify, events, replay, publish-source or provider (see sub0canvas scope --help)");
 
     Args args(argc, argv, 3);
     auto operand = [&](std::string_view name) {
@@ -297,6 +327,11 @@ int scopeCommand(int argc, char** argv)
         ProviderSource source;
         source.bodies = root / ".bodies";
         while (const auto option = args.next()) {
+            if (!option->operand && option->text == "--source-scope" && source.sourceScope.empty()) {
+                source.sourceScope = orFail(args.value(option->text));
+                if (!validScopeName(source.sourceScope)) fail("scope provider needs a valid source scope");
+                continue;
+            }
             std::filesystem::path* path = nullptr;
             if (!option->operand && option->text == "--snapshot" && source.file.empty()) path = &source.file;
             else if (!option->operand && option->text == "--feeds" && source.feeds.empty()) path = &source.feeds;
@@ -304,6 +339,7 @@ int scopeCommand(int argc, char** argv)
             *path = orFail(args.value(option->text));
             if (path->empty()) fail(std::format("scope provider {} needs a path", option->text));
         }
+        if (!source.file.empty() && !source.sourceScope.empty()) fail("choose --snapshot or --source-scope");
         return serveProvider(Store{}, &live, std::move(source));
     }
     if (command == "verify" || command == "events" || command == "replay" || command == "provider") {
@@ -313,16 +349,20 @@ int scopeCommand(int argc, char** argv)
             auto verified = readScopeArchive(archive);
             if (!verified) fail(verified.error(), kOperationalError);
             if (command == "replay") {
-                exportReplay(std::move(*verified));
+                exportReplay(std::move(*verified), archive / ".bodies");
                 return 0;
             }
             Store store;
             store.merge(std::move(verified->events));
             ProviderSource document;
             document.bodies = archive / ".bodies";
+            document.sourceScope = verified->scope;
+            document.publications.rebuild(store.events(), document.sourceScope);
             if (!verified->snapshot.empty()) {
                 document.current.snapshot = std::move(verified->snapshot);
                 document.current.sequence = contentId(document.current.snapshot);
+            }
+            if (!document.current.sequence.empty() || !document.publications.head.empty()) {
                 json::Writer pin;
                 document.pin = pin.beginObject().kv("publication", verified->publication)
                     .kvRaw("frontier", store.frontier().toJson()).endObject().take();
@@ -343,6 +383,14 @@ int scopeCommand(int argc, char** argv)
     const std::filesystem::path root{operand("ROOT")};
     const std::string scope = operand("SCOPE");
     if (!validScopeName(scope)) fail(std::format("'{}' is not a scope name", scope));
+    if (command == "publish-source") {
+        const std::filesystem::path snapshot{operand("SNAPSHOT")};
+        finishArgs();
+        const auto sequence = publishSourceSnapshot(root, scope, snapshot);
+        if (!sequence) fail(sequence.error(), kOperationalError);
+        std::println("{}", *sequence);
+        return 0;
+    }
     if (command == "seal") {
         finishArgs();
         const auto sealed = sealScope(root, scope);

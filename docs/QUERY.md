@@ -113,8 +113,17 @@ The manifest and final changes page advertise the projected content ID. A same-t
 event was written. A document request names one exact version. The worker retains the two most recently observed versions, returns `gone` once an
 older version is evicted, and clears both when the configured file is removed. A malformed replacement fails the read so the browser can retry
 from its last committed frontier. The development provider rereads the bounded file and reuses its projection when the input bytes match.
-An indexed publication source for larger runs and viewer access to captured bodies are tracked by
-[the front-door brief](sessions/canvas-front-door.md).
+For retained source history, set `SUB0CANVAS_LIVE_SOURCE_SCOPE` to the scope to serve, or pass `--source-scope SCOPE` to the native provider.
+Publish each ordinary snapshot bundle with `sub0canvas scope publish-source ROOT SCOPE SNAPSHOT`. It prints the projected content ID. The
+provisional directory binding writes the source-only body before appending a `source.snapshot@1` reference to the scope's reserved writer segment.
+A repeat of the current projection keeps the same head and writes no duplicate record. The live provider indexes the selected scope from each
+changed event cut. Manifest and completed changes advertise its head, while exact reads can retrieve any retained sequence from that scope.
+The `source/SCOPE` control subject governs visibility for the entire index.
+
+Sealing and archiving copy the source bodies named by the scope's publications and verify their source projections. The archive serves its own
+scope's indexed head and retained sequences. The legacy single bundle can also be archived explicitly with `--snapshot`. The indexed head
+takes precedence when both are present. The one-shot publishing command scans its reserved segment when it opens it. A persistent producer writer and publication references for resolving older live follow targets remain follow-up work. The body and log writers flush to the operating system. Archive
+installation is the durable capture path described in [capture and lifetime](sessions/capture-and-lifetime.md).
 
 ### Live text channels
 
@@ -175,8 +184,8 @@ the live query's visibility policy to the final archive store state. It exports 
 Choose a lane to step through its own sequence. **Next turn** skips to the next distinct source turn with a resolvable touch in that lane.
 **Play** advances that lane at a fixed review pace. The viewer looks up the recorded revision or text ID, and reports unavailable source when
 the archive omitted it. A replay bookmark names the publication and touch ID. Reopen the same replay folder to resolve it after reloading the page.
-Regular attempt folders open through the same file picker. Offline transcript body export, same-turn historical source not retained in the
-archive, and replay of a complete native two-lane capture fixture remain follow-up work.
+Regular attempt folders open through the same file picker. An indexed archive also exports its older source projections. Replay can resolve earlier same-turn text from these projections using the recorded
+revision or text ID. Offline transcript body export and replay of a complete native two-lane capture fixture remain follow-up work.
 
 ## 3. Bounds (R-AUTH-1)
 

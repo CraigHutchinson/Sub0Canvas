@@ -55,8 +55,8 @@ The viewer mounts in independent hosts, patches panes by key, and receives live 
 and live scope providers deliver policy-filtered events. Source-bearing archives support reopening a pin at the recorded publication. The Canvas-owned
 [extension registry](EXTENSIONS.md) adds data-driven pages and panels to the shell. The native live provider delivers exact source versions from an
 operator-selected bundle at the end of a cut. Its text reader serves live channels and paged saved transcripts from authorized control items in both live
-and archived stores. A verified archive can be exported into an offline source-and-activity replay folder. Indexed live publications, offline transcript
-bodies, Windows directory durability, captured-body reachability and consumer capture remain open. Start Sub0Squad integration once the Sub0Canvas backbone backlog is near complete.
+and archived stores. Scoped source publications preserve same-turn history in live, archived and offline readers. Offline transcript bodies, Windows
+directory durability, general captured-body reachability and consumer capture remain open. Start Sub0Squad integration once the Sub0Canvas backbone backlog is near complete.
 
 Also open: the [agent review](sessions/agent-review/README.md) has four packages left (03, 05 and 06 can start now; the shared contracts are settled,
 [DECISIONS.md](DECISIONS.md) section 11). The whole ordered list is [BACKLOG.md](BACKLOG.md). **What has been done is in `git log`.**

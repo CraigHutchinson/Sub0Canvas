@@ -201,8 +201,11 @@ function mountCanvasViewer(host, options = {}) {
     function replayRecording(file) {
         if ((file.size ?? file.text.length) > maxReplayBytes) throw new Error('Replay file exceeds 64 MiB.');
         const data = JSON.parse(file.text);
+        const sourceEntries = (entries) => Array.isArray(entries)
+            && entries.every((entry) => typeof entry?.path === 'string' && typeof entry.text === 'string');
+        const history = data?.history ?? [];
         if (data?.schema !== 'canvas-replay-1' || typeof data.publication !== 'string' || !replayId.test(data.publication)
-            || !Array.isArray(data.entries) || !data.entries.every((entry) => typeof entry?.path === 'string' && typeof entry.text === 'string')
+            || !sourceEntries(data.entries) || !Array.isArray(history) || !history.every(sourceEntries)
             || !Array.isArray(data.touches)) throw new Error('Invalid Canvas replay file.');
         const lanes = new Map();
         const ids = new Set();
@@ -222,7 +225,7 @@ function mountCanvasViewer(host, options = {}) {
             if (!lanes.has(key)) lanes.set(key, []);
             lanes.get(key).push(row);
         }
-        return { entries: data.entries, replay: { publication: data.publication, lanes: [...lanes.values()], lane: 0, position: 0, message: '' } };
+        return { entries: data.entries, history, replay: { publication: data.publication, lanes: [...lanes.values()], lane: 0, position: 0, message: '' } };
     }
 
     function load(entries, source = 'the host') {
@@ -244,6 +247,10 @@ function mountCanvasViewer(host, options = {}) {
         disconnectProvider();
         stopReplay();
         replay = recording?.replay;
+        if (replay) {
+            replay.sources = [{ docs }, ...recording.history.map((entries) => ({ entries }))];
+            replay.matches = new Map();
+        }
         state.docs = docs;
         if (!recording && route && source !== 'hash' && source !== 'demo' && source !== 'bundle') route.replace('');
         readHash();
@@ -400,11 +407,11 @@ function mountCanvasViewer(host, options = {}) {
                 })));
     }
 
-    function resolveFocus(event, historical = false) {
+    function resolveFocus(event, historical = false, documents = state.docs) {
         const locations = event.payload.targets ?? [];
         for (const target of locations) {
             const matches = [];
-            for (const [docIdx, doc] of state.docs.entries()) {
+            for (const [docIdx, doc] of documents.entries()) {
                 if (target.document && doc.name !== target.document) continue;
                 for (const turn of doc.turns.slice().reverse()) {
                     if (target.item) {
@@ -436,14 +443,38 @@ function mountCanvasViewer(host, options = {}) {
         replayTimer = undefined;
     }
 
+    function matchReplay(row) {
+        if (replay.matches.has(row.id)) return replay.matches.get(row.id);
+        let match;
+        for (const source of replay.sources) {
+            if (!source.docs) {
+                try {
+                    source.docs = M.loadEntries(source.entries).docs;
+                } catch {
+                    source.docs = [];
+                }
+                source.entries = undefined;
+            }
+            const move = resolveFocus(row.event, true, source.docs);
+            if (move) {
+                match = { move, docs: source.docs };
+                break;
+            }
+        }
+        replay.matches.set(row.id, match);
+        return match;
+    }
+
     function seekReplay(lane, position) {
         const row = replay.lanes[lane]?.[position];
         if (!row) return;
         Object.assign(replay, { lane, position, bookmark: undefined });
-        const move = resolveFocus(row.event, true);
-        replay.match = move;
+        const matched = matchReplay(row);
+        const move = matched?.move;
+        replay.match = matched;
         replay.message = move ? '' : 'Recorded target unavailable';
         if (move) {
+            state.docs = matched.docs;
             set(move, true);
             if (Number.isSafeInteger(move.focusLine) && move.focusLine > 0)
                 part('centre').querySelector(`[data-line="${move.focusLine}"]`)?.scrollIntoView({ block: 'nearest' });
@@ -503,8 +534,10 @@ function mountCanvasViewer(host, options = {}) {
             stopReplay();
             const starting = replay.match;
             for (let pos = replay.position + 1; pos < rows.length; ++pos) {
-                const move = resolveFocus(rows[pos].event, true);
-                if (move && (!starting || move.docIdx !== starting.docIdx || move.turn !== starting.turn)) {
+                const matched = matchReplay(rows[pos]);
+                const move = matched?.move;
+                const from = starting?.move;
+                if (move && (!from || matched.docs[move.docIdx].name !== starting.docs[from.docIdx].name || move.turn !== from.turn)) {
                     seekReplay(replay.lane, pos);
                     return;
                 }

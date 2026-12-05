@@ -24,7 +24,8 @@ namespace sub0canvas::app {
 [[nodiscard]] std::expected<std::string, std::string> sourceSnapshot(std::string_view bundle);
 
 /// Copies the sealed scope into a new directory outside managed scope roots. Flushes and verifies unique sibling staging before publication.
-/// The caller supplies the body ids until the capture records name them. If the final directory sync fails, the verified archive stays published.
+/// Copies bodies named by source publications in the sealed scopes and any additional body ids supplied by the caller.
+/// If the final directory sync fails, the verified archive stays published.
 [[nodiscard]] std::expected<void, std::string> archiveScope(const std::filesystem::path& root, std::string_view scope, const std::filesystem::path& destination,
                                                             std::span<const std::string> bodies, const BodyStore& source, std::string_view snapshot = {});
 
@@ -34,6 +35,7 @@ struct VerifiedScopeArchive
     std::vector<Event> events;
     std::string snapshot;
     std::string publication;
+    std::string scope;
 };
 
 /// Verify the whole archive and retain its source snapshot when one was published.

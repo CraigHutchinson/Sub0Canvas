@@ -4,6 +4,7 @@
 #include "file_log.hpp"
 #include "json_util.hpp"
 #include "scope_dir.hpp"
+#include "source_publication.hpp"
 #include "sub0canvas/content_id.hpp"
 #include "sub0canvas/scope_removal.hpp"
 
@@ -212,11 +213,18 @@ std::expected<void, std::string> build(const fs::path& root, const ScopeContents
                                        std::span<const std::string> bodies, const BodyStore& source)
 {
     std::set<std::string> subjects;
+    std::set<std::string> retainedBodies(bodies.begin(), bodies.end());
     for (const ScopeSegment& s : read.segments) {
         const auto bytes = bytesOf(root / s.name);
         if (!bytes) return std::unexpected(bytes.error());
         if (auto ok = writeBytes(into / s.name, *bytes); !ok) return ok;
-        for (const Event& e : s.events) subjects.insert(e.subject);
+        for (const Event& e : s.events) {
+            subjects.insert(e.subject);
+            if (e.kind != kSourcePublication) continue;
+            auto id = sourcePublicationId(e, s.scope);
+            if (!id) return std::unexpected("invalid scoped source publication");
+            retainedBodies.insert(std::move(*id));
+        }
     }
     FileLogHeader header;
     header.document = parentScope(scope);
@@ -224,9 +232,9 @@ std::expected<void, std::string> build(const fs::path& root, const ScopeContents
     header.sealed = true;
     std::string parent = fileLogHeaderLine(header) + "\n";
     for (const Event& e : read.others)
-        if (subjects.contains(e.subject)) parent += eventJson(e) + "\n";
+        if (e.kind != kSourcePublication && subjects.contains(e.subject)) parent += eventJson(e) + "\n";
     if (auto ok = writeBytes(into / "parent.ndjson", parent); !ok) return ok;
-    for (const std::string& id : bodies) {
+    for (const std::string& id : retainedBodies) {
         const auto body = source.get(id);
         if (!body || contentId(*body) != id) return std::unexpected(std::format("body {} is not held intact", id));
         if (auto ok = writeBytes(into / ".bodies" / bodyPath(id), *body); !ok) return ok;
@@ -351,6 +359,8 @@ std::expected<VerifiedScopeArchive, std::string> readScopeArchive(const fs::path
     if (!validScopeName(scope)) return std::unexpected(std::format("not a {} manifest with a valid scope", kSchema));
 
     VerifiedScopeArchive result;
+    result.scope = scope;
+    std::set<std::string> indexedSourceBodies, verifiedBodies;
     result.publication = contentId(*manifest);
     for (const File& file : files) {
         if (!inventory->erase(file.path)) return std::unexpected(std::format("{} is missing or listed twice", file.path));
@@ -358,7 +368,10 @@ std::expected<VerifiedScopeArchive, std::string> readScopeArchive(const fs::path
         const auto bytes = bytesOf(archive / relative);
         if (!bytes) return std::unexpected(bytes.error());
         if (bytes->size() != file.size || contentId(*bytes) != file.id) return std::unexpected(std::format("{} is not what the manifest names", file.path));
-        if (relative == fs::path(".bodies") / bodyPath(file.id)) continue;
+        if (relative == fs::path(".bodies") / bodyPath(file.id)) {
+            verifiedBodies.insert(file.id);
+            continue;
+        }
         if (file.path == kSnapshot) {
             const auto normalized = sourceSnapshot(*bytes);
             if (!normalized || *normalized != *bytes) return std::unexpected("the archived snapshot is not a source projection");
@@ -373,9 +386,20 @@ std::expected<VerifiedScopeArchive, std::string> readScopeArchive(const fs::path
             return std::unexpected(std::format("{} does not belong to scope '{}'", file.path, scope));
         auto records = scopedFileLogEvents(*bytes, expectedScope, true);
         if (!records) return std::unexpected(std::format("{}: {}", file.path, records.error()));
+        for (const Event& event : *records) {
+            if (event.kind != kSourcePublication) continue;
+            if (parent) return std::unexpected("source publications must belong to a sealed archive segment");
+            auto id = sourcePublicationId(event, expectedScope);
+            if (!id) return std::unexpected("invalid archived source publication");
+            indexedSourceBodies.insert(std::move(*id));
+        }
         result.events.insert(result.events.end(), std::make_move_iterator(records->begin()), std::make_move_iterator(records->end()));
     }
     if (!inventory->empty()) return std::unexpected(std::format("{} is absent from the manifest", *inventory->begin()));
+    if (!std::ranges::includes(verifiedBodies, indexedSourceBodies))
+        return std::unexpected("an indexed source body is missing from the verified archive");
+    for (const auto& id : indexedSourceBodies)
+        if (auto snapshot = readPublishedSourceSnapshot(archive / ".bodies", id); !snapshot) return std::unexpected(snapshot.error());
     return result;
 }
 

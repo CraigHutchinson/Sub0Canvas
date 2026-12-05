@@ -603,7 +603,9 @@ test('offline replay steps a selected lane and reopens an exact touch from its b
         },
     });
     const touches = [touch('b', 'alice', 'r1'), touch('c', 'bob', 'r1'), touch('d', 'alice', 'r2'), touch('e', 'alice', 'r8')];
-    const recording = [{ path: 'run/canvas-replay.json', text: JSON.stringify({ schema: 'canvas-replay-1', publication, entries, touches }) }];
+    const recording = [{ path: 'run/canvas-replay.json', text: JSON.stringify({
+        schema: 'canvas-replay-1', publication, entries: [entries[1]], history: [[entries[0]]], touches,
+    }) }];
     const viewer = browser.S0CanvasViewer.mount(host, { route });
     viewer.load(recording, 'the folder');
     const replay = part('activity');
@@ -649,6 +651,32 @@ test('offline replay steps a selected lane and reopens an exact touch from its b
     viewer.load(entries, 'the folder');
     assert.equal(replay.hidden, true);
     assert.equal(replay.textContent, '');
+    viewer.destroy();
+});
+
+test('two snapshots of the same turn replay their exact recorded text', () => {
+    const browser = loadViewer();
+    const { host, part } = makeHost(browser);
+    const viewer = browser.S0CanvasViewer.mount(host);
+    const source = (revision) => {
+        const text = `int same_turn = ${revision};\n`;
+        const id = blobId(text);
+        return [{ path: 'work/layers/turn-1.json', text: JSON.stringify({
+            schema: 'layered-doc-1', turn: 1, files: { 'file.cpp': fileRef(revision, id) }, blocks: [],
+            layers: {}, texts: { [id]: text }, eventsFrom: 0,
+        }) }];
+    };
+    const touches = [1, 2].map((revision) => ({
+        id: String(revision).repeat(40), event: { kind: 'activity.touch@1', writer: { namespace: 'p', writer: 'a' },
+            payload: { part: 'a', attempt: 1, verb: 'read', targets: [{ document: 'work', path: 'file.cpp', revision: 'r' + revision }] } },
+    }));
+    viewer.load([{ path: 'canvas-replay.json', text: JSON.stringify({
+        schema: 'canvas-replay-1', publication: 'a'.repeat(40), entries: source(2), history: [source(1)], touches,
+    }) }]);
+    assert.match(part('centre').textContent, /same_turn = 1/);
+    part('activity').querySelector('[data-action="next-replay-touch"]').click();
+    assert.equal(viewer.state.turn, 1);
+    assert.match(part('centre').textContent, /same_turn = 2/);
     viewer.destroy();
 });
 
