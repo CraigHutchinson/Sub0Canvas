@@ -564,6 +564,79 @@ test('the browser route preserves a deep link and unregisters on destroy', () =>
     assert.equal(viewer.state.turn, 2);
 });
 
+test('shared context opens the exact document, turn, block and item', () => {
+    const browser = loadViewer();
+    const { host, part } = makeHost(browser);
+    const entries = readEntries(path.join(__dirname, '..', 'fixtures', 'demo'));
+    const copies = entries.map((entry) => ({ ...entry, path: 'another/' + entry.path }));
+    const turn2 = entries.find((entry) => entry.path.endsWith('layers/turn-2.json'));
+    const document = turn2.path.split('/layers/')[0];
+    const content = JSON.parse(turn2.text);
+    const [layer, items] = Object.entries(content.layers).find(([, includes]) => includes.length);
+    const item = layer + '#' + items[0].id;
+    const target = new URLSearchParams({ document, turn: '2', block: 'b4', item });
+    browser.location = new URL('https://canvas.example/#' + target);
+    browser.history = { replaceState(_state, _title, url) { browser.location = new URL(url, browser.location); } };
+    const viewer = browser.S0CanvasViewer.mount(host, {
+        route: browser.S0CanvasViewer.browserRoute(browser), demo: [...copies, ...entries],
+    });
+    assert.equal(viewer.state.doc.name, document);
+    assert.equal(viewer.state.turn, 2);
+    assert.equal(viewer.state.block, 'b4');
+    assert.equal(viewer.state.item, item);
+    assert.equal(viewer.state.centre, layer);
+    assert.match(part('inspector').textContent, /b4/);
+    assert.equal(new URLSearchParams(part('nav').querySelector('a.context-link').getAttribute('href').slice(1)).get('document'), document);
+
+    for (const [field, value, message] of [
+        ['document', 'unknown', 'Document unavailable'],
+        ['turn', '999', 'Turn unavailable'],
+        ['block', 'b999', 'Block unavailable'],
+        ['item', layer + '#unknown', 'Item unavailable'],
+        ['file', 'not-the-block.cpp', 'File unavailable'],
+    ]) {
+        const missing = new URLSearchParams(target);
+        missing.set(field, value);
+        browser.location.hash = missing.toString();
+        browser.dispatchEvent(new Event('hashchange'));
+        assert.equal(viewer.state.doc, null);
+        assert.match(part('centre').textContent, new RegExp(message));
+        assert.equal(browser.location.hash, '#' + missing);
+    }
+    browser.location.hash = 'frontier=%7B%7D';
+    browser.dispatchEvent(new Event('hashchange'));
+    assert.equal(viewer.state.doc, null);
+    assert.match(part('centre').textContent, /Archive frontier unavailable/);
+    viewer.destroy();
+});
+
+test('a shared live context closes when its selected item leaves the authorized cut', async (t) => {
+    const browser = loadViewer();
+    const { host, part } = makeHost(browser);
+    browser.location = new URL('https://canvas.example/#document=%28attempt%29&turn=1&item=review%23finding');
+    browser.history = { replaceState(_state, _title, url) { browser.location = new URL(url, browser.location); } };
+    const frontier = '{"format":"frontier-1","writers":[]}';
+    let available = true;
+    const documents = () => [{ id: 'fixture', sequence: available ? '1' : '2' }];
+    const viewer = browser.S0CanvasViewer.mount(host, {
+        route: browser.S0CanvasViewer.browserRoute(browser), providerPollMs: 0,
+        provider: {
+            manifest: async () => ({ frontier, documents: documents() }),
+            document: async ({ sequence }) => sequence === '1' ? extensionEntries() : makeEntries([1]),
+            changes: async () => ({ frontier, documents: documents(), entries: [], next: null }),
+        },
+    });
+    t.after(() => viewer.destroy());
+    await viewer.refreshProvider();
+    assert.equal(viewer.state.item, 'review#finding');
+    available = false;
+    await viewer.refreshProvider();
+    assert.equal(viewer.state.doc, null);
+    assert.match(part('centre').textContent, /Item unavailable/);
+    assert.doesNotMatch(part('centre').textContent, /sample finding/);
+    assert.equal(new URLSearchParams(browser.location.hash.slice(1)).get('item'), 'review#finding');
+});
+
 test('destroy cancels a pending bundle and ignores a response that arrives after teardown', async () => {
     const browser = loadViewer();
     const { host, part } = makeHost(browser);
@@ -1231,6 +1304,8 @@ test('Canvas front door follows, holds, pins and replays one native two-lane run
     assert.doesNotMatch(archived.part('nav').textContent, /deficiencies/, 'historical source does not pick up the archive tip layer cut');
     archived.part('activity').querySelector('[data-action="pin-focus"]').click();
     assert.match(archived.part('centre').textContent, /return 3;/);
+    savedRoute.hash = archived.part('nav').querySelector('a.context-link').getAttribute('href');
+    assert.ok(new URLSearchParams(savedRoute.hash.slice(1)).get('sourceVersion'));
     const reopened = makeHost(browser);
     const pin = browser.S0CanvasViewer.mount(reopened.host, { provider: savedProvider, activity: true, providerPollMs: 0, route: savedRoute });
     t.after(() => pin.destroy());
@@ -1395,9 +1470,12 @@ test('an archive pin link reopens the same document and an unavailable pin fails
     part('turns').querySelector('.turn').click();
     assert.equal(part('activity').hidden, false, 'pins are available even when the archive has no activity');
     part('activity').querySelector('[data-action="pin-focus"]').click();
-    const share = browser.location.hash;
-    assert.equal(new URLSearchParams(share.slice(1)).get('pin'), pin);
+    const share = part('nav').querySelector('a.context-link').getAttribute('href');
+    const receiptParams = new URLSearchParams(share.slice(1));
+    assert.equal(receiptParams.get('pin'), pin);
+    assert.equal(receiptParams.get('document'), first.state.doc.name);
     first.destroy();
+    browser.location.hash = share;
 
     const other = makeHost(browser);
     const reopened = mount(other.host);

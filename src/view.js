@@ -27,11 +27,14 @@ function mountCanvasViewer(host, options = {}) {
     const lifetime = new browser.AbortController();
     const on = (target, event, callback) => target.addEventListener(event, callback, { signal: lifetime.signal });
     const routeHash = () => route?.read() ?? '';
+    const isContextRoute = (params) => params.has('document') || params.has('frontier');
+    const hasContextRoute = () => isContextRoute(new URLSearchParams(routeHash().slice(1)));
     const replayFromRoute = () => new URLSearchParams(routeHash().slice(1)).get('replay');
     part('load-demo').hidden = !demo;
     part('drop').hidden = true;
 
     const documentView = () => ({ turn: 0, centre: 'code', file: '', block: '', item: '', a: 0, fix: '', trace: '', unified: '' });
+    let contextProblem = '';
     const state = { docs: [], doc: null, docIdx: 0, page: '', ...documentView(), open: new Set(), connection: null, events: [], streams: [] };
 
     // ---- tiny DOM helper --------------------------------------------------------------------------------------------------------------------------
@@ -132,7 +135,8 @@ function mountCanvasViewer(host, options = {}) {
     function writeHash() {
         if (!route) return;
         const p = new URLSearchParams();
-        if (state.docIdx) p.set('doc', state.docIdx);
+        if (hasContextRoute() && state.doc) p.set('document', state.doc.name);
+        else if (state.docIdx) p.set('doc', state.docIdx);
         p.set('turn', state.turn);
         if (focusMode === 'pinned' && archivedPin) p.set('pin', archivedPin);
         const exactSource = focusSource ?? pendingFocusSource;
@@ -162,14 +166,67 @@ function mountCanvasViewer(host, options = {}) {
         if (routeHash() !== next) route.replace(next);
     }
 
+    function contextLink() {
+        const p = new URLSearchParams({ document: state.doc.name, turn: state.turn });
+        if (focusMode === 'pinned' && archivedPin) {
+            p.set('pin', archivedPin);
+            if (focusSource) {
+                p.set('sourceDocument', focusSource.id);
+                p.set('sourceVersion', focusSource.version);
+            }
+        }
+        const block = state.block && M.resolveId(state.doc, state.turn, state.block);
+        if (block?.status === 'live') {
+            p.set('block', block.block.id);
+            p.set('file', block.block.path);
+        } else if (state.file && Object.hasOwn(turn().files, state.file)) p.set('file', state.file);
+        const item = findItem(state.item);
+        if (item && !item.virtual) {
+            p.set('item', state.item);
+            if (state.centre === 'code') p.set('centre', 'code');
+        } else if (state.centre !== 'code' && Object.hasOwn(turn().layers, state.centre)) p.set('centre', state.centre);
+        return '#' + p.toString();
+    }
+
+    function validateContext(p) {
+        const pin = p.get('pin');
+        if (p.has('frontier') || (p.has('pin') && (!pin || pin !== archivedPin))) return 'Archive frontier unavailable';
+        if (p.has('sourceDocument') || p.has('sourceVersion')) {
+            const source = sourceReceipt(p.get('sourceDocument'), p.get('sourceVersion'));
+            const current = pendingFocusSource ?? focusSource;
+            if (!source || source.id !== current?.id || source.version !== current.version) return 'Source publication unavailable';
+        }
+        if (!state.doc) return 'Document unavailable';
+        const number = p.get('turn');
+        if (number !== null && (!/^(0|[1-9][0-9]*)$/.test(number) || !state.doc.turnNumbers.includes(Number(number))))
+            return 'Turn unavailable';
+        if (p.has('file') && !Object.hasOwn(turn().files, state.file)) return 'File unavailable';
+        if (p.has('block')) {
+            const resolved = M.resolveId(state.doc, state.turn, state.block);
+            if (resolved.status !== 'live') return 'Block unavailable';
+            if (state.file && state.file !== resolved.block.path) return 'Block unavailable in the named file';
+            state.file = resolved.block.path;
+        }
+        if (p.has('item')) {
+            const selected = findItem(state.item);
+            if (!selected || selected.virtual || (p.has('centre') && state.centre !== 'code' && state.centre !== selected.layer))
+                return 'Item unavailable';
+            if (!p.has('centre')) state.centre = selected.layer;
+        }
+        if (state.centre !== 'code' && !Object.hasOwn(turn().layers, state.centre)) return 'Layer unavailable';
+        return '';
+    }
+
     function readHash() {
         const p = new URLSearchParams(routeHash().slice(1));
-        state.docIdx = Math.min(Number(p.get('doc') || 0), Math.max(0, state.docs.length - 1));
+        const named = isContextRoute(p);
+        contextProblem = '';
+        const document = p.get('document');
+        state.docIdx = named ? state.docs.findIndex((doc) => doc.name === document)
+            : Math.min(Number(p.get('doc') || 0), Math.max(0, state.docs.length - 1));
         state.doc = state.docs[state.docIdx] || null;
-        state.page = p.get('page') || '';
-        if (!state.doc) return;
-        const turns = state.doc.turnNumbers;
-        state.turn = M.pickTurn(turns, p.get('turn'));
+        state.page = named ? '' : p.get('page') || '';
+        state.turn = state.doc ? M.pickTurn(state.doc.turnNumbers, p.get('turn')) : 0;
         state.centre = p.get('centre') || 'code';
         state.file = p.get('file') || '';
         state.block = p.get('block') || '';
@@ -177,7 +234,12 @@ function mountCanvasViewer(host, options = {}) {
         state.a = Number(p.get('a') || 0);
         state.fix = p.get('fix') || '';
         state.trace = p.get('trace') || '';
-        state.unified = p.get('unified') || '';
+        state.unified = named ? '' : p.get('unified') || '';
+        if (named) {
+            contextProblem = state.docs.findLastIndex((doc) => doc.name === document) !== state.docIdx
+                ? 'Document ambiguous' : validateContext(p);
+            if (contextProblem) Object.assign(state, documentView(), { doc: null, docIdx: -1 });
+        }
     }
 
     function set(patch, fromActivity = false) {
@@ -272,11 +334,12 @@ function mountCanvasViewer(host, options = {}) {
             recording.sourceVersions?.forEach((reference, index) => { replay.sources[index].reference = reference; });
             replay.matches = new Map();
         }
+        const openingSharedContext = !state.docs.length && hasContextRoute();
         state.docs = docs;
-        if (!recording && route && source !== 'hash' && source !== 'demo' && source !== 'bundle') route.replace('');
+        if (!recording && route && !openingSharedContext && source !== 'hash' && source !== 'demo' && source !== 'bundle') route.replace('');
         readHash();
         if (replay) readTranscriptRoute();
-        if (replay && !readReplayRoute() && replay.lanes.length) seekReplay(0, 0);
+        if (replay && !readReplayRoute() && !hasContextRoute() && replay.lanes.length) seekReplay(0, 0);
         else render();
         if (replay && savedTranscript) return syncTranscript();
     }
@@ -387,6 +450,7 @@ function mountCanvasViewer(host, options = {}) {
         pinnedUpdates = 0;
         showPinnedUpdates = false;
         if (extensions.hasLiveMarks) render();
+        else if (state.doc) renderNav();
         renderActivity();
     }
 
@@ -971,7 +1035,8 @@ function mountCanvasViewer(host, options = {}) {
                 if (state.docs.some((doc) => sourcesWithoutLayers.has(doc))) {
                     state.docs = state.docs.map((doc) => sourcesWithoutLayers.get(doc) ?? doc);
                     state.doc = sourcesWithoutLayers.get(state.doc) ?? state.doc;
-                    clearMissingLayerSelection();
+                    if (hasContextRoute()) readHash();
+                    else clearMissingLayerSelection();
                     render();
                     renderStreams();
                 }
@@ -1003,7 +1068,8 @@ function mountCanvasViewer(host, options = {}) {
             const previous = state.doc;
             state.docs = docs;
             const existing = previous ? docs.findIndex((doc) => doc.name === previous.name) : -1;
-            if (existing >= 0) {
+            if (hasContextRoute()) readHash();
+            else if (existing >= 0) {
                 state.docIdx = existing;
                 state.doc = docs[existing];
                 state.turn = M.pickTurn(state.doc.turnNumbers, state.turn);
@@ -1175,7 +1241,12 @@ function mountCanvasViewer(host, options = {}) {
             put(part('inspector'));
             put(part('turns'));
             put(part('centre'), h('div', { class: 'welcome' },
-                h('h1', null, 'One document, many layers'),
+                contextProblem ? h('h1', { role: 'status' }, contextProblem) : h('h1', null, 'One document, many layers'),
+                contextProblem && state.docs.length ? h('button', { class: 'btn', onclick: () => {
+                    route.replace('');
+                    readHash();
+                    render();
+                } }, 'Browse available documents') : null,
                 h('p', null, 'Open a Canvas attempt folder or drop its source files here.'),
                 demo && h('button', { class: 'btn primary', onclick: () => loadDemo(false) }, 'Load the demo')));
             return;
@@ -1335,7 +1406,8 @@ function mountCanvasViewer(host, options = {}) {
             put(part('nav').querySelector('.blocklist'), blockMatches());
         };
         put(part('nav'),
-            h('h2', null, 'Centre on'),
+            h('div', { class: 'nav-heading' }, h('h2', null, 'Centre on'),
+                route ? h('a', { class: 'context-link', href: contextLink() }, 'Link to this view') : null),
             h('div', { class: 'layers' }, entries.map(([l, sub]) =>
                 h('button', { key: l, class: `layerbtn ${!state.page && state.centre === l ? 'on' : ''}`, onclick: () => set({ centre: l, item: state.centre === l ? state.item : '' }) },
                     h('span', { class: `swatch ${layerClass(l)}` }), h('span', null, t.layerMeta?.[l]?.label || l), h('span', { class: 'muted' }, sub)))),
@@ -1780,7 +1852,8 @@ function mountCanvasViewer(host, options = {}) {
         if (replay) {
             stopReplay();
             readTranscriptRoute();
-            readReplayRoute();
+            if (hasContextRoute()) readHash();
+            else readReplayRoute();
             render();
             syncTranscript();
             return;
@@ -1798,8 +1871,8 @@ function mountCanvasViewer(host, options = {}) {
             readTranscriptRoute();
             if (savedTranscript && !savedTranscript.version && !savedTranscript.error) refreshProvider();
         }
-        if (focusMode === 'pinned') return;
-        if (activityPart) {
+        if (focusMode === 'pinned' && !hasContextRoute()) return;
+        if (activityPart && focusMode !== 'pinned') {
             readFocusRoute();
             readFocusSourceRoute();
         }

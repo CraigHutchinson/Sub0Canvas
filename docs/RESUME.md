@@ -60,6 +60,7 @@ sealing, and removal. Directory archives verify the full inventory and flush fil
 The native `scope` commands seal, archive, verify and export verified events. The store event query applies hidden-tag policy and resumes by Fabric frontier with bounded paging.
 [FD11](sessions/canvas-front-door.md) carries document-qualified anchors through the store. Live, archived and offline scoped cuts use the
 native resolver against the exact publication. The viewer presents the origin, navigates probable and exact display placements, and reports orphans.
+[FD13 context links](QUERY.md#shareable-viewer-context-links) resolve exact visible targets and reopen verified archive frontiers. Durable live pins remain open.
 The viewer mounts in independent hosts, patches panes by key, and receives live snapshots, event cuts and growing text from fixtures. The native archive
 and live scope providers deliver policy-filtered events. Source-bearing archives support reopening a pin at the recorded publication. The Canvas-owned
 [extension registry](EXTENSIONS.md) adds data-driven pages and panels to the shell. The native live provider delivers exact source versions from an

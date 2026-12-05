@@ -110,6 +110,25 @@ whose URL names the immutable publication and its complete event frontier. Reope
 restores the saved turn and source. An unavailable publication reports an unavailable pin. Live providers still support session pins.
 
 
+### Shareable viewer context links
+
+Use **Link to this view** in the viewer, or construct a URL fragment with standard URL parameter encoding. A link to the included demo can look like
+`index.html#document=attempt-1&turn=2&block=b4`. Keep the viewer URL and its bundle or provider selection when sharing a link.
+
+| Fragment parameter | Meaning |
+| --- | --- |
+| `document` | The exact document name, which is the attempt folder path inside the opened bundle. The root document is named `(attempt)`. |
+| `turn` | A nonnegative turn number. Without a turn, the viewer opens the document's latest available turn. |
+| `file`, `block` | An exact file path or live block ID at the turn. When both are present, the block must belong to the named file. A retired or merged ID is unavailable. |
+| `item` | A visible layer item encoded as `layer#id`. Encode the `#` separator as `%23` in the URL. It can be combined with a block to show the item alongside the block inspector. |
+| `centre` | Optional layer pane or `code`. For an item link, the default is its layer. |
+| `pin` | The opaque archive pin supplied by the provider. It carries the immutable publication and Fabric frontier and must be preserved byte for byte after URL decoding. |
+| `sourceDocument`, `sourceVersion` | The provider receipt for the historical source inside a verified archive pin. An unavailable receipt leaves the requested source closed. |
+
+The viewer reports missing or unauthorized targets without selecting a substitute. Local links need the same bundle or folder open.
+A live turn can receive a same-turn update. To share an exact publication and frontier, use a verified archive provider and its pin. A bare
+frontier lacks the source and archive identity needed to reopen a cut. The older positional hash remains an in-session navigation form.
+
 ### Document-qualified source anchors
 
 A layer item can include a `sourceAnchors` array alongside its local anchors. Each entry has a `document` ID and a `source` object with the
