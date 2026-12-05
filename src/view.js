@@ -1,13 +1,27 @@
 // Sub0Canvas view: renders a layered document and lets you interrogate it. Plain DOM, no framework; every state change re-renders from `state`,
-// and the state lives in the URL hash so a view can be linked, reloaded and screenshotted.
+// and an optional URL adapter lets a view be linked and reloaded.
 //
 //   centre   which layer the main pane shows: "code", or any key of `layers` (never a fixed list)
 //   block    the selected block id: the inspector shows what is attached to it and its history
 //   item     the open layer item (`layer#id`): its callout shows the code at anchor `a` and steps through the fan-out
-(function () {
-    'use strict';
-    const M = window.S0Model;
-    const $ = (sel) => document.querySelector(sel);
+'use strict';
+
+function mountCanvasViewer(host, options = {}) {
+    const { demo, route, bundle } = options;
+    const document = host.ownerDocument;
+    const browser = document.defaultView;
+    const M = browser.S0Model;
+    const parts = {};
+    for (const name of ['app', 'nav', 'centre', 'inspector', 'turns', 'doc-select', 'problems', 'drop', 'pick-dir', 'pick-files', 'load-demo']) {
+        parts[name] = host.querySelector(`[data-canvas-part="${name}"]`);
+        if (!parts[name]) throw new Error(`Canvas viewer host is missing the "${name}" part.`);
+    }
+    const part = (name) => parts[name];
+    const lifetime = new browser.AbortController();
+    const on = (target, event, callback) => target.addEventListener(event, callback, { signal: lifetime.signal });
+    const routeHash = () => route?.read() ?? '';
+    part('load-demo').hidden = !demo;
+    part('drop').hidden = true;
 
     const state = { docs: [], doc: null, docIdx: 0, turn: 0, centre: 'code', file: '', block: '', item: '', a: 0, fix: '', trace: '', unified: '', open: new Set() };
 
@@ -44,6 +58,7 @@
     // ---- state <-> hash ---------------------------------------------------------------------------------------------------------------------------
 
     function writeHash() {
+        if (!route) return;
         const p = new URLSearchParams();
         if (state.docIdx) p.set('doc', state.docIdx);
         p.set('turn', state.turn);
@@ -56,11 +71,11 @@
         if (state.trace) p.set('trace', state.trace);
         if (state.unified) p.set('unified', state.unified);
         const next = '#' + p.toString();
-        if (location.hash !== next) history.replaceState(null, '', next);
+        if (routeHash() !== next) route.replace(next);
     }
 
     function readHash() {
-        const p = new URLSearchParams(location.hash.slice(1));
+        const p = new URLSearchParams(routeHash().slice(1));
         state.docIdx = Math.min(Number(p.get('doc') || 0), Math.max(0, state.docs.length - 1));
         state.doc = state.docs[state.docIdx] || null;
         if (!state.doc) return;
@@ -90,15 +105,16 @@
 
     // ---- loading ----------------------------------------------------------------------------------------------------------------------------------
 
-    function load(entries, source) {
+    function load(entries, source = 'the host') {
+        if (lifetime.signal.aborted) return;
         const { docs, problems } = M.loadEntries(entries);
-        const box = $('#problems');
+        const box = part('problems');
         if (!docs.length) problems.unshift(`No layers/turn-N.json found in ${source} (${entries.length} files read).`);
         box.hidden = !problems.length;
         put(box, ...problems.slice(0, 20).map((p) => h('div', null, p)), problems.length > 20 ? h('div', null, `… and ${problems.length - 20} more`) : null);
         if (!docs.length) return;
         state.docs = docs;
-        if (source !== 'hash') history.replaceState(null, '', location.pathname + location.search + ((source === 'demo' || source === 'bundle') && location.hash ? location.hash : ''));
+        if (route && source !== 'hash' && source !== 'demo' && source !== 'bundle') route.replace('');
         readHash();
         render();
     }
@@ -106,31 +122,30 @@
     const readFile = (file, path) => file.text().then((text) => ({ path, text }));
     const wanted = (path) => /(turn-\d+\.json|canvas\.json|\.r\d+)$/.test(path);
 
-    $('#pick-dir').addEventListener('change', async (e) => {
+    on(part('pick-dir'), 'change', async (e) => {
         const files = [...e.target.files].filter((f) => wanted(f.webkitRelativePath || f.name));
         load(await Promise.all(files.map((f) => readFile(f, f.webkitRelativePath || f.name))), 'the folder');
     });
-    $('#pick-files').addEventListener('change', async (e) => {
+    on(part('pick-files'), 'change', async (e) => {
         load(await Promise.all([...e.target.files].map((f) => readFile(f, guessPath(f.name)))), 'the files');
     });
     // Loose files lose their folders: put them back where the format expects them.
     const guessPath = (name) => (/^turn-\d+\.json$/.test(name) ? `layers/${name}` : /\.r\d+$/.test(name) ? `canvas/${name}` : name);
-    $('#load-demo').addEventListener('click', () => loadDemo(false));
+    on(part('load-demo'), 'click', () => loadDemo(false));
 
     function loadDemo(keepHash) {
-        if (!window.SUB0CANVAS_DEMO) { $('#problems').hidden = false; $('#problems').textContent = 'fixtures/demo.js is missing: run npm run fixtures:demo.'; return; }
-        load(window.SUB0CANVAS_DEMO, keepHash ? 'demo' : 'demo-fresh');
+        if (demo) load(demo, keepHash ? 'demo' : 'demo-fresh');
     }
 
     // Drag and drop of folders (via webkitGetAsEntry) or files.
     let dragDepth = 0;
-    document.addEventListener('dragenter', (e) => { e.preventDefault(); ++dragDepth; $('#drop').hidden = false; });
-    document.addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; $('#drop').hidden = true; } });
-    document.addEventListener('dragover', (e) => e.preventDefault());
-    document.addEventListener('drop', async (e) => {
+    on(host, 'dragenter', (e) => { e.preventDefault(); ++dragDepth; part('drop').hidden = false; });
+    on(host, 'dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; part('drop').hidden = true; } });
+    on(host, 'dragover', (e) => e.preventDefault());
+    on(host, 'drop', async (e) => {
         e.preventDefault();
         dragDepth = 0;
-        $('#drop').hidden = true;
+        part('drop').hidden = true;
         const entries = [];
         const walk = async (entry, prefix) => {
             if (entry.isFile) {
@@ -189,16 +204,17 @@
     // ---- render -----------------------------------------------------------------------------------------------------------------------------------
 
     function render() {
+        if (lifetime.signal.aborted) return;
         const doc = state.doc;
-        $('#app').classList.toggle('empty', !doc);
+        part('app').classList.toggle('empty', !doc);
         if (!doc) {
-            put($('#nav'), );
-            put($('#inspector'), );
-            put($('#turns'), );
-            put($('#centre'), h('div', { class: 'welcome' },
+            put(part('nav'));
+            put(part('inspector'));
+            put(part('turns'));
+            put(part('centre'), h('div', { class: 'welcome' },
                 h('h1', null, 'One document, many layers'),
-                h('p', null, 'Open a Sub0Squad attempt directory (it holds layers/turn-N.json, canvas.json and canvas/), drop one here, or load the demo.'),
-                h('button', { class: 'btn primary', onclick: () => loadDemo(false) }, 'Load the demo')));
+                h('p', null, 'Open a Canvas attempt folder or drop its source files here.'),
+                demo && h('button', { class: 'btn primary', onclick: () => loadDemo(false) }, 'Load the demo')));
             return;
         }
         if (state.centre !== 'code' && !M.layerNames(doc).includes(state.centre)) state.centre = 'code';
@@ -209,21 +225,22 @@
         else renderLayer(state.centre);
         renderInspector();
         writeHash();
-        const focus = document.querySelector('.focus-anchor');
+        const focus = host.querySelector('.focus-anchor');
         if (focus) focus.scrollIntoView({ block: 'nearest' });
     }
 
+    on(part('doc-select'), 'change', (e) => set({ docIdx: Number(e.target.value), turn: 0, block: '', item: '' }));
+
     function renderDocSelect() {
-        const sel = $('#doc-select');
+        const sel = part('doc-select');
         sel.hidden = state.docs.length < 2;
         put(sel, ...state.docs.map((d, i) => h('option', { value: i, selected: i === state.docIdx }, d.name)));
-        sel.onchange = () => set({ docIdx: Number(sel.value), turn: 0, block: '', item: '' });
     }
 
     function renderTurns() {
         const turns = state.doc.turnNumbers;
         const i = turns.indexOf(state.turn);
-        put($('#turns'), 
+        put(part('turns'),
             h('button', { class: 'btn icon', disabled: i <= 0, title: 'Previous turn', onclick: () => set({ turn: turns[i - 1] }) }, '◀'),
             ...turns.map((t) => {
                 const tt = M.turnOf(state.doc, t);
@@ -252,7 +269,7 @@
         };
         search.addEventListener('input', fill);
         fill();
-        put($('#nav'), 
+        put(part('nav'),
             h('h2', null, 'Centre on'),
             h('div', { class: 'layers' }, entries.map(([l, sub]) =>
                 h('button', { class: `layerbtn ${state.centre === l ? 'on' : ''}`, onclick: () => set({ centre: l, item: state.centre === l ? state.item : '' }) },
@@ -301,11 +318,11 @@
                 h('span', { class: 'ln' }, n), h('span', { class: 'gut' }, mark ? '●' : ''), h('code', null, text || ' ')));
         });
         // The tree and the code scroll separately, and every render rebuilds them: keep each one's position, the code's only on the same file.
-        const prev = $('#centre .code');
-        const was = { tree: $('#centre .filetree')?.scrollTop ?? 0, code: prev?.scrollTop ?? 0, file: prev?.dataset.file, block: prev?.dataset.block ?? '' };
+        const prev = part('centre').querySelector('.code');
+        const was = { tree: part('centre').querySelector('.filetree')?.scrollTop ?? 0, code: prev?.scrollTop ?? 0, file: prev?.dataset.file, block: prev?.dataset.block ?? '' };
         const code = h('div', { class: 'code', 'data-file': path, 'data-block': sel.block?.id ?? '' }, rows);
         const tree = fileTree(paths, path, t, counts);
-        put($('#centre'), h('div', { class: 'codeview' }, tree, code));
+        put(part('centre'), h('div', { class: 'codeview' }, tree, code));
         tree.scrollTop = was.tree;
         if (was.file === path) code.scrollTop = was.code;
         // A block chosen anywhere (the block list, the inspector, a history row) is brought into view, its header at the top; one already fully on
@@ -314,7 +331,7 @@
         if (head && (sel.block.id !== was.block || was.file !== path)) {
             const box = code.getBoundingClientRect(), at = head.getBoundingClientRect();
             const last = code.querySelector(`.line[data-line="${sel.block.last}"]`)?.getBoundingClientRect() ?? at;
-            const visible = Math.max(box.top, 0), end = Math.min(box.bottom, innerHeight);
+            const visible = Math.max(box.top, 0), end = Math.min(box.bottom, browser.innerHeight);
             if (at.top < visible || last.bottom > end) {
                 if (code.scrollHeight > code.clientHeight) code.scrollTop += at.top - box.top - 8;
                 else head.scrollIntoView({ block: 'start' });   // narrow screens: the page scrolls, not the code
@@ -386,7 +403,7 @@
         const ug = unifiedGroup(layer);
         if (ug) cards.push(card(layer, M.unify(layer, ug), state.unified));
         for (const it of items) cards.push(card(layer, it, M.itemKey(layer, it)));
-        put($('#centre'), 
+        put(part('centre'),
             h('div', { class: 'layerhead' }, chip(layer), h('span', null, `${items.length} items at turn ${state.turn}`)),
             banner,
             items.length ? h('div', { class: 'cards' }, cards) : h('p', { class: 'muted pad' }, `No ${layer} items at this turn.`));
@@ -520,7 +537,7 @@
         const doc = state.doc;
         if (!state.block) {
             const orph = M.orphans(doc, state.turn);
-            put($('#inspector'), h('h2', null, 'Inspector'),
+            put(part('inspector'), h('h2', null, 'Inspector'),
                 h('p', { class: 'muted' }, 'Select a block (in the code, the block list, or a callout) to see every item anchored to it and its history.'),
                 orph.length ? h('div', null, h('h3', null, `Orphans at turn ${state.turn}`), orph.map((hit) => itemLink(hit))) : null);
             return;
@@ -537,7 +554,7 @@
             if (!m.has(hit.item)) m.set(hit.item, []);
             m.get(hit.item).push(hit);
         }
-        put($('#inspector'), 
+        put(part('inspector'),
             h('div', { class: 'insphead' },
                 h('div', null, h('span', { class: 'bid big' }, id), ' ', h('strong', null, r.block ? r.block.name : hist.names[hist.names.length - 1] || '')),
                 r.block ? h('div', { class: 'muted' }, `${r.block.path} · ${linesLabel(r.block)} · `, h('code', null, r.block.signature || '')) : null,
@@ -600,7 +617,7 @@
 
     // ---- keyboard: [ and ] step anchors, , and . step turns --------------------------------------------------------------------------------------
 
-    document.addEventListener('keydown', (e) => {
+    on(host, 'keydown', (e) => {
         if (!state.doc || e.target.tagName === 'INPUT') return;
         const turns = state.doc.turnNumbers, i = turns.indexOf(state.turn);
         if (e.key === ',' && i > 0) set({ turn: turns[i - 1] });
@@ -613,22 +630,44 @@
         }
     });
 
-    window.addEventListener('hashchange', () => {
+    const unsubscribe = route?.subscribe(() => {
         if (state.docs.length) { readHash(); render(); }
-        else if (location.hash.length > 1 && window.SUB0CANVAS_DEMO) loadDemo(true);
+        else if (routeHash().length > 1) loadDemo(true);
     });
 
-    // Start: ?bundle=<url> loads a JSON array of {path, text} (what `npm run mirror -- canvas` writes beside its folder); it needs the page served
-    // (npm run serve), because a page opened from file:// cannot fetch. Otherwise a hash naming a view opens the demo there (links and screenshots),
-    // and with neither the welcome page shows.
-    const bundle = new URLSearchParams(location.search).get('bundle');
     if (bundle) {
-        fetch(bundle)
+        browser.fetch(bundle, { signal: lifetime.signal })
             .then((r) => { if (!r.ok) throw new Error(`${r.status} ${r.statusText}`); return r.json(); })
             .then((entries) => load(entries, 'bundle'))
-            .catch((e) => { render(); $('#problems').hidden = false; $('#problems').textContent = `Could not load ${bundle}: ${e.message}. A bundle needs the page served (npm run serve).`; });
-    } else if (location.hash.length > 1 && window.SUB0CANVAS_DEMO) loadDemo(true);
+            .catch((e) => {
+                if (lifetime.signal.aborted) return;
+                render();
+                part('problems').hidden = false;
+                part('problems').textContent = `Could not load ${bundle}: ${e.message}. A bundle needs the page served (npm run serve).`;
+            });
+    } else if (routeHash().length > 1 && demo) loadDemo(true);
     else render();
 
-    window.S0View = { load, state, render };
-})();
+    function destroy() {
+        if (lifetime.signal.aborted) return;
+        lifetime.abort();
+        unsubscribe?.();
+        for (const name of ['nav', 'centre', 'inspector', 'turns', 'problems', 'doc-select']) put(part(name));
+        for (const name of ['problems', 'doc-select', 'load-demo', 'drop']) part(name).hidden = true;
+    }
+
+    return { load, state, render, destroy };
+}
+
+function canvasBrowserRoute(browser) {
+    return {
+        read: () => browser.location.hash,
+        replace: (hash) => browser.history.replaceState(null, '', hash || browser.location.pathname + browser.location.search),
+        subscribe: (callback) => {
+            browser.addEventListener('hashchange', callback);
+            return () => browser.removeEventListener('hashchange', callback);
+        },
+    };
+}
+
+window.S0CanvasViewer = { mount: mountCanvasViewer, browserRoute: canvasBrowserRoute };

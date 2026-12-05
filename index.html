@@ -11,23 +11,30 @@
   <div class="brand">Sub0Canvas <span class="muted">layered document viewer</span></div>
   <div class="load">
     <label class="btn" title="Open an attempt directory (or any folder holding layers/turn-N.json)">Open folder
-      <input id="pick-dir" type="file" webkitdirectory directory multiple hidden></label>
+      <input id="pick-dir" data-canvas-part="pick-dir" type="file" webkitdirectory directory multiple hidden></label>
     <label class="btn" title="Open turn-N.json, canvas.json and canvas/*.rN files">Open files
-      <input id="pick-files" type="file" multiple hidden></label>
-    <button class="btn" id="load-demo" type="button">Demo</button>
+      <input id="pick-files" data-canvas-part="pick-files" type="file" multiple hidden></label>
+    <button class="btn" id="load-demo" data-canvas-part="load-demo" type="button">Demo</button>
   </div>
-  <select id="doc-select" aria-label="Attempt" hidden></select>
-  <nav class="turns" id="turns" aria-label="Turns"></nav>
+  <select id="doc-select" data-canvas-part="doc-select" aria-label="Attempt" hidden></select>
+  <nav class="turns" id="turns" data-canvas-part="turns" aria-label="Turns"></nav>
 </header>
-<div id="problems" class="problems" hidden></div>
-<main class="layout" id="app">
-  <aside class="nav" id="nav"></aside>
-  <section class="centre" id="centre"></section>
-  <aside class="inspector" id="inspector"></aside>
+<div id="problems" data-canvas-part="problems" class="problems" hidden></div>
+<main class="layout" id="app" data-canvas-part="app">
+  <aside class="nav" id="nav" data-canvas-part="nav"></aside>
+  <section class="centre" id="centre" data-canvas-part="centre"></section>
+  <aside class="inspector" id="inspector" data-canvas-part="inspector"></aside>
 </main>
-<div id="drop" class="drop" hidden>Drop an attempt folder or turn files</div>
+<div id="drop" data-canvas-part="drop" class="drop" hidden>Drop an attempt folder or turn files</div>
 <script src="src/model.js"></script>
 <script src="fixtures/demo.js"></script>
 <script src="src/view.js"></script>
+<script>
+window.S0View = window.S0CanvasViewer.mount(document.body, {
+  demo: window.SUB0CANVAS_DEMO,
+  route: window.S0CanvasViewer.browserRoute(window),
+  bundle: new URLSearchParams(window.location.search).get('bundle'),
+});
+</script>
 </body>
 </html>
