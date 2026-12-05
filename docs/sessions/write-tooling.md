@@ -81,6 +81,12 @@ For the distinction between transaction success and what concurrent readers can 
   unknown or conflicting fields before staging when the field does not admit them. Include a specific runtime repair hint with valid choices and the default or
   limit. Check CLI, SDK and tool parity, stale-build help, bounded hints and bytes unchanged on refusal.
 
+## Editor-tool receiving proof
+
+Open an empty workspace and have a configured agent draft and materialize a self-contained HTML page through Canvas operations. Reread it with the
+bounded folding tool. Capture the complete tool trace so it shows which Canvas write and read operations ran. Prove the page script and required
+interactions in a smoke run before the full suite. Use explicit ranges for the sample HTML until semantic HTML outlining is available.
+
 ## Done means
 
 The first proof of concept drafts, writes, inspects and materializes one file from both CLI and SDK on the same typed operations. Later work is accepted by the

@@ -60,6 +60,14 @@ short view. The rule (R-AUTH-1): **a view is bounded by attention, not by the da
 * **Agents use the same protocol**: `sub0canvas inbox`, `sub0canvas reply`, `sub0canvas state` (a CLI over the same commands) talk to the running
   process, or open the log themselves when none runs (a lock file keeps one writer). No agent-specific mechanism.
 
+**VS Code agent proof, 2026-12-04:** `.github/extensions/sub0canvas-fold/` contributes a read-only `sub0canvas_fold_workspace` tool. It invokes
+`sub0canvas fold` for existing workspace files and returns a bounded projection; asking it to fold a nonexistent path fails with `ENOENT`. The
+library's `Canvas` transaction model is present, but it is pure and has no current CLI or extension adapter to create a file, apply a transaction
+to the live worktree, and persist the resulting revision. Built-in editor write tools therefore bypass Canvas and cannot prove that an agent authored
+a new file through it. The exact missing acceptance path is tracked in
+[the write-tooling receiving proof](sessions/write-tooling.md#editor-tool-receiving-proof). HTML semantic outline discovery is also not built; a small HTML page can
+be read with source ranges, but its markup is not yet a structured Canvas outline ([BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 4.8).
+
 ### 3.1 Live views: scoped queries in, events out, patches on the page
 
 Measured on a real 1,590-file subtree ([SCALE.md](SCALE.md) section 6.1), the whole-bundle model breaks before the data does: every click
