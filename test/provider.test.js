@@ -405,3 +405,61 @@ test('live scoped changes deliver late records and clear events that became priv
     const tester = await provider.state({ name: 'activity', selector: { role: 'tester', path: 'tests/sample.cpp' } });
     assert.deepEqual(tester.entries.map((entry) => entry.subject), ['tests/sample.cpp']);
 });
+
+test('a provider pin reopens the exact archived snapshot and refuses a different publication', async (t) => {
+    const { execFileSync } = require('node:child_process');
+    const fs = require('node:fs');
+    const { join } = require('node:path');
+    const { tmpdir } = require('node:os');
+    const { builtTool, startCanvasServer } = require('./support.js');
+    const { createHttpProvider } = require('../src/provider.js');
+    const exe = builtTool('sub0canvas', 'SUB0CANVAS_EXE');
+    if (!exe) return t.skip('build the native CLI');
+    const directory = fs.mkdtempSync(join(tmpdir(), 'canvas-pinned-archive-'));
+    t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+    const root = join(directory, 'scopes');
+    const attempt = join(root, 'p', 'a');
+    const archive = join(directory, 'archive');
+    const source = join(directory, 'snapshot.json');
+    fs.mkdirSync(attempt, { recursive: true });
+    fs.writeFileSync(join(attempt, 'writer.ndjson'),
+        '{"schema":"canvas-events-1","document":"fixture","scope":"p/a"}\n' +
+        '{"kind":"note@1","writer":{"namespace":"p","writer":"writer"},"lamport":9007199254740993,"subject":"source"}\n');
+    const snapshot = {
+        schema: 'layered-doc-1', turn: 1, files: {}, blocks: [], eventsFrom: 0,
+        layers: { notes: [{ id: 'private-note', title: 'omit raw layer' }] },
+    };
+    execFileSync(exe, ['scope', 'seal', root, 'p/a']);
+    fs.writeFileSync(source, JSON.stringify([{ path: 'work/layers/turn-2.json', text: JSON.stringify(snapshot) }]));
+    assert.throws(() => execFileSync(exe, ['scope', 'archive', root, 'p/a', archive, '--snapshot', source], { stdio: 'pipe' }),
+        /turn number does not match/);
+    assert.equal(fs.existsSync(archive), false);
+    fs.writeFileSync(source, JSON.stringify([{ path: 'work/layers/turn-1.json', text: JSON.stringify(snapshot) }]));
+    execFileSync(exe, ['scope', 'archive', root, 'p/a', archive, '--snapshot', source]);
+    // The worker must reopen the archived bytes, even after the original producer disappears.
+    fs.rmSync(source);
+    const base = await startCanvasServer(t, exe, { SUB0CANVAS_ARCHIVE: archive });
+    const browser = () => createHttpProvider(base + '/event-provider/archive', { schema: 'canvas-event-provider-1' });
+    const first = browser();
+    const offered = await first.manifest();
+    assert.equal(offered.documents.length, 1);
+    assert.match(offered.pin, /9007199254740993/);
+    const policyView = (await first.document(offered.documents[0]))[0];
+    assert.deepEqual(JSON.parse(policyView.text).layers, {});
+    assert.equal(policyView.path, 'work/layers/turn-1.json');
+
+    const reopened = browser();
+    const same = await reopened.manifest({ pin: offered.pin });
+    assert.deepEqual(same.documents, offered.documents);
+    await assert.rejects(reopened.manifest({ pin: offered.pin + 'different' }), (error) => error.code === 'gone');
+    await assert.rejects(reopened.document({ ...same.documents[0], sequence: 'different' }), (error) => error.code === 'gone');
+
+    const different = join(directory, 'same frontier, different source');
+    fs.writeFileSync(source, JSON.stringify([{ path: 'work/layers/turn-2.json', text: JSON.stringify({ ...snapshot, turn: 2 }) }]));
+    execFileSync(exe, ['scope', 'archive', root, 'p/a', different, '--snapshot', source]);
+    const alternate = await startCanvasServer(t, exe, { SUB0CANVAS_ARCHIVE: different });
+    const competing = createHttpProvider(alternate + '/event-provider/archive', { schema: 'canvas-event-provider-1' });
+    const alternatePin = JSON.parse((await competing.manifest()).pin);
+    assert.deepEqual(alternatePin.frontier, JSON.parse(offered.pin).frontier);
+    await assert.rejects(competing.manifest({ pin: offered.pin }), (error) => error.code === 'gone');
+});

@@ -52,7 +52,7 @@ that the timing gate did not run). Say so when reporting the push. Re-baselining
 sealing, and removal. Directory archives verify the full inventory and flush files before publication, with directory sync on POSIX.
 The native `scope` commands seal, archive, verify and export verified events. The store event query applies hidden-tag policy and resumes by Fabric frontier with bounded paging.
 The viewer mounts in independent hosts, patches panes by key, and receives live snapshots, event cuts and growing text from fixtures. The native archive
-and live scope providers deliver policy-filtered events. Native snapshot and feed delivery, durable text retrieval, Windows directory durability,
+and live scope providers deliver policy-filtered events. Source-bearing archives support reopening a pin at the recorded publication. Native snapshot and feed delivery, durable text retrieval, Windows directory durability,
 captured-body reachability and consumer capture remain open. Start Sub0Squad integration once the Sub0Canvas backbone backlog is near complete.
 
 Also open: the [agent review](sessions/agent-review/README.md) has four packages left (03, 05 and 06 can start now; the shared contracts are settled,

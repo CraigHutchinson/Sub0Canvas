@@ -70,12 +70,13 @@ async function readLiveText(provider, stream, signal) {
 
 // The provider owns authorization and the Fabric frontier. The viewer treats both the frontier and
 // page tokens as receipts. Snapshot sequences are version tokens independent of a document's turn.
-function createProviderReader(provider, { commit, updateFeeds = () => {} }) {
+function createProviderReader(provider, { commit, updateFeeds = () => {}, pin }) {
     const lifetime = new AbortController();
     const { signal } = lifetime;
     let frontier = '{"format":"frontier-1","writers":[]}';
     let documents = null;
     let previousPosition;
+    let pinnedPublication;
     let pending;
     let feeds = [];
 
@@ -127,10 +128,14 @@ function createProviderReader(provider, { commit, updateFeeds = () => {} }) {
     }
 
     async function manifestCut() {
-        const manifest = await provider.manifest({ signal });
+        const manifest = await provider.manifest({ signal, ...(pin ? { pin } : {}) });
         if (signal.aborted) return null;
         if (!Array.isArray(manifest.documents)) throw new Error('Provider manifest is missing documents.');
-        return { documents: manifest.documents, feeds: manifest.feeds ?? [], frontier: manifest.frontier === undefined ? undefined : receipt(manifest.frontier) };
+        if (pin && manifest.pin !== pin) throw new Error('The provider did not open the requested pin.');
+        return {
+            documents: manifest.documents, feeds: manifest.feeds ?? [], pin: manifest.pin,
+            frontier: manifest.frontier === undefined ? undefined : receipt(manifest.frontier),
+        };
     }
 
     function publishFeeds(next) {
@@ -209,8 +214,9 @@ function createProviderReader(provider, { commit, updateFeeds = () => {} }) {
             }
         }
         const position = changes.at === undefined ? undefined : JSON.stringify(changes.at);
+        if (manifest) pinnedPublication = manifest.pin;
         if (entries !== undefined || changes.events.length || changes.frontier !== frontier || position !== previousPosition) {
-            commit({ entries, events: changes.events, frontier: changes.frontier });
+            commit({ entries, events: changes.events, frontier: changes.frontier, ...(pinnedPublication ? { pin: pinnedPublication } : {}) });
         }
         previousPosition = position;
         documents = next;

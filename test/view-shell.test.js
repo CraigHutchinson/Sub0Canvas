@@ -542,3 +542,51 @@ test('an inbound held-follow link keeps its specified turn and block', async (t)
     assert.equal(viewer.state.block, 'b4');
     assert.match(part('activity').textContent, /Held · a/);
 });
+
+test('an archive pin link reopens the same document and an unavailable pin fails closed', async (t) => {
+    const browser = loadViewer();
+    const { host, part } = makeHost(browser);
+    browser.location = new URL('https://canvas.example/index.html?archive=1');
+    browser.history = { replaceState(_state, _title, url) { browser.location = new URL(url, browser.location); } };
+    const receipt = '{"format":"frontier-1","writers":[]}';
+    const pin = '{"publication":"archive-1","frontier":' + receipt + '}';
+    const requested = [];
+    const protocol = {
+        manifest: async (options) => {
+            requested.push(options.pin);
+            if (options.pin && options.pin !== pin) throw Object.assign(new Error('The pinned archive is unavailable'), { code: 'gone' });
+            return { pin, documents: [{ id: 'demo', sequence: 'archived-v1' }] };
+        },
+        document: async () => readEntries(path.join(__dirname, '..', 'fixtures', 'demo')),
+        changes: async () => ({ frontier: receipt, entries: [], next: null }),
+        state: async () => ({ entries: [], touchIds: [] }),
+    };
+    const mount = (element) => browser.S0CanvasViewer.mount(element, {
+        route: browser.S0CanvasViewer.browserRoute(browser), activity: true, providerPollMs: 0, provider: protocol,
+    });
+    const first = mount(host);
+    await first.refreshProvider();
+    part('turns').querySelector('.turn').click();
+    assert.equal(part('activity').hidden, false, 'pins are available even when the archive has no activity');
+    part('activity').querySelector('[data-action="pin-focus"]').click();
+    const share = browser.location.hash;
+    assert.equal(new URLSearchParams(share.slice(1)).get('pin'), pin);
+    first.destroy();
+
+    const other = makeHost(browser);
+    const reopened = mount(other.host);
+    t.after(() => reopened.destroy());
+    await reopened.refreshProvider();
+    assert.equal(reopened.state.turn, 1);
+    assert.match(other.part('activity').textContent, /Pinned archive/);
+    assert.deepEqual(requested, [undefined, pin]);
+
+    const invalid = new URLSearchParams(share.slice(1));
+    invalid.set('pin', 'missing');
+    browser.location.hash = invalid.toString();
+    browser.dispatchEvent(new Event('hashchange'));
+    await reopened.refreshProvider();
+    assert.equal(reopened.state.doc, null);
+    assert.match(other.part('provider').textContent, /Pinned archive unavailable/);
+    assert.equal(requested.at(-1), 'missing');
+});

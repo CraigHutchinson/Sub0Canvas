@@ -7,9 +7,12 @@
 #include "sub0canvas/content_id.hpp"
 #include "sub0canvas/scope_removal.hpp"
 
+#include <algorithm>
 #include <format>
 #include <fstream>
 #include <iterator>
+#include <limits>
+#include <map>
 #include <random>
 #include <set>
 #include <system_error>
@@ -28,6 +31,67 @@ namespace fs = std::filesystem;
 
 constexpr std::string_view kSchema = "canvas-archive-1";
 constexpr const char* kManifest = "manifest.json";
+constexpr const char* kSnapshot = "snapshot.json";
+
+std::expected<std::string, std::string> sourceSnapshot(std::string_view bundle)
+{
+    // The archived source cut has a separate authority from the store. Only source projection
+    // fields cross this boundary, so unchecked layer items cannot outrun the store's tag policy.
+    try {
+        simdjson::dom::parser parser, turnParser;
+        const simdjson::dom::array entries = parser.parse(bundle).get_array();
+        struct Texts { std::set<std::string> needed, held; };
+        std::set<std::string> paths;
+        std::map<fs::path, Texts> documents;
+        json::Writer out;
+        out.beginArray();
+        for (const auto entry : entries) {
+            const auto object = entry.get_object().value();
+            const std::string path(object["path"].get_string().value());
+            const fs::path relative(path);
+            const auto name = relative.filename().generic_string();
+            if (name == "canvas.json") continue;
+            if (relative.parent_path().filename() != "layers" || relative.has_root_path() || path.contains('\\') ||
+                std::ranges::any_of(relative, [](const fs::path& part) { return part == "." || part == ".."; }) ||
+                relative.generic_string() != path || !paths.insert(path).second)
+                return std::unexpected("expected unique relative layers/turn-N.json paths in the snapshot bundle");
+            const std::string text(object["text"].get_string().value());
+            const simdjson::dom::object turn = turnParser.parse(text).get_object();
+            if (turn["schema"].get_string().value() != "layered-doc-1") return std::unexpected("snapshot turns must be layered-doc-1");
+            const auto number = turn["turn"].get_int64().value();
+            if (number < 0 || number > std::numeric_limits<int>::max() || name != std::format("turn-{}.json", number)) return std::unexpected("snapshot turn number does not match its path");
+            auto& contents = documents[relative.parent_path().parent_path()];
+            const auto files = turn["files"].get_object().value();
+            for (const auto [_, file] : files) {
+                if (file["revision"].get_int64().value() < 1 || file["revisionId"].get_string().value().empty())
+                    return std::unexpected("snapshot files must name a revision");
+                contents.needed.emplace(file["textId"].get_string().value());
+            }
+            json::Writer source;
+            source.beginObject().kv("schema", "layered-doc-1").kv("turn", number);
+            source.kvRaw("files", simdjson::minify(files));
+            source.kvRaw("blocks", simdjson::minify(turn["blocks"].get_array().value()));
+            if (const auto textTable = turn["texts"]; textTable.error() != simdjson::NO_SUCH_FIELD) {
+                const auto texts = textTable.get_object().value();
+                for (const auto [id, value] : texts) {
+                    if (contentId(value.get_string().value()) != id) return std::unexpected("snapshot text does not match its content identity");
+                    contents.held.emplace(id);
+                }
+                source.kvRaw("texts", simdjson::minify(texts));
+            }
+            source.kv("eventsFrom", 0).kvRaw("layers", "{}").endObject();
+            out.beginObject().kv("path", path).kv("text", source.view()).endObject();
+        }
+        if (paths.empty()) return std::unexpected("the snapshot bundle has no document turns");
+        for (const auto& [_, contents] : documents) {
+            if (!std::ranges::includes(contents.held, contents.needed)) return std::unexpected("the snapshot is missing a referenced source text");
+            if (contents.held != contents.needed) return std::unexpected("the snapshot contains an unreferenced source text");
+        }
+        return out.endArray().take();
+    } catch (const simdjson::simdjson_error&) {
+        return std::unexpected("invalid layered document snapshot bundle");
+    }
+}
 
 std::expected<std::string, std::string> bytesOf(const fs::path& file)
 {
@@ -200,8 +264,14 @@ std::expected<std::size_t, std::string> sealScope(const fs::path& root, std::str
 }
 
 std::expected<void, std::string> archiveScope(const fs::path& root, std::string_view scope, const fs::path& destination, std::span<const std::string> bodies,
-                                              const BodyStore& source)
+                                              const BodyStore& source, std::string_view snapshot)
 {
+    std::string projection;
+    if (!snapshot.empty()) {
+        auto projected = sourceSnapshot(snapshot);
+        if (!projected) return std::unexpected(projected.error());
+        projection = std::move(*projected);
+    }
     if (auto ok = checkDestination(destination); !ok) return ok;
     auto access = ScopeAccess::lock(root);
     if (!access) return std::unexpected(access.error());
@@ -218,7 +288,9 @@ std::expected<void, std::string> archiveScope(const fs::path& root, std::string_
         if (!s.sealed) return std::unexpected(std::format("{} is not sealed", s.name));
     auto temporary = makeStagingDirectory(parent);
     if (!temporary) return std::unexpected(temporary.error());
-    auto ok = build(root, *read, scope, *temporary, bodies, source);
+    std::expected<void, std::string> ok;
+    if (!projection.empty()) ok = writeBytes(*temporary / kSnapshot, projection);
+    if (ok) ok = build(root, *read, scope, *temporary, bodies, source);
     if (ok)
         if (auto back = readArchive(*temporary); !back) ok = std::unexpected(back.error());
     if (ok) ok = syncStagingDirectories(*temporary);
@@ -240,7 +312,7 @@ std::expected<void, std::string> archiveScope(const fs::path& root, std::string_
 #endif
 }
 
-std::expected<std::vector<Event>, std::string> readArchive(const fs::path& archive)
+std::expected<VerifiedScopeArchive, std::string> readScopeArchive(const fs::path& archive)
 {
     auto inventory = archiveFiles(archive);
     if (!inventory) return std::unexpected(inventory.error());
@@ -274,7 +346,8 @@ std::expected<std::vector<Event>, std::string> readArchive(const fs::path& archi
     }
     if (!validScopeName(scope)) return std::unexpected(std::format("not a {} manifest with a valid scope", kSchema));
 
-    std::vector<Event> events;
+    VerifiedScopeArchive result;
+    result.publication = contentId(*manifest);
     for (const File& file : files) {
         if (!inventory->erase(file.path)) return std::unexpected(std::format("{} is missing or listed twice", file.path));
         const fs::path relative{file.path};
@@ -282,6 +355,12 @@ std::expected<std::vector<Event>, std::string> readArchive(const fs::path& archi
         if (!bytes) return std::unexpected(bytes.error());
         if (bytes->size() != file.size || contentId(*bytes) != file.id) return std::unexpected(std::format("{} is not what the manifest names", file.path));
         if (relative == fs::path(".bodies") / bodyPath(file.id)) continue;
+        if (file.path == kSnapshot) {
+            const auto normalized = sourceSnapshot(*bytes);
+            if (!normalized || *normalized != *bytes) return std::unexpected("the archived snapshot is not a source projection");
+            result.snapshot = *bytes;
+            continue;
+        }
 
         const bool parent = file.path == "parent.ndjson";
         const std::string expectedScope = parent ? parentScope(scope) : relative.parent_path().generic_string();
@@ -290,10 +369,17 @@ std::expected<std::vector<Event>, std::string> readArchive(const fs::path& archi
             return std::unexpected(std::format("{} does not belong to scope '{}'", file.path, scope));
         auto records = scopedFileLogEvents(*bytes, expectedScope, true);
         if (!records) return std::unexpected(std::format("{}: {}", file.path, records.error()));
-        events.insert(events.end(), std::make_move_iterator(records->begin()), std::make_move_iterator(records->end()));
+        result.events.insert(result.events.end(), std::make_move_iterator(records->begin()), std::make_move_iterator(records->end()));
     }
     if (!inventory->empty()) return std::unexpected(std::format("{} is absent from the manifest", *inventory->begin()));
-    return events;
+    return result;
+}
+
+std::expected<std::vector<Event>, std::string> readArchive(const fs::path& archive)
+{
+    auto result = readScopeArchive(archive);
+    if (!result) return std::unexpected(result.error());
+    return std::move(result->events);
 }
 
 }  // namespace sub0canvas::app

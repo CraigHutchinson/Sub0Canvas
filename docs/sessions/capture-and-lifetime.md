@@ -63,7 +63,7 @@ while appending. Sealing takes all leases in the subtree before writing a persis
 survives removal, and lets a retry finish a partially sealed scope. Archiving shares the admission lock with sealing and removal. The caller still
 lists body ids. The archive must be outside managed scope roots so it cannot re-enter the live event stream.
 
-The native CLI exposes `sub0canvas scope seal ROOT SCOPE`, `sub0canvas scope archive ROOT SCOPE DESTINATION [--body ID]...`, and
+The native CLI exposes `sub0canvas scope seal ROOT SCOPE`, `sub0canvas scope archive ROOT SCOPE DESTINATION [--body ID]... [--snapshot FILE]`, and
 `sub0canvas scope verify ARCHIVE`. To replay elsewhere, `sub0canvas scope events ARCHIVE` exports verified NDJSON in Canvas merge order.
 A `git bundle` form remains open.
 

@@ -86,6 +86,13 @@ and reads one request and writes one reply per line. The browser sends `manifest
 event page tokens and visibility rules as `query-1`. The transport carries the final `frontier-1` JSON as a string to preserve 64-bit Lamport values.
 The configured archive is pinned for the server lifetime. Restart the server to open another archive.
 
+To include source, pass a bundle from `sub0canvas snapshot` with `sub0canvas scope archive ROOT SCOPE DESTINATION --snapshot FILE`.
+The archive verifies every captured turn and text ID, and includes the source projection in its manifest. The projection carries source, revisions and
+blocks. Store events remain the authority for policy-filtered activity. The document version is its content ID. A source-bearing archive offers a Pin
+whose URL names the immutable publication and its complete event frontier. Reopening the same served archive, including after restarting the server,
+restores the saved turn and source. An unavailable publication reports an unavailable pin. Live providers still support session pins.
+
+
 ### Live scoped event provider
 
 For a live managed directory root, set `SUB0CANVAS_SCOPE_ROOT` to that root and open the local viewer with `?live=1`. The same binding starts

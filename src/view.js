@@ -128,6 +128,7 @@ function mountCanvasViewer(host, options = {}) {
         const p = new URLSearchParams();
         if (state.docIdx) p.set('doc', state.docIdx);
         p.set('turn', state.turn);
+        if (focusMode === 'pinned' && archivedPin) p.set('pin', archivedPin);
         if (focusMode === 'following' || focusMode === 'held') {
             p.set('follow', JSON.stringify(focusSelector));
             if (focusMode === 'held') p.set('held', '1');
@@ -214,6 +215,9 @@ function mountCanvasViewer(host, options = {}) {
     let activityDirty = true;
     let activityEpoch = 0;
     let currentFrontier;
+    let archivedPin;
+    const pinFromRoute = () => new URLSearchParams(routeHash().slice(1)).get('pin');
+    let requestedPin;
     let stagedCut;
     let stagedStreams;
     let pinnedUpdates = 0;
@@ -268,6 +272,7 @@ function mountCanvasViewer(host, options = {}) {
     }
 
     function unpinFocus() {
+        requestedPin = null;
         const cut = stagedCut;
         const streams = stagedStreams;
         const updates = pinnedUpdates;
@@ -291,12 +296,14 @@ function mountCanvasViewer(host, options = {}) {
 
     function renderActivity() {
         if (!activityPart) return;
-        activityPart.hidden = !state.connection || (!focusRows.length && focusMode === 'free' && !focusMessage);
+        activityPart.hidden = !state.connection ||
+            (!focusRows.length && focusMode === 'free' && !focusMessage && !(currentFrontier && state.doc));
         const action = (id, label, run) => h('button', { key: id, class: 'btn small', 'data-action': id, onclick: run }, label);
         put(activityPart,
             h('span', { role: 'status' }, focusMode === 'held' ? `Held · ${focusLabel}${focusUpdates ? ` · ${focusUpdates} focus update${focusUpdates === 1 ? '' : 's'}` : ''}`
-                : focusMode === 'following' ? `Following · ${focusLabel}` : focusMode === 'pinned' ? 'Pinned for this session' : ''),
-            focusMode === 'pinned' ? action('unpin-focus', 'Unpin', unpinFocus) : action('follow-latest', 'Latest', () => { setFocus({}, 'Latest'); requestActivity(); }),
+                : focusMode === 'following' ? `Following · ${focusLabel}` : focusMode === 'pinned' ? archivedPin ? 'Pinned archive' : 'Pinned for this session' : ''),
+            focusMode === 'pinned' ? action('unpin-focus', 'Unpin', unpinFocus) :
+                focusRows.length || focusMode !== 'free' ? action('follow-latest', 'Latest', () => { setFocus({}, 'Latest'); requestActivity(); }) : null,
             focusMode === 'pinned' ? action('pinned-changes', 'Check changes', () => { showPinnedUpdates = true; renderActivity(); })
                 : currentFrontier && state.doc ? action('pin-focus', 'Pin', pinFocus) : null,
             focusMode === 'pinned' && showPinnedUpdates ? h('span', { class: 'muted' }, `${pinnedUpdates} visible change${pinnedUpdates === 1 ? '' : 's'} since pin`) : null,
@@ -316,7 +323,7 @@ function mountCanvasViewer(host, options = {}) {
                 h('span', { class: 'muted' }, `Skipped ${focusSkipped} focus update${focusSkipped === 1 ? '' : 's'}`) : null,
             focusMode === 'held' && focusUpdates && focusCandidate?.event.subject ?
                 h('span', { class: 'muted' }, `Last focus · ${focusCandidate.event.subject}`) : null,
-            focusMode === 'pinned' ? null : h('details', { key: 'active-now' }, h('summary', null, 'Active now'),
+            focusMode === 'pinned' || !focusRows.length ? null : h('details', { key: 'active-now' }, h('summary', null, 'Active now'),
                 focusRows.map(({ event }) => {
                     const { actor, part, conversation, verb } = event.payload;
                     return h('button', { key: laneKey(event), class: 'btn small', 'data-lane': part, title: event.time, onclick: () => {
@@ -506,14 +513,15 @@ function mountCanvasViewer(host, options = {}) {
                 state.events.map((event) => h('div', null, event.kind, ' ', event.subject))) : null);
     }
 
-    function acceptProviderCut({ entries, events, frontier }) {
+    function acceptProviderCut({ entries, events, frontier, pin }) {
         if (focusMode === 'pinned') {
-            stagedCut = { entries: entries ?? stagedCut?.entries, events, frontier };
+            stagedCut = { entries: entries ?? stagedCut?.entries, events, frontier, pin };
             pinnedUpdates += events.length;
             if (showPinnedUpdates) renderActivity();
             return;
         }
         currentFrontier = frontier;
+        archivedPin = pin;
         activityDirty = true;
         if (entries !== undefined) {
             focusApplied = undefined;
@@ -532,12 +540,16 @@ function mountCanvasViewer(host, options = {}) {
                 if (state.doc) state.turn = M.pickTurn(state.doc.turnNumbers, state.turn);
             }
             providerEverOpened ||= docs.length > 0;
+            if (requestedPin && pin === requestedPin && docs.length) focusMode = 'pinned';
             state.events = [];
             showProblems(problems);
             render();
         }
         state.events = events;
-        if (entries !== undefined) renderStreams();
+        if (entries !== undefined) {
+            renderStreams();
+            if (focusMode === 'pinned') renderActivity();
+        }
     }
 
     function refreshProvider() {
@@ -551,10 +563,14 @@ function mountCanvasViewer(host, options = {}) {
                 state.connection = { status: 'Connected' };
                 await syncActivity(reader);
             },
-            (error) => { if (providerReader === reader) state.connection = { status: 'Provider unavailable', error: error.message }; },
+            (error) => {
+                if (providerReader === reader) state.connection = {
+                    status: requestedPin ? 'Pinned archive unavailable' : 'Provider unavailable', error: error.message,
+                };
+            },
         ).finally(() => {
-            providerPending = undefined;
             if (providerReader !== reader) return;
+            providerPending = undefined;
             renderProvider();
             if ((provider.changes || provider.live) && providerPollMs > 0) providerTimer = browser.setTimeout(refreshProvider, providerPollMs);
         });
@@ -564,13 +580,15 @@ function mountCanvasViewer(host, options = {}) {
     function disconnectProvider() {
         providerReader?.close();
         providerReader = undefined;
+        providerPending = undefined;
         if (providerTimer !== undefined) browser.clearTimeout(providerTimer);
         providerTimer = undefined;
         state.connection = null;
         state.events = [];
         focusRows = [];
-        currentFrontier = stagedCut = stagedStreams = undefined;
-        setFocus(null);
+        currentFrontier = stagedCut = stagedStreams = archivedPin = undefined;
+        requestedPin = null;
+        setFocus(null, '', 'free', false);
         acceptStreams([]);
         renderProvider();
     }
@@ -1088,7 +1106,28 @@ function mountCanvasViewer(host, options = {}) {
         }
     });
 
+    function connectProvider(pin) {
+        requestedPin = pin;
+        state.connection = { status: 'Connecting' };
+        providerReader = browser.S0CanvasProviders.createProviderReader(provider, {
+            commit: acceptProviderCut, updateFeeds: acceptStreams, pin,
+        });
+        if (!pin) readFocusRoute();
+        render();
+        renderProvider();
+        refreshProvider();
+    }
+
     const unsubscribe = route?.subscribe(() => {
+        const pin = providerReader ? pinFromRoute() : null;
+        if (pin && (focusMode !== 'pinned' || pin !== archivedPin) && pin !== requestedPin) {
+            disconnectProvider();
+            providerEverOpened = false;
+            Object.assign(state, documentView(), { docs: [], doc: null, docIdx: 0 });
+            showProblems([]);
+            connectProvider(pin);
+            return;
+        }
         if (focusMode === 'pinned') return;
         if (activityPart) readFocusRoute();
         if (state.docs.length) { readHash(); render(); }
@@ -1098,12 +1137,7 @@ function mountCanvasViewer(host, options = {}) {
 
     if (streamsPart) streamsPart.hidden = true;
     if (provider) {
-        state.connection = { status: 'Connecting' };
-        providerReader = browser.S0CanvasProviders.createProviderReader(provider, { commit: acceptProviderCut, updateFeeds: acceptStreams });
-        readFocusRoute();
-        render();
-        renderProvider();
-        refreshProvider();
+        connectProvider(pinFromRoute());
     } else if (bundle) {
         browser.fetch(bundle, { signal: lifetime.signal })
             .then((r) => { if (!r.ok) throw new Error(`${r.status} ${r.statusText}`); return r.json(); })
