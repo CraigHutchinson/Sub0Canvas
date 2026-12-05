@@ -17,6 +17,7 @@
     <button class="btn" id="load-demo" data-canvas-part="load-demo" type="button">Demo</button>
   </div>
   <select id="doc-select" data-canvas-part="doc-select" aria-label="Attempt" hidden></select>
+  <div data-canvas-part="provider" hidden></div>
   <nav class="turns" id="turns" data-canvas-part="turns" aria-label="Turns"></nav>
 </header>
 <div id="problems" data-canvas-part="problems" class="problems" hidden></div>
@@ -28,6 +29,7 @@
 <div id="drop" data-canvas-part="drop" class="drop" hidden>Drop an attempt folder or turn files</div>
 <script src="src/model.js"></script>
 <script src="fixtures/demo.js"></script>
+<script src="src/provider.js"></script>
 <script src="src/view.js"></script>
 <script>
 window.S0View = window.S0CanvasViewer.mount(document.body, {

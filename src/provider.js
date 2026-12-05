@@ -1,0 +1,179 @@
+'use strict';
+
+// The provider owns authorization and the Fabric frontier. The viewer treats both the frontier and
+// page tokens as receipts. Snapshot sequences are version tokens independent of a document's turn.
+function createProviderReader(provider, { commit }) {
+    const lifetime = new AbortController();
+    const { signal } = lifetime;
+    let frontier = '{"format":"frontier-1","writers":[]}';
+    let documents = null;
+    let pending;
+
+    function snapshotRefs(refs) {
+        const result = new Map();
+        for (const { id, sequence } of refs) {
+            if (typeof id !== 'string' || !id || !(typeof sequence === 'string' && sequence || Number.isSafeInteger(sequence))
+                || result.has(id)) throw new Error('Invalid provider snapshot reference.');
+            result.set(id, sequence);
+        }
+        return result;
+    }
+
+    function receipt(value) {
+        let decoded;
+        try { if (typeof value === 'string') decoded = JSON.parse(value); }
+        catch { /* Fall through to the missing receipt error. */ }
+        if (decoded?.format !== 'frontier-1' || !Array.isArray(decoded.writers)) {
+            throw new Error('Provider changes did not return a completed frontier.');
+        }
+        return value;
+    }
+
+    async function changeCut(from) {
+        for (let attempt = 0; ; ++attempt) {
+            let cursor = null;
+            const tokens = new Set();
+            const events = [];
+            try {
+                do {
+                    const page = await provider.changes({ frontier: from, cursor, signal });
+                    if (signal.aborted) return null;
+                    for (const event of page.entries) events.push(event);
+                    if (page.next === null) {
+                        return { events, frontier: receipt(page.frontier), documents: page.documents };
+                    }
+                    if (typeof page.next !== 'string' || !page.next || tokens.has(page.next)) {
+                        throw new Error('Invalid provider continuation.');
+                    }
+                    tokens.add(page.next);
+                    cursor = page.next;
+                } while (cursor);
+            } catch (error) {
+                // The server rotated its cut while this page was in flight. Retry with the
+                // original frontier and discard every event from the incomplete attempt.
+                if (attempt || !cursor || error.code !== 'gone' || error.field !== 'cursor') throw error;
+            }
+        }
+    }
+
+    async function manifestCut() {
+        const manifest = await provider.manifest({ signal });
+        if (signal.aborted) return null;
+        if (!Array.isArray(manifest.documents)) throw new Error('Provider manifest is missing documents.');
+        return { documents: manifest.documents, frontier: manifest.frontier === undefined ? undefined : receipt(manifest.frontier) };
+    }
+
+    async function read() {
+        let manifest = documents ? null : await manifestCut();
+        if (signal.aborted) return;
+        const from = manifest?.frontier ?? frontier;
+        let changes = { events: [], frontier: from };
+        let reset = false;
+        if (provider.changes) {
+            try { changes = await changeCut(from); }
+            catch (error) {
+                if (error.code !== 'gone' || error.field !== 'frontier') throw error;
+                manifest = await manifestCut();
+                if (signal.aborted) return;
+                if (!manifest.frontier) throw error;
+                changes = await changeCut(manifest.frontier);
+                reset = true;
+            }
+        }
+        if (signal.aborted) return;
+        const refs = changes.documents ?? manifest?.documents;
+
+        let next = documents;
+        let entries;
+        if (refs !== undefined) {
+            next = new Map();
+            const wanted = snapshotRefs(refs);
+            for (const [id, sequence] of wanted) {
+                let snapshot = reset ? undefined : documents?.get(id);
+                if (snapshot?.sequence !== sequence) {
+                    const files = await provider.document({ id, sequence, signal });
+                    if (signal.aborted) return;
+                    if (!Array.isArray(files) || files.some((file) => typeof file?.path !== 'string' || typeof file.text !== 'string')) {
+                        throw new Error('Invalid snapshot entries from the provider.');
+                    }
+                    snapshot = { sequence, files };
+                }
+                next.set(id, snapshot);
+            }
+            const changed = reset || !documents || next.size !== documents.size || [...next].some(([id, snapshot]) => documents.get(id) !== snapshot);
+            if (changed) {
+                entries = [];
+                const paths = new Set();
+                for (const { files } of next.values()) {
+                    for (const file of files) {
+                        if (paths.has(file.path)) throw new Error('Provider documents share a snapshot path.');
+                        paths.add(file.path);
+                        entries.push(file);
+                    }
+                }
+            }
+        }
+        if (entries !== undefined || changes.events.length) commit({ entries, events: changes.events, frontier: changes.frontier });
+        documents = next;
+        frontier = changes.frontier;
+    }
+
+    function refresh() {
+        if (signal.aborted) return Promise.resolve();
+        pending ??= read().catch((error) => {
+            if (!signal.aborted) throw error;
+        }).finally(() => { pending = undefined; });
+        return pending;
+    }
+
+    return { refresh, close: () => lifetime.abort() };
+}
+
+// A host supplies the endpoint and schema. Operations share Fabric's request envelope.
+// A frontier crosses this binding as serialized JSON so 64-bit Lamport values stay exact.
+function createHttpProvider(url, { schema, fetch: request = globalThis.fetch } = {}) {
+    if (typeof schema !== 'string' || !schema) throw new Error('The HTTP provider needs a protocol schema.');
+    let nextId = 0;
+    async function call(op, { signal, ...params } = {}) {
+        const id = String(++nextId);
+        const response = await request(url, {
+            method: 'POST',
+            mode: 'same-origin',
+            credentials: 'same-origin',
+            redirect: 'error',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ ...params, schema, op, id }),
+            signal,
+        });
+        let reply;
+        try { reply = await response.json(); }
+        catch { throw new Error(`Provider HTTP ${response.status} returned no JSON response.`); }
+        if (reply?.schema !== schema || reply.id !== id || reply.op !== op) throw new Error('Provider response does not match the request.');
+        if (reply.ok === false && reply.error && typeof reply.error.message === 'string') {
+            const { code, field, message } = reply.error;
+            throw Object.assign(new Error(message), { code, field });
+        }
+        if (!response.ok || reply.ok !== true || !reply.at || typeof reply.at !== 'object') {
+            throw new Error(`Invalid provider response (HTTP ${response.status}).`);
+        }
+        return reply;
+    }
+
+    return {
+        manifest: (options) => call('manifest', options),
+        document: async (options) => {
+            const { id, ...rest } = options;
+            const reply = await call('document', { ...rest, document: id });
+            if (reply.document !== options.id || reply.sequence !== options.sequence) throw new Error('Provider returned a different snapshot.');
+            return reply.entries;
+        },
+        changes: (options) => call('changes', options),
+        state: (options) => call('state', options),
+        live: (options) => call('live', options),
+        command: (options) => call('command', options),
+    };
+}
+
+const canvasProviders = { createProviderReader, createHttpProvider };
+if (typeof module === 'object' && module.exports) module.exports = canvasProviders;
+else window.S0CanvasProviders = canvasProviders;

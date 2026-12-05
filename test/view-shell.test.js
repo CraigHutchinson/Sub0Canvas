@@ -3,15 +3,18 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { once } = require('node:events');
+const { createServer } = require('node:http');
+const { blobId, fileRef } = require('../tools/format/layered_doc.js');
 const { readEntries } = require('./support.js');
 const test = require('node:test');
 const vm = require('node:vm');
 
 function loadViewer() {
-    const browser = Object.assign(new EventTarget(), { AbortController, URLSearchParams });
+    const browser = Object.assign(new EventTarget(), { AbortController, URLSearchParams, setTimeout, clearTimeout });
     browser.window = browser;
     const context = vm.createContext(browser);
-    for (const file of ['model.js', 'view.js']) {
+    for (const file of ['model.js', 'provider.js', 'view.js']) {
         const filename = require.resolve('../src/' + file);
         vm.runInContext(fs.readFileSync(filename, 'utf8'), context, { filename });
     }
@@ -120,7 +123,7 @@ function makeHost(browser) {
     browser.innerHeight = 900;
     const host = new Element('main', document);
     const part = (name) => host.querySelector(`[data-canvas-part="${name}"]`);
-    for (const name of ['app', 'nav', 'centre', 'inspector', 'turns', 'doc-select', 'problems', 'drop', 'pick-dir', 'pick-files', 'load-demo']) {
+    for (const name of ['app', 'provider', 'nav', 'centre', 'inspector', 'turns', 'doc-select', 'problems', 'drop', 'pick-dir', 'pick-files', 'load-demo']) {
         const slot = new Element(name === 'doc-select' ? 'select' : 'div', document);
         slot.setAttribute('data-canvas-part', name);
         host.append(slot);
@@ -275,4 +278,95 @@ test('a turn update patches visible code and inspector without resetting reader 
     };
     viewer.render();
     assert.equal(created, 0, 'an unchanged projection creates no elements');
+});
+
+test('the live viewer receives a same-turn rewrite and late writer after HTTP reconnect', async (t) => {
+    const browser = loadViewer();
+    let retry;
+    browser.setTimeout = (callback) => { retry = callback; return 1; };
+    browser.clearTimeout = () => { retry = undefined; };
+    const { host, part } = makeHost(browser);
+    const empty = '{"format":"frontier-1","writers":[]}';
+    const first = '{"format":"frontier-1","writers":[{"namespace":"fixture","writer":"a","lamport":8}]}';
+    const second = '{"format":"frontier-1","writers":[{"namespace":"fixture","writer":"a","lamport":9007199254740993},{"namespace":"fixture","writer":"b","lamport":3}]}';
+    const sequence = (number) => ({ id: 'work', sequence: number });
+    const event = (writer, lamport, subject) => ({ kind: 'item.put@1', writer: { namespace: 'fixture', writer }, lamport, subject });
+    const entries = (revision) => {
+        const path = 'src/a.cpp';
+        const text = `int result() {
+    return ${revision};
+}
+`;
+        const textId = blobId(text);
+        return [{ path: 'work/layers/turn-1.json', text: JSON.stringify({
+            schema: 'layered-doc-1', turn: 1, files: { [path]: fileRef(revision, textId) }, texts: { [textId]: text },
+            blocks: [{ id: 'b1', name: 'result', path, signature: 'int result()', first: 1, last: 3 }],
+            eventsFrom: 0, layers: {},
+        }) }];
+    };
+    let offline = false;
+    const changes = [];
+    const requests = [];
+    const server = createServer(async (request, response) => {
+        let body = '';
+        for await (const chunk of request) body += chunk;
+        const received = JSON.parse(body);
+        const { schema, op, id, cursor, frontier } = received;
+        requests.push(received);
+        const reply = { schema, op, id, ok: true, at: {} };
+        response.setHeader('content-type', 'application/json');
+        if (op === 'manifest') Object.assign(reply, { documents: [sequence(1)] });
+        if (op === 'document') Object.assign(reply, { document: received.document, sequence: received.sequence, entries: entries(received.sequence) });
+        if (op === 'changes') {
+            changes.push({ frontier, cursor });
+            if (offline) {
+                response.statusCode = 503;
+                Object.assign(reply, { ok: false, error: { code: 'not-available', message: 'Fixture paused' } });
+            } else if (frontier === empty) Object.assign(reply, { next: null, frontier: first, entries: [event('a', 8, 'initial')] });
+            else if (frontier === first && !cursor) Object.assign(reply, { next: 'page-2', entries: [event('b', 3, 'late lane')] });
+            else if (frontier === first) Object.assign(reply, {
+                next: null, frontier: second, documents: [sequence(2)], entries: [event('a', 9, 'updated lane')],
+            });
+            else Object.assign(reply, { next: null, frontier: second, entries: [] });
+        }
+        response.end(JSON.stringify(reply));
+    });
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    t.after(() => new Promise((resolve) => server.close(resolve)));
+    const provider = browser.S0CanvasProviders.createHttpProvider(`http://127.0.0.1:${server.address().port}/provider`, { schema: 'fixture-1', fetch });
+    const viewer = browser.S0CanvasViewer.mount(host, { provider });
+    t.after(() => viewer.destroy());
+
+    await viewer.refreshProvider();
+    const code = part('centre').querySelector('.code');
+    assert.match(code.textContent, /return 1/);
+    code.querySelector('.blockhead').click();
+    code.scrollTop = 84;
+    offline = true;
+    await viewer.refreshProvider();
+    assert.match(part('provider').textContent, /Provider unavailable/);
+    assert.match(code.textContent, /return 1/);
+
+    offline = false;
+    assert.equal(typeof retry, 'function');
+    await retry();
+    assert.match(part('provider').textContent, /Connected/);
+    assert.match(part('provider').textContent, /late lane.*updated lane/);
+    assert.equal(viewer.state.turn, 1);
+    assert.equal(viewer.state.block, 'b1');
+    assert.ok(part('centre').querySelector('.code') === code);
+    assert.equal(code.scrollTop, 84);
+    assert.match(code.textContent, /return 2/);
+    await viewer.refreshProvider();
+    assert.deepEqual(changes, [
+        { frontier: empty, cursor: null },
+        { frontier: first, cursor: null },
+        { frontier: first, cursor: null },
+        { frontier: first, cursor: 'page-2' },
+        { frontier: second, cursor: null },
+    ]);
+    assert.deepEqual(requests.filter((req) => req.op === 'document').map((req) => [req.document, req.sequence]), [['work', 1], ['work', 2]]);
+    viewer.destroy();
+    assert.equal(retry, undefined);
 });

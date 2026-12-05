@@ -5,7 +5,7 @@ backbone of the portal view"). The squad's side of the whole milestone is its [b
 
 Backlog: item 1. Design (why, and the whole plan across repositories): Sub0Squad's
 [canvas-front-door.md](https://github.com/CraigHutchinson/Sub0Squad/blob/main/docs/sessions/canvas-front-door.md). **This brief holds Sub0Canvas's work items
-and their status**; if the two lists differ, this one is current. Planned 2026-12-01; nothing of it is built.
+and their status**; if the two lists differ, this one is current. Planned 2026-12-01.
 
 ## Goal
 
@@ -27,7 +27,7 @@ Sizes: small (Haiku-class), medium (Sonnet-class). Each item is a change of its 
 |---|---|---|---|---|---|
 | FD1a | **Mountable shell:** a composable entry page, a router over the URL, panes mounted into a host instead of one global state on fixed ids | medium | a host page mounts the shell without `fixtures/demo.js` | F1 | built |
 | FD1b | **Keyed patching** of the code and inspector panes | medium | an update leaves scroll, folds and typed text where they were | F1 | built |
-| FD2 | **Provider seam:** a static provider (an opened folder; the folder filter in `src/view.js` drops every other file today, and `?bundle=` needs a served page) and an HTTP one: manifest, documents, changes after a frontier, a typed state read, commands, connection state. **Live feeds, and a growing text among them** (a model reply still being written, thinking and answer apart; the design, section 4.4): appends from an offset, a cut said and never a silent gap, the end handing over to the durable record by the same key, readable before any document exists; and one generic **text stream** renderer for it. A snapshot sequence that is not `turn-N` alone (a turn is one model call, and a producer rewrites its snapshot within it) | medium | a fixture provider appends a snapshot and an event after load and the page shows them without reload; text appended to a feed appears as it arrives, with no document loaded, and a reader that reconnects gets what it missed | F1 | open |
+| FD2 | **Provider seam:** a static provider (an opened folder; the folder filter in `src/view.js` drops every other file today, and `?bundle=` needs a served page) and an HTTP one: manifest, documents, changes after a frontier, a typed state read, commands, connection state. **Live feeds, and a growing text among them** (a model reply still being written, thinking and answer apart; the design, section 4.4): appends from an offset, a cut said and never a silent gap, the end handing over to the durable record by the same key, readable before any document exists; and one generic **text stream** renderer for it. A snapshot sequence that is not `turn-N` alone (a turn is one model call, and a producer rewrites its snapshot within it) | medium | a fixture provider appends a snapshot and an event after load and the page shows them without reload; text appended to a feed appears as it arrives, with no document loaded, and a reader that reconnects gets what it missed | F1 | Snapshot and event reader built against a loopback HTTP fixture. Growing-text feeds, offline replay of live records, and the policy-filtered native store endpoint remain open |
 | FD3 | **`activity.touch@1`** (the design, section 4.2): writer and reader with conformance vectors, the projection of touches per subject (C++), the selector over targets | medium | the vectors round-trip; a two-lane fixture gives each lane its own newest focus | F1 | open |
 | FD4 | **Follow** (4.3): following, held, pinned, free; active now; dwell policy as data; the URL form with a frontier | medium | following lane A, an event of lane B moves nothing; a click holds and counts; a late event changes nothing under a pin | F1 | open |
 | FD5 | **Extension registry:** `extension-1` as data, pages and panels composed of shell renderers, a fixture extension, a check that the shell code (`src/`, `index.html`) names no consumer. **Starts by settling the contract's home** with Fabric W7 and the panel contract in [MODULES.md](../MODULES.md) | medium | the fixture's page and panel appear with it and are absent without it | F1 | open |
@@ -52,7 +52,19 @@ The static shell accepts `S0CanvasViewer.mount(host, options)`. The host supplie
 `index.html`. Each instance owns its pane state and accepts folder or bundle entries through `load(entries)`. The optional route reads and
 replaces the hash and subscribes to changes. The standalone page supplies the URL adapter, while embedded hosts can omit it. Call `destroy()`
 to remove the instance's handlers and release its panes. The shell tests mount independent hosts and switch turns in the demo while checking retained
-code rows, inspector history, folder folds, scroll, and the focused search input. FD2 still owns receiving updates, and F5 owns windowed lists.
+code rows, inspector history, folder folds, scroll, and the focused search input. F5 owns windowed lists.
+
+The shell's provider option reads a manifest, exact snapshots, and completed changes. It exposes connection state and retries with the last
+committed Fabric frontier. A document version is independent of its turn number. The reader applies event pages only after the final frontier
+and every required snapshot have arrived. A gone page is retried from the same frontier. A gone frontier can be recovered from a new
+snapshot manifest that supplies a consistent frontier. Opening a local folder or bundle and destroying the viewer stop the live reader.
+
+The loopback test exercises the [shared request envelope](https://github.com/CraigHutchinson/Sub0Fabric/blob/main/docs/CONTRACTS.md#7-the-request-envelope)
+with a fixture schema. The host supplies the endpoint and schema. The reader treats the serialized `frontier-1` as opaque and preserves
+large Lamport values byte for byte. The fixture's wire fields are provisional until the production endpoint and Fabric W4 transport are wired.
+The endpoint must supply the complete set of visible document versions when it changes and return E7/FD12's policy-filtered store cuts.
+The reader does not filter or re-order store events. Sub0Canvas still needs the native endpoint and its visibility reconciliation, a growing
+text renderer with offset replay and durable handoff, and offline replay of the same live fixture records.
 
 **First slice, F1a:** a hand-written fixture of one run with two concurrent lanes (snapshots and touches, appended while the page is open) and a fixture
 extension, with FD1a to FD5, E7 and FD12, and no consumer. The consumer's half is in the design, section 9.

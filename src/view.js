@@ -7,7 +7,7 @@
 'use strict';
 
 function mountCanvasViewer(host, options = {}) {
-    const { demo, route, bundle } = options;
+    const { demo, route, bundle, provider, providerPollMs = 1000 } = options;
     const document = host.ownerDocument;
     const browser = document.defaultView;
     const M = browser.S0Model;
@@ -17,13 +17,15 @@ function mountCanvasViewer(host, options = {}) {
         if (!parts[name]) throw new Error(`Canvas viewer host is missing the "${name}" part.`);
     }
     const part = (name) => parts[name];
+    const providerPart = host.querySelector('[data-canvas-part="provider"]');
     const lifetime = new browser.AbortController();
     const on = (target, event, callback) => target.addEventListener(event, callback, { signal: lifetime.signal });
     const routeHash = () => route?.read() ?? '';
     part('load-demo').hidden = !demo;
     part('drop').hidden = true;
 
-    const state = { docs: [], doc: null, docIdx: 0, turn: 0, centre: 'code', file: '', block: '', item: '', a: 0, fix: '', trace: '', unified: '', open: new Set() };
+    const documentView = () => ({ turn: 0, centre: 'code', file: '', block: '', item: '', a: 0, fix: '', trace: '', unified: '' });
+    const state = { docs: [], doc: null, docIdx: 0, ...documentView(), open: new Set(), connection: null, events: [] };
 
     // ---- tiny DOM helper --------------------------------------------------------------------------------------------------------------------------
 
@@ -170,15 +172,89 @@ function mountCanvasViewer(host, options = {}) {
     function load(entries, source = 'the host') {
         if (lifetime.signal.aborted) return;
         const { docs, problems } = M.loadEntries(entries);
-        const box = part('problems');
         if (!docs.length) problems.unshift(`No layers/turn-N.json found in ${source} (${entries.length} files read).`);
-        box.hidden = !problems.length;
-        put(box, ...problems.slice(0, 20).map((p) => h('div', null, p)), problems.length > 20 ? h('div', null, `… and ${problems.length - 20} more`) : null);
+        showProblems(problems);
         if (!docs.length) return;
+        disconnectProvider();
         state.docs = docs;
         if (route && source !== 'hash' && source !== 'demo' && source !== 'bundle') route.replace('');
         readHash();
         render();
+    }
+
+    function showProblems(problems) {
+        const box = part('problems');
+        box.hidden = !problems.length;
+        put(box, ...problems.slice(0, 20).map((p) => h('div', null, p)), problems.length > 20 ? h('div', null, `… and ${problems.length - 20} more`) : null);
+    }
+
+    let providerReader;
+    let providerTimer;
+    let providerPending;
+    let providerEverOpened = false;
+
+    function renderProvider() {
+        if (!providerPart) return;
+        providerPart.hidden = !state.connection;
+        if (!state.connection) { put(providerPart); return; }
+        const { status, error } = state.connection;
+        put(providerPart,
+            h('span', { role: 'status', title: error }, status),
+            error ? h('button', { class: 'btn small', onclick: refreshProvider }, 'Retry provider') : null,
+            state.events.length ? h('details', { key: 'provider-events' },
+                h('summary', null, `Latest changes (${state.events.length})`),
+                state.events.map((event) => h('div', null, event.kind, ' ', event.subject))) : null);
+    }
+
+    function acceptProviderCut({ entries, events }) {
+        if (entries !== undefined) {
+            const { docs, problems } = M.loadEntries(entries);
+            if (entries.length && !docs.length) throw new Error('The provider snapshot has no Canvas document.');
+            const previous = state.doc;
+            state.docs = docs;
+            const existing = previous ? docs.findIndex((doc) => doc.name === previous.name) : -1;
+            if (existing >= 0) {
+                state.docIdx = existing;
+                state.doc = docs[existing];
+                state.turn = M.pickTurn(state.doc.turnNumbers, state.turn);
+            } else {
+                Object.assign(state, documentView(), { doc: docs[0] ?? null, docIdx: 0 });
+                if (!previous && !providerEverOpened && docs.length) readHash();
+                if (state.doc) state.turn = M.pickTurn(state.doc.turnNumbers, state.turn);
+            }
+            providerEverOpened ||= docs.length > 0;
+            state.events = [];
+            showProblems(problems);
+            render();
+        }
+        if (events.length) state.events = events;
+    }
+
+    function refreshProvider() {
+        if (!providerReader) return Promise.resolve();
+        if (providerPending) return providerPending;
+        const reader = providerReader;
+        if (providerTimer !== undefined) browser.clearTimeout(providerTimer);
+        providerPending = reader.refresh().then(
+            () => { if (providerReader === reader) state.connection = { status: 'Connected' }; },
+            (error) => { if (providerReader === reader) state.connection = { status: 'Provider unavailable', error: error.message }; },
+        ).finally(() => {
+            providerPending = undefined;
+            if (providerReader !== reader) return;
+            renderProvider();
+            if (provider.changes && providerPollMs > 0) providerTimer = browser.setTimeout(refreshProvider, providerPollMs);
+        });
+        return providerPending;
+    }
+
+    function disconnectProvider() {
+        providerReader?.close();
+        providerReader = undefined;
+        if (providerTimer !== undefined) browser.clearTimeout(providerTimer);
+        providerTimer = undefined;
+        state.connection = null;
+        state.events = [];
+        renderProvider();
     }
 
     const readFile = (file, path) => file.text().then((text) => ({ path, text }));
@@ -271,6 +347,7 @@ function mountCanvasViewer(host, options = {}) {
         const doc = state.doc;
         part('app').classList.toggle('empty', !doc);
         if (!doc) {
+            renderDocSelect();
             put(part('nav'));
             put(part('inspector'));
             put(part('turns'));
@@ -695,10 +772,16 @@ function mountCanvasViewer(host, options = {}) {
 
     const unsubscribe = route?.subscribe(() => {
         if (state.docs.length) { readHash(); render(); }
-        else if (routeHash().length > 1) loadDemo(true);
+        else if (!providerReader && routeHash().length > 1) loadDemo(true);
     });
 
-    if (bundle) {
+    if (provider) {
+        state.connection = { status: 'Connecting' };
+        providerReader = browser.S0CanvasProviders.createProviderReader(provider, { commit: acceptProviderCut });
+        render();
+        renderProvider();
+        refreshProvider();
+    } else if (bundle) {
         browser.fetch(bundle, { signal: lifetime.signal })
             .then((r) => { if (!r.ok) throw new Error(`${r.status} ${r.statusText}`); return r.json(); })
             .then((entries) => load(entries, 'bundle'))
@@ -714,12 +797,13 @@ function mountCanvasViewer(host, options = {}) {
     function destroy() {
         if (lifetime.signal.aborted) return;
         lifetime.abort();
+        disconnectProvider();
         unsubscribe?.();
         for (const name of ['nav', 'centre', 'inspector', 'turns', 'problems', 'doc-select']) put(part(name));
         for (const name of ['problems', 'doc-select', 'load-demo', 'drop']) part(name).hidden = true;
     }
 
-    return { load, state, render, destroy };
+    return { load, state, render, refreshProvider, destroy };
 }
 
 function canvasBrowserRoute(browser) {
