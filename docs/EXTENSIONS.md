@@ -1,8 +1,7 @@
 # Canvas viewer extensions
 
-The browser shell accepts an array of `extension-1` manifests. This is the provisional contract in Canvas for Fabric W7 to adopt. The shell implements the
-manifest in [src/extensions.js](../src/extensions.js) and supplies all DOM, navigation and rendering. An extension contains JSON data and can name layers
-of the current document and turn. Titles and item names are rendered as text.
+Canvas is the provisional home of `extension-1` and `view-spec-1` for Fabric W7, as recorded in [DECISIONS.md](DECISIONS.md#9-open-decisions).
+[src/extensions.js](../src/extensions.js) validates the data and resolves manifest references. The shell owns navigation and DOM rendering.
 
 ## Manifest
 
@@ -10,7 +9,7 @@ Use [the fixture](../fixtures/front-door/extension.json) as a complete sample. T
 
 | Array | Entry fields | Behavior |
 | --- | --- | --- |
-| `views` | `id`, `title`, `layer`, `renderer` | `list@1` renders the first 100 item titles, in layer order. The view reports an empty layer or omitted rows. An unavailable renderer visibly falls back to this list. |
+| `views` | [`view-spec-1`](#view-specification) objects | Views read a declared layer at the current turn using a registered renderer. |
 | `pages` | `id`, `title`, `views` | The sidebar links to the page by title. The center renders its named views in order. The route uses the qualified `page=<extension>/<id>` alongside the document and turn. A route whose page is unavailable says so. |
 | `panels` | `id`, `title`, `slot`, `view` | The shell places the named view in the `nav` or `inspector` dock alongside the shell's controls. |
 
@@ -20,6 +19,21 @@ resolve inside the declaring extension. Labels, layer names and renderer names m
 string code units. The registry rejects undeclared fields and invalid references. Script, markup, styles, callbacks and network requests are outside the
 declaration.
 
+## View specification
+
+| Field | Meaning |
+| --- | --- |
+| `schema`, `id`, `label` | Required. Use `view-spec-1`, a manifest-local identifier and a display heading. |
+| `layer`, `renderer` | Required. Read this layer at the current turn. Registered renderers are `list@1` and `table@1`. An unavailable renderer falls back to the list and explains why. |
+| `title`, `lines` | Optional field selectors for each list row. Defaults are `title` and no extra lines. |
+| `columns` | Optional ordered table columns, each with a `label` and a `field` selector. The default table has one Item column using the title selector. |
+| `budget` | Optional `rows` and `chars`. Defaults and maxima are 100 rows and 32,768 UTF-16 code units of item text per view. Each cell uses at most 512 code units. |
+
+A field names an item's `id`, `number`, `kind`, `title`, `detail`, `source`, `state`, or a nested own property under `data`. The path
+contains up to five components. The projection reads strings, numbers and booleans and renders them as text. Both renderers share the same
+row projection and preserve layer order. The reader inspects at most the row budget and up to 12 fields per row. It stops visiting rows when
+it uses its text budget and reports shortened fields and omitted rows. Column headings and other UI labels have their own manifest limits.
+
 ## Hosts and providers
 
 Load `src/extensions.js` before `src/view.js`. A local host can supply `S0CanvasViewer.mount(host, { extensions })` and load regular Canvas entries.
@@ -28,9 +42,8 @@ normal change cut retains the current array, and an empty array removes the cont
 is authoritative. An invalid provider declaration reports a connection error and retains the prior registry. An in-session pin holds its displayed
 contributions until unpin. Opening local entries detaches the provider and returns to the host's registry.
 
-Run `npm run serve` and open `/?extension=fixture` on the viewer origin. In **Findings**, the page and **Review queue** panel draw from the demo's
-review layer at the selected turn. Use `/` and **Demo** to open the same document in the plain shell. Folder opening through `file://` still works.
-The fixture is also exercised through the host API and a fixture provider in [test/view-shell.test.js](../test/view-shell.test.js).
+Run `npm run serve` and open `/?extension=fixture` on the viewer origin. In **Findings**, a list and table draw from the demo's review layer
+at the selected turn. **Review queue** reuses the list in the inspector. Use `/` and **Demo** to open the same document in the plain shell.
+Folder opening through `file://` still works. The fixture is exercised through the host API and a fixture provider in [test/view-shell.test.js](../test/view-shell.test.js).
 
-The [front-door plan](sessions/canvas-front-door.md) tracks the independent `view-spec-1` contract, shared renderer registry, additional read sources and
-renderers, and offline replay. The current manifest only composes lists from layers available in the open document.
+The [front-door plan](sessions/canvas-front-door.md) tracks graph layout, additional read sources and renderer commands.

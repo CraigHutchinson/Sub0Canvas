@@ -2,10 +2,17 @@
   "schema": "extension-1",
   "id": "review-fixture",
   "views": [
-    { "id": "findings", "title": "Review findings", "layer": "review", "renderer": "list@1" }
+    { "schema": "view-spec-1", "id": "findings", "label": "Review findings", "layer": "review", "renderer": "list@1",
+      "lines": ["state"] },
+    { "schema": "view-spec-1", "id": "findings-table", "label": "Finding details", "layer": "review", "renderer": "table@1",
+      "columns": [
+        { "label": "Finding", "field": "title" },
+        { "label": "Kind", "field": "kind" },
+        { "label": "State", "field": "state" }
+      ] }
   ],
   "pages": [
-    { "id": "findings", "title": "Findings", "views": ["findings"] }
+    { "id": "findings", "title": "Findings", "views": ["findings", "findings-table"] }
   ],
   "panels": [
     { "id": "review", "title": "Review queue", "slot": "inspector", "view": "findings" }

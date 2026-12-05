@@ -17,6 +17,7 @@ Released: **v0.5.0**. Sub0Squad builds from `main` while both are in development
 | store-backed layers in snapshots, queries and scoped live/archive/replay, typed backlinks, and viewer layer metadata and links | [LAYERED_DOCUMENT.md](LAYERED_DOCUMENT.md), [scoped layer cuts](QUERY.md#scoped-document-layers) |
 | views and sessions: pinned and tip workers, four refresh forms, containment | [VIEWS.md](VIEWS.md) section 8 |
 | Web layer viewer and interactive demo | [README.md](../README.md#web-viewer-for-layered-documents), [K0.md](K0.md) |
+| versioned extension views with bounded list and table renderers | [EXTENSIONS.md](EXTENSIONS.md) |
 | Web, C++ Qt and Python Qt viewers for pinned Git revisions | [GIT_SOURCE.md](GIT_SOURCE.md#pinned-browse-sessions), [desktop walkthrough](../README.md#optional-native-desktop-viewer) |
 | the native block-table protocol (`sub0canvas_protocol`), the Wasm reader proof, the opt-in C++26 verifier | [NATIVE_PROTOCOL.md](NATIVE_PROTOCOL.md) |
 | the mock squad: a consumer project over the public API, 22 scenarios, the consumer contract | [MOCK_SQUAD.md](MOCK_SQUAD.md) |

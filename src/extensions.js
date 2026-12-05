@@ -1,15 +1,94 @@
 // Compile extension-1 data into qualified shell contributions. The viewer owns all rendering.
 'use strict';
 
+const viewLimits = Object.freeze({ rows: 100, chars: 32_768 });
+const maxFields = 12;
+const maxCellChars = 512;
+const scalarFields = new Set(['id', 'number', 'kind', 'title', 'detail', 'source', 'state']);
+
+const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const id = (value) => typeof value === 'string' && /^[a-z][a-z0-9-]{0,63}$/.test(value);
+const label = (value) => typeof value === 'string' && value.trim().length > 0 && value.length <= 160;
+const fields = (value, required, optional = []) => isRecord(value) && required.every((name) => Object.hasOwn(value, name)) &&
+    Object.keys(value).every((name) => required.includes(name) || optional.includes(name));
+const requireData = (condition, message) => { if (!condition) throw new Error('Canvas extension: ' + message); };
+
+function fieldPath(value) {
+    requireData(typeof value === 'string' && value.length <= 160, 'invalid view field.');
+    const path = value.split('.');
+    requireData(scalarFields.has(value) || (path[0] === 'data' && path.length >= 2 && path.length <= 5 &&
+        path.slice(1).every((part) => /^[A-Za-z_][A-Za-z_0-9-]*$/.test(part))), 'invalid view field.');
+    return path;
+}
+
+function compileViewSpec(view) {
+    requireData(fields(view, ['schema', 'id', 'label', 'layer', 'renderer'], ['title', 'lines', 'columns', 'budget']) &&
+        view.schema === 'view-spec-1' && id(view.id) && label(view.label) && label(view.layer) && label(view.renderer), 'invalid view-spec-1.');
+    const { title = 'title', lines = [], columns, budget = {} } = view;
+    requireData(Array.isArray(lines) && lines.length < maxFields, 'invalid view lines.');
+    requireData(fields(budget, [], ['rows', 'chars']), 'invalid view budget.');
+    const { rows = viewLimits.rows, chars = viewLimits.chars } = budget;
+    requireData(Number.isSafeInteger(rows) && rows >= 1 && rows <= viewLimits.rows &&
+        Number.isSafeInteger(chars) && chars >= 1 && chars <= viewLimits.chars, 'invalid view budget.');
+
+    const titlePath = fieldPath(title);
+    let tableFields = [{ label: 'Item', path: titlePath }];
+    if (columns !== undefined) {
+        requireData(Array.isArray(columns) && columns.length > 0 && columns.length <= maxFields, 'invalid view columns.');
+        tableFields = Array.from(columns, (column) => {
+            requireData(fields(column, ['label', 'field']) && label(column.label), 'invalid view column.');
+            return { label: column.label, path: fieldPath(column.field) };
+        });
+    }
+    return {
+        id: view.id, label: view.label, layer: view.layer, renderer: view.renderer,
+        listFields: [titlePath, ...Array.from(lines, fieldPath)], tableFields, budget: { rows, chars },
+    };
+}
+
+function readField(item, path) {
+    let value = item;
+    for (const part of path) {
+        if (!isRecord(value) || !Object.hasOwn(value, part)) return '';
+        value = value[part];
+    }
+    return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ? String(value) : '';
+}
+
+function clipCell(text, limit) {
+    if (text.length <= limit) return text;
+    if (limit === 0) return '';
+    let end = limit - 1;
+    const last = text.charCodeAt(end - 1);
+    if (last >= 0xd800 && last <= 0xdbff) --end;
+    return text.slice(0, end) + '…';
+}
+
+// Renderers share the same bounded read. The array length accounts for omitted rows
+// without inspecting them. Text limits count UTF-16 code units, including ellipses.
+function projectViewRows(items, paths, budget) {
+    const rows = [];
+    let remaining = budget.chars;
+    let shortened = 0;
+    const stop = Math.min(items.length, budget.rows);
+    for (let index = 0; index < stop && remaining > 0; ++index) {
+        const item = items[index];
+        const cells = paths.map((path) => {
+            const text = readField(item, path);
+            const cell = clipCell(text, Math.min(maxCellChars, remaining));
+            shortened += cell.length < text.length ? 1 : 0;
+            remaining -= cell.length;
+            return cell;
+        });
+        rows.push({ key: item.id, cells });
+    }
+    return { rows, total: items.length, shortened };
+}
+
 function compileCanvasExtensions(extensions) {
     const ids = new Set();
     const pages = new Map();
     const panels = [];
-    const id = (value) => typeof value === 'string' && /^[a-z][a-z0-9-]{0,63}$/.test(value);
-    const label = (value) => typeof value === 'string' && value.trim().length > 0 && value.length <= 160;
-    const fields = (value, names) => value && typeof value === 'object'
-        && Object.keys(value).length === names.length && names.every((name) => Object.hasOwn(value, name));
-    const requireData = (condition, message) => { if (!condition) throw new Error('Canvas extension: ' + message); };
 
     requireData(Array.isArray(extensions), 'expected an array of extension-1 manifests.');
     for (const extension of extensions) {
@@ -20,11 +99,10 @@ function compileCanvasExtensions(extensions) {
         ids.add(extension.id);
         const views = new Map();
         const panelIds = new Set();
-        for (const view of extension.views) {
-            requireData(fields(view, ['id', 'title', 'layer', 'renderer']) && id(view.id)
-                && label(view.title) && label(view.layer) && label(view.renderer), `invalid view in "${extension.id}".`);
+        for (const spec of extension.views) {
+            const view = compileViewSpec(spec);
             requireData(!views.has(view.id), `duplicate view "${extension.id}/${view.id}".`);
-            views.set(view.id, { id: view.id, title: view.title, layer: view.layer, renderer: view.renderer });
+            views.set(view.id, view);
         }
         for (const page of extension.pages) {
             requireData(fields(page, ['id', 'title', 'views']) && id(page.id) && label(page.title)
@@ -47,6 +125,6 @@ function compileCanvasExtensions(extensions) {
     return { pages, panels };
 }
 
-const canvasExtensions = { compile: compileCanvasExtensions };
+const canvasExtensions = { compile: compileCanvasExtensions, compileViewSpec, projectViewRows };
 if (typeof module === 'object' && module.exports) module.exports = canvasExtensions;
 else window.S0CanvasExtensions = canvasExtensions;

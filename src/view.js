@@ -1206,23 +1206,41 @@ function mountCanvasViewer(host, options = {}) {
             h('button', { class: 'btn icon', disabled: i >= turns.length - 1, title: 'Next turn', onclick: () => set({ turn: turns[i + 1] }) }, '▶'));
     }
 
+    const viewRenderers = new Map([
+        ['list@1', (view, items) => {
+            const result = browser.S0CanvasExtensions.projectViewRows(items, view.listFields, view.budget);
+            return { ...result, body: h('ul', { class: 'view-list' }, result.rows.map(({ key, cells: [title, ...lines] }) =>
+                h('li', { key }, h('strong', null, title || '—'),
+                    lines.filter(Boolean).map((line) => h('div', { class: 'muted' }, line))))) };
+        }],
+        ['table@1', (view, items) => {
+            const result = browser.S0CanvasExtensions.projectViewRows(items, view.tableFields.map((column) => column.path), view.budget);
+            return { ...result, body: h('div', { class: 'view-table-scroll' },
+                h('table', { class: 'view-table', 'aria-label': view.label },
+                    h('thead', null, h('tr', null, view.tableFields.map((column) => h('th', { scope: 'col' }, column.label)))),
+                    h('tbody', null, result.rows.map(({ key, cells }) => h('tr', { key },
+                        cells.map((cell) => h('td', null, cell || '—'))))))) };
+        }],
+    ]);
+
     function extensionView(view, heading) {
         const layers = turn().layers;
         const items = Object.hasOwn(layers, view.layer) ? layers[view.layer] : [];
-        const maxRows = 100;
+        const renderer = viewRenderers.get(view.renderer);
+        const { rows, total, shortened, body } = (renderer ?? viewRenderers.get('list@1'))(view, items);
         return h('section', { class: 'extension-view', key: view.id },
             heading,
-            view.renderer !== 'list@1' ? h('p', { class: 'muted' }, `Renderer "${view.renderer}" unavailable. Showing a list.`) : null,
-            items.length ? h('ul', null, items.slice(0, maxRows).map((item) => h('li', null, String(item.title ?? item.id ?? 'Untitled item'))))
-                : h('p', { class: 'muted' }, 'No items at this turn.'),
-            items.length > maxRows ? h('p', { class: 'muted' }, `Showing ${maxRows} of ${items.length} items.`) : null);
+            renderer ? null : h('p', { class: 'muted' }, `Renderer "${view.renderer}" unavailable. Showing a list.`),
+            rows.length ? body : h('p', { class: 'muted' }, 'No items at this turn.'),
+            rows.length < total ? h('p', { class: 'muted' }, `Showing ${rows.length} of ${total} items.`) : null,
+            shortened ? h('p', { class: 'muted' }, 'Field text shortened.') : null);
     }
 
     function renderExtensionPage() {
         const page = extensions.pages.get(state.page);
         put(part('centre'), h('section', { class: 'extension-page', key: state.page },
             h('h1', null, page?.title ?? 'Extension page unavailable'),
-            page?.views.map((view) => extensionView(view, h('h2', null, view.title)))));
+            page?.views.map((view) => extensionView(view, h('h2', null, view.label)))));
     }
 
     function extensionPages() {

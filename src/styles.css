@@ -58,6 +58,11 @@ h3 { font-size: 13px; margin: 18px 0 6px; }
 .extension-panel { border-top: 1px solid var(--line); margin-top: 10px; }
 .extension-view { overflow-wrap: anywhere; }
 .extension-view ul { margin: 6px 0; padding-inline-start: 20px; }
+.view-list li { margin-block: 4px; }
+.view-table-scroll { overflow: auto; }
+.view-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.view-table th, .view-table td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: start; vertical-align: top; }
+.view-table th { color: var(--muted); }
 
 /* Live text */
 .streams { max-height: 38vh; overflow: auto; background: var(--panel); border-bottom: 1px solid var(--line); padding: 0 14px; }

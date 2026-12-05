@@ -7,7 +7,7 @@ const { once } = require('node:events');
 const { createServer } = require('node:http');
 const { blobId, fileRef } = require('../tools/format/layered_doc.js');
 const { readEntries } = require('./support.js');
-const { compile: compileExtensions } = require('../src/extensions.js');
+const { compile: compileExtensions, compileViewSpec, projectViewRows } = require('../src/extensions.js');
 const test = require('node:test');
 const vm = require('node:vm');
 
@@ -265,9 +265,76 @@ test('extension declarations reject executable fields and identify a renderer fa
     const viewer = browser.S0CanvasViewer.mount(host, { extensions: [extension] });
     viewer.load(extensionEntries());
     assert.match(part('inspector').textContent, /Renderer "unavailable@1" unavailable.*<sample finding>/);
-    extension.views[0].title = 'Changed outside the registry';
+    extension.views[0].label = 'Changed outside the registry';
     part('nav').querySelector('button.extension-page-link').click();
     assert.match(part('centre').textContent, /Review findings/);
+    viewer.destroy();
+});
+
+test('view projection visits only its bounded window and reads own scalar fields', () => {
+    const base = fixtureExtension.views[0];
+    assert.throws(() => compileViewSpec({ ...base, columns: [{ label: 'Invalid', field: 'data.run()' }] }), /invalid view field/);
+    assert.throws(() => compileViewSpec({ ...base, template: '<script>' }), /invalid view-spec-1/);
+    assert.throws(() => compileViewSpec({ ...base, budget: { rows: 101 } }), /invalid view budget/);
+    assert.throws(() => compileViewSpec({ ...base, budget: { chars: 0 } }), /invalid view budget/);
+    assert.throws(() => compileViewSpec({ id: base.id, title: base.label, layer: base.layer, renderer: base.renderer }), /invalid view-spec-1/);
+
+    const view = compileViewSpec({ ...base, lines: ['data.inherited', 'data.explicit'], budget: { rows: 2, chars: 3 } });
+    const items = new Proxy({ length: 10_000, 0: { id: 'edge', title: '🙂xyz', data: Object.assign(Object.create({ inherited: 'hidden' }), { explicit: 0 }) },
+        1: { id: 'blank', title: 'later' } }, {
+        get(target, key) {
+            assert.ok(Object.hasOwn(target, key), 'projection read past its window');
+            return target[key];
+        },
+    });
+    const row = projectViewRows(items, view.listFields, view.budget);
+    assert.deepEqual(row, { total: 10_000, shortened: 2, rows: [{ key: 'edge', cells: ['🙂…', '', ''] }] });
+
+    const own = compileViewSpec({ ...base, lines: ['data.inherited', 'data.explicit'], budget: { rows: 1 } });
+    assert.deepEqual(projectViewRows(items, own.listFields, own.budget).rows[0].cells, ['🙂xyz', '', '0']);
+});
+
+test('versioned specifications render one declared layer as a list and an accessible table within their budgets', () => {
+    const browser = loadViewer();
+    const { host, part } = makeHost(browser);
+    const entries = makeEntries([1]);
+    const turn = JSON.parse(entries[0].text);
+    turn.layers.review = [
+        { id: 'first', title: 'First finding', state: 'held', data: { score: 0, verified: false, notes: '<audit>' }, anchors: [] },
+        { id: 'second', title: 'Second finding', state: 'open', data: { notes: 'x'.repeat(100) }, anchors: [] },
+        { id: 'third', title: 'Outside budget', anchors: [] },
+    ];
+    entries[0].text = JSON.stringify(turn);
+
+    const spec = {
+        schema: 'view-spec-1', label: 'Audit', layer: 'review', title: 'title', lines: ['state', 'data.notes'],
+        columns: [
+            { label: 'Finding', field: 'title' }, { label: 'Score', field: 'data.score' },
+            { label: 'Verified', field: 'data.verified' }, { label: 'Notes', field: 'data.notes' },
+        ],
+        budget: { rows: 2, chars: 48 },
+    };
+    const extension = {
+        schema: 'extension-1', id: 'audit-fixture',
+        views: [
+            { ...spec, id: 'audit-list', renderer: 'list@1' },
+            { ...spec, id: 'audit-table', renderer: 'table@1' },
+        ],
+        pages: [{ id: 'audit', title: 'Audit evidence', views: ['audit-list', 'audit-table'] }], panels: [],
+    };
+    const route = { read: () => '#turn=1&page=audit-fixture%2Faudit', replace() {}, subscribe() {} };
+    const viewer = browser.S0CanvasViewer.mount(host, { demo: entries, extensions: [extension], route });
+    const centre = part('centre');
+    const table = centre.querySelector('table');
+    assert.ok(table);
+    assert.equal(table.querySelector('th').attributes.get('scope'), 'col');
+    assert.equal(table.querySelector('tbody').childNodes.length, 2);
+    assert.match(table.textContent, /FindingScoreVerifiedNotesFirst finding0false<audit>/);
+    assert.match(centre.querySelector('ul').textContent, /First finding.*held.*<audit>/);
+    assert.match(centre.textContent, /Showing 2 of 3 items/);
+    assert.match(centre.textContent, /Field text shortened/);
+    assert.doesNotMatch(centre.textContent, /Outside budget|x{30}/);
+    assert.equal(centre.querySelector('audit'), null);
     viewer.destroy();
 });
 

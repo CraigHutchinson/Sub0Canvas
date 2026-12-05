@@ -122,6 +122,11 @@ No function, type or behaviour is removed, and output is byte for byte the same.
   before any write, partial mode included, and `SEARCH` is no longer read inside a `FILE` body. A consumer's prompts must teach these forms.
 * **Behaviour: claims.** Region and block claims exclude each other by source nesting; bind a region claim with `bindClaimRegions` before taking it.
 
+## Next release breaking: viewer declarations
+
+* Entries in `extension-1.views` use `schema: "view-spec-1"`. Move the former display `title` to `label`. The optional `title` now
+  selects the field that heads each list row. Page and panel view IDs keep the same manifest-local addressing.
+
 ## Coordination
 
 * The tier 0 engine (a local 35B behind llama-server on `127.0.0.1:8092`) is shared between sessions. Never restart or retune it, and never start a
