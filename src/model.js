@@ -110,16 +110,18 @@
 
     const trimSlash = (s) => s.replace(/\/+$/, '');
 
+    function normaliseLayers(layers) {
+        return Object.fromEntries(Object.entries(layers).map(([name, items]) => [name, (items || []).map((it, i) => ({
+            ...it,
+            number: Number.isInteger(it.number) ? it.number : i + 1,
+            tags: Array.isArray(it.tags) ? it.tags.filter((tag) => typeof tag === 'string') : [],
+            links: Array.isArray(it.links) ? it.links.filter((link) => typeof link?.kind === 'string' && typeof link.key === 'string') : [],
+            anchors: (it.anchors || []).map((a) => ({ blockId: a.blockId || '', path: a.path || '', line: a.line || 0, confidence: a.confidence || 'none', ...a })),
+        }))]));
+    }
+
     function normaliseTurn(t) {
-        const layers = {};
-        for (const [name, items] of Object.entries(t.layers || {}))
-            layers[name] = (items || []).map((it, i) => ({
-                ...it,
-                number: Number.isInteger(it.number) ? it.number : i + 1,
-                tags: Array.isArray(it.tags) ? it.tags.filter((tag) => typeof tag === 'string') : [],
-                links: Array.isArray(it.links) ? it.links.filter((link) => typeof link?.kind === 'string' && typeof link.key === 'string') : [],
-                anchors: (it.anchors || []).map((a) => ({ blockId: a.blockId || '', path: a.path || '', line: a.line || 0, confidence: a.confidence || 'none', ...a })),
-            }));
+        const layers = normaliseLayers(t.layers || {});
         const layerMeta = Object.fromEntries(Object.entries(t.layerMeta || {}).map(([name, meta]) => [
             name, {
                 label: typeof meta?.label === 'string' ? meta.label : '',
@@ -220,18 +222,33 @@
                 entry.mergedInto.get(r.mergedInto).push(r.id);
             }
             perTurn.set(t.turn, entry);
-            for (const [layer, items] of Object.entries(t.layers))
-                for (const item of items) {
-                    entry.itemsById.set(item.id, entry.itemsById.has(item.id) ? null : { layer, item });
-                    item.anchors.forEach((anchor, anchorIndex) => {
-                        const r = resolveAnchorIn(entry, anchor);
-                        const key = r.block ? r.block.id : r.orphanId ? `orphan:${r.orphanId}` : `line:${anchor.path}`;
-                        if (!entry.attached.has(key)) entry.attached.set(key, []);
-                        entry.attached.get(key).push({ layer, item, anchor, anchorIndex, resolved: r });
-                    });
-                }
+            indexLayerItems(entry);
         }
         return { perTurn, ids };
+    }
+
+    function indexLayerItems(entry) {
+        for (const [layer, items] of Object.entries(entry.turn.layers))
+            for (const item of items) {
+                entry.itemsById.set(item.id, entry.itemsById.has(item.id) ? null : { layer, item });
+                item.anchors.forEach((anchor, anchorIndex) => {
+                    const r = resolveAnchorIn(entry, anchor);
+                    const key = r.block ? r.block.id : r.orphanId ? `orphan:${r.orphanId}` : `line:${anchor.path}`;
+                    if (!entry.attached.has(key)) entry.attached.set(key, []);
+                    entry.attached.get(key).push({ layer, item, anchor, anchorIndex, resolved: r });
+                });
+            }
+    }
+
+    /** Apply the authorized store cut to the tip while sharing source text and block indexes. */
+    function overlayLayers(doc, layers) {
+        const sourceTurn = doc.turns.at(-1);
+        const turn = { ...sourceTurn, layers: { ...sourceTurn.layers, ...normaliseLayers(layers) } };
+        const perTurn = new Map(doc.index.perTurn);
+        const entry = { ...perTurn.get(turn.turn), turn, itemsById: new Map(), attached: new Map() };
+        indexLayerItems(entry);
+        perTurn.set(turn.turn, entry);
+        return { ...doc, turns: [...doc.turns.slice(0, -1), turn], index: { ...doc.index, perTurn } };
     }
 
     // ---- resolution -------------------------------------------------------------------------------------------------------------------------------
@@ -545,7 +562,7 @@
 
     return {
         SCHEMA, pickTurn,
-        validateTurn, loadEntries, splitLines,
+        validateTurn, loadEntries, overlayLayers, splitLines,
         layerNames, turnOf, itemAt, resolveId, blockAt, blocksOf, fileLines,
         attachedTo, orphans, lineAnchored, attachmentCounts, fanOut, itemKey, itemTrace, blockHistory, findBlocks,
         duplicateGroups, unify, previewFix,

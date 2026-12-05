@@ -61,6 +61,8 @@ public:
 
     /// On change, returns a full consistent cut. An unchanged inventory returns no events to rebuild.
     [[nodiscard]] std::expected<std::optional<std::vector<Event>>, std::string> refresh();
+    /// Events from the requested scope and its descendants in the last completed cut.
+    [[nodiscard]] std::vector<Event> scopedEvents(std::string_view scope) const;
 
 private:
     struct Stamp

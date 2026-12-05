@@ -236,7 +236,11 @@ function mountCanvasViewer(host, options = {}) {
             lanes.get(key).push(row);
         }
         const transcripts = browser.S0CanvasProviders.createReplayTranscriptProvider(data.transcripts, data.bodies);
-        return { entries: data.entries, history, sourceVersions,
+        const layerCut = browser.S0CanvasProviders.validateLayerCut(data.layerCut ?? null);
+        if (layerCut && (layerCut.sequence !== sourceVersions?.[0]?.version || layerCut.document !== sourceVersions[0].id))
+            throw new Error('Replay layers do not match the archived source.');
+        return { entries: data.entries, history, sourceVersions, layerCut,
+            layerProblem: typeof data.layerProblem === 'string' ? data.layerProblem : '',
             replay: { publication: data.publication, lanes: [...lanes.values()], lane: 0, position: 0, message: '', transcripts } };
 
     }
@@ -253,7 +257,9 @@ function mountCanvasViewer(host, options = {}) {
             showProblems([error.message]);
             return;
         }
-        const { docs, problems } = loaded;
+        const { problems } = loaded;
+        const docs = docsWithLayers(loaded.docs, recording?.layerCut);
+        if (recording?.layerProblem) problems.push(recording.layerProblem);
         if (!docs.length && !recording) problems.unshift(`No layers/turn-N.json found in ${source} (${entries.length} files read).`);
         showProblems(problems);
         if (!docs.length && !recording) return;
@@ -301,6 +307,26 @@ function mountCanvasViewer(host, options = {}) {
     let activityDirty = true;
     let activityEpoch = 0;
     let tipDocs = [];
+    let tipSourceDocs = [];
+    let tipLayerCut;
+    let layerProblem = '';
+    const sourcesWithoutLayers = new WeakMap();
+
+    function docsWithLayers(docs, cut) {
+        // The native scope has one source. Cross-document anchor ownership is defined by FD11.
+        if (docs.length !== 1 || !cut || !Object.keys(cut.layers).length) return docs;
+        const layered = M.overlayLayers(docs[0], cut.layers);
+        sourcesWithoutLayers.set(layered, docs[0]);
+        return [layered];
+    }
+
+    function clearMissingLayerSelection() {
+        if (!state.doc || state.centre === 'code') return;
+        const layers = M.turnOf(state.doc, state.turn).layers;
+        if (!Object.hasOwn(layers, state.centre)) Object.assign(state, { centre: 'code', item: '', fix: '', trace: '', unified: '' });
+        else if (state.item && !(layers[state.centre] || []).some((item) => M.itemKey(state.centre, item) === state.item))
+            Object.assign(state, { item: '', fix: '', trace: '', unified: '' });
+    }
     let focusSource;
     let pendingFocusSource;
     let currentFrontier;
@@ -616,6 +642,10 @@ function mountCanvasViewer(host, options = {}) {
         return { id, version };
     }
 
+    function focusDocuments(source) {
+        return source.id === tipLayerCut?.document && source.version === tipLayerCut.sequence ? tipDocs : source.docs;
+    }
+
     function readFocusSourceRoute() {
         const params = new URLSearchParams(routeHash().slice(1));
         pendingFocusSource = params.has('pin') || params.get('held') === '1'
@@ -635,7 +665,7 @@ function mountCanvasViewer(host, options = {}) {
                 if (docs.length) {
                     focusSource = { ...receipt, docs };
                     pendingFocusSource = undefined;
-                    state.docs = docs;
+                    state.docs = focusDocuments(focusSource);
                     readHash();
                     render();
                     return;
@@ -682,7 +712,7 @@ function mountCanvasViewer(host, options = {}) {
                 }
                 if (!source) continue;
             }
-            const documents = source?.docs ?? tipDocs;
+            const documents = source ? focusDocuments(source) : tipDocs;
             const move = resolveFocus(target, documents, Boolean(source));
             if (!move) continue;
             focusSource = source;
@@ -877,11 +907,11 @@ function mountCanvasViewer(host, options = {}) {
                         stream.error ? 'Live text unavailable' : saved ? 'Record saved' : streamPhase[stream.phase]),
                     stream.usage ? h('span', { class: 'muted' }, `${stream.usage.used} / ${stream.usage.limit} tokens`) : null,
                     heldStreams.has(stream.key) ? h('button', { class: 'btn small', onclick: resume }, 'Follow end') : null,
-                    saved ? h('button', { class: 'btn small', 'data-action': 'open-record', onclick: () => {
-                        set({ docIdx: saved.docIdx, ...documentView(), turn: saved.turn,
-                            centre: stream.record.layer, item: M.itemKey(stream.record.layer, saved.item) });
-                    } }, `Open record · ${saved.item.title}`) : openSaved
-                        ? h('button', { class: 'btn small', 'data-action': 'open-record', onclick: () => openTranscript(stream.key) }, 'Open saved transcript') : null),
+                    openSaved ? h('button', { class: 'btn small', 'data-action': 'open-record', onclick: () => openTranscript(stream.key) }, 'Open saved transcript')
+                        : saved ? h('button', { class: 'btn small', 'data-action': 'open-record', onclick: () => {
+                            set({ docIdx: saved.docIdx, ...documentView(), turn: saved.turn,
+                                centre: stream.record.layer, item: M.itemKey(stream.record.layer, saved.item) });
+                        } }, `Open record · ${saved.item.title}`) : null),
                 h('div', { class: 'stream-output', tabindex: 0, role: 'region', 'aria-label': `${stream.label} transcript`,
                     onscroll: (e) => trackStreamScroll(stream.key, e.currentTarget) },
                     streamChannel('Thinking', stream.thinking),
@@ -910,17 +940,32 @@ function mountCanvasViewer(host, options = {}) {
         put(providerPart,
             h('span', { role: 'status', title: error }, status),
             error ? h('button', { class: 'btn small', onclick: refreshProvider }, 'Retry provider') : null,
+            layerProblem ? h('span', { class: 'muted' }, layerProblem) : null,
             state.events.length ? h('details', { key: 'provider-events' },
                 h('summary', null, `Latest changes (${state.events.length})`),
                 state.events.map((event) => h('div', null, event.kind, ' ', event.subject))) : null);
     }
 
-    function acceptProviderCut({ entries, events, frontier, pin, extensions: declarations }) {
+    function acceptProviderCut({ entries, events, frontier, pin, layerCut, layerProblem: nextLayerProblem, extensions: declarations }) {
         // A host can provide a local registry. A remote source must declare its own set.
         const nextExtensions = declarations === undefined ? undefined : compileExtensions(declarations);
         transcriptNeedsProbe = true;
         if (focusMode === 'pinned') {
-            stagedCut = { entries: entries ?? stagedCut?.entries, events, frontier, pin, extensions: declarations ?? stagedCut?.extensions };
+            stagedCut = {
+                entries: entries ?? stagedCut?.entries, events, frontier, pin, extensions: declarations ?? stagedCut?.extensions,
+                layerCut: layerCut === undefined ? stagedCut?.layerCut : layerCut,
+                layerProblem: nextLayerProblem ?? stagedCut?.layerProblem,
+            };
+            if (layerCut !== undefined) {
+                state.events = [];
+                if (state.docs.some((doc) => sourcesWithoutLayers.has(doc))) {
+                    state.docs = state.docs.map((doc) => sourcesWithoutLayers.get(doc) ?? doc);
+                    state.doc = sourcesWithoutLayers.get(state.doc) ?? state.doc;
+                    clearMissingLayerSelection();
+                    render();
+                    renderStreams();
+                }
+            }
             pinnedUpdates += events.length;
             if (showPinnedUpdates) renderActivity();
             return;
@@ -931,14 +976,20 @@ function mountCanvasViewer(host, options = {}) {
         currentFrontier = frontier;
         archivedPin = pin;
         activityDirty = true;
-        if (entries !== undefined) {
-            tipDocs = loaded.docs;
+        const viewChanged = entries !== undefined || layerCut !== undefined;
+        if (loaded) {
+            tipSourceDocs = loaded.docs;
             showProblems(loaded.problems);
         }
-        if (entries !== undefined && (!focusSource || !tipDocs.length)) {
-            focusSource = undefined;
-            focusApplied = undefined;
-            const { docs } = loaded;
+        if (layerCut !== undefined) tipLayerCut = layerCut;
+        if (viewChanged) {
+            tipDocs = docsWithLayers(tipSourceDocs, tipLayerCut);
+            layerProblem = nextLayerProblem || (tipLayerCut && tipSourceDocs.length > 1 ? 'Layer cuts require one source document.' : '');
+        }
+        if (viewChanged) {
+            if (!tipDocs.length) focusSource = undefined;
+            if (!focusSource && entries !== undefined) focusApplied = undefined;
+            const docs = focusSource ? focusDocuments(focusSource) : tipDocs;
             const previous = state.doc;
             state.docs = docs;
             const existing = previous ? docs.findIndex((doc) => doc.name === previous.name) : -1;
@@ -946,6 +997,7 @@ function mountCanvasViewer(host, options = {}) {
                 state.docIdx = existing;
                 state.doc = docs[existing];
                 state.turn = M.pickTurn(state.doc.turnNumbers, state.turn);
+                if (layerCut !== undefined) clearMissingLayerSelection();
             } else {
                 Object.assign(state, documentView(), { doc: docs[0] ?? null, docIdx: 0 });
                 if (!previous && !providerEverOpened && docs.length) readHash();
@@ -956,8 +1008,8 @@ function mountCanvasViewer(host, options = {}) {
             if (pendingFocusSource) state.doc = null;
         }
         state.events = events;
-        if (entries !== undefined || nextExtensions) render();
-        if (entries !== undefined) {
+        if (viewChanged || nextExtensions) render();
+        if (viewChanged) {
             renderStreams();
             if (focusMode === 'pinned') renderActivity();
         }
@@ -998,7 +1050,9 @@ function mountCanvasViewer(host, options = {}) {
         extensions = hostExtensions;
         state.events = [];
         focusRows = [];
-        tipDocs = [];
+        tipDocs = tipSourceDocs = [];
+        tipLayerCut = undefined;
+        layerProblem = '';
         focusSource = pendingFocusSource = undefined;
         currentFrontier = stagedCut = stagedStreams = archivedPin = undefined;
         requestedPin = null;

@@ -654,7 +654,7 @@ test('a saved transcript is authorized by its control item and readable after ar
 });
 
 test('indexed source publications retain every exact same-turn version in live and archived providers', async (t) => {
-    const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = require('node:fs');
+    const { mkdtempSync, mkdirSync, writeFileSync, appendFileSync, existsSync, rmSync } = require('node:fs');
     const { execFileSync } = require('node:child_process');
     const { tmpdir } = require('node:os');
     const { join } = require('node:path');
@@ -684,6 +684,17 @@ test('indexed source publications retain every exact same-turn version in live a
     const published = [1, 2, 3].map((revision) => publish('p/attempt', revision));
     assert.equal(publish('p/attempt', 3), published[2], 'duplicate publication keeps the same sequence');
     const elsewhere = publish('p/unrelated', 5);
+    const gap = 'deficiencies/gap';
+    const external = 'deficiencies/external';
+    const append = (scope, writer, lamport, kind, subject, payload) => {
+        const file = join(root, scope, writer + '.ndjson');
+        if (!existsSync(file)) writeFileSync(file, JSON.stringify({ schema: 'canvas-events-1', document: 'work', scope }) + '\n');
+        appendFileSync(file, JSON.stringify({ writer: { namespace: scope, writer }, lamport, kind, subject, payload }) + '\n');
+    };
+    append('p/attempt', 'review', 1, 'item.put@1', gap, { layer: 'deficiencies', title: 'Scoped finding', data: { severity: 2 } });
+    append('p/unrelated', 'review', 1, 'item.put@1', external, { layer: 'deficiencies', title: 'Unrelated finding' });
+    append('p/unrelated', 'review', 2, 'item.put@1', gap, { layer: 'deficiencies', title: 'Unrelated update' });
+    append('p/attempt', 'review', 2, 'item.link@1', gap, { kind: 'discusses', key: external });
     assert.equal(new Set(published).size, 3);
     assert.ok(published.every((id) => /^[0-9a-f]{40}$/.test(id)));
 
@@ -691,7 +702,24 @@ test('indexed source publications retain every exact same-turn version in live a
         SUB0CANVAS_SCOPE_ROOT: root, SUB0CANVAS_LIVE_SOURCE_SCOPE: 'p/attempt', SUB0CANVAS_ARCHIVE: archive,
     });
     const live = createHttpProvider(base + '/event-provider/live', { schema: 'canvas-event-provider-1' });
-    assert.deepEqual((await live.manifest()).documents, [{ id: 'source', sequence: published[2] }]);
+    const firstCut = await live.manifest();
+    assert.deepEqual(firstCut.documents, [{ id: 'source', sequence: published[2] }]);
+    assert.equal(firstCut.layerCut.version.length, 40);
+    assert.equal(firstCut.layerCut.sequence, published[2]);
+    assert.deepEqual(firstCut.layerCut.layers.deficiencies.map(({ id, title, data }) => ({ id, title, data })), [
+        { id: gap, title: 'Scoped finding', data: { severity: 2 } },
+    ]);
+    assert.equal(firstCut.layerCut.layers.deficiencies[0].links, undefined);
+    const partial = await live.changes({ frontier: frontier(), limit: 1 });
+    assert.ok(partial.next);
+    assert.equal(partial.layerCut, undefined);
+    const steady = await live.changes({ frontier: frontier(), layerVersion: firstCut.layerCut.version });
+    assert.equal(steady.layerCut, undefined);
+    append('p/unrelated', 'review', 3, 'item.tag@1', gap, { tag: 'private/review' });
+    const revoked = await live.changes({ frontier: steady.frontier, layerVersion: firstCut.layerCut.version });
+    assert.deepEqual(revoked.layerCut.layers, {});
+    assert.equal(revoked.layerCut.sequence, published[2], 'visibility changes preserve the source receipt');
+    append('p/unrelated', 'review', 4, 'item.untag@1', gap, { tag: 'private/review' });
     published.push(publish('p/attempt', 4));
     const sourceTarget = { document: 'work', path: 'release.cpp', revision: 'r1', sourceDocument: 'source', sourceVersion: published[0] };
     writeFileSync(join(root, 'p', 'attempt', 'worker.ndjson'), [
@@ -712,6 +740,7 @@ test('indexed source publications retain every exact same-turn version in live a
     for (const provider of [live, saved]) {
         const manifest = await provider.manifest();
         assert.deepEqual(manifest.documents, [{ id: 'source', sequence: published[3] }]);
+        assert.deepEqual(manifest.layerCut.layers.deficiencies.map(({ id, title }) => [id, title]), [[gap, 'Scoped finding']]);
         for (const [i, sequence] of published.entries()) {
             const reply = await provider.document({ id: 'source', sequence });
             assert.doesNotMatch(reply[0].text, /UNCHECKED/);

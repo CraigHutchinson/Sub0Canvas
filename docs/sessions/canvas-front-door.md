@@ -32,9 +32,9 @@ Sizes: small (Haiku-class), medium (Sonnet-class). Each item is a change of its 
 | FD4 | **Follow** (4.3): following, held, pinned, free; active now; dwell policy as data; the URL form with a frontier | medium | following lane A, an event of lane B moves nothing; a click holds and counts; a late event changes nothing under a pin | F1 | Active now, follow, hold, session pins and archive pin reopening built. Durable live pins and frontier replay remain open |
 | FD5 | **Extension registry:** `extension-1` as data, pages and panels composed of shell renderers, a fixture extension, a check that the shell code (`src/`, `index.html`) names no consumer. **Starts by settling the contract's home** with Fabric W7 and the panel contract in [MODULES.md](../MODULES.md) | medium | the fixture's page and panel appear with it and are absent without it | F1 | [Implemented in Canvas](../EXTENSIONS.md). The provisional W7 contract home follows the recorded Canvas-first default |
 | E7 | `events` over the store resumes by frontier (backlog item 20, Fabric's adoption plan A6; A5 is built) | as there | a late event is neither repeated nor skipped across completed reads | F1 | Archive and live scoped event providers consume the native store query |
-| FD12 | **Hidden tags apply to `events`** and to anything the changes operation serves | small | a private item's put appears in no reply to a reader whose policy hides it | F1 | Native archive and live events enforce policy. Retained snapshot visibility reconciliation remains open |
+| FD12 | **Hidden tags apply to `events`** and to anything the changes operation serves | small | a private item's put appears in no reply to a reader whose policy hides it | F1 | Native archive and live events enforce policy. Scoped layer cuts replace or withdraw layers, including in pinned live views. Activity and source retention rules are tracked separately |
 | FD6 | **Commands:** schema and class, the shell's forms and confirmations, request ids, the shared envelope, structured refusals | medium | a `spend` command cannot be sent without the shell's confirmation | F2 (answering), F4 | open |
-| FD7 | **Layers in full:** state, tags, links and data on layer items in the one projection (snapshot and `query-1`), a backlinks operation, any layer drawn from its `layerMeta` | medium | a bundle with a `deficiencies` layer shows state and links | F2 | snapshot and query projection, viewer navigation and backlink paging built. Scoped provider layer delivery remains open |
+| FD7 | **Layers in full:** state, tags, links and data on layer items in the one projection (snapshot and `query-1`), a backlinks operation, any layer drawn from its `layerMeta` | medium | a bundle with a `deficiencies` layer shows state and links | F2 | built for snapshots, queries and scoped live, archive and offline reads. Cross-document assignment is FD11, and windowing is V1a |
 | FD8a | **`view-spec-1`**, the renderer registry, `list@1` and a table, budgets | medium | one fixture draws by spec; an unknown renderer falls back and says so | F2 | open |
 | FD8b | **`graph@1`** (the compound layered layout, placed from structure alone), badges and live marks | medium | one orchestration fixture draws as a list and as a graph; a status change moves no node | F3 | open |
 | FD9 | **Link health** (6.3): `item.link@2` with `seen` (a content id over the target fields the kind's policy names), restatement, `putLinks`, `link-policy-1`, the health derived in C++, the report | medium | a change of a named field reads stale; a change of `data` or state leaves it ok; a target outside scope reads elsewhere, not missing; replay equals live | F3 | open |
@@ -42,9 +42,9 @@ Sizes: small (Haiku-class), medium (Sonnet-class). Each item is a change of its 
 | FD10 | **People:** a writer and actor filter in `SubscriptionQuery` (or [VIEWS.md](../VIEWS.md) corrected), the first `PresenceProvider`, `presence@1` with its time to live; claims stay a source of presence | medium | an inbox selects one actor's events; presence expires and never reaches the log | F5 | open |
 | FD13 | **Deep links for sharing context** ([MOCK_SQUAD.md](../MOCK_SQUAD.md) 7 item 6): a documented, stable link to a document, turn, block, layer item or frontier that any tool, message or document can carry, and that says what it cannot resolve. Builds on FD1a's router and FD4's URL form | small | a link made outside the viewer opens the named block and item; one whose target is gone says so and opens nothing else in its place | no phase gate; provisionally after F1 | open |
 
-**FD7 provider follow-up.** Source publications carry source fields only. Deliver native stored layers from the policy-filtered store
-at an identified cut, and cover visibility changes in live sessions and archives before turning that path on. Reuse the same item projection
-for snapshot and query. FD12 tracks reconciliation when the visibility of retained items changes.
+The [scoped layer cut](../QUERY.md#scoped-document-layers) identifies the authorized layers independently of the immutable source publication.
+The native viewer fixture changes an item without publishing new source, then revokes it while pinned. Archive and offline replay use the same scoped
+projection.
 
 **FD13 is kept open on purpose** (owner, 2026-12-01: "keep this open as deep links for sharing context is of value for other work, so its not dropped, just
 reprioritised"). The recorded portal order put deep links first; the shell now comes first ([DECISIONS.md](../DECISIONS.md) section 5).
@@ -69,8 +69,7 @@ large Lamport values byte for byte. The fixture's wire fields are provisional un
 The endpoint must supply the complete set of visible document versions when it changes and return E7/FD12's policy-filtered store cuts.
 The loopback provider sends native QueryServer event pages from a verified archive or a completed cut of a managed directory root.
 Browser requests cannot override the store's hidden-tag policy. A cut that changes while paging makes the reader retry from its original
-frontier. The event panel replaces its previous batch when the new cut arrives. Policy reconciliation for retained document snapshots is still
-open. See the [native receiving path](../QUERY.md#live-scoped-event-provider) for setup and the reader boundary.
+frontier. The event panel replaces its previous batch when the new cut arrives. Scoped layers reconcile with each completed cut. Source publications retain their independent identity. See the [native receiving path](../QUERY.md#live-scoped-event-provider) for setup and the reader boundary.
 
 The growing-text fixture adds complete visible feed declarations to the manifest and completed changes. Each `text@1` feed has a stable key
 and a label. The reader asks for the next UTF-8 byte offset of each channel independently and appends only complete replies for the requested key.

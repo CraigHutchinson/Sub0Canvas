@@ -103,6 +103,23 @@ whose URL names the immutable publication and its complete event frontier. Reope
 restores the saved turn and source. An unavailable publication reports an unavailable pin. Live providers still support session pins.
 
 
+### Scoped document layers
+
+An indexed live source scope and a verified archive offer `layerCut` alongside the source references in the manifest and the final `changes` page.
+The cut contains `{document,sequence,version,layers}`. The document and sequence name the exact source publication. The version identifies its
+authorized layer projection. A reader sends its current `layerVersion` with `changes` to skip retransmitting the same projection. A changed cut
+replaces all previous scoped layers. A null cut withdraws them. If the projection exceeds the query response limit, the provider withdraws it
+and reports `layerProblem`. Source documents remain available on their own.
+
+Records from the source scope and its descendants supply items. Root policy can hide those items, including through private tags written in
+another scope. The verified archive uses the retained related records for the same visibility check. Scoped links require visible endpoints in
+the scoped item set. Flat source publication bundles still carry files and blocks only. The viewer overlays the authorized layers onto the latest
+turn when the publication contains one document, sharing its source and block indexes. A session pin keeps its source position and drops its
+old layer projection when the cut changes. Historical activity source reads retain their original source receipt and source-only contents.
+
+Offline export carries the same projection for the verified archive tip. The replay reader checks its source reference and can display it offline.
+Layer ownership across multiple documents belongs to FD11. Windowed large layer delivery remains with the large-view work.
+
 ### Live scoped event provider
 
 For a live managed directory root, set `SUB0CANVAS_SCOPE_ROOT` to that root and open the local viewer with `?live=1`. The same binding starts

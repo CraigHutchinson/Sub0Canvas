@@ -923,8 +923,13 @@ test('Canvas front door follows, holds, pins and replays one native two-lane run
         hash: '', read() { return this.hash; }, replace(hash) { this.hash = hash; }, subscribe() {},
     };
     const native = createHttpProvider(base + '/event-provider/live', { schema: 'canvas-event-provider-1' });
+    let sourceReads = 0;
     const extension = {
-        ...native, async manifest(options) {
+        ...native, async document(options) {
+            ++sourceReads;
+            return native.document(options);
+        },
+        async manifest(options) {
             return { ...await native.manifest(options), extensions: [fixtureExtension] };
         },
     };
@@ -938,7 +943,32 @@ test('Canvas front door follows, holds, pins and replays one native two-lane run
     assert.equal(viewer.state.doc, null);
     assert.match(part('streams').textContent, /Route plan.*Waiting/);
     fixture.advance(1);
+    const finding = 'deficiencies/route';
+    fixture.append('review', 1, 'item.put@1', finding, { layer: 'deficiencies', title: 'Route finding' });
     await viewer.refreshProvider();
+    const selectLayer = (label) => part('nav').querySelector('.layers').childNodes.find((button) => button.textContent.includes(label)).click();
+    const sourceFiles = viewer.state.doc.turns.at(-1).files;
+    const readsAfterSource = sourceReads;
+    selectLayer('deficiencies');
+    assert.match(code(), /Route finding/);
+    fixture.append('review', 2, 'item.state@1', finding, { to: 'held' });
+    await viewer.refreshProvider();
+    assert.equal(viewer.state.doc.turns.at(-1).files, sourceFiles);
+    assert.equal(sourceReads, readsAfterSource);
+    assert.match(code(), /Route finding.*held/);
+
+    action('pin-focus').click();
+    fixture.append('review', 3, 'item.tag@1', finding, { tag: 'private/view' });
+    await viewer.refreshProvider();
+    assert.equal(viewer.state.doc.turns.at(-1).files, sourceFiles);
+    assert.doesNotMatch(part('nav').textContent, /deficiencies/);
+    assert.doesNotMatch(code(), /Route finding/);
+    action('unpin-focus').click();
+    fixture.append('review', 4, 'item.untag@1', finding, { tag: 'private/view' });
+    await viewer.refreshProvider();
+    await viewer.refreshProvider();
+    assert.match(part('nav').textContent, /deficiencies/);
+    assert.equal(sourceReads, readsAfterSource);
     assert.match(part('nav').textContent, /Findings/);
     assert.match(part('inspector').textContent, /Review queue/);
     part('nav').querySelector('button.extension-page-link').click();
@@ -948,6 +978,7 @@ test('Canvas front door follows, holds, pins and replays one native two-lane run
     await viewer.refreshProvider();
     assert.equal(viewer.state.file, scenario.codePath);
     assert.match(code(), /return 1;/);
+    assert.match(part('nav').textContent, /deficiencies/, 'following the current source retains its matching layer cut');
 
     fixture.advance(2);
     await viewer.refreshProvider();
@@ -964,11 +995,12 @@ test('Canvas front door follows, holds, pins and replays one native two-lane run
     assert.match(code(), /return 3;/);
 
     action('pin-focus').click();
-    const pinned = viewer.state.doc;
+    const pinnedFiles = viewer.state.doc.turns.at(-1).files;
     fixture.advance(4);
     fixture.finish();
     await viewer.refreshProvider();
-    assert.equal(viewer.state.doc, pinned);
+    assert.equal(viewer.state.doc.turns.at(-1).files, pinnedFiles);
+    assert.doesNotMatch(part('nav').textContent, /deficiencies/);
     action('pinned-changes').click();
     assert.match(part('activity').textContent, /visible change/);
     action('unpin-focus').click();
@@ -984,8 +1016,10 @@ test('Canvas front door follows, holds, pins and replays one native two-lane run
     const saved = browser.S0CanvasViewer.mount(archived.host, { provider: savedProvider, activity: true, providerPollMs: 0, route: savedRoute });
     t.after(() => saved.destroy());
     await saved.refreshProvider();
+    assert.match(archived.part('nav').textContent, /deficiencies/);
     archived.part('activity').querySelector('[data-lane="developer"]').click();
     await saved.refreshProvider();
+    assert.doesNotMatch(archived.part('nav').textContent, /deficiencies/, 'historical source does not pick up the archive tip layer cut');
     archived.part('activity').querySelector('[data-action="pin-focus"]').click();
     assert.match(archived.part('centre').textContent, /return 3;/);
     const reopened = makeHost(browser);
@@ -1001,6 +1035,7 @@ test('Canvas front door follows, holds, pins and replays one native two-lane run
     t.after(() => replay.destroy());
     const recording = fixture.replay();
     assert.doesNotMatch(recording[0].text, /Private fixture note|review\/hidden/);
+    assert.equal(JSON.parse(recording[0].text).layerCut.layers.deficiencies[0].title, 'Route finding');
     await replay.load(recording, 'the folder');
     assert.equal(offline.part('nav').querySelector('.extension-pages'), null);
     assert.equal(offline.part('inspector').querySelector('.extension-panel'), null);

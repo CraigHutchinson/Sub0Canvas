@@ -33,6 +33,8 @@ namespace sub0canvas::app {
 struct VerifiedScopeArchive
 {
     std::vector<Event> events;
+    std::vector<bool> ownedEvents;   ///< aligned with events; false for related events copied from outside the archive scope
+    [[nodiscard]] std::vector<Event> scopedEvents() const;
     std::string snapshot;
     std::string publication;
     std::string scope;

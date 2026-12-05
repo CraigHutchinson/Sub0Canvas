@@ -2,6 +2,7 @@
 #include "envelope.hpp"
 #include "file_body_store.hpp"
 #include "live_text.hpp"
+#include "projection.hpp"
 #include "scope_archive.hpp"
 #include "scope_dir.hpp"
 #include "source_publication.hpp"
@@ -44,6 +45,61 @@ struct DocumentVersion
     std::string snapshot, sequence;
 };
 
+// Only records owned by the source scope supply layer contents. The full cut still
+// supplies visibility, including a private tag written from another scope.
+std::expected<std::string, std::string> scopedLayers(const Store& owned, const Store& authority, const QueryPolicy& policy)
+{
+    json::Writer w;
+    w.beginObject();
+    for (const auto& [name, items] : owned.state().layers) {
+        bool started = false;
+        int number = 0;
+        for (const StoredItem* item : items) {
+            ++number;
+            if (hiddenStoreItem(owned, policy.hiddenTagPrefixes, item->item.key) ||
+                hiddenStoreItem(authority, policy.hiddenTagPrefixes, item->item.key)) continue;
+            if (!started) w.key(name).beginArray();
+            started = true;
+            w.beginObject();
+            projection::writeStoredLayerItemMembers(w, owned, *item, number, policy.hiddenTagPrefixes, &authority);
+            w.endObject();
+            if (w.view().size() > policy.maxResponseBytes)
+                return std::unexpected("the scoped layer projection exceeds the query response limit");
+        }
+        if (started) w.endArray();
+    }
+    return w.endObject().take();
+}
+
+struct ScopedLayerProjection
+{
+    std::expected<std::string, std::string> layers;
+    std::string digest;
+};
+
+ScopedLayerProjection projectScopedLayers(std::vector<Event> events, const Store& authority)
+{
+    StoreOptions options;
+    options.retainEvents = false;
+    Store owned(options);
+    owned.merge(std::move(events));
+    auto layers = scopedLayers(owned, authority, QueryPolicy{});
+    std::string digest = layers ? contentId(*layers) : std::string{};
+    return {std::move(layers), std::move(digest)};
+}
+
+void writeLayerCut(json::Writer& w, std::string_view head, const ScopedLayerProjection& projection, std::string_view previous = {})
+{
+    if (!projection.layers) {
+        w.key("layerCut").null();
+        w.kv("layerProblem", projection.layers.error());
+        return;
+    }
+    const std::string version = contentId(std::string(head) + projection.digest);
+    if (version != previous)
+        w.key("layerCut").beginObject().kv("document", kSourceDocument).kv("sequence", head).kv("version", version).kvRaw("layers", *projection.layers).endObject();
+}
+
 struct ProviderSource
 {
     std::filesystem::path file, feeds, bodies;
@@ -52,6 +108,7 @@ struct ProviderSource
     DocumentVersion current, previous;
     std::string lastInput;
     LiveTextIndex liveText;
+    std::optional<ScopedLayerProjection> layers;
 
     // The development binding reads one producer-owned bundle. Writers publish by atomic
     // replacement so an open input names one complete file even if a writer publishes again.
@@ -93,7 +150,7 @@ std::string providerReply(Store& store, LiveScopeEvents* live, ProviderSource& s
     try {
         std::optional<Frontier> frontier;
         std::optional<std::int64_t> limit;
-        std::string cursor, stateName, selector, pin, documentId, sequence;
+        std::string cursor, stateName, selector, pin, documentId, sequence, layerVersion;
         std::optional<std::string> feedKey;
         std::optional<std::pair<std::int64_t, std::int64_t>> offsets;
         envelope::parse(line, kEventProviderSchema, request, [&](const std::string& name, simdjson::ondemand::value value) {
@@ -110,6 +167,7 @@ std::string providerReply(Store& store, LiveScopeEvents* live, ProviderSource& s
             else if (name == "pin") pin = envelope::stringValue(value, name);
             else if (name == "document") documentId = envelope::stringValue(value, name);
             else if (name == "sequence") sequence = envelope::stringValue(value, name);
+            else if (name == "layerVersion") layerVersion = envelope::stringValue(value, name);
             else if (name == "key") feedKey = envelope::stringValue(value, name);
             else if (name == "offsets") {
                 simdjson::ondemand::object fields;
@@ -131,7 +189,9 @@ std::string providerReply(Store& store, LiveScopeEvents* live, ProviderSource& s
         const bool feedRead = request.op == "live";
         const bool transcript = request.op == "transcript";
         const bool textRead = feedRead || transcript;
-        if (!manifest && !state && !document && !textRead && request.op != "changes")
+        const bool changes = request.op == "changes";
+        if (!layerVersion.empty() && !changes) return error({"bad-request", "layerVersion", "only changes takes a layer version"});
+        if (!manifest && !state && !document && !textRead && !changes)
             return error({"unknown-op", "op", "this provider offers manifest, document, changes, state, live and transcript"});
         if (textRead && (!feedKey || feedKey->empty()))
             return error({"bad-request", "key", "a text read requires a key"});
@@ -155,7 +215,10 @@ std::string providerReply(Store& store, LiveScopeEvents* live, ProviderSource& s
                 conflicted = next.conflicts() != 0;
                 if (!conflicted) {
                     store = std::move(next);
-                    if (!source.sourceScope.empty()) source.publications.rebuild(store.events(), source.sourceScope);
+                    if (!source.sourceScope.empty()) {
+                        source.publications.rebuild(store.events(), source.sourceScope);
+                        source.layers = projectScopedLayers(live->scopedEvents(source.sourceScope), store);
+                    }
                 }
             }
         }
@@ -205,19 +268,23 @@ std::string providerReply(Store& store, LiveScopeEvents* live, ProviderSource& s
                 if ((manifest || document || textRead) && name != "at" && name != "ok" && name != "id" && name != "error") continue;
                 const std::string_view raw = member.value().raw_json();
                 if (name == "frontier") {
-                    completedChanges = request.op == "changes";
+                    completedChanges = changes;
                     out.kv(name, raw);
                 }
                 else out.kvRaw(name, raw);
             }
         });
-        if (manifest || (completedChanges && (!source.file.empty() || (live && !source.sourceScope.empty())))) {
+        if (manifest || (completedChanges && (!source.file.empty() || !source.sourceScope.empty()))) {
             if (const auto ready = source.refresh(); !ready) return error({"not-available", "document", ready.error()});
             out.key("documents").beginArray();
             const auto& head = source.publications.head.empty() ? source.current.sequence : source.publications.head;
             if (sourceVisible && !head.empty()) out.beginObject().kv("id", kSourceDocument).kv("sequence", head).endObject();
             out.endArray();
             if (manifest && sourceVisible && !source.pin.empty()) out.kv("pin", source.pin);
+            if (source.layers) {
+                if (sourceVisible && !head.empty()) writeLayerCut(out, head, *source.layers, layerVersion);
+                else out.key("layerCut").null();
+            }
         }
         if (feedRead || (!source.feeds.empty() && (manifest || completedChanges))) {
             source.liveText.refresh(source.feeds);
@@ -249,6 +316,7 @@ void exportReplay(VerifiedScopeArchive archive, const std::filesystem::path& bod
 {
     constexpr std::size_t maxReplayBytes = 64 * 1024 * 1024;
     Store store;
+    auto ownedEvents = archive.scopedEvents();
     store.merge(std::move(archive.events));
     if (store.conflicts()) fail("the archive contains conflicting writer records", kOperationalError);
     const QueryPolicy policy;
@@ -277,11 +345,13 @@ void exportReplay(VerifiedScopeArchive archive, const std::filesystem::path& bod
         out.endArray();
     }
     if (!archive.snapshot.empty()) {
+        const std::string sequence = contentId(archive.snapshot);
         out.key("sourceVersions").beginArray();
-        out.beginObject().kv("id", kSourceDocument).kv("version", contentId(archive.snapshot)).endObject();
+        out.beginObject().kv("id", kSourceDocument).kv("version", sequence).endObject();
         for (const auto sequence : historicalSequences)
             out.beginObject().kv("id", kSourceDocument).kv("version", sequence).endObject();
         out.endArray();
+        writeLayerCut(out, sequence, projectScopedLayers(std::move(ownedEvents), store));
     }
     out.key("touches").beginArray();
     for (const auto& event : store.events()) {
@@ -364,12 +434,14 @@ int scopeCommand(int argc, char** argv)
                 exportReplay(std::move(*verified), archive / ".bodies");
                 return 0;
             }
+            auto owned = verified->scopedEvents();
             Store store;
             store.merge(std::move(verified->events));
             ProviderSource document;
             document.bodies = archive / ".bodies";
             document.sourceScope = verified->scope;
             document.publications.rebuild(store.events(), document.sourceScope);
+            document.layers = projectScopedLayers(std::move(owned), store);
             if (!verified->snapshot.empty()) {
                 document.current.snapshot = std::move(verified->snapshot);
                 document.current.sequence = contentId(document.current.snapshot);

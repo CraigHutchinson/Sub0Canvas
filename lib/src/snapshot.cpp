@@ -131,7 +131,7 @@ std::string layeredJson(const SnapshotSpec& spec, const BlockIndex& index)
 namespace projection {
 
 void writeStoredLayerItemMembers(json::Writer& w, const Store& store, const StoredItem& item, int number,
-                                 std::span<const std::string> hiddenPrefixes)
+                                 std::span<const std::string> hiddenPrefixes, const Store* visibilityAuthority)
 {
     writeLayerItemMembers(w, item.item, number);
     w.kv("source", item.source).kv("state", stateName(item.state)).key("tags").beginArray();
@@ -139,7 +139,8 @@ void writeStoredLayerItemMembers(json::Writer& w, const Store& store, const Stor
     w.endArray();
     bool wroteLinks = false;
     for (const auto& link : item.links) {
-        if (hiddenStoreItem(store, hiddenPrefixes, link.key)) continue;
+        if (hiddenStoreItem(store, hiddenPrefixes, link.key) ||
+            (visibilityAuthority && (!store.item(link.key) || hiddenStoreItem(*visibilityAuthority, hiddenPrefixes, link.key)))) continue;
         if (!wroteLinks) w.key("links").beginArray();
         wroteLinks = true;
         w.beginObject().kv("kind", link.kind).kv("key", link.key).endObject();

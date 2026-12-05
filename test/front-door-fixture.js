@@ -87,7 +87,7 @@ function createFrontDoorFixture(exe, directory) {
     }
 
     return {
-        advance, finish,
+        advance, finish, append,
         replay: () => [{ path: 'route/canvas-replay.json', text: run('replay', archive) }],
         environment: {
             SUB0CANVAS_SCOPE_ROOT: root, SUB0CANVAS_LIVE_SOURCE_SCOPE: scenario.scope, SUB0CANVAS_LIVE_FEEDS: feeds, SUB0CANVAS_ARCHIVE: archive,

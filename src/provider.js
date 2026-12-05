@@ -149,12 +149,25 @@ function createReplayTranscriptProvider(records = [], bodies = {}) {
 
 // The provider owns authorization and the Fabric frontier. The viewer treats both the frontier and
 // page tokens as receipts. Snapshot sequences are version tokens independent of a document's turn.
+function validateLayerCut(candidate) {
+    if (candidate === null) return null;
+    const { document, sequence, version, layers } = candidate;
+    if (typeof document !== 'string' || typeof sequence !== 'string' || typeof version !== 'string' || !version ||
+        !layers || typeof layers !== 'object' || Array.isArray(layers) ||
+        !Object.values(layers).every((items) => Array.isArray(items) && items.every((item) => item && typeof item.id === 'string' &&
+            Array.isArray(item.anchors) && item.anchors.every((anchor) => anchor && typeof anchor === 'object'))))
+        throw new Error('Invalid provider layer cut.');
+    return candidate;
+}
+
 function createProviderReader(provider, { commit, updateFeeds = () => {}, pin }) {
     const lifetime = new AbortController();
     const { signal } = lifetime;
     let frontier = '{"format":"frontier-1","writers":[]}';
     let documents = null;
     let previousPosition;
+    let layerCut;
+    let layerProblem;
     let pinnedPublication;
     let hasExtensions = false;
     let pending;
@@ -180,18 +193,19 @@ function createProviderReader(provider, { commit, updateFeeds = () => {}, pin })
         return value;
     }
 
-    async function changeCut(from) {
+    async function changeCut(from, layerVersion) {
         for (let attempt = 0; ; ++attempt) {
             let cursor = null;
             const tokens = new Set();
             const events = [];
             try {
                 do {
-                    const page = await provider.changes({ frontier: from, cursor, signal });
+                    const page = await provider.changes({ frontier: from, cursor, signal, ...(layerVersion ? { layerVersion } : {}) });
                     if (signal.aborted) return null;
                     for (const event of page.entries) events.push(event);
                     if (page.next === null) {
-                        return { events, frontier: receipt(page.frontier), documents: page.documents, feeds: page.feeds, extensions: page.extensions, at: page.at };
+                        return { events, frontier: receipt(page.frontier), documents: page.documents, feeds: page.feeds, extensions: page.extensions,
+                            at: page.at, layerCut: page.layerCut, layerProblem: page.layerProblem };
                     }
                     if (typeof page.next !== 'string' || !page.next || tokens.has(page.next)) {
                         throw new Error('Invalid provider continuation.');
@@ -214,6 +228,7 @@ function createProviderReader(provider, { commit, updateFeeds = () => {}, pin })
         if (pin && manifest.pin !== pin) throw new Error('The provider did not open the requested pin.');
         return {
             documents: manifest.documents, feeds: manifest.feeds ?? [], pin: manifest.pin, extensions: manifest.extensions,
+            layerCut: manifest.layerCut, layerProblem: manifest.layerProblem,
             frontier: manifest.frontier === undefined ? undefined : receipt(manifest.frontier),
         };
     }
@@ -263,13 +278,13 @@ function createProviderReader(provider, { commit, updateFeeds = () => {}, pin })
         let changes = { events: [], frontier: from };
         let reset = false;
         if (provider.changes) {
-            try { changes = await changeCut(from); }
+            try { changes = await changeCut(from, manifest ? manifest.layerCut?.version : layerCut?.version); }
             catch (error) {
                 if (error.code !== 'gone' || error.field !== 'frontier') throw error;
                 manifest = await manifestCut();
                 if (signal.aborted) return;
                 if (!manifest.frontier) throw error;
-                changes = await changeCut(manifest.frontier);
+                changes = await changeCut(manifest.frontier, manifest.layerCut?.version);
                 reset = true;
             }
         }
@@ -311,11 +326,21 @@ function createProviderReader(provider, { commit, updateFeeds = () => {}, pin })
                 }
             }
         }
+        const layerReply = changes.layerCut === undefined ? manifest : changes;
+        const validatedCut = layerReply ? validateLayerCut(layerReply.layerCut ?? null) : layerCut;
+        const sameLayerCut = validatedCut?.version === layerCut?.version && validatedCut?.document === layerCut?.document &&
+            validatedCut?.sequence === layerCut?.sequence;
+        const nextLayers = validatedCut && next?.get(validatedCut.document)?.sequence === validatedCut.sequence
+            ? sameLayerCut ? layerCut : validatedCut : null;
+        const problem = layerReply ? layerReply.layerProblem : layerProblem;
+        const nextLayerProblem = typeof problem === 'string' ? problem : '';
+        const layersChanged = nextLayers !== (layerCut ?? null) || nextLayerProblem !== (layerProblem ?? '');
         const position = changes.at === undefined ? undefined : JSON.stringify(changes.at);
         const publication = manifest ? manifest.pin : pinnedPublication;
-        if (entries !== undefined || extensions !== undefined || changes.events.length || changes.frontier !== frontier || position !== previousPosition) {
+        if (entries !== undefined || layersChanged || extensions !== undefined || changes.events.length || changes.frontier !== frontier || position !== previousPosition) {
             commit({
                 entries, events: changes.events, frontier: changes.frontier,
+                ...(layersChanged ? { layerCut: nextLayers, layerProblem: nextLayerProblem } : {}),
                 ...(publication ? { pin: publication } : {}),
                 ...(extensions === undefined ? {} : { extensions }),
             });
@@ -324,6 +349,8 @@ function createProviderReader(provider, { commit, updateFeeds = () => {}, pin })
         pinnedPublication = publication;
         previousPosition = position;
         documents = next;
+        layerCut = nextLayers;
+        layerProblem = nextLayerProblem;
         frontier = changes.frontier;
 
         if (feeds.some((feed) => !feed.complete)) {
@@ -342,9 +369,14 @@ function createProviderReader(provider, { commit, updateFeeds = () => {}, pin })
         if (signal.aborted) return Promise.resolve();
         pending ??= read().catch((error) => {
             if (signal.aborted) return;
-            if (hiddenFeed(error)) {
+            if (hiddenFeed(error) || (error.code === 'gone' && error.field === 'sequence')) {
                 documents = null;
                 publishFeeds([]);
+                if (layerCut) {
+                    layerCut = null;
+                    layerProblem = '';
+                    commit({ events: [], frontier, pin: pinnedPublication, layerCut, layerProblem });
+                }
             }
             throw error;
         }).finally(() => { pending = undefined; });
@@ -402,6 +434,6 @@ function createHttpProvider(url, { schema, fetch: request = globalThis.fetch } =
     };
 }
 
-const canvasProviders = { createProviderReader, createHttpProvider, readTranscriptPage, createReplayTranscriptProvider };
+const canvasProviders = { createProviderReader, validateLayerCut, createHttpProvider, readTranscriptPage, createReplayTranscriptProvider };
 if (typeof module === 'object' && module.exports) module.exports = canvasProviders;
 else window.S0CanvasProviders = canvasProviders;

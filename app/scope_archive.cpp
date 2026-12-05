@@ -393,6 +393,7 @@ std::expected<VerifiedScopeArchive, std::string> readScopeArchive(const fs::path
             if (!id) return std::unexpected("invalid archived source publication");
             indexedSourceBodies.insert(std::move(*id));
         }
+        result.ownedEvents.insert(result.ownedEvents.end(), records->size(), !parent);
         result.events.insert(result.events.end(), std::make_move_iterator(records->begin()), std::make_move_iterator(records->end()));
     }
     if (!inventory->empty()) return std::unexpected(std::format("{} is absent from the manifest", *inventory->begin()));
@@ -400,6 +401,14 @@ std::expected<VerifiedScopeArchive, std::string> readScopeArchive(const fs::path
         return std::unexpected("an indexed source body is missing from the verified archive");
     for (const auto& id : indexedSourceBodies)
         if (auto snapshot = readPublishedSourceSnapshot(archive / ".bodies", id); !snapshot) return std::unexpected(snapshot.error());
+    return result;
+}
+
+std::vector<Event> VerifiedScopeArchive::scopedEvents() const
+{
+    std::vector<Event> result;
+    for (std::size_t i = 0; i < events.size(); ++i)
+        if (ownedEvents[i]) result.push_back(events[i]);
     return result;
 }
 

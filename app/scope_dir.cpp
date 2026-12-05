@@ -316,6 +316,14 @@ std::expected<std::optional<std::vector<Event>>, std::string> LiveScopeEvents::r
     return all;
 }
 
+std::vector<Event> LiveScopeEvents::scopedEvents(std::string_view scope) const
+{
+    std::vector<Event> result;
+    for (const auto& [path, records] : segments_)
+        if (within(path.generic_string(), scope)) result.insert(result.end(), records->begin(), records->end());
+    return result;
+}
+
 std::expected<RemovalPlan, std::string> planRemoval(const fs::path& root, std::string_view scope, Instant now)
 {
     auto read = readScope(root, scope);
