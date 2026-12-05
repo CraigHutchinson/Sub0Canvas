@@ -60,6 +60,7 @@ operation IDs and cursor state after rollback.
 Run `find`, `replace`, `append` and later `materialize` against staged in-memory buffers in declared order. A later step can use a typed earlier result such as
 `@match_end` or `@target_file`. Bind only prior steps. Ranges carry a file and the staged revision that produced them. Reject unknown, stale, cross-file or
 overlapped references. Default to one match for a replacement and require an explicit mode for multiple matches. Distinguish literal search from regex.
+[Approximate discovery](../BACKLOG.md#approximate-block-and-text-discovery) can suggest a candidate for a later exact search. Batched edit references need a verified range.
 
 Revalidate the complete read and write sets at publication, including observed absent destinations. If any operation or precondition fails, leave all files,
 cursors and receipts untouched. Prove single-file disk publication and multi-file Canvas publication first. Durable atomic multi-file publication needs a

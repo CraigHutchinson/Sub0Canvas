@@ -47,6 +47,31 @@ owns the markup provider and its viewer checks. D4 owns folding JavaScript, CSS 
 **Declared and used names** (owner, 2026-12-03): list what a block declares, and report where a call of a name occurs, for API audits and integration checks
 (R-BLK-13 and 14), on the one engine.
 
+## Approximate block and text discovery
+
+Start with opt-in similarity suggestions for read-only `find` and block lookup. Preserve exact IDs, qualified names and literal hits at the top, then
+offer ranked candidates for misspellings, casing or separator differences, and incomplete names. Show why an item matched and keep ambiguous candidates
+visible. Measure simple identifier and text similarity before deciding whether semantic retrieval improves searches where the query and source use
+different vocabulary. Use cases include `readRote` finding `readRoute` and a query for “reverse itinerary” finding the relevant function despite
+different naming.
+
+The proposed extension point is a **search provider** for candidate retrieval, with a **matcher** for deterministic scoring inside discovery.
+This keeps lookup distinct from the outliner, which discovers block structure, and the anchor resolver, which locates an existing reference.
+At the first receiving slice, review a common read-only search request carrying the pinned revision, document or path scope, query and result budget.
+Return stable block IDs or revision-bound text ranges, match method and ranking evidence. Revalidate candidate identities and visibility at that cut.
+A semantic provider can own its embedding model, model version and index, including invalidation when source or model changes. Prove local similarity first.
+An unavailable provider leaves ordinary discovery usable.
+
+Use the existing seams as groundwork. `RevisionIndex::named` and `matchingFoldRegions` supply exact symbol candidates. The viewer's `findBlocks`
+is a read-only history lookup. Compare the anchor resolver's bounded trigram scoring for reuse if a receiving case warrants extraction. Preserve existing
+exact lookup and ambiguity behavior. Introduce the API with a real discovery caller and fixture, so the provider contract can be checked against both
+identifier suggestions and scoped text search. [Shared source addresses](sessions/canvas-source-addressing.md) and [write tooling](sessions/write-tooling.md)
+own exact edit targeting. A suggestion must be resolved and revalidated as a separate exact edit target before it can authorize a write.
+
+Acceptance covers exact precedence, near misses, ambiguous names, unrelated queries, scope and revision isolation, and stale or unavailable provider
+results. Compare retrieval quality and cold and warm latency on the same corpus, with candidate and byte budgets. Keep embedding and index work off the
+exact lookup path and defer it until similarity results show where it would help.
+
 ## Folding, a core feature to make solid; a no-lost-commit check (needed now); volatile regions (later) (owner, 2026-12-02)
 
 * **Folding is a core feature to make solid** (owner, 2026-12-02): one model of targets (any block or range), detail levels, a default policy, expand and
