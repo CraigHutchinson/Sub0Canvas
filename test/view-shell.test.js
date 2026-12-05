@@ -2,6 +2,8 @@
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const path = require('node:path');
+const { readEntries } = require('./support.js');
 const test = require('node:test');
 const vm = require('node:vm');
 
@@ -17,30 +19,111 @@ function loadViewer() {
 }
 
 class Element extends EventTarget {
-    constructor() {
+    constructor(tag = 'div', document) {
         super();
+        this.tagName = tag.toUpperCase();
+        this.ownerDocument = document;
         this.nodeType = 1;
+        this.className = '';
         this.dataset = {};
         this.value = '';
         this.style = {};
-        this.classList = { toggle() {} };
-        this.children = [];
+        this.scrollTop = 0;
+        this.classList = {
+            toggle: (name, present) => {
+                const classes = new Set(this.className.split(/\s+/).filter(Boolean));
+                if (present) classes.add(name);
+                else classes.delete(name);
+                this.className = [...classes].join(' ');
+            },
+            add: (name) => this.classList.toggle(name, true),
+        };
+        this.childNodes = [];
+        this.attributes = new Map();
     }
-    append(child) { this.children.push(child); }
-    replaceChildren(...children) { this.children = children; }
-    querySelector() { return null; }
-    setAttribute() {}
-    get textContent() { return this.children.map((child) => child.textContent ?? child).join(''); }
+    append(...children) {
+        for (const child of children) this.insertBefore(child, null);
+    }
+    insertBefore(child, before) {
+        if (!child.nodeType) child = this.ownerDocument.createTextNode(String(child));
+        if (child === before) return;
+        child.remove();
+        const index = before ? this.childNodes.indexOf(before) : this.childNodes.length;
+        assert.ok(index >= 0);
+        this.childNodes.splice(index, 0, child);
+        child.parentNode = this;
+    }
+    remove() {
+        if (!this.parentNode) return;
+        if (this.ownerDocument.activeElement === this) this.ownerDocument.activeElement = null;
+        this.parentNode.childNodes.splice(this.parentNode.childNodes.indexOf(this), 1);
+        this.parentNode = null;
+    }
+    replaceChildren(...children) {
+        while (this.firstChild) this.firstChild.remove();
+        this.append(...children);
+    }
+    get firstChild() { return this.childNodes[0] ?? null; }
+    get nextSibling() { return this.parentNode?.childNodes[this.parentNode.childNodes.indexOf(this) + 1] ?? null; }
+    querySelector(selector) {
+        for (const child of this.childNodes) {
+            if (child.nodeType !== 1) continue;
+            if (child.matches(selector)) return child;
+            const found = child.querySelector(selector);
+            if (found) return found;
+        }
+        return null;
+    }
+    matches(selector) {
+        const [, tag, classes, attr, expected] =
+            /^(\w+)?((?:\.[\w-]+)*)(?:\[([\w-]+)="([^"]*)"\])?$/.exec(selector);
+        return (!tag || this.tagName === tag.toUpperCase())
+            && classes.split('.').slice(1).every((name) => this.className.split(/\s+/).includes(name))
+            && (!attr || this.getAttribute(attr) === expected);
+    }
+    setAttribute(name, val) {
+        const value = String(val);
+        this.attributes.set(name, value);
+        if (name.startsWith('data-')) this.dataset[name.slice(5)] = value;
+        if (name === 'value') this.value = value;
+        if (name === 'class') this.className = value;
+    }
+    getAttribute(name) { return this.attributes.get(name) ?? null; }
+    removeAttribute(name) {
+        this.attributes.delete(name);
+        if (name.startsWith('data-')) delete this.dataset[name.slice(5)];
+        if (name === 'class') this.className = '';
+    }
+    click() { this.onclick?.(); this.dispatchEvent(new Event('click')); }
+    input() { this.oninput?.({ currentTarget: this }); this.dispatchEvent(new Event('input')); }
+    focus() { this.ownerDocument.activeElement = this; }
+    getBoundingClientRect() { return { top: 0, bottom: 100 }; }
+    scrollIntoView() { this.scrollRequests = (this.scrollRequests ?? 0) + 1; }
+    get textContent() { return this.childNodes.map((child) => child.textContent).join(''); }
+}
+
+class TextNode extends Element {
+    constructor(value, document) {
+        super('text', document);
+        this.nodeType = 3;
+        this.data = value;
+    }
+    get textContent() { return this.data; }
 }
 
 function makeHost(browser) {
-    const host = new Element();
-    host.ownerDocument = { defaultView: browser, createElement: () => new Element() };
-    const parts = new Map();
-    host.querySelector = (selector) => parts.get(selector) ?? null;
-    const part = (name) => parts.get(`[data-canvas-part="${name}"]`);
+    const document = {
+        defaultView: browser,
+        createElement: (tag) => new Element(tag, document),
+        createTextNode: (text) => new TextNode(text, document),
+    };
+    browser.innerHeight = 900;
+    const host = new Element('main', document);
+    const part = (name) => host.querySelector(`[data-canvas-part="${name}"]`);
     for (const name of ['app', 'nav', 'centre', 'inspector', 'turns', 'doc-select', 'problems', 'drop', 'pick-dir', 'pick-files', 'load-demo']) {
-        parts.set(`[data-canvas-part="${name}"]`, new Element());
+        const slot = new Element(name === 'doc-select' ? 'select' : 'div', document);
+        slot.setAttribute('data-canvas-part', name);
+        host.append(slot);
     }
     return { host, part };
 }
@@ -120,4 +203,76 @@ test('destroy cancels a pending bundle and ignores a response that arrives after
     await new Promise(setImmediate);
     assert.equal(viewer.state.doc, null);
     assert.equal(part('centre').textContent, '');
+});
+
+test('a turn update patches visible code and inspector without resetting reader state', () => {
+    const browser = loadViewer();
+    const { host, part } = makeHost(browser);
+    const viewer = browser.S0CanvasViewer.mount(host);
+    viewer.load(readEntries(path.join(__dirname, '..', 'fixtures', 'demo')));
+    Object.assign(viewer.state, { turn: 1, file: 'src/parser.cpp', block: 'b4' });
+    viewer.render();
+
+    const centre = part('centre');
+    const code = centre.querySelector('.code');
+    const row = code.querySelector('[data-line="1"]');
+    const files = centre.querySelector('.filetree');
+    const testsFolder = files.querySelector('[title="tests"]');
+    testsFolder.click();
+    files.scrollTop = 15;
+    code.scrollTop = 80;
+
+    const inspector = part('inspector');
+    const history = inspector.querySelector('.history');
+    const header = inspector.querySelector('.insphead');
+    const search = part('nav').querySelector('input');
+    search.value = 'ter';
+    search.input();
+    search.focus();
+    search.selectionStart = 2;
+    const before = code.textContent;
+
+    viewer.state.turn = 2;
+    viewer.render();
+    assert.ok(centre.querySelector('.code') === code, 'preserves code');
+    assert.ok(code.querySelector('[data-line="1"]') === row, 'preserves row');
+    assert.notEqual(code.textContent, before);
+    assert.equal(code.scrollTop, 80);
+    assert.ok(centre.querySelector('.filetree') === files, 'preserves files');
+    assert.equal(files.scrollTop, 15);
+    assert.ok(files.querySelector('[title="tests"]') === testsFolder, 'preserves testsFolder');
+    assert.equal(testsFolder.getAttribute('aria-expanded'), 'false');
+    assert.match(inspector.textContent, /Anchored here at turn 2/);
+    assert.ok(inspector.querySelector('.history') === history, 'preserves history');
+    assert.ok(inspector.querySelector('.insphead') === header, 'preserves header');
+    assert.equal(viewer.state.block, 'b4');
+    assert.ok(part('nav').querySelector('input') === search, 'preserves search');
+    assert.ok(host.ownerDocument.activeElement === search, 'preserves search');
+    assert.equal(search.value, 'ter');
+    assert.equal(search.selectionStart, 2);
+
+    const selectedHeader = code.querySelector('.blockhead.on');
+    viewer.state.turn = 3;
+    viewer.render();
+    assert.ok(code.querySelector('.blockhead.on') === selectedHeader, 'moves the selected block header when its lines change');
+    assert.match(selectedHeader.textContent, /16-28/);
+    code.querySelector('[data-line="16"]').click();
+    assert.equal(viewer.state.block, 'b4', 'a reused line calls its current block action');
+
+    testsFolder.click();
+    assert.equal(testsFolder.getAttribute('aria-expanded'), 'true');
+    files.querySelector('[title="tests/test_parser.cpp"]').click();
+    const opened = centre.querySelector('.code');
+    assert.equal(opened.dataset.file, 'tests/test_parser.cpp');
+    assert.equal(opened.scrollTop, 0);
+    assert.ok(centre.querySelector('.filetree') === files, 'changes file independently of the tree');
+
+    const createElement = host.ownerDocument.createElement;
+    let created = 0;
+    host.ownerDocument.createElement = (tag) => {
+        ++created;
+        return createElement(tag);
+    };
+    viewer.render();
+    assert.equal(created, 0, 'an unchanged projection creates no elements');
 });

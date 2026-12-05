@@ -26,7 +26,7 @@ Sizes: small (Haiku-class), medium (Sonnet-class). Each item is a change of its 
 | # | Work item | Size | Test seen failing first | Phase | Status |
 |---|---|---|---|---|---|
 | FD1a | **Mountable shell:** a composable entry page, a router over the URL, panes mounted into a host instead of one global state on fixed ids | medium | a host page mounts the shell without `fixtures/demo.js` | F1 | built |
-| FD1b | **Keyed patching** of the code and inspector panes | medium | an update leaves scroll, folds and typed text where they were | F1 | open |
+| FD1b | **Keyed patching** of the code and inspector panes | medium | an update leaves scroll, folds and typed text where they were | F1 | built |
 | FD2 | **Provider seam:** a static provider (an opened folder; the folder filter in `src/view.js` drops every other file today, and `?bundle=` needs a served page) and an HTTP one: manifest, documents, changes after a frontier, a typed state read, commands, connection state. **Live feeds, and a growing text among them** (a model reply still being written, thinking and answer apart; the design, section 4.4): appends from an offset, a cut said and never a silent gap, the end handing over to the durable record by the same key, readable before any document exists; and one generic **text stream** renderer for it. A snapshot sequence that is not `turn-N` alone (a turn is one model call, and a producer rewrites its snapshot within it) | medium | a fixture provider appends a snapshot and an event after load and the page shows them without reload; text appended to a feed appears as it arrives, with no document loaded, and a reader that reconnects gets what it missed | F1 | open |
 | FD3 | **`activity.touch@1`** (the design, section 4.2): writer and reader with conformance vectors, the projection of touches per subject (C++), the selector over targets | medium | the vectors round-trip; a two-lane fixture gives each lane its own newest focus | F1 | open |
 | FD4 | **Follow** (4.3): following, held, pinned, free; active now; dwell policy as data; the URL form with a frontier | medium | following lane A, an event of lane B moves nothing; a click holds and counts; a late event changes nothing under a pin | F1 | open |
@@ -51,7 +51,8 @@ sooner if the K0 budgets on a followed document say so. FD2's HTTP provider shar
 The static shell accepts `S0CanvasViewer.mount(host, options)`. The host supplies the `data-canvas-part` slots shown in
 `index.html`. Each instance owns its pane state and accepts folder or bundle entries through `load(entries)`. The optional route reads and
 replaces the hash and subscribes to changes. The standalone page supplies the URL adapter, while embedded hosts can omit it. Call `destroy()`
-to remove the instance's handlers and release its panes. The shell test mounts two independent hosts using hand-written snapshots.
+to remove the instance's handlers and release its panes. The shell tests mount independent hosts and switch turns in the demo while checking retained
+code rows, inspector history, folder folds, scroll, and the focused search input. FD2 still owns receiving updates, and F5 owns windowed lists.
 
 **First slice, F1a:** a hand-written fixture of one run with two concurrent lanes (snapshots and touches, appended while the page is open) and a fixture
 extension, with FD1a to FD5, E7 and FD12, and no consumer. The consumer's half is in the design, section 9.

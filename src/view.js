@@ -27,22 +27,84 @@ function mountCanvasViewer(host, options = {}) {
 
     // ---- tiny DOM helper --------------------------------------------------------------------------------------------------------------------------
 
-    function h(tag, attrs, ...kids) {
-        const el = document.createElement(tag);
-        for (const [k, v] of Object.entries(attrs || {})) {
-            if (v === undefined || v === null || v === false) continue;
-            if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
-            else if (k === 'class') el.className = v;
-            else if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
-            else el.setAttribute(k, v === true ? '' : v);
-        }
-        for (const kid of kids.flat(Infinity)) if (kid !== null && kid !== undefined && kid !== false) el.append(kid.nodeType ? kid : String(kid));
-        return el;
+    const rendered = new WeakMap();
+    const h = (tag, attrs, ...children) => ({ tag, attrs: attrs ?? {}, key: attrs?.key, children });
+    const present = (value) => value !== undefined && value !== null && value !== false;
+
+    function setAttribute(node, name, value) {
+        if (name === 'key') return;
+        if (name.startsWith('on')) node[name] = value ?? null;
+        else if (name === 'value' && node.tagName === 'INPUT') {
+            const next = String(value ?? '');
+            if (node.value !== next) node.value = next;
+        } else if (present(value)) node.setAttribute(name, value === true ? '' : String(value));
+        else node.removeAttribute(name);
     }
 
-    /** Replace an element's children with `kids`, flattening arrays and dropping null, undefined and false. */
-    function put(el, ...kids) {
-        el.replaceChildren(...kids.flat(Infinity).filter((k) => k !== null && k !== undefined && k !== false));
+    function patchNode(node, next) {
+        if (!next.tag) {
+            const text = String(next);
+            if (!node) return document.createTextNode(text);
+            if (node.data !== text) node.data = text;
+            return node;
+        }
+        node ??= document.createElement(next.tag);
+        const previous = rendered.get(node)?.attrs;
+        for (const name of Object.keys(previous ?? {})) {
+            if (!Object.hasOwn(next.attrs, name)) setAttribute(node, name);
+        }
+        for (const [name, value] of Object.entries(next.attrs)) {
+            if (name === 'value' || value !== previous?.[name]) setAttribute(node, name, value);
+        }
+        rendered.set(node, { tag: next.tag, key: next.key, attrs: next.attrs });
+        put(node, ...next.children);
+        return node;
+    }
+
+    function matchesNode(node, child) {
+        if (!child.tag) return node?.nodeType === 3;
+        const previous = rendered.get(node);
+        return previous?.tag === child.tag && previous.key === child.key;
+    }
+
+    /** Keep matching DOM nodes in place so the browser owns scroll, focus, and any typed text. Keys are local to siblings. */
+    function put(el, ...children) {
+        if (!el.firstChild && !children.length) return;
+        const next = children.flat(Infinity).filter(present);
+        if (!el.firstChild) {
+            for (const child of next) el.append(patchNode(undefined, child));
+            return;
+        }
+        const old = [...el.childNodes];
+        if (old.length === next.length && next.every((child, index) => matchesNode(old[index], child))) {
+            for (let index = 0; index < next.length; ++index) patchNode(old[index], next[index]);
+            return;
+        }
+
+        const keyed = new Map();
+        const unkeyed = [];
+        for (const node of old) {
+            const key = rendered.get(node)?.key;
+            if (key === undefined) unkeyed.push(node);
+            else keyed.set(key, node);
+        }
+
+        let unkeyedIndex = 0;
+        const retained = new Set();
+        const matches = next.map((child) => {
+            const node = child.key === undefined ? unkeyed[unkeyedIndex++] : keyed.get(child.key);
+            if (!matchesNode(node, child) || retained.has(node)) return undefined;
+            retained.add(node);
+            return node;
+        });
+        for (const node of old) if (!retained.has(node)) node.remove();
+
+        let cursor = el.firstChild;
+        for (const [index, child] of next.entries()) {
+            const node = patchNode(matches[index], child);
+            if (node !== cursor) el.insertBefore(node, cursor);
+            cursor = node.nextSibling;
+        }
     }
 
     // ---- colours: one per layer, by its first-seen position in the document -------------------------------------------------------------------------
@@ -205,6 +267,7 @@ function mountCanvasViewer(host, options = {}) {
 
     function render() {
         if (lifetime.signal.aborted) return;
+        const previousFocus = part('centre').querySelector('.focus-anchor');
         const doc = state.doc;
         part('app').classList.toggle('empty', !doc);
         if (!doc) {
@@ -225,8 +288,8 @@ function mountCanvasViewer(host, options = {}) {
         else renderLayer(state.centre);
         renderInspector();
         writeHash();
-        const focus = host.querySelector('.focus-anchor');
-        if (focus) focus.scrollIntoView({ block: 'nearest' });
+        const focus = part('centre').querySelector('.focus-anchor');
+        if (focus && focus !== previousFocus) focus.scrollIntoView({ block: 'nearest' });
     }
 
     on(part('doc-select'), 'change', (e) => set({ docIdx: Number(e.target.value), turn: 0, block: '', item: '' }));
@@ -234,7 +297,8 @@ function mountCanvasViewer(host, options = {}) {
     function renderDocSelect() {
         const sel = part('doc-select');
         sel.hidden = state.docs.length < 2;
-        put(sel, ...state.docs.map((d, i) => h('option', { value: i, selected: i === state.docIdx }, d.name)));
+        put(sel, ...state.docs.map((d, i) => h('option', { key: d.name, value: i }, d.name)));
+        if (sel.value !== String(state.docIdx)) sel.value = String(state.docIdx);
     }
 
     function renderTurns() {
@@ -245,7 +309,7 @@ function mountCanvasViewer(host, options = {}) {
             ...turns.map((t) => {
                 const tt = M.turnOf(state.doc, t);
                 const changes = tt.events.filter((e) => e.carry !== 'kept').length;
-                return h('button', { class: `turn ${t === state.turn ? 'on' : ''}`, title: `${changes} identity changes`, onclick: () => set({ turn: t }) },
+                return h('button', { key: t, class: `turn ${t === state.turn ? 'on' : ''}`, title: `${changes} identity changes`, onclick: () => set({ turn: t }) },
                     `turn ${t}`);
             }),
             h('button', { class: 'btn icon', disabled: i >= turns.length - 1, title: 'Next turn', onclick: () => set({ turn: turns[i + 1] }) }, '▶'));
@@ -256,26 +320,28 @@ function mountCanvasViewer(host, options = {}) {
         const doc = state.doc;
         const t = turn();
         const entries = [['code', `${t.blocks.length} blocks`]].concat(M.layerNames(doc).map((l) => [l, `${(t.layers[l] || []).length} items`]));
-        const search = h('input', { type: 'search', placeholder: 'block id or name…', value: state.query || '', 'aria-label': 'Find a block' });
-        const list = h('div', { class: 'blocklist' });
-        const fill = () => {
-            state.query = search.value;
-            put(list, ...M.findBlocks(doc, search.value).map((b) => {
-                const r = M.resolveId(doc, state.turn, b.id);
-                return h('button', { class: `blockrow ${b.id === state.block ? 'on' : ''} st-${r.status}`, onclick: () => selectBlock(b.id) },
-                    h('span', { class: 'bid' }, b.id), h('span', { class: 'bname' }, b.names[b.names.length - 1] || ''),
-                    r.status === 'live' ? null : h('span', { class: `tag st-${r.status}` }, r.status === 'merged' ? `→ ${r.block.id}` : r.status === 'unknown' ? 'absent' : r.status));
-            }));
+        const onSearch = (event) => {
+            state.query = event.currentTarget.value;
+            put(part('nav').querySelector('.blocklist'), blockMatches());
         };
-        search.addEventListener('input', fill);
-        fill();
         put(part('nav'),
             h('h2', null, 'Centre on'),
             h('div', { class: 'layers' }, entries.map(([l, sub]) =>
-                h('button', { class: `layerbtn ${state.centre === l ? 'on' : ''}`, onclick: () => set({ centre: l, item: state.centre === l ? state.item : '' }) },
+                h('button', { key: l, class: `layerbtn ${state.centre === l ? 'on' : ''}`, onclick: () => set({ centre: l, item: state.centre === l ? state.item : '' }) },
                     h('span', { class: `swatch ${layerClass(l)}` }), h('span', null, l), h('span', { class: 'muted' }, sub)))),
             h('h2', null, 'Blocks'),
-            search, list);
+            h('input', { type: 'search', placeholder: 'block id or name…', value: state.query || '', 'aria-label': 'Find a block', oninput: onSearch }),
+            h('div', { class: 'blocklist' }, blockMatches()));
+    }
+
+    function blockMatches() {
+        const doc = state.doc;
+        return M.findBlocks(doc, state.query || '').map((b) => {
+            const r = M.resolveId(doc, state.turn, b.id);
+            return h('button', { key: b.id, class: `blockrow ${b.id === state.block ? 'on' : ''} st-${r.status}`, onclick: () => selectBlock(b.id) },
+                h('span', { class: 'bid' }, b.id), h('span', { class: 'bname' }, b.names[b.names.length - 1] || ''),
+                r.status === 'live' ? null : h('span', { class: `tag st-${r.status}` }, r.status === 'merged' ? `→ ${r.block.id}` : r.status === 'unknown' ? 'absent' : r.status));
+        });
     }
 
     // ---- centre: code -------------------------------------------------------------------------------------------------------------------------------
@@ -306,25 +372,24 @@ function mountCanvasViewer(host, options = {}) {
             const b = starts.get(n);
             if (b) {
                 const c = counts.get(b.id) || {};
-                rows.push(h('div', { class: `blockhead ${b.id === sel.block?.id ? 'on' : ''}`, onclick: () => set({ block: b.id }) },
+                rows.push(h('div', { key: b.id, class: `blockhead ${b.id === sel.block?.id ? 'on' : ''}`, onclick: () => set({ block: b.id }) },
                     h('span', { class: 'bid' }, b.id), h('span', { class: 'bname' }, b.name),
                     h('span', { class: 'muted' }, `${b.first}-${b.last}`),
                     h('span', { class: 'badges' }, Object.entries(c).map(([l, k]) => chip(l, `${l} ${k}`, { title: `${k} ${l} anchors` })))));
             }
             const inSel = holder && sel.block && holder.id === sel.block.id;
             const mark = marks.get(n);
-            rows.push(h('div', { class: `line ${holder ? 'inblock' : ''} ${inSel ? 'sel' : ''} ${mark ? 'marked ' + layerClass(mark) : ''}`, 'data-line': n,
+            rows.push(h('div', { key: n, class: `line ${holder ? 'inblock' : ''} ${inSel ? 'sel' : ''} ${mark ? 'marked ' + layerClass(mark) : ''}`, 'data-line': n,
                                  onclick: holder ? () => set({ block: holder.id }) : undefined },
                 h('span', { class: 'ln' }, n), h('span', { class: 'gut' }, mark ? '●' : ''), h('code', null, text || ' ')));
         });
-        // The tree and the code scroll separately, and every render rebuilds them: keep each one's position, the code's only on the same file.
-        const prev = part('centre').querySelector('.code');
-        const was = { tree: part('centre').querySelector('.filetree')?.scrollTop ?? 0, code: prev?.scrollTop ?? 0, file: prev?.dataset.file, block: prev?.dataset.block ?? '' };
-        const code = h('div', { class: 'code', 'data-file': path, 'data-block': sel.block?.id ?? '' }, rows);
-        const tree = fileTree(paths, path, t, counts);
-        put(part('centre'), h('div', { class: 'codeview' }, tree, code));
-        tree.scrollTop = was.tree;
-        if (was.file === path) code.scrollTop = was.code;
+        const centre = part('centre');
+        const prev = centre.querySelector('.code');
+        const was = { file: prev?.dataset.file, block: prev?.dataset.block ?? '' };
+        put(centre, h('div', { key: 'code', class: 'codeview' },
+            fileTree(paths, path, t, counts),
+            h('div', { key: path ?? '', class: 'code', 'data-file': path, 'data-block': sel.block?.id ?? '' }, rows)));
+        const code = centre.querySelector('.code');
         // A block chosen anywhere (the block list, the inspector, a history row) is brought into view, its header at the top; one already fully on
         // screen stays put, so clicking a block in the code does not move it.
         const head = code.querySelector('.blockhead.on');
@@ -369,20 +434,20 @@ function mountCanvasViewer(host, options = {}) {
                     name += `/${nextName}`; full += `/${nextName}`; child = next;
                 }
                 const open = dirToggles.has(full) ? dirToggles.get(full) : few || current.startsWith(`${full}/`);
-                rows.push(h('button', { class: 'trow dir', style: `--depth:${depth}`, title: full, 'aria-expanded': String(open),
+                rows.push(h('button', { key: `dir:${full}`, class: 'trow dir', style: `--depth:${depth}`, title: full, 'aria-expanded': String(open),
                                         onclick: () => { dirToggles.set(full, !open); render(); } },
                     h('span', { class: 'caret' }, open ? '▾' : '▸'), h('span', { class: 'tname' }, `${name}/`), h('span', { class: 'muted' }, String(size(child)))));
                 if (open) walk(child, `${full}/`, depth + 1);
             }
             for (const p of node.files.slice().sort()) {
                 const k = anchored(p);
-                rows.push(h('button', { class: `trow file ${p === current ? 'on' : ''}`, style: `--depth:${depth}`, title: p, onclick: () => set({ file: p }) },
+                rows.push(h('button', { key: `file:${p}`, class: `trow file ${p === current ? 'on' : ''}`, style: `--depth:${depth}`, title: p, onclick: () => set({ file: p }) },
                     h('span', { class: 'caret' }), h('span', { class: 'tname' }, p.split('/').pop()), h('span', { class: 'muted' }, `r${t.files[p].revision}`),
                     k ? h('span', { class: 'tcount', title: `${k} layer anchors in this file` }, String(k)) : null));
             }
         };
         walk(root, '', 0);
-        return h('nav', { class: 'filetree', 'aria-label': 'Files' }, rows);
+        return h('nav', { key: 'files', class: 'filetree', 'aria-label': 'Files' }, rows);
     }
 
     // ---- centre: a layer --------------------------------------------------------------------------------------------------------------------------
@@ -406,7 +471,7 @@ function mountCanvasViewer(host, options = {}) {
         put(part('centre'),
             h('div', { class: 'layerhead' }, chip(layer), h('span', null, `${items.length} items at turn ${state.turn}`)),
             banner,
-            items.length ? h('div', { class: 'cards' }, cards) : h('p', { class: 'muted pad' }, `No ${layer} items at this turn.`));
+            items.length ? h('div', { key: layer, class: 'cards' }, cards) : h('p', { class: 'muted pad' }, `No ${layer} items at this turn.`));
     }
 
     function card(layer, item, key) {
@@ -419,7 +484,7 @@ function mountCanvasViewer(host, options = {}) {
         const summary = fan.anchors.length === 1
             ? anchorTitle(fan.anchors[0])
             : `${fan.anchors.length} anchors · ${fan.blockCount} blocks · ${fan.fileCount} file${fan.fileCount === 1 ? '' : 's'}`;
-        const el = h('article', { class: `card ${open ? 'open' : ''} ${unified ? 'unified' : ''}`, id: `card-${cssId(key)}` },
+        return h('article', { key, class: `card ${open ? 'open focus-anchor' : ''} ${unified ? 'unified' : ''}`, id: `card-${cssId(key)}` },
             h('header', null,
                 h('span', { class: 'num' }, unified ? 'U' : `#${item.number}`),
                 item.kind ? h('span', { class: `kind k-${item.kind}` }, item.kind) : null,
@@ -441,8 +506,6 @@ function mountCanvasViewer(host, options = {}) {
             open ? callout(layer, item, fan) : null,
             open && state.fix === key ? fixPreview(item) : null,
             open && state.trace === key ? tracePanel(layer, item) : null);
-        if (open) el.classList.add('focus-anchor');
-        return el;
     }
 
     const cssId = (s) => s.replace(/[^a-zA-Z0-9_-]/g, '_');
@@ -539,7 +602,7 @@ function mountCanvasViewer(host, options = {}) {
             const orph = M.orphans(doc, state.turn);
             put(part('inspector'), h('h2', null, 'Inspector'),
                 h('p', { class: 'muted' }, 'Select a block (in the code, the block list, or a callout) to see every item anchored to it and its history.'),
-                orph.length ? h('div', null, h('h3', null, `Orphans at turn ${state.turn}`), orph.map((hit) => itemLink(hit))) : null);
+                orph.length ? h('div', null, h('h3', null, `Orphans at turn ${state.turn}`), orph.map((hit) => itemLink(hit, 1, `${M.itemKey(hit.layer, hit.item)}:${hit.item.anchors.indexOf(hit.anchor)}`))) : null);
             return;
         }
         const id = state.block;
@@ -555,7 +618,7 @@ function mountCanvasViewer(host, options = {}) {
             m.get(hit.item).push(hit);
         }
         put(part('inspector'),
-            h('div', { class: 'insphead' },
+            h('div', { key: `block:${id}`, class: 'insphead' },
                 h('div', null, h('span', { class: 'bid big' }, id), ' ', h('strong', null, r.block ? r.block.name : hist.names[hist.names.length - 1] || '')),
                 r.block ? h('div', { class: 'muted' }, `${r.block.path} · ${linesLabel(r.block)} · `, h('code', null, r.block.signature || '')) : null,
                 r.status === 'merged' ? h('div', { class: 'note merged' }, `merged into ${r.block.id} (${r.via.join(' → ')} → ${r.block.id})`) : null,
@@ -563,17 +626,17 @@ function mountCanvasViewer(host, options = {}) {
                 r.status === 'unknown' ? h('div', { class: 'note' }, `not present at turn ${state.turn}`) : null,
                 h('button', { class: 'btn small close', title: 'Clear selection', onclick: () => set({ block: '' }) }, '×')),
             h('h3', null, `Anchored here at turn ${state.turn}`),
-            hits.length ? [...byLayer].map(([layer, items]) => h('div', { class: 'attached' },
+            hits.length ? [...byLayer].map(([layer, items]) => h('div', { key: `layer:${layer}`, class: 'attached' },
                 h('div', { class: 'attached-layer' }, chip(layer), h('span', { class: 'muted' }, ` ${items.size} item${items.size === 1 ? '' : 's'}`)),
                 [...items].map(([item, list]) => itemLink(list[0], list.length)))) : h('p', { class: 'muted' }, 'Nothing in any layer.'),
             h('h3', null, 'History'),
             historyView(hist));
     }
 
-    function itemLink(hit, n = 1) {
+    function itemLink(hit, n = 1, rowKey = M.itemKey(hit.layer, hit.item)) {
         const key = M.itemKey(hit.layer, hit.item);
         const extra = hit.item.anchors.length > 1 ? ` (1→${hit.item.anchors.length})` : '';
-        return h('button', { class: 'itemlink', onclick: () => set({ centre: hit.layer, item: key, a: hit.item.anchors.indexOf(hit.anchor) >= 0 ? fanIndex(hit) : 0, fix: '', trace: '' }) },
+        return h('button', { key: rowKey, class: 'itemlink', onclick: () => set({ centre: hit.layer, item: key, a: hit.item.anchors.indexOf(hit.anchor) >= 0 ? fanIndex(hit) : 0, fix: '', trace: '' }) },
             h('span', { class: 'num' }, `#${hit.item.number}`), h('span', null, hit.item.title),
             h('span', { class: 'muted' }, `${n > 1 ? ` ×${n}` : ''}${extra}`),
             hit.resolved.status === 'merged' ? h('span', { class: 'tag st-merged' }, `via ${hit.anchor.blockId}`) : null);
@@ -597,13 +660,13 @@ function mountCanvasViewer(host, options = {}) {
 
     function historyView(hist) {
         const layersEver = new Set(hist.timeline.flatMap((t) => Object.keys(t.layers)));
-        return h('div', { class: 'history' },
+        return h('div', { key: `history:${hist.id}`, class: 'history' },
             h('div', { class: 'histsum' },
                 hist.names.length > 1 ? h('div', null, 'Names: ', hist.names.join(' → ')) : null,
                 hist.paths.length > 1 ? h('div', null, 'Files: ', hist.paths.join(', ')) : null,
                 hist.mergedFrom.length ? h('div', null, 'Absorbed: ', hist.mergedFrom.map((m) => h('button', { class: 'linkish', onclick: () => selectBlock(m) }, m))) : null,
                 h('div', null, 'Layers ever attached: ', layersEver.size ? [...layersEver].map((l) => chip(l)) : h('span', { class: 'muted' }, 'none'))),
-            hist.timeline.map((t) => h('div', { class: `histrow st-${t.status} ${t.turn === state.turn ? 'on' : ''}`, onclick: () => set({ turn: t.turn }) },
+            hist.timeline.map((t) => h('div', { key: t.turn, class: `histrow st-${t.status} ${t.turn === state.turn ? 'on' : ''}`, onclick: () => set({ turn: t.turn }) },
                 h('div', { class: 'histturn' }, `turn ${t.turn}`, h('span', { class: `tag st-${t.status}` }, t.status === 'merged' ? `→ ${t.mergedInto}` : t.status)),
                 h('div', { class: 'histbody' },
                     t.events.map((e) => h('div', { class: `ev c-${e.carry}` }, (CARRY_TEXT[e.carry] || ((x) => x.carry))(e, hist.id))),
