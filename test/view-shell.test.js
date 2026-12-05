@@ -7,6 +7,7 @@ const { once } = require('node:events');
 const { createServer } = require('node:http');
 const { blobId, fileRef } = require('../tools/format/layered_doc.js');
 const { readEntries } = require('./support.js');
+const { compile: compileExtensions } = require('../src/extensions.js');
 const test = require('node:test');
 const vm = require('node:vm');
 
@@ -255,10 +256,9 @@ test('incomplete provider pages never change the registry and a complete cut can
 test('extension declarations reject executable fields and identify a renderer fallback', () => {
     const browser = loadViewer();
     const { host, part } = makeHost(browser);
-    const compile = browser.S0CanvasExtensions.compile;
-    assert.throws(() => compile([{ ...fixtureExtension, script: 'https://example.test/code.js' }]), /invalid extension-1/);
-    assert.throws(() => compile([fixtureExtension, fixtureExtension]), /duplicate extension/);
-    assert.throws(() => compile([{ ...fixtureExtension, views: [] }]), /undefined view/);
+    assert.throws(() => compileExtensions([{ ...fixtureExtension, script: 'https://example.test/code.js' }]), /invalid extension-1/);
+    assert.throws(() => compileExtensions([fixtureExtension, fixtureExtension]), /duplicate extension/);
+    assert.throws(() => compileExtensions([{ ...fixtureExtension, views: [] }]), /undefined view/);
 
     const extension = structuredClone(fixtureExtension);
     extension.views[0].renderer = 'unavailable@1';

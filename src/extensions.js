@@ -47,4 +47,6 @@ function compileCanvasExtensions(extensions) {
     return { pages, panels };
 }
 
-window.S0CanvasExtensions = { compile: compileCanvasExtensions };
+const canvasExtensions = { compile: compileCanvasExtensions };
+if (typeof module === 'object' && module.exports) module.exports = canvasExtensions;
+else window.S0CanvasExtensions = canvasExtensions;
