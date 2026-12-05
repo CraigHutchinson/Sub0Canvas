@@ -138,6 +138,7 @@ function mountCanvasViewer(host, options = {}) {
         }
         p.set('centre', state.centre);
         if (state.page) p.set('page', state.page);
+        if (savedTranscript) p.set('transcript', savedTranscript.key);
         if (state.file) p.set('file', state.file);
         if (state.block) p.set('block', state.block);
         if (state.item) p.set('item', state.item);
@@ -206,6 +207,8 @@ function mountCanvasViewer(host, options = {}) {
     let providerTimer;
     let providerPending;
     let providerEverOpened = false;
+    let savedTranscript;
+    let transcriptNeedsProbe = false;
 
     let focusMode = 'free';
     let focusSelector = null;
@@ -447,7 +450,8 @@ function mountCanvasViewer(host, options = {}) {
         const { turns } = state.docs[docIdx];
         for (let i = turns.length - 1; i >= 0; --i) {
             const turn = turns[i];
-            const item = turn.layers[record.layer]?.find((item) => item.id === record.key);
+            const layer = Object.hasOwn(turn.layers, record.layer) ? turn.layers[record.layer] : [];
+            const item = layer.find((item) => item.id === record.key);
             if (item) return { docIdx, turn: turn.turn, item };
         }
         return null;
@@ -469,11 +473,73 @@ function mountCanvasViewer(host, options = {}) {
         renderStreams();
     }
 
+    function readTranscriptRoute() {
+        if (!route || !streamsPart || !provider?.transcript) return;
+        const key = new URLSearchParams(routeHash().slice(1)).get('transcript');
+        if (key === savedTranscript?.key || (!key && !savedTranscript)) return;
+        savedTranscript = key ? { key } : undefined;
+        renderStreams();
+    }
+
+    async function openTranscript(key, previous, write = true) {
+        if (write) holdFocus();
+        const pending = { ...previous, key, pending: true };
+        savedTranscript = pending;
+        if (write) writeHash();
+        renderStreams();
+        try {
+            const page = await browser.S0CanvasProviders.readTranscriptPage(provider, key, previous, lifetime.signal);
+            if (savedTranscript === pending) savedTranscript = page;
+        } catch (error) {
+            if (savedTranscript === pending) savedTranscript = { key, error: error.message };
+        }
+        renderStreams();
+    }
+
+    async function syncTranscript() {
+        const opened = savedTranscript;
+        if (!opened || opened.pending || opened.error) return;
+        if (!opened.version) return openTranscript(opened.key, undefined, false);
+        if (!transcriptNeedsProbe) return;
+        transcriptNeedsProbe = false;
+        try {
+            const current = await provider.transcript({ key: opened.key, signal: lifetime.signal });
+            if (savedTranscript !== opened) return;
+            if (current.key !== opened.key || current.version !== opened.version)
+                savedTranscript = { key: opened.key, error: 'Saved transcript changed. Reopen it to read the new version.' };
+            else if (typeof current.title === 'string' && current.title !== opened.title)
+                savedTranscript = { ...opened, title: current.title };
+        } catch (error) {
+            if (savedTranscript === opened) savedTranscript = { key: opened.key, error: error.message };
+        }
+        renderStreams();
+    }
+
+    function renderTranscript() {
+        if (!savedTranscript) return null;
+        const saved = savedTranscript;
+        return h('article', { class: 'stream saved-transcript', key: 'saved-transcript' },
+            h('header', { class: 'stream-head' },
+                h('strong', null, saved.title ?? 'Saved transcript'),
+                h('button', { class: 'btn small', onclick: () => {
+                    savedTranscript = undefined;
+                    writeHash();
+                    renderStreams();
+                } }, 'Close'),
+                saved.more ? h('button', { class: 'btn small', 'data-action': 'more-transcript', disabled: saved.pending,
+                    onclick: () => openTranscript(saved.key, saved) }, 'Read more') : null,
+                saved.error ? h('button', { class: 'btn small', onclick: () => openTranscript(saved.key) }, 'Reopen') : null,
+                h('span', { role: 'status' }, saved.error ?? (saved.pending ? 'Loading…' : ''))),
+            saved.thinking ? h('div', { class: 'stream-output', role: 'region', tabindex: 0, 'aria-label': 'Saved transcript' },
+                streamChannel('Thinking', saved.thinking), streamChannel('Answer', saved.answer)) : null);
+    }
+
     function renderStreams() {
-        if (!streamsPart) return;
-        streamsPart.hidden = !state.streams.length;
-        put(streamsPart, state.streams.map((stream) => {
+        if (!streamsPart || lifetime.signal.aborted) return;
+        streamsPart.hidden = !state.streams.length && !savedTranscript;
+        put(streamsPart, renderTranscript(), state.streams.map((stream) => {
             const saved = streamRecord(stream.record);
+            const openSaved = stream.phase === 'ended' && stream.record && provider?.transcript;
             const resume = () => { heldStreams.delete(stream.key); renderStreams(); };
             return h('article', { key: stream.key, 'data-key': stream.key, class: 'stream' },
                 h('header', { class: 'stream-head' },
@@ -485,14 +551,15 @@ function mountCanvasViewer(host, options = {}) {
                     saved ? h('button', { class: 'btn small', 'data-action': 'open-record', onclick: () => {
                         set({ docIdx: saved.docIdx, ...documentView(), turn: saved.turn,
                             centre: stream.record.layer, item: M.itemKey(stream.record.layer, saved.item) });
-                    } }, `Open record · ${saved.item.title}`) : null),
+                    } }, `Open record · ${saved.item.title}`) : openSaved
+                        ? h('button', { class: 'btn small', 'data-action': 'open-record', onclick: () => openTranscript(stream.key) }, 'Open saved transcript') : null),
                 h('div', { class: 'stream-output', tabindex: 0, role: 'region', 'aria-label': `${stream.label} transcript`,
                     onscroll: (e) => trackStreamScroll(stream.key, e.currentTarget) },
                     streamChannel('Thinking', stream.thinking),
                     streamChannel('Answer', stream.answer)));
         }));
         for (const article of streamsPart.childNodes) {
-            if (heldStreams.has(article.dataset.key)) continue;
+            if (!article.dataset.key || heldStreams.has(article.dataset.key)) continue;
             const output = article.querySelector('.stream-output');
             output.scrollTop = output.scrollHeight;
         }
@@ -522,6 +589,7 @@ function mountCanvasViewer(host, options = {}) {
     function acceptProviderCut({ entries, events, frontier, pin, extensions: declarations }) {
         // A host can provide a local registry. A remote source must declare its own set.
         const nextExtensions = declarations === undefined ? undefined : compileExtensions(declarations);
+        transcriptNeedsProbe = true;
         if (focusMode === 'pinned') {
             stagedCut = { entries: entries ?? stagedCut?.entries, events, frontier, pin, extensions: declarations ?? stagedCut?.extensions };
             pinnedUpdates += events.length;
@@ -570,7 +638,7 @@ function mountCanvasViewer(host, options = {}) {
             async () => {
                 if (providerReader !== reader) return;
                 state.connection = { status: 'Connected' };
-                await syncActivity(reader);
+                await Promise.all([syncActivity(reader), syncTranscript()]);
             },
             (error) => {
                 if (providerReader === reader) state.connection = {
@@ -599,6 +667,12 @@ function mountCanvasViewer(host, options = {}) {
         currentFrontier = stagedCut = stagedStreams = archivedPin = undefined;
         requestedPin = null;
         setFocus(null, '', 'free', false);
+        savedTranscript = undefined;
+        transcriptNeedsProbe = false;
+        if (streamsPart && lifetime.signal.aborted) {
+            put(streamsPart);
+            streamsPart.hidden = true;
+        }
         acceptStreams([]);
         renderProvider();
     }
@@ -1161,6 +1235,7 @@ function mountCanvasViewer(host, options = {}) {
         });
         extensions = compileExtensions([]);
         if (!pin) readFocusRoute();
+        readTranscriptRoute();
         render();
         renderProvider();
         refreshProvider();
@@ -1175,6 +1250,10 @@ function mountCanvasViewer(host, options = {}) {
             showProblems([]);
             connectProvider(pin);
             return;
+        }
+        if (providerReader) {
+            readTranscriptRoute();
+            if (savedTranscript && !savedTranscript.version && !savedTranscript.error) refreshProvider();
         }
         if (focusMode === 'pinned') return;
         if (activityPart) readFocusRoute();

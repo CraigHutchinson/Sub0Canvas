@@ -140,14 +140,30 @@ fails as unavailable. The provider resolves channel files from the index and app
 Publish `waiting`, `thinking`, `answering` or `ended`. Both channels and usage are optional. Channel filenames are single lowercase ASCII components with digits,
 hyphens and underscores. Append complete UTF-8 characters to each channel file. For retention, write the retained suffix to a new name and publish its
 absolute byte `start` along with the new filename. Keep the previous file available for reads already in flight. An ended feed may include
-`record: {document, layer, key}` where the record key equals the call key. The renderer can open that record once the document supplies it.
-Delivering durable control items to the viewer and retrieving captured bodies are separate work.
+`record: {document, layer, key}` where the record key equals the call key. The viewer can open that record directly from the provider. It can also navigate to a matching item already present in the document.
 
 `live` takes the feed `key` and an `offsets` object with optional nonnegative `thinking` and `answer` byte positions, starting at zero.
 It reads at most 64 KiB per channel, trims the page at a UTF-8 boundary, and reports `more` if bytes remain. When requested bytes have been shed, the
 response names the first retained offset with `cut: true`. A request inside a character or beyond the current channel fails explicitly.
 The index is capped at 64 KiB and 128 declarations. The browser limits itself to four concurrent feed reads per poll and retains confirmed offsets across
 temporary failures. No source document is required to render an active feed.
+
+### Saved transcripts
+
+The provisional native handoff uses a `control` layer item with kind `transcript`, the same key as the live call, a title, and one or both
+of `data.thinkingTextId` and `data.answerTextId`. The IDs name immutable UTF-8 bodies in the managed root's `.bodies` store. Include those
+IDs with `scope archive --body ID` to keep them with the sealed publication. The control item supplies the authorization for both bodies.
+
+The native provider's `transcript` operation takes the control item key. A request without offsets returns its title and version. Supply
+`offsets: {thinking, answer}` to page from confirmed byte positions, with omitted positions starting at zero. The provider verifies each body's
+content identity before serving it, accepts bodies up to 32 MiB, and returns up to 64 KiB per channel at UTF-8 boundaries. The response reports
+`more` while text remains. The two channels are always read from one record version. A hidden or unknown key returns `not-found`.
+An unavailable or damaged body returns `not-available` naming the affected channel.
+
+From an ended feed, **Open saved transcript** opens the recorded text from byte zero, including any bytes omitted from the live stream.
+**Read more** extends the same record version. The viewer checks an opened record against each new completed cut and clears the shown text if
+the record changes or becomes unavailable. The URL hash carries `transcript=<control item key>` and can reopen the record on the same provider,
+including an archive whose source document is absent. Producer capture, automatic body reachability and offline replay remain follow-up work.
 
 ## 3. Bounds (R-AUTH-1)
 

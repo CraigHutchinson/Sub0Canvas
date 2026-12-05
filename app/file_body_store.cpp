@@ -2,11 +2,12 @@
 
 #include "sub0canvas/content_id.hpp"
 
+#include <algorithm>
 #include <format>
 #include <fstream>
-#include <iterator>
 #include <random>
 #include <system_error>
+#include <utility>
 
 namespace sub0canvas::app {
 
@@ -21,10 +22,17 @@ std::filesystem::path bodyPath(std::string_view id) { return std::filesystem::pa
 
 std::optional<std::string> FileBodyStore::get(std::string_view id) const
 {
+    return get(id, std::string{}.max_size());
+}
+
+std::optional<std::string> FileBodyStore::get(std::string_view id, std::size_t maxBytes) const
+{
     if (!isContentId(id)) return std::nullopt;
-    std::ifstream in(dir_ / bodyPath(id), std::ios::binary);
-    if (!in) return std::nullopt;
-    std::string body{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    std::ifstream in(dir_ / bodyPath(id), std::ios::binary | std::ios::ate);
+    const std::streamoff size = in.tellg();
+    if (size < 0 || std::cmp_greater(size, std::min(maxBytes, std::string{}.max_size()))) return std::nullopt;
+    std::string body(static_cast<std::size_t>(size), '\0');
+    if (!in.seekg(0).read(body.data(), size) || in.peek() != std::char_traits<char>::eof() || in.bad()) return std::nullopt;
     if (contentId(body) != id) return std::nullopt;   // damaged: never passed off as the body
     return body;
 }

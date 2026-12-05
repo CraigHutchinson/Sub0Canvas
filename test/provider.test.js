@@ -512,6 +512,72 @@ test('native text feeds resume UTF-8 channels before source and withdraw hidden 
     assert.deepEqual(updates.at(-1).map((feed) => feed.answer.next), Array(12).fill(9));
 });
 
+test('a saved transcript is authorized by its control item and readable after archiving', async (t) => {
+    const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = require('node:fs');
+    const { execFileSync } = require('node:child_process');
+    const { tmpdir } = require('node:os');
+    const { join } = require('node:path');
+    const { blobId } = require('../tools/format/layered_doc.js');
+    const { createHttpProvider } = require('../src/provider.js');
+    const { builtTool, startCanvasServer } = require('./support.js');
+    const exe = builtTool('sub0canvas', 'SUB0CANVAS_EXE');
+    if (!exe) return t.skip('build the native CLI');
+
+    const work = mkdtempSync(join(tmpdir(), 'canvas-transcript-'));
+    t.after(() => rmSync(work, { recursive: true, force: true }));
+    const root = join(work, 'scopes');
+    const segment = join(root, 'p', 'a', 'writer.ndjson');
+    mkdirSync(join(root, 'p', 'a'), { recursive: true });
+    mkdirSync(join(root, '.canvas-scopes'));
+    function putBody(text) {
+        const id = blobId(text);
+        const dir = join(root, '.bodies', id.slice(0, 2));
+        mkdirSync(dir, { recursive: true });
+        writeFileSync(join(dir, id.slice(2)), text);
+        return id;
+    }
+    const reasoning = 'π';
+    const prefix = 'a'.repeat(65535);
+    const answer = prefix + '🌱';
+    const thinkingTextId = putBody(reasoning);
+    const answerTextId = putBody(answer);
+    const unreferenced = putBody('unreferenced bytes');
+    const key = 'control/call';
+    const writer = { namespace: 'p', writer: 'a' };
+    const event = (kind, lamport, subject, payload) => JSON.stringify({ kind, lamport, writer, subject, payload }) + '\n';
+    writeFileSync(segment, '{"schema":"canvas-events-1","document":"work","scope":"p/a"}\n'
+        + event('item.put@1', 1, key, { layer: 'control', kind: 'transcript', title: 'Saved call', data: { thinkingTextId, answerTextId } })
+        + event('item.put@1', 2, 'control/private', { layer: 'control', kind: 'transcript', title: 'Private call', data: { answerTextId } })
+        + event('item.tag@1', 3, 'control/private', { tag: 'private/writer' }));
+
+    const archive = join(work, 'archive');
+    execFileSync(exe, ['scope', 'seal', root, 'p/a']);
+    execFileSync(exe, ['scope', 'archive', root, 'p/a', archive, '--body', thinkingTextId, '--body', answerTextId]);
+    const base = await startCanvasServer(t, exe, { SUB0CANVAS_SCOPE_ROOT: root, SUB0CANVAS_ARCHIVE: archive });
+    for (const source of ['live', 'archive']) {
+        const provider = createHttpProvider(base + '/event-provider/' + source, { schema: 'canvas-event-provider-1' });
+        const info = await provider.transcript({ key });
+        assert.equal(info.title, 'Saved call');
+        assert.equal(info.thinking, undefined);
+        const first = await provider.transcript({ key, offsets: {} });
+        assert.equal(first.version, info.version);
+        assert.equal(first.thinking.text, reasoning);
+        assert.equal(first.answer.text, prefix);
+        assert.equal(first.more, true);
+        const tail = await provider.transcript({ key, offsets: { thinking: 2, answer: 65535 } });
+        assert.equal(tail.answer.text, '🌱');
+        assert.equal(tail.more ?? false, false);
+        await assert.rejects(provider.transcript({ key: unreferenced, offsets: {} }), { code: 'not-found' });
+        await assert.rejects(provider.transcript({ key: 'control/private', offsets: {} }), { code: 'not-found' });
+    }
+    rmSync(join(root, '.bodies', answerTextId.slice(0, 2), answerTextId.slice(2)));
+    const provider = createHttpProvider(base + '/event-provider/live', { schema: 'canvas-event-provider-1' });
+    await assert.rejects(provider.transcript({ key, offsets: {} }), { code: 'not-available', field: 'answer' });
+    const archived = createHttpProvider(base + '/event-provider/archive', { schema: 'canvas-event-provider-1' });
+    const retained = await archived.transcript({ key, offsets: { thinking: 2, answer: 65535 } });
+    assert.equal(retained.answer.text, '🌱');
+});
+
 test('native live cuts advertise exact source snapshots, including same-turn rewrites', async (t) => {
     const { mkdtempSync, mkdirSync, writeFileSync, renameSync, appendFileSync, rmSync } = require('node:fs');
     const { tmpdir } = require('node:os');

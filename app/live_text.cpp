@@ -1,6 +1,8 @@
 #include "live_text.hpp"
 
 #include "envelope.hpp"
+#include "file_body_store.hpp"
+#include "sub0canvas/content_id.hpp"
 #include "json_util.hpp"
 #include "tag_visibility.hpp"
 
@@ -59,6 +61,19 @@ std::optional<LiveTextChannel> metadataChannel(simdjson::dom::object entry, std:
 
 bool continuation(char byte) { return (static_cast<unsigned char>(byte) & 0xC0) == 0x80; }
 
+std::string_view textPage(std::string_view text, std::string_view field)
+{
+    if (!text.empty() && continuation(text.front())) throw Failure{"bad-request", std::string(field), "offset splits a UTF-8 character"};
+    if (text.size() > static_cast<std::size_t>(kPageSize)) {
+        auto end = static_cast<std::size_t>(kPageSize);
+        while (continuation(text[end])) --end;
+        text = text.substr(0, end);
+    }
+    if (!simdjson::validate_utf8(text))
+        throw Failure{"not-available", std::string(field), "text is not valid UTF-8 at the requested offset"};
+    return text;
+}
+
 bool writeChannel(json::Writer& out, const fs::path& directory, std::string_view name,
                   const std::optional<LiveTextChannel>& channel, std::int64_t requested)
 {
@@ -81,23 +96,15 @@ bool writeChannel(json::Writer& out, const fs::path& directory, std::string_view
     std::string text(static_cast<std::size_t>(std::min(remaining, kPageSize + 1)), '\0');
     if (!input.seekg(relative).read(text.data(), static_cast<std::streamsize>(text.size())))
         throw Failure{"not-available", field, "live text changed while the page was read"};
-    if (!text.empty() && continuation(text.front())) {
-        if (requested > channel->start) throw Failure{"bad-request", field, "offset splits a UTF-8 character"};
+    if (!text.empty() && continuation(text.front()) && offset == channel->start)
         throw Failure{"not-available", field, "live text begins inside a UTF-8 character"};
-    }
-    if (text.size() > static_cast<std::size_t>(kPageSize)) {
-        auto end = static_cast<std::size_t>(kPageSize);
-        while (continuation(text[end])) --end;
-        text.resize(end);
-    }
-    if (!simdjson::validate_utf8(text))
-        throw Failure{"not-available", field, "live text must be appended as whole UTF-8 characters"};
-    if (!text.empty() || offset > requested) {
-        out.key(name).beginObject().kv("offset", offset).kv("text", text);
+    const auto page = textPage(text, field);
+    if (!page.empty() || offset > requested) {
+        out.key(name).beginObject().kv("offset", offset).kv("text", page);
         if (offset > requested) out.kvBool("cut", true);
         out.endObject();
     }
-    return static_cast<std::streamoff>(text.size()) < remaining;
+    return static_cast<std::streamoff>(page.size()) < remaining;
 }
 
 }  // namespace
@@ -173,6 +180,51 @@ void writeLiveTextPage(json::Writer& out, const fs::path& directory, const LiveT
         out.key("record").beginObject().kv("document", feed.recordDocument).kv("layer", feed.recordLayer).kv("key", feed.key).endObject();
     }
     if (feed.used) out.key("usage").beginObject().kv("used", *feed.used).kv("limit", *feed.limit).endObject();
+}
+
+void writeSavedTranscript(json::Writer& out, const fs::path& bodies, const Store& store,
+                          std::span<const std::string> hiddenPrefixes, std::string_view key,
+                          std::optional<std::pair<std::int64_t, std::int64_t>> offsets)
+{
+    const auto* item = store.item(key);
+    if (!item || item->item.layer != "control" || item->item.kind != "transcript" || hiddenStoreItem(store, hiddenPrefixes, key))
+        throw Failure{"not-found", "key", "saved transcript unavailable"};
+    simdjson::dom::parser parser;
+    std::string thinking, answer;
+    try {
+        const auto data = parser.parse(item->data).get_object().value();
+        const auto bodyId = [&](std::string_view name) {
+            auto value = data[name];
+            if (value.error() == simdjson::NO_SUCH_FIELD) return std::string{};
+            return metadataText(value.value(), 40);
+        };
+        thinking = bodyId("thinkingTextId");
+        answer = bodyId("answerTextId");
+    } catch (const simdjson::simdjson_error&) {
+        throw Failure{"not-available", "key", "invalid saved transcript body references"};
+    }
+    if (thinking.empty() && answer.empty()) throw Failure{"not-available", "key", "the saved transcript has no body references"};
+    out.kv("key", key).kv("title", item->item.title).kv("version", contentId(item->data));
+    if (!offsets) return;
+    const FileBodyStore source(bodies);
+    const auto channel = [&](std::string_view name, const std::string& id, std::int64_t offset) {
+        const std::string field = "offsets." + std::string(name);
+        if (id.empty()) {
+            if (offset != 0) throw Failure{"bad-request", field, "offset is beyond the saved text"};
+            return false;
+        }
+        constexpr std::size_t maxBodyBytes = 32 * 1024 * 1024;
+        const auto body = source.get(id, maxBodyBytes);
+        if (!body) throw Failure{"not-available", std::string(name), "saved text unavailable, damaged or beyond the body size limit"};
+        if (std::cmp_greater(offset, body->size())) throw Failure{"bad-request", field, "offset is beyond the saved text"};
+        const auto rest = std::string_view(*body).substr(static_cast<std::size_t>(offset));
+        const auto page = textPage(rest, field);
+        if (!page.empty()) out.key(name).beginObject().kv("offset", offset).kv("text", page).endObject();
+        return page.size() < rest.size();
+    };
+    const bool moreThinking = channel("thinking", thinking, offsets->first);
+    const bool moreAnswer = channel("answer", answer, offsets->second);
+    if (moreThinking || moreAnswer) out.kvBool("more", true);
 }
 
 }  // namespace sub0canvas::app

@@ -3,6 +3,7 @@
 // body's own bytes (uncompressed). A body is written to a temporary name and renamed into place, so a half-written one never has its id's name.
 #include "sub0canvas/body_store.hpp"
 
+#include <cstddef>
 #include <filesystem>
 
 namespace sub0canvas::app {
@@ -18,6 +19,8 @@ public:
 
     [[nodiscard]] std::expected<std::string, std::string> put(std::string_view body) override;
     [[nodiscard]] std::optional<std::string> get(std::string_view id) const override;
+    /// Read and verify an object only when it fits the caller's memory bound.
+    [[nodiscard]] std::optional<std::string> get(std::string_view id, std::size_t maxBytes) const;
 
 private:
     std::filesystem::path dir_;

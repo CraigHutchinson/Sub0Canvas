@@ -71,6 +71,24 @@ async function readLiveText(provider, stream, signal) {
     }
 }
 
+async function readTranscriptPage(provider, key, previous, signal) {
+    const base = previous ?? emptyLiveText({ key });
+    const reply = await provider.transcript({
+        key, offsets: { thinking: base.thinking.next, answer: base.answer.next }, signal,
+    });
+    if (reply.key !== key || typeof reply.title !== 'string' || typeof reply.version !== 'string' || !reply.version
+        || (reply.more !== undefined && typeof reply.more !== 'boolean') || reply.thinking?.cut || reply.answer?.cut) {
+        throw new Error('Invalid saved transcript response.');
+    }
+    if (base.version && base.version !== reply.version) throw new Error('Saved transcript changed. Reopen it to read the new version.');
+    const encoder = new TextEncoder();
+    return {
+        key, title: reply.title, version: reply.version, more: reply.more === true,
+        thinking: appendLiveText(base.thinking, reply.thinking, encoder),
+        answer: appendLiveText(base.answer, reply.answer, encoder),
+    };
+}
+
 // The provider owns authorization and the Fabric frontier. The viewer treats both the frontier and
 // page tokens as receipts. Snapshot sequences are version tokens independent of a document's turn.
 function createProviderReader(provider, { commit, updateFeeds = () => {}, pin }) {
@@ -307,10 +325,11 @@ function createHttpProvider(url, { schema, fetch: request = globalThis.fetch } =
         changes: (options) => call('changes', options),
         state: (options) => call('state', options),
         live: (options) => call('live', options),
+        transcript: (options) => call('transcript', options),
         command: (options) => call('command', options),
     };
 }
 
-const canvasProviders = { createProviderReader, createHttpProvider };
+const canvasProviders = { createProviderReader, createHttpProvider, readTranscriptPage };
 if (typeof module === 'object' && module.exports) module.exports = canvasProviders;
 else window.S0CanvasProviders = canvasProviders;

@@ -6,6 +6,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace sub0canvas {
@@ -46,5 +47,10 @@ private:
 /// Emit a bounded suffix of each channel. The caller supplies the last confirmed byte offsets.
 void writeLiveTextPage(json::Writer& out, const std::filesystem::path& directory, const LiveTextFeed& feed,
                        std::int64_t thinkingOffset, std::int64_t answerOffset);
+
+/// Resolve a visible control item and page only the bodies it names. Omit offsets for a metadata probe.
+void writeSavedTranscript(json::Writer& out, const std::filesystem::path& bodies, const Store& store,
+                          std::span<const std::string> hiddenPrefixes, std::string_view key,
+                          std::optional<std::pair<std::int64_t, std::int64_t>> offsets);
 
 }  // namespace sub0canvas::app

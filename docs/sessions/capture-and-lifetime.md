@@ -37,8 +37,8 @@ log. `Store::conflicts()` counts a different event under a seen writer and lampo
 and the part before a restored checkpoint cannot compare. The git-ref segment header has none of the three fields. Directory log sealing is covered under CL5.
 
 **CL2 as built (2026-12-02):** `BodyStore` (`put` gives the content id, `get` reads it back) with `MemoryBodyStore` in the library and `FileBodyStore` in the
-application: one uncompressed file a body, written under a temporary name and renamed; a damaged body is not returned, and putting it again repairs it. No
-event names a body yet, nothing removes or lists bodies (CL3, CL5), and a put is flushed to the operating system, not to disk.
+application: one uncompressed file a body, written under a temporary name and renamed; a damaged body is withheld, and putting it again repairs it. The [saved transcript reader](../QUERY.md#saved-transcripts) serves body references
+from authorized control items. Body sweeping, automatic reachability and disk durability of puts remain open.
 
 **CL3, first slice, as built (2026-12-02):** scope `p/r1/a1` is the directory `<root>/p/r1/a1`, one `.ndjson` a writer, nested scopes beneath. `planScopeRemoval`
 (library, pure) refuses a live claim by a writer of the scope, a subject or claimed item the scope shares with a kept one, and a kept item linking into it.

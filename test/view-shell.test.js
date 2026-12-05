@@ -576,6 +576,65 @@ test('a live text view can hold its scroll before a document and then open its s
     assert.equal(pane.textContent, '');
 });
 
+test('the native transcript panel opens the complete record, pages it, and clears revoked text', async (t) => {
+    const browser = loadViewer();
+    const { host, part } = makeHost(browser);
+    const key = 'control/sample';
+    const requests = [];
+    let hidden = false, feedVisible = true, revision = 1;
+    const route = {
+        hash: '',
+        read() { return this.hash; },
+        replace(hash) { this.hash = hash; },
+        subscribe() {},
+    };
+    const provider = {
+        manifest: async () => ({ documents: [] }),
+        changes: async () => ({
+            next: null, entries: [], frontier: '{"format":"frontier-1","writers":[]}', at: { revision },
+            feeds: feedVisible ? [{ kind: 'text@1', key, label: 'Live sample call' }] : [],
+        }),
+        live: async () => ({
+            key, phase: 'ended', answer: { offset: 5, cut: true, text: 'answer tail' }, record: { document: 'work', layer: 'control', key },
+        }),
+        transcript: async ({ offsets }) => {
+            requests.push(offsets);
+            if (hidden) throw Object.assign(new Error('Saved transcript unavailable'), { code: 'not-found' });
+            const info = { key, title: 'Captured call', version: 'capture-1' };
+            if (!offsets) return info;
+            if (offsets.answer === 7) return { ...info, answer: { offset: 7, text: 'answer' } };
+            return { ...info, answer: { offset: 0, text: 'entire ' }, more: true };
+        },
+    };
+    const viewer = browser.S0CanvasViewer.mount(host, { provider, providerPollMs: 0, route });
+    t.after(() => viewer.destroy());
+    await viewer.refreshProvider();
+    const pane = part('streams');
+    await pane.querySelector('[data-action="open-record"]').onclick();
+    assert.equal(new URLSearchParams(route.hash.slice(1)).get('transcript'), key);
+    assert.match(pane.querySelector('.saved-transcript').textContent, /Captured call.*entire/);
+    await pane.querySelector('[data-action="more-transcript"]').onclick();
+    assert.match(pane.querySelector('.saved-transcript').textContent, /entire answer/);
+    assert.equal(pane.querySelector('[data-action="more-transcript"]'), null);
+    feedVisible = false;
+    ++revision;
+    await viewer.refreshProvider();
+    assert.match(pane.querySelector('.saved-transcript').textContent, /entire answer/);
+    assert.equal(requests.at(-1), undefined, 'revalidates a saved key without downloading body bytes');
+
+    const reopened = makeHost(browser);
+    const second = browser.S0CanvasViewer.mount(reopened.host, { provider, providerPollMs: 0, route });
+    t.after(() => second.destroy());
+    await second.refreshProvider();
+    assert.match(reopened.part('streams').querySelector('.saved-transcript').textContent, /Captured call.*entire/);
+
+    hidden = true;
+    ++revision;
+    await viewer.refreshProvider();
+    assert.doesNotMatch(pane.textContent, /entire answer/);
+    assert.match(pane.textContent, /Saved transcript unavailable/);
+});
+
 test('the viewer follows one lane, holds on navigation and resumes at the recorded revision', async (t) => {
     const browser = loadViewer();
     const { host, part } = makeHost(browser);

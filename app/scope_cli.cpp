@@ -42,7 +42,7 @@ struct DocumentVersion
 
 struct ProviderSource
 {
-    std::filesystem::path file, feeds;
+    std::filesystem::path file, feeds, bodies;
     std::string pin;
     DocumentVersion current, previous;
     std::string lastInput;
@@ -130,12 +130,15 @@ std::string providerReply(Store& store, LiveScopeEvents* live, ProviderSource& s
         const bool state = request.op == "state";
         const bool document = request.op == "document";
         const bool feedRead = request.op == "live";
-        if (!manifest && !state && !document && !feedRead && request.op != "changes")
-            return error({"unknown-op", "op", "this provider offers manifest, document, changes, state and live"});
-        if (feedRead && (!feedKey || feedKey->empty() || !offsets))
-            return error({"bad-request", !feedKey || feedKey->empty() ? "key" : "offsets", "live requires a feed key and offsets"});
-        if (!feedRead && (feedKey || offsets)) return error({"bad-request", "op", "only live takes key and offsets"});
-        if (feedRead && (frontier || limit || !cursor.empty())) return error({"bad-request", "op", "live takes no paging fields"});
+        const bool transcript = request.op == "transcript";
+        const bool textRead = feedRead || transcript;
+        if (!manifest && !state && !document && !textRead && request.op != "changes")
+            return error({"unknown-op", "op", "this provider offers manifest, document, changes, state, live and transcript"});
+        if (textRead && (!feedKey || feedKey->empty()))
+            return error({"bad-request", "key", "a text read requires a key"});
+        if (feedRead && !offsets) return error({"bad-request", "offsets", "live requires offsets"});
+        if (!textRead && (feedKey || offsets)) return error({"bad-request", "op", "only text reads take key and offsets"});
+        if (textRead && (frontier || limit || !cursor.empty())) return error({"bad-request", "op", "text reads take no event paging fields"});
         if (!manifest && !pin.empty()) return error({"bad-request", "pin", "send an archive pin to manifest"});
         if (manifest && !pin.empty() && pin != source.pin) return error({"gone", "pin", "the pinned archive is unavailable"});
         if (!document && (!documentId.empty() || !sequence.empty())) return error({"bad-request", "op", "only document takes a snapshot version"});
@@ -167,12 +170,12 @@ std::string providerReply(Store& store, LiveScopeEvents* live, ProviderSource& s
         const QueryDocument projection(nullptr, &store);
         const QueryServer server(projection);
         json::Writer query;
-        query.beginObject().kv("op", manifest || document || feedRead ? "info" : state ? "activity" : "events");
+        query.beginObject().kv("op", manifest || document || textRead ? "info" : state ? "activity" : "events");
         if (!request.idJson.empty()) query.kvRaw("id", request.idJson);
         if (state) {
             if (!selector.empty()) query.kvRaw("selector", selector);
             if (limit) query.key("limit").num(*limit);
-        } else if (!manifest && !document && !feedRead) {
+        } else if (!manifest && !document && !textRead) {
             query.kv("source", "store");
             if (frontier) query.kvRaw("frontier", frontier->toJson());
             if (limit) query.key("limit").num(*limit);
@@ -188,7 +191,7 @@ std::string providerReply(Store& store, LiveScopeEvents* live, ProviderSource& s
             for (auto member : object) {
                 const std::string_view name = json::keyOf(member);
                 if (name == "op" || name == "schema") continue;
-                if ((manifest || document || feedRead) && name != "at" && name != "ok" && name != "id" && name != "error") continue;
+                if ((manifest || document || textRead) && name != "at" && name != "ok" && name != "id" && name != "error") continue;
                 const std::string_view raw = member.value().raw_json();
                 if (name == "frontier") {
                     completedChanges = request.op == "changes";
@@ -220,6 +223,7 @@ std::string providerReply(Store& store, LiveScopeEvents* live, ProviderSource& s
                 out.endArray();
             }
         }
+        if (transcript) writeSavedTranscript(out, source.bodies, store, server.policy().hiddenTagPrefixes, *feedKey, offsets);
         if (version) out.kv("document", kSourceDocument).kv("sequence", version->sequence).kvRaw("entries", version->snapshot);
         return out.endObject().take();
     } catch (const Failure& cause) {
@@ -263,8 +267,10 @@ int scopeCommand(int argc, char** argv)
     if (command == "provider" && argc >= 4 && std::string_view(argv[3]) == "--live") {
         const auto flag = args.next();
         (void)flag;
-        LiveScopeEvents live(operand("ROOT"));
+        std::filesystem::path root{operand("ROOT")};
+        LiveScopeEvents live(root);
         ProviderSource source;
+        source.bodies = root / ".bodies";
         while (const auto option = args.next()) {
             std::filesystem::path* path = nullptr;
             if (!option->operand && option->text == "--snapshot" && source.file.empty()) path = &source.file;
@@ -284,6 +290,7 @@ int scopeCommand(int argc, char** argv)
             Store store;
             store.merge(std::move(verified->events));
             ProviderSource document;
+            document.bodies = archive / ".bodies";
             if (!verified->snapshot.empty()) {
                 document.current.snapshot = std::move(verified->snapshot);
                 document.current.sequence = contentId(document.current.snapshot);
