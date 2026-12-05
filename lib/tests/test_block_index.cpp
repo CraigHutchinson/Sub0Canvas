@@ -5,6 +5,7 @@
 #include "bench/corpus.hpp"
 #include "sub0canvas/doc_layers.hpp"
 
+#include <algorithm>
 #include <map>
 #include <ranges>
 #include <string>
@@ -98,6 +99,20 @@ int main()
         index.update(path, text);
         CHECK(index.resolve(first) && index.resolve(first)->name == "first");
         CHECK(index.resolve(second) && index.resolve(second)->name == "second");
+    }
+    {
+        const std::string path = "sample.fixture";
+        BlockIndex index(testRegistry(false));
+        index.update(path, "first()\nsecond()\n");
+        const std::string removed = index.blocks(path).at(1)->id;
+        index.setLanguages(testRegistry(true));
+        index.setTurn(2);
+        index.update(path, "first()\n\nthird()\n");
+        CHECK(index.outlinerReconciliations().back().unplaced.empty());
+        CHECK(index.retiredCount() > 0);
+        CHECK(std::ranges::any_of(index.events(), [&](const BlockEvent& e) {
+            return e.id == removed && e.carry == Carry::retired && e.turn == 2;
+        }));
     }
     CorpusSpec spec;
     spec.seed = 5;

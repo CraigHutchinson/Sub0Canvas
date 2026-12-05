@@ -9,6 +9,7 @@
 #include "fixture_source.hpp"
 #include "sub0canvas/block_table.hpp"
 #include "sub0canvas/git_plumbing.hpp"
+#include "sub0canvas/outline.hpp"
 #include "sub0canvas/revision_index.hpp"
 #include "test_support.hpp"
 
@@ -464,7 +465,7 @@ int main(int argc, char** argv)
             Outline outline(std::string_view text) const override
             {
                 if (!text.starts_with("group outer\nsection inner\n")) return {};
-                OutlineNode child{"section", "inner", "outer::inner", 2, 3, 2, 2, 3, "section inner", {}};
+                OutlineNode child{"section", "details.v2", "outer::inner", 2, 3, 2, 2, 3, "section inner", {}};
                 OutlineNode parent{"group", "outer", "outer", 1, 4, 1, 1, 4, "group outer", {child}};
                 return {"", name(), {parent}, false};
             }
@@ -491,11 +492,34 @@ int main(int argc, char** argv)
         CHECK(head && base && (*head)->index.liveCount() == 2 && (*base)->index.liveCount() == 2);
         const Block* child = (*head)->index.at("notes.section", 3);
         CHECK(child && child->name == "outer::inner" && child->first == 2 && child->last == 3);
+        CHECK(index.named(scope, "HEAD", "details.v2").value() == std::vector{child->id});
+        CHECK(index.named(scope, "HEAD", "inner").value().empty());
         CHECK((*base)->index.at("notes.section", 3)->id == child->id);
         const auto bytes = writeBlockTable((*head)->revision, **head);
         CHECK(bytes);
         const auto table = readBlockTable(*bytes);
         CHECK(table && table->blocks.size() == 2 && table->blocks[1].id == child->id);
+    }
+
+    {
+        Canvas canvas;
+        canvas.addFile("notes.md", "# Release 1.2 notes\n\nDetails\n");
+        canvas.addFile("deps.cmake", "function(release.notes)\n  message(Ready)\nendfunction()\n");
+        canvas.addFile("service.py", "class Service:\n    def run(self):\n        return True\n");
+        fixture::CanvasSource source(canvas, {{{"notes.md", 1}, {"deps.cmake", 1}, {"service.py", 1}}});
+        RevisionIndex index(source);
+        const auto count = [&](const std::string& path, const std::string& name) {
+            return index.named({path}, "HEAD", name, path).value().size();
+        };
+        CHECK_EQ(count("notes.md", "Release 1.2 notes"), std::size_t{1});
+        CHECK_EQ(count("notes.md", "2 notes"), std::size_t{0});
+        CHECK_EQ(count("deps.cmake", "release.notes"), std::size_t{1});
+        CHECK_EQ(count("deps.cmake", "notes"), std::size_t{0});
+        CHECK_EQ(count("service.py", "run"), std::size_t{1});
+        CHECK_EQ(count("service.py", "Service.run"), std::size_t{1});
+        const auto regions = foldRegionsFor("deps.cmake", "function(release.notes)\n  message(Ready)\nendfunction()\n", true);
+        CHECK(matchingFoldRegions(regions, "notes").empty());
+        CHECK_EQ(matchingFoldRegions(regions, "release.notes").size(), std::size_t{1});
     }
 
     // ---- R-SRC-5: revision ids are opaque strings; a canvas's revisions are one kind among others (the second DocumentSource) -----------------------------

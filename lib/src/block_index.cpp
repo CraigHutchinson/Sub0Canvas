@@ -6,6 +6,7 @@
 #include "scan.hpp"
 
 #include <algorithm>
+#include <stdexcept>
 #include <cctype>
 #include <cstring>
 #include <deque>
@@ -172,13 +173,19 @@ struct Bloom
     [[nodiscard]] bool has(Hash h) const { const unsigned b = static_cast<unsigned>(h >> 17) & 127U; return (w[b >> 6] >> (b & 63U) & 1U) != 0; }
 };
 
+struct Pool;
+constexpr std::uint32_t kInternedLeaf = std::uint32_t{1} << 31;
+
 /// A block as the index holds it: the public record plus what the rules need and the text cannot give cheaply (where the signature line is, a hash of the
 /// collapsed text, the token filter).
 struct LiveBlock : Block
 {
     int sigLine = 0;       ///< the signature line (`first` is the first decorator when there is one); scanning for tokens skips lines up to it
+    std::uint32_t leafNameRef = 0;  ///< offset into name, or a marked pool ID for a distinct provider alias
     Hash bodyHash = 0;     ///< of the collapsed text of first..last: an edit changes it, a reflow does not
     Bloom bloom;           ///< of the tokens of the body
+
+    [[nodiscard]] std::string_view localName(const Pool& pool) const;
 };
 
 /// Sorted, de-duplicated token hashes: the exact token set of a block, derived from its text when a rule needs it.
@@ -369,6 +376,11 @@ private:
         for (const Slot& s : old) if (s.key != 0) put(s.key, s.file, s.pos);
     }
 };
+
+std::string_view LiveBlock::localName(const Pool& pool) const
+{
+    return (leafNameRef & kInternedLeaf) != 0 ? pool.view(leafNameRef & ~kInternedLeaf) : name.substr(leafNameRef);
+}
 
 struct FileState
 {
@@ -623,6 +635,15 @@ void BlockIndex::update(const std::string& path, const std::string& text)
         LiveBlock b;
         b.path = pathView;
         b.name = pool.internView(node.qualifiedName);
+        if (!node.name.empty() && node.name != node.qualifiedName) {
+            const auto offset = b.name.ends_with(node.name) ? b.name.size() - node.name.size() : kInternedLeaf;
+            if (offset < kInternedLeaf) b.leafNameRef = static_cast<std::uint32_t>(offset);
+            else {
+                const auto alias = pool.intern(node.name);
+                if (alias >= kInternedLeaf) throw std::length_error("block name pool exhausted");
+                b.leafNameRef = alias | kInternedLeaf;
+            }
+        }
         b.first = node.first;
         b.last = node.last;
         b.sigLine = node.nameLine;
@@ -795,7 +816,7 @@ void BlockIndex::update(const std::string& path, const std::string& text)
         ensureOldTokens();
         for (std::size_t o = 0; o < old.size(); ++o) {
             if (used[o]) continue;
-            if (migration) {
+            if (migration && sameText) {
                 migration->unplaced.push_back(old[o].id);
                 S.addRetired(idKey(old[o].id), Retired{old[o].path, old[o].name, old[o].signature, 0, true, std::move(oldTokens[o])});
                 continue;
@@ -832,6 +853,14 @@ void BlockIndex::update(const std::string& path, const std::string& text)
         }
     }
     if (S.source == nullptr) S.files[f].retainedText = text;
+}
+
+std::string_view BlockIndex::leafName(std::string_view id) const
+{
+    const auto* slot = s_->live.find(idKey(id));
+    if (!slot) return {};
+    const auto& block = s_->files[slot->file].blocks[slot->pos];
+    return block.localName(*s_->pool);
 }
 
 const Block* BlockIndex::resolve(const std::string& id) const
@@ -871,6 +900,22 @@ std::vector<const Block*> BlockIndex::all() const
     out.reserve(s_->liveBlocks);
     for (const auto& [p, fileIndex] : s_->byPath) for (const auto& b : s_->files[fileIndex].blocks) out.push_back(&b);
     return out;
+}
+
+std::vector<std::string> BlockIndex::named(std::string_view name, std::string_view path) const
+{
+    std::vector<std::string> ids;
+    const auto collect = [&](std::uint32_t fileIndex) {
+        for (const auto& block : s_->files[fileIndex].blocks)
+            if (block.name == name || (block.leafNameRef != 0 && block.localName(*s_->pool) == name))
+                ids.push_back(block.id);
+    };
+    if (path.empty()) {
+        for (const auto& [_, fileIndex] : s_->byPath) collect(fileIndex);
+    } else if (const auto file = s_->byPath.find(path); file != s_->byPath.end()) {
+        collect(file->second);
+    }
+    return ids;
 }
 
 std::vector<std::set<std::string>> BlockIndex::literals(const std::string& path) const

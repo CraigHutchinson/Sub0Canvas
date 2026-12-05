@@ -90,7 +90,8 @@ Reconciliation of the ten Squad files added three definition identities, with no
 The Firefox re-run at the same pin expanded 2,237 targets in 9.55 s at the same 18 ms p95 file paint. Canvas's 19 CMake files carried one old identity
 and added 15. The reconciliation held two old brace matches for review: embedded C++ in `cmake/protocol_reflection.cmake` and a
 `cmake_parse_arguments` call in `tools/modules_read.cmake`.
-Functions and macros carry identities. Commands of three or more lines are navigable in the shared Git browse result with an empty identity field.
+Functions and macros carry persistent block identities. Commands of three or more lines carry a fold ID derived from their file, name and span.
+The fold ID is stable for the same browse target and lets clients distinguish commands with the same name. It addresses a view row.
 At the same pin the browse worker exposes all seven declarations. From the Squad checkout,
 `sub0canvas fold cmake/dependencies.cmake --open 'CPMAddPackage(Sub0Canvas)'` opens lines 58–62.
 Dynamic command arguments can still be folded as source. The [F8 workspace surface](sessions/folding/08-workspace-surface.md) owns package resolution

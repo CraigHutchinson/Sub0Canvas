@@ -257,7 +257,10 @@ A provider switch can change both names and spans. A snapshot reports the sorted
 
 An index rechecks a path when its registry changes even if its contents have the same hash. On identical contents it first pairs matching declarations by
 line and signature, then reconciles overlapping blocks by signature, name and body. The per-file reconciliation report records the turn, old and new providers,
-carried IDs, new IDs and unplaced IDs. Unplaced identities have no live span and remain eligible to return in the same file without a retirement or merge event.
+carried IDs, new IDs and unplaced IDs. Unplaced identities have no live span and remain eligible to return in the same file without a retirement or merge event. When
+the bytes also change, unmatched blocks follow the ordinary retirement or merge rules and write those events.
+
+Name lookup uses the provider's exact qualified and local names. Literal punctuation in a heading, command or declaration remains part of that name.
 
 
 ### 4.7 Who decides: structure is derived, identity granularity is the document's, folding is the caller's

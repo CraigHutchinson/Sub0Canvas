@@ -27,6 +27,18 @@ struct OutlineNode
     int closer = 0;              ///< the line of a closing delimiter, or zero when there is none
 };
 
+/// Outline kinds with editable function spans.
+[[nodiscard]] constexpr bool isFunctionKind(std::string_view kind)
+{
+    return kind == "function" || kind == "method";
+}
+
+/// Outline kinds whose body a viewer can fold.
+[[nodiscard]] constexpr bool hasFoldableBody(std::string_view kind)
+{
+    return isFunctionKind(kind) || kind == "command";
+}
+
 /// What a provider returns for one text.
 struct Outline
 {

@@ -24,15 +24,8 @@ bench `bench-stream-guard-large-file`); `applyReply`, `applyWithinClaims` and th
 **Not yet reviewed:** `joinContinuation`, `completeCutFile` and `endsInsideBlock`; the outline providers in depth; store and event replay; the review commands; the
 Wasm and Python bindings; `GitSource` used from several threads (its const `read` changes a cache: inferred race).
 
-**From the 2026-12-04 review** (found by reading, not reproduced: each starts with its test seen failing):
-
-* A provider change that arrives with a text edit leaves every unmatched old block `unplaced`, even a deleted one, with no event and no merge rule
-  (`block_index.cpp`, the `migration` branch). Hold back only where the text is the same, or write the event.
-* `scan::leafName` now splits on `.` for every provider, so a Markdown heading "Release 1.2 notes" or a dotted CMake label is cut, and a query with a dot is
-  taken as qualified (`revision_index.cpp`). Split only where the provider's names are qualified.
-* CMake rows in the browse session carry empty ids (`app/browse_session.cpp`), so a consumer keying rows by id collides.
-* The "is this block a function" test is repeated in `canvas.cpp` and `outline.cpp`, two places leaving out `command`; Sub0Squad copies `leaf()` twice. One
-  predicate and one helper, exported.
+**Consumer follow-up from the 2026-12-04 review:** Sub0Squad has two copies of `leaf()`. During adoption, use the Canvas provider's local names
+and the shared outline kind predicates where the consumer handles the same Canvas nodes.
 
 ## Robust outlining: one outliner
 

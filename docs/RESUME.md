@@ -42,6 +42,8 @@ and layers shown inline (section 13). Requirements: R-FOLD in [REQUIREMENTS.md](
   bounds are covered across all edit forms. [F6](sessions/folding/06-volatile-regions.md) owns the provisional virtual-region rule.
 * **Consumer plan:** Sub0Squad's [many writers on one file](https://github.com/CraigHutchinson/Sub0Squad/blob/main/docs/sessions/many-writers-after-backbone.md)
   waits for backbone steps K1 to K4; K0 (region folds) is done.
+* **Provider follow-ups:** simultaneous text edits and provider changes emit normal retirement or merge events. Name lookup uses the provider's
+  local and qualified names. CMake command browse rows carry distinct view IDs, and the shared outline predicates keep view-only commands outside SYMBOL edits.
 * **Keep a clean ship:** a slice that brings a better mechanism removes what it replaces.
 
 **Performance gate, for now (owner, 2026-12-02):** "Push with skip for now, we are making major rework so expect baselines may be out of date. We will iterate on

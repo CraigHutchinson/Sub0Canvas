@@ -42,7 +42,7 @@ std::string numbered(const std::string& text, int from, int to, int maxLines = 8
 std::string place(const Anchor& a, const BlockIndex& index)
 {
     if (!a.blockId.empty()) {
-        if (const Block* b = index.resolve(a.blockId)) return std::string(scan::leafName(b->name)) + "() (lines " + std::to_string(b->first) + "-" + std::to_string(b->last) + ")";
+        if (const Block* b = index.resolve(a.blockId)) return std::string(index.leafName(b->id)) + "() (lines " + std::to_string(b->first) + "-" + std::to_string(b->last) + ")";
         return "a function that no longer exists";
     }
     if (!a.path.empty() && a.line > 0) return a.path + ":" + std::to_string(a.line);
@@ -77,13 +77,13 @@ std::set<std::string> probeTokens(const std::string& expr)
 /// 1/k points to each of the k blocks whose literals hold it (a rare token says more). An operator character counts only when ONE block holds it: `+`
 /// in `expr()` and `unary()` says nothing about which is wrong, and a wrong pointer costs more than none (tier 0, bugs-10). Every block at the top
 /// score, in file order, at most three; no evidence, no suspect.
-std::vector<Anchor> suspects(const std::string& testName, const std::string& expr, const std::vector<const Block*>& blocks, const std::vector<std::set<std::string>>& literals)
+std::vector<Anchor> suspects(const std::string& testName, const std::string& expr, const BlockIndex& index, const std::vector<const Block*>& blocks, const std::vector<std::set<std::string>>& literals)
 {
     std::map<std::string, double> score;
     std::string words = testName;
     for (char& c : words) if (!std::isalnum(static_cast<unsigned char>(c))) c = ' ';
     std::istringstream ws(words);
-    for (std::string w; ws >> w;) for (const Block* b : blocks) if (lower(std::string(scan::leafName(b->name))) == lower(w)) score[b->id] += 3.0;
+    for (std::string w; ws >> w;) for (const Block* b : blocks) if (lower(std::string(index.leafName(b->id))) == lower(w)) score[b->id] += 3.0;
     for (const auto& t : probeTokens(expr)) {
         std::vector<const Block*> holders;
         for (std::size_t k = 0; k < blocks.size(); ++k) if (literals[k].count(t)) holders.push_back(blocks[k]);
@@ -197,18 +197,20 @@ std::vector<LayerItem> parseIssues(const std::string& verdict, const BlockIndex&
         std::string expr;
         const std::string& d = it.detail;
         for (std::sregex_iterator q(d.begin(), d.end(), quoted), end; q != end; ++q) expr += (*q)[1].str() + (*q)[2].str() + " ";
-        const auto testLeaf = scan::leafName(name);
+        // Unittest-style runners qualify the test name independently of the source provider.
+        const auto separator = name.find_last_of(":.");
+        const auto testLeaf = std::string_view(name).substr(separator == name.npos ? 0 : separator + 1);
         for (const auto& [path, text] : sources) {
             const auto srcLines = splitLines(text);
             for (const auto& r : foldRegionsFor(path, text, true)) {
-                if (scan::leafName(r.name) != testLeaf) continue;
+                if (r.localName() != testLeaf) continue;
                 for (int k = r.first; k <= std::max(r.first, r.bodyTo) && k <= static_cast<int>(srcLines.size()); ++k) {
                     const std::string& src = srcLines[static_cast<std::size_t>(k) - 1];
                     for (std::sregex_iterator q(src.begin(), src.end(), quoted), end; q != end; ++q) expr += (*q)[1].str() + (*q)[2].str() + " ";
                 }
             }
         }
-        it.anchors = suspects(name, expr, blocks, literals);
+        it.anchors = suspects(name, expr, index, blocks, literals);
     }
     for (std::size_t i = 0; i < items.size(); ++i) items[i].number = static_cast<int>(i) + 1;
     return items;
@@ -267,7 +269,7 @@ std::string detailOf(const LayerItem& item, const BlockIndex& index, const std::
             const Block* b = index.resolve(a.blockId);
             if (!b) { s += "(it was found in a function that no longer exists: the issue may be stale)\n"; continue; }
             if (!mine.insert(b->id).second) continue;
-            const std::string name(scan::leafName(b->name));
+            const std::string name(index.leafName(b->id));
             const std::string lines = "(lines " + std::to_string(b->first) + "-" + std::to_string(b->last) + ")";
             if (!blocksShown.insert(b->id).second) {
                 s += std::string{a.confidence == Anchor::Confidence::suspect ? "Likely in " : "In "} + name + "() " + lines + ", shown above.\n";
