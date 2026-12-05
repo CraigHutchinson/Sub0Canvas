@@ -280,6 +280,41 @@ test('the viewer shell has no consumer-specific name', () => {
         assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /Sub0Squad|\bsquad\b/i, path.relative(root, file));
 });
 
+test('a Deficiencies layer uses its metadata and links to exact items in the current turn', () => {
+    const browser = loadViewer();
+    const { host, part } = makeHost(browser);
+    const entries = makeEntries([1]);
+    const turn = JSON.parse(entries[0].text);
+    turn.layerMeta = {
+        deficiencies: { label: 'Deficiencies', description: 'Known gaps', producer: 'Test gate' },
+        review: { label: { tag: 'iframe', attrs: {}, children: [] }, description: 42 },
+    };
+    turn.layers.deficiencies = [{
+        id: 'gap', title: 'Review layering', state: 'held', tags: ['area/projection'], anchors: [],
+        links: [{ kind: 'discusses', key: 'decision' }, { kind: 'tests', key: 'missing' }, { kind: 'blocks', key: 'duplicate' }],
+    }];
+    turn.layers.review = [
+        { id: 'decision', title: 'Accepted fix', anchors: [] },
+        { id: 'duplicate', title: 'Duplicate in review', anchors: [] },
+    ];
+    turn.layers.notes = [{ id: 'duplicate', title: 'Duplicate in notes', anchors: [] }];
+    entries[0].text = JSON.stringify(turn);
+    const route = { read: () => '#turn=1&centre=deficiencies', replace() {}, subscribe() {} };
+    const viewer = browser.S0CanvasViewer.mount(host, { demo: entries, route });
+    assert.match(part('nav').textContent, /Deficiencies.*review/);
+    assert.equal(part('nav').querySelector('iframe'), null);
+    assert.match(part('centre').textContent, /Deficiencies.*Known gaps.*Test gate.*held.*area\/projection/);
+    const links = part('centre').querySelector('.item-links');
+    assert.match(links.textContent, /tests missing.*blocks duplicate/);
+    assert.equal(links.childNodes[1].querySelector('button'), null);
+    assert.equal(links.childNodes[2].querySelector('button'), null);
+    links.querySelector('button').click();
+    assert.equal(viewer.state.centre, 'review');
+    assert.equal(viewer.state.item, 'review#decision');
+    assert.match(part('centre').querySelector('.card.open').textContent, /Accepted fix/);
+    viewer.destroy();
+});
+
 test('the shell mounts two independent Canvas hosts without the demo or browser URL', () => {
     const browser = loadViewer();
     const left = makeHost(browser);

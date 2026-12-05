@@ -109,6 +109,25 @@ struct HiddenEventRun
     }
 };
 
+struct BacklinkRun
+{
+    Store store;
+    QueryDocument doc{nullptr, &store};
+
+    BacklinkRun()
+    {
+        constexpr int linkCount = 4'096;
+        std::vector<LayerItem> items(static_cast<std::size_t>(linkCount) + 1);
+        items.front().key = "gap";
+        for (int i = 1; i <= linkCount; ++i) items[i].key = "proof/" + std::to_string(i);
+        (void)store.putLayer("deficiencies", "bench", items);
+        for (int i = 1; i <= linkCount; ++i) {
+            (void)store.link(items[i].key, "tests", "gap", "bench");
+            if (i % 2 == 0) (void)store.tag(items[i].key, "private/bench", "bench");
+        }
+    }
+};
+
 struct ActivityRun
 {
     Store store;
@@ -195,6 +214,16 @@ void viewerQueries(sub0bench::BenchRunner& runner)
     measure("query viewer activity, two lanes", activityRun, [](const ActivityRun&) {
         return R"({"op":"activity","selector":{"document":"work"}})";
     }, bounded);
+    const auto backlinkRun = []() -> const BacklinkRun& {
+        static const BacklinkRun run;
+        return run;
+    };
+    measure("query backlinks first page of 50", backlinkRun, [](const BacklinkRun&) {
+        return R"({"op":"backlinks","key":"gap","limit":50})";
+    });
+    measure("query backlinks page of 50 at edge 3,900", backlinkRun, [](const BacklinkRun&) {
+        return R"({"op":"backlinks","key":"gap","limit":50,"cursor":"3900"})";
+    });
     measure("query viewer text, cached by id", largeDocument, [](const Served& served) {
         return R"({"op":"file","textId":")" + served.largestTextId + R"(","have":[")" + served.largestTextId + R"("]})";
     });

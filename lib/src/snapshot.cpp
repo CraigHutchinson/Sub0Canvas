@@ -4,6 +4,7 @@
 #include "projection.hpp"
 #include "sub0canvas/content_id.hpp"
 #include "sub0canvas/store.hpp"
+#include "tag_visibility.hpp"
 
 #include <algorithm>
 
@@ -78,33 +79,75 @@ std::string layeredJson(const SnapshotSpec& spec, const BlockIndex& index)
         for (const auto& [role, id] : spec.policies) w.kv(role, id);
         w.endObject();
     }
-    std::map<std::string, LayerMeta> meta;
+    static const Query defaultQuery;
+    const Query& selection = spec.storeQuery ? *spec.storeQuery : defaultQuery;
+    // Store layers own their namesakes. A scoped-out layer cannot fall back to unfiltered items.
+    std::set<std::string> names;
     for (const auto& [name, items] : spec.layers) {
-        if (const auto given = spec.layerMeta.find(name); given != spec.layerMeta.end()) meta[name] = given->second;
+        if (!spec.store || !spec.store->state().layers.contains(name)) names.insert(name);
     }
-    if (!meta.empty()) {
-        w.key("layerMeta").beginObject();
-        for (const auto& [name, m] : meta) w.key(name).beginObject().kv("label", m.label).kv("description", m.description).kv("producer", m.producer).endObject();
-        w.endObject();
+    if (spec.store) {
+        for (const auto& [name, items] : spec.store->state().layers)
+            if (selection.layers.empty() || selection.layers.contains(name)) names.insert(name);
     }
+    bool wroteMeta = false;
+    for (const auto& name : names) {
+        const auto given = spec.layerMeta.find(name);
+        if (given == spec.layerMeta.end()) continue;
+        if (!wroteMeta) w.key("layerMeta").beginObject();
+        wroteMeta = true;
+        const auto& m = given->second;
+        w.key(name).beginObject().kv("label", m.label).kv("description", m.description).kv("producer", m.producer).endObject();
+    }
+    if (wroteMeta) w.endObject();
     w.key("layers").beginObject();
-    for (const auto& [name, items] : spec.layers) {
+    for (const auto& name : names) {
         w.key(name).beginArray();
-        for (const auto& it : items) {
-            w.beginObject();
-            projection::writeLayerItemMembers(w, it, it.number);
-            w.endObject();
+        if (spec.store && spec.store->state().layers.contains(name)) {
+            const auto& items = spec.store->state().layers.find(name)->second;
+            int number = 0;
+            for (const StoredItem* it : items) {
+                ++number;
+                if (!spec.store->matches(*it, selection)) continue;
+                w.beginObject();
+                projection::writeStoredLayerItemMembers(w, *spec.store, *it, number, selection.hiddenTagPrefixes);
+                w.endObject();
+            }
+        } else {
+            for (const auto& it : spec.layers.at(name)) {
+                w.beginObject();
+                projection::writeLayerItemMembers(w, it, it.number);
+                w.endObject();
+            }
         }
         w.endArray();
     }
     w.endObject();
-    // The store's own view of the layers (state, tags, links, authorship), beside the flat items: only when asked for, so a document written without it is byte for byte what it was.
-    if (spec.store != nullptr) w.kvRaw("store", spec.store->snapshotJson(spec.storeQuery != nullptr ? *spec.storeQuery : Query{}));
+    if (spec.store) w.kvRaw("store", spec.store->snapshotJson(selection));
     w.endObject();
     return std::string{w.view()};
 }
 
 namespace projection {
+
+void writeStoredLayerItemMembers(json::Writer& w, const Store& store, const StoredItem& item, int number,
+                                 std::span<const std::string> hiddenPrefixes)
+{
+    writeLayerItemMembers(w, item.item, number);
+    w.kv("source", item.source).kv("state", stateName(item.state)).key("tags").beginArray();
+    for (const auto& tag : item.tags) w.str(tag);
+    w.endArray();
+    bool wroteLinks = false;
+    for (const auto& link : item.links) {
+        if (hiddenStoreItem(store, hiddenPrefixes, link.key)) continue;
+        if (!wroteLinks) w.key("links").beginArray();
+        wroteLinks = true;
+        w.beginObject().kv("kind", link.kind).kv("key", link.key).endObject();
+    }
+    if (wroteLinks) w.endArray();
+    if (!item.detailFormat.empty()) w.kv("detailFormat", item.detailFormat);
+    if (!item.data.empty()) w.kvRaw("data", item.data);
+}
 
 void writeFileRef(json::Writer& w, int revision, std::string_view revisionId, std::string_view textId)
 {

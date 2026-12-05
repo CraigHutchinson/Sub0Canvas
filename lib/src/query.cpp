@@ -24,7 +24,7 @@ using envelope::Failure;
 using envelope::stringList;
 using envelope::stringValue;
 
-constexpr std::string_view kOps = "info, tree, file, revisions, blocks, layers, layer, events, activity";
+constexpr std::string_view kOps = "info, tree, file, revisions, blocks, layers, layer, backlinks, events, activity";
 constexpr std::size_t kMaxFilterValues = 64;
 
 // ---- the policy --------------------------------------------------------------------------------------------------------------------------------------------
@@ -219,7 +219,7 @@ struct Filter
 
 struct Request : envelope::Common
 {
-    std::string path, cursor, textId, layer, source = "index";
+    std::string path, cursor, textId, layer, key, source = "index";
     std::optional<std::int64_t> limit, revision, offset, from, maxBytes;
     std::vector<std::string> have;
     std::optional<Frontier> frontier;
@@ -297,6 +297,7 @@ Request parseRequest(std::string_view text)
         else if (key == "maxBytes") r.maxBytes = whole();
         else if (key == "textId") r.textId = stringValue(v, key);
         else if (key == "layer") r.layer = stringValue(v, key);
+        else if (key == "key") r.key = stringValue(v, key);
         else if (key == "source") r.source = stringValue(v, key);
         else if (key == "have") r.have = stringList(v, key, std::size_t{1} << 20);
         else if (key == "count") r.count = envelope::boolValue(v, key);
@@ -358,7 +359,7 @@ void opInfo(Ctx& c)
 {
     begin(c);
     c.w.key("ops").beginArray();
-    for (const char* op : {"info", "tree", "file", "revisions", "blocks", "layers", "layer", "events", "activity"}) c.w.str(op);
+    for (const char* op : {"info", "tree", "file", "revisions", "blocks", "layers", "layer", "backlinks", "events", "activity"}) c.w.str(op);
     c.w.endArray().kvRaw("policy", queryPolicyJson(c.policy)).kv("files", num(c.doc.fileCount()));
     c.w.kvBool("index", c.doc.index() != nullptr).kvBool("store", c.doc.store() != nullptr);
     if (const Store* store = c.doc.store()) {
@@ -620,15 +621,43 @@ void opLayer(Ctx& c)
         const StoredItem& it = *list[at];
         if (!matches(it, c.req.filter, c.policy.hiddenTagPrefixes)) continue;
         c.w.beginObject();
-        projection::writeLayerItemMembers(c.w, it.item, static_cast<int>(at + 1));
-        c.w.kv("source", it.source).kv("state", stateName(it.state)).key("tags").beginArray();
-        for (const std::string& t : it.tags) c.w.str(t);
-        c.w.endArray().endObject();
+        projection::writeStoredLayerItemMembers(c.w, *c.doc.store(), it, static_cast<int>(at + 1), c.policy.hiddenTagPrefixes);
+        c.w.endObject();
         ++sent;
     }
     c.w.endArray();
     c.w.kv("scanned", num(scanned));
     nextCursor(c, next);
+    c.stats.visited += scanned;
+    c.stats.entries = sent;
+    finish(c);
+}
+
+void opBacklinks(Ctx& c)
+{
+    const Store* store = c.doc.store();
+    if (!store) throw Failure{"not-available", "", "this document has no store"};
+    if (c.req.key.empty()) throw Failure{"bad-request", "key", "required"};
+    if (!store->item(c.req.key) || hiddenStoreItem(*store, c.policy.hiddenTagPrefixes, c.req.key))
+        throw Failure{"not-found", "key", "no visible item with this key"};
+    const auto found = store->state().backlinks.find(c.req.key);
+    const std::span<const Backlink> links = found == store->state().backlinks.end()
+        ? std::span<const Backlink>{} : std::span<const Backlink>{found->second};
+    std::size_t at = c.req.cursor.empty() ? 0 : cursorNumber(c.req.cursor);
+    if (at > links.size()) throw Failure{"bad-cursor", "cursor", "past the end of the backlink list"};
+    begin(c);
+    c.w.kv("key", c.req.key);
+    const std::size_t limit = pageSize(c, c.policy.layer);
+    c.w.key("entries").beginArray();
+    std::size_t sent = 0, scanned = 0;
+    for (; at < links.size() && sent < limit && scanned < c.policy.maxScan && !(sent > 0 && full(c)); ++at, ++scanned) {
+        const Backlink& link = links[at];
+        if (hiddenStoreItem(*store, c.policy.hiddenTagPrefixes, link.fromKey)) continue;
+        c.w.beginObject().kv("fromKey", link.fromKey).kv("kind", link.kind).endObject();
+        ++sent;
+    }
+    c.w.endArray().kv("scanned", num(scanned));
+    nextCursor(c, at < links.size() ? std::optional{std::to_string(at)} : std::nullopt);
     c.stats.visited += scanned;
     c.stats.entries = sent;
     finish(c);
@@ -811,6 +840,7 @@ std::string QueryServer::handle(std::string_view requestText, QueryStats* stats)
         else if (req.op == "blocks") opBlocks(c);
         else if (req.op == "layers") opLayers(c);
         else if (req.op == "layer") opLayer(c);
+        else if (req.op == "backlinks") opBacklinks(c);
         else if (req.op == "events") opEvents(c);
         else if (req.op == "activity") opActivity(c);
         else return out(envelope::errorResponse(kQuerySchema, req.op, req.idJson, {"unknown-op", "op", "one of " + std::string{kOps}}));

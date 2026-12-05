@@ -51,8 +51,8 @@ struct SnapshotSpec
     std::map<std::string, std::string> policies;                    ///< the policies that made this snapshot, by role: {"loop":"mock-loop@1"} (A13)
     std::map<std::string, std::string> textIds;                     ///< a path's content id when the caller already has it (saves hashing a text that has not changed)
     std::size_t eventsFrom = 0;                                     ///< the position in `index.events()` this snapshot's events start at: what earlier snapshots carried
-    const Store* store = nullptr;                                   ///< when set, the document also carries the store's `store-snapshot-1` under `store` (B1b): item state, tags,
-                                                                    ///< links and authorship beside the flat layers. Null (the default): nothing is added
+    const Store* store = nullptr;                                   ///< projects selected store items into layers, replacing any namesake in the flat layer input.
+                                                                    ///< also carries the store snapshot with authorship, for existing consumers
     const Query* storeQuery = nullptr;                              ///< with `store`: what the snapshot selects (A11, a private item stays out by default); null: the default query
     std::map<std::string, std::vector<HunkSpan>> blockHunks;        ///< the changed lines of each block, by block id, written on that block's events of `turn` as `hunks`
     std::optional<std::pair<std::size_t, std::size_t>> hunkCounts;  ///< this turn's diff hunks (total, outside every carried block), written as the turn's `diffHunks`; nullopt: not measured

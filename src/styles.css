@@ -142,6 +142,7 @@ h3 { font-size: 13px; margin: 18px 0 6px; }
 .card.unified { border-style: dashed; border-color: var(--merge); }
 .card header { display: flex; gap: 8px; align-items: baseline; }
 .card .num { font-family: var(--mono); color: var(--muted); font-size: 12px; }
+.item-links { margin: 6px 0; padding-inline-start: 20px; overflow-wrap: anywhere; }
 .card .title { font-weight: 600; flex: 1; }
 .kind { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; border-radius: 4px; padding: 0 5px; background: var(--hover); color: var(--muted); }
 .k-error { color: var(--bad); } .k-warning { color: var(--warn); } .k-test { color: var(--l3); }

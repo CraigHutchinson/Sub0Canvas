@@ -632,8 +632,7 @@ int main()
         CHECK_EQ(leanRestored.snapshotJson(), full.snapshotJson());
     }
     {
-        // B1b (d): the store's snapshot rides in a layered document only when asked for. Without it the bytes are exactly the document's alone (the fixtures pin
-        // that too); with it the document is the same text with one more top-level member, `store`, holding `snapshotJson` for the query.
+        // A layered document carries the store only when asked. Both projections apply its selection.
         Store s;
         (void)s.putLayer("issues", "squad/gate", {mk("k1", "first"), mk("k2", "second")});
         (void)s.tag("k1", "private/me", "me");
@@ -646,14 +645,17 @@ int main()
         CHECK(!plain.contains("\"store\""));
         spec.store = &s;
         const std::string withStore = layeredJson(spec, index);
-        CHECK_EQ(withStore, plain.substr(0, plain.size() - 1) + ",\"store\":" + s.snapshotJson() + "}");
+        CHECK(withStore.ends_with(",\"store\":" + s.snapshotJson() + "}"));
+        CHECK(withStore.contains("\"layers\":{\"issues\":[{\"id\":\"k2\",\"number\":2"));
         CHECK(!withStore.contains("\"k1\""));   // the default query hides the private item (A11)
         CHECK(withStore.contains("\"state\":\"held\""));
         Query all;
         all.tags = {"private/me"};
         spec.storeQuery = &all;
-        CHECK_EQ(layeredJson(spec, index), plain.substr(0, plain.size() - 1) + ",\"store\":" + s.snapshotJson(all) + "}");
-        CHECK(layeredJson(spec, index).contains("\"k1\""));
+        const std::string privateView = layeredJson(spec, index);
+        CHECK(privateView.ends_with(",\"store\":" + s.snapshotJson(all) + "}"));
+        CHECK(privateView.contains("\"layers\":{\"issues\":[{\"id\":\"k1\",\"number\":1"));
+        CHECK(!privateView.contains("\"k2\""));
         spec.store = nullptr;
         CHECK_EQ(layeredJson(spec, index), plain);   // a query without a store changes nothing
     }

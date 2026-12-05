@@ -1197,7 +1197,7 @@ function mountCanvasViewer(host, options = {}) {
             h('h2', null, 'Centre on'),
             h('div', { class: 'layers' }, entries.map(([l, sub]) =>
                 h('button', { key: l, class: `layerbtn ${!state.page && state.centre === l ? 'on' : ''}`, onclick: () => set({ centre: l, item: state.centre === l ? state.item : '' }) },
-                    h('span', { class: `swatch ${layerClass(l)}` }), h('span', null, l), h('span', { class: 'muted' }, sub)))),
+                    h('span', { class: `swatch ${layerClass(l)}` }), h('span', null, t.layerMeta?.[l]?.label || l), h('span', { class: 'muted' }, sub)))),
             extensionPages(),
             extensionPanels('nav'),
             h('h2', null, 'Blocks'),
@@ -1327,6 +1327,7 @@ function mountCanvasViewer(host, options = {}) {
         const items = layerItems(layer);
         const doc = state.doc;
         const groups = M.duplicateGroups(doc, state.turn, layer);
+        const meta = turn().layerMeta?.[layer];
         const banner = groups.length ? h('div', { class: 'banner' },
             h('strong', null, 'Possible duplicates. '),
             groups.map((g) => {
@@ -1340,7 +1341,9 @@ function mountCanvasViewer(host, options = {}) {
         if (ug) cards.push(card(layer, M.unify(layer, ug), state.unified));
         for (const it of items) cards.push(card(layer, it, M.itemKey(layer, it)));
         put(part('centre'),
-            h('div', { class: 'layerhead' }, chip(layer), h('span', null, `${items.length} items at turn ${state.turn}`)),
+            h('div', { class: 'layerhead' }, chip(layer, meta?.label || layer), h('span', null, `${items.length} items at turn ${state.turn}`)),
+            meta?.description || meta?.producer ? h('div', { class: 'layerhead muted' },
+                meta.description || null, meta.producer ? h('span', null, meta.producer) : null) : null,
             banner,
             items.length ? h('div', { key: layer, class: 'cards' }, cards) : h('p', { class: 'muted pad' }, `No ${layer} items at this turn.`));
     }
@@ -1363,10 +1366,20 @@ function mountCanvasViewer(host, options = {}) {
                 fan.anchors.length > 1 ? h('span', { class: 'fan', title: 'one item, many anchors' }, `1→${fan.anchors.length}`) : null),
             h('div', { class: 'meta' },
                 h('span', null, summary),
+                typeof item.state === 'string' ? h('span', { class: 'note' }, item.state) : null,
+                item.tags?.map((tag) => h('span', { class: 'note' }, tag)),
                 orphanCount ? h('span', { class: 'note orphan' }, `${orphanCount} orphan`) : null,
                 mergedCount ? h('span', { class: 'note merged' }, `${mergedCount} via merge`) : null,
                 item.fix ? h('span', { class: 'note fix' }, `fix: ${item.fix.summary || item.fix.kind}`) : null),
             item.detail ? h('pre', { class: 'detail' }, item.detail) : null,
+            item.links?.length ? h('ul', { class: 'item-links', 'aria-label': 'Related items' }, item.links.map((link) => {
+                const target = M.itemAt(doc, state.turn, link.key);
+                return h('li', null, link.kind, ' ', target
+                    ? h('button', { class: 'btn small', onclick: () => set({
+                        centre: target.layer, item: M.itemKey(target.layer, target.item), a: 0, fix: '', trace: '', unified: '',
+                    }) }, typeof target.item.title === 'string' && target.item.title ? target.item.title : link.key)
+                    : h('span', { class: 'muted' }, link.key));
+            })) : null,
             h('div', { class: 'actions' },
                 h('button', { class: `btn small ${open ? 'on' : ''}`, onclick: () => set({ item: open ? '' : key, a: 0, fix: '', trace: '' }) },
                     open ? 'Hide code' : fan.anchors.length > 1 ? `Show code (${fan.anchors.length})` : 'Show code'),

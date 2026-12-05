@@ -245,6 +245,8 @@ public:
     [[nodiscard]] const StoredItem* item(std::string_view key) const { return state_.find(key); }
     /// The items a query selects, by layer name then first-put order.
     [[nodiscard]] std::vector<const StoredItem*> items(const Query& q = {}) const;
+    /// Applies the export selection to one item without collecting its layer.
+    [[nodiscard]] bool matches(const StoredItem& it, const Query& q) const;
     /// Who links to `key`, from the reverse index.
     [[nodiscard]] std::vector<Backlink> linksTo(std::string_view key) const;
     /// The 1-based place of an item in its layer (what `READ ISSUE n` names); 0 when unknown.
@@ -304,7 +306,6 @@ private:
     [[nodiscard]] bool afterHead(const Event& e) const;
     [[nodiscard]] bool beforeBase(const Event& e) const;   ///< sorts at or before the restored checkpoint's head: that part of the log is not held
     void resetToBase();
-    [[nodiscard]] bool matches(const StoredItem& it, const Query& q) const;
     [[nodiscard]] std::string now() const { return options_.clock ? options_.clock() : std::string{}; }
 
     StoreOptions options_;

@@ -964,7 +964,10 @@ std::string Store::snapshotJson(const Query& q) const
             for (const std::string& t : it->tags) w.str(t);
             w.endArray();
             w.key("links").beginArray();
-            for (const Link& l : it->links) w.beginObject().kv("kind", l.kind).kv("key", l.key).endObject();
+            for (const Link& l : it->links) {
+                if (!hiddenStoreItem(*this, q.hiddenTagPrefixes, l.key))
+                    w.beginObject().kv("kind", l.kind).kv("key", l.key).endObject();
+            }
             w.endArray();
             w.key("anchors");
             writeAnchors(w, it->item.anchors);

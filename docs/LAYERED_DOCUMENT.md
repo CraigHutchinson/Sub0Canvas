@@ -240,6 +240,12 @@ first snapshot that holds it, once per attempt.
 `retired` is the set retired as of this turn. An item's `id` is stable across turns while its `number` is not: `issues/test/<name>` for a failing test,
 `issues/<kind>/<hash of the message without numbers>` for a diagnostic. An anchor's `line` is in the revision given in `files` for that turn.
 
+`layerMeta` supplies a display label, description and producer per layer. A snapshot given a store projects its selected items into `layers` using the same
+writer as `query-1`. Store layers own their names in the snapshot and keep their whole-layer numbering, including through item filtering. Explicit flat
+layers with distinct names still render. Stored items carry `source`, `state`, `tags`, and when present typed `links`, producer `data` and `detailFormat`.
+The store's hidden-tag policy applies to outgoing link targets. The viewer resolves links by exact item ID in the current turn and displays unresolved
+or ambiguous IDs as text. The separate `store-snapshot-1` member still carries authorship and transitions for existing consumers.
+
 Considered: **YAML** (more readable, fewer tokens, but its indentation and implicit typing make it error-prone, and that matters only if a model writes it);
 **BAML** (a typed schema-and-prompt language: worth it if a model is ever asked to *produce* layer items, such as a reviewer writing notes, because the parser
 is lenient and typed); a **compact text DSL** or a token-oriented notation for tabular data (fewest tokens, the right choice for any layer data shown to a

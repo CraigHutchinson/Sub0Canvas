@@ -116,9 +116,18 @@
             layers[name] = (items || []).map((it, i) => ({
                 ...it,
                 number: Number.isInteger(it.number) ? it.number : i + 1,
+                tags: Array.isArray(it.tags) ? it.tags.filter((tag) => typeof tag === 'string') : [],
+                links: Array.isArray(it.links) ? it.links.filter((link) => typeof link?.kind === 'string' && typeof link.key === 'string') : [],
                 anchors: (it.anchors || []).map((a) => ({ blockId: a.blockId || '', path: a.path || '', line: a.line || 0, confidence: a.confidence || 'none', ...a })),
             }));
-        return { ...t, files: t.files || {}, blocks: t.blocks || [], retired: t.retired || [], events: t.events || [], layers };
+        const layerMeta = Object.fromEntries(Object.entries(t.layerMeta || {}).map(([name, meta]) => [
+            name, {
+                label: typeof meta?.label === 'string' ? meta.label : '',
+                description: typeof meta?.description === 'string' ? meta.description : '',
+                producer: typeof meta?.producer === 'string' ? meta.producer : '',
+            },
+        ]));
+        return { ...t, files: t.files || {}, blocks: t.blocks || [], retired: t.retired || [], events: t.events || [], layers, layerMeta };
     }
 
     /** A document: the turns of one attempt in order, with indexes built once so every query below is a lookup. */
@@ -141,7 +150,7 @@
             turns,
             turnNumbers: turns.map((t) => t.turn),
             log: g.canvas?.log || [],
-            layerMeta: Object.assign({}, ...turns.map((t) => t.layerMeta || {})),
+            layerMeta: Object.fromEntries(turns.flatMap((t) => Object.entries(t.layerMeta))),
             policies: turns.length ? turns[turns.length - 1].policies || {} : {},
             events: turns.flatMap((t) => t.events),   // the whole log
             revisions,
@@ -205,20 +214,22 @@
             for (const list of byPath.values()) list.sort((a, b) => a.first - b.first || b.last - a.last);
             for (const r of t.retired) note(r.id, r.name, r.path);
             for (const e of t.events) note(e.id, e.name, e.path);
-            const entry = { turn: t, live, retired, byPath, attached: new Map(), mergedInto: new Map() };
+            const entry = { turn: t, live, retired, byPath, itemsById: new Map(), attached: new Map(), mergedInto: new Map() };
             for (const r of t.retired) if (r.mergedInto) {
                 if (!entry.mergedInto.has(r.mergedInto)) entry.mergedInto.set(r.mergedInto, []);
                 entry.mergedInto.get(r.mergedInto).push(r.id);
             }
             perTurn.set(t.turn, entry);
             for (const [layer, items] of Object.entries(t.layers))
-                for (const item of items)
+                for (const item of items) {
+                    entry.itemsById.set(item.id, entry.itemsById.has(item.id) ? null : { layer, item });
                     item.anchors.forEach((anchor, anchorIndex) => {
                         const r = resolveAnchorIn(entry, anchor);
                         const key = r.block ? r.block.id : r.orphanId ? `orphan:${r.orphanId}` : `line:${anchor.path}`;
                         if (!entry.attached.has(key)) entry.attached.set(key, []);
                         entry.attached.get(key).push({ layer, item, anchor, anchorIndex, resolved: r });
                     });
+                }
         }
         return { perTurn, ids };
     }
@@ -283,6 +294,7 @@
     }
 
     const turnOf = (doc, turn) => entryOf(doc, turn).turn;
+    const itemAt = (doc, turn, id) => entryOf(doc, turn).itemsById.get(id);
     const resolveId = (doc, turn, id) => resolveIdIn(entryOf(doc, turn), id);
     const blockAt = (doc, turn, path, line) => blockAtIn(entryOf(doc, turn), path, line);
     const blocksOf = (doc, turn, path) => entryOf(doc, turn).byPath.get(path) || [];
@@ -534,7 +546,7 @@
     return {
         SCHEMA, pickTurn,
         validateTurn, loadEntries, splitLines,
-        layerNames, turnOf, resolveId, blockAt, blocksOf, fileLines,
+        layerNames, turnOf, itemAt, resolveId, blockAt, blocksOf, fileLines,
         attachedTo, orphans, lineAnchored, attachmentCounts, fanOut, itemKey, itemTrace, blockHistory, findBlocks,
         duplicateGroups, unify, previewFix,
     };

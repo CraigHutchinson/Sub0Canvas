@@ -6,9 +6,20 @@
 #include "block_json.hpp"
 #include "layer_json.hpp"
 
+#include <span>
+
+namespace sub0canvas {
+class Store;
+struct StoredItem;
+}
+
 namespace sub0canvas::projection {
 
 /// The three members that name a file at a revision, written into the caller's open object: `revision`, `revisionId`, `textId`.
 void writeFileRef(json::Writer& w, int revision, std::string_view revisionId, std::string_view textId);
+
+/// A stored layer item also carries its state, tags, links and producer data.
+void writeStoredLayerItemMembers(json::Writer& w, const Store& store, const StoredItem& item, int number,
+                                 std::span<const std::string> hiddenPrefixes);
 
 }  // namespace sub0canvas::projection

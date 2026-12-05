@@ -38,9 +38,13 @@ use the `next` of the previous page; `next` is `null` on the last page). Every l
 | `revisions` | `path` | `total`; `entries` `{revision,revisionId,textId,bytes,lines}` ascending; cursor the last revision number |
 | `blocks` | `path` (required: one file) | `total`; `entries` the file's blocks `{id,path,name,signature,first,last}` in file order; cursor an offset |
 | `layers` | | `total`; `entries` `{name,items[,label,description,producer]}` |
-| `layer` | `layer`, `query{kinds,states,tags,sources,text}`, `count` | `total` (the layer's size), `matched` (only when `count` is true and the layer is within `maxScan`), `scanned`; `entries` the bundle's item `{id,number,kind,title,detail,anchors}` plus the store's `source`, `state`, `tags`. `number` is the item's place in its whole layer (what `READ ISSUE n` names), whatever the filter. Private tags (`hiddenTagPrefixes`) hide an item unless `query.tags` names the tag exactly (R-BB-10) |
+| `layer` | `layer`, `query{kinds,states,tags,sources,text}`, `count` | `total` (the layer's size), `matched` (only when `count` is true and the layer is within `maxScan`), `scanned`; `entries` the bundle's item `{id,number,kind,title,detail,anchors}` plus the store's `source`, `state`, `tags` and optional `links`, `data` and `detailFormat`. `number` is the item's place in its whole layer (what `READ ISSUE n` names), whatever the filter. Private tags (`hiddenTagPrefixes`) hide an item unless `query.tags` names the tag exactly (R-BB-10) |
+| `backlinks` | `key` (required, visible item ID) | `key`, `scanned`, `entries` of `{fromKey,kind}` in reverse-index order. Uses the `layer` page limits and `maxScan`. A page can be empty and still have a continuation cursor |
 | `events` | `source: index` (default), `from` | The bundle's index events and numeric `from`, `end`, `next`. Continue from `next` until it reaches `end` |
 | `events` | `source: store`, `frontier`, `cursor` | Visible unseen events as `eventJson` writes them. `next` is an opaque page token or `null`. Only the last page carries the store's `frontier` |
+
+Outgoing links are typed `{kind,key}` objects. The query visibility policy withholds links to known private items and backlinks from private items.
+`backlinks` returns `not-found` for hidden and absent targets. Restart a paginated backlink read if `at` changes, since removing a link can move later entries.
 
 Store event reads start from an empty frontier unless the request supplies a Fabric `frontier-1` object. Clients that previously used a numeric
 `from` for the merged store use the frontier here. Use the same input frontier and `next` as `cursor` across all pages of one read. A page may have
@@ -234,8 +238,8 @@ listed, at most 16, each clipped to 64 characters, in the order they came; a mem
 JSON. `layeredJson` (the bundle, `layered-doc-1`) and the query answers both write through it, so a field added there reaches both and the bundle is "every query answered at
 once". The test proves it on every turn of every mock attempt (`fixtures/mock`, 32 turns): the document is rebuilt from the snapshot, then the tree is walked and every file
 and text read by content id, every file's blocks, every layer's items and the events from `eventsFrom` read back **through the queries alone**, and each equals the
-snapshot's, member by member (the answer adds only the store's `source`, `state` and `tags` to an item). Not yet served: the bundle's `retired` list (the block-identity
-events carry the same facts).
+snapshot's, member by member. Older flat producer items gain the store's `source`, `state` and `tags` in queries. A store-backed snapshot and layer query write the
+same full item members when their selection agrees. Block-identity events carry the same facts as the bundle's `retired` list.
 
 ## 8. Limits of this slice
 

@@ -468,6 +468,59 @@ int main(int argc, char** argv)
             CHECK_EQ(ask(server, R"({"op":"layer","layer":"issues","query":{"kinds":"test"}})")->errorCode(), std::string{"bad-request"});
         }
         {
+            World w;
+            const LayerMeta meta{"Deficiencies", "Known gaps in the sample", "test gate"};
+            w.doc.setLayerMeta("deficiencies", meta);
+            CHECK(w.store.putItem("deficiencies", "gate", {item("gap", "defect", "Review layering"), R"({"severity":2})", "markdown"}));
+            (void)w.store.putLayer("review", "reviewer", {item("decision", "note", "Accepted fix"), item("secret", "note", "Hidden"), item("test", "test", "Proof")});
+            CHECK(w.store.setState("gap", ItemState::held, "me", "waiting").value());
+            CHECK(w.store.tag("gap", "area/projection", "me").value());
+            CHECK(w.store.tag("secret", "private/me", "me").value());
+            CHECK(w.store.link("gap", "discusses", "decision", "me").value());
+            CHECK(w.store.link("gap", "blocks", "secret", "me").value());
+            CHECK(w.store.link("decision", "fixes", "gap", "me").value());
+            CHECK(w.store.link("secret", "duplicates", "gap", "me").value());
+            CHECK(w.store.link("test", "tests", "gap", "me").value());
+
+            SnapshotSpec spec;
+            spec.store = &w.store;
+            spec.layerMeta["deficiencies"] = meta;
+            const Resp snapshot{layeredJson(spec, w.index)};
+            CHECK(!std::string_view(snapshot.text.data(), snapshot.text.size()).contains("secret"));
+            const auto saved = arrayOf(snapshot.root["layers"]["deficiencies"]).at(0).value();
+            const QueryServer server(w.doc);
+            const auto layer = ask(server, R"({"op":"layer","layer":"deficiencies"})");
+            const auto projected = layer->entries().at(0).value();
+            CHECK_EQ(simdjson::minify(saved), simdjson::minify(projected));
+            CHECK_EQ(simdjson::minify(projected["links"]), std::string{R"([{"kind":"discusses","key":"decision"}])"});
+            CHECK_EQ(simdjson::minify(projected["data"]), std::string{R"({"severity":2})"});
+            CHECK_EQ(std::string_view{projected["detailFormat"]}, "markdown");
+            CHECK_EQ(std::string_view{projected["state"]}, "held");
+            CHECK_EQ(std::string_view{snapshot.root["layerMeta"]["deficiencies"]["label"]}, "Deficiencies");
+
+            QueryPolicy policy;
+            policy.maxScan = 1;
+            const QueryServer bounded(w.doc, policy);
+            std::size_t pages = 0;
+            CHECK_EQ(allPages(bounded, R"({"op":"backlinks","key":"gap","limit":1)", "fromKey", &pages), (Strings{"decision", "test"}));
+            CHECK_EQ(pages, std::size_t{3});   // The hidden source consumes a scan slot and emits no entry.
+            CHECK_EQ(ask(server, R"({"op":"backlinks","key":"secret"})")->errorCode(), "not-found");
+            CHECK_EQ(ask(server, R"({"op":"backlinks","key":"decision","cursor":"8"})")->errorCode(), "bad-cursor");
+            const auto reverse = ask(server, R"({"op":"backlinks","key":"gap"})");
+            CHECK_EQ(reverse->names("kind"), (Strings{"fixes", "tests"}));
+            CHECK_EQ(reverse->entries().size(), std::size_t{2});
+            const auto clamped = ask(server, R"({"op":"backlinks","key":"gap","limit":10000})");
+            CHECK(clamped->root["clamped"].get_bool().value());
+            CHECK_EQ(clamped->num("limit"), 500);
+
+            Query scoped;
+            scoped.layers = {"review"};
+            spec.storeQuery = &scoped;
+            spec.layers["deficiencies"] = {item("fallback", "defect", "Unfiltered input")};
+            const Resp filtered{layeredJson(spec, w.index)};
+            CHECK(filtered.root["layers"]["deficiencies"].error());
+        }
+        {
             // Events from a position: the block-identity log of the index (the bundle's `events`) and the store's log. `next` is always a position: a reader that
             // is caught up keeps it and asks again.
             World w;
