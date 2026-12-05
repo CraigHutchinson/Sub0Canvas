@@ -1,4 +1,4 @@
-# Where Sub0Canvas stands (2026-12-04)
+# Where Sub0Canvas stands (2026-12-05)
 
 Status: living. Rewritten at the end of each working session. What is next is [BACKLOG.md](BACKLOG.md); why things are as they are is [DECISIONS.md](DECISIONS.md); a task with its own brief is in [sessions/](sessions/README.md).
 

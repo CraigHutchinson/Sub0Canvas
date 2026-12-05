@@ -1,6 +1,6 @@
 # Canvas viewer extensions
 
-Canvas is the provisional home of `extension-1` and `view-spec-1` for Fabric W7, as recorded in [DECISIONS.md](DECISIONS.md#9-open-decisions).
+Canvas is the provisional home of `extension-1` and `view-spec-1` for Fabric W7, as recorded in [DECISIONS.md](DECISIONS.md#9-still-open).
 [src/extensions.js](../src/extensions.js) validates the data and resolves manifest references. The shell owns navigation and DOM rendering.
 
 ## Manifest
