@@ -19,6 +19,10 @@ Sound. Containment cycles, duplicate keys, self-containment, edges to ancestors,
 | 5 | info | `npm test` fails `history.test.js` "the captured plumbing output is what the generator makes (byte-identical)": `log-path-docs.z differs`. A captured zlib file differs from what this host's git generates. The commits under review touch none of it. Probably host-dependent (git or zlib version), not a regression; not confirmed. | Reproduce on the owner's machine; if it is the compressor, compare decompressed content instead of the compressed bytes. |
 | 6 | info | 55 tests skip here because `sub0canvas` is not built, so the native providers behind these views were not exercised by this review. | Run the full tier where the native build exists before the next release. |
 
+## Status
+
+Findings 1 and 2 are closed: `layoutGraph` skips malformed link entries, and `test/view-contract.test.js` pins the layout guarantees. Findings 3 and 4 remain open as plan items P3 and P9 of [the clean-room block](../clean/views-and-extensions/plan.md); 5 and 6 are environmental.
+
 ## Not reviewed
 
 Rendering and CSS of the graph in a browser, the accessibility of the SVG paths beyond the labels in the code, and the docs edits (`EXTENSIONS.md`, `MODULES.md`) beyond checking they agree with the code.

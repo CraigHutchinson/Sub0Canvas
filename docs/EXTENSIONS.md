@@ -27,7 +27,7 @@ declaration.
 | `layer`, `renderer` | Required. Read this layer at the current turn. Registered renderers are `list@1`, `table@1` and `graph@1`. An unavailable renderer falls back to the list and explains why. |
 | `title`, `lines` | Optional field selectors for each list row. Defaults are `title` and no extra lines. |
 | `columns` | Optional ordered table columns, each with a `label` and a `field` selector. The default table has one Item column using the title selector. |
-| `budget` | Optional `rows` and `chars`. Defaults and maxima are 100 rows and 32,768 UTF-16 code units of item text per view. Each cell uses at most 512 code units. |
+| `budget` | Optional `rows`, `chars` and `edges`. Defaults and maxima are 100 rows, 32,768 UTF-16 code units of item text per view and 400 link records (`edges`, graphs only; 0 to 400). Each cell uses at most 512 code units. |
 
 A field names an item's `id`, `number`, `kind`, `title`, `detail`, `source`, `state`, or a nested own property under `data`. The path
 contains up to five components. The projection reads strings, numbers and booleans and renders them as text. The renderers share the same
@@ -36,13 +36,15 @@ it uses its text budget and reports shortened fields and omitted rows. Column he
 
 ## Graphs
 
+Graph fields (`contain`, `edges`, `badges`, `live`) are checked on every view and take effect only under `graph@1`.
+
 The [plan fixture](../fixtures/front-door/graph.json) draws a single layer as a list and a compound graph.
 
 | Field | Graph behavior |
 | --- | --- |
 | `contain` | An optional `{link}` declaration. A matching link names the item's parent in the selected layer window. |
 | `edges` | Optional `{link,direction}` entries. `source-first` orders the stating item before the target. `target-first` orders the target before the stating item. |
-| `badges` | Optional `{field,tone,when,label?}` entries. Tones are `neutral`, `warn` and `ok`. `present` displays nonempty scalars. `nonzero` displays finite numbers other than zero. The title, lines and badges together have a 12-field limit. |
+| `badges` | Optional `{field,tone,when,label?}` entries. Tones are `neutral`, `warn` and `ok`. `present` displays nonempty scalars. `nonzero` displays finite numbers other than zero. The title, lines and badges together have a 12-field limit, and `lines` has at most 11 entries. |
 | `live` | Optional `{key,label?}`. The key is an item field that identifies an authorized active text feed. The mark defaults to Live and disappears when the feed ends, fails or is withdrawn. Pins and offline replay suppress live marks. |
 | `budget.edges` | Maximum link records inspected among the graph's visible nodes, from 0 through 400. Defaults to 400. |
 

@@ -16,5 +16,5 @@ which layer of a document to read and how to draw it; the viewer does all readin
 
 **Owns (code):** `src/extensions.js` (validation, selectors, bounded row projection), `src/graph.js` (compound layout), the renderer registry and dock in `src/view.js`.
 **Owns (data):** `fixtures/front-door/extension.json`, `fixtures/front-door/graph.json`.
-**Tests:** `test/view-shell.test.js` (named per rule in the spec).
+**Tests:** `test/view-shell.test.js` (T1–T11) and `test/view-contract.test.js` (T12), keyed in the spec.
 **Depends on:** the layer projection (`item.links`, `data`, `state`) from the layered-document block, and the provider seam of the viewer shell block, neither yet captured here.
