@@ -1,13 +1,82 @@
 'use strict';
 
+const liveTextPhases = new Set(['waiting', 'thinking', 'answering', 'ended']);
+
+function emptyLiveText(ref) {
+    return {
+        ...ref, phase: 'waiting', thinking: { next: 0, chunks: [] }, answer: { next: 0, chunks: [] },
+    };
+}
+
+function appendLiveText(channel, page, encoder) {
+    if (page === undefined) return channel;
+    const { offset, text, cut } = page;
+    const omitted = offset - channel.next;
+    if (!Number.isSafeInteger(offset) || typeof text !== 'string' || omitted < 0
+        || (omitted > 0 ? cut !== true : cut === true)) {
+        throw new Error('Invalid live text offset or cut.');
+    }
+    if (!text && !omitted) return channel;
+    const next = offset + encoder.encode(text).byteLength;
+    if (!Number.isSafeInteger(next)) throw new Error('Live text exceeded the supported byte offset.');
+    const chunk = omitted ? { offset, omitted, text } : { offset, text };
+    return { next, chunks: [...channel.chunks, chunk] };
+}
+
+function hiddenFeed(error) {
+    return ['not-found', 'forbidden'].includes(error?.code) || [401, 403, 404].includes(error?.status);
+}
+
+async function readLiveText(provider, stream, signal) {
+    if (stream.complete) return stream;
+    try {
+        const reply = await provider.live({
+            key: stream.key, offsets: { thinking: stream.thinking.next, answer: stream.answer.next }, signal,
+        });
+        if (signal.aborted) return stream;
+        if (reply.key !== stream.key) throw new Error('Live text response has a different key.');
+        const { phase } = reply;
+        const record = reply.record ?? stream.record;
+        const usage = reply.usage ?? stream.usage;
+        if (!liveTextPhases.has(phase) || (stream.phase === 'ended' && phase !== 'ended')) {
+            throw new Error('Invalid live text phase.');
+        }
+        if (record !== undefined && (phase !== 'ended' || record.key !== stream.key
+            || typeof record.document !== 'string' || !record.document || typeof record.layer !== 'string' || !record.layer
+            || (stream.record && (stream.record.document !== record.document || stream.record.layer !== record.layer)))) {
+            throw new Error('Live text record does not match the stream.');
+        }
+
+        if (usage && (!Number.isSafeInteger(usage.used) || usage.used < 0 || !Number.isSafeInteger(usage.limit) || usage.limit < 0)) {
+            throw new Error('Invalid live text usage.');
+        }
+        if (reply.more !== undefined && typeof reply.more !== 'boolean') throw new Error('Invalid live text completion.');
+        const encoder = new TextEncoder();
+        const thinking = appendLiveText(stream.thinking, reply.thinking, encoder);
+        const answer = appendLiveText(stream.answer, reply.answer, encoder);
+        const complete = phase === 'ended' && !!record && reply.more !== true;
+        if (!stream.error && phase === stream.phase && record === stream.record && usage === stream.usage
+            && complete === stream.complete && thinking === stream.thinking && answer === stream.answer) return stream;
+        return { ...stream, thinking, answer, phase, record, usage, complete, error: undefined };
+    } catch (error) {
+        if (signal.aborted) return stream;
+        // Authorization can change between the manifest and a feed read.
+        const source = hiddenFeed(error) ? emptyLiveText({
+            key: stream.key, kind: stream.kind, label: stream.label,
+        }) : stream;
+        return { ...source, error: error?.message ?? String(error) };
+    }
+}
+
 // The provider owns authorization and the Fabric frontier. The viewer treats both the frontier and
 // page tokens as receipts. Snapshot sequences are version tokens independent of a document's turn.
-function createProviderReader(provider, { commit }) {
+function createProviderReader(provider, { commit, updateFeeds = () => {} }) {
     const lifetime = new AbortController();
     const { signal } = lifetime;
     let frontier = '{"format":"frontier-1","writers":[]}';
     let documents = null;
     let pending;
+    let feeds = [];
 
     function snapshotRefs(refs) {
         const result = new Map();
@@ -40,7 +109,7 @@ function createProviderReader(provider, { commit }) {
                     if (signal.aborted) return null;
                     for (const event of page.entries) events.push(event);
                     if (page.next === null) {
-                        return { events, frontier: receipt(page.frontier), documents: page.documents };
+                        return { events, frontier: receipt(page.frontier), documents: page.documents, feeds: page.feeds };
                     }
                     if (typeof page.next !== 'string' || !page.next || tokens.has(page.next)) {
                         throw new Error('Invalid provider continuation.');
@@ -60,7 +129,30 @@ function createProviderReader(provider, { commit }) {
         const manifest = await provider.manifest({ signal });
         if (signal.aborted) return null;
         if (!Array.isArray(manifest.documents)) throw new Error('Provider manifest is missing documents.');
-        return { documents: manifest.documents, frontier: manifest.frontier === undefined ? undefined : receipt(manifest.frontier) };
+        return { documents: manifest.documents, feeds: manifest.feeds ?? [], frontier: manifest.frontier === undefined ? undefined : receipt(manifest.frontier) };
+    }
+
+    function publishFeeds(next) {
+        if (next.length === feeds.length && next.every((feed, index) => feed === feeds[index])) return;
+        feeds = next;
+        updateFeeds(next);
+    }
+
+    function reconcileFeeds(refs, reset) {
+        const known = new Map(reset ? [] : feeds.map((feed) => [feed.key, feed]));
+        const keys = new Set();
+        const next = [];
+        for (const ref of refs) {
+            if (ref?.kind !== 'text@1') continue;
+            const { key, label } = ref;
+            if (!provider.live || typeof key !== 'string' || !key || typeof label !== 'string' || !label || keys.has(key)) {
+                throw new Error('Invalid provider text feed declaration.');
+            }
+            keys.add(key);
+            const previous = known.get(key);
+            next.push(previous && previous.label === label ? previous : previous ? { ...previous, label } : emptyLiveText({ key, label, kind: ref.kind }));
+        }
+        publishFeeds(next);
     }
 
     async function read() {
@@ -82,6 +174,8 @@ function createProviderReader(provider, { commit }) {
         }
         if (signal.aborted) return;
         const refs = changes.documents ?? manifest?.documents;
+        const feedRefs = changes.feeds ?? manifest?.feeds;
+        if (feedRefs !== undefined) reconcileFeeds(feedRefs, reset);
 
         let next = documents;
         let entries;
@@ -116,12 +210,22 @@ function createProviderReader(provider, { commit }) {
         if (entries !== undefined || changes.events.length) commit({ entries, events: changes.events, frontier: changes.frontier });
         documents = next;
         frontier = changes.frontier;
+
+        if (feeds.some((feed) => !feed.complete)) {
+            const updated = await Promise.all(feeds.map((feed) => readLiveText(provider, feed, signal)));
+            if (!signal.aborted) publishFeeds(updated);
+        }
     }
 
     function refresh() {
         if (signal.aborted) return Promise.resolve();
         pending ??= read().catch((error) => {
-            if (!signal.aborted) throw error;
+            if (signal.aborted) return;
+            if (hiddenFeed(error)) {
+                documents = null;
+                publishFeeds([]);
+            }
+            throw error;
         }).finally(() => { pending = undefined; });
         return pending;
     }
@@ -147,11 +251,11 @@ function createHttpProvider(url, { schema, fetch: request = globalThis.fetch } =
         });
         let reply;
         try { reply = await response.json(); }
-        catch { throw new Error(`Provider HTTP ${response.status} returned no JSON response.`); }
+        catch { throw Object.assign(new Error(`Provider HTTP ${response.status} returned no JSON response.`), { status: response.status }); }
         if (reply?.schema !== schema || reply.id !== id || reply.op !== op) throw new Error('Provider response does not match the request.');
         if (reply.ok === false && reply.error && typeof reply.error.message === 'string') {
             const { code, field, message } = reply.error;
-            throw Object.assign(new Error(message), { code, field });
+            throw Object.assign(new Error(message), { code, field, status: response.status });
         }
         if (!response.ok || reply.ok !== true || !reply.at || typeof reply.at !== 'object') {
             throw new Error(`Invalid provider response (HTTP ${response.status}).`);

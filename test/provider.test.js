@@ -135,3 +135,136 @@ test('a retired frontier reacquires a snapshot and resumes at the manifest cut',
         entries: bundle(20), events: [beat('lane-b', 2)], frontier: latest,
     });
 });
+
+test('text feeds resume each UTF-8 channel, expose cuts and finish under the same key', async () => {
+    const reads = [];
+    const updates = [];
+    const feeds = [{ kind: 'text@1', key: 'run/a/call-1', label: 'Lane A' }];
+    let visible = true;
+    let step = 0;
+    const reader = createProviderReader({
+        manifest: async () => ({ documents: [], feeds }),
+        changes: async () => ({ ...page(frontier()), feeds: visible ? feeds : [] }),
+        async live({ key, offsets }) {
+            assert.equal(key, feeds[0].key);
+            reads.push(offsets);
+            switch (++step) {
+                case 1: return { key, phase: 'thinking', thinking: { offset: 0, text: 'π' } };
+                case 2: throw new Error('offline');
+                case 3: return {
+                    key, phase: 'answering',
+                    thinking: { offset: 7, cut: true, text: 'é' },
+                    answer: { offset: 0, text: '🌱' },
+                };
+                case 4: return {
+                    key, phase: 'ended', answer: { offset: 4, text: ' done' },
+                    record: { document: 'work', layer: 'control', key },
+                };
+                default: assert.fail('completed feed was re-read');
+            }
+        },
+    }, { commit() {}, updateFeeds: (streams) => updates.push(streams) });
+
+    await reader.refresh();
+    assert.equal(updates.at(-1)[0].thinking.chunks[0].text, 'π');
+    await reader.refresh();
+    assert.match(updates.at(-1)[0].error, /offline/);
+    await reader.refresh();
+    assert.deepEqual(updates.at(-1)[0].thinking.chunks, [
+        { offset: 0, text: 'π' },
+        { offset: 7, omitted: 5, text: 'é' },
+    ]);
+    await reader.refresh();
+    await reader.refresh();
+    const complete = updates.at(-1)[0];
+    assert.equal(complete.phase, 'ended');
+    assert.equal(complete.record.key, complete.key);
+    assert.equal(complete.answer.chunks.map((chunk) => chunk.text).join(''), '🌱 done');
+    assert.deepEqual(reads, [
+        { thinking: 0, answer: 0 },
+        { thinking: 2, answer: 0 },
+        { thinking: 2, answer: 0 },
+        { thinking: 9, answer: 4 },
+    ]);
+    visible = false;
+    await reader.refresh();
+    assert.deepEqual(updates.at(-1), [], 'authoritative removal drops the live text');
+});
+
+test('an unmarked gap or wrong stream key commits no channel and retries the same offsets', async () => {
+    const reads = [];
+    const updates = [];
+    const key = 'call';
+    const reader = createProviderReader({
+        manifest: async () => ({ documents: [], feeds: [{ kind: 'text@1', key, label: 'Text' }] }),
+        async live({ offsets }) {
+            reads.push(offsets);
+            if (reads.length === 1) return { key: 'another-call', phase: 'answering', answer: { offset: 0, text: 'wrong key' } };
+            if (reads.length === 2) return {
+                key, phase: 'answering', thinking: { offset: 0, text: 'discard this part too' },
+                answer: { offset: 2, text: 'unmarked gap' },
+            };
+            return { key, phase: 'answering', answer: { offset: 0, text: 'right key' } };
+        },
+    }, { commit() {}, updateFeeds: (streams) => updates.push(streams) });
+    await reader.refresh();
+    assert.match(updates.at(-1)[0].error, /key/);
+    await reader.refresh();
+    assert.match(updates.at(-1)[0].error, /offset/);
+    await reader.refresh();
+    const stream = updates.at(-1)[0];
+    assert.equal(stream.error, undefined);
+    assert.deepEqual(stream.thinking.chunks, []);
+    assert.equal(stream.answer.chunks[0].text, 'right key');
+    assert.deepEqual(reads, Array.from({ length: 3 }, () => ({ thinking: 0, answer: 0 })));
+});
+
+test('a feed permission error drops buffered text and later reads start from byte zero', async () => {
+    const key = 'call';
+    const updates = [];
+    const reads = [];
+    const reader = createProviderReader({
+        manifest: async () => ({ documents: [], feeds: [{ kind: 'text@1', key, label: 'Text' }] }),
+        async live({ offsets }) {
+            reads.push(offsets.answer);
+            if (reads.length === 1) return { key, phase: 'answering', answer: { offset: 0, text: 'old scope' } };
+            if (reads.length === 2) throw Object.assign(new Error('access denied'), { status: 403 });
+            return { key, phase: 'answering', answer: { offset: 0, text: 'new scope' } };
+        },
+    }, { commit() {}, updateFeeds: (streams) => updates.push(streams) });
+    await reader.refresh();
+    await reader.refresh();
+    assert.equal(updates.at(-1)[0].answer.chunks.length, 0);
+    await reader.refresh();
+    assert.deepEqual(reads, [0, 9, 0]);
+    assert.equal(updates.at(-1)[0].answer.chunks[0].text, 'new scope');
+});
+
+test('provider authorization recovery re-reads feed declarations after clearing old text', async () => {
+    const key = 'call';
+    const updates = [];
+    let denied = false;
+    let manifests = 0;
+    const reader = createProviderReader({
+        async manifest() {
+            ++manifests;
+            return { documents: [], feeds: [{ kind: 'text@1', key, label: 'Text' }] };
+        },
+        async changes() {
+            if (denied) throw Object.assign(new Error('access denied'), { status: 403 });
+            return page(frontier());
+        },
+        async live({ offsets }) {
+            assert.equal(offsets.answer, 0);
+            return { key, phase: 'answering', answer: { offset: 0, text: 'visible' } };
+        },
+    }, { commit() {}, updateFeeds: (streams) => updates.push(streams) });
+    await reader.refresh();
+    denied = true;
+    await assert.rejects(reader.refresh(), /access denied/);
+    assert.deepEqual(updates.at(-1), []);
+    denied = false;
+    await reader.refresh();
+    assert.equal(manifests, 2);
+    assert.equal(updates.at(-1)[0].answer.chunks[0].text, 'visible');
+});

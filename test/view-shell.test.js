@@ -11,7 +11,7 @@ const test = require('node:test');
 const vm = require('node:vm');
 
 function loadViewer() {
-    const browser = Object.assign(new EventTarget(), { AbortController, URLSearchParams, setTimeout, clearTimeout });
+    const browser = Object.assign(new EventTarget(), { AbortController, URLSearchParams, TextEncoder, setTimeout, clearTimeout });
     browser.window = browser;
     const context = vm.createContext(browser);
     for (const file of ['model.js', 'provider.js', 'view.js']) {
@@ -123,7 +123,7 @@ function makeHost(browser) {
     browser.innerHeight = 900;
     const host = new Element('main', document);
     const part = (name) => host.querySelector(`[data-canvas-part="${name}"]`);
-    for (const name of ['app', 'provider', 'nav', 'centre', 'inspector', 'turns', 'doc-select', 'problems', 'drop', 'pick-dir', 'pick-files', 'load-demo']) {
+    for (const name of ['app', 'provider', 'streams', 'nav', 'centre', 'inspector', 'turns', 'doc-select', 'problems', 'drop', 'pick-dir', 'pick-files', 'load-demo']) {
         const slot = new Element(name === 'doc-select' ? 'select' : 'div', document);
         slot.setAttribute('data-canvas-part', name);
         host.append(slot);
@@ -369,4 +369,67 @@ test('the live viewer receives a same-turn rewrite and late writer after HTTP re
     assert.deepEqual(requests.filter((req) => req.op === 'document').map((req) => [req.document, req.sequence]), [['work', 1], ['work', 2]]);
     viewer.destroy();
     assert.equal(retry, undefined);
+});
+
+test('a live text view can hold its scroll before a document and then open its saved record', async (t) => {
+    const browser = loadViewer();
+    const { host, part } = makeHost(browser);
+    const key = 'planner-call';
+    const frontier = '{"format":"frontier-1","writers":[]}';
+    const feed = { kind: 'text@1', key, label: 'Sample call' };
+    let stage = 0;
+    const provider = {
+        manifest: async () => ({ documents: [], feeds: [feed] }),
+        changes: async () => ({
+            frontier, entries: [], next: null,
+            documents: stage >= 3 ? [{ id: 'work', sequence: 1 }] : [],
+            feeds: stage === 4 ? [] : [feed],
+        }),
+        document: async () => [{ path: 'work/layers/turn-1.json', text: JSON.stringify({
+            schema: 'layered-doc-1', turn: 1, files: {}, blocks: [], eventsFrom: 0,
+            layers: { control: [{ id: key, title: 'Saved sample call', detail: 'Tail of the answer', anchors: [] }] },
+        }) }],
+        live: async () => {
+            if (stage === 0) return { key, phase: 'thinking', thinking: { offset: 0, text: 'First thought' } };
+            if (stage === 1) return { key, phase: 'answering', answer: { offset: 5, cut: true, text: 'Tail of the answer' }, usage: { used: 44, limit: 60 } };
+            return { key, phase: 'ended', record: { document: 'work', layer: 'control', key } };
+        },
+    };
+    const viewer = browser.S0CanvasViewer.mount(host, { provider, providerPollMs: 0 });
+    t.after(() => viewer.destroy());
+
+    await viewer.refreshProvider();
+    assert.equal(viewer.state.doc, null);
+    const pane = part('streams');
+    assert.equal(pane.hidden, false);
+    assert.match(pane.textContent, /Thinking.*First thought/);
+    const view = pane.querySelector('.stream-output');
+    view.scrollHeight = 500;
+    view.clientHeight = 100;
+    view.scrollTop = 120;
+    view.onscroll({ currentTarget: view });
+
+    stage = 1;
+    await viewer.refreshProvider();
+    assert.ok(pane.querySelector('.stream-output') === view);
+    assert.equal(view.scrollTop, 120);
+    assert.match(pane.textContent, /5 bytes omitted.*Tail of the answer/);
+    assert.match(pane.textContent, /44 \/ 60 tokens/);
+
+    stage = 2;
+    await viewer.refreshProvider();
+    assert.equal(pane.querySelector('[data-action="open-record"]'), null, 'waits for the saved item');
+    stage = 3;
+    await viewer.refreshProvider();
+    assert.match(pane.textContent, /Saved sample call/);
+    assert.ok(pane.querySelector('.stream-output') === view);
+    assert.equal(view.scrollTop, 120);
+    pane.querySelector('[data-action="open-record"]').click();
+    assert.equal(viewer.state.item, `control#${key}`);
+    assert.match(part('centre').textContent, /Saved sample call/);
+
+    stage = 4;
+    await viewer.refreshProvider();
+    assert.equal(pane.hidden, true);
+    assert.equal(pane.textContent, '');
 });

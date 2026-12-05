@@ -51,8 +51,8 @@ that the timing gate did not run). Say so when reporting the push. Re-baselining
 [brief](sessions/canvas-front-door.md)). The [capture and lifetime](sessions/capture-and-lifetime.md) prerequisite now guards directory writer admission,
 sealing, and removal. Directory archives verify the full inventory and flush files before publication, with directory sync on POSIX.
 The native `scope` commands seal, archive, verify and export verified events. The store event query applies hidden-tag policy and resumes by Fabric frontier with bounded paging.
-The viewer mounts in independent hosts, patches panes by key, and receives live snapshots and event cuts from a loopback fixture. The policy-filtered
-native provider, live text, Windows directory durability, captured-body reachability and consumer capture remain open. Start Sub0Squad integration once the Sub0Canvas backbone backlog is near complete.
+The viewer mounts in independent hosts, patches panes by key, and receives live snapshots, event cuts and growing text from fixtures. The policy-filtered
+native provider, durable text retrieval and offline replay, Windows directory durability, captured-body reachability and consumer capture remain open. Start Sub0Squad integration once the Sub0Canvas backbone backlog is near complete.
 
 Also open: the [agent review](sessions/agent-review/README.md) has four packages left (03, 05 and 06 can start now; the shared contracts are settled,
 [DECISIONS.md](DECISIONS.md) section 11). The whole ordered list is [BACKLOG.md](BACKLOG.md). **What has been done is in `git log`.**

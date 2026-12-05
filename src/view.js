@@ -18,6 +18,7 @@ function mountCanvasViewer(host, options = {}) {
     }
     const part = (name) => parts[name];
     const providerPart = host.querySelector('[data-canvas-part="provider"]');
+    const streamsPart = host.querySelector('[data-canvas-part="streams"]');
     const lifetime = new browser.AbortController();
     const on = (target, event, callback) => target.addEventListener(event, callback, { signal: lifetime.signal });
     const routeHash = () => route?.read() ?? '';
@@ -25,7 +26,7 @@ function mountCanvasViewer(host, options = {}) {
     part('drop').hidden = true;
 
     const documentView = () => ({ turn: 0, centre: 'code', file: '', block: '', item: '', a: 0, fix: '', trace: '', unified: '' });
-    const state = { docs: [], doc: null, docIdx: 0, ...documentView(), open: new Set(), connection: null, events: [] };
+    const state = { docs: [], doc: null, docIdx: 0, ...documentView(), open: new Set(), connection: null, events: [], streams: [] };
 
     // ---- tiny DOM helper --------------------------------------------------------------------------------------------------------------------------
 
@@ -193,6 +194,74 @@ function mountCanvasViewer(host, options = {}) {
     let providerPending;
     let providerEverOpened = false;
 
+    const heldStreams = new Set();
+    const streamPhase = { waiting: 'Waiting', thinking: 'Thinking', answering: 'Answering', ended: 'Ended' };
+
+    function streamRecord(record) {
+        if (!record) return null;
+        const docIdx = state.docs.findIndex((doc) => doc.name === record.document);
+        if (docIdx < 0) return null;
+        const { turns } = state.docs[docIdx];
+        for (let i = turns.length - 1; i >= 0; --i) {
+            const turn = turns[i];
+            const item = turn.layers[record.layer]?.find((item) => item.id === record.key);
+            if (item) return { docIdx, turn: turn.turn, item };
+        }
+        return null;
+    }
+
+    function streamChannel(label, channel) {
+        if (!channel.chunks.length) return null;
+        return h('section', { key: label, class: 'stream-channel' },
+            h('h3', null, label),
+            h('pre', null, channel.chunks.map(({ offset, omitted, text }) => h('span', { key: offset },
+                omitted ? h('span', { class: 'stream-gap' }, `[${omitted} bytes omitted]`) : null, text))));
+    }
+
+    function trackStreamScroll(key, el) {
+        const held = el.scrollHeight - el.clientHeight - el.scrollTop > 2;
+        if (held === heldStreams.has(key)) return;
+        if (held) heldStreams.add(key);
+        else heldStreams.delete(key);
+        renderStreams();
+    }
+
+    function renderStreams() {
+        if (!streamsPart) return;
+        streamsPart.hidden = !state.streams.length;
+        put(streamsPart, state.streams.map((stream) => {
+            const saved = streamRecord(stream.record);
+            const resume = () => { heldStreams.delete(stream.key); renderStreams(); };
+            return h('article', { key: stream.key, 'data-key': stream.key, class: 'stream' },
+                h('header', { class: 'stream-head' },
+                    h('strong', null, stream.label),
+                    h('span', { role: 'status', class: 'muted', title: stream.error },
+                        stream.error ? 'Live text unavailable' : saved ? 'Record saved' : streamPhase[stream.phase]),
+                    stream.usage ? h('span', { class: 'muted' }, `${stream.usage.used} / ${stream.usage.limit} tokens`) : null,
+                    heldStreams.has(stream.key) ? h('button', { class: 'btn small', onclick: resume }, 'Follow end') : null,
+                    saved ? h('button', { class: 'btn small', 'data-action': 'open-record', onclick: () => {
+                        set({ docIdx: saved.docIdx, ...documentView(), turn: saved.turn,
+                            centre: stream.record.layer, item: M.itemKey(stream.record.layer, saved.item) });
+                    } }, `Open record · ${saved.item.title}`) : null),
+                h('div', { class: 'stream-output', tabindex: 0, role: 'region', 'aria-label': `${stream.label} transcript`,
+                    onscroll: (e) => trackStreamScroll(stream.key, e.currentTarget) },
+                    streamChannel('Thinking', stream.thinking),
+                    streamChannel('Answer', stream.answer)));
+        }));
+        for (const article of streamsPart.childNodes) {
+            if (heldStreams.has(article.dataset.key)) continue;
+            const output = article.querySelector('.stream-output');
+            output.scrollTop = output.scrollHeight;
+        }
+    }
+
+    function acceptStreams(streams) {
+        state.streams = streams;
+        const active = new Set(streams.map((stream) => stream.key));
+        for (const key of heldStreams) if (!active.has(key)) heldStreams.delete(key);
+        renderStreams();
+    }
+
     function renderProvider() {
         if (!providerPart) return;
         providerPart.hidden = !state.connection;
@@ -228,6 +297,7 @@ function mountCanvasViewer(host, options = {}) {
             render();
         }
         if (events.length) state.events = events;
+        if (entries !== undefined) renderStreams();
     }
 
     function refreshProvider() {
@@ -242,7 +312,7 @@ function mountCanvasViewer(host, options = {}) {
             providerPending = undefined;
             if (providerReader !== reader) return;
             renderProvider();
-            if (provider.changes && providerPollMs > 0) providerTimer = browser.setTimeout(refreshProvider, providerPollMs);
+            if ((provider.changes || provider.live) && providerPollMs > 0) providerTimer = browser.setTimeout(refreshProvider, providerPollMs);
         });
         return providerPending;
     }
@@ -254,6 +324,7 @@ function mountCanvasViewer(host, options = {}) {
         providerTimer = undefined;
         state.connection = null;
         state.events = [];
+        acceptStreams([]);
         renderProvider();
     }
 
@@ -775,9 +846,10 @@ function mountCanvasViewer(host, options = {}) {
         else if (!providerReader && routeHash().length > 1) loadDemo(true);
     });
 
+    if (streamsPart) streamsPart.hidden = true;
     if (provider) {
         state.connection = { status: 'Connecting' };
-        providerReader = browser.S0CanvasProviders.createProviderReader(provider, { commit: acceptProviderCut });
+        providerReader = browser.S0CanvasProviders.createProviderReader(provider, { commit: acceptProviderCut, updateFeeds: acceptStreams });
         render();
         renderProvider();
         refreshProvider();

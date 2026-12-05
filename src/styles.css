@@ -47,6 +47,15 @@ h3 { font-size: 13px; margin: 18px 0 6px; }
 .turn.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
 .problems { background: #fff4e6; color: #862e00; padding: 6px 14px; font-size: 12.5px; border-bottom: 1px solid var(--line); max-height: 120px; overflow: auto; }
 
+/* Live text */
+.streams { max-height: 38vh; overflow: auto; background: var(--panel); border-bottom: 1px solid var(--line); padding: 0 14px; }
+.stream + .stream { border-top: 1px solid var(--line); }
+.stream-head { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 6px 0; }
+.stream-output { max-height: min(24vh, 14rem); overflow: auto; padding: 0 8px; margin: 0 0 6px; }
+.stream-channel h3 { margin: 4px 0; }
+.stream-channel pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 0 6px; }
+.stream-gap { display: block; color: var(--muted); font-style: italic; }
+
 /* layout */
 .layout { flex: 1; display: grid; grid-template-columns: 230px minmax(0, 1fr) 360px; min-height: 0; }
 .layout.empty { grid-template-columns: 1fr; }
