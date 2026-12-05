@@ -45,7 +45,10 @@ function layoutGraph(items, spec, budget, headerHeight) {
         examined += take;
         limited += links.length - take;
         for (let i = 0; i < take; ++i) {
-            const { kind, key } = links[i];
+            const link = links[i];
+            if (link === null || typeof link !== 'object') continue;  // Not a link record.
+            const { kind, key } = link;  // One read of each, so the scan budget counts exactly.
+            if (typeof kind !== 'string' || typeof key !== 'string') continue;
             const contains = kind === spec.contain;
             const direction = spec.edges.get(kind);
             if (!contains && direction === undefined) continue;

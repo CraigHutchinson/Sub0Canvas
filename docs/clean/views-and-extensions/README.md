@@ -1,0 +1,20 @@
+# Block: views and extensions
+
+Lets a consumer add pages, dock panels and drawn views to the Canvas viewer **as data**, with no script, markup or style of its own. A consumer declares
+which layer of a document to read and how to draw it; the viewer does all reading and rendering inside fixed bounds.
+
+**Contracts:** `extension-1` (the manifest), `view-spec-1` (one view), renderers `list@1`, `table@1`, `graph@1`.
+**Status:** every rule in the [spec](spec.md) is built and tested except those marked planned (see the counts there). Contract home is provisional (design D1).
+
+| file | what it holds |
+|---|---|
+| [spec.md](spec.md) | the promise, as numbered rules |
+| [consumer.md](consumer.md) | authoring a manifest, hosting it, providing it, diagnosing it |
+| [design.md](design.md) | parts, data flow, decisions, limits |
+| [plan.md](plan.md) | open work |
+| [provenance.md](provenance.md) | old sources covered, conflicts, removal ledger |
+
+**Owns (code):** `src/extensions.js` (validation, selectors, bounded row projection), `src/graph.js` (compound layout), the renderer registry and dock in `src/view.js`.
+**Owns (data):** `fixtures/front-door/extension.json`, `fixtures/front-door/graph.json`.
+**Tests:** `test/view-shell.test.js` (T1–T11) and `test/view-contract.test.js` (T12), keyed in the spec.
+**Depends on:** the layer projection (`item.links`, `data`, `state`) from the layered-document block, and the provider seam of the viewer shell block, neither yet captured here.
