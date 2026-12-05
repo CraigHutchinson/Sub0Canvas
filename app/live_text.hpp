@@ -1,6 +1,8 @@
 #pragma once
 // Local growing-text provider binding. The durable store remains the authority for visibility.
+#include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <filesystem>
 #include <optional>
 #include <span>
@@ -52,5 +54,9 @@ void writeLiveTextPage(json::Writer& out, const std::filesystem::path& directory
 void writeSavedTranscript(json::Writer& out, const std::filesystem::path& bodies, const Store& store,
                           std::span<const std::string> hiddenPrefixes, std::string_view key,
                           std::optional<std::pair<std::int64_t, std::int64_t>> offsets);
+
+/// Emit visible transcript metadata and the verified bodies referenced by it, once per body ID.
+[[nodiscard]] std::expected<void, std::string> writeReplayTranscripts(json::Writer& out, const std::filesystem::path& bodies,
+    const Store& store, std::span<const std::string> hiddenPrefixes, std::size_t maxExportBytes);
 
 }  // namespace sub0canvas::app

@@ -12,7 +12,7 @@ const test = require('node:test');
 const vm = require('node:vm');
 
 function loadViewer() {
-    const browser = Object.assign(new EventTarget(), { AbortController, URLSearchParams, TextEncoder, setTimeout, clearTimeout });
+    const browser = Object.assign(new EventTarget(), { AbortController, URLSearchParams, TextEncoder, TextDecoder, setTimeout, clearTimeout });
     browser.window = browser;
     const context = vm.createContext(browser);
     for (const file of ['model.js', 'provider.js', 'extensions.js', 'view.js']) {
@@ -677,6 +677,53 @@ test('two snapshots of the same turn replay their exact recorded text', () => {
     part('activity').querySelector('[data-action="next-replay-touch"]').click();
     assert.equal(viewer.state.turn, 1);
     assert.match(part('centre').textContent, /same_turn = 2/);
+    viewer.destroy();
+});
+
+test('offline replay opens and bookmarks a saved transcript without a server', async () => {
+    const browser = loadViewer();
+    const { host, part } = makeHost(browser);
+    const route = {
+        hash: '', read() { return this.hash; }, replace(hash) { this.hash = hash; }, subscribe() {},
+    };
+    const publication = 'a'.repeat(40);
+    const key = 'control/saved';
+    const prefix = 'a'.repeat(65535);
+    const text = prefix + '🌱';
+    const id = blobId(text);
+    const missing = 'b'.repeat(40);
+    const recording = [{ path: 'canvas-replay.json', text: JSON.stringify({
+        schema: 'canvas-replay-1', publication, entries: [], touches: [],
+        transcripts: [
+            { key, title: 'Saved call', version: 'capture', answerTextId: id },
+            { key: 'control/unavailable', title: 'Missing call', version: 'missing', answerTextId: missing },
+        ],
+        bodies: { [id]: text },
+    }) }];
+    const viewer = browser.S0CanvasViewer.mount(host, { route, demo: makeEntries([1]) });
+    await viewer.load(recording, 'the folder');
+    const selection = part('activity').querySelector('select[aria-label="Saved transcript"]');
+    assert.match(selection.textContent, /Saved call.*Missing call/);
+    selection.value = key;
+    await selection.onchange({ target: selection });
+    const pane = part('streams');
+    assert.equal(new URLSearchParams(route.hash.slice(1)).get('replay'), publication);
+    assert.equal(new URLSearchParams(route.hash.slice(1)).get('transcript'), key);
+    assert.equal(pane.querySelector('.stream-channel').querySelector('pre').textContent, prefix);
+    await pane.querySelector('[data-action="more-transcript"]').onclick();
+    assert.equal(pane.querySelector('.stream-channel').querySelector('pre').textContent, text);
+
+    const other = makeHost(browser);
+    const reopened = browser.S0CanvasViewer.mount(other.host, { route, demo: makeEntries([1]) });
+    assert.equal(reopened.state.doc, null);
+    await reopened.load(recording, 'the folder');
+    assert.match(other.part('streams').textContent, /Saved call/);
+    assert.equal(other.part('streams').querySelector('.stream-channel').querySelector('pre').textContent, prefix);
+    selection.value = 'control/unavailable';
+    await selection.onchange({ target: selection });
+    assert.match(pane.textContent, /Saved text unavailable/);
+    assert.equal(pane.querySelector('.stream-channel'), null);
+    reopened.destroy();
     viewer.destroy();
 });
 

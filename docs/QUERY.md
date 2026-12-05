@@ -172,7 +172,7 @@ An unavailable or damaged body returns `not-available` naming the affected chann
 From an ended feed, **Open saved transcript** opens the recorded text from byte zero, including any bytes omitted from the live stream.
 **Read more** extends the same record version. The viewer checks an opened record against each new completed cut and clears the shown text if
 the record changes or becomes unavailable. The URL hash carries `transcript=<control item key>` and can reopen the record on the same provider,
-including an archive whose source document is absent. Producer capture, automatic body reachability and offline replay remain follow-up work.
+including an archive whose source document is absent. Producer capture and automatic body reachability remain follow-up work.
 
 ### Offline archive replay
 
@@ -185,7 +185,13 @@ Choose a lane to step through its own sequence. **Next turn** skips to the next 
 **Play** advances that lane at a fixed review pace. The viewer looks up the recorded revision or text ID, and reports unavailable source when
 the archive omitted it. A replay bookmark names the publication and touch ID. Reopen the same replay folder to resolve it after reloading the page.
 Regular attempt folders open through the same file picker. An indexed archive also exports its older source projections. Replay can resolve earlier same-turn text from these projections using the recorded
-revision or text ID. Offline transcript body export and replay of a complete native two-lane capture fixture remain follow-up work.
+revision or text ID.
+
+The **Saved transcripts** selector opens captured text offline through the same paged reader as the live viewer. Export includes visible control-item
+metadata and each referenced, verified UTF-8 body once, keyed by content ID. A record whose archive omitted a body stays listed and reports that the
+saved text is unavailable when opened. Private transcripts and bodies referenced only by private transcripts are withheld. The combined replay and
+transcripts share the 64 MiB export limit. A transcript bookmark carries the archive publication and the saved key, including for exports with no activity
+or source. Replay of a complete native two-lane capture fixture remains follow-up work.
 
 ## 3. Bounds (R-AUTH-1)
 

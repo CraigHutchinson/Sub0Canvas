@@ -283,7 +283,10 @@ void exportReplay(VerifiedScopeArchive archive, const std::filesystem::path& bod
         out.beginObject().kv("id", contentId(encoded)).kvRaw("event", encoded).endObject();
         if (out.view().size() >= maxReplayBytes) fail("the replay export exceeds 64 MiB", kOperationalError);
     }
-    out.endArray().endObject();
+    out.endArray();
+    const auto transcripts = writeReplayTranscripts(out, bodies, store, policy.hiddenTagPrefixes, maxReplayBytes);
+    if (!transcripts) fail(transcripts.error(), kOperationalError);
+    out.endObject();
     if (out.view().size() >= maxReplayBytes) fail("the replay export exceeds 64 MiB", kOperationalError);
     std::println("{}", out.view());
 }

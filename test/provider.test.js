@@ -602,17 +602,32 @@ test('a saved transcript is authorized by its control item and readable after ar
     const thinkingTextId = putBody(reasoning);
     const answerTextId = putBody(answer);
     const unreferenced = putBody('unreferenced bytes');
+    const secret = putBody('private-only transcript body');
     const key = 'control/call';
     const writer = { namespace: 'p', writer: 'a' };
     const event = (kind, lamport, subject, payload) => JSON.stringify({ kind, lamport, writer, subject, payload }) + '\n';
     writeFileSync(segment, '{"schema":"canvas-events-1","document":"work","scope":"p/a"}\n'
         + event('item.put@1', 1, key, { layer: 'control', kind: 'transcript', title: 'Saved call', data: { thinkingTextId, answerTextId } })
-        + event('item.put@1', 2, 'control/private', { layer: 'control', kind: 'transcript', title: 'Private call', data: { answerTextId } })
-        + event('item.tag@1', 3, 'control/private', { tag: 'private/writer' }));
+        + event('item.put@1', 2, 'control/private', { layer: 'control', kind: 'transcript', title: 'Private call', data: { answerTextId: secret } })
+        + event('item.tag@1', 3, 'control/private', { tag: 'private/writer' })
+        + event('item.put@1', 4, 'control/shared', { layer: 'control', kind: 'transcript', title: 'Shared call', data: { answerTextId } }));
 
     const archive = join(work, 'archive');
     execFileSync(exe, ['scope', 'seal', root, 'p/a']);
-    execFileSync(exe, ['scope', 'archive', root, 'p/a', archive, '--body', thinkingTextId, '--body', answerTextId]);
+    execFileSync(exe, [
+        'scope', 'archive', root, 'p/a', archive, '--body', thinkingTextId, '--body', answerTextId, '--body', unreferenced, '--body', secret,
+    ]);
+    const exported = execFileSync(exe, ['scope', 'replay', archive], { encoding: 'utf8' });
+    assert.doesNotMatch(exported, /private-only transcript body|unreferenced bytes|Private call/);
+    const replay = JSON.parse(exported);
+    assert.deepEqual(replay.transcripts.map((item) => [item.key, item.answerTextId]), [[key, answerTextId], ['control/shared', answerTextId]]);
+    assert.deepEqual(replay.bodies, { [thinkingTextId]: reasoning, [answerTextId]: answer });
+    const partial = join(work, 'partial-archive');
+    execFileSync(exe, ['scope', 'archive', root, 'p/a', partial, '--body', thinkingTextId]);
+    const incomplete = JSON.parse(execFileSync(exe, ['scope', 'replay', partial], { encoding: 'utf8' }));
+    assert.deepEqual(incomplete.bodies, { [thinkingTextId]: reasoning });
+    assert.equal(incomplete.transcripts[0].answerTextId, answerTextId);
+
     const base = await startCanvasServer(t, exe, { SUB0CANVAS_SCOPE_ROOT: root, SUB0CANVAS_ARCHIVE: archive });
     for (const source of ['live', 'archive']) {
         const provider = createHttpProvider(base + '/event-provider/' + source, { schema: 'canvas-event-provider-1' });

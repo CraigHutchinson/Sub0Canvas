@@ -144,6 +144,7 @@ function mountCanvasViewer(host, options = {}) {
         const touch = replay?.lanes[replay.lane]?.[replay.position];
         if (replay?.bookmark) p.set('replay', replay.bookmark);
         else if (touch) p.set('replay', `${replay.publication}/${touch.id}`);
+        else if (replay) p.set('replay', replay.publication);
         if (state.file) p.set('file', state.file);
         if (state.block) p.set('block', state.block);
         if (state.item) p.set('item', state.item);
@@ -225,7 +226,10 @@ function mountCanvasViewer(host, options = {}) {
             if (!lanes.has(key)) lanes.set(key, []);
             lanes.get(key).push(row);
         }
-        return { entries: data.entries, history, replay: { publication: data.publication, lanes: [...lanes.values()], lane: 0, position: 0, message: '' } };
+        const transcripts = browser.S0CanvasProviders.createReplayTranscriptProvider(data.transcripts, data.bodies);
+        return { entries: data.entries, history,
+            replay: { publication: data.publication, lanes: [...lanes.values()], lane: 0, position: 0, message: '', transcripts } };
+
     }
 
     function load(entries, source = 'the host') {
@@ -254,8 +258,10 @@ function mountCanvasViewer(host, options = {}) {
         state.docs = docs;
         if (!recording && route && source !== 'hash' && source !== 'demo' && source !== 'bundle') route.replace('');
         readHash();
+        if (replay) readTranscriptRoute();
         if (replay && !readReplayRoute() && replay.lanes.length) seekReplay(0, 0);
         else render();
+        if (replay && savedTranscript) return syncTranscript();
     }
 
     function showProblems(problems) {
@@ -484,7 +490,7 @@ function mountCanvasViewer(host, options = {}) {
 
     function readReplayRoute() {
         const value = replayFromRoute();
-        if (!value) return false;
+        if (!value || value === replay.publication) return false;
         const [publication, id] = value.split('/');
         if (publication === replay.publication && value === `${publication}/${id}`) {
             for (const [lane, rows] of replay.lanes.entries()) {
@@ -563,6 +569,14 @@ function mountCanvasViewer(host, options = {}) {
                 if (replayTimer === undefined) playReplay();
                 else { stopReplay(); renderReplay(); }
             }) : null,
+            replay.transcripts?.records.length ? h('select', { 'aria-label': 'Saved transcript', onchange: (event) => {
+                if (!event.target.value) return closeTranscript();
+                stopReplay();
+                replay.bookmark = undefined;
+                return openTranscript(event.target.value);
+            } }, h('option', { value: '', selected: !savedTranscript }, 'Saved transcripts'),
+            replay.transcripts.records.map(({ key, title }) =>
+                h('option', { key, value: key, selected: savedTranscript?.key === key }, title))) : null,
             h('span', { role: 'status', class: 'muted' }, current
                 ? `${replay.position + 1} / ${rows.length}${replay.message ? ' · ' + replay.message : ' · ' + current.payload.verb}`
                 : replay.message || 'No recorded activity'));
@@ -666,9 +680,13 @@ function mountCanvasViewer(host, options = {}) {
         renderStreams();
     }
 
+    const transcriptProvider = () => replay ? replay.transcripts : provider;
+
     function readTranscriptRoute() {
-        if (!route || !streamsPart || !provider?.transcript) return;
-        const key = new URLSearchParams(routeHash().slice(1)).get('transcript');
+        if (!route || !streamsPart || !transcriptProvider()?.transcript) return;
+        const selected = new URLSearchParams(routeHash().slice(1));
+        const replayPublication = selected.get('replay')?.split('/')[0];
+        const key = !replay || replayPublication === replay.publication ? selected.get('transcript') : null;
         if (key === savedTranscript?.key || (!key && !savedTranscript)) return;
         savedTranscript = key ? { key } : undefined;
         renderStreams();
@@ -679,9 +697,10 @@ function mountCanvasViewer(host, options = {}) {
         const pending = { ...previous, key, pending: true };
         savedTranscript = pending;
         if (write) writeHash();
+        if (replay) renderReplay();
         renderStreams();
         try {
-            const page = await browser.S0CanvasProviders.readTranscriptPage(provider, key, previous, lifetime.signal);
+            const page = await browser.S0CanvasProviders.readTranscriptPage(transcriptProvider(), key, previous, lifetime.signal);
             if (savedTranscript === pending) savedTranscript = page;
         } catch (error) {
             if (savedTranscript === pending) savedTranscript = { key, error: error.message };
@@ -693,7 +712,7 @@ function mountCanvasViewer(host, options = {}) {
         const opened = savedTranscript;
         if (!opened || opened.pending || opened.error) return;
         if (!opened.version) return openTranscript(opened.key, undefined, false);
-        if (!transcriptNeedsProbe) return;
+        if (replay || !transcriptNeedsProbe) return;
         transcriptNeedsProbe = false;
         try {
             const current = await provider.transcript({ key: opened.key, signal: lifetime.signal });
@@ -708,17 +727,20 @@ function mountCanvasViewer(host, options = {}) {
         renderStreams();
     }
 
+    function closeTranscript() {
+        savedTranscript = undefined;
+        writeHash();
+        renderStreams();
+        if (replay) renderReplay();
+    }
+
     function renderTranscript() {
         if (!savedTranscript) return null;
         const saved = savedTranscript;
         return h('article', { class: 'stream saved-transcript', key: 'saved-transcript' },
             h('header', { class: 'stream-head' },
                 h('strong', null, saved.title ?? 'Saved transcript'),
-                h('button', { class: 'btn small', onclick: () => {
-                    savedTranscript = undefined;
-                    writeHash();
-                    renderStreams();
-                } }, 'Close'),
+                h('button', { class: 'btn small', onclick: closeTranscript }, 'Close'),
                 saved.more ? h('button', { class: 'btn small', 'data-action': 'more-transcript', disabled: saved.pending,
                     onclick: () => openTranscript(saved.key, saved) }, 'Read more') : null,
                 saved.error ? h('button', { class: 'btn small', onclick: () => openTranscript(saved.key) }, 'Reopen') : null,
@@ -1440,8 +1462,10 @@ function mountCanvasViewer(host, options = {}) {
     const unsubscribe = route?.subscribe(() => {
         if (replay) {
             stopReplay();
+            readTranscriptRoute();
             readReplayRoute();
             render();
+            syncTranscript();
             return;
         }
         const pin = providerReader ? pinFromRoute() : null;

@@ -89,6 +89,64 @@ async function readTranscriptPage(provider, key, previous, signal) {
     };
 }
 
+function createReplayTranscriptProvider(records = [], bodies = {}) {
+    const id = /^[0-9a-f]{40}$/;
+    if (!Array.isArray(records) || !bodies || typeof bodies !== 'object' || Array.isArray(bodies)
+        || !Object.entries(bodies).every(([key, value]) => id.test(key) && typeof value === 'string')) {
+        throw new Error('Invalid saved transcript data in the replay file.');
+    }
+    const index = new Map();
+    for (const item of records) {
+        if (typeof item?.key !== 'string' || !item.key || index.has(item.key) || typeof item.title !== 'string'
+            || typeof item.version !== 'string' || !item.version || (item.unavailable !== undefined && typeof item.unavailable !== 'boolean')
+            || ![item.thinkingTextId, item.answerTextId].every((body) => body === undefined || (typeof body === 'string' && id.test(body)))
+            || (!item.unavailable && !item.thinkingTextId && !item.answerTextId)) {
+            throw new Error('Invalid transcript reference in the replay file.');
+        }
+        index.set(item.key, item);
+    }
+    let active;
+    const encoded = new Map();
+    const encoder = new TextEncoder();
+    // Keep the BOM as content so the returned text takes the same number of bytes.
+    const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+    const maxPageBytes = 64 * 1024;
+
+    function channel(body, offset) {
+        if (body === undefined) {
+            if (offset !== 0) throw new Error('Offset is beyond the saved transcript channel.');
+            return undefined;
+        }
+        if (!Object.hasOwn(bodies, body)) throw new Error('Saved text unavailable in this replay file.');
+        if (!encoded.has(body)) encoded.set(body, encoder.encode(bodies[body]));
+        const bytes = encoded.get(body);
+        const continuation = (index) => (bytes[index] & 0xc0) === 0x80;
+        if (!Number.isSafeInteger(offset) || offset < 0 || offset > bytes.length || continuation(offset))
+            throw new Error('Offset does not name a saved transcript character boundary.');
+        let end = Math.min(bytes.length, offset + maxPageBytes);
+        while (end < bytes.length && continuation(end)) --end;
+        return { offset, text: decoder.decode(bytes.subarray(offset, end)), more: end < bytes.length };
+    }
+
+    return {
+        records: [...index.values()].map(({ key, title }) => ({ key, title })),
+        async transcript({ key, offsets }) {
+            const item = index.get(key);
+            if (!item) throw new Error('Saved transcript unavailable in this replay file.');
+            if (item.unavailable) throw new Error('Saved text unavailable in this replay file.');
+            const reply = { key, title: item.title, version: item.version };
+            if (!offsets) return reply;
+            if (active !== key) {
+                active = key;
+                encoded.clear();
+            }
+            const thinking = channel(item.thinkingTextId, offsets.thinking ?? 0);
+            const answer = channel(item.answerTextId, offsets.answer ?? 0);
+            return { ...reply, thinking, answer, more: Boolean(thinking?.more || answer?.more) };
+        },
+    };
+}
+
 // The provider owns authorization and the Fabric frontier. The viewer treats both the frontier and
 // page tokens as receipts. Snapshot sequences are version tokens independent of a document's turn.
 function createProviderReader(provider, { commit, updateFeeds = () => {}, pin }) {
@@ -330,6 +388,6 @@ function createHttpProvider(url, { schema, fetch: request = globalThis.fetch } =
     };
 }
 
-const canvasProviders = { createProviderReader, createHttpProvider, readTranscriptPage };
+const canvasProviders = { createProviderReader, createHttpProvider, readTranscriptPage, createReplayTranscriptProvider };
 if (typeof module === 'object' && module.exports) module.exports = canvasProviders;
 else window.S0CanvasProviders = canvasProviders;
