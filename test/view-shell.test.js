@@ -8,6 +8,7 @@ const { createServer } = require('node:http');
 const { blobId, fileRef } = require('../tools/format/layered_doc.js');
 const { readEntries } = require('./support.js');
 const { compile: compileExtensions, compileViewSpec, projectViewRows } = require('../src/extensions.js');
+const { layoutGraph } = require('../src/graph.js');
 const test = require('node:test');
 const vm = require('node:vm');
 
@@ -15,7 +16,7 @@ function loadViewer() {
     const browser = Object.assign(new EventTarget(), { AbortController, URLSearchParams, TextEncoder, TextDecoder, setTimeout, clearTimeout });
     browser.window = browser;
     const context = vm.createContext(browser);
-    for (const file of ['model.js', 'provider.js', 'extensions.js', 'view.js']) {
+    for (const file of ['model.js', 'provider.js', 'extensions.js', 'graph.js', 'view.js']) {
         const filename = require.resolve('../src/' + file);
         vm.runInContext(fs.readFileSync(filename, 'utf8'), context, { filename });
     }
@@ -119,6 +120,7 @@ function makeHost(browser) {
     const document = {
         defaultView: browser,
         createElement: (tag) => new Element(tag, document),
+        createElementNS: (namespace, tag) => Object.assign(new Element(tag, document), { namespaceURI: namespace }),
         createTextNode: (text) => new TextNode(text, document),
     };
     browser.innerHeight = 900;
@@ -335,6 +337,130 @@ test('versioned specifications render one declared layer as a list and an access
     assert.match(centre.textContent, /Field text shortened/);
     assert.doesNotMatch(centre.textContent, /Outside budget|x{30}/);
     assert.equal(centre.querySelector('audit'), null);
+    viewer.destroy();
+});
+
+const graphFixture = require('../fixtures/front-door/graph.json');
+
+function graphEntries() {
+    return makeEntries([1, 2]).map((entry, index) => {
+        const turn = JSON.parse(entry.text);
+        turn.layers.plan = graphFixture.items.map((item) => index === 1 && item.id === 'code'
+            ? { ...item, state: 'done', data: { ...item.data, issues: 0 } } : item);
+        return { ...entry, text: JSON.stringify(turn) };
+    });
+}
+
+test('a compound graph orders linked parts and keeps node positions when their status changes', () => {
+    const browser = loadViewer();
+    const { host, part } = makeHost(browser);
+    const entries = graphEntries();
+    const extension = graphFixture.extension;
+    const route = { read: () => '#turn=1&page=review-plan%2Fplan', replace() {}, subscribe() {} };
+    const viewer = browser.S0CanvasViewer.mount(host, { demo: entries, extensions: [extension], route });
+    const node = (id) => part('centre').querySelector('[data-graph-node="' + id + '"]');
+    const position = (element) => element.attributes.get('style');
+    const code = node('code');
+    const layout = ['group', 'test', 'code', 'ship'].map((id) => position(node(id)));
+    assert.equal(code.attributes.get('data-parent'), 'group');
+    const left = (id) => Number(position(node(id)).match(/left:(\d+)px/)[1]);
+    assert.ok(left('code') < left('test') && left('test') < left('ship'));
+    assert.match(part('centre').querySelector('.graph-edges').textContent, /code → test.*group → ship|group → ship.*code → test/);
+    assert.match(code.textContent, /Build.*open.*Issues 2/);
+    assert.match(part('centre').textContent, /1 relationship outside this view/);
+    assert.match(part('centre').querySelector('.view-list').textContent, /Routing.*Verify.*Build.*Ship/);
+    part('turns').querySelector('[title="Next turn"]').click();
+    assert.equal(node('code'), code);
+    assert.deepEqual(['group', 'test', 'code', 'ship'].map((id) => position(node(id))), layout);
+    assert.match(code.textContent, /Build.*done/);
+    assert.doesNotMatch(code.textContent, /Issues/);
+    viewer.destroy();
+});
+
+test('compound layout handles dependency and parent cycles and limits link work', () => {
+    const spec = compileViewSpec({ ...graphFixture.extension.views[1], budget: { rows: 5, edges: 7 } });
+    const link = (kind, key) => ({ kind, key });
+    const graph = layoutGraph([
+        { id: 'a', links: [link('partOf', 'b'), link('after', 'b')] },
+        { id: 'b', links: [link('partOf', 'a'), link('after', 'a')] },
+        { id: 'c', links: [link('after', 'a'), link('after', 'offscreen')] },
+        { id: 'd', links: [link('partOf', 'a'), link('partOf', 'b')] },
+        { id: 'e', links: [link('after', 'c')] },
+        { id: 'offscreen' },
+    ], spec.graph, spec.budget, 50);
+    assert.equal(graph.nodes.length, 5);
+    assert.equal(graph.cyclic, 1);
+    assert.equal(graph.invalid, 2);
+    assert.equal(graph.outside, 1);
+    assert.equal(graph.limited, 2);
+    assert.equal(graph.nodes[0].x, graph.nodes[1].x);
+    assert.ok(graph.nodes[2].x > graph.nodes[0].x);
+    assert.equal(graph.nodes[0].parent, undefined);
+    const raised = layoutGraph([{ id: 'a', links: [link('partOf', 'b'), link('partOf', 'c')] }, { id: 'b' }, { id: 'c' }],
+        spec.graph, spec.budget, 50);
+    assert.equal(raised.invalid, 2);
+    assert.equal(raised.nodes[0].parent, undefined);
+
+    const crossed = layoutGraph([
+        { id: 'a' }, { id: 'b' }, { id: 'c', links: [link('after', 'b')] }, { id: 'd', links: [link('after', 'a')] },
+    ], spec.graph, spec.budget, 50);
+    assert.equal(crossed.nodes[0].y, crossed.nodes[3].y);
+    assert.equal(crossed.nodes[1].y, crossed.nodes[2].y);
+});
+
+test('graph projection inspects at most 100 nodes and 400 links in a large layer', () => {
+    const spec = compileViewSpec(graphFixture.extension.views[1]);
+    let nodeReads = 0, linkReads = 0;
+    const link = { get kind() { ++linkReads; return 'after'; }, key: 'node-0' };
+    const layers = new Proxy(Array.from({ length: 100 }, (_, index) =>
+        ({ id: 'node-' + index, links: index === 1 ? Array(4_000).fill(link) : [] })), {
+        get(target, key) {
+            if (key === 'length') return 100_000;
+            if (typeof key === 'string' && /^\d+$/.test(key)) ++nodeReads;
+            return Reflect.get(target, key);
+        },
+    });
+    const graph = layoutGraph(layers, spec.graph, spec.budget, 50);
+    assert.equal(graph.nodes.length, 100);
+    assert.equal(nodeReads, 100);
+    assert.equal(linkReads, 400);
+    assert.equal(graph.limited, 3_600);
+    assert.deepEqual(graph.edges, [{ from: 0, to: 1, count: 400 }]);
+});
+
+test('an authorized live feed marks only its graph node and a session pin hides live telemetry', async () => {
+    const browser = loadViewer();
+    const { host, part } = makeHost(browser);
+    const frontier = JSON.stringify({ format: 'frontier-1', writers: [] });
+    const route = { read: () => '#turn=1&page=review-plan%2Fplan', replace() {}, subscribe() {} };
+    let phase = 'thinking';
+    const viewer = browser.S0CanvasViewer.mount(host, {
+        route, activity: true, providerPollMs: 0,
+        provider: {
+            manifest: async () => ({
+                documents: [{ id: 'plan', sequence: 1 }], frontier, extensions: [graphFixture.extension],
+                feeds: [{ kind: 'text@1', key: 'build', label: 'Building' }],
+            }),
+            document: async () => graphEntries(),
+            state: async () => ({ entries: [], touchIds: [] }),
+            live: async ({ key }) => ({ key, phase }),
+        },
+    });
+    await viewer.refreshProvider();
+    const node = part('centre').querySelector('[data-graph-node="code"]');
+    assert.ok(node.querySelector('.graph-live'));
+    assert.equal(part('centre').querySelector('[data-graph-node="test"]').querySelector('.graph-live'), null);
+    const style = node.attributes.get('style');
+    part('activity').querySelector('[data-action="pin-focus"]').click();
+    assert.equal(node.querySelector('.graph-live'), null);
+    part('activity').querySelector('[data-action="unpin-focus"]').click();
+    await viewer.refreshProvider();
+    assert.ok(node.querySelector('.graph-live'));
+    phase = 'ended';
+    await viewer.refreshProvider();
+    assert.equal(node.querySelector('.graph-live'), null);
+    assert.equal(node.attributes.get('style'), style);
+    assert.equal(part('centre').querySelector('[data-graph-node="code"]'), node);
     viewer.destroy();
 });
 

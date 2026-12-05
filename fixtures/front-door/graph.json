@@ -1,0 +1,113 @@
+{
+  "extension": {
+    "schema": "extension-1",
+    "id": "review-plan",
+    "views": [
+      {
+        "schema": "view-spec-1",
+        "layer": "plan",
+        "lines": [
+          "state"
+        ],
+        "id": "list",
+        "label": "Steps",
+        "renderer": "list@1"
+      },
+      {
+        "schema": "view-spec-1",
+        "layer": "plan",
+        "lines": [
+          "state"
+        ],
+        "id": "graph",
+        "label": "Order",
+        "renderer": "graph@1",
+        "contain": {
+          "link": "partOf"
+        },
+        "edges": [
+          {
+            "link": "after",
+            "direction": "target-first"
+          }
+        ],
+        "badges": [
+          {
+            "field": "data.issues",
+            "label": "Issues",
+            "tone": "warn",
+            "when": "nonzero"
+          }
+        ],
+        "live": {
+          "key": "data.feed"
+        }
+      }
+    ],
+    "pages": [
+      {
+        "id": "plan",
+        "title": "Review plan",
+        "views": [
+          "list",
+          "graph"
+        ]
+      }
+    ],
+    "panels": []
+  },
+  "items": [
+    {
+      "id": "group",
+      "title": "Routing",
+      "anchors": [],
+      "links": []
+    },
+    {
+      "id": "test",
+      "title": "Verify",
+      "anchors": [],
+      "links": [
+        {
+          "kind": "partOf",
+          "key": "group"
+        },
+        {
+          "kind": "after",
+          "key": "code"
+        }
+      ]
+    },
+    {
+      "id": "code",
+      "title": "Build",
+      "anchors": [],
+      "links": [
+        {
+          "kind": "partOf",
+          "key": "group"
+        }
+      ],
+      "state": "open",
+      "data": {
+        "issues": 2,
+        "feed": "build"
+      }
+    },
+    {
+      "id": "ship",
+      "title": "Ship",
+      "anchors": [],
+      "links": [
+        {
+          "kind": "after",
+          "key": "test"
+        },
+        {
+          "kind": "after",
+          "key": "external"
+        }
+      ]
+    }
+  ]
+}

@@ -24,19 +24,36 @@ declaration.
 | Field | Meaning |
 | --- | --- |
 | `schema`, `id`, `label` | Required. Use `view-spec-1`, a manifest-local identifier and a display heading. |
-| `layer`, `renderer` | Required. Read this layer at the current turn. Registered renderers are `list@1` and `table@1`. An unavailable renderer falls back to the list and explains why. |
+| `layer`, `renderer` | Required. Read this layer at the current turn. Registered renderers are `list@1`, `table@1` and `graph@1`. An unavailable renderer falls back to the list and explains why. |
 | `title`, `lines` | Optional field selectors for each list row. Defaults are `title` and no extra lines. |
 | `columns` | Optional ordered table columns, each with a `label` and a `field` selector. The default table has one Item column using the title selector. |
 | `budget` | Optional `rows` and `chars`. Defaults and maxima are 100 rows and 32,768 UTF-16 code units of item text per view. Each cell uses at most 512 code units. |
 
 A field names an item's `id`, `number`, `kind`, `title`, `detail`, `source`, `state`, or a nested own property under `data`. The path
-contains up to five components. The projection reads strings, numbers and booleans and renders them as text. Both renderers share the same
+contains up to five components. The projection reads strings, numbers and booleans and renders them as text. The renderers share the same
 row projection and preserve layer order. The reader inspects at most the row budget and up to 12 fields per row. It stops visiting rows when
 it uses its text budget and reports shortened fields and omitted rows. Column headings and other UI labels have their own manifest limits.
 
+## Graphs
+
+The [plan fixture](../fixtures/front-door/graph.json) draws a single layer as a list and a compound graph.
+
+| Field | Graph behavior |
+| --- | --- |
+| `contain` | An optional `{link}` declaration. A matching link names the item's parent in the selected layer window. |
+| `edges` | Optional `{link,direction}` entries. `source-first` orders the stating item before the target. `target-first` orders the target before the stating item. |
+| `badges` | Optional `{field,tone,when,label?}` entries. Tones are `neutral`, `warn` and `ok`. `present` displays nonempty scalars. `nonzero` displays finite numbers other than zero. The title, lines and badges together have a 12-field limit. |
+| `live` | Optional `{key,label?}`. The key is an item field that identifies an authorized active text feed. The mark defaults to Live and disappears when the feed ends, fails or is withdrawn. Pins and offline replay suppress live marks. |
+| `budget.edges` | Maximum link records inspected among the graph's visible nodes, from 0 through 400. Defaults to 400. |
+
+The node window uses the row budget. Text truncation, badges and live marks leave geometry alone. Containment groups are sized from their contents.
+A dependency between descendants orders their nearest sibling groups. Dependency cycles share a column. Conflicting parents and containment loops
+are flattened and reported. The graph also reports links outside the visible window, links beyond its scan budget and relationships that cannot be
+placed. Cross-document ownership and link health remain with FD11 and FD9.
+
 ## Hosts and providers
 
-Load `src/extensions.js` before `src/view.js`. A local host can supply `S0CanvasViewer.mount(host, { extensions })` and load regular Canvas entries.
+Load `src/extensions.js` and `src/graph.js` before `src/view.js` to enable all renderers. A local host can supply `S0CanvasViewer.mount(host, { extensions })` and load regular Canvas entries.
 A provider advertises its own array through `manifest.extensions`. It can replace or clear the array on the final page of `changes`. Omission on a
 normal change cut retains the current array, and an empty array removes the contributions. On recovery from an expired frontier the fresh manifest
 is authoritative. An invalid provider declaration reports a connection error and retains the prior registry. An in-session pin holds its displayed
@@ -46,4 +63,4 @@ Run `npm run serve` and open `/?extension=fixture` on the viewer origin. In **Fi
 at the selected turn. **Review queue** reuses the list in the inspector. Use `/` and **Demo** to open the same document in the plain shell.
 Folder opening through `file://` still works. The fixture is exercised through the host API and a fixture provider in [test/view-shell.test.js](../test/view-shell.test.js).
 
-The [front-door plan](sessions/canvas-front-door.md) tracks graph layout, additional read sources and renderer commands.
+The [front-door plan](sessions/canvas-front-door.md) tracks additional read sources and renderer commands.

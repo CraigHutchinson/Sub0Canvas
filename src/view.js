@@ -38,6 +38,7 @@ function mountCanvasViewer(host, options = {}) {
 
     const rendered = new WeakMap();
     const h = (tag, attrs, ...children) => ({ tag, attrs: attrs ?? {}, key: attrs?.key, children });
+    const svg = (tag, attrs, ...children) => ({ ...h(tag, attrs, ...children), namespace: 'http://www.w3.org/2000/svg' });
     const present = (value) => value !== undefined && value !== null && value !== false;
 
     function setAttribute(node, name, value) {
@@ -57,7 +58,7 @@ function mountCanvasViewer(host, options = {}) {
             if (node.data !== text) node.data = text;
             return node;
         }
-        node ??= document.createElement(next.tag);
+        node ??= next.namespace ? document.createElementNS(next.namespace, next.tag) : document.createElement(next.tag);
         const previous = rendered.get(node)?.attrs;
         for (const name of Object.keys(previous ?? {})) {
             if (!Object.hasOwn(next.attrs, name)) setAttribute(node, name);
@@ -65,7 +66,7 @@ function mountCanvasViewer(host, options = {}) {
         for (const [name, value] of Object.entries(next.attrs)) {
             if (name === 'value' || value !== previous?.[name]) setAttribute(node, name, value);
         }
-        rendered.set(node, { tag: next.tag, key: next.key, attrs: next.attrs });
+        rendered.set(node, { tag: next.tag, key: next.key, attrs: next.attrs, namespace: next.namespace });
         put(node, ...next.children);
         return node;
     }
@@ -73,7 +74,7 @@ function mountCanvasViewer(host, options = {}) {
     function matchesNode(node, child) {
         if (!child.tag) return node?.nodeType === 3;
         const previous = rendered.get(node);
-        return previous?.tag === child.tag && previous.key === child.key;
+        return previous?.tag === child.tag && previous.key === child.key && previous.namespace === child.namespace;
     }
 
     /** Keep matching DOM nodes in place so the browser owns scroll, focus, and any typed text. Keys are local to siblings. */
@@ -385,6 +386,7 @@ function mountCanvasViewer(host, options = {}) {
         setFocus(null, '', 'pinned');
         pinnedUpdates = 0;
         showPinnedUpdates = false;
+        if (extensions.hasLiveMarks) render();
         renderActivity();
     }
 
@@ -792,6 +794,7 @@ function mountCanvasViewer(host, options = {}) {
     }
 
     const heldStreams = new Set();
+    let liveGraphFeeds = new Set();
     const streamPhase = { waiting: 'Waiting', thinking: 'Thinking', answering: 'Answering', ended: 'Ended' };
 
     function streamRecord(record) {
@@ -929,6 +932,10 @@ function mountCanvasViewer(host, options = {}) {
         state.streams = streams;
         const active = new Set(streams.map((stream) => stream.key));
         for (const key of heldStreams) if (!active.has(key)) heldStreams.delete(key);
+        const current = new Set(streams.filter((stream) => !stream.error && stream.phase !== 'ended').map((stream) => stream.key));
+        const liveChanged = current.size !== liveGraphFeeds.size || [...current].some((key) => !liveGraphFeeds.has(key));
+        liveGraphFeeds = current;
+        if (liveChanged && state.doc && extensions.hasLiveMarks) render();
         renderStreams();
     }
 
@@ -1206,6 +1213,63 @@ function mountCanvasViewer(host, options = {}) {
             h('button', { class: 'btn icon', disabled: i >= turns.length - 1, title: 'Next turn', onclick: () => set({ turn: turns[i + 1] }) }, '▶'));
     }
 
+    function graphEdge(edge, nodes, header) {
+        const { from, to, count } = edge;
+        const source = nodes[from], target = nodes[to];
+        const x1 = source.x + source.width, y1 = source.y + header / 2;
+        const forward = target.x > source.x;
+        const x2 = forward ? target.x : target.x + target.width, y2 = target.y + header / 2;
+        const bend = forward ? (x1 + x2) / 2 : Math.max(x1, x2) + 18;
+        const arrow = x2 + (forward ? -6 : 6);
+        const curve = `M${x1},${y1} C${bend},${y1} ${bend},${y2} ${x2},${y2}`;
+        return svg('path', { key: `${from}:${to}`, d: `${curve} M${arrow},${y2 - 4} L${x2},${y2} ${arrow},${y2 + 4}` },
+            svg('title', null, `${source.item.id} → ${target.item.id}${count > 1 ? ` (${count} relationships)` : ''}`));
+    }
+
+    function renderGraph(view, items) {
+        const { projectViewRows, readViewField } = browser.S0CanvasExtensions;
+        const { badges, live } = view.graph;
+        const fields = [...view.listFields, ...badges.map((badge) => badge.path)];
+        const projected = projectViewRows(items, fields, view.budget, (item, path, index) => {
+            const value = readViewField(item, path);
+            const badge = badges[index - view.listFields.length];
+            return badge?.when === 'nonzero' && (!Number.isFinite(value) || value === 0) ? undefined : value;
+        });
+        const header = 44 + 20 * (view.listFields.length - 1) + (badges.length || live ? 22 : 0);
+        const graph = browser.S0CanvasGraph.layoutGraph(items, view.graph, view.budget, header);
+        const position = (node, height) => `left:${node.x}px;top:${node.y}px;width:${node.width}px;height:${height}px`;
+        const groups = graph.nodes.filter((node) => node.group).sort((a, b) => a.depth - b.depth).map((node) =>
+            h('div', { key: ['group', typeof node.key, node.key].join(':'), class: 'graph-group', 'aria-hidden': 'true', style: position(node, node.height) }));
+        const edges = graph.edges.map((edge) => graphEdge(edge, graph.nodes, header));
+        const nodes = graph.nodes.map((node, index) => {
+            const cells = projected.rows[index]?.cells ?? [];
+            const marks = badges.map((badge, i) => {
+                const text = cells[view.listFields.length + i];
+                if (!text) return null;
+                return h('span', { key: i, class: `graph-mark tone-${badge.tone}` }, badge.label ? badge.label + ' ' : null, text);
+            });
+            const feed = live && readViewField(node.item, live.path);
+            return h('article', { key: ['node', typeof node.key, node.key].join(':'), class: 'graph-node', 'data-graph-node': node.item.id,
+                'data-parent': node.parent, style: position(node, header) },
+                h('strong', { title: cells[0] }, cells[0] || '—'),
+                cells.slice(1, view.listFields.length).filter(Boolean).map((line) => h('div', { class: 'muted', title: line }, line)),
+                h('div', { class: 'graph-marks' }, marks,
+                    live && focusMode !== 'pinned' && liveGraphFeeds.has(feed) ? h('span', { class: 'graph-mark graph-live' }, live.label) : null));
+        });
+        const notes = [
+            [graph.outside, 'relationship outside this view', 'relationships outside this view'],
+            [graph.limited, 'link outside the scan budget', 'links outside the scan budget'],
+            [graph.invalid, 'relationship with invalid placement', 'relationships with invalid placement'],
+            [graph.cyclic, 'dependency cycle', 'dependency cycles'],
+        ].filter(([count]) => count).map(([count, one, many]) => `${count} ${count === 1 ? one : many}`);
+        const body = h('div', null,
+            h('div', { class: 'graph-scroll', role: 'region', tabindex: 0, 'aria-label': view.label },
+                h('div', { class: 'graph-canvas', style: `width:${graph.width}px;height:${graph.height}px` },
+                    groups, svg('svg', { class: 'graph-edges', width: graph.width, height: graph.height, role: 'img', 'aria-label': 'Dependency paths' }, edges), nodes)),
+            notes.length ? h('p', { class: 'muted' }, notes.join(' · ')) : null);
+        return { rows: graph.nodes, total: items.length, shortened: projected.shortened || projected.rows.length < graph.nodes.length, body };
+    }
+
     const viewRenderers = new Map([
         ['list@1', (view, items) => {
             const result = browser.S0CanvasExtensions.projectViewRows(items, view.listFields, view.budget);
@@ -1222,6 +1286,8 @@ function mountCanvasViewer(host, options = {}) {
                         cells.map((cell) => h('td', null, cell || '—'))))))) };
         }],
     ]);
+
+    if (browser.S0CanvasGraph) viewRenderers.set('graph@1', renderGraph);
 
     function extensionView(view, heading) {
         const layers = turn().layers;
