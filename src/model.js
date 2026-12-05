@@ -1,6 +1,6 @@
 // Sub0Canvas model: the layered document as data, and the queries the viewer asks of it. Pure (no DOM, no I/O), so Node tests load it directly.
 //
-// Input is a set of files from one or more attempt directories, as Sub0Squad's canvas writes them:
+// Input is a set of files from one or more attempt directories, as a Canvas producer writes them:
 //   <attempt>/layers/turn-N.json   one `layered-doc-1` snapshot per turn (files, live blocks, retired ids, id events, layers)
 //   <attempt>/canvas.json          the revision log {files:{path:rev}, log:[{path,by,revision,base,from,to,delta}]}
 //   <attempt>/canvas/<path>.r<N>   every revision's text, the path with '%' as '%25' and '/' as '%2F'

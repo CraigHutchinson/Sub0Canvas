@@ -51,6 +51,14 @@ h3 { font-size: 13px; margin: 18px 0 6px; }
 .activity summary { cursor: pointer; }
 .activity details > .btn { margin: 3px 4px 0 0; }
 
+.extension-pages { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 10px; }
+.extension-page-link[aria-current="page"] { background: var(--sel); border-color: var(--accent); }
+.extension-page { padding: 12px 18px; }
+.extension-page h1 { margin: 0 0 14px; font-size: 18px; }
+.extension-panel { border-top: 1px solid var(--line); margin-top: 10px; }
+.extension-view { overflow-wrap: anywhere; }
+.extension-view ul { margin: 6px 0; padding-inline-start: 20px; }
+
 /* Live text */
 .streams { max-height: 38vh; overflow: auto; background: var(--panel); border-bottom: 1px solid var(--line); padding: 0 14px; }
 .stream + .stream { border-top: 1px solid var(--line); }

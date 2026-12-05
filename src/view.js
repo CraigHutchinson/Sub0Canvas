@@ -11,6 +11,9 @@ function mountCanvasViewer(host, options = {}) {
     const document = host.ownerDocument;
     const browser = document.defaultView;
     const M = browser.S0Model;
+    const compileExtensions = browser.S0CanvasExtensions.compile;
+    const hostExtensions = compileExtensions(options.extensions ?? []);
+    let extensions = hostExtensions;
     const parts = {};
     for (const name of ['app', 'nav', 'centre', 'inspector', 'turns', 'doc-select', 'problems', 'drop', 'pick-dir', 'pick-files', 'load-demo']) {
         parts[name] = host.querySelector(`[data-canvas-part="${name}"]`);
@@ -27,7 +30,7 @@ function mountCanvasViewer(host, options = {}) {
     part('drop').hidden = true;
 
     const documentView = () => ({ turn: 0, centre: 'code', file: '', block: '', item: '', a: 0, fix: '', trace: '', unified: '' });
-    const state = { docs: [], doc: null, docIdx: 0, ...documentView(), open: new Set(), connection: null, events: [], streams: [] };
+    const state = { docs: [], doc: null, docIdx: 0, page: '', ...documentView(), open: new Set(), connection: null, events: [], streams: [] };
 
     // ---- tiny DOM helper --------------------------------------------------------------------------------------------------------------------------
 
@@ -134,6 +137,7 @@ function mountCanvasViewer(host, options = {}) {
             if (focusMode === 'held') p.set('held', '1');
         }
         p.set('centre', state.centre);
+        if (state.page) p.set('page', state.page);
         if (state.file) p.set('file', state.file);
         if (state.block) p.set('block', state.block);
         if (state.item) p.set('item', state.item);
@@ -149,6 +153,7 @@ function mountCanvasViewer(host, options = {}) {
         const p = new URLSearchParams(routeHash().slice(1));
         state.docIdx = Math.min(Number(p.get('doc') || 0), Math.max(0, state.docs.length - 1));
         state.doc = state.docs[state.docIdx] || null;
+        state.page = p.get('page') || '';
         if (!state.doc) return;
         const turns = state.doc.turnNumbers;
         state.turn = M.pickTurn(turns, p.get('turn'));
@@ -164,6 +169,7 @@ function mountCanvasViewer(host, options = {}) {
 
     function set(patch, fromActivity = false) {
         if (!fromActivity) holdFocus();
+        if ('centre' in patch) state.page = '';
         Object.assign(state, patch);
         if ('docIdx' in patch) state.doc = state.docs[state.docIdx];
         render();
@@ -513,20 +519,24 @@ function mountCanvasViewer(host, options = {}) {
                 state.events.map((event) => h('div', null, event.kind, ' ', event.subject))) : null);
     }
 
-    function acceptProviderCut({ entries, events, frontier, pin }) {
+    function acceptProviderCut({ entries, events, frontier, pin, extensions: declarations }) {
+        // A host can provide a local registry. A remote source must declare its own set.
+        const nextExtensions = declarations === undefined ? undefined : compileExtensions(declarations);
         if (focusMode === 'pinned') {
-            stagedCut = { entries: entries ?? stagedCut?.entries, events, frontier, pin };
+            stagedCut = { entries: entries ?? stagedCut?.entries, events, frontier, pin, extensions: declarations ?? stagedCut?.extensions };
             pinnedUpdates += events.length;
             if (showPinnedUpdates) renderActivity();
             return;
         }
+        const loaded = entries === undefined ? undefined : M.loadEntries(entries);
+        if (entries?.length && !loaded.docs.length) throw new Error('The provider snapshot has no Canvas document.');
+        if (nextExtensions) extensions = nextExtensions;
         currentFrontier = frontier;
         archivedPin = pin;
         activityDirty = true;
         if (entries !== undefined) {
             focusApplied = undefined;
-            const { docs, problems } = M.loadEntries(entries);
-            if (entries.length && !docs.length) throw new Error('The provider snapshot has no Canvas document.');
+            const { docs, problems } = loaded;
             const previous = state.doc;
             state.docs = docs;
             const existing = previous ? docs.findIndex((doc) => doc.name === previous.name) : -1;
@@ -541,11 +551,10 @@ function mountCanvasViewer(host, options = {}) {
             }
             providerEverOpened ||= docs.length > 0;
             if (requestedPin && pin === requestedPin && docs.length) focusMode = 'pinned';
-            state.events = [];
             showProblems(problems);
-            render();
         }
         state.events = events;
+        if (entries !== undefined || nextExtensions) render();
         if (entries !== undefined) {
             renderStreams();
             if (focusMode === 'pinned') renderActivity();
@@ -584,6 +593,7 @@ function mountCanvasViewer(host, options = {}) {
         if (providerTimer !== undefined) browser.clearTimeout(providerTimer);
         providerTimer = undefined;
         state.connection = null;
+        extensions = hostExtensions;
         state.events = [];
         focusRows = [];
         currentFrontier = stagedCut = stagedStreams = archivedPin = undefined;
@@ -697,7 +707,8 @@ function mountCanvasViewer(host, options = {}) {
         renderDocSelect();
         renderTurns();
         renderNav();
-        if (state.centre === 'code') renderCode();
+        if (state.page) renderExtensionPage();
+        else if (state.centre === 'code') renderCode();
         else renderLayer(state.centre);
         renderInspector();
         writeHash();
@@ -728,6 +739,38 @@ function mountCanvasViewer(host, options = {}) {
             h('button', { class: 'btn icon', disabled: i >= turns.length - 1, title: 'Next turn', onclick: () => set({ turn: turns[i + 1] }) }, '▶'));
     }
 
+    function extensionView(view, heading) {
+        const layers = turn().layers;
+        const items = Object.hasOwn(layers, view.layer) ? layers[view.layer] : [];
+        const maxRows = 100;
+        return h('section', { class: 'extension-view', key: view.id },
+            heading,
+            view.renderer !== 'list@1' ? h('p', { class: 'muted' }, `Renderer "${view.renderer}" unavailable. Showing a list.`) : null,
+            items.length ? h('ul', null, items.slice(0, maxRows).map((item) => h('li', null, String(item.title ?? item.id ?? 'Untitled item'))))
+                : h('p', { class: 'muted' }, 'No items at this turn.'),
+            items.length > maxRows ? h('p', { class: 'muted' }, `Showing ${maxRows} of ${items.length} items.`) : null);
+    }
+
+    function renderExtensionPage() {
+        const page = extensions.pages.get(state.page);
+        put(part('centre'), h('section', { class: 'extension-page', key: state.page },
+            h('h1', null, page?.title ?? 'Extension page unavailable'),
+            page?.views.map((view) => extensionView(view, h('h2', null, view.title)))));
+    }
+
+    function extensionPages() {
+        if (!extensions.pages.size) return null;
+        return h('nav', { class: 'extension-pages', 'aria-label': 'Extension pages' },
+            [...extensions.pages].map(([key, page]) =>
+                h('button', { key, type: 'button', class: 'btn small extension-page-link',
+                    'aria-current': state.page === key ? 'page' : null, onclick: () => set({ page: key }) }, page.title)));
+    }
+
+    function extensionPanels(slot) {
+        return extensions.panels.filter((panel) => panel.slot === slot).map((panel) =>
+            h('section', { class: 'extension-panel', key: panel.key }, extensionView(panel.view, h('h2', null, panel.title))));
+    }
+
     // Left: centre on any layer; the block index for history queries.
     function renderNav() {
         const doc = state.doc;
@@ -740,8 +783,10 @@ function mountCanvasViewer(host, options = {}) {
         put(part('nav'),
             h('h2', null, 'Centre on'),
             h('div', { class: 'layers' }, entries.map(([l, sub]) =>
-                h('button', { key: l, class: `layerbtn ${state.centre === l ? 'on' : ''}`, onclick: () => set({ centre: l, item: state.centre === l ? state.item : '' }) },
+                h('button', { key: l, class: `layerbtn ${!state.page && state.centre === l ? 'on' : ''}`, onclick: () => set({ centre: l, item: state.centre === l ? state.item : '' }) },
                     h('span', { class: `swatch ${layerClass(l)}` }), h('span', null, l), h('span', { class: 'muted' }, sub)))),
+            extensionPages(),
+            extensionPanels('nav'),
             h('h2', null, 'Blocks'),
             h('input', { type: 'search', placeholder: 'block id or name…', value: state.query || '', 'aria-label': 'Find a block', oninput: onSearch }),
             h('div', { class: 'blocklist' }, blockMatches()));
@@ -1015,7 +1060,8 @@ function mountCanvasViewer(host, options = {}) {
             const orph = M.orphans(doc, state.turn);
             put(part('inspector'), h('h2', null, 'Inspector'),
                 h('p', { class: 'muted' }, 'Select a block (in the code, the block list, or a callout) to see every item anchored to it and its history.'),
-                orph.length ? h('div', null, h('h3', null, `Orphans at turn ${state.turn}`), orph.map((hit) => itemLink(hit, 1, `${M.itemKey(hit.layer, hit.item)}:${hit.item.anchors.indexOf(hit.anchor)}`))) : null);
+                orph.length ? h('div', null, h('h3', null, `Orphans at turn ${state.turn}`), orph.map((hit) => itemLink(hit, 1, `${M.itemKey(hit.layer, hit.item)}:${hit.item.anchors.indexOf(hit.anchor)}`))) : null,
+                extensionPanels('inspector'));
             return;
         }
         const id = state.block;
@@ -1043,7 +1089,8 @@ function mountCanvasViewer(host, options = {}) {
                 h('div', { class: 'attached-layer' }, chip(layer), h('span', { class: 'muted' }, ` ${items.size} item${items.size === 1 ? '' : 's'}`)),
                 [...items].map(([item, list]) => itemLink(list[0], list.length)))) : h('p', { class: 'muted' }, 'Nothing in any layer.'),
             h('h3', null, 'History'),
-            historyView(hist));
+            historyView(hist),
+            extensionPanels('inspector'));
     }
 
     function itemLink(hit, n = 1, rowKey = M.itemKey(hit.layer, hit.item)) {
@@ -1112,6 +1159,7 @@ function mountCanvasViewer(host, options = {}) {
         providerReader = browser.S0CanvasProviders.createProviderReader(provider, {
             commit: acceptProviderCut, updateFeeds: acceptStreams, pin,
         });
+        extensions = compileExtensions([]);
         if (!pin) readFocusRoute();
         render();
         renderProvider();
@@ -1123,7 +1171,7 @@ function mountCanvasViewer(host, options = {}) {
         if (pin && (focusMode !== 'pinned' || pin !== archivedPin) && pin !== requestedPin) {
             disconnectProvider();
             providerEverOpened = false;
-            Object.assign(state, documentView(), { docs: [], doc: null, docIdx: 0 });
+            Object.assign(state, documentView(), { docs: [], doc: null, docIdx: 0, page: '' });
             showProblems([]);
             connectProvider(pin);
             return;

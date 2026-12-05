@@ -77,6 +77,7 @@ function createProviderReader(provider, { commit, updateFeeds = () => {}, pin })
     let documents = null;
     let previousPosition;
     let pinnedPublication;
+    let hasExtensions = false;
     let pending;
     let feeds = [];
 
@@ -111,7 +112,7 @@ function createProviderReader(provider, { commit, updateFeeds = () => {}, pin })
                     if (signal.aborted) return null;
                     for (const event of page.entries) events.push(event);
                     if (page.next === null) {
-                        return { events, frontier: receipt(page.frontier), documents: page.documents, feeds: page.feeds, at: page.at };
+                        return { events, frontier: receipt(page.frontier), documents: page.documents, feeds: page.feeds, extensions: page.extensions, at: page.at };
                     }
                     if (typeof page.next !== 'string' || !page.next || tokens.has(page.next)) {
                         throw new Error('Invalid provider continuation.');
@@ -133,7 +134,7 @@ function createProviderReader(provider, { commit, updateFeeds = () => {}, pin })
         if (!Array.isArray(manifest.documents)) throw new Error('Provider manifest is missing documents.');
         if (pin && manifest.pin !== pin) throw new Error('The provider did not open the requested pin.');
         return {
-            documents: manifest.documents, feeds: manifest.feeds ?? [], pin: manifest.pin,
+            documents: manifest.documents, feeds: manifest.feeds ?? [], pin: manifest.pin, extensions: manifest.extensions,
             frontier: manifest.frontier === undefined ? undefined : receipt(manifest.frontier),
         };
     }
@@ -181,6 +182,12 @@ function createProviderReader(provider, { commit, updateFeeds = () => {}, pin })
         if (signal.aborted) return;
         const refs = changes.documents ?? manifest?.documents;
         const feedRefs = changes.feeds ?? manifest?.feeds;
+        // A replacement manifest is authoritative, including when its extension set is empty.
+        let extensions = changes.extensions;
+        if (extensions === undefined && manifest) {
+            extensions = manifest.extensions;
+            if (extensions === undefined && reset && hasExtensions) extensions = [];
+        }
         if (feedRefs !== undefined) reconcileFeeds(feedRefs, reset);
 
         let next = documents;
@@ -214,10 +221,16 @@ function createProviderReader(provider, { commit, updateFeeds = () => {}, pin })
             }
         }
         const position = changes.at === undefined ? undefined : JSON.stringify(changes.at);
-        if (manifest) pinnedPublication = manifest.pin;
-        if (entries !== undefined || changes.events.length || changes.frontier !== frontier || position !== previousPosition) {
-            commit({ entries, events: changes.events, frontier: changes.frontier, ...(pinnedPublication ? { pin: pinnedPublication } : {}) });
+        const publication = manifest ? manifest.pin : pinnedPublication;
+        if (entries !== undefined || extensions !== undefined || changes.events.length || changes.frontier !== frontier || position !== previousPosition) {
+            commit({
+                entries, events: changes.events, frontier: changes.frontier,
+                ...(publication ? { pin: publication } : {}),
+                ...(extensions === undefined ? {} : { extensions }),
+            });
         }
+        if (extensions !== undefined) hasExtensions = Array.isArray(extensions) && extensions.length > 0;
+        pinnedPublication = publication;
         previousPosition = position;
         documents = next;
         frontier = changes.frontier;

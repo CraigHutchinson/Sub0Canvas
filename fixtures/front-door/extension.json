@@ -1,0 +1,13 @@
+{
+  "schema": "extension-1",
+  "id": "review-fixture",
+  "views": [
+    { "id": "findings", "title": "Review findings", "layer": "review", "renderer": "list@1" }
+  ],
+  "pages": [
+    { "id": "findings", "title": "Findings", "views": ["findings"] }
+  ],
+  "panels": [
+    { "id": "review", "title": "Review queue", "slot": "inspector", "view": "findings" }
+  ]
+}

@@ -14,7 +14,7 @@ function loadViewer() {
     const browser = Object.assign(new EventTarget(), { AbortController, URLSearchParams, TextEncoder, setTimeout, clearTimeout });
     browser.window = browser;
     const context = vm.createContext(browser);
-    for (const file of ['model.js', 'provider.js', 'view.js']) {
+    for (const file of ['model.js', 'provider.js', 'extensions.js', 'view.js']) {
         const filename = require.resolve('../src/' + file);
         vm.runInContext(fs.readFileSync(filename, 'utf8'), context, { filename });
     }
@@ -137,6 +137,148 @@ function makeEntries(turns) {
         text: JSON.stringify({ schema: 'layered-doc-1', turn, files: {}, blocks: [], eventsFrom: 0, layers: {} }),
     }));
 }
+
+const fixtureExtension = require('../fixtures/front-door/extension.json');
+
+function extensionEntries() {
+    const entries = makeEntries([1]);
+    const turn = JSON.parse(entries[0].text);
+    turn.layers.review = [{ id: 'finding', title: '<sample finding>', anchors: [] }];
+    entries[0].text = JSON.stringify(turn);
+    return entries;
+}
+
+test('a data extension contributes a scoped page and panel only to its own host', () => {
+    const browser = loadViewer();
+    const plain = makeHost(browser);
+    const extended = makeHost(browser);
+    const route = {
+        hash: '#turn=1&page=review-fixture%2Ffindings',
+        read() { return this.hash; },
+        replace(hash) { this.hash = hash; },
+        subscribe() {},
+    };
+    const base = browser.S0CanvasViewer.mount(plain.host);
+    const viewer = browser.S0CanvasViewer.mount(extended.host, {
+        demo: extensionEntries(), extensions: [fixtureExtension], route,
+    });
+    base.load(extensionEntries());
+    assert.equal(plain.part('nav').querySelector('.extension-pages'), null);
+    assert.equal(plain.part('inspector').querySelector('.extension-panel'), null);
+    assert.match(extended.part('centre').textContent, /Findings.*<sample finding>/);
+    assert.match(extended.part('inspector').textContent, /Review queue.*<sample finding>/);
+    assert.equal(extended.part('centre').querySelector('script'), null);
+
+    extended.part('nav').querySelector('button.layerbtn').click();
+    assert.doesNotMatch(route.hash, /page=/);
+    extended.part('nav').querySelector('button.extension-page-link').click();
+    assert.equal(new URLSearchParams(route.hash.slice(1)).get('page'), 'review-fixture/findings');
+
+    viewer.destroy();
+    base.destroy();
+});
+
+test('an extension from a provider manifest appears with the document and leaves on local open', async () => {
+    const browser = loadViewer();
+    const { host, part } = makeHost(browser);
+    const viewer = browser.S0CanvasViewer.mount(host, {
+        provider: {
+            manifest: async () => ({ documents: [{ id: 'sample', sequence: 1 }], extensions: [fixtureExtension] }),
+            document: async () => extensionEntries(),
+        },
+    });
+    await viewer.refreshProvider();
+    assert.equal(viewer.state.connection.status, 'Connected');
+    assert.match(part('inspector').textContent, /Review queue.*<sample finding>/);
+    assert.equal(part('nav').querySelector('button.extension-page-link').textContent, 'Findings');
+    viewer.load(extensionEntries());
+    assert.equal(part('nav').querySelector('.extension-pages'), null);
+    assert.equal(part('inspector').querySelector('.extension-panel'), null);
+    viewer.destroy();
+});
+
+test('incomplete provider pages never change the registry and a complete cut can revoke it', async () => {
+    const browser = loadViewer();
+    const { host, part } = makeHost(browser);
+    const frontier = JSON.stringify({ format: 'frontier-1', writers: [] });
+    let update = 'initial';
+    let retired = false;
+    const viewer = browser.S0CanvasViewer.mount(host, {
+        providerPollMs: 0,
+        provider: {
+            manifest: async () => ({ documents: [{ id: 'sample', sequence: 1 }], frontier }),
+            document: async () => extensionEntries(),
+            changes: async ({ cursor }) => {
+                if (update === 'initial') return { entries: [], next: null, frontier, extensions: [fixtureExtension] };
+                if (update === 'bad') return { entries: [], next: null, frontier, extensions: null };
+                if (update === 'reset') {
+                    if (!retired) {
+                        retired = true;
+                        throw Object.assign(new Error('frontier retired'), { code: 'gone', field: 'frontier' });
+                    }
+                    return { entries: [], next: null, frontier };
+                }
+                if (!cursor) return { entries: [], next: 'page-2', extensions: [] };
+                if (update === 'incomplete') throw new Error('disconnected');
+                return { entries: [], next: null, frontier, ...(update === 'unchanged' ? {} : { extensions: [] }) };
+            },
+        },
+    });
+    await viewer.refreshProvider();
+    assert.equal(viewer.state.connection.status, 'Connected', viewer.state.connection.error);
+    assert.ok(part('inspector').querySelector('.extension-panel'));
+    update = 'incomplete';
+    await viewer.refreshProvider();
+    assert.equal(viewer.state.connection.status, 'Provider unavailable');
+    assert.ok(part('inspector').querySelector('.extension-panel'));
+    update = 'bad';
+    await viewer.refreshProvider();
+    assert.match(viewer.state.connection.error, /expected an array/);
+    assert.ok(part('inspector').querySelector('.extension-panel'));
+    update = 'unchanged';
+    await viewer.refreshProvider();
+    assert.equal(viewer.state.connection.status, 'Connected');
+    assert.ok(part('inspector').querySelector('.extension-panel'));
+    update = 'remove';
+    await viewer.refreshProvider();
+    assert.equal(part('inspector').querySelector('.extension-panel'), null);
+    update = 'initial';
+    await viewer.refreshProvider();
+    assert.ok(part('inspector').querySelector('.extension-panel'));
+    update = 'reset';
+    await viewer.refreshProvider();
+    assert.equal(viewer.state.connection.status, 'Connected');
+    assert.equal(part('inspector').querySelector('.extension-panel'), null);
+    viewer.destroy();
+});
+
+test('extension declarations reject executable fields and identify a renderer fallback', () => {
+    const browser = loadViewer();
+    const { host, part } = makeHost(browser);
+    const compile = browser.S0CanvasExtensions.compile;
+    assert.throws(() => compile([{ ...fixtureExtension, script: 'https://example.test/code.js' }]), /invalid extension-1/);
+    assert.throws(() => compile([fixtureExtension, fixtureExtension]), /duplicate extension/);
+    assert.throws(() => compile([{ ...fixtureExtension, views: [] }]), /undefined view/);
+
+    const extension = structuredClone(fixtureExtension);
+    extension.views[0].renderer = 'unavailable@1';
+    const viewer = browser.S0CanvasViewer.mount(host, { extensions: [extension] });
+    viewer.load(extensionEntries());
+    assert.match(part('inspector').textContent, /Renderer "unavailable@1" unavailable.*<sample finding>/);
+    extension.views[0].title = 'Changed outside the registry';
+    part('nav').querySelector('button.extension-page-link').click();
+    assert.match(part('centre').textContent, /Review findings/);
+    viewer.destroy();
+});
+
+test('the viewer shell has no consumer-specific name', () => {
+    const root = path.join(__dirname, '..');
+    const files = fs.readdirSync(path.join(root, 'src'), { recursive: true, withFileTypes: true })
+        .filter((entry) => entry.isFile() && /\.(?:js|css|html)$/.test(entry.name))
+        .map((entry) => path.join(entry.parentPath ?? entry.path, entry.name));
+    for (const file of [path.join(root, 'index.html'), ...files])
+        assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /Sub0Squad|\bsquad\b/i, path.relative(root, file));
+});
 
 test('the shell mounts two independent Canvas hosts without the demo or browser URL', () => {
     const browser = loadViewer();
