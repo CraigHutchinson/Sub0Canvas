@@ -1,6 +1,7 @@
 'use strict';
 
 const liveTextPhases = new Set(['waiting', 'thinking', 'answering', 'ended']);
+const maxFeedReads = 4;
 
 function emptyLiveText(ref) {
     return {
@@ -55,9 +56,11 @@ async function readLiveText(provider, stream, signal) {
         const thinking = appendLiveText(stream.thinking, reply.thinking, encoder);
         const answer = appendLiveText(stream.answer, reply.answer, encoder);
         const complete = phase === 'ended' && !!record && reply.more !== true;
-        if (!stream.error && phase === stream.phase && record === stream.record && usage === stream.usage
+        const confirmedRecord = stream.record ?? record;
+        const confirmedUsage = usage?.used === stream.usage?.used && usage?.limit === stream.usage?.limit ? stream.usage : usage;
+        if (!stream.error && phase === stream.phase && confirmedRecord === stream.record && confirmedUsage === stream.usage
             && complete === stream.complete && thinking === stream.thinking && answer === stream.answer) return stream;
-        return { ...stream, thinking, answer, phase, record, usage, complete, error: undefined };
+        return { ...stream, thinking, answer, phase, record: confirmedRecord, usage: confirmedUsage, complete, error: undefined };
     } catch (error) {
         if (signal.aborted) return stream;
         // Authorization can change between the manifest and a feed read.
@@ -236,8 +239,14 @@ function createProviderReader(provider, { commit, updateFeeds = () => {}, pin })
         frontier = changes.frontier;
 
         if (feeds.some((feed) => !feed.complete)) {
-            const updated = await Promise.all(feeds.map((feed) => readLiveText(provider, feed, signal)));
-            if (!signal.aborted) publishFeeds(updated);
+            const updated = [];
+            // Leave queue capacity for changes and activity while several calls stream at once.
+            for (let i = 0; i < feeds.length; i += maxFeedReads) {
+                const batch = feeds.slice(i, i + maxFeedReads);
+                updated.push(...await Promise.all(batch.map((feed) => readLiveText(provider, feed, signal))));
+                if (signal.aborted) return;
+            }
+            publishFeeds(updated);
         }
     }
 

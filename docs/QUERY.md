@@ -113,8 +113,41 @@ The manifest and final changes page advertise the projected content ID. A same-t
 event was written. A document request names one exact version. The worker retains the two most recently observed versions, returns `gone` once an
 older version is evicted, and clears both when the configured file is removed. A malformed replacement fails the read so the browser can retry
 from its last committed frontier. The development provider rereads the bounded file and reuses its projection when the input bytes match.
-An indexed publication source for larger runs, native growing-text delivery, and viewer access to captured bodies are tracked by
+An indexed publication source for larger runs and viewer access to captured bodies are tracked by
 [the front-door brief](sessions/canvas-front-door.md).
+
+### Live text channels
+
+Set `SUB0CANVAS_LIVE_FEEDS` to a trusted directory outside the served checkout and managed event root, or pass `--feeds DIRECTORY` to
+`sub0canvas scope provider --live ROOT`. The provisional local development binding uses one `feeds.json` index. Publish the index by atomic replacement.
+A missing index means no live calls. An example entry in the index array is:
+
+```json
+{
+  "key": "run/part/attempt-1/call-1",
+  "label": "Planning",
+  "subject": "control/run/part/attempt-1/call-1",
+  "phase": "thinking",
+  "thinking": { "file": "call-1-thinking", "start": 0 },
+  "usage": { "used": 25, "limit": 4096 }
+}
+```
+
+The call key is stable. The `subject` identifies the store item whose hidden tags govern the feed, including when that item arrives after streaming
+starts. The provider also checks the call key against the same policy. A hidden feed is omitted from the manifest and final changes page, and an exact read
+fails as unavailable. The provider resolves channel files from the index and applies the current native visibility policy.
+
+Publish `waiting`, `thinking`, `answering` or `ended`. Both channels and usage are optional. Channel filenames are single lowercase ASCII components with digits,
+hyphens and underscores. Append complete UTF-8 characters to each channel file. For retention, write the retained suffix to a new name and publish its
+absolute byte `start` along with the new filename. Keep the previous file available for reads already in flight. An ended feed may include
+`record: {document, layer, key}` where the record key equals the call key. The renderer can open that record once the document supplies it.
+Delivering durable control items to the viewer and retrieving captured bodies are separate work.
+
+`live` takes the feed `key` and an `offsets` object with optional nonnegative `thinking` and `answer` byte positions, starting at zero.
+It reads at most 64 KiB per channel, trims the page at a UTF-8 boundary, and reports `more` if bytes remain. When requested bytes have been shed, the
+response names the first retained offset with `cut: true`. A request inside a character or beyond the current channel fails explicitly.
+The index is capped at 64 KiB and 128 declarations. The browser limits itself to four concurrent feed reads per poll and retains confirmed offsets across
+temporary failures. No source document is required to render an active feed.
 
 ## 3. Bounds (R-AUTH-1)
 

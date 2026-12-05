@@ -191,6 +191,30 @@ test('text feeds resume each UTF-8 channel, expose cuts and finish under the sam
     assert.deepEqual(updates.at(-1), [], 'authoritative removal drops the live text');
 });
 
+test('reading concurrent feeds is bounded and unchanged usage does not repaint', async () => {
+    const feeds = Array.from({ length: 13 }, (_, index) => ({ kind: 'text@1', key: String(index), label: 'Call' }));
+    const updates = [];
+    let concurrent = 0, highWater = 0, read = 0;
+    const reader = createProviderReader({
+        manifest: async () => ({ documents: [], feeds }),
+        async live({ key }) {
+            ++read;
+            highWater = Math.max(highWater, ++concurrent);
+            await Promise.resolve();
+            --concurrent;
+            return { key, phase: 'thinking', usage: { used: 2, limit: 4 } };
+        },
+    }, { commit() {}, updateFeeds: (streams) => updates.push(streams) });
+    await reader.refresh();
+    assert.equal(read, 13);
+    assert.ok(highWater > 1 && highWater <= 4);
+    const count = updates.length;
+    await reader.refresh();
+    assert.equal(read, 26);
+    assert.equal(updates.length, count);
+    reader.close();
+});
+
 test('an unmarked gap or wrong stream key commits no channel and retries the same offsets', async () => {
     const reads = [];
     const updates = [];
@@ -404,6 +428,88 @@ test('live scoped changes deliver late records and clear events that became priv
     assert.deepEqual(exact.touchIds, [activity.touchIds[1]]);
     const tester = await provider.state({ name: 'activity', selector: { role: 'tester', path: 'tests/sample.cpp' } });
     assert.deepEqual(tester.entries.map((entry) => entry.subject), ['tests/sample.cpp']);
+});
+
+test('native text feeds resume UTF-8 channels before source and withdraw hidden calls', async (t) => {
+    const { mkdtempSync, mkdirSync, writeFileSync, renameSync, appendFileSync, rmSync } = require('node:fs');
+    const { tmpdir } = require('node:os');
+    const { join } = require('node:path');
+    const { createHttpProvider } = require('../src/provider.js');
+    const { builtTool, startCanvasServer } = require('./support.js');
+    const exe = builtTool('sub0canvas', 'SUB0CANVAS_EXE');
+    if (!exe) return t.skip('build the native CLI');
+
+    const dir = mkdtempSync(join(tmpdir(), 'canvas-live-feed-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const root = join(dir, 'scopes');
+    const streams = join(dir, 'streams');
+    const segment = join(root, 'run', 'part', 'lane.ndjson');
+    mkdirSync(join(root, '.canvas-scopes'), { recursive: true });
+    mkdirSync(join(root, 'run', 'part'), { recursive: true });
+    mkdirSync(streams);
+    const key = 'run/part/attempt-1/call-1';
+    const subject = 'control/' + key;
+    const writer = { namespace: 'run', writer: 'part' };
+    const event = (kind, lamport, payload) => JSON.stringify({ kind, lamport, writer, subject, payload }) + '\n';
+    writeFileSync(segment, '{"schema":"canvas-events-1","document":"work","scope":"run/part"}\n'
+        + event('item.put@1', 1, { layer: 'control', title: 'Model call' }));
+    const declaration = { key, label: 'Model call', subject, phase: 'thinking', thinking: { file: 'reasoning', start: 0 } };
+    function announce(feeds = [declaration]) {
+        writeFileSync(join(streams, 'next.json'), JSON.stringify(feeds));
+        renameSync(join(streams, 'next.json'), join(streams, 'feeds.json'));
+    }
+
+    const seed = 'a'.repeat(65535);
+    writeFileSync(join(streams, 'reasoning'), seed + 'π');
+    announce();
+    const base = await startCanvasServer(t, exe, { SUB0CANVAS_SCOPE_ROOT: root, SUB0CANVAS_LIVE_FEEDS: streams });
+    const provider = createHttpProvider(base + '/event-provider/live', { schema: 'canvas-event-provider-1' });
+    const updates = [];
+    const reader = createProviderReader(provider, { commit() {}, updateFeeds: (value) => updates.push(value) });
+    t.after(() => reader.close());
+    const manifest = await provider.manifest();
+    assert.deepEqual(manifest.documents, []);
+    assert.deepEqual(manifest.feeds, [{ kind: 'text@1', key, label: 'Model call' }]);
+    const first = await provider.live({ key, offsets: {} });
+    assert.equal(first.thinking.text, seed);
+    assert.equal(first.more, true);
+    await assert.rejects(provider.live({ key, offsets: { thinking: 65536 } }), { code: 'bad-request', field: 'offsets.thinking' });
+    await reader.refresh();
+    await reader.refresh();
+    assert.equal(updates.at(-1)[0].thinking.next, 65537);
+    assert.equal(updates.at(-1)[0].thinking.chunks.at(-1).text, 'π');
+
+    writeFileSync(join(streams, 'retained'), 'é');
+    writeFileSync(join(streams, 'answer'), '🌱');
+    declaration.thinking = { file: 'retained', start: 65540 };
+    declaration.answer = { file: 'answer', start: 0 };
+    declaration.phase = 'answering';
+    announce();
+    await reader.refresh();
+    assert.deepEqual(updates.at(-1)[0].thinking.chunks.at(-1), { offset: 65540, omitted: 3, text: 'é' });
+    assert.equal(updates.at(-1)[0].answer.chunks[0].text, '🌱');
+
+    appendFileSync(join(streams, 'answer'), ' done');
+    declaration.phase = 'ended';
+    declaration.record = { document: 'work', layer: 'control', key };
+    announce();
+    await reader.refresh();
+    assert.equal(updates.at(-1)[0].complete, true);
+    assert.equal(updates.at(-1)[0].record.key, key);
+    assert.equal(updates.at(-1)[0].answer.chunks.at(-1).text, ' done');
+
+    appendFileSync(segment, event('item.tag@1', 2, { tag: 'private/writer' }));
+    await assert.rejects(provider.live({ key, offsets: {} }), { code: 'not-found', field: 'key' });
+    await reader.refresh();
+    assert.deepEqual(updates.at(-1), []);
+
+    const simultaneous = Array.from({ length: 12 }, (_, index) => ({
+        key: `run/part/attempt-1/call-${index + 2}`, label: `Call ${index + 2}`,
+        subject: `control/visible-${index}`, phase: 'answering', answer: { file: 'answer', start: 0 },
+    }));
+    announce(simultaneous);
+    await reader.refresh();
+    assert.deepEqual(updates.at(-1).map((feed) => feed.answer.next), Array(12).fill(9));
 });
 
 test('native live cuts advertise exact source snapshots, including same-turn rewrites', async (t) => {

@@ -119,8 +119,10 @@ const foldLab = foldLabRoutes(root, executable);
 const savedViews = savedViewRoutes(root, executable);
 const archiveProvider = eventProviderRoute(process.env.SUB0CANVAS_ARCHIVE ? [process.env.SUB0CANVAS_ARCHIVE] : null, executable);
 const liveSnapshot = process.env.SUB0CANVAS_LIVE_SNAPSHOT;
+const liveFeeds = process.env.SUB0CANVAS_LIVE_FEEDS;
 const liveProvider = eventProviderRoute(process.env.SUB0CANVAS_SCOPE_ROOT
-    ? ['--live', process.env.SUB0CANVAS_SCOPE_ROOT, ...(liveSnapshot ? ['--snapshot', liveSnapshot] : [])] : null, executable);
+    ? ['--live', process.env.SUB0CANVAS_SCOPE_ROOT, ...(liveSnapshot ? ['--snapshot', liveSnapshot] : []),
+        ...(liveFeeds ? ['--feeds', liveFeeds] : [])] : null, executable);
 
 createServer(async (req, res) => {
     const url = new URL(req.url, 'http://x');

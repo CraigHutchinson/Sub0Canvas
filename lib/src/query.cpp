@@ -636,17 +636,11 @@ void opLayer(Ctx& c)
 
 // ---- events -------------------------------------------------------------------------------------------------------------------------------------------------
 
-bool hiddenStoreItem(const Store& store, const QueryPolicy& policy, std::string_view key)
-{
-    const StoredItem* item = store.item(key);
-    return item != nullptr && std::ranges::any_of(item->tags, [&](const auto& tag) { return hasHiddenTagPrefix(tag, policy.hiddenTagPrefixes); });
-}
-
 bool visibleActivity(const Store& store, const QueryPolicy& policy, const Event& event, const ActivityTouch& touch)
 {
     if (policy.hiddenTagPrefixes.empty()) return true;
-    if (hiddenStoreItem(store, policy, event.subject) || hiddenStoreItem(store, policy, touch.because)) return false;
-    return std::ranges::none_of(touch.targets, [&](const ActivityTarget& target) { return hiddenStoreItem(store, policy, target.item); });
+    if (hiddenStoreItem(store, policy.hiddenTagPrefixes, event.subject) || hiddenStoreItem(store, policy.hiddenTagPrefixes, touch.because)) return false;
+    return std::ranges::none_of(touch.targets, [&](const ActivityTarget& target) { return hiddenStoreItem(store, policy.hiddenTagPrefixes, target.item); });
 }
 
 void opActivity(Ctx& c)
@@ -689,7 +683,7 @@ bool visibleStoreEvent(const Store& store, const Event& event, const QueryPolicy
         const auto touch = readActivityTouch(event);
         return touch && visibleActivity(store, policy, event, *touch);
     }
-    const auto hiddenItem = [&](std::string_view key) { return hiddenStoreItem(store, policy, key); };
+    const auto hiddenItem = [&](std::string_view key) { return hiddenStoreItem(store, policy.hiddenTagPrefixes, key); };
     if (hiddenItem(event.subject)) return false;
 
     const bool tag = event.kind == "item.tag@1" || event.kind == "item.untag@1";

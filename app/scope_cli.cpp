@@ -1,6 +1,7 @@
 #include "cli_util.hpp"
 #include "envelope.hpp"
 #include "file_body_store.hpp"
+#include "live_text.hpp"
 #include "scope_archive.hpp"
 #include "scope_dir.hpp"
 #include "sub0canvas/content_id.hpp"
@@ -26,7 +27,7 @@ void printHelp()
     std::println("       sub0canvas scope verify ARCHIVE");
     std::println("       sub0canvas scope events ARCHIVE");
     std::println("       sub0canvas scope provider ARCHIVE");
-    std::println("       sub0canvas scope provider --live ROOT [--snapshot FILE]  (viewer requests as NDJSON on stdin)");
+    std::println("       sub0canvas scope provider --live ROOT [--snapshot FILE] [--feeds DIRECTORY]  (viewer requests as NDJSON on stdin)");
     std::println("Close a directory-backed scope, archive it outside live roots, or inspect a verified archive.");
     std::println("The events command writes one NDJSON event per line in Canvas merge order.");
 }
@@ -41,10 +42,11 @@ struct DocumentVersion
 
 struct ProviderSource
 {
-    std::filesystem::path file;
+    std::filesystem::path file, feeds;
     std::string pin;
     DocumentVersion current, previous;
     std::string lastInput;
+    LiveTextIndex liveText;
 
     // The development binding reads one producer-owned bundle. Writers publish by atomic
     // replacement so an open input names one complete file even if a writer publishes again.
@@ -93,6 +95,8 @@ std::string providerReply(Store& store, LiveScopeEvents* live, ProviderSource& s
         std::optional<Frontier> frontier;
         std::optional<std::int64_t> limit;
         std::string cursor, stateName, selector, pin, documentId, sequence;
+        std::optional<std::string> feedKey;
+        std::optional<std::pair<std::int64_t, std::int64_t>> offsets;
         envelope::parse(line, kEventProviderSchema, request, [&](const std::string& name, simdjson::ondemand::value value) {
             if (name == "cursor") {
                 if (!value.is_null()) cursor = envelope::stringValue(value, name);
@@ -107,15 +111,31 @@ std::string providerReply(Store& store, LiveScopeEvents* live, ProviderSource& s
             else if (name == "pin") pin = envelope::stringValue(value, name);
             else if (name == "document") documentId = envelope::stringValue(value, name);
             else if (name == "sequence") sequence = envelope::stringValue(value, name);
-            else return false;
+            else if (name == "key") feedKey = envelope::stringValue(value, name);
+            else if (name == "offsets") {
+                simdjson::ondemand::object fields;
+                if (value.get_object().get(fields)) throw Failure{"bad-request", "offsets", "expected a channel-offset object"};
+                offsets.emplace();
+                for (auto field : fields) {
+                    const std::string channel(json::keyOf(field));
+                    if (channel == "thinking") offsets->first = envelope::wholeValue(field.value(), "offsets.thinking");
+                    else if (channel == "answer") offsets->second = envelope::wholeValue(field.value(), "offsets.answer");
+                    else throw Failure{"unknown-field", "offsets." + channel, "supported channels are thinking and answer"};
+                }
+            } else return false;
             return true;
         });
         if (!request.unknown.empty()) return error({"unknown-field", request.unknown.front(), "event provider fields are fixed"});
         const bool manifest = request.op == "manifest";
         const bool state = request.op == "state";
         const bool document = request.op == "document";
-        if (!manifest && !state && !document && request.op != "changes")
-            return error({"unknown-op", "op", "this provider offers manifest, document, changes and state"});
+        const bool feedRead = request.op == "live";
+        if (!manifest && !state && !document && !feedRead && request.op != "changes")
+            return error({"unknown-op", "op", "this provider offers manifest, document, changes, state and live"});
+        if (feedRead && (!feedKey || feedKey->empty() || !offsets))
+            return error({"bad-request", !feedKey || feedKey->empty() ? "key" : "offsets", "live requires a feed key and offsets"});
+        if (!feedRead && (feedKey || offsets)) return error({"bad-request", "op", "only live takes key and offsets"});
+        if (feedRead && (frontier || limit || !cursor.empty())) return error({"bad-request", "op", "live takes no paging fields"});
         if (!manifest && !pin.empty()) return error({"bad-request", "pin", "send an archive pin to manifest"});
         if (manifest && !pin.empty() && pin != source.pin) return error({"gone", "pin", "the pinned archive is unavailable"});
         if (!document && (!documentId.empty() || !sequence.empty())) return error({"bad-request", "op", "only document takes a snapshot version"});
@@ -147,12 +167,12 @@ std::string providerReply(Store& store, LiveScopeEvents* live, ProviderSource& s
         const QueryDocument projection(nullptr, &store);
         const QueryServer server(projection);
         json::Writer query;
-        query.beginObject().kv("op", manifest || document ? "info" : state ? "activity" : "events");
+        query.beginObject().kv("op", manifest || document || feedRead ? "info" : state ? "activity" : "events");
         if (!request.idJson.empty()) query.kvRaw("id", request.idJson);
         if (state) {
             if (!selector.empty()) query.kvRaw("selector", selector);
             if (limit) query.key("limit").num(*limit);
-        } else if (!manifest && !document) {
+        } else if (!manifest && !document && !feedRead) {
             query.kv("source", "store");
             if (frontier) query.kvRaw("frontier", frontier->toJson());
             if (limit) query.key("limit").num(*limit);
@@ -168,7 +188,7 @@ std::string providerReply(Store& store, LiveScopeEvents* live, ProviderSource& s
             for (auto member : object) {
                 const std::string_view name = json::keyOf(member);
                 if (name == "op" || name == "schema") continue;
-                if ((manifest || document) && name != "at" && name != "ok" && name != "id" && name != "error") continue;
+                if ((manifest || document || feedRead) && name != "at" && name != "ok" && name != "id" && name != "error") continue;
                 const std::string_view raw = member.value().raw_json();
                 if (name == "frontier") {
                     completedChanges = request.op == "changes";
@@ -183,6 +203,22 @@ std::string providerReply(Store& store, LiveScopeEvents* live, ProviderSource& s
             if (!source.current.sequence.empty()) out.beginObject().kv("id", kSourceDocument).kv("sequence", source.current.sequence).endObject();
             out.endArray();
             if (manifest && !source.pin.empty()) out.kv("pin", source.pin);
+        }
+        if (feedRead || (!source.feeds.empty() && (manifest || completedChanges))) {
+            source.liveText.refresh(source.feeds);
+            const auto feeds = source.liveText.feeds();
+            const auto visible = [&](const LiveTextFeed& feed) { return visibleLiveTextFeed(feed, store, server.policy().hiddenTagPrefixes); };
+            if (feedRead) {
+                const auto found = std::ranges::find(feeds, *feedKey, &LiveTextFeed::key);
+                if (found == feeds.end() || !visible(*found)) return error({"not-found", "key", "live text feed unavailable"});
+                writeLiveTextPage(out, source.feeds, *found, offsets->first, offsets->second);
+            } else {
+                out.key("feeds").beginArray();
+                for (const auto& feed : feeds) {
+                    if (visible(feed)) out.beginObject().kv("kind", "text@1").kv("key", feed.key).kv("label", feed.label).endObject();
+                }
+                out.endArray();
+            }
         }
         if (version) out.kv("document", kSourceDocument).kv("sequence", version->sequence).kvRaw("entries", version->snapshot);
         return out.endObject().take();
@@ -229,13 +265,14 @@ int scopeCommand(int argc, char** argv)
         (void)flag;
         LiveScopeEvents live(operand("ROOT"));
         ProviderSource source;
-        if (const auto snapshot = args.next()) {
-            if (snapshot->operand || snapshot->text != "--snapshot")
-                fail(std::format("unexpected argument to scope provider: {}", snapshot->text));
-            source.file = orFail(args.value(snapshot->text));
-            if (source.file.empty()) fail("scope provider needs a snapshot file");
+        while (const auto option = args.next()) {
+            std::filesystem::path* path = nullptr;
+            if (!option->operand && option->text == "--snapshot" && source.file.empty()) path = &source.file;
+            else if (!option->operand && option->text == "--feeds" && source.feeds.empty()) path = &source.feeds;
+            if (!path) fail(std::format("unexpected argument to scope provider: {}", option->text));
+            *path = orFail(args.value(option->text));
+            if (path->empty()) fail(std::format("scope provider {} needs a path", option->text));
         }
-        finishArgs();
         return serveProvider(Store{}, &live, std::move(source));
     }
     if (command == "verify" || command == "events" || command == "provider") {
