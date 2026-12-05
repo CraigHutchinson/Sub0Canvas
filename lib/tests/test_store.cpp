@@ -53,6 +53,45 @@ struct NoteCount { int notes = 0; std::string last; };
 int main()
 {
     {
+        const DocumentAnchor original{"design", {.path = "src/a.cpp", .revision = "r1", .quote = "return 7;", .prefix = {}, .suffix = {}, .blockId = "b1", .textId = {}}};
+        MemoryLog log;
+        StoreOptions options;
+        options.sink = &log;
+        Store store(options);
+        auto input = mk("note", "Review a return value");
+        input.sourceAnchors = {original};
+        CHECK(store.putItem("notes", "review", input) == PutOutcome::created);
+        CHECK(store.putItem("notes", "review", input) == PutOutcome::unchanged);
+        auto invalid = input;
+        invalid.sourceAnchors[0].document.clear();
+        CHECK(!store.putItem("notes", "review", invalid));
+        CHECK_EQ(store.putLayer("notes", "review", std::vector{invalid}).rejected, std::size_t{1});
+
+        Store replayed, restored;
+        replayed.replay(log);
+        CHECK(restored.restore(store.checkpoint()));
+        for (const auto* read : {&store, &replayed, &restored}) {
+            const auto* note = read->item("note");
+            CHECK(note && note->item.anchors.empty());
+            if (!note) continue;
+            const auto anchors = read->sourceAnchors(*note);
+            CHECK(anchors.size() == 1 && anchors.front() == original);
+            CHECK_EQ(read->snapshotJson(), store.snapshotJson());
+        }
+
+        CHECK(store.putItem("notes", "review", mk("test", "Return value test")) == PutOutcome::created);
+        CHECK(store.link("test", "tests", "note", "review").value());
+        const auto* test = store.item("test");
+        const std::string receipt{store.linkReceipt(*test, 0)};
+        CHECK_EQ(store.linkHealth(test->links.front(), receipt), LinkHealth::ok);
+        input.sourceAnchors[0].document = "another-design";
+        CHECK(store.putItem("notes", "review", input) == PutOutcome::updated);
+        CHECK_EQ(store.linkHealth(test->links.front(), receipt), LinkHealth::stale);
+        input.sourceAnchors.clear();
+        CHECK(store.putItem("notes", "review", input) == PutOutcome::updated);
+        CHECK(store.sourceAnchors(*store.item("note")).empty());
+    }
+    {
         // The envelope (D2): the bytes, the round trip, the members a version does not know, and no `seq` or `type` (the journal-1 collision, A22).
         Event e;
         e.kind = "item.tag@1";

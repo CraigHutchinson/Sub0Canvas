@@ -180,3 +180,18 @@ test('a malformed file is reported, not fatal', () => {
     assert.equal(loaded.problems.length, 1);
     assert.match(loaded.problems[0], /turn-9\.json/);
 });
+
+test('a qualified source anchor never attaches to a local block with the same ID', () => {
+    const local = turn(4).blocks[0];
+    const overlay = M.overlayLayers(doc, { review: [{
+        id: 'qualified', title: 'Cross-document note', anchors: [],
+        sourceAnchors: [{ document: 'another-doc', source: { path: local.path, line: local.first, blockId: local.id, revision: 'r1' } }],
+        fix: { kind: 'regex', pattern: '.', replacement: '!' },
+    }] });
+    const note = M.turnOf(overlay, 4).layers.review[0];
+    const fan = M.fanOut(overlay, 4, note);
+    assert.equal(fan.anchors[0].resolved.status, 'unplaced');
+    assert.equal(fan.blockCount, 0);
+    assert.equal(M.attachedTo(overlay, 4, local.id).some((hit) => hit.item.id === note.id), false);
+    assert.deepEqual(M.previewFix(overlay, 4, note), []);
+});

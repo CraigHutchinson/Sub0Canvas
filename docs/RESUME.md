@@ -56,6 +56,8 @@ on this machine. Verify the baseline with the optimized build and use interleave
 [brief](sessions/canvas-front-door.md)). The [capture and lifetime](sessions/capture-and-lifetime.md) prerequisite now guards directory writer admission,
 sealing, and removal. Directory archives verify the full inventory and flush files before publication, with directory sync on POSIX.
 The native `scope` commands seal, archive, verify and export verified events. The store event query applies hidden-tag policy and resumes by Fabric frontier with bounded paging.
+FD11 has a document-qualified anchor in the store and a shared native resolver with a quote-based cross-document path. The browser displays the
+origin address. Scoped native placement and end-to-end navigation remain in [FD11](sessions/canvas-front-door.md).
 The viewer mounts in independent hosts, patches panes by key, and receives live snapshots, event cuts and growing text from fixtures. The native archive
 and live scope providers deliver policy-filtered events. Source-bearing archives support reopening a pin at the recorded publication. The Canvas-owned
 [extension registry](EXTENSIONS.md) adds data-driven pages and panels to the shell. The native live provider delivers exact source versions from an

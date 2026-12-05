@@ -469,6 +469,22 @@ int main(int argc, char** argv)
         }
         {
             World w;
+            const DocumentAnchor source{"other", {.path = "src/a.cpp", .revision = "r1", .quote = "return 7;", .prefix = {}, .suffix = {}, .blockId = "b1", .textId = {}}};
+            CHECK(w.store.putItem("review", "reviewer", {item("cross", "note", "Reference"), {}, {}, {source}}));
+            SnapshotSpec spec;
+            spec.store = &w.store;
+            const Resp snapshot{layeredJson(spec, w.index)};
+            const auto saved = arrayOf(snapshot.root["layers"]["review"]).at(0).value();
+            const QueryServer server(w.doc);
+            const auto current = ask(server, R"({"op":"layer","layer":"review"})");
+            const auto projected = current->entries().at(0).value();
+            CHECK_EQ(simdjson::minify(saved), simdjson::minify(projected));
+            const auto address = arrayOf(projected["sourceAnchors"]).at(0).value();
+            CHECK_EQ(std::string_view{address["document"]}, "other");
+            CHECK_EQ(std::string_view{address["source"]["quote"]}, "return 7;");
+        }
+        {
+            World w;
             const LayerMeta meta{"Deficiencies", "Known gaps in the sample", "test gate"};
             w.doc.setLayerMeta("deficiencies", meta);
             CHECK(w.store.putItem("deficiencies", "gate", {item("gap", "defect", "Review layering"), R"({"severity":2})", "markdown"}));

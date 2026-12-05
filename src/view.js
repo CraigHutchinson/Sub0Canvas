@@ -1369,7 +1369,7 @@ function mountCanvasViewer(host, options = {}) {
         // Lines flagged by the open item's anchors (so the code view shows where a layer item lands too).
         const open = findItem(state.item);
         const marks = new Map();
-        if (open) for (const a of M.fanOut(doc, state.turn, open.item).anchors) if (a.resolved.path === path) marks.set(a.resolved.line, open.layer);
+        if (open) for (const a of M.fanOut(doc, state.turn, open.item).anchors) if (a.resolved.status !== 'unplaced' && a.resolved.path === path) marks.set(a.resolved.line, open.layer);
         const lineItems = M.lineAnchored(doc, state.turn).filter((hit) => hit.anchor.path === path);
         for (const hit of lineItems) if (!marks.has(hit.anchor.line)) marks.set(hit.anchor.line, hit.layer);
 
@@ -1563,6 +1563,7 @@ function mountCanvasViewer(host, options = {}) {
 
     function anchorTitle(a) {
         const r = a.resolved;
+        if (r.status === 'unplaced') return `${a.anchor.document} · ${r.path}${r.line ? ':' + r.line : ''}`;
         const where = r.block ? `${r.block.name} (${r.block.id}, ${linesLabel(r)})` : `${r.path}:${r.line}`;
         return `${where}${a.anchor.confidence && a.anchor.confidence !== 'exact' ? ` · ${a.anchor.confidence}` : ''}`;
     }
@@ -1575,12 +1576,14 @@ function mountCanvasViewer(host, options = {}) {
         const cur = fan.anchors[k];
         const r = cur.resolved;
         const step = (d) => set({ a: (k + d + fan.anchors.length) % fan.anchors.length });
-        const lines = M.fileLines(doc, state.turn, r.path);
         let snippet;
-        if (r.status === 'orphan' || r.status === 'unknown') {
+        if (r.status === 'unplaced') {
+            snippet = h('div', { class: 'snippet' }, h('p', null, 'Source location requires resolution in this document.'));
+        } else if (r.status === 'orphan' || r.status === 'unknown') {
             snippet = h('div', { class: 'snippet orphan' }, h('p', null, `Block ${r.orphanId} has no live successor at turn ${state.turn}. `,
                 h('button', { class: 'btn small', onclick: () => selectBlock(r.orphanId) }, `History of ${r.orphanId}`)));
         } else {
+            const lines = M.fileLines(doc, state.turn, r.path);
             const from = r.block ? r.first : Math.max(1, r.line - 3), to = r.block ? r.last : Math.min(lines.length, r.line + 3);
             const hot = r.status === 'live' || r.status === 'line' ? cur.anchor.line : -1;
             const rows = [];
@@ -1603,9 +1606,10 @@ function mountCanvasViewer(host, options = {}) {
                     h('button', { class: 'btn icon', title: 'Previous anchor', onclick: () => step(-1) }, '◀'),
                     h('span', null, `anchor ${k + 1} of ${fan.anchors.length}`),
                     h('button', { class: 'btn icon', title: 'Next anchor', onclick: () => step(1) }, '▶')) : null,
-                h('span', { class: 'where' }, r.path, cur.anchor.column ? `:${r.line}:${cur.anchor.column}` : `:${r.line}`),
+                h('span', { class: 'where' }, cur.anchor.document ? `${cur.anchor.document} · ` : '', r.path,
+                    r.line ? `:${r.line}${cur.anchor.column ? ':' + cur.anchor.column : ''}` : ''),
                 r.block ? h('button', { class: 'btn small', onclick: () => selectBlock(r.block.id) }, `${r.block.id} ${blockLabel(r.block)}`) : null,
-                cur.anchor.confidence !== 'exact' ? h('span', { class: `note conf-${cur.anchor.confidence}` }, cur.anchor.confidence) : null,
+                cur.anchor.confidence && cur.anchor.confidence !== 'exact' ? h('span', { class: `note conf-${cur.anchor.confidence}` }, cur.anchor.confidence) : null,
                 statusNote(r, cur.anchor),
                 r.block ? h('button', { class: 'btn small', onclick: () => set({ centre: 'code', file: r.path, block: r.block.id }) }, 'Open in code') : null),
             snippet,
@@ -1617,7 +1621,7 @@ function mountCanvasViewer(host, options = {}) {
                         h('span', { class: 'ln' }, `${a.resolved.line}${a.anchor.column ? ':' + a.anchor.column : ''}`),
                         h('span', null, a.resolved.block ? a.resolved.block.name : '—'),
                         a.resolved.status !== 'live' ? h('span', { class: `tag st-${a.resolved.status}` }, a.resolved.status) : null,
-                        a.anchor.confidence !== 'exact' ? h('span', { class: 'tag' }, a.anchor.confidence) : null);
+                        a.anchor.confidence && a.anchor.confidence !== 'exact' ? h('span', { class: 'tag' }, a.anchor.confidence) : null);
                 })))) : null);
     }
 

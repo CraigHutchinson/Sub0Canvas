@@ -1,6 +1,7 @@
 // The snapshot writer: `layered-doc-1` (docs/LAYERED_DOCUMENT.md), through the one projection (projection.hpp).
 #include "sub0canvas/doc_layers.hpp"
 
+#include "anchor_json.hpp"
 #include "projection.hpp"
 #include "sub0canvas/content_id.hpp"
 #include "sub0canvas/store.hpp"
@@ -142,6 +143,7 @@ void writeStoredLayerItemMembers(json::Writer& w, const Store& store, const Stor
                                  std::span<const std::string> hiddenPrefixes, const Store* visibilityAuthority, const LinkHealthContext* linkContext)
 {
     writeLayerItemMembers(w, item.item, number);
+    writeDocumentAnchors(w, store.sourceAnchors(item));
     w.kv("source", item.source).kv("state", stateName(item.state)).key("tags").beginArray();
     for (const auto& tag : item.tags) w.str(tag);
     w.endArray();

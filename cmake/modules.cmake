@@ -40,8 +40,8 @@ sub0canvas_module(source
   HEADERS source.hpp memory_source.hpp)
 
 sub0canvas_module(layers
-  SOURCES layer.cpp
-  HEADERS layer.hpp layer_json.hpp
+  SOURCES layer.cpp source_anchor.cpp
+  HEADERS layer.hpp layer_json.hpp source_anchor.hpp anchor_json.hpp
   DEPENDS support)
 
 sub0canvas_module(folding
@@ -123,7 +123,7 @@ sub0canvas_module(query
 
 sub0canvas_module(review
   SOURCES anchor.cpp resolver.cpp claims.cpp view.cpp session.cpp scope_removal.cpp
-  HEADERS anchor.hpp anchor_json.hpp resolver.hpp claims.hpp view.hpp session.hpp scope_removal.hpp
+  HEADERS anchor.hpp resolver.hpp claims.hpp view.hpp session.hpp scope_removal.hpp
   DEPENDS identity layers log store history git replies folding support
   TESTS test_claims test_resolver test_views_sessions test_scope_removal
   BENCH "claims " "resolver " "session ")

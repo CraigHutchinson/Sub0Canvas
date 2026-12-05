@@ -47,8 +47,9 @@ use the `next` of the previous page; `next` is `null` on the last page). Every l
 Outgoing links carry `kind`, `key` and derived `health`, with a `seen` receipt when the target is in scope. The query visibility policy withholds links to known private items and backlinks from private items.
 `backlinks` returns `not-found` for hidden and absent targets. Restart a paginated backlink read if `at` changes, since removing a link can move later entries.
 
-Health is `ok`, `stale`, `retired`, `missing`, `elsewhere` or `unversioned`. The source index, where attached, determines whether
-all of a target's anchors are orphaned. The report includes stale, missing and retired links as required by policy, endpoint layer violations, cycles
+Health is `ok`, `stale`, `retired`, `missing`, `elsewhere` or `unversioned`. An attached source index can establish that all of a target's local
+anchors are orphaned. A qualified source anchor awaiting placement keeps the item's source status open. The report includes stale, missing and retired
+links as required by policy, endpoint layer violations, cycles
 and missing required relations. An outside endpoint leaves the relation unchecked. Treat the report cursor as an offset in one cut and restart the
 read if `at` changes. For a focused check after a target changes, use `backlinks` with `health:true`.
 
@@ -108,6 +109,14 @@ blocks. Store events remain the authority for policy-filtered activity. The docu
 whose URL names the immutable publication and its complete event frontier. Reopening the same served archive, including after restarting the server,
 restores the saved turn and source. An unavailable publication reports an unavailable pin. Live providers still support session pins.
 
+
+### Document-qualified source anchors
+
+A layer item can include a `sourceAnchors` array alongside its local anchors. Each entry has a `document` ID and a `source` object with the
+observed path, revision, optional quote and surrounding text, and optional position and block ID. Snapshot, query and scoped reads carry the
+same address. The resolver can follow block identity inside the origin document. For a different document it searches the named file using the
+quote and context. It reports a probable location or an orphan and grants no edit authority. The browser displays the origin and path until
+the native resolver supplies a placement.
 
 ### Scoped document layers
 

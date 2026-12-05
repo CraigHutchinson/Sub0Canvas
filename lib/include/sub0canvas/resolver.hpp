@@ -208,10 +208,13 @@ public:
 
     /// Resolve one anchor. Deterministic: the same anchor, document and policy give the same bytes.
     [[nodiscard]] Resolution resolve(const SourceAnchor& anchor);
+    /// Resolves by quote and context when the origin and receiving document IDs differ.
+    [[nodiscard]] Resolution resolve(const DocumentAnchor& anchor, std::string_view receivingDocument);
     [[nodiscard]] const ResolveStats& stats() const { return stats_; }
     [[nodiscard]] const ResolvePolicy& policy() const { return policy_; }
 
 private:
+    [[nodiscard]] Resolution resolve(const SourceAnchor& anchor, bool useIdentity);
     struct Prepared;
     [[nodiscard]] Prepared* prepare(const std::string& path);
     const AnchorDocument& document_;

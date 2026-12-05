@@ -1,6 +1,7 @@
 #include "sub0canvas/store.hpp"
 #include "sub0canvas/content_id.hpp"
 
+#include "anchor_json.hpp"
 #include "json_util.hpp"
 #include "layer_json.hpp"
 #include "tag_visibility.hpp"
@@ -79,8 +80,16 @@ auto findLink(auto& links, std::string_view kind, std::string_view key)
     return std::ranges::find_if(links, [&](const Link& link) { return link.kind == kind && link.key == key; });
 }
 
-// Legacy links keep their original footprint. Slots are aligned with each source's
-// outgoing links, and the table exists only once a receipt has been recorded.
+// Keep qualified addresses off the hot replay footprint of items with only local anchors.
+using SourceAnchors = std::unordered_map<const StoredItem*, std::vector<DocumentAnchor>>;
+
+void setSourceAnchors(StoreState& state, const StoredItem& item, std::vector<DocumentAnchor> anchors)
+{
+    if (!anchors.empty()) state.ext<SourceAnchors>().insert_or_assign(&item, std::move(anchors));
+    else if (state.extIf<SourceAnchors>()) state.ext<SourceAnchors>().erase(&item);
+}
+
+// Slots are aligned with each source's outgoing links.
 using Receipts = std::unordered_map<const StoredItem*, std::vector<std::string>>;
 
 void setReceipt(StoreState& state, const StoredItem& item, std::size_t slot, std::string receipt)
@@ -92,6 +101,14 @@ void setReceipt(StoreState& state, const StoredItem& item, std::size_t slot, std
 }
 
 }  // namespace
+
+std::span<const DocumentAnchor> StoreState::sourceAnchors(const StoredItem& item) const
+{
+    const auto* anchors = extIf<SourceAnchors>();
+    if (!anchors) return {};
+    const auto found = anchors->find(&item);
+    return found == anchors->end() ? std::span<const DocumentAnchor>{} : std::span<const DocumentAnchor>{found->second};
+}
 
 std::string_view StoreState::linkReceipt(const StoredItem& item, std::size_t slot) const
 {
@@ -193,7 +210,7 @@ void writeAnchors(json::Writer& w, const std::vector<Anchor>& anchors)
     w.endArray();
 }
 
-std::string targetFingerprint(const StoredItem& target, const LinkRule& rule)
+std::string targetFingerprint(const Store& store, const StoredItem& target, const LinkRule& rule)
 {
     if (!rule.trackStaleness) return {};
     json::Writer w;
@@ -201,7 +218,11 @@ std::string targetFingerprint(const StoredItem& target, const LinkRule& rule)
     const auto wants = [&](LinkField field) { return std::ranges::find(rule.fields, field) != rule.fields.end(); };
     if (wants(LinkField::title)) w.kv("title", target.item.title);
     if (wants(LinkField::detail)) w.kv("detail", target.item.detail);
-    if (wants(LinkField::anchors)) { w.key("anchors"); writeAnchors(w, target.item.anchors); }
+    if (wants(LinkField::anchors)) {
+        w.key("anchors");
+        writeAnchors(w, target.item.anchors);
+        writeDocumentAnchors(w, store.sourceAnchors(target));
+    }
     if (wants(LinkField::kind)) w.kv("kind", target.item.kind);
     if (wants(LinkField::layer)) w.kv("layer", target.item.layer);
     if (wants(LinkField::data)) w.kvRaw("data", target.data.empty() ? "{}" : target.data);
@@ -258,6 +279,7 @@ void reducePut(StoreState& s, const Event& e)
     if (e.subject.empty()) { ++s.skipped; return; }
     std::string layer, source, kind, title, detail, format, data;
     std::vector<Anchor> anchors;
+    std::vector<DocumentAnchor> sources;
     const bool ok = readPayload(s, e, [&](simdjson::ondemand::object& obj) {
         for (auto f : obj) {
             const std::string_view k = json::keyOf(f);
@@ -269,6 +291,7 @@ void reducePut(StoreState& s, const Event& e)
             else if (k == "detail") detail = json::toString(v);
             else if (k == "detailFormat") format = json::toString(v);
             else if (k == "anchors") readAnchors(v.value(), anchors);
+            else if (k == "sourceAnchors") readDocumentAnchors(v.value(), sources);
             else if (k == "data") data = rawValue(v.raw_json());
         }
     });
@@ -286,6 +309,7 @@ void reducePut(StoreState& s, const Event& e)
     it->item.title = std::move(title);
     it->item.detail = std::move(detail);
     it->item.anchors = std::move(anchors);
+    setSourceAnchors(s, *it, std::move(sources));
     it->detailFormat = std::move(format);
     it->data = std::move(data);
     it->updated = stampOf(e);
@@ -424,6 +448,7 @@ void readStamp(simdjson::ondemand::value v, Stamp& out)
 void readItem(simdjson::ondemand::value v, StoreState& s, const std::string& layer)
 {
     StoredItem item;
+    std::vector<DocumentAnchor> sources;
     std::vector<std::pair<std::size_t, std::string>> receipts;
     std::string key;
     for (auto f : v.get_object()) {
@@ -438,6 +463,7 @@ void readItem(simdjson::ondemand::value v, StoreState& s, const std::string& lay
         else if (k == "state") item.state = parseState(json::toString(fv)).value_or(ItemState::open);
         else if (k == "data") item.data = rawValue(fv.raw_json());
         else if (k == "anchors") readAnchors(fv.value(), item.item.anchors);
+        else if (k == "sourceAnchors") readDocumentAnchors(fv.value(), sources);
         else if (k == "created") readStamp(fv.value(), item.created);
         else if (k == "updated") readStamp(fv.value(), item.updated);
         else if (k == "tags") { for (auto t : fv.get_array()) item.tags.insert(json::toString(t.value())); }
@@ -468,6 +494,7 @@ void readItem(simdjson::ondemand::value v, StoreState& s, const std::string& lay
     item.item.key = made.item.key;
     item.item.layer = layer;
     made = std::move(item);
+    setSourceAnchors(s, made, std::move(sources));
     for (auto& [slot, seen] : receipts) setReceipt(s, made, slot, std::move(seen));
 }
 
@@ -572,6 +599,7 @@ Checkpoint Store::checkpoint() const
             w.endArray();
             w.key("anchors");
             writeAnchors(w, it->item.anchors);
+            writeDocumentAnchors(w, sourceAnchors(*it));
             if (!it->data.empty()) w.kvRaw("data", it->data);
             writeStampFull(w, "created", it->created);
             writeStampFull(w, "updated", it->updated);
@@ -811,6 +839,7 @@ std::string putPayload(const std::string& layer, const std::string& source, cons
     w.beginObject().kv("layer", layer).kv("source", source).kv("kind", in.item.kind).kv("title", in.item.title).kv("detail", in.item.detail);
     if (!in.detailFormat.empty()) w.kv("detailFormat", in.detailFormat);
     if (!in.item.anchors.empty()) { w.key("anchors"); writeAnchors(w, in.item.anchors); }
+    writeDocumentAnchors(w, in.sourceAnchors);
     if (!in.data.empty()) w.kvRaw("data", in.data);
     w.endObject();
     return w.take();
@@ -824,10 +853,11 @@ bool sameAnchors(const std::vector<Anchor>& a, const std::vector<Anchor>& b)
     });
 }
 
-bool sameContent(const StoredItem& cur, const std::string& layer, const std::string& source, const ItemInput& in)
+bool sameContent(const Store& store, const StoredItem& cur, const std::string& layer, const std::string& source, const ItemInput& in)
 {
     return cur.item.layer == layer && cur.source == source && cur.item.kind == in.item.kind && cur.item.title == in.item.title &&
-           cur.item.detail == in.item.detail && cur.detailFormat == in.detailFormat && cur.data == in.data && sameAnchors(cur.item.anchors, in.item.anchors);
+           cur.item.detail == in.item.detail && cur.detailFormat == in.detailFormat && cur.data == in.data && sameAnchors(cur.item.anchors, in.item.anchors) &&
+           std::ranges::equal(store.sourceAnchors(cur), in.sourceAnchors);
 }
 
 bool isJsonObject(std::string_view text)
@@ -861,10 +891,10 @@ PutResult Store::putLayer(const std::string& layer, const std::string& source, c
         const std::string& key = in.item.key;
         if (key.empty()) { ++r.rejected; continue; }
         StoredItem* cur = state_.find(key);
-        if (cur != nullptr && sameContent(*cur, layer, source, in)) {
+        if (cur != nullptr && sameContent(*this, *cur, layer, source, in)) {
             ++r.unchanged;   // the stored data was validated when it came in, so an unchanged item costs no parse
         } else {
-            if (!in.data.empty() && !isJsonObject(in.data)) {
+            if ((!in.data.empty() && !isJsonObject(in.data)) || !std::ranges::all_of(in.sourceAnchors, validDocumentAnchor)) {
                 ++r.rejected;
                 if (cur != nullptr) cur->touchedBy = epoch_;   // offered, only unusable: not vanished
                 continue;
@@ -898,8 +928,10 @@ std::expected<PutOutcome, std::string> Store::putItem(const std::string& layer, 
     const std::string& key = in.item.key;
     if (key.empty()) return std::unexpected("an item needs a key");
     const StoredItem* cur = state_.find(key);
-    if (cur != nullptr && sameContent(*cur, layer, source, in)) return PutOutcome::unchanged;
+    if (cur != nullptr && sameContent(*this, *cur, layer, source, in)) return PutOutcome::unchanged;
     if (!in.data.empty() && !isJsonObject(in.data)) return std::unexpected("the item's data is not a JSON object");
+    if (!std::ranges::all_of(in.sourceAnchors, validDocumentAnchor))
+        return std::unexpected("a source anchor needs a document, path and revision");
     const bool isNew = cur == nullptr;
     (void)emit(std::string{kPut}, key, putPayload(layer, source, in));
     return isNew ? PutOutcome::created : PutOutcome::updated;
@@ -988,7 +1020,7 @@ std::expected<bool, std::string> Store::link(const std::string& key, const std::
     if (it == nullptr) return std::unexpected(std::format("no item {}", key));
     const auto prior = findLink(it->links, kind, target);
     const StoredItem* found = item(target);
-    const std::string seen = found ? targetFingerprint(*found, linkPolicy().rule(kind)) : std::string{};
+    const std::string seen = found ? targetFingerprint(*this, *found, linkPolicy().rule(kind)) : std::string{};
     if (prior != it->links.end() && linkReceipt(*it, static_cast<std::size_t>(prior - it->links.begin())) == seen) return false;
     const bool versioned = !seen.empty() || prior != it->links.end();
     json::Writer w;
@@ -1043,10 +1075,10 @@ LinkHealth Store::linkHealth(const Link& link, std::string_view seen, const Link
     if (context.inScope && !context.inScope(link.key)) return LinkHealth::elsewhere;
     const StoredItem* target = item(link.key);
     if (!target) return link.key.contains(':') ? LinkHealth::elsewhere : LinkHealth::missing;
-    if (target->state == ItemState::dropped || (context.resolves && isOrphaned(*target, context.resolves))) return LinkHealth::retired;
+    if (target->state == ItemState::dropped || (context.resolves && sourceAnchors(*target).empty() && isOrphaned(*target, context.resolves))) return LinkHealth::retired;
     const auto& rule = linkPolicy().rule(link.kind);
     if (seen.empty() || !rule.trackStaleness) return LinkHealth::unversioned;
-    return seen == targetFingerprint(*target, rule) ? LinkHealth::ok : LinkHealth::stale;
+    return seen == targetFingerprint(*this, *target, rule) ? LinkHealth::ok : LinkHealth::stale;
 }
 
 bool Store::matches(const StoredItem& it, const Query& q) const
@@ -1121,6 +1153,7 @@ std::string Store::snapshotJson(const Query& q) const
             w.endArray();
             w.key("anchors");
             writeAnchors(w, it->item.anchors);
+            writeDocumentAnchors(w, sourceAnchors(*it));
             if (!it->data.empty()) w.kvRaw("data", it->data);
             writeStamp(w, "created", it->created);
             writeStamp(w, "updated", it->updated);

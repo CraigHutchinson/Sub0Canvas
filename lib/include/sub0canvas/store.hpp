@@ -7,6 +7,7 @@
 #include "sub0canvas/event.hpp"
 #include "sub0canvas/frontier.hpp"
 #include "sub0canvas/link_policy.hpp"
+#include "sub0canvas/source_anchor.hpp"
 
 #include <any>
 #include <cstdint>
@@ -62,6 +63,7 @@ struct ItemInput
     LayerItem item;
     std::string data;           ///< a JSON object, kind-specific (coverage, durations, a project field): A4, R-EXP-2. Empty: none
     std::string detailFormat;   ///< `text` (the default when empty) or `markdown` (A4)
+    std::vector<DocumentAnchor> sourceAnchors{};  ///< durable source addresses with an explicit origin document
 };
 
 /// An item as the store holds it: the `LayerItem` (unchanged), and the fields the backbone adds.
@@ -110,6 +112,7 @@ public:
     void moveToLayer(StoredItem& item, const std::string& layer);
     /// Adds a link and its reverse entry, or replaces its receipt when restating an existing edge.
     [[nodiscard]] bool addLink(StoredItem& item, Link link, std::optional<std::string> seen = std::nullopt);
+    [[nodiscard]] std::span<const DocumentAnchor> sourceAnchors(const StoredItem& item) const;
     [[nodiscard]] std::string_view linkReceipt(const StoredItem& item, std::size_t slot) const;
     /// Removes a link (and its reverse entry); false when it was not stated.
     [[nodiscard]] bool removeLink(StoredItem& item, const Link& link);
@@ -256,6 +259,8 @@ public:
         std::span<const Link> targets, const std::string& actor);
     [[nodiscard]] LinkHealth linkHealth(const Link& link, std::string_view seen = {}, const LinkHealthContext& context = {}) const;
     /// The receipt for an outgoing slot, or an empty view for unversioned links.
+    /// The addresses supplied by the producer. The span is valid until the item is updated or the store is rebuilt.
+    [[nodiscard]] std::span<const DocumentAnchor> sourceAnchors(const StoredItem& item) const { return state_.sourceAnchors(item); }
     [[nodiscard]] std::string_view linkReceipt(const StoredItem& source, std::size_t slot) const { return state_.linkReceipt(source, slot); }
     /// Audits a selected cut. An unchecked endpoint outside the selection does not fail a requirement.
     [[nodiscard]] std::vector<LinkFinding> auditLinks(const Query& selection = {}, const LinkHealthContext& context = {}) const;

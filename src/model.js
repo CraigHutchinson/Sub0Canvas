@@ -116,7 +116,12 @@
             number: Number.isInteger(it.number) ? it.number : i + 1,
             tags: Array.isArray(it.tags) ? it.tags.filter((tag) => typeof tag === 'string') : [],
             links: Array.isArray(it.links) ? it.links.filter((link) => typeof link?.kind === 'string' && typeof link.key === 'string') : [],
-            anchors: (it.anchors || []).map((a) => ({ blockId: a.blockId || '', path: a.path || '', line: a.line || 0, confidence: a.confidence || 'none', ...a })),
+            anchors: [
+                ...(it.anchors || []).map((a) => ({ blockId: a.blockId || '', path: a.path || '', line: a.line || 0, confidence: a.confidence || 'none', ...a })),
+                ...(Array.isArray(it.sourceAnchors) ? it.sourceAnchors : [])
+                    .filter((a) => typeof a?.document === 'string' && a.document && typeof a.source?.path === 'string' && a.source.path)
+                    .map(({ document, source }) => ({ document, source, path: source.path, line: source.line || 0, column: source.column || 0 })),
+            ],
         }))]));
     }
 
@@ -233,6 +238,7 @@
                 entry.itemsById.set(item.id, entry.itemsById.has(item.id) ? null : { layer, item });
                 item.anchors.forEach((anchor, anchorIndex) => {
                     const r = resolveAnchorIn(entry, anchor);
+                    if (r.status === 'unplaced') return;
                     const key = r.block ? r.block.id : r.orphanId ? `orphan:${r.orphanId}` : `line:${anchor.path}`;
                     if (!entry.attached.has(key)) entry.attached.set(key, []);
                     entry.attached.get(key).push({ layer, item, anchor, anchorIndex, resolved: r });
@@ -274,6 +280,7 @@
      * when it still falls in it); a block-less anchor is a path and line of the revision it was found in.
      */
     function resolveAnchorIn(entry, anchor) {
+        if (anchor.document) return { block: null, via: [], status: 'unplaced', path: anchor.path, line: anchor.line };
         if (anchor.blockId) {
             const r = resolveIdIn(entry, anchor.blockId);
             if (r.block) {
@@ -369,7 +376,7 @@
         const anchors = item.anchors.map((anchor, anchorIndex) => ({ anchor, anchorIndex, resolved: resolveAnchorIn(entry, anchor) }));
         const files = new Map();
         for (const a of anchors) {
-            const p = a.resolved.path || '(no path)';
+            const p = a.anchor.document ? `${a.anchor.document} · ${a.resolved.path}` : a.resolved.path || '(no path)';
             if (!files.has(p)) files.set(p, []);
             files.get(p).push(a);
         }
@@ -480,7 +487,7 @@
         const info = items.map((it) => ({
             it,
             words: tokens(it.title || ''),
-            blocks: new Set(it.anchors.map((a) => resolveAnchorIn(entry, a)).map((r) => r.block?.id || `${r.path}:${r.line}`)),
+            blocks: new Set(it.anchors.filter((a) => !a.document).map((a) => resolveAnchorIn(entry, a)).map((r) => r.block?.id || `${r.path}:${r.line}`)),
         }));
         const parent = info.map((_, i) => i);
         const find = (i) => (parent[i] === i ? i : (parent[i] = find(parent[i])));
@@ -510,7 +517,7 @@
         const anchors = [];
         for (const it of items)
             for (const a of it.anchors) {
-                const k = `${a.blockId}|${a.path}|${a.line}|${a.column || 0}`;
+                const k = a.document ? JSON.stringify([a.document, a.source]) : `${a.blockId}|${a.path}|${a.line}|${a.column || 0}`;
                 if (!seen.has(k)) { seen.add(k); anchors.push(a); }
             }
         return {
@@ -536,7 +543,7 @@
         const done = new Set();
         item.anchors.forEach((anchor, anchorIndex) => {
             const fix = anchor.fix || item.fix;
-            if (!fix) return;
+            if (!fix || anchor.document) return;
             const r = resolveAnchorIn(entry, anchor);
             const lines = fileLines(doc, turn, r.path);
             const line = r.status === 'live' || r.status === 'line' ? anchor.line : r.line;
