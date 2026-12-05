@@ -1,4 +1,5 @@
 #include "sub0canvas/store.hpp"
+#include "sub0canvas/content_id.hpp"
 
 #include "json_util.hpp"
 #include "layer_json.hpp"
@@ -71,18 +72,66 @@ void StoreState::moveToLayer(StoredItem& item, const std::string& layer)
     layers[layer].push_back(&item);
 }
 
-bool StoreState::addLink(StoredItem& item, Link link)
+namespace {
+
+auto findLink(auto& links, std::string_view kind, std::string_view key)
 {
-    if (std::find(item.links.begin(), item.links.end(), link) != item.links.end()) return false;
+    return std::ranges::find_if(links, [&](const Link& link) { return link.kind == kind && link.key == key; });
+}
+
+// Legacy links keep their original footprint. Slots are aligned with each source's
+// outgoing links, and the table exists only once a receipt has been recorded.
+using Receipts = std::unordered_map<const StoredItem*, std::vector<std::string>>;
+
+void setReceipt(StoreState& state, const StoredItem& item, std::size_t slot, std::string receipt)
+{
+    if (receipt.empty() && state.linkReceipt(item, slot).empty()) return;
+    auto& values = state.ext<Receipts>()[&item];
+    if (values.size() <= slot) values.resize(slot + 1);
+    values[slot] = std::move(receipt);
+}
+
+}  // namespace
+
+std::string_view StoreState::linkReceipt(const StoredItem& item, std::size_t slot) const
+{
+    const auto* receipts = extIf<Receipts>();
+    if (!receipts) return {};
+    const auto found = receipts->find(&item);
+    if (found == receipts->end() || slot >= found->second.size()) return {};
+    return found->second[slot];
+}
+
+bool StoreState::addLink(StoredItem& item, Link link, std::optional<std::string> seen)
+{
+    const auto found = findLink(item.links, link.kind, link.key);
+    const auto slot = static_cast<std::size_t>(found - item.links.begin());
+    if (found != item.links.end()) {
+        if (!seen || *seen == linkReceipt(item, slot)) return false;
+        setReceipt(*this, item, slot, std::move(*seen));
+        return true;
+    }
     backlinks[link.key].push_back({item.item.key, link.kind});
     item.links.push_back(std::move(link));
+    if (seen) setReceipt(*this, item, slot, std::move(*seen));
     return true;
 }
 
 bool StoreState::removeLink(StoredItem& item, const Link& link)
 {
-    const auto it = std::find(item.links.begin(), item.links.end(), link);
+    const auto it = findLink(item.links, link.kind, link.key);
     if (it == item.links.end()) return false;
+    if (extIf<Receipts>()) {
+        auto& receipts = ext<Receipts>();
+        const auto row = receipts.find(&item);
+        const auto slot = static_cast<std::size_t>(it - item.links.begin());
+        if (row != receipts.end() && slot < row->second.size()) {
+            auto& values = row->second;
+            values.erase(values.begin() + static_cast<std::ptrdiff_t>(slot));
+            while (!values.empty() && values.back().empty()) values.pop_back();
+            if (values.empty()) receipts.erase(row);
+        }
+    }
     item.links.erase(it);
     auto& back = backlinks[link.key];
     const auto b = std::find_if(back.begin(), back.end(), [&](const Backlink& x) { return x.fromKey == item.item.key && x.kind == link.kind; });
@@ -92,21 +141,10 @@ bool StoreState::removeLink(StoredItem& item, const Link& link)
 
 // ---- the registry and the core reducers --------------------------------------------------------------------------------------------------------------
 
-bool ReducerRegistry::add(std::string kind, Reducer reducer)
-{
-    return reducers_.try_emplace(std::move(kind), std::move(reducer)).second;
-}
-
-const Reducer* ReducerRegistry::find(std::string_view kind) const
-{
-    const auto it = reducers_.find(kind);
-    return it == reducers_.end() ? nullptr : &it->second;
-}
-
 namespace {
 
 constexpr std::string_view kPut = "item.put@1", kState = "item.state@1", kTag = "item.tag@1", kUntag = "item.untag@1", kLink = "item.link@1",
-                           kUnlink = "item.unlink@1";
+                           kLinkSeen = "item.link@2", kUnlink = "item.unlink@1";
 
 Stamp stampOf(const Event& e) { return {e.writer, e.lamport, e.time}; }
 
@@ -153,6 +191,47 @@ void writeAnchors(json::Writer& w, const std::vector<Anchor>& anchors)
         w.endObject();
     }
     w.endArray();
+}
+
+std::string targetFingerprint(const StoredItem& target, const LinkRule& rule)
+{
+    if (!rule.trackStaleness) return {};
+    json::Writer w;
+    w.beginObject();
+    const auto wants = [&](LinkField field) { return std::ranges::find(rule.fields, field) != rule.fields.end(); };
+    if (wants(LinkField::title)) w.kv("title", target.item.title);
+    if (wants(LinkField::detail)) w.kv("detail", target.item.detail);
+    if (wants(LinkField::anchors)) { w.key("anchors"); writeAnchors(w, target.item.anchors); }
+    if (wants(LinkField::kind)) w.kv("kind", target.item.kind);
+    if (wants(LinkField::layer)) w.kv("layer", target.item.layer);
+    if (wants(LinkField::data)) w.kvRaw("data", target.data.empty() ? "{}" : target.data);
+    if (wants(LinkField::state)) w.kv("state", stateName(target.state));
+    return contentId(w.endObject().view());
+}
+
+bool validSeen(std::string_view seen)
+{
+    return seen.empty() || (seen.size() == 40 && seen.find_first_not_of("0123456789abcdef") == std::string_view::npos);
+}
+
+Link readLink(simdjson::ondemand::object object, std::optional<std::string>& seen)
+{
+    Link link;
+    for (auto lf : object) {
+        const auto key = json::keyOf(lf);
+        auto value = lf.value();
+        if (key == "kind") link.kind = json::toString(value);
+        else if (key == "key") link.key = json::toString(value);
+        else if (key == "seen") seen = json::toString(value);
+    }
+    return link;
+}
+
+void writeLink(json::Writer& w, const Link& link, std::string_view seen)
+{
+    w.beginObject().kv("kind", link.kind).kv("key", link.key);
+    if (!seen.empty()) w.kv("seen", seen);
+    w.endObject();
 }
 
 void readAnchors(simdjson::ondemand::value v, std::vector<Anchor>& out)
@@ -246,30 +325,58 @@ void reduceLink(StoreState& s, const Event& e, bool add)
 {
     StoredItem* it = s.find(e.subject);
     Link link;
-    if (!readPayload(s, e, [&](simdjson::ondemand::object& obj) {
-            for (auto f : obj) {
-                const std::string_view k = json::keyOf(f);
-                auto v = f.value();
-                if (k == "kind") link.kind = json::toString(v);
-                else if (k == "key") link.key = json::toString(v);
-            }
-        })) return;
-    if (it == nullptr || link.kind.empty() || link.key.empty()) { ++s.skipped; return; }
-    if (add) (void)s.addLink(*it, std::move(link)); else (void)s.removeLink(*it, link);
+    std::optional<std::string> seen;
+    if (!readPayload(s, e, [&](simdjson::ondemand::object& obj) { link = readLink(obj, seen); })) return;
+    const bool restatement = e.kind == kLinkSeen;
+    if (it == nullptr || link.kind.empty() || link.key.empty() || (restatement && (!seen || !validSeen(*seen)))) {
+        ++s.skipped;
+        return;
+    }
+    if (add) (void)s.addLink(*it, std::move(link), restatement ? std::move(seen) : std::nullopt);
+    else (void)s.removeLink(*it, link);
+}
+
+const auto& coreReducers()
+{
+    static const std::array<std::pair<std::string_view, Reducer>, 7> reducers{{
+        {kPut, reducePut}, {kState, reduceState},
+        {kTag, [](StoreState& s, const Event& e) { reduceTag(s, e, true); }},
+        {kUntag, [](StoreState& s, const Event& e) { reduceTag(s, e, false); }},
+        {kLink, [](StoreState& s, const Event& e) { reduceLink(s, e, true); }},
+        {kLinkSeen, [](StoreState& s, const Event& e) { reduceLink(s, e, true); }},
+        {kUnlink, [](StoreState& s, const Event& e) { reduceLink(s, e, false); }},
+    }};
+    return reducers;
 }
 
 }  // namespace
 
 ReducerRegistry ReducerRegistry::core()
 {
-    ReducerRegistry r;
-    (void)r.add(std::string{kPut}, reducePut);
-    (void)r.add(std::string{kState}, reduceState);
-    (void)r.add(std::string{kTag}, [](StoreState& s, const Event& e) { reduceTag(s, e, true); });
-    (void)r.add(std::string{kUntag}, [](StoreState& s, const Event& e) { reduceTag(s, e, false); });
-    (void)r.add(std::string{kLink}, [](StoreState& s, const Event& e) { reduceLink(s, e, true); });
-    (void)r.add(std::string{kUnlink}, [](StoreState& s, const Event& e) { reduceLink(s, e, false); });
-    return r;
+    ReducerRegistry result;
+    result.core_ = true;
+    return result;
+}
+
+bool ReducerRegistry::add(std::string kind, Reducer reducer)
+{
+    if (find(kind)) return false;
+    return reducers_.try_emplace(std::move(kind), std::move(reducer)).second;
+}
+
+const Reducer* ReducerRegistry::find(std::string_view kind) const
+{
+    if (core_) {
+        for (const auto& [name, reducer] : coreReducers())
+            if (kind == name) return &reducer;
+    }
+    const auto it = reducers_.find(kind);
+    return it == reducers_.end() ? nullptr : &it->second;
+}
+
+std::size_t ReducerRegistry::size() const
+{
+    return reducers_.size() + (core_ ? coreReducers().size() : 0);
 }
 
 // ---- the checkpoint ----------------------------------------------------------------------------------------------------------------------------------
@@ -317,6 +424,7 @@ void readStamp(simdjson::ondemand::value v, Stamp& out)
 void readItem(simdjson::ondemand::value v, StoreState& s, const std::string& layer)
 {
     StoredItem item;
+    std::vector<std::pair<std::size_t, std::string>> receipts;
     std::string key;
     for (auto f : v.get_object()) {
         const std::string_view k = json::keyOf(f);
@@ -335,13 +443,10 @@ void readItem(simdjson::ondemand::value v, StoreState& s, const std::string& lay
         else if (k == "tags") { for (auto t : fv.get_array()) item.tags.insert(json::toString(t.value())); }
         else if (k == "links") {
             for (auto l : fv.get_array()) {
-                Link link;
-                for (auto lf : l.get_object()) {
-                    const std::string_view lk = json::keyOf(lf);
-                    auto lv = lf.value();
-                    if (lk == "kind") link.kind = json::toString(lv);
-                    else if (lk == "key") link.key = json::toString(lv);
-                }
+                std::optional<std::string> seen;
+                Link link = readLink(l.get_object(), seen);
+                if (seen && !validSeen(*seen)) throw simdjson::simdjson_error(simdjson::TAPE_ERROR);
+                if (seen && !seen->empty()) receipts.emplace_back(item.links.size(), std::move(*seen));
                 item.links.push_back(std::move(link));
             }
         }
@@ -363,6 +468,7 @@ void readItem(simdjson::ondemand::value v, StoreState& s, const std::string& lay
     item.item.key = made.item.key;
     item.item.layer = layer;
     made = std::move(item);
+    for (auto& [slot, seen] : receipts) setReceipt(s, made, slot, std::move(seen));
 }
 
 /// Reads a checkpoint into `state` (which must be empty). With `meta`, also where it was taken and what it saw. The error names the first problem.
@@ -462,7 +568,7 @@ Checkpoint Store::checkpoint() const
             for (const std::string& t : it->tags) w.str(t);
             w.endArray();
             w.key("links").beginArray();
-            for (const Link& l : it->links) w.beginObject().kv("kind", l.kind).kv("key", l.key).endObject();
+            for (std::size_t slot = 0; slot < it->links.size(); ++slot) writeLink(w, it->links[slot], linkReceipt(*it, slot));
             w.endArray();
             w.key("anchors");
             writeAnchors(w, it->item.anchors);
@@ -880,10 +986,15 @@ std::expected<bool, std::string> Store::link(const std::string& key, const std::
     if (kind.empty() || target.empty()) return std::unexpected("a link names a kind and a target");
     const StoredItem* it = state_.find(key);
     if (it == nullptr) return std::unexpected(std::format("no item {}", key));
-    if (std::find(it->links.begin(), it->links.end(), Link{kind, target}) != it->links.end()) return false;
+    const auto prior = findLink(it->links, kind, target);
+    const StoredItem* found = item(target);
+    const std::string seen = found ? targetFingerprint(*found, linkPolicy().rule(kind)) : std::string{};
+    if (prior != it->links.end() && linkReceipt(*it, static_cast<std::size_t>(prior - it->links.begin())) == seen) return false;
+    const bool versioned = !seen.empty() || prior != it->links.end();
     json::Writer w;
-    w.beginObject().kv("kind", kind).kv("key", target).kv("actor", actor).endObject();
-    (void)emit(std::string{kLink}, key, w.take());
+    w.beginObject().kv("kind", kind).kv("key", target).kv("actor", actor);
+    if (versioned) w.kv("seen", seen);
+    (void)emit(std::string{versioned ? kLinkSeen : kLink}, key, w.endObject().take());
     return true;
 }
 
@@ -891,7 +1002,7 @@ std::expected<bool, std::string> Store::unlink(const std::string& key, const std
 {
     const StoredItem* it = state_.find(key);
     if (it == nullptr) return std::unexpected(std::format("no item {}", key));
-    if (std::find(it->links.begin(), it->links.end(), Link{kind, target}) == it->links.end()) return false;
+    if (findLink(it->links, kind, target) == it->links.end()) return false;
     json::Writer w;
     w.beginObject().kv("kind", kind).kv("key", target).kv("actor", actor).endObject();
     (void)emit(std::string{kUnlink}, key, w.take());
@@ -899,6 +1010,44 @@ std::expected<bool, std::string> Store::unlink(const std::string& key, const std
 }
 
 // ---- reads and the snapshot --------------------------------------------------------------------------------------------------------------------------
+
+std::expected<Store::PutLinksResult, std::string> Store::putLinks(const std::string& key, std::span<const std::string> kinds,
+    std::span<const Link> targets, const std::string& actor)
+{
+    const StoredItem* source = item(key);
+    if (!source) return std::unexpected(std::format("no item {}", key));
+    const std::set<std::string_view> managed(kinds.begin(), kinds.end());
+    if (managed.contains("") || managed.size() != kinds.size()) return std::unexpected("managed kinds must be nonempty and unique");
+    // The input may borrow source->links; make its selection independent of the writes.
+    const std::vector<Link> desired(targets.begin(), targets.end());
+    std::set<std::pair<std::string_view, std::string_view>> wanted;
+    for (const Link& target : desired)
+        if (target.key.empty() || !managed.contains(target.kind) || !wanted.emplace(target.kind, target.key).second)
+            return std::unexpected("each target needs a key and a unique managed relation");
+
+    std::vector<Link> removed;
+    for (const Link& prior : source->links)
+        if (managed.contains(prior.kind) && !wanted.contains({prior.kind, prior.key})) removed.push_back(prior);
+    PutLinksResult result;
+    for (const Link& target : desired) {
+        const bool existed = findLink(source->links, target.kind, target.key) != source->links.end();
+        if (link(key, target.kind, target.key, actor).value()) ++(existed ? result.restated : result.added);
+    }
+    for (const Link& prior : removed)
+        if (unlink(key, prior.kind, prior.key, actor).value()) ++result.removed;
+    return result;
+}
+
+LinkHealth Store::linkHealth(const Link& link, std::string_view seen, const LinkHealthContext& context) const
+{
+    if (context.inScope && !context.inScope(link.key)) return LinkHealth::elsewhere;
+    const StoredItem* target = item(link.key);
+    if (!target) return link.key.contains(':') ? LinkHealth::elsewhere : LinkHealth::missing;
+    if (target->state == ItemState::dropped || (context.resolves && isOrphaned(*target, context.resolves))) return LinkHealth::retired;
+    const auto& rule = linkPolicy().rule(link.kind);
+    if (seen.empty() || !rule.trackStaleness) return LinkHealth::unversioned;
+    return seen == targetFingerprint(*target, rule) ? LinkHealth::ok : LinkHealth::stale;
+}
 
 bool Store::matches(const StoredItem& it, const Query& q) const
 {
@@ -964,9 +1113,10 @@ std::string Store::snapshotJson(const Query& q) const
             for (const std::string& t : it->tags) w.str(t);
             w.endArray();
             w.key("links").beginArray();
-            for (const Link& l : it->links) {
-                if (!hiddenStoreItem(*this, q.hiddenTagPrefixes, l.key))
-                    w.beginObject().kv("kind", l.kind).kv("key", l.key).endObject();
+            for (std::size_t slot = 0; slot < it->links.size(); ++slot) {
+                const Link& link = it->links[slot];
+                if (!hiddenStoreItem(*this, q.hiddenTagPrefixes, link.key))
+                    writeLink(w, link, linkReceipt(*it, slot));
             }
             w.endArray();
             w.key("anchors");

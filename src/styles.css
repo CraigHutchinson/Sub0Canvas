@@ -161,6 +161,10 @@ h3 { font-size: 13px; margin: 18px 0 6px; }
 .card header { display: flex; gap: 8px; align-items: baseline; }
 .card .num { font-family: var(--mono); color: var(--muted); font-size: 12px; }
 .item-links { margin: 6px 0; padding-inline-start: 20px; overflow-wrap: anywhere; }
+.layer-link-report { margin: 8px 16px; font-size: 13px; }
+.layer-link-report summary { cursor: pointer; }
+.link-health { margin-inline-start: 6px; color: var(--muted); }
+.link-health.link-problem { color: #862e00; }
 .card .title { font-weight: 600; flex: 1; }
 .kind { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; border-radius: 4px; padding: 0 5px; background: var(--hover); color: var(--muted); }
 .k-error { color: var(--bad); } .k-warning { color: var(--warn); } .k-test { color: var(--l3); }

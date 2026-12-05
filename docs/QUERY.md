@@ -39,12 +39,18 @@ use the `next` of the previous page; `next` is `null` on the last page). Every l
 | `blocks` | `path` (required: one file) | `total`; `entries` the file's blocks `{id,path,name,signature,first,last}` in file order; cursor an offset |
 | `layers` | | `total`; `entries` `{name,items[,label,description,producer]}` |
 | `layer` | `layer`, `query{kinds,states,tags,sources,text}`, `count` | `total` (the layer's size), `matched` (only when `count` is true and the layer is within `maxScan`), `scanned`; `entries` the bundle's item `{id,number,kind,title,detail,anchors}` plus the store's `source`, `state`, `tags` and optional `links`, `data` and `detailFormat`. `number` is the item's place in its whole layer (what `READ ISSUE n` names), whatever the filter. Private tags (`hiddenTagPrefixes`) hide an item unless `query.tags` names the tag exactly (R-BB-10) |
-| `backlinks` | `key` (required, visible item ID) | `key`, `scanned`, `entries` of `{fromKey,kind}` in reverse-index order. Uses the `layer` page limits and `maxScan`. A page can be empty and still have a continuation cursor |
+| `backlinks` | `key` (required, visible item ID), `health` | `key`, `scanned`, `entries` of `{fromKey,kind}` in reverse-index order, with `health` per entry when requested. Uses the `layer` page limits and `maxScan`. A page can be empty and still have a continuation cursor |
+| `link-report` | | `total` and paged `{fromKey,kind,issue[,targetKey]}` findings for the current visible cut. Uses the `layer` page limits. Refuses a whole-document audit whose item, policy and link work exceeds `maxScan`. |
 | `events` | `source: index` (default), `from` | The bundle's index events and numeric `from`, `end`, `next`. Continue from `next` until it reaches `end` |
 | `events` | `source: store`, `frontier`, `cursor` | Visible unseen events as `eventJson` writes them. `next` is an opaque page token or `null`. Only the last page carries the store's `frontier` |
 
-Outgoing links are typed `{kind,key}` objects. The query visibility policy withholds links to known private items and backlinks from private items.
+Outgoing links carry `kind`, `key` and derived `health`, with a `seen` receipt when the target is in scope. The query visibility policy withholds links to known private items and backlinks from private items.
 `backlinks` returns `not-found` for hidden and absent targets. Restart a paginated backlink read if `at` changes, since removing a link can move later entries.
+
+Health is `ok`, `stale`, `retired`, `missing`, `elsewhere` or `unversioned`. The source index, where attached, determines whether
+all of a target's anchors are orphaned. The report includes stale, missing and retired links as required by policy, endpoint layer violations, cycles
+and missing required relations. An outside endpoint leaves the relation unchecked. Treat the report cursor as an offset in one cut and restart the
+read if `at` changes. For a focused check after a target changes, use `backlinks` with `health:true`.
 
 Store event reads start from an empty frontier unless the request supplies a Fabric `frontier-1` object. Clients that previously used a numeric
 `from` for the merged store use the frontier here. Use the same input frontier and `next` as `cursor` across all pages of one read. A page may have

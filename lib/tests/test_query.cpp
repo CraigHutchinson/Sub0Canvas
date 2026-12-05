@@ -492,7 +492,11 @@ int main(int argc, char** argv)
             const auto layer = ask(server, R"({"op":"layer","layer":"deficiencies"})");
             const auto projected = layer->entries().at(0).value();
             CHECK_EQ(simdjson::minify(saved), simdjson::minify(projected));
-            CHECK_EQ(simdjson::minify(projected["links"]), std::string{R"([{"kind":"discusses","key":"decision"}])"});
+            const auto link = arrayOf(projected["links"]).at(0).value();
+            CHECK_EQ(arrayOf(projected["links"]).size(), std::size_t{1});
+            CHECK_EQ(std::string_view{link["key"]}, "decision");
+            CHECK_EQ(std::string_view{link["health"]}, "retired");  // its test anchor is not in this index
+            CHECK_EQ(std::string_view{link["seen"]}.size(), std::size_t{40});
             CHECK_EQ(simdjson::minify(projected["data"]), std::string{R"({"severity":2})"});
             CHECK_EQ(std::string_view{projected["detailFormat"]}, "markdown");
             CHECK_EQ(std::string_view{projected["state"]}, "held");
@@ -509,6 +513,12 @@ int main(int argc, char** argv)
             const auto reverse = ask(server, R"({"op":"backlinks","key":"gap"})");
             CHECK_EQ(reverse->names("kind"), (Strings{"fixes", "tests"}));
             CHECK_EQ(reverse->entries().size(), std::size_t{2});
+            const auto assessed = ask(server, R"({"op":"backlinks","key":"gap","health":true})");
+            CHECK_EQ(assessed->names("health"), (Strings{"retired", "retired"}));
+            const auto report = ask(server, R"({"op":"link-report"})");
+            CHECK_EQ(report->names("issue"), (Strings{"retired", "retired", "retired"}));
+            CHECK(!std::string_view(report->text.data(), report->text.size()).contains("secret"));
+            CHECK_EQ(ask(bounded, R"({"op":"link-report"})")->errorCode(), "too-large");
             const auto clamped = ask(server, R"({"op":"backlinks","key":"gap","limit":10000})");
             CHECK(clamped->root["clamped"].get_bool().value());
             CHECK_EQ(clamped->num("limit"), 500);

@@ -484,7 +484,10 @@ test('a Deficiencies layer uses its metadata and links to exact items in the cur
     };
     turn.layers.deficiencies = [{
         id: 'gap', title: 'Review layering', state: 'held', tags: ['area/projection'], anchors: [],
-        links: [{ kind: 'discusses', key: 'decision' }, { kind: 'tests', key: 'missing' }, { kind: 'blocks', key: 'duplicate' }],
+        links: [
+            { kind: 'discusses', key: 'decision', health: 'stale' }, { kind: 'tests', key: 'missing', health: 'missing' },
+            { kind: 'blocks', key: 'duplicate', health: 'elsewhere' },
+        ],
     }];
     turn.layers.review = [
         { id: 'decision', title: 'Accepted fix', anchors: [] },
@@ -498,7 +501,10 @@ test('a Deficiencies layer uses its metadata and links to exact items in the cur
     assert.equal(part('nav').querySelector('iframe'), null);
     assert.match(part('centre').textContent, /Deficiencies.*Known gaps.*Test gate.*held.*area\/projection/);
     const links = part('centre').querySelector('.item-links');
-    assert.match(links.textContent, /tests missing.*blocks duplicate/);
+    assert.match(links.textContent, /Accepted fixStale.*tests missingMissing.*blocks duplicateOutside this view/);
+    const report = part('centre').querySelector('.layer-link-report');
+    assert.match(report.textContent, /Link issues \(2\).*decision · Stale.*missing · Missing/);
+    assert.doesNotMatch(report.textContent, /duplicate/);
     assert.equal(links.childNodes[1].querySelector('button'), null);
     assert.equal(links.childNodes[2].querySelector('button'), null);
     links.querySelector('button').click();

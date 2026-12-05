@@ -6,6 +6,7 @@
 #include "sub0canvas/layer.hpp"
 #include "sub0canvas/event.hpp"
 #include "sub0canvas/frontier.hpp"
+#include "sub0canvas/link_policy.hpp"
 
 #include <any>
 #include <cstdint>
@@ -14,6 +15,7 @@
 #include <map>
 #include <optional>
 #include <set>
+#include <span>
 #include <string>
 #include <string_view>
 #include <typeindex>
@@ -106,8 +108,9 @@ public:
     [[nodiscard]] StoredItem& create(std::string key, std::string layer);
     /// Moves an item to another layer (last in its order); a no-op for the layer it is in.
     void moveToLayer(StoredItem& item, const std::string& layer);
-    /// Adds a link (and its reverse entry); false when this exact link is already stated.
-    [[nodiscard]] bool addLink(StoredItem& item, Link link);
+    /// Adds a link and its reverse entry, or replaces its receipt when restating an existing edge.
+    [[nodiscard]] bool addLink(StoredItem& item, Link link, std::optional<std::string> seen = std::nullopt);
+    [[nodiscard]] std::string_view linkReceipt(const StoredItem& item, std::size_t slot) const;
     /// Removes a link (and its reverse entry); false when it was not stated.
     [[nodiscard]] bool removeLink(StoredItem& item, const Link& link);
     /// State of type `T` for a reducer that is not the core's.
@@ -145,15 +148,16 @@ using Reducer = std::function<void(StoreState&, const Event&)>;
 class ReducerRegistry
 {
 public:
-    /// The core's kinds: `item.put@1`, `item.state@1`, `item.tag@1`, `item.untag@1`, `item.link@1`, `item.unlink@1`.
+    /// The core's kinds: `item.put@1`, `item.state@1`, `item.tag@1`, `item.untag@1`, `item.link@1`, `item.link@2`, `item.unlink@1`.
     [[nodiscard]] static ReducerRegistry core();
     /// Registers `reducer` for `kind`; false (and nothing changes) when the kind already has one.
     [[nodiscard]] bool add(std::string kind, Reducer reducer);
     [[nodiscard]] const Reducer* find(std::string_view kind) const;
-    [[nodiscard]] std::size_t size() const { return reducers_.size(); }
+    [[nodiscard]] std::size_t size() const;
 
 private:
     std::unordered_map<std::string, Reducer, StringHash, std::equal_to<>> reducers_;
+    bool core_ = false;
 };
 
 /// Which items an export or a query selects. Every set is optional and an empty set matches all; within a set any member matches, across sets all must (A11).
@@ -203,6 +207,7 @@ struct StoreOptions
     /// rebuilt from memory: `append` and `merge` drop it and count it (`droppedLate`), and `replay(source)` rebuilds by re-reading the source, which must then hold
     /// every event the store holds (the sink is the usual one). The snapshot is byte-identical either way.
     bool retainEvents = true;
+    LinkPolicy linkPolicy;
 };
 
 /// The backbone's store. Events are held sorted by `(lamport, writer)`; the state is their fold. An event that sorts after every held event (the usual
@@ -237,9 +242,24 @@ public:
     /// Adds a tag (lower-case `[a-z0-9-/]`, 3.1). True when an event was made, false when the item already had it.
     [[nodiscard]] std::expected<bool, std::string> tag(const std::string& key, const std::string& tag, const std::string& actor);
     [[nodiscard]] std::expected<bool, std::string> untag(const std::string& key, const std::string& tag, const std::string& actor);
-    /// States that `key` relates to `target` by `kind` (an open string, A5). True when an event was made, false when already stated.
+    /// States a typed relation and records what the policy selects. True for a new link or a changed receipt.
     [[nodiscard]] std::expected<bool, std::string> link(const std::string& key, const std::string& kind, const std::string& target, const std::string& actor);
     [[nodiscard]] std::expected<bool, std::string> unlink(const std::string& key, const std::string& kind, const std::string& target, const std::string& actor);
+
+    struct PutLinksResult
+    {
+        std::size_t added = 0, restated = 0, removed = 0;
+    };
+
+    /// Reconciles one item's links of the named kinds. Validates the full instruction before emitting changes.
+    [[nodiscard]] std::expected<PutLinksResult, std::string> putLinks(const std::string& key, std::span<const std::string> kinds,
+        std::span<const Link> targets, const std::string& actor);
+    [[nodiscard]] LinkHealth linkHealth(const Link& link, std::string_view seen = {}, const LinkHealthContext& context = {}) const;
+    /// The receipt for an outgoing slot, or an empty view for unversioned links.
+    [[nodiscard]] std::string_view linkReceipt(const StoredItem& source, std::size_t slot) const { return state_.linkReceipt(source, slot); }
+    /// Audits a selected cut. An unchecked endpoint outside the selection does not fail a requirement.
+    [[nodiscard]] std::vector<LinkFinding> auditLinks(const Query& selection = {}, const LinkHealthContext& context = {}) const;
+    [[nodiscard]] const LinkPolicy& linkPolicy() const { return options_.linkPolicy; }
 
     // Reads.
     [[nodiscard]] const StoredItem* item(std::string_view key) const { return state_.find(key); }

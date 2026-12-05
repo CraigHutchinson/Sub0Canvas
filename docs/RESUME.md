@@ -15,6 +15,7 @@ Released: **v0.5.0**. Sub0Squad builds from `main` while both are in development
 | git document source, per-scope `RevisionIndex`, `sub0canvas history`, `sub0canvas snapshot` | [BACKBONE.md](BACKBONE.md) section 6, [SCALE.md](SCALE.md) 6.2 |
 | the query layer `query-1` (pure, no transport) | [QUERY.md](QUERY.md) |
 | store-backed layers in snapshots, queries and scoped live/archive/replay, typed backlinks, and viewer layer metadata and links | [LAYERED_DOCUMENT.md](LAYERED_DOCUMENT.md), [scoped layer cuts](QUERY.md#scoped-document-layers) |
+| semantic link receipts, policy audits and bounded link-health reads | [BACKBONE.md](BACKBONE.md#link-receipts-and-policy), [QUERY.md](QUERY.md) |
 | views and sessions: pinned and tip workers, four refresh forms, containment | [VIEWS.md](VIEWS.md) section 8 |
 | Web layer viewer and interactive demo | [README.md](../README.md#web-viewer-for-layered-documents), [K0.md](K0.md) |
 | versioned extension views with bounded list, table and compound graph renderers | [EXTENSIONS.md](EXTENSIONS.md) |
@@ -46,7 +47,9 @@ and layers shown inline (section 13). Requirements: R-FOLD in [REQUIREMENTS.md](
 **Performance gate, for now (owner, 2026-12-02):** "Push with skip for now, we are making major rework so expect baselines may be out of date. We will iterate on
 performance in a later milestone once the feature backbone is Complete." A push whose only failure is the timing gate may skip **that gate only**: build,
 quick tier and the private-name check still run. To do so, move `build/default/sub0perf_tooling_dir.txt` aside for the push and put it back (the hook then warns
-that the timing gate did not run). Say so when reporting the push. Re-baselining is a task of that later milestone.
+that the timing gate did not run). Say so when reporting the push. Once the core Canvas backbone backlog is complete, capture the Sub0Perf timing baseline
+on this machine. Verify the baseline with the optimized build and use interleaved optimization benchmarks as milestone evidence.
+[Backbone performance acceptance](BACKLOG.md#backbone-performance-acceptance) records the workloads and pass conditions.
 
 **The next milestone is the Canvas backbone, which includes the Canvas viewer as the backbone of the portal view (owner, 2026-12-01).** The squad's side is its
 [backbone plan](https://github.com/CraigHutchinson/Sub0Squad/blob/main/docs/sessions/canvas-backbone-adoption.md) (backlog item 2 here); the viewer part is the front door (backlog item 1,

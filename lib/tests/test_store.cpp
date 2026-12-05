@@ -8,6 +8,7 @@
 #include "test_support.hpp"
 
 #include <algorithm>
+#include <array>
 #include <string>
 #include <vector>
 
@@ -190,6 +191,101 @@ int main()
         CHECK(isOrphaned(*s.item("k"), [](const Anchor&) { return false; }));
         CHECK(!isOrphaned(*s.item("k"), [](const Anchor& x) { return x.blockId == "b1"; }));
         CHECK(!isOrphaned(*s.item("free"), [](const Anchor&) { return false; }));   // no anchors: waiting, not orphaned
+    }
+    {
+        MemoryLog log;
+        StoreOptions options;
+        options.sink = &log;
+        const auto policy = parseLinkPolicy(R"({"schema":"link-policy-1","kinds":{"tests":{"fields":["title"]}}})");
+        CHECK(policy.has_value());
+        options.linkPolicy = policy.value();
+        Store store(options);
+        auto target = mk("target", "Target");
+        target.data = R"({"progress":1})";
+        (void)store.putItem("plan", "team", target);
+        (void)store.putLayer("checks", "team", {mk("proof", "Proof"), mk("other", "Other")});
+        CHECK(store.link("proof", "tests", "target", "me").value());
+        const Link first = store.item("proof")->links.front();
+        const std::string firstSeen{store.linkReceipt(*store.item("proof"), 0)};
+        CHECK_EQ(firstSeen.size(), std::size_t{40});
+        CHECK_EQ(store.events().back().kind, std::string{"item.link@2"});
+        CHECK_EQ(store.linkHealth(first, firstSeen), LinkHealth::ok);
+        target.item.detail = "An edit outside the policy";
+        target.data = R"({"progress":2})";
+        (void)store.putItem("plan", "team", target);
+        CHECK(store.setState("target", ItemState::held, "me").value());
+        CHECK_EQ(store.linkHealth(first, firstSeen), LinkHealth::ok);
+        target.item.title = "Updated target";
+        (void)store.putItem("plan", "team", target);
+        CHECK_EQ(store.linkHealth(first, firstSeen), LinkHealth::stale);
+        CHECK(store.link("proof", "tests", "target", "me").value());
+        CHECK(!store.link("proof", "tests", "target", "me").value());
+        CHECK_EQ(store.linksTo("target").size(), std::size_t{1});
+        const Link refreshed = store.item("proof")->links.front();
+        const std::string refreshedSeen{store.linkReceipt(*store.item("proof"), 0)};
+        CHECK(firstSeen != refreshedSeen);
+        CHECK_EQ(store.linkHealth(refreshed, refreshedSeen), LinkHealth::ok);
+        CHECK_EQ(store.linkHealth({"tests", "other-doc:key"}), LinkHealth::elsewhere);
+        CHECK_EQ(store.linkHealth({"tests", "absent"}), LinkHealth::missing);
+        CHECK_EQ(store.linkHealth({"tests", "target"}), LinkHealth::unversioned);
+        LinkHealthContext scoped;
+        scoped.inScope = [](std::string_view key) { return key != "target"; };
+        CHECK_EQ(store.linkHealth(refreshed, refreshedSeen, scoped), LinkHealth::elsewhere);
+
+        const std::array managed{std::string{"tests"}};
+        const std::array desired{Link{"tests", "other"}};
+        CHECK(store.link("proof", "discusses", "target", "me").value());
+        const auto before = store.eventCount();
+        const std::array invalid{Link{"tests", "other"}, Link{"fixes", "target"}};
+        CHECK(!store.putLinks("proof", managed, invalid, "me"));
+        CHECK_EQ(store.eventCount(), before);
+        const auto reconciled = store.putLinks("proof", managed, desired, "me").value();
+        CHECK_EQ(reconciled.added, std::size_t{1});
+        CHECK_EQ(reconciled.removed, std::size_t{1});
+        CHECK_EQ(store.item("proof")->links.front().kind, std::string{"discusses"});
+        CHECK_EQ(store.linksTo("target").size(), std::size_t{1});
+        CHECK_EQ(store.linksTo("other").size(), std::size_t{1});
+        CHECK(store.setState("target", ItemState::dropped, "me").value());
+        CHECK_EQ(store.linkHealth(refreshed, refreshedSeen), LinkHealth::retired);
+
+        options.sink = nullptr;
+        Store replayed(options), restored(options);
+        replayed.replay(log);
+        CHECK(restored.restore(store.checkpoint()).has_value());
+        CHECK_EQ(replayed.snapshotJson(), store.snapshotJson());
+        CHECK_EQ(restored.snapshotJson(), store.snapshotJson());
+        CHECK_EQ(restored.item("proof")->links, store.item("proof")->links);
+    }
+    {
+        StoreOptions options;
+        auto policy = parseLinkPolicy(R"({"schema":"link-policy-1","kinds":{
+            "implements":{"sources":["parts"],"targets":["goals"],"requiredIncoming":["goals"]},
+            "blocks":{"acyclic":true,"requiredOutgoing":["steps"]}}})");
+        CHECK(policy.has_value());
+        options.linkPolicy = std::move(policy.value());
+        Store store(options);
+        (void)store.putLayer("goals", "project", {mk("g1", "Goal"), mk("g2", "Uncovered")});
+        (void)store.putLayer("parts", "project", {mk("p1", "Part")});
+        (void)store.putLayer("steps", "project", {mk("s1", "First"), mk("s2", "Second"), mk("s3", "Needs a relation")});
+        CHECK(store.link("p1", "implements", "g1", "me").value());
+        CHECK(store.link("g2", "implements", "s1", "me").value());
+        CHECK(store.link("s1", "blocks", "s2", "me").value());
+        CHECK(store.link("s2", "blocks", "s1", "me").value());
+        CHECK(store.link("s3", "blocks", "missing", "me").value());
+        const auto report = store.auditLinks();
+        const auto has = [&](std::string_view key, LinkIssue issue) {
+            return std::ranges::any_of(report, [&](const LinkFinding& entry) { return entry.fromKey == key && entry.issue == issue; });
+        };
+        CHECK(has("g2", LinkIssue::requiredIncoming));
+        CHECK(has("g2", LinkIssue::sourceLayer));
+        CHECK(has("g2", LinkIssue::targetLayer));
+        CHECK(has("s3", LinkIssue::requiredOutgoing));
+        CHECK(has("s3", LinkIssue::missing));
+        CHECK(has("s2", LinkIssue::cycle));
+        Query goals;
+        goals.layers = {"goals"};
+        const auto scoped = store.auditLinks(goals);
+        CHECK(std::ranges::none_of(scoped, [](const LinkFinding& entry) { return entry.fromKey == "g1"; }));
     }
     {
         // Tags, links (open string kinds, A5), the reverse index, and a thread as items with links (R-COL-2).

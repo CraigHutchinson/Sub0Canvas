@@ -83,6 +83,17 @@ owns the markup provider and its viewer checks. D4 owns folding JavaScript, CSS 
 **Direction (owner, 2026-12-02):** one view for one file or many, and a clean ship: a slice that brings a better mechanism removes what it replaces
 ([FOLDING.md](FOLDING.md) section 11).
 
+## Backbone performance acceptance
+
+After completing the core Canvas backbone backlog, capture this machine's timing baseline from the optimized main build. Record the commit,
+toolchain and host profile and run on mains power using Sub0Perf's local lease and calibration. Capture the timing rows in the host baseline and
+verify them through the normal Sub0Perf timing gate with the deterministic metrics still enabled. Record any rows without applicable measurements.
+
+Use interleaved before/after runs for optimization decisions. Include primitive edit, fold and wire operations, large-store replay and queries,
+and the end-to-end local Git viewer walk from opening a session through folding and reading every folder and file. Include JSON and native/Wasm
+measurements along the actual viewer path where both modes apply. Verify that the optimized build preserves results, and record latency, bytes,
+allocations and work counters where measured. Withhold milestone sign-off until the resulting baseline and optimization evidence are checked.
+
 ## Ordered list
 
 1. **The next milestone is the Canvas backbone, which includes the Canvas viewer as the backbone of the portal view** (owner, 2026-12-01). The milestone is

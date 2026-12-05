@@ -11,6 +11,7 @@
 namespace sub0canvas {
 class Store;
 struct StoredItem;
+struct LinkHealthContext;
 }
 
 namespace sub0canvas::projection {
@@ -21,6 +22,7 @@ void writeFileRef(json::Writer& w, int revision, std::string_view revisionId, st
 /// A stored layer item also carries its state, tags, links and producer data.
 /// With a scope visibility authority, both endpoints must belong to the scoped store and be visible at the full cut.
 void writeStoredLayerItemMembers(json::Writer& w, const Store& store, const StoredItem& item, int number,
-                                 std::span<const std::string> hiddenPrefixes, const Store* visibilityAuthority = nullptr);
+                                 std::span<const std::string> hiddenPrefixes, const Store* visibilityAuthority = nullptr,
+                                 const LinkHealthContext* linkContext = nullptr);
 
 }  // namespace sub0canvas::projection

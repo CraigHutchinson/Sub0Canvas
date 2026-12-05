@@ -100,6 +100,14 @@ std::string layeredJson(const SnapshotSpec& spec, const BlockIndex& index)
         w.key(name).beginObject().kv("label", m.label).kv("description", m.description).kv("producer", m.producer).endObject();
     }
     if (wroteMeta) w.endObject();
+    LinkHealthContext health;
+    health.resolves = [&](const Anchor& a) {
+        return a.blockId.empty() ? a.line > 0 && spec.files.contains(a.path) : index.resolve(a.blockId) != nullptr;
+    };
+    if (spec.storeQuery && spec.store) health.inScope = [&](std::string_view key) {
+        const StoredItem* item = spec.store->item(key);
+        return !item || spec.store->matches(*item, selection);
+    };
     w.key("layers").beginObject();
     for (const auto& name : names) {
         w.key(name).beginArray();
@@ -110,7 +118,7 @@ std::string layeredJson(const SnapshotSpec& spec, const BlockIndex& index)
                 ++number;
                 if (!spec.store->matches(*it, selection)) continue;
                 w.beginObject();
-                projection::writeStoredLayerItemMembers(w, *spec.store, *it, number, selection.hiddenTagPrefixes);
+                projection::writeStoredLayerItemMembers(w, *spec.store, *it, number, selection.hiddenTagPrefixes, nullptr, &health);
                 w.endObject();
             }
         } else {
@@ -131,19 +139,24 @@ std::string layeredJson(const SnapshotSpec& spec, const BlockIndex& index)
 namespace projection {
 
 void writeStoredLayerItemMembers(json::Writer& w, const Store& store, const StoredItem& item, int number,
-                                 std::span<const std::string> hiddenPrefixes, const Store* visibilityAuthority)
+                                 std::span<const std::string> hiddenPrefixes, const Store* visibilityAuthority, const LinkHealthContext* linkContext)
 {
     writeLayerItemMembers(w, item.item, number);
     w.kv("source", item.source).kv("state", stateName(item.state)).key("tags").beginArray();
     for (const auto& tag : item.tags) w.str(tag);
     w.endArray();
     bool wroteLinks = false;
-    for (const auto& link : item.links) {
+    for (std::size_t slot = 0; slot < item.links.size(); ++slot) {
+        const auto& link = item.links[slot];
         if (hiddenStoreItem(store, hiddenPrefixes, link.key) ||
             (visibilityAuthority && (!store.item(link.key) || hiddenStoreItem(*visibilityAuthority, hiddenPrefixes, link.key)))) continue;
         if (!wroteLinks) w.key("links").beginArray();
         wroteLinks = true;
-        w.beginObject().kv("kind", link.kind).kv("key", link.key).endObject();
+        const auto seen = store.linkReceipt(item, slot);
+        const LinkHealth health = linkContext ? store.linkHealth(link, seen, *linkContext) : store.linkHealth(link, seen);
+        w.beginObject().kv("kind", link.kind).kv("key", link.key).kv("health", linkHealthName(health));
+        if (!seen.empty() && health != LinkHealth::elsewhere) w.kv("seen", seen);
+        w.endObject();
     }
     if (wroteLinks) w.endArray();
     if (!item.detailFormat.empty()) w.kv("detailFormat", item.detailFormat);

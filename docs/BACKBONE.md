@@ -107,6 +107,25 @@ struct Link {                      // to another item
 * `mergedFrom` (the viewer's request) is a set of `duplicates` links on the surviving item, plus the merged items set `dropped`. Nothing is deleted.
 * Links are directed and stored on the item that states them. The store keeps a reverse index, so "what implements this plan item?" is a lookup.
 
+#### Link receipts and policy
+
+`Store::link` emits `item.link@2` when it can fingerprint the target. The `seen` value is a Git-style content ID of the selected fields
+in canonical field order. The default selects title, detail and anchors. A change to state or data therefore leaves the default receipt current.
+Restating a link refreshes its receipt without changing its place in either link index. `item.link@1` is retained for legacy replay and statements
+without a receipt. Checkpoints preserve versioned receipts. `Store::putLinks` reconciles only the explicit managed kinds and validates the entire
+instruction before emitting changes.
+
+Supply a `link-policy-1` object to `parseLinkPolicy` and use the result in `StoreOptions.linkPolicy`. A policy has `schema` and a `kinds`
+object keyed by relation kind. Each rule accepts `fields`, `sources`, `targets`, `trackStaleness`, `targetRequired`, `acyclic`,
+`requiredIncoming` and `requiredOutgoing`. Field names are `title`, `detail`, `anchors`, `kind`, `layer`, `data` and `state`.
+If selected, data follows the store's raw serialized object. The allowed and required endpoints are layer names. An empty allowed set permits any layer.
+By default a target is required, staleness is tracked, and there are no layer or cycle restrictions.
+
+`Store::linkHealth` checks a relation at a read cut. It reports a known retired target as retired, and a target outside the supplied scope or a missing
+document-qualified target as elsewhere. Pass a source index resolver to detect fully orphaned anchors. `Store::auditLinks` applies the policy and
+reports findings without changing the store. Replay with the policy that governed the original write. The native scope provider currently uses the
+default store policy. The [query and audit API](QUERY.md#2-operations) gives headless readers the same derived health.
+
 ### 3.3 The event log
 
 One append-only log per document: every change to the backbone is an event, and every view, inbox and replay is derived from the log.

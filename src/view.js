@@ -1461,6 +1461,31 @@ function mountCanvasViewer(host, options = {}) {
 
     // ---- centre: a layer --------------------------------------------------------------------------------------------------------------------------
 
+    const linkHealthLabels = new Map([
+        ['stale', 'Stale'], ['missing', 'Missing'], ['retired', 'Retired'],
+        ['elsewhere', 'Outside this view'], ['unversioned', 'Unversioned'],
+    ]);
+    const linkProblems = new Set(['stale', 'missing', 'retired']);
+
+    function layerLinkReport(layer, items) {
+        const rows = [];
+        let count = 0;
+        for (const item of items) {
+            for (const link of item.links) {
+                if (!linkProblems.has(link.health)) continue;
+                ++count;
+                if (rows.length === 50) continue;
+                const key = M.itemKey(layer, item);
+                rows.push(h('li', null,
+                    h('button', { class: 'btn small', onclick: () => set({ item: key, a: 0, fix: '', trace: '', unified: '' }) }, item.title || item.id),
+                    ' ', link.kind, ' ', link.key, ' · ', linkHealthLabels.get(link.health)));
+            }
+        }
+        if (!count) return null;
+        return h('details', { class: 'layer-link-report' }, h('summary', null, 'Link issues (', count, ')'),
+            h('ul', null, rows), rows.length < count ? h('p', { class: 'muted' }, 'Showing ', rows.length, ' of ', count, ' issues.') : null);
+    }
+
     function renderLayer(layer) {
         const items = layerItems(layer);
         const doc = state.doc;
@@ -1483,6 +1508,7 @@ function mountCanvasViewer(host, options = {}) {
             meta?.description || meta?.producer ? h('div', { class: 'layerhead muted' },
                 meta.description || null, meta.producer ? h('span', null, meta.producer) : null) : null,
             banner,
+            layerLinkReport(layer, items),
             items.length ? h('div', { key: layer, class: 'cards' }, cards) : h('p', { class: 'muted pad' }, `No ${layer} items at this turn.`));
     }
 
@@ -1516,7 +1542,10 @@ function mountCanvasViewer(host, options = {}) {
                     ? h('button', { class: 'btn small', onclick: () => set({
                         centre: target.layer, item: M.itemKey(target.layer, target.item), a: 0, fix: '', trace: '', unified: '',
                     }) }, typeof target.item.title === 'string' && target.item.title ? target.item.title : link.key)
-                    : h('span', { class: 'muted' }, link.key));
+                    : h('span', { class: 'muted' }, link.key),
+                    linkHealthLabels.has(link.health)
+                        ? h('span', { class: 'link-health' + (linkProblems.has(link.health) ? ' link-problem' : '') }, linkHealthLabels.get(link.health))
+                        : null);
             })) : null,
             h('div', { class: 'actions' },
                 h('button', { class: `btn small ${open ? 'on' : ''}`, onclick: () => set({ item: open ? '' : key, a: 0, fix: '', trace: '' }) },

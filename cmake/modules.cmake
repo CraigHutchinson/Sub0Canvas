@@ -17,6 +17,10 @@ sub0canvas_module(support
   HEADERS hash.hpp json_util.hpp scan.hpp reply_framing.hpp
   EXTERNAL simdjson::simdjson)
 
+sub0canvas_module(content
+  SOURCES content_id.cpp
+  HEADERS content_id.hpp)
+
 sub0canvas_module(envelope
   SOURCES envelope.cpp
   HEADERS envelope.hpp
@@ -69,17 +73,17 @@ sub0canvas_module(log
   DEPENDS support)
 
 sub0canvas_module(store
-  SOURCES store.cpp inbox.cpp activity.cpp
-  HEADERS store.hpp inbox.hpp activity.hpp tag_visibility.hpp
-  DEPENDS log layers support
+  SOURCES store.cpp inbox.cpp activity.cpp link_policy.cpp link_audit.cpp
+  HEADERS store.hpp inbox.hpp activity.hpp tag_visibility.hpp link_policy.hpp
+  DEPENDS log layers support content
   TESTS test_store test_inbox
   TEST_DEPENDS document
   BENCH "store replay" "store emit" "store putLayer" "store snapshotJson" "inbox ")
 
 sub0canvas_module(identity
-  SOURCES block_index.cpp hunks.cpp content_id.cpp body_store.cpp
-  HEADERS block_index.hpp hunks.hpp content_id.hpp body_store.hpp block_json.hpp
-  DEPENDS blocks support
+  SOURCES block_index.cpp hunks.cpp body_store.cpp
+  HEADERS block_index.hpp hunks.hpp body_store.hpp block_json.hpp
+  DEPENDS blocks support content
   TESTS test_block_index test_corpus
   TEST_DEPENDS replies
   BENCH "index cold" "index incremental" "index warm" "revive scan")
