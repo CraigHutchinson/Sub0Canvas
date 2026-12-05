@@ -61,18 +61,22 @@ struct PublishedAnchorResolver::Document final : AnchorDocument
                 tip = raw;
             }
             const auto table = turn["texts"];
-            if (table.error() != simdjson::NO_SUCH_FIELD)
-                for (const auto [id, value] : table.get_object().value())
+            if (table.error() != simdjson::NO_SUCH_FIELD) {
+                const simdjson::dom::object contents = table.get_object().value();
+                for (const auto [id, value] : contents)
                     texts.try_emplace(std::string(id), value.get_string().value());
+            }
         }
         if (tip.empty()) return false;
         simdjson::dom::object current = turnParser.parse(tip).get_object();
-        for (const auto [path, file] : current["files"].get_object().value()) {
+        const simdjson::dom::object fileTable = current["files"].get_object().value();
+        for (const auto [path, file] : fileTable) {
             const auto value = texts.find(file["textId"].get_string().value());
             if (value == texts.end()) return false;
             files.emplace(path, File{&value->second, {}});
         }
-        for (const auto entry : current["blocks"].get_array().value()) {
+        const simdjson::dom::array blockTable = current["blocks"].get_array().value();
+        for (const auto entry : blockTable) {
             const auto file = files.find(entry["path"].get_string().value());
             const auto first = entry["first"].get_int64().value(), last = entry["last"].get_int64().value();
             if (file == files.end() || first < 1 || last < first || last > std::numeric_limits<int>::max()) return false;
