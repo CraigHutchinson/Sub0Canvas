@@ -576,6 +576,82 @@ test('a live text view can hold its scroll before a document and then open its s
     assert.equal(pane.textContent, '');
 });
 
+test('offline replay steps a selected lane and reopens an exact touch from its bookmark', () => {
+    const browser = loadViewer();
+    const { host, part } = makeHost(browser);
+    let tick;
+    browser.setTimeout = (action) => { tick = action; return 1; };
+    browser.clearTimeout = () => { tick = undefined; };
+    const route = {
+        hash: '',
+        read() { return this.hash; },
+        replace(hash) { this.hash = hash; },
+        subscribe() {},
+    };
+    const publication = 'a'.repeat(40);
+    const entries = [1, 2].map((turn) => {
+        const text = `int version = ${turn};\n`;
+        return { path: `work/layers/turn-${turn}.json`, text: JSON.stringify({
+            schema: 'layered-doc-1', turn, files: { 'sample.cpp': fileRef(turn, blobId(text)) },
+            blocks: [], eventsFrom: 0, layers: {}, texts: { [blobId(text)]: text },
+        }) };
+    });
+    const touch = (id, writer, revision, path = 'sample.cpp') => ({
+        id: id.repeat(40), event: {
+            kind: 'activity.touch@1', writer: { namespace: 'run', writer },
+            payload: { part: writer, attempt: 1, verb: 'read', targets: [{ document: 'work', revision, path, from: 1, to: 1 }] },
+        },
+    });
+    const touches = [touch('b', 'alice', 'r1'), touch('c', 'bob', 'r1'), touch('d', 'alice', 'r2'), touch('e', 'alice', 'r8')];
+    const recording = [{ path: 'run/canvas-replay.json', text: JSON.stringify({ schema: 'canvas-replay-1', publication, entries, touches }) }];
+    const viewer = browser.S0CanvasViewer.mount(host, { route });
+    viewer.load(recording, 'the folder');
+    const replay = part('activity');
+    assert.match(part('centre').textContent, /version = 1/);
+    assert.match(replay.textContent, /Replay.*alice.*bob/);
+    replay.querySelector('[data-action="next-replay-turn"]').click();
+    assert.equal(viewer.state.turn, 2);
+    assert.match(part('centre').textContent, /version = 2/);
+    const bookmark = route.hash;
+    assert.equal(new URLSearchParams(bookmark.slice(1)).get('replay'), publication + '/' + 'd'.repeat(40));
+    replay.querySelector('[data-action="next-replay-touch"]').click();
+    assert.match(replay.textContent, /Recorded target unavailable/);
+    assert.equal(viewer.state.turn, 2);
+
+    const lanes = replay.querySelector('select');
+    lanes.value = '1';
+    lanes.onchange({ target: lanes });
+    assert.equal(viewer.state.turn, 1);
+    assert.match(replay.textContent, /1 \/ 1/);
+    lanes.value = '0';
+    lanes.onchange({ target: lanes });
+    replay.querySelector('[data-action="play-replay"]').click();
+    assert.match(replay.textContent, /Pause/);
+    tick();
+    assert.equal(viewer.state.turn, 2);
+    replay.querySelector('[data-action="play-replay"]').click();
+    assert.equal(tick, undefined);
+
+    route.hash = '#replay=' + 'f'.repeat(40) + '/' + 'd'.repeat(40);
+    viewer.load(recording, 'the folder');
+    assert.match(replay.textContent, /Replay bookmark unavailable/);
+    assert.equal(viewer.state.doc, null);
+    route.hash = bookmark;
+    const firstOpen = makeHost(browser);
+    const reopened = browser.S0CanvasViewer.mount(firstOpen.host, { route, demo: entries });
+    assert.equal(route.hash, bookmark, 'standalone startup keeps the replay bookmark until its folder is opened');
+    assert.equal(reopened.state.doc, null);
+    reopened.load(recording, 'the folder');
+    assert.equal(reopened.state.turn, 2);
+    reopened.destroy();
+    viewer.load(recording, 'the folder');
+    assert.equal(viewer.state.turn, 2);
+    viewer.load(entries, 'the folder');
+    assert.equal(replay.hidden, true);
+    assert.equal(replay.textContent, '');
+    viewer.destroy();
+});
+
 test('the native transcript panel opens the complete record, pages it, and clears revoked text', async (t) => {
     const browser = loadViewer();
     const { host, part } = makeHost(browser);

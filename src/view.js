@@ -22,10 +22,12 @@ function mountCanvasViewer(host, options = {}) {
     const part = (name) => parts[name];
     const providerPart = host.querySelector('[data-canvas-part="provider"]');
     const streamsPart = host.querySelector('[data-canvas-part="streams"]');
-    const activityPart = activity && provider?.state ? host.querySelector('[data-canvas-part="activity"]') : null;
+    const activitySlot = host.querySelector('[data-canvas-part="activity"]');
+    const activityPart = activity && provider?.state ? activitySlot : null;
     const lifetime = new browser.AbortController();
     const on = (target, event, callback) => target.addEventListener(event, callback, { signal: lifetime.signal });
     const routeHash = () => route?.read() ?? '';
+    const replayFromRoute = () => new URLSearchParams(routeHash().slice(1)).get('replay');
     part('load-demo').hidden = !demo;
     part('drop').hidden = true;
 
@@ -139,6 +141,9 @@ function mountCanvasViewer(host, options = {}) {
         p.set('centre', state.centre);
         if (state.page) p.set('page', state.page);
         if (savedTranscript) p.set('transcript', savedTranscript.key);
+        const touch = replay?.lanes[replay.lane]?.[replay.position];
+        if (replay?.bookmark) p.set('replay', replay.bookmark);
+        else if (touch) p.set('replay', `${replay.publication}/${touch.id}`);
         if (state.file) p.set('file', state.file);
         if (state.block) p.set('block', state.block);
         if (state.item) p.set('item', state.item);
@@ -169,7 +174,10 @@ function mountCanvasViewer(host, options = {}) {
     }
 
     function set(patch, fromActivity = false) {
-        if (!fromActivity) holdFocus();
+        if (!fromActivity) {
+            holdFocus();
+            stopReplay();
+        }
         if ('centre' in patch) state.page = '';
         Object.assign(state, patch);
         if ('docIdx' in patch) state.doc = state.docs[state.docIdx];
@@ -184,17 +192,63 @@ function mountCanvasViewer(host, options = {}) {
 
     // ---- loading ----------------------------------------------------------------------------------------------------------------------------------
 
+    const replayPath = /(?:^|\/)canvas-replay\.json$/;
+    const replayId = /^[0-9a-f]{40}$/;
+    const maxReplayBytes = 64 * 1024 * 1024;
+    let replay;
+    let replayTimer;
+
+    function replayRecording(file) {
+        if ((file.size ?? file.text.length) > maxReplayBytes) throw new Error('Replay file exceeds 64 MiB.');
+        const data = JSON.parse(file.text);
+        if (data?.schema !== 'canvas-replay-1' || typeof data.publication !== 'string' || !replayId.test(data.publication)
+            || !Array.isArray(data.entries) || !data.entries.every((entry) => typeof entry?.path === 'string' && typeof entry.text === 'string')
+            || !Array.isArray(data.touches)) throw new Error('Invalid Canvas replay file.');
+        const lanes = new Map();
+        const ids = new Set();
+        for (const row of data.touches) {
+            const event = row?.event;
+            const payload = event?.payload;
+            if (typeof row?.id !== 'string' || !replayId.test(row.id) || ids.has(row.id) || event?.kind !== 'activity.touch@1'
+                || typeof event.writer?.namespace !== 'string' || typeof event.writer?.writer !== 'string'
+                || typeof payload?.part !== 'string' || !Number.isSafeInteger(payload.attempt) || payload.attempt < 1
+                || (payload.section !== undefined && typeof payload.section !== 'string')
+                || typeof payload.verb !== 'string' || !Array.isArray(payload.targets) || payload.targets.length === 0
+                || !payload.targets.every((target) => target && typeof target === 'object' && !Array.isArray(target))) {
+                throw new Error('Invalid activity touch in the Canvas replay file.');
+            }
+            ids.add(row.id);
+            const key = laneKey(event);
+            if (!lanes.has(key)) lanes.set(key, []);
+            lanes.get(key).push(row);
+        }
+        return { entries: data.entries, replay: { publication: data.publication, lanes: [...lanes.values()], lane: 0, position: 0, message: '' } };
+    }
+
     function load(entries, source = 'the host') {
         if (lifetime.signal.aborted) return;
-        const { docs, problems } = M.loadEntries(entries);
-        if (!docs.length) problems.unshift(`No layers/turn-N.json found in ${source} (${entries.length} files read).`);
+        const recordings = entries.filter((entry) => replayPath.test(entry.path));
+        let recording, loaded;
+        try {
+            if (recordings.length > 1) throw new Error('Open one Canvas replay file at a time.');
+            if (recordings.length) recording = replayRecording(recordings[0]);
+            loaded = M.loadEntries(recording?.entries ?? entries);
+        } catch (error) {
+            showProblems([error.message]);
+            return;
+        }
+        const { docs, problems } = loaded;
+        if (!docs.length && !recording) problems.unshift(`No layers/turn-N.json found in ${source} (${entries.length} files read).`);
         showProblems(problems);
-        if (!docs.length) return;
+        if (!docs.length && !recording) return;
         disconnectProvider();
+        stopReplay();
+        replay = recording?.replay;
         state.docs = docs;
-        if (route && source !== 'hash' && source !== 'demo' && source !== 'bundle') route.replace('');
+        if (!recording && route && source !== 'hash' && source !== 'demo' && source !== 'bundle') route.replace('');
         readHash();
-        render();
+        if (replay && !readReplayRoute() && replay.lanes.length) seekReplay(0, 0);
+        else render();
     }
 
     function showProblems(problems) {
@@ -271,7 +325,7 @@ function mountCanvasViewer(host, options = {}) {
         renderActivity();
     }
 
-    const laneKey = (event) => JSON.stringify([event.writer.namespace, event.writer.writer, event.payload.part, event.payload.attempt, event.payload.section]);
+    const laneKey = (event) => JSON.stringify([event.writer.namespace, event.writer.writer, event.payload.part, event.payload.attempt, event.payload.section ?? '']);
 
     function pinFocus() {
         setFocus(null, '', 'pinned');
@@ -346,7 +400,7 @@ function mountCanvasViewer(host, options = {}) {
                 })));
     }
 
-    function resolveFocus(event) {
+    function resolveFocus(event, historical = false) {
         const locations = event.payload.targets ?? [];
         for (const target of locations) {
             const matches = [];
@@ -361,7 +415,8 @@ function mountCanvasViewer(host, options = {}) {
                         if (matches.some((match) => match.docIdx === docIdx)) break;
                         continue;
                     }
-                    const file = turn.files[target.path];
+                    if (historical && !target.revision && !target.textId) continue;
+                    const file = Object.hasOwn(turn.files, target.path) ? turn.files[target.path] : undefined;
                     if (!file || (target.revision && target.revision !== file.revisionId)
                         || (target.textId && target.textId !== file.textId)) continue;
                     if (target.to && target.to > M.fileLines(doc, turn.turn, target.path).length) continue;
@@ -373,6 +428,111 @@ function mountCanvasViewer(host, options = {}) {
             if (matches.length === 1) return matches[0];
         }
         return null;
+    }
+
+    function stopReplay() {
+        if (replayTimer === undefined) return;
+        browser.clearTimeout(replayTimer);
+        replayTimer = undefined;
+    }
+
+    function seekReplay(lane, position) {
+        const row = replay.lanes[lane]?.[position];
+        if (!row) return;
+        Object.assign(replay, { lane, position, bookmark: undefined });
+        const move = resolveFocus(row.event, true);
+        replay.match = move;
+        replay.message = move ? '' : 'Recorded target unavailable';
+        if (move) {
+            set(move, true);
+            if (Number.isSafeInteger(move.focusLine) && move.focusLine > 0)
+                part('centre').querySelector(`[data-line="${move.focusLine}"]`)?.scrollIntoView({ block: 'nearest' });
+        } else renderReplay();
+        writeHash();
+    }
+
+    function readReplayRoute() {
+        const value = replayFromRoute();
+        if (!value) return false;
+        const [publication, id] = value.split('/');
+        if (publication === replay.publication && value === `${publication}/${id}`) {
+            for (const [lane, rows] of replay.lanes.entries()) {
+                const position = rows.findIndex((row) => row.id === id);
+                if (position < 0) continue;
+                seekReplay(lane, position);
+                return true;
+            }
+        }
+        replay.bookmark = value;
+        replay.message = 'Replay bookmark unavailable in this recording';
+        state.doc = null;
+        return true;
+    }
+
+    function playReplay() {
+        const lane = replay.lanes[replay.lane];
+        if (replay.position + 1 >= lane.length) {
+            stopReplay();
+            renderReplay();
+            return;
+        }
+        replayTimer = browser.setTimeout(() => {
+            seekReplay(replay.lane, replay.position + 1);
+            playReplay();
+        }, 750);
+        renderReplay();
+    }
+
+    function renderReplay() {
+        if (!activitySlot) return;
+        if (!replay) {
+            if (!providerReader) {
+                put(activitySlot);
+                activitySlot.hidden = true;
+            }
+            return;
+        }
+        activitySlot.hidden = false;
+        const rows = replay.lanes[replay.lane] ?? [];
+        const current = rows[replay.position]?.event;
+        const step = (offset) => {
+            stopReplay();
+            seekReplay(replay.lane, replay.position + offset);
+        };
+        const nextTurn = () => {
+            stopReplay();
+            const starting = replay.match;
+            for (let pos = replay.position + 1; pos < rows.length; ++pos) {
+                const move = resolveFocus(rows[pos].event, true);
+                if (move && (!starting || move.docIdx !== starting.docIdx || move.turn !== starting.turn)) {
+                    seekReplay(replay.lane, pos);
+                    return;
+                }
+            }
+            replay.message = 'No later source turn in this lane';
+            renderReplay();
+        };
+        const action = (id, title, disabled, onclick) =>
+            h('button', { key: id, class: 'btn small', 'data-action': id, disabled, onclick }, title);
+        put(activitySlot, h('span', null, 'Replay'),
+            current ? h('select', { 'aria-label': 'Replay lane', onchange: (event) => {
+                stopReplay();
+                seekReplay(Number(event.target.value), 0);
+            } }, replay.lanes.map(([{ event }], i) => {
+                const { part, section, attempt } = event.payload;
+                return h('option', { key: i, value: i, selected: i === replay.lane },
+                    `${part}${section ? ' / ' + section : ''} · ${event.writer.namespace}/${event.writer.writer} · attempt ${attempt}`);
+            })) : null,
+            current ? action('previous-replay-touch', 'Previous touch', replay.position === 0, () => step(-1)) : null,
+            current ? action('next-replay-touch', 'Next touch', replay.position >= rows.length - 1, () => step(1)) : null,
+            current ? action('next-replay-turn', 'Next turn', replay.position >= rows.length - 1, nextTurn) : null,
+            current ? action('play-replay', replayTimer === undefined ? 'Play' : 'Pause', replay.position >= rows.length - 1, () => {
+                if (replayTimer === undefined) playReplay();
+                else { stopReplay(); renderReplay(); }
+            }) : null,
+            h('span', { role: 'status', class: 'muted' }, current
+                ? `${replay.position + 1} / ${rows.length}${replay.message ? ' · ' + replay.message : ' · ' + current.payload.verb}`
+                : replay.message || 'No recorded activity'));
     }
 
     function applyFocus() {
@@ -677,8 +837,10 @@ function mountCanvasViewer(host, options = {}) {
         renderProvider();
     }
 
-    const readFile = (file, path) => file.text().then((text) => ({ path, text }));
-    const wanted = (path) => /(turn-\d+\.json|canvas\.json|\.r\d+)$/.test(path);
+    const readFile = async (file, path) => ({
+        path, size: file.size, text: replayPath.test(path) && file.size > maxReplayBytes ? '' : await file.text(),
+    });
+    const wanted = (path) => replayPath.test(path) || /(turn-\d+\.json|canvas\.json|\.r\d+)$/.test(path);
 
     on(part('pick-dir'), 'change', async (e) => {
         const files = [...e.target.files].filter((f) => wanted(f.webkitRelativePath || f.name));
@@ -764,6 +926,7 @@ function mountCanvasViewer(host, options = {}) {
     function render() {
         if (lifetime.signal.aborted) return;
         const previousFocus = part('centre').querySelector('.focus-anchor');
+        renderReplay();
         const doc = state.doc;
         part('app').classList.toggle('empty', !doc);
         if (!doc) {
@@ -1242,6 +1405,12 @@ function mountCanvasViewer(host, options = {}) {
     }
 
     const unsubscribe = route?.subscribe(() => {
+        if (replay) {
+            stopReplay();
+            readReplayRoute();
+            render();
+            return;
+        }
         const pin = providerReader ? pinFromRoute() : null;
         if (pin && (focusMode !== 'pinned' || pin !== archivedPin) && pin !== requestedPin) {
             disconnectProvider();
@@ -1258,7 +1427,7 @@ function mountCanvasViewer(host, options = {}) {
         if (focusMode === 'pinned') return;
         if (activityPart) readFocusRoute();
         if (state.docs.length) { readHash(); render(); }
-        else if (!providerReader && routeHash().length > 1) loadDemo(true);
+        else if (!providerReader && routeHash().length > 1 && !replayFromRoute()) loadDemo(true);
         if (activityPart && providerReader) requestActivity();
     });
 
@@ -1275,13 +1444,16 @@ function mountCanvasViewer(host, options = {}) {
                 part('problems').hidden = false;
                 part('problems').textContent = `Could not load ${bundle}: ${e.message}. A bundle needs the page served (npm run serve).`;
             });
-    } else if (routeHash().length > 1 && demo) loadDemo(true);
+    } else if (routeHash().length > 1 && demo && !replayFromRoute()) loadDemo(true);
     else render();
 
     function destroy() {
         if (lifetime.signal.aborted) return;
         lifetime.abort();
+        stopReplay();
+        replay = undefined;
         disconnectProvider();
+        renderReplay();
         unsubscribe?.();
         for (const name of ['nav', 'centre', 'inspector', 'turns', 'problems', 'doc-select']) put(part(name));
         for (const name of ['problems', 'doc-select', 'load-demo', 'drop']) part(name).hidden = true;

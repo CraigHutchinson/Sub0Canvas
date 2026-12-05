@@ -636,13 +636,6 @@ void opLayer(Ctx& c)
 
 // ---- events -------------------------------------------------------------------------------------------------------------------------------------------------
 
-bool visibleActivity(const Store& store, const QueryPolicy& policy, const Event& event, const ActivityTouch& touch)
-{
-    if (policy.hiddenTagPrefixes.empty()) return true;
-    if (hiddenStoreItem(store, policy.hiddenTagPrefixes, event.subject) || hiddenStoreItem(store, policy.hiddenTagPrefixes, touch.because)) return false;
-    return std::ranges::none_of(touch.targets, [&](const ActivityTarget& target) { return hiddenStoreItem(store, policy.hiddenTagPrefixes, target.item); });
-}
-
 void opActivity(Ctx& c)
 {
     const Store* store = c.doc.store();
@@ -652,7 +645,7 @@ void opActivity(Ctx& c)
     begin(c);
     const std::size_t limit = pageSize(c, c.policy.events);
     const auto projection = latestActivity(store->events(), c.req.activity, c.policy.maxScan, limit,
-        [&](const Event& event, const ActivityTouch& touch) { return visibleActivity(*store, c.policy, event, touch); });
+        [&](const Event& event, const ActivityTouch& touch) { return visibleActivity(*store, c.policy.hiddenTagPrefixes, event, touch); });
     c.w.key("entries").beginArray();
     std::size_t sent = 0;
     std::vector<std::string> ids;
@@ -681,7 +674,7 @@ bool visibleStoreEvent(const Store& store, const Event& event, const QueryPolicy
     if (prefixes.empty()) return true;
     if (event.kind == kActivityTouch) {
         const auto touch = readActivityTouch(event);
-        return touch && visibleActivity(store, policy, event, *touch);
+        return touch && visibleActivity(store, prefixes, event, *touch);
     }
     const auto hiddenItem = [&](std::string_view key) { return hiddenStoreItem(store, policy.hiddenTagPrefixes, key); };
     if (hiddenItem(event.subject)) return false;

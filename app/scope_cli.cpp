@@ -4,6 +4,7 @@
 #include "live_text.hpp"
 #include "scope_archive.hpp"
 #include "scope_dir.hpp"
+#include "tag_visibility.hpp"
 #include "sub0canvas/content_id.hpp"
 #include "sub0canvas/query.hpp"
 
@@ -26,6 +27,7 @@ void printHelp()
     std::println("       sub0canvas scope archive ROOT SCOPE DESTINATION [--body ID]... [--snapshot FILE]");
     std::println("       sub0canvas scope verify ARCHIVE");
     std::println("       sub0canvas scope events ARCHIVE");
+    std::println("       sub0canvas scope replay ARCHIVE > canvas-replay.json");
     std::println("       sub0canvas scope provider ARCHIVE");
     std::println("       sub0canvas scope provider --live ROOT [--snapshot FILE] [--feeds DIRECTORY]  (viewer requests as NDJSON on stdin)");
     std::println("Close a directory-backed scope, archive it outside live roots, or inspect a verified archive.");
@@ -233,6 +235,29 @@ std::string providerReply(Store& store, LiveScopeEvents* live, ProviderSource& s
     }
 }
 
+void exportReplay(VerifiedScopeArchive archive)
+{
+    constexpr std::size_t maxReplayBytes = 64 * 1024 * 1024;
+    Store store;
+    store.merge(std::move(archive.events));
+    if (store.conflicts()) fail("the archive contains conflicting writer records", kOperationalError);
+    const QueryPolicy policy;
+    json::Writer out;
+    out.beginObject().kv("schema", "canvas-replay-1").kv("publication", archive.publication)
+        .kvRaw("entries", archive.snapshot.empty() ? "[]" : std::string_view(archive.snapshot)).key("touches").beginArray();
+    for (const auto& event : store.events()) {
+        if (event.kind != kActivityTouch) continue;
+        const auto touch = readActivityTouch(event);
+        if (!touch || !visibleActivity(store, policy.hiddenTagPrefixes, event, *touch)) continue;
+        const std::string encoded = eventJson(event);
+        out.beginObject().kv("id", contentId(encoded)).kvRaw("event", encoded).endObject();
+        if (out.view().size() >= maxReplayBytes) fail("the replay export exceeds 64 MiB", kOperationalError);
+    }
+    out.endArray().endObject();
+    if (out.view().size() >= maxReplayBytes) fail("the replay export exceeds 64 MiB", kOperationalError);
+    std::println("{}", out.view());
+}
+
 int serveProvider(Store store, LiveScopeEvents* live = nullptr, ProviderSource source = {})
 {
     bool conflicted = store.conflicts() != 0;
@@ -252,8 +277,8 @@ int scopeCommand(int argc, char** argv)
         printHelp();
         return 0;
     }
-    if (command != "seal" && command != "archive" && command != "verify" && command != "events" && command != "provider")
-        fail("expected scope seal, archive, verify, events or provider (see sub0canvas scope --help)");
+    if (command != "seal" && command != "archive" && command != "verify" && command != "events" && command != "replay" && command != "provider")
+        fail("expected scope seal, archive, verify, events, replay or provider (see sub0canvas scope --help)");
 
     Args args(argc, argv, 3);
     auto operand = [&](std::string_view name) {
@@ -281,12 +306,16 @@ int scopeCommand(int argc, char** argv)
         }
         return serveProvider(Store{}, &live, std::move(source));
     }
-    if (command == "verify" || command == "events" || command == "provider") {
+    if (command == "verify" || command == "events" || command == "replay" || command == "provider") {
         const std::filesystem::path archive{operand("ARCHIVE")};
         finishArgs();
-        if (command == "provider") {
+        if (command == "provider" || command == "replay") {
             auto verified = readScopeArchive(archive);
             if (!verified) fail(verified.error(), kOperationalError);
+            if (command == "replay") {
+                exportReplay(std::move(*verified));
+                return 0;
+            }
             Store store;
             store.merge(std::move(verified->events));
             ProviderSource document;

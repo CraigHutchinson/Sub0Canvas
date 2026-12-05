@@ -512,6 +512,66 @@ test('native text feeds resume UTF-8 channels before source and withdraw hidden 
     assert.deepEqual(updates.at(-1).map((feed) => feed.answer.next), Array(12).fill(9));
 });
 
+test('a sealed replay export contains verified source and visible touches in each lane', (t) => {
+    const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = require('node:fs');
+    const { execFileSync, spawnSync } = require('node:child_process');
+    const { tmpdir } = require('node:os');
+    const { join } = require('node:path');
+    const { blobId, fileRef } = require('../tools/format/layered_doc.js');
+    const { builtTool } = require('./support.js');
+    const exe = builtTool('sub0canvas', 'SUB0CANVAS_EXE');
+    if (!exe) return t.skip('build the native CLI');
+
+    const work = mkdtempSync(join(tmpdir(), 'canvas-offline-replay-'));
+    t.after(() => rmSync(work, { recursive: true, force: true }));
+    const root = join(work, 'scopes');
+    const logs = join(root, 'p', 'a');
+    mkdirSync(logs, { recursive: true });
+    mkdirSync(join(root, '.canvas-scopes'));
+    const header = '{"schema":"canvas-events-1","document":"work","scope":"p/a"}\n';
+    const record = (writer, lamport, kind, subject, payload) => JSON.stringify({
+        writer: { namespace: 'p', writer }, lamport, kind, subject, payload,
+    }) + '\n';
+    const touch = (lane, lamport, path, revision, because) => record(lane, lamport, 'activity.touch@1', path, {
+        actor: { kind: 'agent', id: lane }, conversation: { part: lane, attempt: 1 }, part: lane,
+        attempt: 1, verb: 'read', outcome: 'served', targets: [{ document: 'work', path, revision }],
+        ...(because ? { because } : {}),
+    });
+    writeFileSync(join(logs, 'alice.ndjson'), header
+        + touch('alice', 1, 'sample.cpp', 'r1') + touch('alice', 4, 'sample.cpp', 'r2')
+        + record('alice', 5, 'item.put@1', 'secret', { layer: 'review', title: 'PRIVATE ITEM' })
+        + record('alice', 6, 'item.tag@1', 'secret', { tag: 'private/test' })
+        + touch('alice', 7, 'private.cpp', 'r2', 'secret'));
+    writeFileSync(join(logs, 'bob.ndjson'), header + touch('bob', 2, 'sample.cpp', 'r1'));
+
+    const snapshot = join(work, 'source.json');
+    writeFileSync(snapshot, JSON.stringify([1, 2].map((turn) => {
+        const text = 'int version = ' + turn + ';\n';
+        return { path: `work/layers/turn-${turn}.json`, text: JSON.stringify({
+            schema: 'layered-doc-1', turn, files: { 'sample.cpp': fileRef(turn, blobId(text)) },
+            blocks: [], texts: { [blobId(text)]: text }, eventsFrom: 0, layers: {},
+        }) };
+    })));
+    const run = (...args) => execFileSync(exe, ['scope', ...args], { encoding: 'utf8' });
+    const archive = join(work, 'archive');
+    run('seal', root, 'p/a');
+    run('archive', root, 'p/a', archive, '--snapshot', snapshot);
+    const text = run('replay', archive);
+    assert.equal(text, run('replay', archive), 'repeated export is byte-identical');
+    assert.doesNotMatch(text, /private.cpp|PRIVATE ITEM/);
+    const result = JSON.parse(text);
+    assert.equal(result.schema, 'canvas-replay-1');
+    assert.match(result.publication, /^[0-9a-f]{40}$/);
+    assert.deepEqual(result.entries.map((entry) => JSON.parse(entry.text).turn), [1, 2]);
+    assert.deepEqual(result.touches.map(({ event }) => [event.writer.writer, event.payload.targets[0].revision]),
+        [['alice', 'r1'], ['bob', 'r1'], ['alice', 'r2']]);
+    assert.equal(new Set(result.touches.map(({ id }) => id)).size, 3);
+    writeFileSync(join(archive, 'snapshot.json'), '[]');
+    const damaged = spawnSync(exe, ['scope', 'replay', archive], { encoding: 'utf8' });
+    assert.notEqual(damaged.status, 0);
+    assert.equal(damaged.stdout, '', 'a damaged archive never emits replay data');
+});
+
 test('a saved transcript is authorized by its control item and readable after archiving', async (t) => {
     const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = require('node:fs');
     const { execFileSync } = require('node:child_process');

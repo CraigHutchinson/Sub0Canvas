@@ -165,6 +165,19 @@ From an ended feed, **Open saved transcript** opens the recorded text from byte 
 the record changes or becomes unavailable. The URL hash carries `transcript=<control item key>` and can reopen the record on the same provider,
 including an archive whose source document is absent. Producer capture, automatic body reachability and offline replay remain follow-up work.
 
+### Offline archive replay
+
+Export a verified archive to a replay folder with `sub0canvas scope replay ARCHIVE > replay-folder/canvas-replay.json`. Open `index.html` directly
+from disk and choose **Open folder** for that folder or **Open files** for the export. The provisional `canvas-replay-1` file carries the archive
+publication ID, its verified source entries, and an ordered list of visible activity touches with their native content IDs. The exporter applies
+the live query's visibility policy to the final archive store state. It exports source and activity, with a 64 MiB output limit.
+
+Choose a lane to step through its own sequence. **Next turn** skips to the next distinct source turn with a resolvable touch in that lane.
+**Play** advances that lane at a fixed review pace. The viewer looks up the recorded revision or text ID, and reports unavailable source when
+the archive omitted it. A replay bookmark names the publication and touch ID. Reopen the same replay folder to resolve it after reloading the page.
+Regular attempt folders open through the same file picker. Offline transcript body export, same-turn historical source not retained in the
+archive, and replay of a complete native two-lane capture fixture remain follow-up work.
+
 ## 3. Bounds (R-AUTH-1)
 
 A response is bounded three ways, all policy: a page of at most `limit` entries; a page that stops adding entries once the response reaches `maxResponseBytes` (the first
