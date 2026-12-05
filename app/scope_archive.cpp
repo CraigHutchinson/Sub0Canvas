@@ -288,7 +288,7 @@ std::expected<std::vector<Event>, std::string> readArchive(const fs::path& archi
         if (!parent && (relative.extension() != ".ndjson" || !validScopeName(expectedScope) ||
                         (expectedScope != scope && !expectedScope.starts_with(scope + '/'))))
             return std::unexpected(std::format("{} does not belong to scope '{}'", file.path, scope));
-        auto records = sealedFileLogEvents(*bytes, expectedScope);
+        auto records = scopedFileLogEvents(*bytes, expectedScope, true);
         if (!records) return std::unexpected(std::format("{}: {}", file.path, records.error()));
         events.insert(events.end(), std::make_move_iterator(records->begin()), std::make_move_iterator(records->end()));
     }

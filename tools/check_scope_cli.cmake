@@ -63,11 +63,11 @@ file(WRITE "${source}/p/a/w.ndjson" [=[{"schema":"canvas-events-1","document":"f
 scope_call(0 "sealed 1" seal "${source}" p/a)
 scope_call(0 "archived" archive "${source}" p/a "${receiving}")
 set(input "${SCOPE_TEST_DIR}/provider-request.ndjson")
-file(WRITE "${input}" [=[{"schema":"canvas-archive-provider-1","op":"manifest","id":"manifest"}
-{"schema":"canvas-archive-provider-1","op":"changes","id":"first","cursor":null,"frontier":"{\"format\":\"frontier-1\",\"writers\":[]}"}
-{"schema":"canvas-archive-provider-1","op":"changes","id":"resume","cursor":null,"frontier":"{\"format\":\"frontier-1\",\"writers\":[{\"namespace\":\"p\",\"writer\":\"w\",\"lamport\":9007199254740995}]}"}
-{"schema":"canvas-archive-provider-1","op":"changes","id":"policy","hiddenTagPrefixes":[]}
-{"schema":"canvas-archive-provider-1","op":"layer","id":"layer"}
+file(WRITE "${input}" [=[{"schema":"canvas-event-provider-1","op":"manifest","id":"manifest"}
+{"schema":"canvas-event-provider-1","op":"changes","id":"first","cursor":null,"frontier":"{\"format\":\"frontier-1\",\"writers\":[]}"}
+{"schema":"canvas-event-provider-1","op":"changes","id":"resume","cursor":null,"frontier":"{\"format\":\"frontier-1\",\"writers\":[{\"namespace\":\"p\",\"writer\":\"w\",\"lamport\":9007199254740995}]}"}
+{"schema":"canvas-event-provider-1","op":"changes","id":"policy","hiddenTagPrefixes":[]}
+{"schema":"canvas-event-provider-1","op":"layer","id":"layer"}
 ]=])
 execute_process(COMMAND "${SCOPE_EXE}" scope provider "${receiving}" INPUT_FILE "${input}"
   RESULT_VARIABLE status OUTPUT_VARIABLE replies ERROR_VARIABLE errors)

@@ -123,12 +123,13 @@ std::expected<Scanned, std::string> scan(const std::filesystem::path& path)
 
 }  // namespace
 
-std::expected<std::vector<Event>, std::string> sealedFileLogEvents(std::string_view text, std::string_view scope)
+std::expected<std::vector<Event>, std::string> scopedFileLogEvents(std::string_view text, std::string_view scope, bool sealed)
 {
     std::vector<Event> events;
     auto scanned = scanText(text, &events);
     if (!scanned) return std::unexpected(scanned.error());
-    if (!scanned->header.sealed || scanned->torn != 0 || scanned->header.scope != scope)
+    if (scanned->header.scope != scope) return std::unexpected(std::format("not a segment of '{}'", scope));
+    if (sealed && (!scanned->header.sealed || scanned->torn != 0))
         return std::unexpected(std::format("not a complete sealed segment of '{}'", scope));
     return events;
 }

@@ -4,6 +4,8 @@
 
 #include <algorithm>
 #include <format>
+#include <fstream>
+#include <limits>
 #include <system_error>
 #include <vector>
 
@@ -226,6 +228,88 @@ std::expected<ScopeContents, std::string> readScope(const fs::path& root, std::s
     std::error_code ec;
     if (!fs::is_directory(root / scope, ec)) return std::unexpected(std::format("no scope '{}'", scope));
     return readRoot(root, scope);
+}
+
+std::expected<LiveScopeEvents::Inventory, std::string> LiveScopeEvents::inventory() const
+{
+    const auto files = listFiles(root_);
+    if (!files) return std::unexpected(files.error());
+    Inventory result;
+    for (const auto& file : *files) {
+        if (file.extension() != ".ndjson") continue;
+        std::error_code ec;
+        const auto state = fs::symlink_status(file, ec);
+        if (ec || !fs::is_regular_file(state)) return std::unexpected("the managed root contains a non-regular segment");
+        const auto modified = fs::last_write_time(file, ec);
+        if (ec) return std::unexpected("cannot inspect segment modification time");
+        const auto size = fs::file_size(file, ec);
+        if (ec) return std::unexpected("cannot inspect segment length");
+        result.emplace(file.lexically_relative(root_), Stamp{size, modified});
+    }
+    return result;
+}
+
+std::expected<std::optional<std::vector<Event>>, std::string> LiveScopeEvents::refresh()
+{
+    std::error_code ec;
+    if (!fs::is_directory(fs::symlink_status(root_ / kScopeMetadata, ec)) || ec)
+        return std::unexpected("the configured directory is not a managed scope root");
+    if (previous_) {
+        const auto observed = inventory();
+        if (!observed) return std::unexpected(observed.error());
+        // Reusing an earlier completed cut needs neither a second read nor a writer admission lease.
+        if (*previous_ == *observed) return std::nullopt;
+    }
+
+    Inventory current;
+    std::map<fs::path, std::string> prefixes;
+    {
+        // Block admission, sealing and removal for the byte capture. Already admitted writers can append.
+        auto access = ScopeAccess::lock(root_);
+        if (!access) return std::unexpected(access.error());
+        auto stamp = inventory();
+        if (!stamp) return std::unexpected(stamp.error());
+        if (previous_ && *previous_ == *stamp) return std::nullopt;
+
+        bool stable = false;
+        for (int attempt = 0; attempt < 3 && !stable; ++attempt) {
+            auto next = inventory();
+            if (!next) return std::unexpected(next.error());
+            stable = *stamp == *next;
+            if (!stable) stamp = std::move(next);
+        }
+        if (!stable) return std::unexpected("the active segments did not reach a stable read cut");
+        current = std::move(*stamp);
+        for (const auto& [name, file] : current) {
+            if (previous_ && previous_->contains(name) && previous_->at(name) == file) continue;
+            if (file.bytes > static_cast<std::uintmax_t>(std::numeric_limits<std::streamsize>::max()) || file.bytes > std::string{}.max_size())
+                return std::unexpected("segment is too large to read");
+            std::ifstream in(root_ / name, std::ios::binary);
+            std::string prefix(static_cast<std::size_t>(file.bytes), '\0');
+            if (!in.read(prefix.data(), static_cast<std::streamsize>(prefix.size())))
+                return std::unexpected("a segment became shorter while taking the cut");
+            prefixes.emplace(name, std::move(prefix));
+        }
+    }
+
+    auto nextSegments = segments_;
+    std::erase_if(nextSegments, [&](const auto& segment) { return !current.contains(segment.first); });
+    for (const auto& [name, prefix] : prefixes) {
+        const std::string scope = name.parent_path().generic_string();
+        if (!validScopeName(scope)) return std::unexpected("a segment is outside the managed scope layout");
+        auto events = scopedFileLogEvents(prefix, scope, false);
+        if (!events) return std::unexpected(events.error());
+        nextSegments[name] = std::make_shared<const std::vector<Event>>(std::move(*events));
+    }
+
+    std::vector<Event> all;
+    std::size_t count = 0;
+    for (const auto& [_, records] : nextSegments) count += records->size();
+    all.reserve(count);
+    for (const auto& [_, records] : nextSegments) all.insert(all.end(), records->begin(), records->end());
+    previous_ = std::move(current);
+    segments_ = std::move(nextSegments);
+    return all;
 }
 
 std::expected<RemovalPlan, std::string> planRemoval(const fs::path& root, std::string_view scope, Instant now)

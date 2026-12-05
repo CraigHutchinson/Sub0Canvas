@@ -75,6 +75,7 @@ function createProviderReader(provider, { commit, updateFeeds = () => {} }) {
     const { signal } = lifetime;
     let frontier = '{"format":"frontier-1","writers":[]}';
     let documents = null;
+    let previousPosition;
     let pending;
     let feeds = [];
 
@@ -109,7 +110,7 @@ function createProviderReader(provider, { commit, updateFeeds = () => {} }) {
                     if (signal.aborted) return null;
                     for (const event of page.entries) events.push(event);
                     if (page.next === null) {
-                        return { events, frontier: receipt(page.frontier), documents: page.documents, feeds: page.feeds };
+                        return { events, frontier: receipt(page.frontier), documents: page.documents, feeds: page.feeds, at: page.at };
                     }
                     if (typeof page.next !== 'string' || !page.next || tokens.has(page.next)) {
                         throw new Error('Invalid provider continuation.');
@@ -207,7 +208,11 @@ function createProviderReader(provider, { commit, updateFeeds = () => {} }) {
                 }
             }
         }
-        if (entries !== undefined || changes.events.length) commit({ entries, events: changes.events, frontier: changes.frontier });
+        const position = changes.at === undefined ? undefined : JSON.stringify(changes.at);
+        if (entries !== undefined || changes.events.length || changes.frontier !== frontier || position !== previousPosition) {
+            commit({ entries, events: changes.events, frontier: changes.frontier });
+        }
+        previousPosition = position;
         documents = next;
         frontier = changes.frontier;
 

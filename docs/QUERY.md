@@ -68,8 +68,17 @@ and reads one request and writes one reply per line. The browser sends `manifest
 event page tokens and visibility rules as `query-1`. The transport carries the final `frontier-1` JSON as a string to preserve 64-bit Lamport values.
 The configured archive is pinned for the server lifetime. Restart the server to open another archive.
 
-The viewer lists visible event changes. Archive receipts apply to this replay. The archive supplies only verified event segments and captured
-bodies. Live scoped capture, a document snapshot projection, and access to captured bodies from the viewer have separate work in
+### Live scoped event provider
+
+For a live managed directory root, set `SUB0CANVAS_SCOPE_ROOT` to that root and open the local viewer with `?live=1`. The same binding starts
+`sub0canvas scope provider --live ROOT` for the configured root. Each completed cut uses two matching segment inventories and their byte lengths.
+The admission lease covers byte capture, so sealing and removal cannot replace those files during capture. Active writers can continue appending.
+Parsing happens after releasing admission. Only complete log records are folded. Idle polls reuse the previous cut without a lease, and changed
+cuts reparse only changed segments. The worker currently rebuilds its native Store when the inventory changes.
+
+The viewer lists visible event changes. A live cursor is revalidated against the current cut on every page, including after a tag changes visibility.
+The viewer drops its previous event list when a completed cut advances and has no visible changes. Use receipts with the same configured provider.
+A snapshot projection, native growing-text delivery, and viewer access to captured bodies have separate work in
 [the front-door brief](sessions/canvas-front-door.md).
 
 ## 3. Bounds (R-AUTH-1)

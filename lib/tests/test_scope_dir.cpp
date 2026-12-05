@@ -8,6 +8,7 @@
 #include "sub0canvas/store.hpp"
 #include "test_support.hpp"
 
+#include <algorithm>
 #include <filesystem>
 #include <string>
 
@@ -151,6 +152,25 @@ int main()
         std::ofstream(root / "p/r1/hidden/.notes/keep") << "keep";
         CHECK(!app::sealScope(root, "p/r1/hidden").has_value());
         CHECK(fs::exists(root / "p/r1/hidden/.notes/keep"));
+    }
+    {
+        auto first = FileLog::openScoped(root, "p/live", "lane1");
+        auto second = FileLog::openScoped(root, "p/live", "lane2");
+        CHECK(first && second);
+        if (first && second) {
+            app::LiveScopeEvents reader(root);
+            const Event known = put("lane1", 10, "live/first");
+            const Event late = put("lane2", 8, "live/late");
+            first->append(known);
+            const auto initial = reader.refresh();
+            CHECK(initial && *initial && std::ranges::find(**initial, known) != (**initial).end());
+            const auto unchanged = reader.refresh();
+            CHECK(unchanged && !*unchanged);
+            second->append(late);
+            const auto advanced = reader.refresh();
+            CHECK(advanced && *advanced && std::ranges::find(**advanced, known) != (**advanced).end());
+            CHECK(advanced && *advanced && std::ranges::find(**advanced, late) != (**advanced).end());
+        }
     }
     fs::remove_all(root, ec);
     return finish();

@@ -8,6 +8,9 @@
 
 #include <expected>
 #include <filesystem>
+#include <map>
+#include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -49,6 +52,31 @@ struct ScopeContents
 
 /// Reads every segment under `root`, with the errors `planRemoval` lists.
 [[nodiscard]] std::expected<ScopeContents, std::string> readScope(const std::filesystem::path& root, std::string_view scope);
+
+/// Receives the whole managed root. Appends can continue after two matching inventory reads have fixed the byte cut.
+class LiveScopeEvents
+{
+public:
+    explicit LiveScopeEvents(std::filesystem::path root) : root_(std::move(root)) {}
+
+    /// On change, returns a full consistent cut. An unchanged inventory returns no events to rebuild.
+    [[nodiscard]] std::expected<std::optional<std::vector<Event>>, std::string> refresh();
+
+private:
+    struct Stamp
+    {
+        std::uintmax_t bytes;
+        std::filesystem::file_time_type modified;
+        bool operator==(const Stamp&) const = default;
+    };
+    using Inventory = std::map<std::filesystem::path, Stamp>;
+
+    [[nodiscard]] std::expected<Inventory, std::string> inventory() const;
+
+    std::filesystem::path root_;
+    std::optional<Inventory> previous_;
+    std::map<std::filesystem::path, std::shared_ptr<const std::vector<Event>>> segments_;
+};
 
 /// A dry run: reads every segment under `root` and says what removing `scope` would take or why not. Changes nothing. An error is something that cannot be
 /// judged: a bad or root scope name, no such directory, an unreadable segment, a file in the scope that is not a segment of it.

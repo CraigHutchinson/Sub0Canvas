@@ -34,13 +34,13 @@
 <script src="src/view.js"></script>
 <script>
 const canvasParams = new URLSearchParams(window.location.search);
-const archiveMode = canvasParams.get('archive') === '1';
+const eventMode = canvasParams.get('live') === '1' ? 'live' : canvasParams.get('archive') === '1' ? 'archive' : '';
 window.S0View = window.S0CanvasViewer.mount(document.body, {
   demo: window.SUB0CANVAS_DEMO,
   route: window.S0CanvasViewer.browserRoute(window),
   bundle: canvasParams.get('bundle'),
-  provider: archiveMode ? window.S0CanvasProviders.createHttpProvider('/archive-provider', { schema: 'canvas-archive-provider-1' }) : undefined,
-  providerPollMs: archiveMode ? 0 : undefined,
+  provider: eventMode ? window.S0CanvasProviders.createHttpProvider('/event-provider/' + eventMode, { schema: 'canvas-event-provider-1' }) : undefined,
+  providerPollMs: eventMode === 'archive' ? 0 : undefined,
 });
 </script>
 </body>

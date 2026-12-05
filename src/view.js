@@ -296,7 +296,7 @@ function mountCanvasViewer(host, options = {}) {
             showProblems(problems);
             render();
         }
-        if (events.length) state.events = events;
+        state.events = events;
         if (entries !== undefined) renderStreams();
     }
 

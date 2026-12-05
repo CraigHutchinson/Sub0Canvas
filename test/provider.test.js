@@ -294,8 +294,8 @@ test('the loopback archive provider replays native filtered pages without trunca
     execFileSync(exe, ['scope', 'seal', root, 'p/attempt']);
     execFileSync(exe, ['scope', 'archive', root, 'p/attempt', archive]);
     const base = await startCanvasServer(t, exe, { SUB0CANVAS_ARCHIVE: archive });
-    const endpoint = base + '/archive-provider';
-    const provider = createHttpProvider(endpoint, { schema: 'canvas-archive-provider-1' });
+    const endpoint = base + '/event-provider/archive';
+    const provider = createHttpProvider(endpoint, { schema: 'canvas-event-provider-1' });
     const requests = [];
     const updates = [];
     const reader = createProviderReader({
@@ -319,4 +319,74 @@ test('the loopback archive provider replays native filtered pages without trunca
         method: 'POST', headers: { origin: 'https://other.example', 'content-type': 'application/json' }, body: '{}',
     });
     assert.equal(unauthorized.status, 403);
+});
+
+test('live scoped changes deliver late records and clear events that became private', async (t) => {
+    const { mkdtempSync, mkdirSync, writeFileSync, appendFileSync, rmSync } = require('node:fs');
+    const { tmpdir } = require('node:os');
+    const { join } = require('node:path');
+    const { createHttpProvider } = require('../src/provider.js');
+    const { builtTool, startCanvasServer } = require('./support.js');
+    const exe = builtTool('sub0canvas', 'SUB0CANVAS_EXE');
+    if (!exe) return t.skip('build the native CLI');
+
+    const root = mkdtempSync(join(tmpdir(), 'canvas-live-provider-'));
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    const scope = join(root, 'p', 'a');
+    mkdirSync(scope, { recursive: true });
+    mkdirSync(join(root, '.canvas-scopes'));
+    const header = '{"schema":"canvas-events-1","document":"fixture","scope":"p/a"}\n';
+    const write = (kind, writer, lamport, subject, payload) =>
+        JSON.stringify({ kind, writer: { namespace: 'p', writer }, lamport, subject, payload }) + '\n';
+    const put = (writer, lamport, subject) => write('item.put@1', writer, lamport, subject, { layer: 'issues', title: subject });
+    const first = join(scope, 'first.ndjson');
+    const late = join(scope, 'late.ndjson');
+    writeFileSync(first, header + put('first', 8, 'issues/first'));
+    const base = await startCanvasServer(t, exe, { SUB0CANVAS_SCOPE_ROOT: root });
+    const endpoint = base + '/event-provider/live';
+    const provider = createHttpProvider(endpoint, { schema: 'canvas-event-provider-1' });
+    const changes = [];
+    let hideBetweenPages = false;
+    const pageRequests = [];
+    const reader = createProviderReader({
+        ...provider, async changes(options) {
+            pageRequests.push(options);
+            const reply = await provider.changes({ ...options, limit: 1 });
+            if (hideBetweenPages && reply.next) {
+                hideBetweenPages = false;
+                appendFileSync(first, write('item.tag@1', 'first', 11, 'issues/hidden-mid-page', { tag: 'private/writer' }));
+            }
+            return reply;
+        },
+    }, { commit: (cut) => changes.push(cut) });
+    t.after(() => reader.close());
+
+    await reader.refresh();
+    assert.deepEqual(changes.at(-1).events.map((entry) => entry.subject), ['issues/first']);
+
+    // A complete lane and half of a new record. No frontier may include the torn record.
+    const event = put('late', 3, 'issues/late');
+    writeFileSync(late, header + event.slice(0, event.length - 1));
+    await reader.refresh();
+    assert.equal(changes.length, 1);
+    appendFileSync(late, '\n');
+    await reader.refresh();
+    assert.deepEqual(changes.at(-1).events.map((entry) => entry.subject), ['issues/late']);
+    assert.match(changes.at(-1).frontier, /"writer":"late","lamport":3/);
+
+    appendFileSync(late, write('item.tag@1', 'late', 4, 'issues/late', { tag: 'private/writer' }));
+    await reader.refresh();
+    assert.deepEqual(changes.at(-1).events, []);
+    assert.match(changes.at(-1).frontier, /"writer":"late","lamport":4/);
+    await reader.refresh();
+    assert.equal(changes.length, 3);
+
+    const acknowledged = changes.at(-1).frontier;
+    const beforePaging = pageRequests.length;
+    appendFileSync(first, put('first', 9, 'issues/still-visible') + put('first', 10, 'issues/hidden-mid-page'));
+    hideBetweenPages = true;
+    await reader.refresh();
+    assert.deepEqual(changes.at(-1).events.map((entry) => entry.subject), ['issues/still-visible']);
+    assert.deepEqual(pageRequests.slice(beforePaging).map((request) => Boolean(request.cursor)), [false, true, false, true]);
+    assert.ok(pageRequests.slice(beforePaging).every((request) => request.frontier === acknowledged));
 });

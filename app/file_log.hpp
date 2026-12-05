@@ -78,8 +78,8 @@ private:
     std::string error_;
 };
 
-/// Read a complete sealed segment from already verified bytes, checking its header scope.
-[[nodiscard]] std::expected<std::vector<Event>, std::string> sealedFileLogEvents(std::string_view text, std::string_view scope);
+/// Read scoped segment bytes, optionally requiring a sealed header and no torn tail.
+[[nodiscard]] std::expected<std::vector<Event>, std::string> scopedFileLogEvents(std::string_view text, std::string_view scope, bool sealed);
 
 /// The header line for `header`, without its newline (exposed so a test can check the bytes).
 [[nodiscard]] std::string fileLogHeaderLine(const FileLogHeader& header);

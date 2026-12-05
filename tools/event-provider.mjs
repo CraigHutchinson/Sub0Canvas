@@ -1,10 +1,10 @@
-// Read-only local HTTP transport for the native, revision-pinned archive provider.
+// Read-only local HTTP transport for archived and live native events.
 import { createLineWorker } from './line-worker.mjs';
 import { json, readRequest } from './local-json.mjs';
 
-const schema = 'canvas-archive-provider-1';
+const schema = 'canvas-event-provider-1';
 
-export function archiveProviderRoute(archive, executable) {
+export function eventProviderRoute(source, executable) {
     let worker;
 
     return async (req, res) => {
@@ -16,9 +16,9 @@ export function archiveProviderRoute(archive, executable) {
                 op: typeof op === 'string' ? op : undefined, ok: false, error: { code, field: '', message },
             });
         };
-        if (req.method !== 'POST') return replyError(405, 'bad-request', 'Archive provider requests use POST.');
+        if (req.method !== 'POST') return replyError(405, 'bad-request', 'Event provider requests use POST.');
         if (req.headers.origin && req.headers.origin !== `http://${req.headers.host}`) {
-            return replyError(403, 'not-available', 'The archive provider only accepts requests from this viewer origin.');
+            return replyError(403, 'not-available', 'The event provider only accepts requests from this viewer origin.');
         }
         if (req.headers['content-type']?.split(';')[0].trim() !== 'application/json') {
             return replyError(415, 'bad-request', 'Expected application/json.');
@@ -26,18 +26,18 @@ export function archiveProviderRoute(archive, executable) {
         let request;
         try { request = await readRequest(req); }
         catch (error) { return replyError(400, 'bad-request', error.message); }
-        if (!archive) return replyError(404, 'not-available', 'Configure SUB0CANVAS_ARCHIVE on the local server.', request);
+        if (!source) return replyError(404, 'not-available', 'Configure the archive or managed root on the local server.', request);
         const exe = executable();
         if (!exe) return replyError(503, 'not-available', 'Build the native Canvas executable.', request);
-        worker ??= createLineWorker(exe, ['scope', 'provider', archive], {
-            name: 'Archive', onClose() { worker = undefined; },
+        worker ??= createLineWorker(exe, ['scope', 'provider', ...source], {
+            name: 'Canvas events', onClose() { worker = undefined; },
         });
 
         try {
             const body = await worker.send(request);
             if (!res.destroyed) res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(body);
         } catch {
-            replyError(503, 'not-available', 'The native archive is invalid or the provider is unavailable.', request);
+            replyError(503, 'not-available', 'The native event source is unavailable.', request);
         }
     };
 }

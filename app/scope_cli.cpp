@@ -22,27 +22,28 @@ void printHelp()
     std::println("       sub0canvas scope archive ROOT SCOPE DESTINATION [--body ID]...");
     std::println("       sub0canvas scope verify ARCHIVE");
     std::println("       sub0canvas scope events ARCHIVE");
-    std::println("       sub0canvas scope provider ARCHIVE  (read-only viewer requests as NDJSON on stdin)");
+    std::println("       sub0canvas scope provider ARCHIVE");
+    std::println("       sub0canvas scope provider --live ROOT  (viewer requests as NDJSON on stdin)");
     std::println("Close a directory-backed scope, archive it outside live roots, or inspect a verified archive.");
     std::println("The events command writes one NDJSON event per line in Canvas merge order.");
 }
 
-constexpr std::string_view kArchiveProviderSchema = "canvas-archive-provider-1";
+constexpr std::string_view kEventProviderSchema = "canvas-event-provider-1";
 
 /// Use the native query for event order, bounds, paging, and visibility. The archive binding carries
 /// its frontier as text so a JavaScript receiver can round-trip the 64-bit Lamport values.
-std::string providerReply(const QueryServer& server, std::string_view line)
+std::string providerReply(Store& store, LiveScopeEvents* live, bool& conflicted, std::string_view line)
 {
     using envelope::Failure;
     envelope::Common request;
-    auto error = [&](const Failure& cause) { return envelope::errorResponse(kArchiveProviderSchema, request.op, request.idJson, cause); };
-    if (line.size() > server.policy().maxRequestBytes) return error({"too-large", "", "the provider request exceeds the query limit"});
+    auto error = [&](const Failure& cause) { return envelope::errorResponse(kEventProviderSchema, request.op, request.idJson, cause); };
+    if (line.size() > QueryPolicy{}.maxRequestBytes) return error({"too-large", "", "the provider request exceeds the query limit"});
 
     try {
         std::optional<Frontier> frontier;
         std::optional<std::int64_t> limit;
         std::string cursor;
-        envelope::parse(line, kArchiveProviderSchema, request, [&](const std::string& name, simdjson::ondemand::value value) {
+        envelope::parse(line, kEventProviderSchema, request, [&](const std::string& name, simdjson::ondemand::value value) {
             if (name == "cursor") {
                 if (!value.is_null()) cursor = envelope::stringValue(value, name);
             } else if (name == "frontier") {
@@ -54,11 +55,24 @@ std::string providerReply(const QueryServer& server, std::string_view line)
             } else return false;
             return true;
         });
-        if (!request.unknown.empty()) return error({"unknown-field", request.unknown.front(), "archive provider fields are fixed"});
+        if (!request.unknown.empty()) return error({"unknown-field", request.unknown.front(), "event provider fields are fixed"});
         const bool manifest = request.op == "manifest";
-        if (!manifest && request.op != "changes") return error({"unknown-op", "op", "this archive offers manifest and changes"});
+        if (!manifest && request.op != "changes") return error({"unknown-op", "op", "this provider offers manifest and changes"});
         if (manifest && (frontier || limit || !cursor.empty())) return error({"bad-request", "op", "manifest takes no paging fields"});
 
+        if (live) {
+            auto cut = live->refresh();
+            if (!cut) return error({"not-available", "", cut.error()});
+            if (*cut) {
+                Store next;
+                next.merge(std::move(**cut));
+                conflicted = next.conflicts() != 0;
+                if (!conflicted) store = std::move(next);
+            }
+        }
+        if (conflicted) return error({"not-available", "", "the source contains conflicting writer records"});
+        const QueryDocument document(nullptr, &store);
+        const QueryServer server(document);
         json::Writer query;
         query.beginObject().kv("op", manifest ? "info" : "events");
         if (!request.idJson.empty()) query.kvRaw("id", request.idJson);
@@ -72,7 +86,7 @@ std::string providerReply(const QueryServer& server, std::string_view line)
 
         const std::string reply = server.handle(query.view());
         json::Writer out;
-        out.beginObject().kv("schema", kArchiveProviderSchema).kv("op", request.op);
+        out.beginObject().kv("schema", kEventProviderSchema).kv("op", request.op);
         json::withObject(reply, [&](simdjson::ondemand::object& object) {
             for (auto member : object) {
                 const std::string_view name = json::keyOf(member);
@@ -92,15 +106,11 @@ std::string providerReply(const QueryServer& server, std::string_view line)
     }
 }
 
-int serveArchive(std::vector<Event> events)
+int serveProvider(Store store, LiveScopeEvents* live = nullptr)
 {
-    Store store;
-    store.merge(std::move(events));
-    if (store.conflicts() != 0) fail("the archive contains conflicting records for one writer and Lamport value", kOperationalError);
-    const QueryDocument document(nullptr, &store);
-    const QueryServer query(document);
+    bool conflicted = store.conflicts() != 0;
     for (std::string request; std::getline(std::cin, request);) {
-        std::println("{}", providerReply(query, request));
+        std::println("{}", providerReply(store, live, conflicted, request));
         if (std::fflush(stdout) != 0) return kOperationalError;
     }
     return 0;
@@ -127,12 +137,23 @@ int scopeCommand(int argc, char** argv)
     auto finishArgs = [&] {
         if (const auto arg = args.next()) fail(std::format("unexpected argument to scope {}: {}", command, arg->text));
     };
+    if (command == "provider" && argc >= 4 && std::string_view(argv[3]) == "--live") {
+        const auto flag = args.next();
+        (void)flag;
+        LiveScopeEvents live(operand("ROOT"));
+        finishArgs();
+        return serveProvider(Store{}, &live);
+    }
     if (command == "verify" || command == "events" || command == "provider") {
         const std::filesystem::path archive{operand("ARCHIVE")};
         finishArgs();
         auto events = readArchive(archive);
         if (!events) fail(events.error(), kOperationalError);
-        if (command == "provider") return serveArchive(std::move(*events));
+        if (command == "provider") {
+            Store store;
+            store.merge(std::move(*events));
+            return serveProvider(std::move(store));
+        }
         if (command == "verify") {
             std::println("verified {} events", events->size());
         } else {
