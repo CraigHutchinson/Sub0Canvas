@@ -70,6 +70,16 @@ and archived stores. Scoped publications preserve same-turn source history. Acti
 Also open: the [agent review](sessions/agent-review/README.md) has four packages left (03, 05 and 06 can start now; the shared contracts are settled,
 [DECISIONS.md](DECISIONS.md) section 11). The whole ordered list is [BACKLOG.md](BACKLOG.md). **What has been done is in `git log`.**
 
+## Session handoff
+
+| Area | Remaining work and owner |
+| --- | --- |
+| Front door | FD4 durable live pins and frontier replay, FD6 commands and confirmations, FD7 windowing, FD10 presence, and FD11 binding across multiple receiving documents. FD13 already reopens verified archive frontiers. [Front-door brief](sessions/canvas-front-door.md) |
+| Folding and outlining | Finish the C and C++ provider gates and real golden capture, then proceed through shared budget accounting, level projection, preset migration, and F5–F8. The folding index also tracks the requirement-to-test audit. [Folding packages](sessions/folding/README.md) |
+| Authoring and tooling | Virtual drafts and materialization, directional editing, last-put reads, guarded continuation, atomic batches, and the narrow Unix-style command set. [Write-tooling brief](sessions/write-tooling.md) |
+| Evidence and release | Producer capture, general body reachability and Windows durability. The real review round and two-clone proof are tracked separately. Capture the host timing baseline after the core Canvas backlog. [Capture and lifetime](sessions/capture-and-lifetime.md) · [Agent review](sessions/agent-review/README.md) · [Performance acceptance](BACKLOG.md#backbone-performance-acceptance) |
+| Follow-up reviews | HTML folding and grammar rollout, the dependency license registry, cross-viewer performance and visual fidelity, and optional similarity and semantic search have their own backlog entries. Review Mylar as a candidate name at production readiness. [Backlog](BACKLOG.md) |
+
 ## Known gaps
 
 * Agent review is proved on temporary repositories locally on one Windows machine and by the Linux CI smoke, whose first run (2026-12-01, `7ec88b3`) failed only `check_deps_policy`, which scanned the dependencies fetched inside the checkout (since fixed in the check); no real round on this repository has run. Command-line anchors carry no block id.

@@ -42,8 +42,9 @@ Backlog: <item>. Design: <BACKBONE.md section and slice>.
 |---|---|
 | [write-tooling.md](write-tooling.md) | Virtual draft files, safe writes, cursor reads, ordered batches and Unix-style CLI operations |
 | [canvas-front-door.md](canvas-front-door.md) | **Part of the next milestone, the Canvas backbone:** the viewer as the backbone of the portal view (the front door): shell, provider, follow, layer views, link health, deep links |
+| [capture-and-lifetime.md](capture-and-lifetime.md) | Finish producer capture, general body reachability and Windows directory durability |
 | [agent-review/](agent-review/README.md) | The agent takes part in a review round: review commands, git-ref log, `sub0canvas review` (four packages left) |
-| [folding/](folding/README.md) | Folding and outlining: wrong writes (E1-E8), the tree-sitter default, coherence (C1-C8), hard edit bounds (four packages) |
+| [folding/](folding/README.md) | Remaining folding work: provider promotion, shared budgets and levels, volatile regions, scratch files and workspace edit bounds |
 | [treesitter-language-rollout.md](treesitter-language-rollout.md) | **Next for outlining:** tree-sitter as the one outliner for every language, C++ first; the hand-written readers go |
 | [dependency-license-registry.md](dependency-license-registry.md) | Generate the dependency license registry, release notices and SPDX SBOM from CMake builds |
 | [desktop-viewers.md](desktop-viewers.md) | Share the Git browse API and deliver native and scriptable Python viewers |

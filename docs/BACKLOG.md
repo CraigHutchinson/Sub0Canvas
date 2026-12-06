@@ -183,7 +183,7 @@ allocations and work counters where measured. Withhold milestone sign-off until 
     leg on with a runner label that is still served. What failed is in [TESTING.md](TESTING.md#legs-outside-the-full-tier).
 20. **The Sub0 substrate and reuse** ([review, 2026-11-30](reviews/2026-11-30-fabric-substrate.md); [DECISIONS.md](DECISIONS.md) section 11): the shared contracts are
     **settled** in Sub0Fabric ([CONTRACTS.md](https://github.com/CraigHutchinson/Sub0Fabric/blob/main/docs/CONTRACTS.md)), and its [adoption plan](https://github.com/CraigHutchinson/Sub0Fabric/blob/main/docs/BACKLOG.md) names every package and its owner. Sub0Canvas's are the agent review
-    packages (item 7). The store query part of E7 (Fabric A6) uses frontiers and rejects stale page tokens. The changes provider still needs to consume it.
+    packages (item 7). The store query part of E7 (Fabric A6) uses frontiers and rejects stale page tokens. The live and archive changes providers already consume it (E7).
     Measure frontier request and receipt sizes as the number of writers grows in FD2. Moving `app/` onto Sub0Fabric's store with a one-time converter and retiring
     `FileLog` (A7) also remain open. The first
     thing to do before Canvas links Fabric is elsewhere: one Sub0Platform tag pinned across the family (P1).
@@ -208,3 +208,6 @@ allocations and work counters where measured. Withhold milestone sign-off until 
     create-if-absent, directional insertion with explicit newline policy, and last-put reads. Then prove guarded continuation seams and ordered batches with
     typed references and transactional publication. Define a narrow Unix-style CLI and tool subset first, with exact patching and constrained awk/sed later.
     Reuse the edit-bound and scratch-block contracts, and give every tool explicit defaults and repair hints.
+26. **Production-readiness naming review** (owner, 2026-12-06). Consider **Mylar** as a candidate name for Sub0Canvas when the project is ready
+    for production consideration. The name decision is open. At that review, assess name availability and the impact on repository links,
+    packages, CLI names, and consumers. Any rename depends on the review and an explicit decision.
