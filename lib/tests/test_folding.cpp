@@ -158,6 +158,7 @@ int main()
                                        {"b.txt", "5-8", FoldRequestKind::revealRange, {}}}};
         spec.textOptions.format = FoldTextFormat::ranges;
         spec.workspaceBudget = 240;
+        spec.includeStructure = true;
         FoldBudgetAudit audit;
         const auto views = foldView(source, refs, spec, &audit);
         CHECK_EQ(views.size(), refs.size());
@@ -170,6 +171,11 @@ int main()
             CHECK_EQ(showing(views[0], 5, 8), 0);
             CHECK_EQ(showing(views[1], 5, 8), 4);
             CHECK_EQ(showing(views[2], 1, 20), 0);
+            const auto& newest = views[1].structure->levelResult;
+            const auto& background = views[2].structure->levelResult;
+            CHECK(newest && newest->requested == FoldLevel::full && !newest->effective && newest->outcome == FoldLevelOutcome::budgetReduced);
+            CHECK(background && background->requested == FoldLevel::full && background->effective == FoldLevel::line &&
+                  background->outcome == FoldLevelOutcome::budgetReduced);
         }
         CHECK(audit.rowsExamined == 60 && audit.finalBytes <= *spec.workspaceBudget && !audit.usedMinimum);
         CHECK(!audit.reductions.empty() && audit.reductions.front().requestOrder == 0);

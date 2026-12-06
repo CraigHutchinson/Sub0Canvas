@@ -162,6 +162,16 @@ struct FoldOverlay
     std::vector<FoldOverlayItem> items;
 };
 
+enum class FoldLevelOutcome { applied, hiddenByAncestor, budgetRefused, budgetReduced };
+
+/// Declared intent and the level visible after planning and budget fitting.
+struct FoldLevelResult
+{
+    FoldLevel requested;
+    std::optional<FoldLevel> effective{};
+    FoldLevelOutcome outcome = FoldLevelOutcome::applied;
+};
+
 /// A target in the same language-neutral hierarchy and address space used by the fold planner.
 struct FoldScope
 {
@@ -169,6 +179,7 @@ struct FoldScope
     int first, nameLine, last;
     std::optional<std::size_t> parent;
     std::optional<FoldLevel> level{};
+    std::optional<FoldLevelResult> levelResult{};
 };
 
 /// File scope and its addressable children in preorder, with provider provenance.
@@ -179,6 +190,7 @@ struct FoldStructure
     bool partial;
     std::vector<FoldScope> scopes;
     std::optional<FoldLevel> level{};
+    std::optional<FoldLevelResult> levelResult{};
 };
 
 /// The initial detail level and ordered requests applied to the pinned files.

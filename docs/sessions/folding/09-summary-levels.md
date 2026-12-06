@@ -30,8 +30,8 @@ The editable action history supplies individual replay requests. The raw view re
 
 ## Remaining integration
 
-1. Return a typed requested level, effective level, and outcome per target through one projection. Resolve against the current
-   pinned scope state. Report a budget refusal separately from the requested level and preserve it in cropped views.
+1. The structured full-file response now reports requested and effective levels and typed outcomes for the root and explicit scope actions.
+   Preserve these results in cropped saved-view projections and reconcile outcomes across mixed-grade spans.
 2. Resolve a saved-view relative action once against its chosen scope baseline before projecting mixed spans. Carry the absolute
    request through each span and preserve authorization, coverage, and source pins. The current transport accepts an explicit
    reference level for this case. Saving a view remains an explicit step that persists absolute intent.

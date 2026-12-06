@@ -451,12 +451,15 @@ test('application scope preserves hidden child levels and adjusts them from one 
     assert.equal(level(hidden, 'Route'), 'line');
     assert.equal(level(hidden, init.target), 'signatures');
     assert.equal(level(hidden, itinerary.target), 'full');
+    const result = (view, target) => view.structure.scopes.find((scope) => scope.target === target).levelResult;
+    assert.deepEqual(result(hidden, itinerary.target), { requested: 'full', outcome: 'hiddenByAncestor' });
     assert.ok(hidden.rows.some((row) => row.kind === 'fold' && row.target === 'Route'));
     assert.equal(hidden.rows.some((row) => row.kind === 'source' && row.line === 12), false);
     const opened = await evaluate([...edits, set('Route', 'signatures')]);
     assert.ok(opened.rows.some((row) => row.kind === 'fold' && row.target === init.target));
     assert.ok(opened.rows.some((row) => row.kind === 'source' && row.line === 12));
     assert.equal(level(opened, itinerary.target), 'full');
+    assert.deepEqual(result(opened, itinerary.target), { requested: 'full', effective: 'full', outcome: 'applied' });
     const subtree = await evaluate([...edits, set('Route', 'full', 'subtree')]);
     for (const target of ['Route', init.target, itinerary.target, reverse.target]) assert.equal(level(subtree, target), 'full');
     assert.ok(subtree.rows.some((row) => row.kind === 'fold' && row.target === 'read_route'));
@@ -464,6 +467,9 @@ test('application scope preserves hidden child levels and adjusts them from one 
     assert.deepEqual(refused.rows.filter((row) => row.kind !== 'notice').map(({ first, last, level }) => [first, last, level]),
         [[1, base.structure.lines, 'line']]);
     assert.ok(refused.rows.some((row) => row.kind === 'notice' && row.text.includes('budget')));
+    assert.deepEqual(refused.structure.levelResult, { requested: 'full', effective: 'line', outcome: 'budgetRefused' });
+    const reduced = await evaluate([set('Route', 'full', 'subtree')], 'cli', 1);
+    assert.deepEqual(result(reduced, 'Route'), { requested: 'full', effective: 'line', outcome: 'budgetReduced' });
     if (process.env.SUB0CANVAS_SDK_PYTHON) assert.deepEqual(await evaluate(edits, 'python'), hidden);
 });
 

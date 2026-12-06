@@ -213,6 +213,14 @@ record's summary only while its anchor resolves at the shown revision, with the 
 unresolved one is dropped and counted in the view's report (R-FOLD-11). Writing an annotation is an explicit operation with its own event; no fold or
 request writes one.
 
+### Structured level results
+
+The structured full-file response includes a `levelResult` for the file and for scopes with a requested level. It reports `requested`,
+`outcome` and, when one grade describes the displayed scope, `effective`. Outcomes are `applied`, `hiddenByAncestor`, `budgetRefused`
+(a full-file request was refused before it changed the view), and `budgetReduced` (the budget reduced the projection). A partially
+trimmed or masked scope can have no effective grade. The existing `level` remains available to drive the viewer controls.
+Cropped saved views still need to carry these results across the selected spans.
+
 ## 5. Elision syntax: three candidates, one example
 
 The file (`math.hpp`):
