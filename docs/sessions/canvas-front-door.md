@@ -49,6 +49,12 @@ projection.
 [Shareable context links](../QUERY.md#shareable-viewer-context-links) name the document and verify the requested turn, block and item before
 displaying the view. A verified archive pin also identifies its event frontier.
 
+### Review follow-up, 2026-12-06
+
+An imported snapshot with two items in the same layer and with the same ID must fail exact item-link resolution. Prove that a link to
+`review%23finding` reports ambiguity and leaves the item view closed when `review` contains two `finding` entries. A unique match in the
+named layer should still resolve when a different layer uses the same ID.
+
 **How this sits with other items.** FD1a and FD1b are page work of V1a (backlog item 7), pulled forward; the rest of V1a's windowing is needed by phase F5, or
 sooner if the K0 budgets on a followed document say so. FD2's HTTP provider shares its transport with Fabric W4. Live following needs E7.
 

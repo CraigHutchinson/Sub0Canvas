@@ -40,3 +40,10 @@ The editable action history supplies individual replay requests. The raw view re
 4. Prove the model over Python, CMake, C++, Markdown, and plain text. Include equal-span structural scopes, independent sibling
    levels, missing selectors, saturating steps, saved mixed grades, pinned coordinates, and budget refusal. Add deterministic work
    metrics for targeted scope edits when one projection serves both the workspace and saved views.
+
+## Review follow-up, 2026-12-06
+
+Use a three-line Python function with a body that exceeds a one-byte budget. Set its scope to Full, then request Full for the file at Signatures.
+The final result must retain the file request's `budgetRefused` outcome and report `effective: line` when the workspace or file budget
+materializes a whole-file line summary. A partial budget cut may instead leave the effective level absent. Verify the JSON and native structure
+against the rendered rows, and preserve that distinction when cropped views gain typed results.

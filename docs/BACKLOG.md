@@ -27,6 +27,19 @@ Wasm and Python bindings; `GitSource` used from several threads (its const `read
 **Consumer follow-up from the 2026-12-04 review:** Sub0Squad has two copies of `leaf()`. During adoption, use the Canvas provider's local names
 and the shared outline kind predicates where the consumer handles the same Canvas nodes.
 
+## Backbone review, 2026-12-06
+
+Reviewed the recent Canvas rollout from `24c708a` through `2c3d2c5`. The review focused on fold results, exact viewer links, scoped anchor placement,
+link health, and provider identity. Two failures were reproduced on `2c3d2c5`. The 11 focused test groups passed, including the deterministic Sub0Perf gate. The two reproductions exercise cases outside those assertions.
+
+* **P2 — Fold level can describe the view before the final budget pass.** A one-byte budget, an explicit full expansion of a child and a subsequent refused full-file
+  request return a whole-file `line` row. The file's `levelResult.effective` still says `signatures` because budget materialization only updates results
+  with the `applied` outcome. Keep the `budgetRefused` outcome and recompute the effective grade from the final view.
+  [Folding follow-up](sessions/folding/09-summary-levels.md#review-follow-up-2026-12-06)
+* **P2 — Exact links accept duplicate item IDs within one layer.** A local bundle with two `review` items both named `finding` passes model validation.
+  Following a shared link for `review#finding` opens the first item. Require a unique match for the layer-and-item key and leave the requested target closed
+  when the key is ambiguous. [Front-door follow-up](sessions/canvas-front-door.md#review-follow-up-2026-12-06)
+
 ## Robust outlining: one outliner
 
 Python and CMake use pinned Tree-sitter providers by default ([DECISIONS.md](DECISIONS.md) 12). The recovery measurements and remaining limits are in
