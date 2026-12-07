@@ -144,6 +144,11 @@ assistant's local memory, a chat, a session card). When the owner gives a new st
   consolidation and improvement work takes precedence"). When a fix or feature could patch a mechanism that is already slated for replacement, do the
   replacement work instead, or the part of it that removes the need, and carry the case as a conformance test for the new mechanism. A stopgap on a legacy path
   is only for a defect that blocks the owner and cannot wait for the replacement; say so, and name the slice that removes it.
+* **Solve the hard problem and build the final shape** (owner, 2026-12-07: "We prefer solving the hard problem, aim for the final design increment, get things to
+  the final shape over minor intermediate rewrites. We don't need features to stay fully functional while we iterate, we can break things as long as we put
+  things back in the way we want them in the end and it all works. Make this the best effort and highest quality and ensure foundations are super solid as we
+  go"). Fix a weak foundation before building on it. A feature may be broken between the slices of one change on its branch; what merges passes the gates and
+  is whole.
 * **Canvas stands alone; golden fixtures are generated here** (owner, 2026-12-07: "for a future golden fixture it should be codified into a generator and
   Sub0Canvas harness in the project - Sub0Squad is a consumer and not a dependency of the Canvas. Canvas uses and provides requirements but Canvas should be
   standalone and useable by other projects"). A golden or reference fixture is produced by a deterministic generator and harness in this repository, regenerable with
