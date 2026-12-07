@@ -40,6 +40,7 @@ Backlog: <item>. Design: <BACKBONE.md section and slice>.
 
 | Brief | Task |
 |---|---|
+| [clean-room-toolchain-validation.md](clean-room-toolchain-validation.md) | Run the C++ build and tests on a C++23 toolchain, turn the clean-room blocks' read-not-run marks into run results, settle conflict C4 |
 | [write-tooling.md](write-tooling.md) | Virtual draft files, safe writes, cursor reads, ordered batches and Unix-style CLI operations |
 | [viewer-consolidation.md](viewer-consolidation.md) | **First in the front door:** one Web viewer over one lazy backend contract; the Git browser page goes, folding and edits come to the shell |
 | [canvas-front-door.md](canvas-front-door.md) | **Part of the next milestone, the Canvas backbone:** the viewer as the backbone of the portal view (the front door): shell, provider, follow, layer views, link health, deep links |
