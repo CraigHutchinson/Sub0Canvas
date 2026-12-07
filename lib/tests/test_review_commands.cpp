@@ -148,5 +148,11 @@ int main()
     CHECK(reviewMayWrite(R"({"op":"reply"})"));
     CHECK(!reviewMayWrite(R"({"op":"inbox"})"));
     CHECK(!reviewMayWrite("junk"));
+    // Only the member named `hiddenTagPrefixes` replaces the default: a value of that name does not stop private items being hidden.
+    const std::string byValue = agent(R"({"op":"subscribe","sub":"tags","query":{"tags":["hiddenTagPrefixes"]}})");
+    CHECK(has(byValue, R"("hiddenTagPrefixes":[")"));
+    CHECK(has(agent(R"({"op":"subscribe","sub":"tags","query":{"hiddenTagPrefixes":[]}})"), R"("changed":true)"));
+    CHECK(has(agent(R"({"op":"unsubscribe","sub":"tags"})"), R"("existed":true)"));
+
     return finish();
 }

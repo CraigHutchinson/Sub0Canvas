@@ -82,11 +82,15 @@ class BrowseContract(unittest.TestCase):
             fixture(repo)
             name = os.fsdecode(b"raw-\xff.txt")
             (repo / name).write_text("kept", encoding="utf-8")
+            source = os.fsdecode(b"raw-\xff.cpp")
+            (repo / source).write_text("int f() { return 1; }\n", encoding="utf-8")
             git(repo, "add", ".")
             git(repo, "commit", "--quiet", "-m", "raw path")
             with BrowseSession(repo, backend="auto") as session:
                 self.assertIn(name, [entry.name for entry in session.tree().entries])
                 self.assertEqual(session.file(name).text, "kept")
+                # A block reference names its file by the same bytes.
+                self.assertIn(source + "#f", session.file(source).blocks[0].reference)
 
 
 if __name__ == "__main__":
