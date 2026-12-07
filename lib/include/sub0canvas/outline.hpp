@@ -28,6 +28,8 @@ struct FoldRegion
     std::string name;   ///< the function's name as its signature line writes it ("" when none): qualified (`Parser::term`) where the source qualifies it
     int spanFirst = 0;  ///< the first line of the whole block, decorators included (BLOCK_DISCOVERY.md, R-BLK-6); equals `first` when there is none. A view and a SYMBOL edit start at `first`, the block index at `spanFirst`
     int closer = 0;
+    std::string leaf{};  ///< local name supplied by the outliner when it differs from name
+    [[nodiscard]] const std::string& localName() const { return leaf.empty() ? name : leaf; }
 };
 
 /// The fold policy over an outline: its function-like nodes as regions, only those worth folding unless `all`. Nothing here changes what a block is (R-BLK-12).
@@ -160,6 +162,16 @@ struct FoldOverlay
     std::vector<FoldOverlayItem> items;
 };
 
+enum class FoldLevelOutcome { applied, hiddenByAncestor, budgetRefused, budgetReduced };
+
+/// Declared intent and the level visible after planning and budget fitting.
+struct FoldLevelResult
+{
+    FoldLevel requested;
+    std::optional<FoldLevel> effective{};
+    FoldLevelOutcome outcome = FoldLevelOutcome::applied;
+};
+
 /// A target in the same language-neutral hierarchy and address space used by the fold planner.
 struct FoldScope
 {
@@ -167,6 +179,7 @@ struct FoldScope
     int first, nameLine, last;
     std::optional<std::size_t> parent;
     std::optional<FoldLevel> level{};
+    std::optional<FoldLevelResult> levelResult{};
 };
 
 /// File scope and its addressable children in preorder, with provider provenance.
@@ -177,6 +190,7 @@ struct FoldStructure
     bool partial;
     std::vector<FoldScope> scopes;
     std::optional<FoldLevel> level{};
+    std::optional<FoldLevelResult> levelResult{};
 };
 
 /// The initial detail level and ordered requests applied to the pinned files.

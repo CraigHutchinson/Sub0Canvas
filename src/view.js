@@ -27,11 +27,14 @@ function mountCanvasViewer(host, options = {}) {
     const lifetime = new browser.AbortController();
     const on = (target, event, callback) => target.addEventListener(event, callback, { signal: lifetime.signal });
     const routeHash = () => route?.read() ?? '';
+    const isContextRoute = (params) => params.has('document') || params.has('frontier');
+    const hasContextRoute = () => isContextRoute(new URLSearchParams(routeHash().slice(1)));
     const replayFromRoute = () => new URLSearchParams(routeHash().slice(1)).get('replay');
     part('load-demo').hidden = !demo;
     part('drop').hidden = true;
 
     const documentView = () => ({ turn: 0, centre: 'code', file: '', block: '', item: '', a: 0, fix: '', trace: '', unified: '' });
+    let contextProblem = '';
     const state = { docs: [], doc: null, docIdx: 0, page: '', ...documentView(), open: new Set(), connection: null, events: [], streams: [] };
 
     // ---- tiny DOM helper --------------------------------------------------------------------------------------------------------------------------
@@ -132,7 +135,8 @@ function mountCanvasViewer(host, options = {}) {
     function writeHash() {
         if (!route) return;
         const p = new URLSearchParams();
-        if (state.docIdx) p.set('doc', state.docIdx);
+        if (hasContextRoute() && state.doc) p.set('document', state.doc.name);
+        else if (state.docIdx) p.set('doc', state.docIdx);
         p.set('turn', state.turn);
         if (focusMode === 'pinned' && archivedPin) p.set('pin', archivedPin);
         const exactSource = focusSource ?? pendingFocusSource;
@@ -162,14 +166,67 @@ function mountCanvasViewer(host, options = {}) {
         if (routeHash() !== next) route.replace(next);
     }
 
+    function contextLink() {
+        const p = new URLSearchParams({ document: state.doc.name, turn: state.turn });
+        if (focusMode === 'pinned' && archivedPin) {
+            p.set('pin', archivedPin);
+            if (focusSource) {
+                p.set('sourceDocument', focusSource.id);
+                p.set('sourceVersion', focusSource.version);
+            }
+        }
+        const block = state.block && M.resolveId(state.doc, state.turn, state.block);
+        if (block?.status === 'live') {
+            p.set('block', block.block.id);
+            p.set('file', block.block.path);
+        } else if (state.file && Object.hasOwn(turn().files, state.file)) p.set('file', state.file);
+        const item = findItem(state.item);
+        if (item && !item.virtual) {
+            p.set('item', state.item);
+            if (state.centre === 'code') p.set('centre', 'code');
+        } else if (state.centre !== 'code' && Object.hasOwn(turn().layers, state.centre)) p.set('centre', state.centre);
+        return '#' + p.toString();
+    }
+
+    function validateContext(p) {
+        const pin = p.get('pin');
+        if (p.has('frontier') || (p.has('pin') && (!pin || pin !== archivedPin))) return 'Archive frontier unavailable';
+        if (p.has('sourceDocument') || p.has('sourceVersion')) {
+            const source = sourceReceipt(p.get('sourceDocument'), p.get('sourceVersion'));
+            const current = pendingFocusSource ?? focusSource;
+            if (!source || source.id !== current?.id || source.version !== current.version) return 'Source publication unavailable';
+        }
+        if (!state.doc) return 'Document unavailable';
+        const number = p.get('turn');
+        if (number !== null && (!/^(0|[1-9][0-9]*)$/.test(number) || !state.doc.turnNumbers.includes(Number(number))))
+            return 'Turn unavailable';
+        if (p.has('file') && !Object.hasOwn(turn().files, state.file)) return 'File unavailable';
+        if (p.has('block')) {
+            const resolved = M.resolveId(state.doc, state.turn, state.block);
+            if (resolved.status !== 'live') return 'Block unavailable';
+            if (state.file && state.file !== resolved.block.path) return 'Block unavailable in the named file';
+            state.file = resolved.block.path;
+        }
+        if (p.has('item')) {
+            const selected = findItem(state.item);
+            if (!selected || selected.virtual || (p.has('centre') && state.centre !== 'code' && state.centre !== selected.layer))
+                return 'Item unavailable';
+            if (!p.has('centre')) state.centre = selected.layer;
+        }
+        if (state.centre !== 'code' && !Object.hasOwn(turn().layers, state.centre)) return 'Layer unavailable';
+        return '';
+    }
+
     function readHash() {
         const p = new URLSearchParams(routeHash().slice(1));
-        state.docIdx = Math.min(Number(p.get('doc') || 0), Math.max(0, state.docs.length - 1));
+        const named = isContextRoute(p);
+        contextProblem = '';
+        const document = p.get('document');
+        state.docIdx = named ? state.docs.findIndex((doc) => doc.name === document)
+            : Math.min(Number(p.get('doc') || 0), Math.max(0, state.docs.length - 1));
         state.doc = state.docs[state.docIdx] || null;
-        state.page = p.get('page') || '';
-        if (!state.doc) return;
-        const turns = state.doc.turnNumbers;
-        state.turn = M.pickTurn(turns, p.get('turn'));
+        state.page = named ? '' : p.get('page') || '';
+        state.turn = state.doc ? M.pickTurn(state.doc.turnNumbers, p.get('turn')) : 0;
         state.centre = p.get('centre') || 'code';
         state.file = p.get('file') || '';
         state.block = p.get('block') || '';
@@ -177,7 +234,12 @@ function mountCanvasViewer(host, options = {}) {
         state.a = Number(p.get('a') || 0);
         state.fix = p.get('fix') || '';
         state.trace = p.get('trace') || '';
-        state.unified = p.get('unified') || '';
+        state.unified = named ? '' : p.get('unified') || '';
+        if (named) {
+            contextProblem = state.docs.findLastIndex((doc) => doc.name === document) !== state.docIdx
+                ? 'Document ambiguous' : validateContext(p);
+            if (contextProblem) Object.assign(state, documentView(), { doc: null, docIdx: -1 });
+        }
     }
 
     function set(patch, fromActivity = false) {
@@ -272,11 +334,12 @@ function mountCanvasViewer(host, options = {}) {
             recording.sourceVersions?.forEach((reference, index) => { replay.sources[index].reference = reference; });
             replay.matches = new Map();
         }
+        const openingSharedContext = !state.docs.length && hasContextRoute();
         state.docs = docs;
-        if (!recording && route && source !== 'hash' && source !== 'demo' && source !== 'bundle') route.replace('');
+        if (!recording && route && !openingSharedContext && source !== 'hash' && source !== 'demo' && source !== 'bundle') route.replace('');
         readHash();
         if (replay) readTranscriptRoute();
-        if (replay && !readReplayRoute() && replay.lanes.length) seekReplay(0, 0);
+        if (replay && !readReplayRoute() && !hasContextRoute() && replay.lanes.length) seekReplay(0, 0);
         else render();
         if (replay && savedTranscript) return syncTranscript();
     }
@@ -314,7 +377,7 @@ function mountCanvasViewer(host, options = {}) {
     const sourcesWithoutLayers = new WeakMap();
 
     function docsWithLayers(docs, cut) {
-        // The native scope has one source. Cross-document anchor ownership is defined by FD11.
+        // Apply placements only to the single source that supplied this cut.
         if (docs.length !== 1 || !cut || !Object.keys(cut.layers).length) return docs;
         const layered = M.overlayLayers(docs[0], cut.layers);
         sourcesWithoutLayers.set(layered, docs[0]);
@@ -387,6 +450,7 @@ function mountCanvasViewer(host, options = {}) {
         pinnedUpdates = 0;
         showPinnedUpdates = false;
         if (extensions.hasLiveMarks) render();
+        else if (state.doc) renderNav();
         renderActivity();
     }
 
@@ -517,6 +581,11 @@ function mountCanvasViewer(host, options = {}) {
         return match;
     }
 
+    function focusCodeLine(line) {
+        if (Number.isSafeInteger(line) && line > 0)
+            part('centre').querySelector(`[data-line="${line}"]`)?.scrollIntoView({ block: 'nearest' });
+    }
+
     function seekReplay(lane, position) {
         const row = replay.lanes[lane]?.[position];
         if (!row) return;
@@ -528,8 +597,7 @@ function mountCanvasViewer(host, options = {}) {
         if (move) {
             state.docs = matched.docs;
             set(move, true);
-            if (Number.isSafeInteger(move.focusLine) && move.focusLine > 0)
-                part('centre').querySelector(`[data-line="${move.focusLine}"]`)?.scrollIntoView({ block: 'nearest' });
+            focusCodeLine(move.focusLine);
         } else renderReplay();
         writeHash();
     }
@@ -723,8 +791,7 @@ function mountCanvasViewer(host, options = {}) {
             focusLastMove = now;
             focusMessage = '';
             set(move, true);
-            if (Number.isSafeInteger(move.focusLine) && move.focusLine > 0)
-                part('centre').querySelector(`[data-line="${move.focusLine}"]`)?.scrollIntoView({ block: 'nearest' });
+            focusCodeLine(move.focusLine);
             renderActivity();
             return;
         }
@@ -968,7 +1035,8 @@ function mountCanvasViewer(host, options = {}) {
                 if (state.docs.some((doc) => sourcesWithoutLayers.has(doc))) {
                     state.docs = state.docs.map((doc) => sourcesWithoutLayers.get(doc) ?? doc);
                     state.doc = sourcesWithoutLayers.get(state.doc) ?? state.doc;
-                    clearMissingLayerSelection();
+                    if (hasContextRoute()) readHash();
+                    else clearMissingLayerSelection();
                     render();
                     renderStreams();
                 }
@@ -1000,7 +1068,8 @@ function mountCanvasViewer(host, options = {}) {
             const previous = state.doc;
             state.docs = docs;
             const existing = previous ? docs.findIndex((doc) => doc.name === previous.name) : -1;
-            if (existing >= 0) {
+            if (hasContextRoute()) readHash();
+            else if (existing >= 0) {
                 state.docIdx = existing;
                 state.doc = docs[existing];
                 state.turn = M.pickTurn(state.doc.turnNumbers, state.turn);
@@ -1172,7 +1241,12 @@ function mountCanvasViewer(host, options = {}) {
             put(part('inspector'));
             put(part('turns'));
             put(part('centre'), h('div', { class: 'welcome' },
-                h('h1', null, 'One document, many layers'),
+                contextProblem ? h('h1', { role: 'status' }, contextProblem) : h('h1', null, 'One document, many layers'),
+                contextProblem && state.docs.length ? h('button', { class: 'btn', onclick: () => {
+                    route.replace('');
+                    readHash();
+                    render();
+                } }, 'Browse available documents') : null,
                 h('p', null, 'Open a Canvas attempt folder or drop its source files here.'),
                 demo && h('button', { class: 'btn primary', onclick: () => loadDemo(false) }, 'Load the demo')));
             return;
@@ -1332,7 +1406,8 @@ function mountCanvasViewer(host, options = {}) {
             put(part('nav').querySelector('.blocklist'), blockMatches());
         };
         put(part('nav'),
-            h('h2', null, 'Centre on'),
+            h('div', { class: 'nav-heading' }, h('h2', null, 'Centre on'),
+                route ? h('a', { class: 'context-link', href: contextLink() }, 'Link to this view') : null),
             h('div', { class: 'layers' }, entries.map(([l, sub]) =>
                 h('button', { key: l, class: `layerbtn ${!state.page && state.centre === l ? 'on' : ''}`, onclick: () => set({ centre: l, item: state.centre === l ? state.item : '' }) },
                     h('span', { class: `swatch ${layerClass(l)}` }), h('span', null, t.layerMeta?.[l]?.label || l), h('span', { class: 'muted' }, sub)))),
@@ -1369,9 +1444,9 @@ function mountCanvasViewer(host, options = {}) {
         // Lines flagged by the open item's anchors (so the code view shows where a layer item lands too).
         const open = findItem(state.item);
         const marks = new Map();
-        if (open) for (const a of M.fanOut(doc, state.turn, open.item).anchors) if (a.resolved.path === path) marks.set(a.resolved.line, open.layer);
-        const lineItems = M.lineAnchored(doc, state.turn).filter((hit) => hit.anchor.path === path);
-        for (const hit of lineItems) if (!marks.has(hit.anchor.line)) marks.set(hit.anchor.line, hit.layer);
+        if (open) for (const a of M.fanOut(doc, state.turn, open.item).anchors) if (a.resolved.status !== 'unplaced' && a.resolved.status !== 'source-orphan' && a.resolved.path === path) marks.set(a.resolved.line, open.layer);
+        const lineItems = M.lineAnchored(doc, state.turn).filter((hit) => hit.resolved.path === path);
+        for (const hit of lineItems) if (!marks.has(hit.resolved.line)) marks.set(hit.resolved.line, hit.layer);
 
         const starts = new Map(blocks.map((b) => [b.first, b]));
         const rows = [];
@@ -1461,6 +1536,31 @@ function mountCanvasViewer(host, options = {}) {
 
     // ---- centre: a layer --------------------------------------------------------------------------------------------------------------------------
 
+    const linkHealthLabels = new Map([
+        ['stale', 'Stale'], ['missing', 'Missing'], ['retired', 'Retired'],
+        ['elsewhere', 'Outside this view'], ['unversioned', 'Unversioned'],
+    ]);
+    const linkProblems = new Set(['stale', 'missing', 'retired']);
+
+    function layerLinkReport(layer, items) {
+        const rows = [];
+        let count = 0;
+        for (const item of items) {
+            for (const link of item.links) {
+                if (!linkProblems.has(link.health)) continue;
+                ++count;
+                if (rows.length === 50) continue;
+                const key = M.itemKey(layer, item);
+                rows.push(h('li', null,
+                    h('button', { class: 'btn small', onclick: () => set({ item: key, a: 0, fix: '', trace: '', unified: '' }) }, item.title || item.id),
+                    ' ', link.kind, ' ', link.key, ' · ', linkHealthLabels.get(link.health)));
+            }
+        }
+        if (!count) return null;
+        return h('details', { class: 'layer-link-report' }, h('summary', null, 'Link issues (', count, ')'),
+            h('ul', null, rows), rows.length < count ? h('p', { class: 'muted' }, 'Showing ', rows.length, ' of ', count, ' issues.') : null);
+    }
+
     function renderLayer(layer) {
         const items = layerItems(layer);
         const doc = state.doc;
@@ -1483,6 +1583,7 @@ function mountCanvasViewer(host, options = {}) {
             meta?.description || meta?.producer ? h('div', { class: 'layerhead muted' },
                 meta.description || null, meta.producer ? h('span', null, meta.producer) : null) : null,
             banner,
+            layerLinkReport(layer, items),
             items.length ? h('div', { key: layer, class: 'cards' }, cards) : h('p', { class: 'muted pad' }, `No ${layer} items at this turn.`));
     }
 
@@ -1491,7 +1592,7 @@ function mountCanvasViewer(host, options = {}) {
         const fan = M.fanOut(doc, state.turn, item);
         const open = state.item === key;
         const unified = key === state.unified;
-        const orphanCount = fan.anchors.filter((a) => a.resolved.status === 'orphan' || a.resolved.status === 'unknown').length;
+        const orphanCount = fan.anchors.filter((a) => ['orphan', 'unknown', 'source-orphan'].includes(a.resolved.status)).length;
         const mergedCount = fan.anchors.filter((a) => a.resolved.status === 'merged').length;
         const summary = fan.anchors.length === 1
             ? anchorTitle(fan.anchors[0])
@@ -1516,7 +1617,10 @@ function mountCanvasViewer(host, options = {}) {
                     ? h('button', { class: 'btn small', onclick: () => set({
                         centre: target.layer, item: M.itemKey(target.layer, target.item), a: 0, fix: '', trace: '', unified: '',
                     }) }, typeof target.item.title === 'string' && target.item.title ? target.item.title : link.key)
-                    : h('span', { class: 'muted' }, link.key));
+                    : h('span', { class: 'muted' }, link.key),
+                    linkHealthLabels.has(link.health)
+                        ? h('span', { class: 'link-health' + (linkProblems.has(link.health) ? ' link-problem' : '') }, linkHealthLabels.get(link.health))
+                        : null);
             })) : null,
             h('div', { class: 'actions' },
                 h('button', { class: `btn small ${open ? 'on' : ''}`, onclick: () => set({ item: open ? '' : key, a: 0, fix: '', trace: '' }) },
@@ -1534,6 +1638,7 @@ function mountCanvasViewer(host, options = {}) {
 
     function anchorTitle(a) {
         const r = a.resolved;
+        if (r.status === 'unplaced' || r.status === 'source-orphan') return `${a.anchor.document} · ${r.path}${r.line ? ':' + r.line : ''}`;
         const where = r.block ? `${r.block.name} (${r.block.id}, ${linesLabel(r)})` : `${r.path}:${r.line}`;
         return `${where}${a.anchor.confidence && a.anchor.confidence !== 'exact' ? ` · ${a.anchor.confidence}` : ''}`;
     }
@@ -1546,20 +1651,24 @@ function mountCanvasViewer(host, options = {}) {
         const cur = fan.anchors[k];
         const r = cur.resolved;
         const step = (d) => set({ a: (k + d + fan.anchors.length) % fan.anchors.length });
-        const lines = M.fileLines(doc, state.turn, r.path);
         let snippet;
-        if (r.status === 'orphan' || r.status === 'unknown') {
+        if (r.status === 'unplaced' || r.status === 'source-orphan') {
+            snippet = h('div', { class: 'snippet' }, h('p', null, r.status === 'source-orphan'
+                ? 'Source anchor is orphaned at this publication.' : 'Source placement is unavailable in this publication.'));
+        } else if (r.status === 'orphan' || r.status === 'unknown') {
             snippet = h('div', { class: 'snippet orphan' }, h('p', null, `Block ${r.orphanId} has no live successor at turn ${state.turn}. `,
                 h('button', { class: 'btn small', onclick: () => selectBlock(r.orphanId) }, `History of ${r.orphanId}`)));
         } else {
-            const from = r.block ? r.first : Math.max(1, r.line - 3), to = r.block ? r.last : Math.min(lines.length, r.line + 3);
-            const hot = r.status === 'live' || r.status === 'line' ? cur.anchor.line : -1;
+            const lines = M.fileLines(doc, state.turn, r.path);
+            const from = r.block ? r.first : Math.max(1, r.line - 3), to = Math.min(lines.length, r.block ? r.last : r.line + 3);
+            const hot = cur.anchor.document ? r.line : r.status === 'live' || r.status === 'line' ? cur.anchor.line : -1;
+            const column = cur.anchor.document ? r.column : cur.anchor.column;
             const rows = [];
             for (let n = from; n <= to; ++n) {
                 let text = lines[n - 1] ?? '';
                 let code = h('code', null, text || ' ');
-                if (n === hot && cur.anchor.column) {
-                    const c = cur.anchor.column - 1;
+                if (n === hot && column > 0 && !cur.anchor.document) {
+                    const c = column - 1;
                     const m = text.slice(c).match(/^[\w.:]+(\(\))?|^./);
                     const len = m ? m[0].length : 1;
                     code = h('code', null, text.slice(0, c), h('mark', null, text.slice(c, c + len)), text.slice(c + len));
@@ -1574,21 +1683,28 @@ function mountCanvasViewer(host, options = {}) {
                     h('button', { class: 'btn icon', title: 'Previous anchor', onclick: () => step(-1) }, '◀'),
                     h('span', null, `anchor ${k + 1} of ${fan.anchors.length}`),
                     h('button', { class: 'btn icon', title: 'Next anchor', onclick: () => step(1) }, '▶')) : null,
-                h('span', { class: 'where' }, r.path, cur.anchor.column ? `:${r.line}:${cur.anchor.column}` : `:${r.line}`),
+                h('span', { class: 'where' }, r.path, r.line ? `:${r.line}` : '',
+                    cur.anchor.document ? '' : cur.anchor.column ? ':' + cur.anchor.column : ''),
+                cur.anchor.document ? h('span', { class: 'note' }, `Origin: ${cur.anchor.document} · ${cur.anchor.path}`) : null,
+                r.status === 'source-moved' ? h('span', { class: 'note', title: r.detail }, 'Probable placement') : null,
                 r.block ? h('button', { class: 'btn small', onclick: () => selectBlock(r.block.id) }, `${r.block.id} ${blockLabel(r.block)}`) : null,
-                cur.anchor.confidence !== 'exact' ? h('span', { class: `note conf-${cur.anchor.confidence}` }, cur.anchor.confidence) : null,
+                cur.anchor.confidence && cur.anchor.confidence !== 'exact' ? h('span', { class: `note conf-${cur.anchor.confidence}` }, cur.anchor.confidence) : null,
                 statusNote(r, cur.anchor),
-                r.block ? h('button', { class: 'btn small', onclick: () => set({ centre: 'code', file: r.path, block: r.block.id }) }, 'Open in code') : null),
+                r.block || r.status === 'source-resolved' || r.status === 'source-moved'
+                    ? h('button', { class: 'btn small', onclick: () => {
+                        set({ centre: 'code', file: r.path, block: r.block?.id || '' });
+                        if (cur.anchor.document) focusCodeLine(r.line);
+                    } }, 'Open in code') : null),
             snippet,
             fan.anchors.length > 1 ? h('div', { class: 'fanlist' }, fan.files.map((f) => h('div', { class: 'fanfile' },
                 h('div', { class: 'fanpath' }, f.path, h('span', { class: 'muted' }, ` ${f.anchors.length}`)),
                 f.anchors.map((a) => {
                     const i = fan.anchors.indexOf(a);
                     return h('button', { class: `fanrow ${i === k ? 'on' : ''}`, onclick: () => set({ a: i }) },
-                        h('span', { class: 'ln' }, `${a.resolved.line}${a.anchor.column ? ':' + a.anchor.column : ''}`),
+                        h('span', { class: 'ln' }, `${a.resolved.line}${a.anchor.document || !a.anchor.column ? '' : ':' + a.anchor.column}`),
                         h('span', null, a.resolved.block ? a.resolved.block.name : '—'),
                         a.resolved.status !== 'live' ? h('span', { class: `tag st-${a.resolved.status}` }, a.resolved.status) : null,
-                        a.anchor.confidence !== 'exact' ? h('span', { class: 'tag' }, a.anchor.confidence) : null);
+                        a.anchor.confidence && a.anchor.confidence !== 'exact' ? h('span', { class: 'tag' }, a.anchor.confidence) : null);
                 })))) : null);
     }
 
@@ -1736,7 +1852,8 @@ function mountCanvasViewer(host, options = {}) {
         if (replay) {
             stopReplay();
             readTranscriptRoute();
-            readReplayRoute();
+            if (hasContextRoute()) readHash();
+            else readReplayRoute();
             render();
             syncTranscript();
             return;
@@ -1754,8 +1871,8 @@ function mountCanvasViewer(host, options = {}) {
             readTranscriptRoute();
             if (savedTranscript && !savedTranscript.version && !savedTranscript.error) refreshProvider();
         }
-        if (focusMode === 'pinned') return;
-        if (activityPart) {
+        if (focusMode === 'pinned' && !hasContextRoute()) return;
+        if (activityPart && focusMode !== 'pinned') {
             readFocusRoute();
             readFocusSourceRoute();
         }

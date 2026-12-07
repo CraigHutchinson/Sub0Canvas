@@ -105,6 +105,8 @@ h3 { font-size: 13px; margin: 18px 0 6px; }
 .swatch { width: 10px; height: 10px; border-radius: 3px; background: var(--lc); display: inline-block; }
 
 /* nav */
+.nav-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.context-link { font-size: 12px; color: var(--accent); }
 .layers { display: flex; flex-direction: column; gap: 2px; }
 .layerbtn { display: grid; grid-template-columns: 14px 1fr auto; gap: 8px; align-items: center; text-align: left; border: 0; background: transparent; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
 .layerbtn:hover { background: var(--hover); }
@@ -161,6 +163,10 @@ h3 { font-size: 13px; margin: 18px 0 6px; }
 .card header { display: flex; gap: 8px; align-items: baseline; }
 .card .num { font-family: var(--mono); color: var(--muted); font-size: 12px; }
 .item-links { margin: 6px 0; padding-inline-start: 20px; overflow-wrap: anywhere; }
+.layer-link-report { margin: 8px 16px; font-size: 13px; }
+.layer-link-report summary { cursor: pointer; }
+.link-health { margin-inline-start: 6px; color: var(--muted); }
+.link-health.link-problem { color: #862e00; }
 .card .title { font-weight: 600; flex: 1; }
 .kind { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; border-radius: 4px; padding: 0 5px; background: var(--hover); color: var(--muted); }
 .k-error { color: var(--bad); } .k-warning { color: var(--warn); } .k-test { color: var(--l3); }
@@ -243,3 +249,8 @@ mark { background: color-mix(in srgb, var(--accent) 30%, transparent); color: in
   .codeview { grid-template-columns: 1fr; height: auto; }
   .filetree { max-height: 220px; border-right: 0; border-bottom: 1px solid var(--line); }
 }
+
+/* Git browser: the tree scrolls in its own column so an opened file is never pushed below a long listing. */
+.browse-layout { display: grid; grid-template-columns: minmax(16rem, 24rem) 1fr; gap: 1rem; align-items: start; }
+.browse-layout > nav { position: sticky; top: 0; max-height: 100vh; overflow: auto; }
+.browse-layout > section { min-width: 0; overflow: auto; }

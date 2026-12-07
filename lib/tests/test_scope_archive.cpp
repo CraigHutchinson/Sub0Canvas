@@ -4,6 +4,7 @@
 #include "file_body_store.hpp"
 #include "file_log.hpp"
 #include "scope_archive.hpp"
+#include "source_placement.hpp"
 #include "sub0canvas/content_id.hpp"
 #include "sub0canvas/store.hpp"
 #include "test_support.hpp"
@@ -59,6 +60,25 @@ std::string snapshot(const std::vector<Event>& events)
 
 int main()
 {
+    {
+        constexpr auto bundle = R"json([
+            {"path":"work/layers/turn-10.json","text":"{\"schema\":\"layered-doc-1\",\"turn\":10,\"files\":{\"a\":{\"revision\":2,\"revisionId\":\"r2\",\"textId\":\"eb5a316cbd195d26e3f768c7dd8e1b47299e17f8\"}},\"blocks\":[]}"},
+            {"path":"work/layers/turn-2.json","text":"{\"schema\":\"layered-doc-1\",\"turn\":2,\"files\":{\"a\":{\"revision\":1,\"revisionId\":\"r1\",\"textId\":\"eb5a316cbd195d26e3f768c7dd8e1b47299e17f8\"}},\"blocks\":[],\"texts\":{\"eb5a316cbd195d26e3f768c7dd8e1b47299e17f8\":\"target\\n\"}}"}
+        ])json";
+        const auto source = app::sourceSnapshot(bundle);
+        CHECK(source.has_value());
+        if (!source) return finish();
+        app::PublishedAnchorResolver resolver(*source, "work");
+        DocumentAnchor anchor;
+        anchor.document = "foreign";
+        anchor.source = {.path = "a", .revision = "old", .quote = "target", .prefix = {}, .suffix = {}, .blockId = {}, .textId = {}};
+        for (int i = 0; i < 2048; ++i) {
+            const auto placement = resolver.place(anchor);
+            CHECK(placement && placement->outcome == Outcome::moved && placement->line == 1 && !placement->editable);
+            if (!placement) break;
+        }
+        CHECK(!resolver.place(anchor));
+    }
     const fs::path dir = fs::temp_directory_path() / "sub0canvas_test_scope_archive";
     std::error_code ec;
     fs::remove_all(dir, ec);

@@ -39,12 +39,19 @@ use the `next` of the previous page; `next` is `null` on the last page). Every l
 | `blocks` | `path` (required: one file) | `total`; `entries` the file's blocks `{id,path,name,signature,first,last}` in file order; cursor an offset |
 | `layers` | | `total`; `entries` `{name,items[,label,description,producer]}` |
 | `layer` | `layer`, `query{kinds,states,tags,sources,text}`, `count` | `total` (the layer's size), `matched` (only when `count` is true and the layer is within `maxScan`), `scanned`; `entries` the bundle's item `{id,number,kind,title,detail,anchors}` plus the store's `source`, `state`, `tags` and optional `links`, `data` and `detailFormat`. `number` is the item's place in its whole layer (what `READ ISSUE n` names), whatever the filter. Private tags (`hiddenTagPrefixes`) hide an item unless `query.tags` names the tag exactly (R-BB-10) |
-| `backlinks` | `key` (required, visible item ID) | `key`, `scanned`, `entries` of `{fromKey,kind}` in reverse-index order. Uses the `layer` page limits and `maxScan`. A page can be empty and still have a continuation cursor |
+| `backlinks` | `key` (required, visible item ID), `health` | `key`, `scanned`, `entries` of `{fromKey,kind}` in reverse-index order, with `health` per entry when requested. Uses the `layer` page limits and `maxScan`. A page can be empty and still have a continuation cursor |
+| `link-report` | | `total` and paged `{fromKey,kind,issue[,targetKey]}` findings for the current visible cut. Uses the `layer` page limits. Refuses a whole-document audit whose item, policy and link work exceeds `maxScan`. |
 | `events` | `source: index` (default), `from` | The bundle's index events and numeric `from`, `end`, `next`. Continue from `next` until it reaches `end` |
 | `events` | `source: store`, `frontier`, `cursor` | Visible unseen events as `eventJson` writes them. `next` is an opaque page token or `null`. Only the last page carries the store's `frontier` |
 
-Outgoing links are typed `{kind,key}` objects. The query visibility policy withholds links to known private items and backlinks from private items.
+Outgoing links carry `kind`, `key` and derived `health`, with a `seen` receipt when the target is in scope. The query visibility policy withholds links to known private items and backlinks from private items.
 `backlinks` returns `not-found` for hidden and absent targets. Restart a paginated backlink read if `at` changes, since removing a link can move later entries.
+
+Health is `ok`, `stale`, `retired`, `missing`, `elsewhere` or `unversioned`. An attached source index can establish that all of a target's local
+anchors are orphaned. A qualified source anchor awaiting placement keeps the item's source status open. The report includes stale, missing and retired
+links as required by policy, endpoint layer violations, cycles
+and missing required relations. An outside endpoint leaves the relation unchecked. Treat the report cursor as an offset in one cut and restart the
+read if `at` changes. For a focused check after a target changes, use `backlinks` with `health:true`.
 
 Store event reads start from an empty frontier unless the request supplies a Fabric `frontier-1` object. Clients that previously used a numeric
 `from` for the merged store use the frontier here. Use the same input frontier and `next` as `cursor` across all pages of one read. A page may have
@@ -103,6 +110,33 @@ whose URL names the immutable publication and its complete event frontier. Reope
 restores the saved turn and source. An unavailable publication reports an unavailable pin. Live providers still support session pins.
 
 
+### Shareable viewer context links
+
+Use **Link to this view** in the viewer, or construct a URL fragment with standard URL parameter encoding. A link to the included demo can look like
+`index.html#document=attempt-1&turn=2&block=b4`. Keep the viewer URL and its bundle or provider selection when sharing a link.
+
+| Fragment parameter | Meaning |
+| --- | --- |
+| `document` | The exact document name, which is the attempt folder path inside the opened bundle. The root document is named `(attempt)`. |
+| `turn` | A nonnegative turn number. Without a turn, the viewer opens the document's latest available turn. |
+| `file`, `block` | An exact file path or live block ID at the turn. When both are present, the block must belong to the named file. A retired or merged ID is unavailable. |
+| `item` | A visible layer item encoded as `layer#id`. Encode the `#` separator as `%23` in the URL. It can be combined with a block to show the item alongside the block inspector. |
+| `centre` | Optional layer pane or `code`. For an item link, the default is its layer. |
+| `pin` | The opaque archive pin supplied by the provider. It carries the immutable publication and Fabric frontier and must be preserved byte for byte after URL decoding. |
+| `sourceDocument`, `sourceVersion` | The provider receipt for the historical source inside a verified archive pin. An unavailable receipt leaves the requested source closed. |
+
+The viewer reports missing or unauthorized targets without selecting a substitute. Local links need the same bundle or folder open.
+A live turn can receive a same-turn update. To share an exact publication and frontier, use a verified archive provider and its pin. A bare
+frontier lacks the source and archive identity needed to reopen a cut. The older positional hash remains an in-session navigation form.
+
+### Document-qualified source anchors
+
+A layer item can include a `sourceAnchors` array alongside its local anchors. Each entry has a `document` ID and a `source` object with the
+observed path, revision, optional quote and surrounding text, and optional position and block ID. Snapshot, query and scoped reads carry the
+same address. The resolver can follow block identity inside the origin document. For a different document it searches the named file using the
+quote and context. Scoped placement grants no edit authority. The browser displays the origin with the published location, an orphan status,
+or an unavailable placement.
+
 ### Scoped document layers
 
 An indexed live source scope and a verified archive offer `layerCut` alongside the source references in the manifest and the final `changes` page.
@@ -110,6 +144,13 @@ The cut contains `{document,sequence,version,layers}`. The document and sequence
 authorized layer projection. A reader sends its current `layerVersion` with `changes` to skip retransmitting the same projection. A changed cut
 replaces all previous scoped layers. A null cut withdraws them. If the projection exceeds the query response limit, the provider withdraws it
 and reports `layerProblem`. Source documents remain available on their own.
+
+In live, archive and offline replay cuts over one document, an item with qualified anchors carries a parallel `sourcePlacements` array.
+The selected source scope names the receiving identity space. The route's `source` ID is a transport slot. Each placement is a native
+resolution derived read-only from the exact publication. It can use live block identity only for an anchor from that scope. A null entry
+means placement is unavailable, including when the work allowance is exhausted. Each cut allows up to 2,048 resolutions, 32,000 fuzzy
+windows and 32 MiB charged for scanned text, quote context and block records. Prepared text is shared across anchors. Multi-document
+publications require an explicit receiving document binding.
 
 Records from the source scope and its descendants supply items. Root policy can hide those items, including through private tags written in
 another scope. The verified archive uses the retained related records for the same visibility check. Scoped links require visible endpoints in

@@ -1,6 +1,7 @@
 #include "browse_session.hpp"
 
 #include "sub0canvas/blocks.hpp"
+#include "sub0canvas/content_id.hpp"
 #include "sub0canvas/doc_layers.hpp"
 #include <simdjson.h>
 
@@ -129,7 +130,11 @@ std::expected<BrowseFile, BrowseError> BrowseSession::file(std::string_view path
             const auto outline = defaultLanguages().outline(result.path, result.text, OutlineDetail::foldTargets);
             const auto appendCommands = [&](const auto& self, const std::vector<OutlineNode>& nodes) -> void {
                 for (const auto& node : nodes) {
-                    if (node.kind == "command") result.blocks.push_back({{}, node.name, node.signature, node.first, node.last});
+                    if (node.kind == "command") {
+                        const auto address = result.path + '\0' + node.qualifiedName + '\0' +
+                            std::to_string(node.first) + ':' + std::to_string(node.last);
+                        result.blocks.push_back({"fold:" + contentId(address), node.name, node.signature, node.first, node.last});
+                    }
                     self(self, node.children);
                 }
             };

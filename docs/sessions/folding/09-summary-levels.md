@@ -30,8 +30,8 @@ The editable action history supplies individual replay requests. The raw view re
 
 ## Remaining integration
 
-1. Return a typed requested level, effective level, and outcome per target through one projection. Resolve against the current
-   pinned scope state. Report a budget refusal separately from the requested level and preserve it in cropped views.
+1. The structured full-file response now reports requested and effective levels and typed outcomes for the root and explicit scope actions.
+   Preserve these results in cropped saved-view projections and reconcile outcomes across mixed-grade spans.
 2. Resolve a saved-view relative action once against its chosen scope baseline before projecting mixed spans. Carry the absolute
    request through each span and preserve authorization, coverage, and source pins. The current transport accepts an explicit
    reference level for this case. Saving a view remains an explicit step that persists absolute intent.
@@ -40,3 +40,10 @@ The editable action history supplies individual replay requests. The raw view re
 4. Prove the model over Python, CMake, C++, Markdown, and plain text. Include equal-span structural scopes, independent sibling
    levels, missing selectors, saturating steps, saved mixed grades, pinned coordinates, and budget refusal. Add deterministic work
    metrics for targeted scope edits when one projection serves both the workspace and saved views.
+
+## Review follow-up, 2026-12-06
+
+Use a three-line Python function with a body that exceeds a one-byte budget. Set its scope to Full, then request Full for the file at Signatures.
+The final result must retain the file request's `budgetRefused` outcome and report `effective: line` when the workspace or file budget
+materializes a whole-file line summary. A partial budget cut may instead leave the effective level absent. Verify the JSON and native structure
+against the rendered rows, and preserve that distinction when cropped views gain typed results.

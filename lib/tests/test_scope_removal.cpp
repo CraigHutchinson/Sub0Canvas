@@ -71,7 +71,8 @@ int main()
     }
     {
         // A kept item links into the scope: refused. A link out of the scope is not.
-        const Event into = ev("run", 3, "item.link@1", "plan", R"({"kind":"causes","key":"att/one"})");
+        const Event into = ev("run", 3, "item.link@2", "plan",
+            R"({"kind":"causes","key":"att/one","seen":"0123456789012345678901234567890123456789"})");
         CHECK(!plan({put("att", 2, "att/one")}, {put("run", 1, "plan"), into}).allowed());
         CHECK(plan({put("att", 2, "att/one"), ev("att", 3, "item.link@1", "att/one", R"({"kind":"implements","key":"plan"})")}, kept).allowed());
     }

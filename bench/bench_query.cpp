@@ -224,6 +224,9 @@ void viewerQueries(sub0bench::BenchRunner& runner)
     measure("query backlinks page of 50 at edge 3,900", backlinkRun, [](const BacklinkRun&) {
         return R"({"op":"backlinks","key":"gap","limit":50,"cursor":"3900"})";
     });
+    measure("query backlinks health at edge 3,900", backlinkRun, [](const BacklinkRun&) {
+        return R"({"op":"backlinks","key":"gap","limit":50,"cursor":"3900","health":true})";
+    });
     measure("query viewer text, cached by id", largeDocument, [](const Served& served) {
         return R"({"op":"file","textId":")" + served.largestTextId + R"(","have":[")" + served.largestTextId + R"("]})";
     });

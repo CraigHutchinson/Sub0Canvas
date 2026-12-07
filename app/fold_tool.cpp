@@ -357,6 +357,17 @@ void writeBudgetAudit(json::Writer& out, const FoldBudgetAudit& audit)
     out.endArray().endObject();
 }
 
+void writeLevelResult(json::Writer& out, const std::optional<FoldLevelResult>& level)
+{
+    if (!level) return;
+    constexpr std::array outcomes{"applied", "hiddenByAncestor", "budgetRefused", "budgetReduced"};
+    out.key("levelResult").beginObject()
+        .kv("requested", kLevels[static_cast<std::size_t>(level->requested)])
+        .kv("outcome", outcomes[static_cast<std::size_t>(level->outcome)]);
+    if (level->effective) out.kv("effective", kLevels[static_cast<std::size_t>(*level->effective)]);
+    out.endObject();
+}
+
 void writeDocument(json::Writer& out, const PlannedDocument& document, FoldTextOptions textOptions)
 {
     const auto& view = document.file.view;
@@ -390,11 +401,13 @@ void writeDocument(json::Writer& out, const PlannedDocument& document, FoldTextO
         out.key("structure").beginObject().kv("language", structure->language).kv("provider", structure->provider)
             .kv("lines", structure->lines).kvBool("partial", structure->partial);
         if (structure->level) out.kv("level", kLevels[static_cast<std::size_t>(*structure->level)]);
+        writeLevelResult(out, structure->levelResult);
         out.key("scopes").beginArray();
         for (const auto& scope : structure->scopes) {
             out.beginObject().kv("kind", scope.kind).kv("name", scope.name).kv("target", scope.target)
                 .kv("first", scope.first).kv("nameLine", scope.nameLine).kv("last", scope.last);
             if (scope.level) out.kv("level", kLevels[static_cast<std::size_t>(*scope.level)]);
+            writeLevelResult(out, scope.levelResult);
             if (scope.parent) out.kv("parent", static_cast<std::int64_t>(*scope.parent));
             out.endObject();
         }

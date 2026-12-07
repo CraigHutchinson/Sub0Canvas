@@ -5,6 +5,7 @@
 #include "projection.hpp"
 #include "scope_archive.hpp"
 #include "scope_dir.hpp"
+#include "source_placement.hpp"
 #include "source_publication.hpp"
 #include "tag_visibility.hpp"
 #include "sub0canvas/content_id.hpp"
@@ -47,8 +48,11 @@ struct DocumentVersion
 
 // Only records owned by the source scope supply layer contents. The full cut still
 // supplies visibility, including a private tag written from another scope.
-std::expected<std::string, std::string> scopedLayers(const Store& owned, const Store& authority, const QueryPolicy& policy)
+template <class ReadSource>
+std::expected<std::string, std::string> scopedLayers(const Store& owned, const Store& authority, const QueryPolicy& policy,
+    std::string_view scope, ReadSource read)
 {
+    std::optional<PublishedAnchorResolver> resolver;
     json::Writer w;
     w.beginObject();
     for (const auto& [name, items] : owned.state().layers) {
@@ -62,6 +66,18 @@ std::expected<std::string, std::string> scopedLayers(const Store& owned, const S
             started = true;
             w.beginObject();
             projection::writeStoredLayerItemMembers(w, owned, *item, number, policy.hiddenTagPrefixes, &authority);
+            const auto anchors = owned.sourceAnchors(*item);
+            if (!anchors.empty()) {
+                if (!resolver) resolver.emplace(read(), scope);
+                w.key("sourcePlacements").beginArray();
+                for (const auto& anchor : anchors) {
+                    if (const auto result = resolver->place(anchor)) w.raw(resolutionJson(*result));
+                    else w.null();
+                    if (w.view().size() > policy.maxResponseBytes)
+                        return std::unexpected("the scoped layer projection exceeds the query response limit");
+                }
+                w.endArray();
+            }
             w.endObject();
             if (w.view().size() > policy.maxResponseBytes)
                 return std::unexpected("the scoped layer projection exceeds the query response limit");
@@ -73,31 +89,39 @@ std::expected<std::string, std::string> scopedLayers(const Store& owned, const S
 
 struct ScopedLayerProjection
 {
+    explicit ScopedLayerProjection(std::vector<Event> events)
+        : owned([] { StoreOptions options; options.retainEvents = false; return options; }())
+    {
+        owned.merge(std::move(events));
+    }
+
+    Store owned;
+    std::string sequence, version;
     std::expected<std::string, std::string> layers;
-    std::string digest;
 };
 
-ScopedLayerProjection projectScopedLayers(std::vector<Event> events, const Store& authority)
+template <class ReadSource>
+void writeLayerCut(json::Writer& w, std::string_view head, ScopedLayerProjection& projection, const Store& authority,
+    std::string_view scope, ReadSource read, std::string_view previous = {})
 {
-    StoreOptions options;
-    options.retainEvents = false;
-    Store owned(options);
-    owned.merge(std::move(events));
-    auto layers = scopedLayers(owned, authority, QueryPolicy{});
-    std::string digest = layers ? contentId(*layers) : std::string{};
-    return {std::move(layers), std::move(digest)};
-}
-
-void writeLayerCut(json::Writer& w, std::string_view head, const ScopedLayerProjection& projection, std::string_view previous = {})
-{
+    if (head != projection.sequence) {
+        bool sourceUnavailable = false;
+        projection.layers = scopedLayers(projection.owned, authority, QueryPolicy{}, scope, [&] {
+            auto snapshot = read();
+            sourceUnavailable = snapshot.empty();
+            return snapshot;
+        });
+        projection.sequence = sourceUnavailable ? std::string{} : std::string(head);
+        projection.version = projection.layers ? contentId(std::string(head) + contentId(*projection.layers)) : std::string{};
+    }
     if (!projection.layers) {
         w.key("layerCut").null();
         w.kv("layerProblem", projection.layers.error());
         return;
     }
-    const std::string version = contentId(std::string(head) + projection.digest);
-    if (version != previous)
-        w.key("layerCut").beginObject().kv("document", kSourceDocument).kv("sequence", head).kv("version", version).kvRaw("layers", *projection.layers).endObject();
+    if (projection.version != previous)
+        w.key("layerCut").beginObject().kv("document", kSourceDocument).kv("sequence", head)
+            .kv("version", projection.version).kvRaw("layers", *projection.layers).endObject();
 }
 
 struct ProviderSource
@@ -217,7 +241,7 @@ std::string providerReply(Store& store, LiveScopeEvents* live, ProviderSource& s
                     store = std::move(next);
                     if (!source.sourceScope.empty()) {
                         source.publications.rebuild(store.events(), source.sourceScope);
-                        source.layers = projectScopedLayers(live->scopedEvents(source.sourceScope), store);
+                        source.layers.emplace(live->scopedEvents(source.sourceScope));
                     }
                 }
             }
@@ -282,8 +306,12 @@ std::string providerReply(Store& store, LiveScopeEvents* live, ProviderSource& s
             out.endArray();
             if (manifest && sourceVisible && !source.pin.empty()) out.kv("pin", source.pin);
             if (source.layers) {
-                if (sourceVisible && !head.empty()) writeLayerCut(out, head, *source.layers, layerVersion);
-                else out.key("layerCut").null();
+                if (sourceVisible && !head.empty()) {
+                    writeLayerCut(out, head, *source.layers, store, source.sourceScope, [&]() -> std::string {
+                        if (head == source.current.sequence) return source.current.snapshot;
+                        return readPublishedSourceSnapshot(source.bodies, head).value_or(std::string{});
+                    }, layerVersion);
+                } else out.key("layerCut").null();
             }
         }
         if (feedRead || (!source.feeds.empty() && (manifest || completedChanges))) {
@@ -351,7 +379,8 @@ void exportReplay(VerifiedScopeArchive archive, const std::filesystem::path& bod
         for (const auto sequence : historicalSequences)
             out.beginObject().kv("id", kSourceDocument).kv("version", sequence).endObject();
         out.endArray();
-        writeLayerCut(out, sequence, projectScopedLayers(std::move(ownedEvents), store));
+        ScopedLayerProjection layers(std::move(ownedEvents));
+        writeLayerCut(out, sequence, layers, store, archive.scope, [&] { return std::string_view{archive.snapshot}; });
     }
     out.key("touches").beginArray();
     for (const auto& event : store.events()) {
@@ -441,7 +470,7 @@ int scopeCommand(int argc, char** argv)
             document.bodies = archive / ".bodies";
             document.sourceScope = verified->scope;
             document.publications.rebuild(store.events(), document.sourceScope);
-            document.layers = projectScopedLayers(std::move(owned), store);
+            document.layers.emplace(std::move(owned));
             if (!verified->snapshot.empty()) {
                 document.current.snapshot = std::move(verified->snapshot);
                 document.current.sequence = contentId(document.current.snapshot);

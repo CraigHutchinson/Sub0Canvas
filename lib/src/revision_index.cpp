@@ -1,7 +1,6 @@
 // The revision-aware index (revision_index.hpp): per-scope replay of a DocumentSource's first-parent history through a BlockIndex, with checkpoints.
 #include "sub0canvas/revision_index.hpp"
 
-#include "scan.hpp"
 
 #include <algorithm>
 #include <cstddef>
@@ -295,13 +294,7 @@ RevisionIndex::Result<std::vector<std::string>> RevisionIndex::named(const Scope
 {
     const auto state = at(scope, revision);
     if (!state) return std::unexpected(state.error());
-    std::vector<std::string> ids;
-    const bool qualified = name.find_first_of(":.") != name.npos;
-    for (const Block* b : (*state)->index.all()) {
-        if (!path.empty() && b->path != path) continue;
-        if (b->name == name || (!qualified && scan::leafName(b->name) == name)) ids.push_back(b->id);
-    }
-    return ids;
+    return (*state)->index.named(name, path);
 }
 
 RevisionIndex::Result<std::vector<HistoryStep>> RevisionIndex::history(const Scope& scope, const std::string& revision, const std::string& id)

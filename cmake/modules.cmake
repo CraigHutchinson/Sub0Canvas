@@ -17,6 +17,10 @@ sub0canvas_module(support
   HEADERS hash.hpp json_util.hpp scan.hpp reply_framing.hpp
   EXTERNAL simdjson::simdjson)
 
+sub0canvas_module(content
+  SOURCES content_id.cpp
+  HEADERS content_id.hpp)
+
 sub0canvas_module(envelope
   SOURCES envelope.cpp
   HEADERS envelope.hpp
@@ -25,8 +29,8 @@ sub0canvas_module(envelope
   TESTS test_envelope)
 
 sub0canvas_module(blocks
-  SOURCES blocks.cpp markers.cpp python_provider.cpp cmake_provider.cpp
-  HEADERS blocks.hpp cmake_syntax.hpp markers.hpp outline_targets.hpp python_provider.hpp cmake_provider.hpp treesitter_engine.hpp
+  SOURCES blocks.cpp markers.cpp python_provider.cpp cmake_provider.cpp c_family_provider.cpp
+  HEADERS blocks.hpp cmake_syntax.hpp markers.hpp outline_targets.hpp treesitter_engine.hpp
   DEPENDS support
   EXTERNAL sub0canvas_treesitter_c
   TESTS test_blocks test_treesitter
@@ -36,8 +40,8 @@ sub0canvas_module(source
   HEADERS source.hpp memory_source.hpp)
 
 sub0canvas_module(layers
-  SOURCES layer.cpp
-  HEADERS layer.hpp layer_json.hpp
+  SOURCES layer.cpp source_anchor.cpp
+  HEADERS layer.hpp layer_json.hpp source_anchor.hpp anchor_json.hpp
   DEPENDS support)
 
 sub0canvas_module(folding
@@ -69,17 +73,17 @@ sub0canvas_module(log
   DEPENDS support)
 
 sub0canvas_module(store
-  SOURCES store.cpp inbox.cpp activity.cpp
-  HEADERS store.hpp inbox.hpp activity.hpp tag_visibility.hpp
-  DEPENDS log layers support
+  SOURCES store.cpp inbox.cpp activity.cpp link_policy.cpp link_audit.cpp
+  HEADERS store.hpp inbox.hpp activity.hpp tag_visibility.hpp link_policy.hpp
+  DEPENDS log layers support content
   TESTS test_store test_inbox
   TEST_DEPENDS document
   BENCH "store replay" "store emit" "store putLayer" "store snapshotJson" "inbox ")
 
 sub0canvas_module(identity
-  SOURCES block_index.cpp hunks.cpp content_id.cpp body_store.cpp
-  HEADERS block_index.hpp hunks.hpp content_id.hpp body_store.hpp block_json.hpp
-  DEPENDS blocks support
+  SOURCES block_index.cpp hunks.cpp body_store.cpp
+  HEADERS block_index.hpp hunks.hpp body_store.hpp block_json.hpp
+  DEPENDS blocks support content
   TESTS test_block_index test_corpus
   TEST_DEPENDS replies
   BENCH "index cold" "index incremental" "index warm" "revive scan")
@@ -119,7 +123,7 @@ sub0canvas_module(query
 
 sub0canvas_module(review
   SOURCES anchor.cpp resolver.cpp claims.cpp view.cpp session.cpp scope_removal.cpp
-  HEADERS anchor.hpp anchor_json.hpp resolver.hpp claims.hpp view.hpp session.hpp scope_removal.hpp
+  HEADERS anchor.hpp resolver.hpp claims.hpp view.hpp session.hpp scope_removal.hpp
   DEPENDS identity layers log store history git replies folding support
   TESTS test_claims test_resolver test_views_sessions test_scope_removal
   BENCH "claims " "resolver " "session ")

@@ -85,7 +85,7 @@ std::vector<Hidden> closedBodies(const std::vector<FoldRegion>& regions, const s
     for (std::size_t i = 0; i < regions.size(); ++i) {
         const auto& region = regions[i];
         const int last = beforeCloser(region.bodyTo, region.closer);
-        if (!open[i] && worthFolding(region.bodyFrom, last)) hidden.push_back({region.bodyFrom, last, region.name, std::string(scan::leafName(region.name))});
+        if (!open[i] && worthFolding(region.bodyFrom, last)) hidden.push_back({region.bodyFrom, last, region.name, region.localName()});
     }
     return hidden;
 }
@@ -239,12 +239,12 @@ namespace {
 void extractRegions(const std::vector<OutlineNode>& nodes, bool all, std::vector<FoldRegion>& out)
 {
     for (const auto& node : nodes) {
-        if (node.kind != "function" && node.kind != "method") {
+        if (!isFunctionKind(node.kind)) {
             extractRegions(node.children, all, out);
             continue;
         }
         if (all || node.bodyTo > node.bodyFrom)
-            out.push_back({node.nameLine, node.bodyFrom, node.bodyTo, node.qualifiedName, node.first, node.closer});
+            out.push_back({node.nameLine, node.bodyFrom, node.bodyTo, node.qualifiedName, node.first, node.closer, node.name != node.qualifiedName ? node.name : std::string{}});
     }
 }
 
@@ -270,7 +270,8 @@ std::vector<const FoldRegion*> matchingFoldRegions(std::span<const FoldRegion> r
     for (const auto& region : regions) {
         const std::string_view name(region.name);
         if (name == symbol) exact.push_back(&region);
-        else if (name.size() > symbol.size() && name.ends_with(symbol)) {
+        else if (region.leaf == symbol) suffix.push_back(&region);
+        else if (!region.leaf.empty() && symbol.ends_with(region.leaf) && name.size() > symbol.size() && name.ends_with(symbol)) {
             const auto qualifier = name.substr(0, name.size() - symbol.size());
             if (qualifier.ends_with("::") || qualifier.ends_with('.')) suffix.push_back(&region);
         }
@@ -404,7 +405,7 @@ std::set<const OutlineNode*> resolve(const std::vector<Openable>& all, const std
             for (const Openable& entry : all) {
                 const auto& node = *entry.node;
                 if (entry.address == normalized) exact.push_back(&entry);
-                const bool leaf = node.kind != "region" && (node.name == *local || scan::leafName(node.qualifiedName) == *local);
+                const bool leaf = node.kind != "region" && node.name == *local;
                 const auto line = entry.address.rfind('@');
                 if (leaf || node.qualifiedName == *local ||
                     (line != entry.address.npos && entry.address.substr(0, line) == normalized) ||
@@ -463,7 +464,7 @@ void hide(const std::vector<OutlineNode>& nodes, const std::set<const OutlineNod
     for (const OutlineNode& n : nodes) {
         if (open.contains(&n)) continue;
         if (n.kind != "region") {
-            if (!within.empty() && (n.kind == "function" || n.kind == "method"))
+            if (!within.empty() && hasFoldableBody(n.kind))
                 fold(n.bodyFrom, beforeCloser(n.bodyTo, n.closer), std::string(addresses.at(&n)), n.name);
             else hide(n.children, open, within, addresses, out);
         } else if (holdsOpen(n, open)) {
@@ -556,7 +557,7 @@ std::optional<std::pair<int, int>> sourceRange(std::string_view address)
 
 std::string foldLabel(const OutlineNode& node, FoldLevel level)
 {
-    if (node.kind == "function" || node.kind == "method" || node.kind == "declaration" || node.kind == "command") return node.name;
+    if (hasFoldableBody(node.kind) || node.kind == "declaration") return node.name;
     std::string label = node.kind + " " + node.name;
     if (level == FoldLevel::line || node.children.empty()) return label;
     constexpr std::size_t kMaxNames = 12;
@@ -608,7 +609,7 @@ public:
             return;
         }
 
-        if (node.kind == "function" || node.kind == "method" || node.kind == "command") {
+        if (hasFoldableBody(node.kind)) {
             const int last = beforeCloser(node.bodyTo, node.closer);
             int cursor = std::max(node.bodyFrom, node.nameLine + 1);
             if (cursor > last) return;
@@ -732,6 +733,11 @@ FoldView detail::planFoldFile(const FileRef& file, const std::string& text, cons
     addresses.emplace(&root, file.path);
     Levels levels;
     Ancestors summaries, independent;
+    std::map<const OutlineNode*, FoldLevelResult> levelResults;
+    if (structure) levelResults.emplace(&root, FoldLevelResult{spec.level});
+    const auto rememberLevel = [&](const OutlineNode* node, FoldLevel level, FoldLevelOutcome outcome = FoldLevelOutcome::applied) {
+        if (structure) levelResults.insert_or_assign(node, FoldLevelResult{level, {}, outcome});
+    };
     std::map<const OutlineNode*, std::size_t> requestedScopes;
     std::vector<FoldBudgetDemand> requestedRanges;
     const bool trackDemands = spec.budget || demands;
@@ -792,7 +798,7 @@ FoldView detail::planFoldFile(const FileRef& file, const std::string& text, cons
                 if (trackDemands) requestedRanges.push_back({range->first, range->second, requestOrder});
                 for (const auto& openable : names) {
                     const auto& node = *openable.node;
-                    if ((node.kind == "function" || node.kind == "method") &&
+                    if (hasFoldableBody(node.kind) &&
                         range->first <= node.last && range->second >= node.first) {
                         auto& level = levels[&node];
                         level = std::max(level, FoldLevel::signatures);
@@ -816,6 +822,7 @@ FoldView detail::planFoldFile(const FileRef& file, const std::string& text, cons
             if (!fullFileBytes) fullFileBytes = foldViewCost(viewRows(lines, {}), spec.textOptions);
             if (*fullFileBytes <= *spec.budget) return true;
             notices.push_back({std::format("(full file needs {} bytes; exceeds the {} byte view budget)", *fullFileBytes, *spec.budget), false});
+            rememberLevel(&root, FoldLevel::full, FoldLevelOutcome::budgetRefused);
             return false;
         };
         const auto closeRanges = [&](const OutlineNode& scope) {
@@ -860,6 +867,7 @@ FoldView detail::planFoldFile(const FileRef& file, const std::string& text, cons
             if (selected == &root && request.apply != FoldApply::children && !levelsToSet.empty() &&
                 levelsToSet.front() == FoldLevel::full && !fullFileFits()) continue;
             for (std::size_t i = 0; i < targets.size(); ++i) {
+                rememberLevel(targets[i], levelsToSet[i]);
                 levels[targets[i]] = levelsToSet[i];
                 summaries.insert(targets[i]);
                 independent.insert(targets[i]);
@@ -879,6 +887,8 @@ FoldView detail::planFoldFile(const FileRef& file, const std::string& text, cons
             std::erase_if(levels, [&](const auto& entry) { return inside(entry.first); });
             std::erase_if(summaries, inside);
             std::erase_if(independent, inside);
+            if (structure) std::erase_if(levelResults, [&](const auto& entry) { return inside(entry.first); });
+            rememberLevel(selected, level);
             if (!ranges.empty()) closeRanges(*selected);
             levels[selected] = level;
             summaries.insert(selected);
@@ -912,6 +922,7 @@ FoldView detail::planFoldFile(const FileRef& file, const std::string& text, cons
                 notices.push_back({"(requested detail is below the shown level for " + std::string(addresses.at(selected)) + ")", false});
             else {
                 level->second = *request.level;
+                rememberLevel(selected, level->second);
                 protect(selected, level->second);
             }
             continue;
@@ -925,7 +936,10 @@ FoldView detail::planFoldFile(const FileRef& file, const std::string& text, cons
             level->second = next;
             if (!sameRanges(before, planRanges())) { changed = true; break; }
         }
-        if (changed) protect(selected, level->second);
+        if (changed) {
+            rememberLevel(selected, level->second);
+            protect(selected, level->second);
+        }
         if (!changed && !blocked) {
             const auto address = std::string(addresses.at(selected));
             notices.push_back({container && level->second < FoldLevel::full ?
@@ -935,13 +949,27 @@ FoldView detail::planFoldFile(const FileRef& file, const std::string& text, cons
     }
     Levels observed;
     auto planned = planRanges(structure || spec.budget ? &observed : nullptr);
-    const auto describe = [&] {
+    const auto describe = [&](bool budgetReduced) {
         if (!structure) return;
-        structure->level = logicalLevel(&root, observed, planned);
-        for (std::size_t i = 0; i < names.size(); ++i)
-            structure->scopes[i].level = logicalLevel(names[i].node, observed, planned);
+        const auto fill = [&](auto& scope, const OutlineNode* node) {
+            scope.level = logicalLevel(node, observed, planned);
+            const auto request = levelResults.find(node);
+            if (request == levelResults.end()) return;
+            auto result = request->second;
+            const auto grade = observed.find(node);
+            if (grade != observed.end()) result.effective = grade->second;
+            if (result.outcome == FoldLevelOutcome::applied) {
+                if (budgetReduced && (!result.effective || *result.effective < result.requested))
+                    result.outcome = FoldLevelOutcome::budgetReduced;
+                else if (!result.effective)
+                    result.outcome = FoldLevelOutcome::hiddenByAncestor;
+            }
+            scope.levelResult = result;
+        };
+        fill(*structure, &root);
+        for (std::size_t i = 0; i < names.size(); ++i) fill(structure->scopes[i], names[i].node);
     };
-    describe();
+    describe(false);
     const auto requested = spec.budget ? observed.at(&root) : spec.level;
     auto view = viewRows(std::move(lines), openSourceRanges(std::move(planned), ranges), file.path, file.revision);
     for (const auto& [node, order] : requestedScopes)
@@ -977,7 +1005,7 @@ FoldView detail::planFoldFile(const FileRef& file, const std::string& text, cons
             view = viewRows(splitLines(text), planned, file.path, file.revision);
             return foldViewCost(view, spec.textOptions);
         });
-        if (staged) describe();
+        if (staged) describe(true);
         if (audit) {
             *audit = {};
             audit->limit = *spec.budget;

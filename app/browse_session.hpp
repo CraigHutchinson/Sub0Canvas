@@ -32,7 +32,7 @@ struct BrowsePage {
     std::optional<std::uint64_t> next;
 };
 
-/// A browse target with one-based, inclusive source lines. A view-only command has an empty id.
+/// A browse target with one-based, inclusive source lines. View-only commands use a file-and-span fold id, distinct from block identity.
 struct BrowseBlock {
     std::string id, name, signature;
     int first, last;

@@ -192,37 +192,61 @@ state before this decision. The time budget is to be set again against cached or
 **Decided (owner, 2026-12-03; [DECISIONS.md](DECISIONS.md) 12):** tree-sitter is the default and only outliner. It is built privately into Canvas for Python (7.10) and [CMake](GIT_SOURCE.md#squad-dogfood-and-workspace-probe). Each language is a pinned grammar and a mapping from syntax nodes to Canvas blocks, over one engine; upstream queries are reused where they cover the
 kinds. Where sections 4.1 to 4.4 design hand-written providers, this replaces them.
 
-C++ is next. The [rollout brief](sessions/treesitter-language-rollout.md) has the order, the risks and the download approval and its licence check.
+C and C++ are next. The [rollout brief](sessions/treesitter-language-rollout.md) has the order, the risks and the download approval and its licence check.
 
-The shared provider owns the parse and cursor traversal. Its language projection interprets errors and recovers blocks. Parser state is reused on each
-outlining thread. Python uses this engine. The C (v0.24.2) and C++ (v0.23.4) grammars are pinned through CPM and compile for conformance and performance checks.
-`test_treesitter` verifies that both definitions in a valid conditional survive and that incomplete input can be followed by a clean parse.
-A comparison with per-call parser allocation produced the same Python spans and partial flags on all 3,514 saved intact and damaged inputs from 7.10.
+The shared engine (`treesitter_engine.hpp`) owns the parse, the cursor walk and the per-thread parser. Each language is a projection plus data: the
+leading comment and import runs are a `LeadingSyntax` value, and recovery belongs to the projection of its family. Parser state is reused on each
+outlining thread. A comparison with per-call parser allocation produced the same Python spans and partial flags on all 3,514 saved intact and damaged
+inputs from 7.10.
 
-A raw survey of the 186 tracked C and C++ files at Canvas commit `4cf8e0c` (1,931,775 bytes) found error or missing nodes in 40 files. The grammars
-returned 1,601 raw function-definition nodes, and the current brace provider returned 1,505 blocks. These counts use different units until the C-family
-projection is built and tested. The 40 files are the starting corpus for distinguishing grammar errors from an incomplete Canvas outline.
+**The C-family provider** (`c_family_provider.cpp`, `treesitter-c@1` and `treesitter-cpp@1`, grammars tree-sitter-c v0.24.2 and tree-sitter-cpp v0.23.4,
+both MIT) is built into the blocks module and is not registered by default: C and C++ still use `braces@5` until the golden re-capture below. It names
+a definition by its declarator, so a constructor with a member initialiser list is named by its class and starts at its declaration line in every
+layout, where `braces@5` takes the line above a lone `{` and names it after the last initialiser. Qualified names carry the enclosing namespaces and
+classes (`io::Reader::Reader`); a template scope is written without its arguments (`store::Box<T>::get` reads `store::Box::get`), and a conversion
+operator without its parameter list (`operator bool`). The grammar has no preprocessor, so the projection reads three shapes as macros: identifiers left
+alone before a declarator (`EXPORT_API void run()`, `void STDCALL run()`) are ignored; a class keyword whose declarator is a bare identifier
+(`class EXPORT_API Widget : public Base {`) has its macro overwritten with spaces and is parsed again; a conditional directive the grammar cannot place
+(`#if` inside an initialiser list) is overwritten the same way, so both branches read as one text. Definitions in both branches of a valid conditional
+remain separate blocks. `test_treesitter` holds the conformance cases.
 
-The C-family candidate found 1,513 outer blocks on the same 186-file Canvas corpus. Its projection reports three partial files out of the 40 with
-raw grammar errors, compared with two under braces. The pinned grammar emits missing nodes for valid braced parameter defaults, unnamed bit-fields,
-unnamed pointer-to-member parameters and unqualified calls to `operator new` or `operator delete`. The projection recognizes those specific shapes.
-The remaining cases are a conditional split around `else` in `app/git_source.cpp`, `#if __has_include(...)` in the mock consumer test and C++26
-reflection expressions in `protocol/verify_reflection.hpp`.
+**Partial** is reported only for an error that can change which blocks exist or where they end: a missing brace, an error whose text holds a brace, or
+damage in a definition's header. An error inside a body, such as a macro statement with no `;`, leaves the outline complete, so the parse having an error
+node and the outline being partial are separate facts ([DECISIONS.md](DECISIONS.md) section 9). Measured with one damaged line in one function per file
+(the truth is the intact outline; 210 files of the private sample below with at least three multi-line functions), the share of the other functions
+whose span stays right, and the files where some were lost while the outline said it was complete:
 
-The identity migration gate ran on the same bytes with the candidate registered for C and C++ only. It reported 1,427 carried, 254 added and 68
-unplaced across 31 files. Preserving assigned lambdas as nested blocks carried eight more existing identities than the outer-block-only candidate.
-The remaining unplaced rows include forward declarations, initializer fragments, expressions inside existing functions and code inside raw-string
-fixtures that the brace reader treated as definitions. Review each row and any attached items before the switch.
+| damage | `braces@5` | tree-sitter | tree-sitter partial | lost silently |
+|---|---|---|---|---|
+| `call(first, [second,` | 88.05% | 93.89% | 110 of 210 | 0 |
+| unclosed `"` | 88.05% | 98.91% | 34 of 210 | 2 |
+| file cut mid-function | 85.62% | 100.00% | 209 of 210 | 0 |
+| the function's closing `}` removed | 49.00% | 89.21% | 209 of 210 | 0 |
 
-The shared engine retains one recent parse per outlining thread for fold input up to 256 KiB, keyed by grammar and exact bytes. Base discovery and
-cold indexing parse without retaining trees. The Sub0Perf workload uses the real fold planner and renderer. On this machine, GCC 15 Release
-medians for braces and the candidate were 0.18 and 12.70 ms for cold discovery of four 1,000-line files, 0.22 and 0.72 ms for a repeated folded
-view of one file, and 0.66 and 13.25 ms for a fresh four-file index. These are local timings with CPU frequency scaling on. The deterministic gate
-checks the candidate returns all 800 definitions, detects no damage on the generated inputs and renders 200 folds in the warm view.
+`braces@5` loses 12 to 142 files silently in the same arms, partly because it disagrees with the intact tree-sitter outline before any damage. No cutter
+of our own is needed for C-like text: the grammar's own recovery keeps damage within the braces around it.
 
-In an isolated trial with C and C++ registered by default, resolver, query, revision index, claims and transaction tests passed. The golden replay
-failed ten checks over three recorded attempts, including one additional initial identity in each. The real-run re-capture remains the gate for the
-constructor and qualified-name changes ([DECISIONS.md](DECISIONS.md) section 9 and [BACKLOG.md](BACKLOG.md) item 2).
+**Identity migration gate** (R-BLK-10, 4.6): every file indexed with the default registry, then the same bytes with C and C++ on tree-sitter and `.h` read
+as C++. This repository's 218 tracked C and C++ files: 1,660 carried, 314 added, 178 unplaced, none retired. The unplaced rows are `braces@5` phantoms:
+119 statements inside a function body (`CHECK_EQ(x, {...});`, `push_back({...})`), 43 declarations ending in `;` with a braced default, 5 lines of an
+initialiser list named as constructors, and 11 others (6 `constexpr` table initialisers, and 5 methods of a calculator held in a raw-string test fixture). A bounded sample of a private monorepo (503 files, 5.3 MB, every 25th tracked C and C++ file of three source roots): 4,858 carried, 449
+added, 414 unplaced, none retired; the unplaced are 287 statements inside functions, 102 initialiser lines, 12 in partial files, 2 declarations and 11
+others (array initialisers, an immediately invoked lambda, code inside a raw string). The added identities are mostly the constructors `braces@5`
+misnamed or missed and one-line `TEST` and lambda blocks. Reading `.h` with the C grammar left 1,263 unplaced on that sample, because C++ headers do
+not parse as C; the switch maps `.h` to C++ ([DECISIONS.md](DECISIONS.md) section 9).
+
+**Cost.** One machine, GCC 15 `-O2`, one thread, two runs of the private sample: cold outline 0.011 ms median per file for `braces@5` against 0.93 ms
+for tree-sitter (p95 0.12 against 15 ms, worst 1.3 against 134 to 181 ms; 16 ms against 1.7 s for all 5.3 MB); a repeated fold view of unchanged bytes,
+which reuses the thread's retained tree, 0.023 against 0.135 ms median (p95 0.22 against 2.4 ms); a fold view after a one-byte edit, which parses again,
+0.024 against 1.0 ms median (p95 0.23 against 17 ms). Parsing is about three quarters of the tree-sitter time. On this repository's files (2.3 MB) the
+cold medians are 0.015 against 1.7 ms. Incremental reparsing is not built. The grammar objects are 3.4 MB (C++) and 0.6 MB (C) of code at `-O2`; a static
+link pulls them only when the provider is referenced. The Sub0Perf rows (`C++ outliner`) time the same comparison on generated files.
+
+**The switch.** In a trial with C and C++ registered by default, `test_golden_replay` fails ten checks over the three recorded attempts (one more initial
+identity in each, the one-line constructor of section 9's provisional row), and `test_blocks`, `test_folding`, `test_edits`, `test_doc_layers` and the
+benchmark metrics hold expectations written for `braces@5` (unqualified method names, unnamed initialiser-list constructors, `braces@5` in
+`index.outliners`). The real re-capture of the golden fixtures with the provider in the producer's build ([BACKLOG.md](BACKLOG.md), "Robust outlining") is
+the gate; those tests move with the registry change.
 
 #### Declared and used names (owner, 2026-12-03; reviewed 2026-12-04, not built)
 
@@ -257,7 +281,10 @@ A provider switch can change both names and spans. A snapshot reports the sorted
 
 An index rechecks a path when its registry changes even if its contents have the same hash. On identical contents it first pairs matching declarations by
 line and signature, then reconciles overlapping blocks by signature, name and body. The per-file reconciliation report records the turn, old and new providers,
-carried IDs, new IDs and unplaced IDs. Unplaced identities have no live span and remain eligible to return in the same file without a retirement or merge event.
+carried IDs, new IDs and unplaced IDs. Unplaced identities have no live span and remain eligible to return in the same file without a retirement or merge event. When
+the bytes also change, unmatched blocks follow the ordinary retirement or merge rules and write those events.
+
+Name lookup uses the provider's exact qualified and local names. Literal punctuation in a heading, command or declaration remains part of that name.
 
 
 ### 4.7 Who decides: structure is derived, identity granularity is the document's, folding is the caller's

@@ -1,4 +1,4 @@
-# Where Sub0Canvas stands (2026-12-05)
+# Where Sub0Canvas stands (2026-12-07)
 
 Status: living. Rewritten at the end of each working session. What is next is [BACKLOG.md](BACKLOG.md); why things are as they are is [DECISIONS.md](DECISIONS.md); a task with its own brief is in [sessions/](sessions/README.md).
 
@@ -10,15 +10,16 @@ Released: **v0.5.0**. Sub0Squad builds from `main` while both are in development
 |---|---|
 | canvas: revisions, transactions, rebase, revert, tolerant edits, atomic `applyReply`, turn control, folded views | [CANVAS.md](CANVAS.md) |
 | block index (compact and lazy, deterministic birth ids), identity rules, the issues layer, `layered-doc-1` | [LAYERED_DOCUMENT.md](LAYERED_DOCUMENT.md), [SCALE.md](SCALE.md) 6.3 |
-| block discovery behind a provider seam (`braces@5`, Tree-sitter for Python and CMake) | [BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 2.1 |
+| block discovery behind a provider seam (`braces@5`, Tree-sitter for Python and CMake; the C and C++ Tree-sitter provider built, not yet registered) | [BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 2.1 |
 | store core, event log (`FileLog`), inboxes, claims and notes, source anchors and the resolver | [BACKBONE.md](BACKBONE.md) (the "As built" paragraphs of sections 3 to 5) |
 | git document source, per-scope `RevisionIndex`, `sub0canvas history`, `sub0canvas snapshot` | [BACKBONE.md](BACKBONE.md) section 6, [SCALE.md](SCALE.md) 6.2 |
 | the query layer `query-1` (pure, no transport) | [QUERY.md](QUERY.md) |
 | store-backed layers in snapshots, queries and scoped live/archive/replay, typed backlinks, and viewer layer metadata and links | [LAYERED_DOCUMENT.md](LAYERED_DOCUMENT.md), [scoped layer cuts](QUERY.md#scoped-document-layers) |
+| semantic link receipts, policy audits and bounded link-health reads | [BACKBONE.md](BACKBONE.md#link-receipts-and-policy), [QUERY.md](QUERY.md) |
 | views and sessions: pinned and tip workers, four refresh forms, containment | [VIEWS.md](VIEWS.md) section 8 |
 | Web layer viewer and interactive demo | [README.md](../README.md#web-viewer-for-layered-documents), [K0.md](K0.md) |
 | versioned extension views with bounded list, table and compound graph renderers | [EXTENSIONS.md](EXTENSIONS.md) |
-| Web, C++ Qt and Python Qt viewers for pinned Git revisions | [GIT_SOURCE.md](GIT_SOURCE.md#pinned-browse-sessions), [desktop walkthrough](../README.md#optional-native-desktop-viewer) |
+| C++ Qt and Python Qt viewers for pinned Git revisions, and the Web `git-browser.html` spike the Canvas viewer replaces | [GIT_SOURCE.md](GIT_SOURCE.md#pinned-browse-sessions), [desktop walkthrough](../README.md#optional-native-desktop-viewer) |
 | the native block-table protocol (`sub0canvas_protocol`), the Wasm reader proof, the opt-in C++26 verifier | [NATIVE_PROTOCOL.md](NATIVE_PROTOCOL.md) |
 | the mock squad: a consumer project over the public API, 22 scenarios, the consumer contract | [MOCK_SQUAD.md](MOCK_SQUAD.md) |
 | the library as modules the build enforces, with area test and timing gates | [MODULES.md](MODULES.md), [TESTING.md](TESTING.md) "Area gates" |
@@ -34,25 +35,40 @@ Designed, not built: the authoring tool beyond the snapshot ([AUTHORING.md](AUTH
 **Folding is a core feature being made solid (owner, 2026-12-02).** Read [FOLDING.md](FOLDING.md): the owner's words, the model (targets, five detail levels,
 requests, budget, annotations), the review of the region view, one view over one file or many (section 11), the module plan (section 12), and pluggable sources
 and layers shown inline (section 13). Requirements: R-FOLD in [REQUIREMENTS.md](REQUIREMENTS.md).
-* **Next:** Finish the [C and C++ provider gates](sessions/treesitter-language-rollout.md) before F4's shared budget picker. Move the consumer from
-  legacy string presets, then continue with O2 and F5–F8 in the [folding work packages](sessions/folding/README.md). The C++ trial requires the real
-  golden re-capture and further cold-parse work. F8 still needs to enforce the edit boundaries of folder, file and run rows in the project view.
+* **Next:** Register the [C and C++ provider](sessions/treesitter-language-rollout.md) before F4's shared budget picker: it names constructors with
+  initialiser lists by their declaration and passes its conformance and identity gates, and the switch waits on the real golden re-capture
+  (BLOCK_DISCOVERY.md 4.5). Its cold parse is about 0.9 ms median per file against 0.01 ms for `braces@5`. Move the consumer from
+  legacy string presets, then continue with O2 and F5 to F8 in the [folding work packages](sessions/folding/README.md). F8 still needs to enforce the edit boundaries of folder, file and run rows in the project view.
 * **Built:** Python and CMake use private Tree-sitter outliners. CMake command targets reach the shared Git browse API. The CLI and structured folding API share the same target tree and renderer. Reply framing and file
   bounds are covered across all edit forms. [F6](sessions/folding/06-volatile-regions.md) owns the provisional virtual-region rule.
 * **Consumer plan:** Sub0Squad's [many writers on one file](https://github.com/CraigHutchinson/Sub0Squad/blob/main/docs/sessions/many-writers-after-backbone.md)
   waits for backbone steps K1 to K4; K0 (region folds) is done.
+* **Provider follow-ups:** simultaneous text edits and provider changes emit normal retirement or merge events. Name lookup uses the provider's
+  local and qualified names. CMake command browse rows carry distinct view IDs, and the shared outline predicates keep view-only commands outside SYMBOL edits.
 * **Keep a clean ship:** a slice that brings a better mechanism removes what it replaces.
 
 **Performance gate, for now (owner, 2026-12-02):** "Push with skip for now, we are making major rework so expect baselines may be out of date. We will iterate on
 performance in a later milestone once the feature backbone is Complete." A push whose only failure is the timing gate may skip **that gate only**: build,
 quick tier and the private-name check still run. To do so, move `build/default/sub0perf_tooling_dir.txt` aside for the push and put it back (the hook then warns
-that the timing gate did not run). Say so when reporting the push. Re-baselining is a task of that later milestone.
+that the timing gate did not run). Say so when reporting the push. Once the core Canvas backbone backlog is complete, capture the Sub0Perf timing baseline
+on this machine. Verify the baseline with the optimized build and use interleaved optimization benchmarks as milestone evidence.
+[Backbone performance acceptance](BACKLOG.md#backbone-performance-acceptance) records the workloads and pass conditions.
+
+**One viewer first (review, 2026-12-07).** The Canvas shell loads only whole documents: its provider returns full snapshots, and `/snapshot` took 34 s
+for six turns of one folder of about 120 files on the private monorepo (467k files). The lazy pinned browse session costs about 250 ms per op there,
+and it serves only the `git-browser.html` spike and the desktop viewers. The [one-viewer brief](sessions/viewer-consolidation.md) orders the work. Its
+critical path is one `query-1` contract for browse, then a lazy document in the shell, then `index.html?repo=&rev=`, then removing the Git browser
+page. It comes before the front door's remaining FD items. The transport conflict between AUTHORING.md section 3 and DECISIONS.md section 5 is recorded
+as provisional in [DECISIONS.md](DECISIONS.md) section 9.
 
 **The next milestone is the Canvas backbone, which includes the Canvas viewer as the backbone of the portal view (owner, 2026-12-01).** The squad's side is its
 [backbone plan](https://github.com/CraigHutchinson/Sub0Squad/blob/main/docs/sessions/canvas-backbone-adoption.md) (backlog item 2 here); the viewer part is the front door (backlog item 1,
 [brief](sessions/canvas-front-door.md)). The [capture and lifetime](sessions/capture-and-lifetime.md) prerequisite now guards directory writer admission,
 sealing, and removal. Directory archives verify the full inventory and flush files before publication, with directory sync on POSIX.
 The native `scope` commands seal, archive, verify and export verified events. The store event query applies hidden-tag policy and resumes by Fabric frontier with bounded paging.
+[FD11](sessions/canvas-front-door.md) carries document-qualified anchors through the store. Live, archived and offline scoped cuts use the
+native resolver against the exact publication. The viewer presents the origin, navigates probable and exact display placements, and reports orphans.
+[FD13 context links](QUERY.md#shareable-viewer-context-links) resolve exact visible targets and reopen verified archive frontiers. Durable live pins remain open.
 The viewer mounts in independent hosts, patches panes by key, and receives live snapshots, event cuts and growing text from fixtures. The native archive
 and live scope providers deliver policy-filtered events. Source-bearing archives support reopening a pin at the recorded publication. The Canvas-owned
 [extension registry](EXTENSIONS.md) adds data-driven pages and panels to the shell. The native live provider delivers exact source versions from an
@@ -61,6 +77,16 @@ and archived stores. Scoped publications preserve same-turn source history. Acti
 
 Also open: the [agent review](sessions/agent-review/README.md) has four packages left (03, 05 and 06 can start now; the shared contracts are settled,
 [DECISIONS.md](DECISIONS.md) section 11). The whole ordered list is [BACKLOG.md](BACKLOG.md). **What has been done is in `git log`.**
+
+## Session handoff
+
+| Area | Remaining work and owner |
+| --- | --- |
+| Front door | [One viewer](sessions/viewer-consolidation.md) VC2 to VC10 first (VC4 to VC8 the critical path); then FD4 durable live pins and frontier replay, FD6 commands and confirmations, FD7 windowing, FD10 presence, and FD11 binding across multiple receiving documents. FD13 already reopens verified archive frontiers. [Front-door brief](sessions/canvas-front-door.md) |
+| Folding and outlining | Re-capture the golden fixtures with the C and C++ provider and register it, then proceed through shared budget accounting, level projection, preset migration, and F5 to F8. The folding index also tracks the requirement-to-test audit. [Folding packages](sessions/folding/README.md) |
+| Authoring and tooling | Virtual drafts and materialization, directional editing, last-put reads, guarded continuation, atomic batches, and the narrow Unix-style command set. [Write-tooling brief](sessions/write-tooling.md) |
+| Evidence and release | Producer capture, general body reachability and Windows durability. The real review round and two-clone proof are tracked separately. Capture the host timing baseline after the core Canvas backlog. [Capture and lifetime](sessions/capture-and-lifetime.md) · [Agent review](sessions/agent-review/README.md) · [Performance acceptance](BACKLOG.md#backbone-performance-acceptance) |
+| Follow-up reviews | HTML folding and grammar rollout, the dependency license registry, cross-viewer performance and visual fidelity, and optional similarity and semantic search have their own backlog entries. Review Mylar as a candidate name at production readiness. [Backlog](BACKLOG.md) |
 
 ## Known gaps
 

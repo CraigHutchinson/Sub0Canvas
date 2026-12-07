@@ -5,11 +5,26 @@
 #include "scan.hpp"
 
 #include <algorithm>
+#include <array>
+#include <string_view>
 
 namespace sub0canvas::detail {
 
+/// How a language writes the boilerplate at the top of a file: its comments and its import or include statements.
+struct LeadingSyntax
+{
+    std::string_view lineComment;                 ///< the line-comment opener
+    bool blockComments;                           ///< whether `/*` ... `*/` comments exist
+    std::array<std::string_view, 2> imports;      ///< prefixes of an import or include line; an empty one matches nothing
+    std::string_view importsName;                 ///< the target name of an import run
+    std::string_view regionMarker;                ///< a region marker written after the line-comment opener and a space, empty when no form needs it
+};
+
+inline constexpr LeadingSyntax kPythonLeading{"#", false, {"import ", "from "}, "#imports", "# region"};
+inline constexpr LeadingSyntax kCFamilyLeading{"//", true, {"#include", {}}, "#includes", ""};
+
 /// Recognize only the leading license/comment and include/import runs; markers and shebangs are separate source.
-inline void leadingTargets(std::vector<OutlineNode>& targets, const std::vector<std::string_view>& lines, bool python, std::size_t start = 0)
+inline void leadingTargets(std::vector<OutlineNode>& targets, const std::vector<std::string_view>& lines, const LeadingSyntax& syntax, std::size_t start = 0)
 {
     bool inComment = false;
     for (std::size_t i = start; i < lines.size(); ++i) {
@@ -17,11 +32,11 @@ inline void leadingTargets(std::vector<OutlineNode>& targets, const std::vector<
         const auto first = raw.find_first_not_of(" \t\r");
         const auto line = first == raw.npos ? std::string_view{} : raw.substr(first, raw.find_last_not_of(" \t\r") - first + 1);
         if (line.empty() || (i == 0 && line.starts_with("#!"))) continue;
-        if (line.contains("#region") || line.contains("#endregion") || (python && line.starts_with("# region"))) break;
+        if (line.contains("#region") || line.contains("#endregion") || (!syntax.regionMarker.empty() && line.starts_with(syntax.regionMarker))) break;
         std::string_view name;
-        if (python ? (line.starts_with("import ") || line.starts_with("from ")) : line.starts_with("#include")) {
-            name = python ? "#imports" : "#includes";
-        } else if (inComment || (python ? line.starts_with('#') : (line.starts_with("//") || line.starts_with("/*")))) {
+        if (std::ranges::any_of(syntax.imports, [&](std::string_view prefix) { return !prefix.empty() && line.starts_with(prefix); })) {
+            name = syntax.importsName;
+        } else if (inComment || line.starts_with(syntax.lineComment) || (syntax.blockComments && line.starts_with("/*"))) {
             name = "#header";
             if (line.starts_with("/*")) inComment = true;
             if (line.contains("*/")) inComment = false;

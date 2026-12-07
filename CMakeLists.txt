@@ -94,7 +94,7 @@ if(SUB0CANVAS_TOP_LEVEL OR SUB0CANVAS_BUILD_TESTING OR SUB0CANVAS_BUILD_IO OR SU
   include(${CMAKE_CURRENT_LIST_DIR}/cmake/platform_msvc.cmake)
   sub0canvas_fix_platform_msvc()
   add_library(sub0canvas_io STATIC app/browse_session.cpp app/cli_util.cpp app/event_log_codec.cpp app/file_body_store.cpp app/file_log.cpp app/filesystem_source.cpp app/fold_tool.cpp app/git_ref_document.cpp
-              app/git_ref_log.cpp app/git_source.cpp app/scope_archive.cpp app/scope_dir.cpp app/source_publication.cpp app/workspace_browse.cpp)
+              app/git_ref_log.cpp app/git_source.cpp app/scope_archive.cpp app/scope_dir.cpp app/source_publication.cpp app/source_placement.cpp app/workspace_browse.cpp)
   add_library(sub0canvas::io ALIAS sub0canvas_io)
   target_compile_features(sub0canvas_io PUBLIC cxx_std_23)
   target_include_directories(sub0canvas_io PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/app PRIVATE lib/src)   # lib/src: json_util.hpp
@@ -210,10 +210,10 @@ if(SUB0CANVAS_BUILD_BENCHMARKS)
   endif()
 
   sub0perf_add_benchmark(Sub0Canvas_Bench bench/bench_canvas.cpp bench/bench_history.cpp bench/bench_store.cpp bench/bench_claims.cpp bench/bench_inbox.cpp bench/bench_resolver.cpp bench/bench_query.cpp bench/bench_session.cpp METRICS perf/metrics.json SMOKE_TEST)
-  target_sources(Sub0Canvas_Bench PRIVATE bench/bench_outliner.cpp lib/tests/c_family_provider.cpp)
+  target_sources(Sub0Canvas_Bench PRIVATE bench/bench_outliner.cpp)
   target_include_directories(Sub0Canvas_Bench PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} lib/src lib/tests)
   target_compile_options(Sub0Canvas_Bench PRIVATE ${SUB0CANVAS_STRICT})
-  target_link_libraries(Sub0Canvas_Bench PRIVATE sub0canvas sub0canvas_bench_corpus sub0canvas_treesitter_c_family)
+  target_link_libraries(Sub0Canvas_Bench PRIVATE sub0canvas sub0canvas_bench_corpus sub0canvas_treesitter_c)   # the candidate provider row names the engine
   if(MINGW)
     # The bench replaces operator new to count allocations and live bytes; MinGW's libstdc++ DLL would allocate strings with its own operator new and the
     # executable free them with ours (heap corruption, 0xC0000374). Linking the runtime statically keeps one allocator.
@@ -314,9 +314,8 @@ if(SUB0CANVAS_BUILD_TESTING)
     endif()
     add_test(NAME ${name} COMMAND ${name} ${args})
   endforeach()
-  target_sources(test_treesitter PRIVATE lib/tests/c_family_provider.cpp)
   target_include_directories(test_treesitter PRIVATE ${PROJECT_SOURCE_DIR}/lib/src)
-  target_link_libraries(test_treesitter PRIVATE sub0canvas_treesitter_c_family)
+  target_link_libraries(test_treesitter PRIVATE sub0canvas_treesitter_c)   # it parses with the pinned grammars directly
   if(TARGET sub0canvas_app)
     add_test(NAME test_fold_cli COMMAND ${CMAKE_COMMAND}
       -DFOLD_EXE=$<TARGET_FILE:sub0canvas_app> -DFOLD_TEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/test-fold-cli

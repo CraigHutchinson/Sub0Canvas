@@ -24,28 +24,62 @@ bench `bench-stream-guard-large-file`); `applyReply`, `applyWithinClaims` and th
 **Not yet reviewed:** `joinContinuation`, `completeCutFile` and `endsInsideBlock`; the outline providers in depth; store and event replay; the review commands; the
 Wasm and Python bindings; `GitSource` used from several threads (its const `read` changes a cache: inferred race).
 
-**From the 2026-12-04 review** (found by reading, not reproduced: each starts with its test seen failing):
+**Consumer follow-up from the 2026-12-04 review:** Sub0Squad has two copies of `leaf()`. During adoption, use the Canvas provider's local names
+and the shared outline kind predicates where the consumer handles the same Canvas nodes.
 
-* A provider change that arrives with a text edit leaves every unmatched old block `unplaced`, even a deleted one, with no event and no merge rule
-  (`block_index.cpp`, the `migration` branch). Hold back only where the text is the same, or write the event.
-* `scan::leafName` now splits on `.` for every provider, so a Markdown heading "Release 1.2 notes" or a dotted CMake label is cut, and a query with a dot is
-  taken as qualified (`revision_index.cpp`). Split only where the provider's names are qualified.
-* CMake rows in the browse session carry empty ids (`app/browse_session.cpp`), so a consumer keying rows by id collides.
-* The "is this block a function" test is repeated in `canvas.cpp` and `outline.cpp`, two places leaving out `command`; Sub0Squad copies `leaf()` twice. One
-  predicate and one helper, exported.
+## Backbone review, 2026-12-06
+
+Reviewed the recent Canvas rollout from `24c708a` through `2c3d2c5`. The review focused on fold results, exact viewer links, scoped anchor placement,
+link health, and provider identity. Two failures were reproduced on `2c3d2c5`. The 11 focused test groups passed, including the deterministic Sub0Perf gate. The two reproductions exercise cases outside those assertions.
+
+* **P2 — Fold level can describe the view before the final budget pass.** A one-byte budget, an explicit full expansion of a child and a subsequent refused full-file
+  request return a whole-file `line` row. The file's `levelResult.effective` still says `signatures` because budget materialization only updates results
+  with the `applied` outcome. Keep the `budgetRefused` outcome and recompute the effective grade from the final view.
+  [Folding follow-up](sessions/folding/09-summary-levels.md#review-follow-up-2026-12-06)
+* **P2 — Exact links accept duplicate item IDs within one layer.** A local bundle with two `review` items both named `finding` passes model validation.
+  Following a shared link for `review#finding` opens the first item. Require a unique match for the layer-and-item key and leave the requested target closed
+  when the key is ambiguous. [Front-door follow-up](sessions/canvas-front-door.md#review-follow-up-2026-12-06)
 
 ## Robust outlining: one outliner
 
 Python and CMake use pinned Tree-sitter providers by default ([DECISIONS.md](DECISIONS.md) 12). The recovery measurements and remaining limits are in
 [BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 7.10. **Next (owner, 2026-12-03):** tree-sitter for every language, C++ first, then the
 hand-written readers go; the [rollout brief](sessions/treesitter-language-rollout.md). Its engine and C++ steps come before the later folding slices, so those
-are built on one reader.
+are built on one reader. The C and C++ provider is built and passes its conformance cases, damage measurement and identity migration gate
+([BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 4.5); it is not registered by default until the golden fixtures are re-captured with it in the producer's build
+(item 2), which also settles the one-line constructor row of [DECISIONS.md](DECISIONS.md) section 9. Not yet checked at the switch: layer items attached to the
+unplaced identities, and Sub0Squad's tests.
 
 **HTML page folding** needs element-level targets for `.html` and `.htm`. The [rollout brief](sessions/treesitter-language-rollout.md#html-page-folding)
 owns the markup provider and its viewer checks. D4 owns folding JavaScript, CSS and other supported languages inside the page.
 
 **Declared and used names** (owner, 2026-12-03): list what a block declares, and report where a call of a name occurs, for API audits and integration checks
 (R-BLK-13 and 14), on the one engine.
+
+## Approximate block and text discovery
+
+Start with opt-in similarity suggestions for read-only `find` and block lookup. Preserve exact IDs, qualified names and literal hits at the top, then
+offer ranked candidates for misspellings, casing or separator differences, and incomplete names. Show why an item matched and keep ambiguous candidates
+visible. Measure simple identifier and text similarity before deciding whether semantic retrieval improves searches where the query and source use
+different vocabulary. Use cases include `readRote` finding `readRoute` and a query for “reverse itinerary” finding the relevant function despite
+different naming.
+
+The proposed extension point is a **search provider** for candidate retrieval, with a **matcher** for deterministic scoring inside discovery.
+This keeps lookup distinct from the outliner, which discovers block structure, and the anchor resolver, which locates an existing reference.
+At the first receiving slice, review a common read-only search request carrying the pinned revision, document or path scope, query and result budget.
+Return stable block IDs or revision-bound text ranges, match method and ranking evidence. Revalidate candidate identities and visibility at that cut.
+A semantic provider can own its embedding model, model version and index, including invalidation when source or model changes. Prove local similarity first.
+An unavailable provider leaves ordinary discovery usable.
+
+Use the existing seams as groundwork. `RevisionIndex::named` and `matchingFoldRegions` supply exact symbol candidates. The viewer's `findBlocks`
+is a read-only history lookup. Compare the anchor resolver's bounded trigram scoring for reuse if a receiving case warrants extraction. Preserve existing
+exact lookup and ambiguity behavior. Introduce the API with a real discovery caller and fixture, so the provider contract can be checked against both
+identifier suggestions and scoped text search. [Shared source addresses](sessions/canvas-source-addressing.md) and [write tooling](sessions/write-tooling.md)
+own exact edit targeting. A suggestion must be resolved and revalidated as a separate exact edit target before it can authorize a write.
+
+Acceptance covers exact precedence, near misses, ambiguous names, unrelated queries, scope and revision isolation, and stale or unavailable provider
+results. Compare retrieval quality and cold and warm latency on the same corpus, with candidate and byte budgets. Keep embedding and index work off the
+exact lookup path and defer it until similarity results show where it would help.
 
 ## Folding, a core feature to make solid; a no-lost-commit check (needed now); volatile regions (later) (owner, 2026-12-02)
 
@@ -83,14 +117,44 @@ owns the markup provider and its viewer checks. D4 owns folding JavaScript, CSS 
 **Direction (owner, 2026-12-02):** one view for one file or many, and a clean ship: a slice that brings a better mechanism removes what it replaces
 ([FOLDING.md](FOLDING.md) section 11).
 
+## Backbone performance acceptance
+
+After completing the core Canvas backbone backlog, capture this machine's timing baseline from the optimized main build. Record the commit,
+toolchain and host profile and run on mains power using Sub0Perf's local lease and calibration. Capture the timing rows in the host baseline and
+verify them through the normal Sub0Perf timing gate with the deterministic metrics still enabled. Record any rows without applicable measurements.
+
+Use interleaved before/after runs for optimization decisions. Include primitive edit, fold and wire operations, large-store replay and queries,
+and the end-to-end local Git viewer walk from opening a session through folding and reading every folder and file. Include JSON and native/Wasm
+measurements along the actual viewer path where both modes apply. Verify that the optimized build preserves results, and record latency, bytes,
+allocations and work counters where measured. Withhold milestone sign-off until the resulting baseline and optimization evidence are checked.
+
+## One viewer: the critical path of item 1
+
+The Canvas shell (`index.html`) is the one Web viewer, but it loads only whole documents. Its provider's `document` op returns a full snapshot, and
+`/snapshot` took 34 s for six turns of one folder of about 120 files on the private monorepo (467k files). The lazy pinned browse session costs about
+250 ms per op there, and it serves only `git-browser.html` and the desktop viewers. `/snapshot` has no server timeout or size cap; the 30 s timeout and
+64 MiB cap belong to `/outline`. The steps, their checks and the remove, merge, keep and build lists are in the
+[viewer consolidation brief](sessions/viewer-consolidation.md). Each step is one session:
+
+* **Independent, any time:** VC2 server hygiene (dead `provider.command`, one request validator and spawn helper, an `Origin` check on `/browse/session`);
+  VC3 the fold sample `vscode-canvas-proof.html` moves to `fixtures/samples/`; the catalog-store decision half of VC9.
+* **Critical path, in order:** VC4 one backend contract (browse in `query-1`, an Opus-reviewed DECISIONS row; it absorbs item 17c) -> VC5 browse
+  speaks it -> VC6 a lazy document and `createBrowseProvider` in the shell -> VC7 `index.html?repo=&rev=` with folding and the Git walks retargeted
+  -> VC8 `git-browser.html` removed, in the same series as VC7.
+* **After VC7:** the VC9 shell folding mode (the lab becomes a sample host); VC10 a typed edit bound to its pinned base, with FD6.
+
+Item 1's remaining FD work (FD4's durable pins, FD6, FD10) builds on VC6's provider contract, so it follows VC6. V1a's tree and file on demand (item 7)
+is VC6 and VC7.
+
 ## Ordered list
 
 1. **The next milestone is the Canvas backbone, which includes the Canvas viewer as the backbone of the portal view** (owner, 2026-12-01). The milestone is
    wider than this item: the squad's move onto the canvas is its [backbone plan](https://github.com/CraigHutchinson/Sub0Squad/blob/main/docs/sessions/canvas-backbone-adoption.md) (item 2). This item is the viewer part, the front door ([brief](sessions/canvas-front-door.md), which
    holds the work items FD1a to FD13 and E7; the [design across repositories](https://github.com/CraigHutchinson/Sub0Squad/blob/main/docs/sessions/canvas-front-door.md)).
    The viewer becomes a shell that a consumer extends with data and serves through a provider: following a chosen worker, layer views (the task graph among
-   them), link health, then commands. First: F1, following a worker, proved here on a fixture with no consumer. Forward only. **Deep links for sharing context
-   (FD13) stay open**, reprioritised behind the shell. The mountable shell, keyed pane updates, and the E7/FD12 store query are built. The viewer receives snapshots, completed event cuts and growing text from fixtures. The native archive and live scope providers deliver filtered events and exact source snapshots. The native text feed is served from append-only channels. Captured transcript bodies can be opened from live and archived stores. Reuse integrity verification across pages of an immutable body while keeping authorization per request. Offline replay opens verified source and visible activity. Scoped source publications preserve same-turn versions in live, archived and offline reads. Recorded source receipts resolve older live follow targets directly. The Canvas-only F1a fixture exercises one native two-lane run from a waiting stream to offline replay. A persistent producer writer remains open. Offline replay includes archived bodies from visible saved transcripts. **Before F1 writes much data** (owner, 2026-12-02): capture every step and model call by default, and give recorded data a lifetime so scopes can be cleaned up ([brief](sessions/capture-and-lifetime.md): CL1 and CL2 first). **Owner (2026-12-02): keep it lean; the canvas store comes before other work; add post-run archiving** (CL5; the order is CL1, CL2, CL3, CL5). Of the items below it draws on 6
+   them), link health, then commands. **First: [one viewer](#one-viewer-the-critical-path-of-item-1)** (VC2 to VC10): the shell reads a repository lazily
+   and the Git browser page goes; FD4's durable pins, FD6 and FD10 follow VC6. F1, following a worker, is proved here on a fixture with no consumer. Forward only. [Deep links for sharing context](QUERY.md#shareable-viewer-context-links)
+   name exact targets and carry verified archive pins. Durable live pins remain open. The mountable shell, keyed pane updates, and the E7/FD12 store query are built. The viewer receives snapshots, completed event cuts and growing text from fixtures. The native archive and live scope providers deliver filtered events and exact source snapshots. The native text feed is served from append-only channels. Captured transcript bodies can be opened from live and archived stores. Reuse integrity verification across pages of an immutable body while keeping authorization per request. Offline replay opens verified source and visible activity. Scoped source publications preserve same-turn versions in live, archived and offline reads. Recorded source receipts resolve older live follow targets directly. The Canvas-only F1a fixture exercises one native two-lane run from a waiting stream to offline replay. A persistent producer writer remains open. Offline replay includes archived bodies from visible saved transcripts. **Before F1 writes much data** (owner, 2026-12-02): capture every step and model call by default, and give recorded data a lifetime so scopes can be cleaned up ([brief](sessions/capture-and-lifetime.md): CL1 and CL2 first). **Owner (2026-12-02): keep it lean; the canvas store comes before other work; add post-run archiving** (CL5; the order is CL1, CL2, CL3, CL5). Of the items below it draws on 6
    (Fabric W4 and W7), 7 (V1a's page work, in part pulled forward) and 20 (E7).
 2. **The squad's adoption, what is owed** (its [canvas-backbone-adoption brief](https://github.com/CraigHutchinson/Sub0Squad/blob/main/docs/sessions/canvas-backbone-adoption.md); track both plans). Start consumer integration once the Sub0Canvas backbone backlog is near complete. Owner-run or needing a real model: a real attempt with
    compiler diagnostics at several places, re-captured to replace `fixtures/golden` (R-U1-4); the short T0 comparison (`half-written`, `undeclared-member`); [MOCK_SQUAD.md](MOCK_SQUAD.md) section 7 is the feed-back list.
@@ -111,8 +175,8 @@ owns the markup provider and its viewer checks. D4 owns folding JavaScript, CSS 
    **W4** the transports: the `IHttpFront` / `IHttpClient` seam, implementation A (Sub0Squad's HTTP/1.1 lifted onto Platform `net`, plus SSE), implementation B (Boost.Beast), the HTTP/2 route ([DECISIONS.md](DECISIONS.md) section 9); Canvas itself stays free of I/O (R-BB-7);
    **W5** Sub0Squad's journal onto Fabric behind an option off by default (frames against lines: `lines` is the journal-1 file unchanged, `frames` is checksummed), the work overview reading through the merged reader, a deep link from a portal row to its canvas view;
    **W6** Canvas events on Fabric, the git-ref store (lifted from the one built in `app/`) and the git-notes and SQLite proofs of concept beside the directory store (one store contract suite for all); **W7** the viewer shell integration (view definitions as data, work items as items, the optional Node viewer from the shared projection). Item 1 draws on W4 (the provider's transport) and W7 (the home of the shell's contracts, settled before FD5).
-7. **V1a, the live views** (the mounting and keyed pane patches landed with item 1; [AUTHORING.md](AUTHORING.md) section 3.1; K0 shows 8 of 10 interactions breach their budget on 1,590 files): the `serve` process and its transports over the built query layer; the page's JS windowing and event-scoped updates (the file tree on demand, file content
-   on demand, the block list in its chosen shape, scoped and windowed), until `node tools/k0/run.mjs` reports PASS and its baseline is re-recorded; a store-side index so a selective layer filter costs its matches; a text backing from git. The [Wasm outline experiment](NATIVE_PROTOCOL.md#webassembly-viewer-proving-ground) proved native/Wasm reader parity and stays opt-in after the browser comparison. Then **V1 comments** (comment, reply and resolve from the page, over the review command handler) and the rest of **V2**; acceptance is a real review round on this repository's docs, recorded as a scenario (the scenario runner of [AUTHORING.md](AUTHORING.md) section 6 is part of it).
+7. **V1a, the live views** (the mounting and keyed pane patches landed with item 1; [AUTHORING.md](AUTHORING.md) section 3.1; K0 shows 8 of 10 interactions breach their budget on 1,590 files): the `serve` process and its transports over the built query layer; the page's JS windowing and event-scoped updates (the file tree and file content
+   on demand come from the lazy browse source through VC4 to VC7 of [one viewer](#one-viewer-the-critical-path-of-item-1), not from the snapshot executable; the block list in its chosen shape, scoped and windowed), until `node tools/k0/run.mjs` reports PASS and its baseline is re-recorded; a store-side index so a selective layer filter costs its matches; a text backing from git. The [Wasm outline experiment](NATIVE_PROTOCOL.md#webassembly-viewer-proving-ground) proved native/Wasm reader parity and stays opt-in after the browser comparison. Then **V1 comments** (comment, reply and resolve from the page, over the review command handler) and the rest of **V2**; acceptance is a real review round on this repository's docs, recorded as a scenario (the scenario runner of [AUTHORING.md](AUTHORING.md) section 6 is part of it).
    **First, and alongside V1a: the rest of the [agent review work](sessions/agent-review/README.md)** ([AGENT_REVIEW.md](AGENT_REVIEW.md); `sub0canvas review` is built): block ids in command-line anchors and a real round on this repository, `FileLog` on the shared codec, the review cost metrics, and the round across two clones.
 8. **V0 completion** ([sessions/v0-worktree-snapshot.md](sessions/v0-worktree-snapshot.md)): finish Markdown blocks (Setext and nested section scopes) and render them in the viewer, the worktree's uncommitted state as a last turn, merge commits titled by the change they merge.
 9. **Block discovery D1, D2** ([BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 2.1 lists the open D0 faults): the conformance corpus per language with hand-checked outlines; data formats (YAML, JSON, XML, Markdown) through the one outliner; the policy that skips unnamed nodes; `index.outliners` in the snapshot, one reviewed batch
@@ -120,12 +184,12 @@ owns the markup provider and its viewer checks. D4 owns folding JavaScript, CSS 
 10. **S1's last 120 bytes and S2** ([SCALE.md](SCALE.md) 6.3): 319 B per block against the 200 B target (an expected failure in `perf/metrics.json`): the event log behind a cursor, the public `Block`'s id and signature strings; the merge pass over live blocks; sketches and per-path checkpoints; the per-user
     cache shared across clones (A19); expiry of retired blocks; `layeredJson` and the query `events` page are a few percent slower since the id width grew. **S0's rest** ([sessions/s0-scale-harness.md](sessions/s0-scale-harness.md)): 10^7 and streamed 10^9 lines, profile B in the benchmarks, change sets with known lineage, the index's identities against the truth.
     B1's rest: compact the item itself (interned writers, sources and layers; an out-of-line transition; ~200 B needs a columnar layout), extension-state checkpoints for the B2/B3 reducers, a lamport-keyed tail for a merged multi-writer log.
-11. **G1's rest and P0-P2**: scale the [local Git browse session and libgit2 comparison](GIT_SOURCE.md) to wider repositories and complete the persistent CLI control; the truth on real histories (S3: sibling projects and the Linux kernel; the owner approves each download); persisted checkpoints (needs a `BlockIndex` reader, distinct from the [binary live block table](BACKBONE.md#git-replay-and-frontends)); a stopping revision on `history`; branch-to-main `carry` with `mergeBase`. Then **P0** changes from local git
+11. **G1's rest and P0-P2**: scale the [local Git browse session and libgit2 comparison](GIT_SOURCE.md) to wider repositories (the private monorepo's CLI and libgit2 arms are measured in VC7) and complete the persistent CLI control; the truth on real histories (S3: sibling projects and the Linux kernel; the owner approves each download); persisted checkpoints (needs a `BlockIndex` reader, distinct from the [binary live block table](BACKBONE.md#git-replay-and-frontends)); a stopping revision on `history`; branch-to-main `carry` with `mergeBase`. Then **P0** changes from local git
     (footprints at block level, hunk fingerprints, stacks; S0's change sets as truth), **P1, P2** overlap, conflict and lineage (carved-from, supersedes, integrates, depends-on, ports; spike coverage), checked also on the owner's private reference topic, numbers only. First the change-view gaps the mirror
     exposes ([CHANGE_VIEWS.md](CHANGE_VIEWS.md) section 10: reverted state, stale stacks, evil merges, file footprints, guards, column units, case-only paths, regenerated files).
     <a id="desktop-viewers"></a>
-    **Desktop viewers** (parallel with Web V1a). The native Qt and Python viewers use the pinned Git browse API. Qualify additional platforms,
-    run the comparative walk and follow the [desktop brief](sessions/desktop-viewers.md). Backlog syntax highlighting through a language-extensible token provider
+    **Desktop viewers** (parallel with Web V1a). The native Qt and Python viewers use the pinned Git browse API and share VC4's contract suite. Qualify additional platforms,
+    run the comparative walk against the Canvas shell once VC7 retargets it, and follow the [desktop brief](sessions/desktop-viewers.md). Backlog syntax highlighting through a language-extensible token provider
     with an initial C++, Python and Markdown pilot. Preserve readable plain text and measure highlighting on large files. Review theme contrast, scaling, keyboard focus,
     long paths and block names, and splitter behavior across the viewers using the same visual fixtures.
 12. **B2, B3, B4 on the consumer side**: Sub0Squad's verdict through the store (the A/B over recorded replies, 0 changed bytes, R-BB-5's squad half), per-writer cursors when writers merge, a stable item order across layer moves; Sub0Squad's fork executor taking write claims per section; name anchors, the production
@@ -142,7 +206,7 @@ owns the markup provider and its viewer checks. D4 owns folding JavaScript, CSS 
 16. **One unbounded extraction and its anonymised mirror (low priority)** ([sessions/scale-extraction.md](sessions/scale-extraction.md)): a month of one active area of the private monorepo with its pull requests, comments and reviews, as the scale stress for the history and the viewer (a block's commits, the changed sub-ranges, compacted unchanged turns, a scope that reaches back in time); a seeded anonymiser that keeps the organisation of the work and replaces its content with placeholder text, so a representative mirror can be stored. S3-private's measurement, numbers only. Adapters design: [ADAPTERS.md](ADAPTERS.md).
 17. **Consolidation, from the 2026-11-30 review** (each its own change, in this order):
     a. The tools' JavaScript git runners clear the inherited `GIT_*` variables for the child, as `app::runGit` does and `tools/agent-smoke` does for its own.
-    c. `browse` answers in the shared envelope that `query-1` and `review-1` use (a DECISIONS row), and `app/` stops including the private `lib/src` headers.
+    c. `browse` answers in the shared envelope: moved to VC4 and VC5 of [one viewer](#one-viewer-the-critical-path-of-item-1). What stays here: `app/` stops including the private `lib/src` headers.
     d. The process runner moves to Sub0Platform's argv-based one (standard input by pipe, standard error kept), which removes the shell-character refusal.
     e. Retire `cmake/platform_msvc.cmake`: raise the Sub0Platform issue (item 3 names the `strerror` half), bump the pin, delete the adapter.
     f. The tests of `app/` leave the requirement-test loop in `CMakeLists.txt`.
@@ -154,7 +218,7 @@ owns the markup provider and its viewer checks. D4 owns folding JavaScript, CSS 
     leg on with a runner label that is still served. What failed is in [TESTING.md](TESTING.md#legs-outside-the-full-tier).
 20. **The Sub0 substrate and reuse** ([review, 2026-11-30](reviews/2026-11-30-fabric-substrate.md); [DECISIONS.md](DECISIONS.md) section 11): the shared contracts are
     **settled** in Sub0Fabric ([CONTRACTS.md](https://github.com/CraigHutchinson/Sub0Fabric/blob/main/docs/CONTRACTS.md)), and its [adoption plan](https://github.com/CraigHutchinson/Sub0Fabric/blob/main/docs/BACKLOG.md) names every package and its owner. Sub0Canvas's are the agent review
-    packages (item 7). The store query part of E7 (Fabric A6) uses frontiers and rejects stale page tokens. The changes provider still needs to consume it.
+    packages (item 7). The store query part of E7 (Fabric A6) uses frontiers and rejects stale page tokens. The live and archive changes providers already consume it (E7).
     Measure frontier request and receipt sizes as the number of writers grows in FD2. Moving `app/` onto Sub0Fabric's store with a one-time converter and retiring
     `FileLog` (A7) also remain open. The first
     thing to do before Canvas links Fabric is elsewhere: one Sub0Platform tag pinned across the family (P1).
@@ -179,3 +243,6 @@ owns the markup provider and its viewer checks. D4 owns folding JavaScript, CSS 
     create-if-absent, directional insertion with explicit newline policy, and last-put reads. Then prove guarded continuation seams and ordered batches with
     typed references and transactional publication. Define a narrow Unix-style CLI and tool subset first, with exact patching and constrained awk/sed later.
     Reuse the edit-bound and scratch-block contracts, and give every tool explicit defaults and repair hints.
+26. **Production-readiness naming review** (owner, 2026-12-06). Consider **Mylar** as a candidate name for Sub0Canvas when the project is ready
+    for production consideration. The name decision is open. At that review, assess name availability and the impact on repository links,
+    packages, CLI names, and consumers. Any rename depends on the review and an explicit decision.

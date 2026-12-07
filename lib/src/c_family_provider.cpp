@@ -1,7 +1,11 @@
-#include "c_family_provider.hpp"
-
 #include "outline_targets.hpp"
 #include "treesitter_engine.hpp"
+
+#include <algorithm>
+#include <cstdint>
+#include <string>
+#include <utility>
+#include <vector>
 
 extern "C" const TSLanguage* tree_sitter_c();
 extern "C" const TSLanguage* tree_sitter_cpp();
@@ -38,13 +42,39 @@ std::string_view scopeKind(std::string_view kind)
     return {};
 }
 
+/// A scope as the address grammar writes it: `Box<T>` and `Box<int>` both name the scope `Box`.
+std::string_view scopeText(TSNode scope, std::string_view text)
+{
+    return sourceOf(kindOf(scope) == "template_type" ? field(scope, "name") : scope, text);
+}
+
+/// The declared leaf as written, without a conversion operator's parameter list: `operator bool`, `operator const char*`.
+std::string_view leafText(TSNode leaf, std::string_view text)
+{
+    auto source = sourceOf(leaf, text);
+    if (kindOf(leaf) == "operator_cast") source = source.substr(0, source.find('('));
+    return source.substr(0, source.find_last_not_of(" \t\r\n") + 1);
+}
+
+/// A declarator's name with each scope written by `scopeText`: `ns::Box<T>::get` reads `ns::Box::get`.
+std::string declaredPath(TSNode name, std::string_view text)
+{
+    std::string path;
+    while (kindOf(name) == "qualified_identifier") {
+        path += scopeText(field(name, "scope"), text);
+        path += "::";
+        name = field(name, "name");
+    }
+    return path + std::string(leafText(name, text));
+}
+
 std::string qualifiedName(TSNode node, std::string_view name, std::string_view text)
 {
     if (name.starts_with("::")) return std::string(name.substr(2));
     std::vector<std::string_view> scopes;
     for (auto parent = ts_node_parent(node); !ts_node_is_null(parent); parent = ts_node_parent(parent)) {
         if (scopeKind(kindOf(parent)).empty()) continue;
-        const auto scope = sourceOf(field(parent, "name"), text);
+        const auto scope = scopeText(field(parent, "name"), text);
         if (!scope.empty()) scopes.push_back(scope);
     }
 
@@ -136,18 +166,106 @@ bool initializerFragment(TSNode function, std::string_view text)
     return token == ":" || token == ",";
 }
 
-void projectC(TSParser*, const Tree& tree, std::string_view text, OutlineDetail detail, Outline& out)
+/// A declaration macro the grammar reads as a stray type: `EXPORT_API void run()`, `void STDCALL run()` and `LINKAGE EXPORT void run()` leave
+/// identifiers alone in an ERROR node before the declarator. The definition around it is intact.
+bool declarationMacro(TSNode error)
 {
+    const auto count = ts_node_named_child_count(error);
+    if (count == 0) return false;
+    for (std::uint32_t i = 0; i < count; ++i)
+        if (kindOf(ts_node_named_child(error, i)) != "identifier") return false;
+    const auto owner = ts_node_parent(error);
+    const auto kind = kindOf(owner);
+    if (kind != "function_definition" && kind != "declaration" && kind != "field_declaration") return false;
+    const auto declarator = field(owner, "declarator");
+    return !ts_node_is_null(declarator) && ts_node_end_byte(error) <= ts_node_start_byte(declarator);
+}
+
+/// Whether `node` lies in a definition's header, where an error can change the name or the span, rather than inside a body.
+bool inHeader(TSNode node)
+{
+    for (auto parent = ts_node_parent(node); !ts_node_is_null(parent); parent = ts_node_parent(parent)) {
+        const auto kind = kindOf(parent);
+        if (kind == "compound_statement" || kind == "field_declaration_list" || kind == "declaration_list") return false;
+        if (kind == "function_definition" || kind == "lambda_expression" || !scopeKind(kind).empty()) {
+            const auto body = field(parent, "body");
+            return ts_node_is_null(body) || ts_node_start_byte(node) < ts_node_start_byte(body);
+        }
+    }
+    return false;
+}
+
+/// Whether an error can change which blocks exist or where they end: a missing or stray brace, or damage in a definition's header. An error
+/// inside a body, such as a macro statement with no `;`, leaves every block's span bounded by its own braces (BLOCK_DISCOVERY.md 4.5).
+bool structural(TSNode node, std::string_view text)
+{
+    if (ts_node_is_missing(node)) {
+        const auto kind = kindOf(node);
+        return kind == "}" || kind == "{" || (inHeader(node) && !syntheticPlaceholder(node, text));
+    }
+    if (declarationMacro(node)) return false;
+    return sourceOf(node, text).find_first_of("{}") != std::string_view::npos || inHeader(node);
+}
+
+/// A conditional the grammar cannot place, such as `#if` inside a constructor's initializer list, is an ERROR that starts with the directive.
+/// The byte ranges of those directive lines, continuation lines included, so both branches read as one text.
+void strayDirectives(const Tree& tree, std::string_view text, std::vector<std::pair<std::uint32_t, std::uint32_t>>& lines)
+{
+    walk(tree, [&](TSNode node) {
+        if (!ts_node_is_error(node)) return;
+        const auto from = ts_node_start_byte(node);
+        if (from >= text.size() || text[from] != '#') return;
+        auto to = text.find('\n', from);
+        const auto continued = [&] { return to > from && (text[to - 1] == '\\' || (text[to - 1] == '\r' && to - 1 > from && text[to - 2] == '\\')); };
+        while (to != std::string_view::npos && continued()) to = text.find('\n', to + 1);
+        lines.emplace_back(from, static_cast<std::uint32_t>(std::min(to, text.size())));
+    });
+}
+
+/// `class EXPORT_API Widget {` reads as a function `Widget` returning `class EXPORT_API`, and its members are lost. A valid definition's declarator
+/// declares a function, so a bare identifier there marks the class keyword's name as a macro. The byte ranges of those names.
+void classMacros(const Tree& tree, std::vector<std::pair<std::uint32_t, std::uint32_t>>& macros)
+{
+    walk(tree, [&](TSNode node) {
+        if (kindOf(node) != "function_definition" || kindOf(field(node, "declarator")) != "identifier") return;
+        const auto type = field(node, "type");
+        if (scopeKind(kindOf(type)).empty() || !ts_node_is_null(field(type, "body"))) return;
+        const auto macro = field(type, "name");
+        if (kindOf(macro) == "type_identifier") macros.emplace_back(ts_node_start_byte(macro), ts_node_end_byte(macro));
+    });
+}
+
+constexpr int kPreprocessRounds = 4;   ///< a class inside a misread class is found only once its owner reads correctly
+
+void projectC(TSParser* parser, const Tree& parsed, std::string_view original, OutlineDetail detail, Outline& out)
+{
+    // The grammar has no preprocessor: overwrite class macros and stray directives with spaces, which keeps every line and byte offset, and parse
+    // again. Names come from the blanked text, signatures from the original lines.
+    const Tree* read = &parsed;
+    std::string blanked;
+    Tree reparsed;
+    for (int round = 0; round < kPreprocessRounds; ++round) {
+        std::vector<std::pair<std::uint32_t, std::uint32_t>> ranges;
+        classMacros(*read, ranges);
+        if (damaged(*read)) strayDirectives(*read, blanked.empty() ? original : std::string_view(blanked), ranges);
+        if (ranges.empty()) break;
+        if (blanked.empty()) blanked.assign(original);
+        for (const auto& [from, to] : ranges) blanked.replace(from, to - from, to - from, ' ');
+        reparsed = parse(parser, blanked);
+        read = &reparsed;
+    }
+    const Tree& tree = *read;
+    const std::string_view text = blanked.empty() ? original : std::string_view(blanked);
     const bool parseHasErrors = damaged(tree);
-    const auto lines = scan::splitViews(text);
+    const auto lines = scan::splitViews(original);
     const bool targets = detail == OutlineDetail::foldTargets;
     std::vector<OutlineNode> extras;
-    if (targets) sub0canvas::detail::leadingTargets(extras, lines, false);
+    if (targets) sub0canvas::detail::leadingTargets(extras, lines, sub0canvas::detail::kCFamilyLeading);
 
     std::vector<OutlineNode*> functions;
     walk(tree, [&](TSNode node) {
         if (parseHasErrors && !out.partial)
-            out.partial = ts_node_is_error(node) || (ts_node_is_missing(node) && !syntheticPlaceholder(node, text));
+            out.partial = (ts_node_is_error(node) || ts_node_is_missing(node)) && structural(node, text);
         const auto syntaxKind = kindOf(node);
         const bool declaration = syntaxKind == "declaration" || syntaxKind == "field_declaration";
         const auto declarator = declaration || syntaxKind == "function_definition" ? field(node, "declarator") : TSNode{};
@@ -157,7 +275,7 @@ void projectC(TSParser*, const Tree& tree, std::string_view text, OutlineDetail 
         const bool anonymousLambda = targets && syntaxKind == "lambda_expression" && kindOf(ts_node_parent(node)) == "expression_statement";
         const bool function = syntaxKind == "function_definition" || lambda || anonymousLambda;
         const auto container = targets ? scopeKind(syntaxKind) : std::string_view{};
-        const bool access = syntaxKind == "access_specifier";
+        const bool access = syntaxKind == "access_specifier" && kindOf(ts_node_parent(node)) == "field_declaration_list";   // not a base clause's
         if (!function && (!targets || (container.empty() && !access && !declaration))) return;
         const auto first = lineOf(ts_node_start_point(node));
         while (!functions.empty() && first > functions.back()->last) functions.pop_back();
@@ -179,11 +297,11 @@ void projectC(TSParser*, const Tree& tree, std::string_view text, OutlineDetail 
         auto nameNode = node;
         if ((function && !anonymousLambda) || declaration) nameNode = declaredName(declarator);
         else if (!access && !anonymousLambda) nameNode = field(node, "name");
-        const auto name = anonymousLambda ? std::string_view{} : sourceOf(nameNode, text);
+        const std::string name = anonymousLambda ? std::string() : container.empty() ? declaredPath(nameNode, text) : std::string(scopeText(nameNode, text));
         if (!anonymousLambda && (name.empty() || ts_node_has_error(nameNode))) return;
         auto leafNode = nameNode;
         while (kindOf(leafNode) == "qualified_identifier") leafNode = field(leafNode, "name");
-        const auto leaf = anonymousLambda ? std::string_view{} : sourceOf(leafNode, text);
+        const auto leaf = anonymousLambda ? std::string_view{} : container.empty() ? leafText(leafNode, text) : scopeText(leafNode, text);
         if (!anonymousLambda && leaf.empty()) return;
 
         auto header = node;
@@ -197,7 +315,7 @@ void projectC(TSParser*, const Tree& tree, std::string_view text, OutlineDetail 
         const auto kind = function ? "function" : access ? "access" : declaration ? "declaration" : container;
         std::string qualified;
         if (!anonymousLambda)
-            qualified = enclosing == nullptr ? qualifiedName(node, name, text) : enclosing->qualifiedName + "::" + std::string(name);
+            qualified = enclosing == nullptr ? qualifiedName(node, name, text) : enclosing->qualifiedName + "::" + name;
         if (access && qualified.size() > name.size()) qualified.replace(qualified.size() - name.size() - 2, 2, "/");
         OutlineNode result{.kind = std::string(kind), .name = std::string(leaf), .qualifiedName = std::move(qualified),
                            .first = lineOf(ts_node_start_point(header)), .last = last, .nameLine = nameLine,

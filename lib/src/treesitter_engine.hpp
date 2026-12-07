@@ -41,6 +41,14 @@ inline std::string_view sourceOf(TSNode node, std::string_view text)
 
 inline TSNode field(TSNode node, std::string_view name) { return ts_node_child_by_field_name(node, name.data(), static_cast<std::uint32_t>(name.size())); }
 
+/// The first named child of `kind`, for grammars that do not name the field.
+inline TSNode namedChild(TSNode parent, std::string_view kind)
+{
+    for (auto child = ts_node_named_child(parent, 0); !ts_node_is_null(child); child = ts_node_next_named_sibling(child))
+        if (kindOf(child) == kind) return child;
+    return {};
+}
+
 struct Cursor
 {
     explicit Cursor(const Tree& tree) : at(ts_tree_cursor_new(ts_tree_root_node(tree.get()))) {}
@@ -162,3 +170,13 @@ private:
 };
 
 }  // namespace sub0canvas::detail::syntax
+
+namespace sub0canvas::detail {
+
+/// The languages built on this engine, one provider each, shared by every registry.
+const OutlineProvider& treeSitterPythonProvider();
+const OutlineProvider& treeSitterCMakeProvider();
+const OutlineProvider& treeSitterCProvider();
+const OutlineProvider& treeSitterCppProvider();
+
+}  // namespace sub0canvas::detail

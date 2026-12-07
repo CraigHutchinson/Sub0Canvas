@@ -75,6 +75,9 @@ benchmark rows. `app/` still includes private headers of `lib/src` (BACKLOG item
 * **Browser timing** (`tools/k0/env.mjs` for power and quietness, `tools/platform-id.mjs`): general measurement code with nothing of the Canvas format
   in the machine probes or the platform naming rule.
 
+* The `content` module owns the existing Git-compatible content ID implementation. Store link receipts and the block/index path both use it
+  directly. The store can hash its semantic fields without loading a block index or language provider.
+
 ## 4. When a module leaves this repository
 
 The test is the one that started Sub0Fabric ([DECISIONS.md](DECISIONS.md) section 5): **a second consumer of the same mechanics**. Until then a target
@@ -90,4 +93,4 @@ gives the isolation without the cost of versions, pins and releases.
 | `log` | stays: the core never links Sub0Fabric, which proves the envelope as a record shape in its own tests (DECISIONS section 5) | |
 | `store`, `identity` and everything above them | stay | |
 
-The blocks module privately links the C tree-sitter runtime and Python grammar. Their build and [MIT notices](../treesitter/NOTICES.md) live under `treesitter/`.
+The blocks module privately links the C tree-sitter runtime and its Python, CMake, C and C++ grammars. Their build and [MIT notices](../treesitter/NOTICES.md) live under `treesitter/`.

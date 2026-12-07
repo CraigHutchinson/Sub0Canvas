@@ -832,6 +832,28 @@ int main(int argc, char** argv)
 {
     if (argc < 2) { std::fprintf(stderr, "usage: test_resolver <fixtures dir>\n"); return 2; }
     testUnit2();
+    {
+        Doc origin, target;
+        origin.put(kPath, "int one() {\n    return 101;\n}\n");
+        target.put(kPath, "int one() {\n    return 500;\n}\n\nint right() {\n    return 101;\n}\n");
+        DocumentAnchor anchor{"origin", makeLineAnchor(kPath, "same-revision", origin.files.at(kPath), 2, &origin.index)};
+        CHECK(!anchor.source.blockId.empty());
+        const auto* wrong = target.index.at(kPath, 2);
+        CHECK(wrong && wrong->id == anchor.source.blockId);
+        const auto original = origin.view("same-revision");
+        AnchorResolver originalResolver(original);
+        CHECK(originalResolver.resolve(anchor, "origin").editable);
+        const auto receiving = target.view("same-revision");
+        AnchorResolver resolver(receiving);
+        const auto moved = resolver.resolve(anchor, "target");
+        CHECK_EQ(moved.outcome, Outcome::moved);
+        CHECK_EQ(moved.line, 6);
+        CHECK(!moved.editable);
+        CHECK(moved.blockId != anchor.source.blockId);
+        anchor.source.quote.clear();
+        CHECK_EQ(resolver.resolve(anchor, "target").outcome, Outcome::orphaned);
+        CHECK_EQ(resolver.resolve(anchor, {}).outcome, Outcome::orphaned);
+    }
     testMock(argv[1]);
     testStream();
     return finish();

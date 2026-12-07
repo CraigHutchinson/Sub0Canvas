@@ -266,7 +266,17 @@ std::vector<Span> findAll(std::string_view hay, std::size_t lo, std::size_t hi, 
 
 }  // namespace
 
-Resolution AnchorResolver::resolve(const SourceAnchor& a)
+Resolution AnchorResolver::resolve(const SourceAnchor& anchor)
+{
+    return resolve(anchor, true);
+}
+
+Resolution AnchorResolver::resolve(const DocumentAnchor& anchor, std::string_view receivingDocument)
+{
+    return resolve(anchor.source, !receivingDocument.empty() && anchor.document == receivingDocument);
+}
+
+Resolution AnchorResolver::resolve(const SourceAnchor& a, bool useIdentity)
 {
     ++stats_.resolves;
     std::size_t cand = 0;
@@ -286,7 +296,7 @@ Resolution AnchorResolver::resolve(const SourceAnchor& a)
         return done(std::move(r));
     };
 
-    const AnchorDocument::Identity identity = document_.identity(a);
+    const AnchorDocument::Identity identity = useIdentity ? document_.identity(a) : AnchorDocument::Identity{};
     const Block* blk = identity.block;
     const bool followed = blk && (blk->id != identity.madeId || blk->path != a.path);
     const bool elsewhere = blk && blk->path != a.path;   // the block moved to another file: only then is a path string built
@@ -331,7 +341,7 @@ Resolution AnchorResolver::resolve(const SourceAnchor& a)
     }
 
     // 0. Nothing about the document changed: the original position, verified.
-    const bool sameDoc = !followed && path == a.path &&
+    const bool sameDoc = useIdentity && !followed && path == a.path &&
                          (document_.revision() == a.revision || (!a.textId.empty() && prep->contentIdOf() == a.textId));
     if (sameDoc && a.line > 0 && !a.quote.empty()) {
         const std::size_t off = std::min(prep->lineBegin(a.line) + static_cast<std::size_t>(std::max(a.column, 1) - 1), text.size());

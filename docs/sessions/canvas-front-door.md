@@ -37,17 +37,23 @@ Sizes: small (Haiku-class), medium (Sonnet-class). Each item is a change of its 
 | FD7 | **Layers in full:** state, tags, links and data on layer items in the one projection (snapshot and `query-1`), a backlinks operation, any layer drawn from its `layerMeta` | medium | a bundle with a `deficiencies` layer shows state and links | F2 | built for snapshots, queries and scoped live, archive and offline reads. Cross-document assignment is FD11, and windowing is V1a |
 | FD8a | **`view-spec-1`**, the renderer registry, `list@1` and a table, budgets | medium | one fixture draws by spec; an unknown renderer falls back and says so | F2 | built in Canvas with the provisional W7 contract home, shared bounded projection and list/table fixture |
 | FD8b | **`graph@1`** (the compound layered layout, placed from structure alone), badges and live marks | medium | one orchestration fixture draws as a list and as a graph; a status change moves no node | F3 | built in Canvas with bounded compound layout, badges and authorized live marks |
-| FD9 | **Link health** (6.3): `item.link@2` with `seen` (a content id over the target fields the kind's policy names), restatement, `putLinks`, `link-policy-1`, the health derived in C++, the report | medium | a change of a named field reads stale; a change of `data` or state leaves it ok; a target outside scope reads elsewhere, not missing; replay equals live | F3 | open |
-| FD11 | **A store item's anchor can name its document and carry a source anchor** | medium | an item anchored in one document resolves, or reads orphaned, in another; never to a block that only shares the id | F3 | open |
+| FD9 | **Link health** (6.3): `item.link@2` with `seen` (a content id over the target fields the kind's policy names), restatement, `putLinks`, `link-policy-1`, the health derived in C++, the report | medium | a change of a named field reads stale; a change of `data` or state leaves it ok; a target outside scope reads elsewhere, not missing; replay equals live | F3 | native receipts, typed policy and audit built; query and viewer show derived health. Scoped providers use the default policy |
+| FD11 | **A store item's anchor can name its document and carry a source anchor** | medium | an item anchored in one document resolves, or reads orphaned, in another; never to a block that only shares the id | F3 | Built for single-document live, archived and offline cuts, with read-only viewer navigation. Multiple receiving documents need an explicit binding. |
 | FD10 | **People:** a writer and actor filter in `SubscriptionQuery` (or [VIEWS.md](../VIEWS.md) corrected), the first `PresenceProvider`, `presence@1` with its time to live; claims stay a source of presence | medium | an inbox selects one actor's events; presence expires and never reaches the log | F5 | open |
-| FD13 | **Deep links for sharing context** ([MOCK_SQUAD.md](../MOCK_SQUAD.md) 7 item 6): a documented, stable link to a document, turn, block, layer item or frontier that any tool, message or document can carry, and that says what it cannot resolve. Builds on FD1a's router and FD4's URL form | small | a link made outside the viewer opens the named block and item; one whose target is gone says so and opens nothing else in its place | no phase gate; provisionally after F1 | open |
+| FD13 | **Deep links for sharing context** ([MOCK_SQUAD.md](../MOCK_SQUAD.md) 7 item 6): a documented, stable link to a document, turn, block, layer item or frontier that any tool, message or document can carry, and that says what it cannot resolve. Builds on FD1a's router and FD4's URL form | small | a link made outside the viewer opens the named block and item; one whose target is gone says so and opens nothing else in its place | no phase gate; provisionally after F1 | Built for exact document targets and verified archive frontier pins. Durable live pins remain in FD4. |
 
 The [scoped layer cut](../QUERY.md#scoped-document-layers) identifies the authorized layers independently of the immutable source publication.
 The native viewer fixture changes an item without publishing new source, then revokes it while pinned. Archive and offline replay use the same scoped
 projection.
 
-**FD13 is kept open on purpose** (owner, 2026-12-01: "keep this open as deep links for sharing context is of value for other work, so its not dropped, just
-reprioritised"). The recorded portal order put deep links first; the shell now comes first ([DECISIONS.md](../DECISIONS.md) section 5).
+[Shareable context links](../QUERY.md#shareable-viewer-context-links) name the document and verify the requested turn, block and item before
+displaying the view. A verified archive pin also identifies its event frontier.
+
+### Review follow-up, 2026-12-06
+
+An imported snapshot with two items in the same layer and with the same ID must fail exact item-link resolution. Prove that a link to
+`review%23finding` reports ambiguity and leaves the item view closed when `review` contains two `finding` entries. A unique match in the
+named layer should still resolve when a different layer uses the same ID.
 
 **How this sits with other items.** FD1a and FD1b are page work of V1a (backlog item 7), pulled forward; the rest of V1a's windowing is needed by phase F5, or
 sooner if the K0 budgets on a followed document say so. FD2's HTTP provider shares its transport with Fabric W4. Live following needs E7.

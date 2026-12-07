@@ -94,7 +94,7 @@ TxResult Canvas::apply(const Transaction& tx)
                 const auto outline = defaultLanguages().outline(tx.path, baseText, OutlineDetail::foldTargets);
                 const auto declares = [&](const auto& self, const std::vector<OutlineNode>& nodes) -> bool {
                     return std::ranges::any_of(nodes, [&](const OutlineNode& node) {
-                        const bool named = node.kind == "declaration" || node.kind == "function" || node.kind == "method" || node.kind == "command";
+                        const bool named = node.kind == "declaration" || hasFoldableBody(node.kind);
                         return (named && (node.name == op.symbol || node.qualifiedName == op.symbol)) || self(self, node.children);
                     });
                 };

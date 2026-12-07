@@ -4,10 +4,9 @@
 #include <cctype>
 #include <optional>
 
-#include "cmake_provider.hpp"
 #include "outline_targets.hpp"
-#include "python_provider.hpp"
 #include "scan.hpp"
+#include "treesitter_engine.hpp"
 
 namespace sub0canvas {
 
@@ -337,7 +336,7 @@ void braceTargets(Outline& outline, const std::vector<View>& raw, const std::vec
         std::optional<std::size_t> access;
     };
     std::vector<OutlineNode> targets;
-    detail::leadingTargets(targets, raw, false);
+    detail::leadingTargets(targets, raw, detail::kCFamilyLeading);
     std::vector<Frame> stack;
     const auto closeAccess = [&](Frame& frame, int last) {
         if (frame.access) targets[*frame.access].last = last;

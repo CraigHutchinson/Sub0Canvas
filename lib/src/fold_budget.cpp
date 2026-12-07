@@ -124,15 +124,23 @@ void materialize(FoldFileView& file, const FileCuts& plan)
         view.rows.push_back(std::move(row));
     }
     if (file.structure) {
+        const auto applyCut = [](auto& scope, const Span& cut, int first, int last) {
+            const bool whole = cut.first <= first && last <= cut.last;
+            if (whole) scope.level = FoldLevel::line;
+            if (scope.levelResult && scope.levelResult->outcome == FoldLevelOutcome::applied &&
+                scope.levelResult->requested > FoldLevel::line) {
+                scope.levelResult->outcome = FoldLevelOutcome::budgetReduced;
+                scope.levelResult->effective = whole ? std::optional{FoldLevel::line} : std::nullopt;
+            }
+        };
         auto it = plan.cuts.begin();
         for (auto& scope : file.structure->scopes) {
-            // Outline preorder has nondecreasing starts. Only wholly closed scopes change level.
+            // Outline preorder has nondecreasing starts.
             while (it != plan.cuts.end() && it->second.span.last < scope.first) ++it;
-            if (it != plan.cuts.end() && it->second.span.first <= scope.first && scope.last <= it->second.span.last)
-                scope.level = FoldLevel::line;
+            if (it != plan.cuts.end() && it->second.span.first <= scope.last)
+                applyCut(scope, it->second.span, scope.first, scope.last);
         }
-        const auto& first = plan.cuts.begin()->second.span;
-        if (first.first == 1 && first.last == file.structure->lines) file.structure->level = FoldLevel::line;
+        applyCut(*file.structure, plan.cuts.begin()->second.span, 1, file.structure->lines);
     }
     file.view = std::move(view);
 }
