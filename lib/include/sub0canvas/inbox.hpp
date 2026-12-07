@@ -21,7 +21,7 @@
 namespace sub0canvas {
 
 /// What a subscription selects. The base `Query` filters the item an event is about (layers, kinds, tags, states, sources, text, hidden tag prefixes: the same
-/// meaning as `Store::items`, A11); the three added sets filter the event itself. An empty set matches all; within a set any member matches, across sets all must.
+/// meaning as `Store::items`, A11); the four added sets filter the event itself. An empty set matches all; within a set any member matches, across sets all must.
 struct SubscriptionQuery : Query
 {
     /// Block ids: "anything anchored here" (the anchors the item's latest `item.put` carried). Merges of block ids are not followed here: the caller passes the
@@ -32,6 +32,8 @@ struct SubscriptionQuery : Query
     /// Event kinds, as the whole `name@version` or the bare name (`item.state` takes every version). Needed alone, it also selects events of kinds no reducer
     /// knows, which no item filter could reach (A7).
     NameSet events;
+    /// Writer names: "what this actor did", in any namespace. An actor writes as the writer of its own name.
+    NameSet writers;
 };
 
 /// A standing query with a cursor, as the store holds it. `id` names the subscription (a worker's id, a view's id, a person's); `owner` is who reads it.

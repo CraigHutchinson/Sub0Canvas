@@ -34,6 +34,7 @@ void writeQuery(json::Writer& w, const SubscriptionQuery& q)
     writeSet(w, "blocks", q.blocks);
     writeSet(w, "paths", q.paths);
     writeSet(w, "events", q.events);
+    if (!q.writers.empty()) writeSet(w, "writers", q.writers);   // written only when asked, so a query without it keeps its bytes
     w.kv("text", q.text);
     w.key("hiddenTagPrefixes").beginArray();
     for (const std::string& p : q.hiddenTagPrefixes) w.str(p);
@@ -67,6 +68,7 @@ void readQuery(simdjson::ondemand::value v, SubscriptionQuery& q)
         else if (k == "blocks") into(q.blocks);
         else if (k == "paths") into(q.paths);
         else if (k == "events") into(q.events);
+        else if (k == "writers") into(q.writers);
         else if (k == "text") q.text = json::toString(fv);
         else if (k == "hiddenTagPrefixes") json::readStrings(fv.get_array(), [&](std::string s) { q.hiddenTagPrefixes.push_back(std::move(s)); });
     }
@@ -434,6 +436,7 @@ struct InboxReader::Impl
         } else if (isSubscriptionKind(e.kind)) {
             return false;
         }
+        if (!q.writers.empty() && !q.writers.contains(e.writer.writer)) return false;
         const std::uint32_t pl = placementOf[pos];
         if (!q.layers.empty() && (pl == kNoVersion || !q.layers.contains(placements[pl].layer))) return false;
         if (!q.blocks.empty() && (pl == kNoVersion || std::none_of(placements[pl].blocks.begin(), placements[pl].blocks.end(),
