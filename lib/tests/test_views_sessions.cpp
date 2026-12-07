@@ -265,7 +265,7 @@ int main()
         CHECK_EQ(adv->land.applied, std::size_t{1});                       // alice's line 2 landed, rebased to line 3
         CHECK(adv->land.refused.empty());
         CHECK_STR(r.canvas.text("a.cpp"), "// header\nint alpha() {\n    return 10;\n}\n\nint beta() {\n    return 22;\n}\n\nint gamma() {\n    return 3;\n}\n");
-        CHECK_EQ(adv->pin.revisionOf("a.cpp"), 4);
+        CHECK_EQ(adv->pin.texts.at("a.cpp").revision, 4);
         CHECK_EQ(adv->anchors.size(), std::size_t{1});                     // only beta's anchor needs saying
         CHECK_EQ(adv->anchors[0].key, *beta);
         CHECK_EQ(adv->anchors[0].status, std::string{"moved"});
@@ -298,7 +298,7 @@ int main()
         CHECK_EQ(atomic->land.refused[0].by, std::string{"t/bob"});
         CHECK_STR(q.canvas.text("a.cpp"), before);                            // nothing applied
         CHECK_EQ(P->pending(vp)->hunks, std::size_t{2});                      // pending intact
-        CHECK_EQ((**P->view(vp)).pin.revisionOf("a.cpp"), 1);                 // and the pin did not move
+        CHECK_EQ((**P->view(vp)).pin.texts.at("a.cpp").revision, 1);                 // and the pin did not move
         const auto partial = P->advance(vp);
         CHECK(partial->moved);
         CHECK_EQ(partial->land.applied, std::size_t{1});
@@ -737,6 +737,57 @@ int main()
         CHECK(!refused);
         CHECK_EQ(refused.error().limit, std::string{"pendingBytes"});
         CHECK_EQ(refused.error().max, std::uint64_t{60});
+    }
+
+    {   // R-PIN-1 with several writers: another writer's event that arrives late, numbered below the pinned head, is not in the pinned view.
+        Rig r;
+        Session* A = r.open(who("alice"));
+        (void)r.store->putLayer("issues", "src", std::vector<LayerItem>{item("k1")});
+        const std::string pinned = *A->openView({}), tip = *A->openView({.state = PinState::unpinned});
+        const std::size_t seen = A->events(pinned)->size();
+        CHECK_EQ(seen, std::size_t{1});
+        StoreOptions o;
+        o.writer = {"proj", "remote"};
+        MemoryLog away;
+        o.sink = &away;
+        Store remote(std::move(o));
+        (void)remote.putLayer("notes", "src", std::vector<LayerItem>{item("late")});
+        r.store->replay(away);
+        CHECK(away.events().front().lamport < r.store->head());
+        CHECK_EQ(A->events(pinned)->size(), seen);
+        CHECK_EQ(A->events(tip)->size(), seen + 1);
+        CHECK_EQ(A->since(pinned)->events, std::size_t{1});                   // and it is reported as new
+    }
+    {   // A pin names the text it read, so it means the same after a restart over a canvas that numbers revisions differently; a text no longer held is `gone`.
+        Rig r;
+        const Identity alice = who("alice");
+        Session* A = r.open(alice);
+        CHECK_EQ(r.edit("t/bob", 2, 2, "    return 10;\n"), 2);
+        const std::string v = *A->openView({});
+        StoreOptions o;
+        o.writer = {"proj", "replica"};
+        (void)registerViewReducers(o.registry);
+        Store replica(std::move(o));
+        replica.replay(r.log);
+        LogViewStore rv(replica);
+        DataSessionPolicy p;
+
+        Canvas collapsed;                                                     // the history is gone: the pinned text is now revision 1
+        collapsed.addFile("a.cpp", kT2);
+        Workspace again(collapsed, replica, rv, p, r.compactor);
+        Session* A2 = *again.attach("s1", alice, 1);
+        CHECK_STR(A2->read(v, "a.cpp")->text, kT2);
+        CHECK_EQ(A2->read(v, "a.cpp")->revision, 1);
+        CHECK_EQ(A2->since(v)->files, std::size_t{0});
+
+        Canvas moved;                                                         // a different text at the same revision number as the pin's
+        moved.addFile("a.cpp", kT1);
+        CHECK(moved.apply({"a.cpp", 1, "t/carol", {CanvasOp{CanvasOp::Kind::replaceLines, 10, 10, "", "    return 30;\n"}}}).ok);
+        Workspace third(moved, replica, rv, p, r.compactor);
+        Session* A3 = *third.attach("s1", alice, 2);
+        CHECK_EQ(A3->read(v, "a.cpp").error().code, std::string{"gone"});
+        CHECK_EQ(A3->since(v)->files, std::size_t{1});
+        CHECK(A3->stage(v, editLines(2, 2, "x\n"), {{"a.cpp"}, false}).error().code == "gone");
     }
 
     return finish();

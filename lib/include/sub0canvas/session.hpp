@@ -33,7 +33,7 @@ struct Identity
 
 /// A structured refusal. `code`: `unknown-session`, `not-your-session`, `closed`, `expired`, `unknown-view`, `unknown-subscription`, `quota`, `capability`,
 /// `pinned`, `unpinned`, `pending-work`, `not-allowed`, `stage-refused`, `not-found`, `out-of-scope`, `unknown-address`, `foreign-address`, `not-editable`,
-/// `ambiguous-address`, `orphaned`, `notify-off`, `not-supported`, `bad-request`. A quota refusal names the limit (`views`, `pendingBytes`, `subscriptions`) with its value.
+/// `ambiguous-address`, `orphaned`, `gone` (a pinned text no longer held), `notify-off`, `not-supported`, `bad-request`. A quota refusal names the limit (`views`, `pendingBytes`, `subscriptions`) with its value.
 struct SessionError
 {
     std::string code, limit, message;
@@ -179,8 +179,8 @@ struct PendingSummary
     std::uint64_t bytes = 0;
 };
 
-/// The `revision` a held anchor made at a view's position carries (`g<generation>`): the resolver compares it with the document's, so an anchor made at the
-/// position the view stands at resolves by position alone.
+/// The `revision` a held anchor made at a view's pin carries (`p<content id of the pinned texts>`): the resolver compares it with the document's, so an anchor
+/// made on the texts the view reads resolves by position alone, in this process or after a restart.
 [[nodiscard]] std::string anchorRevision(const ViewRecord& view);
 
 class Workspace;

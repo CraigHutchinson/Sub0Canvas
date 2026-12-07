@@ -24,6 +24,12 @@ Python uses the pinned tree-sitter grammar through `defaultLanguages()`. Consume
 standalone tree-sitter provider target were C++ API breaks. Use the language registry and path-based fold and read entry points. The older `bool python` entry points and `regionFoldView` are removed. A
 custom provider can implement the one-argument `outline` and opt into the richer overload when it has fold-specific targets.
 
+## Sessions: pins name texts
+
+`Pin` is now `{texts: path -> {textId, revision}}`: `base`, `overrides`, `sealed` and `revisionOf` are gone (`revisionAtPin`, `pin.texts`). `Position`
+holds the store `Frontier` it saw, `anchorRevision` is the content id of the pinned texts, and the replies module depends on `content`. A `view.put@1`
+record written before is not read as it was: sessions had no host, so none should exist.
+
 ## One iteration
 
 1. **Here: build and prove.** Make the change on a branch or on `main` (the owner's single-maintainer flow), climb the rungs its kind requires

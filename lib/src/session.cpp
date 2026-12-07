@@ -1,4 +1,5 @@
 #include "sub0canvas/session.hpp"
+#include "sub0canvas/content_id.hpp"
 
 #include "sub0canvas/anchor.hpp"
 #include "sub0canvas/resolver.hpp"
@@ -12,6 +13,11 @@
 namespace sub0canvas {
 
 namespace {
+
+std::string goneText(const std::string& path, const std::string& view)
+{
+    return std::format("the text of '{}' that view '{}' is pinned at is no longer held: advance the view to read the current one", path, view);
+}
 
 using scan::joinLines;
 
@@ -90,7 +96,12 @@ std::expected<DataSessionPolicy, std::string> parseSessionPolicy(std::string_vie
     return p;
 }
 
-std::string anchorRevision(const ViewRecord& view) { return std::format("g{}", view.position.generation); }
+std::string anchorRevision(const ViewRecord& view)
+{
+    std::string manifest;
+    for (const auto& [path, pinned] : view.pin.texts) manifest += std::format("{}\x01{}\n", path, pinned.textId);
+    return "p" + contentId(manifest);
+}
 
 // ---- the session ------------------------------------------------------------------------------------------------------------------------------------------
 
@@ -201,10 +212,13 @@ Result<ReadResult> Session::read(const std::string& view, const std::string& pat
     Runtime& rt = runtime(view);
     const auto overlay = rt.scratch->overlay(path);
     const auto* pending = options.overlay && overlay ? &*overlay : nullptr;
-    if (!base && !pending) return fail("not-found", std::format("no file '{}' at the pin of view '{}'", path, view));
+    if (!base && !pending) {
+        if (r.pin.texts.contains(path)) return fail("gone", goneText(path, view));
+        return fail("not-found", std::format("no file '{}' at the pin of view '{}'", path, view));
+    }
     if (!options.overlay && overlay) rt.readWithoutOverlay.insert(path);
     else rt.readWithoutOverlay.erase(path);
-    out.revision = r.pin.revisionOf(path);
+    out.revision = revisionAtPin(ws_.canvas_, r.pin, path);
     out.text = pending ? *pending : *base;
     if (pending) {
         const auto hunks = diffLines(base ? *base : std::string{}, *pending);
@@ -225,10 +239,10 @@ Result<std::vector<Event>> Session::events(const std::string& view) const
     if (auto a = allow("view.read"); !a) return std::unexpected(a.error());
     auto rec = mine(view);
     if (!rec) return std::unexpected(rec.error());
-    const std::uint64_t bound = (*rec)->state == PinState::pinned ? (*rec)->position.storeHead : ws_.store_.head();
+    const bool pinned = (*rec)->state == PinState::pinned;
     std::vector<Event> out;
     for (const Event& e : ws_.store_.events()) {
-        if (e.lamport > bound) break;
+        if (pinned && !(*rec)->position.seen.covers(e)) continue;
         if (!isViewBookkeeping(e.kind)) out.push_back(e);
     }
     return out;
@@ -269,7 +283,7 @@ std::vector<Overlap> Session::overlapsOf(const ViewRecord& rec, const ScratchLay
         const auto base = textAtPin(ws_.canvas_, rec.pin, path);
         if (!base) continue;
         for (const LineHunk& h : diffLines(*base, scratch.overlay(path).value_or(""))) {
-            if (const auto c = conflictSince(ws_.canvas_, path, rec.pin.revisionOf(path), h.baseFrom, h.baseTo))
+            if (const auto c = conflictSince(ws_.canvas_, path, revisionAtPin(ws_.canvas_, rec.pin, path), h.baseFrom, h.baseTo))
                 out.push_back({path, h.baseFrom, h.baseTo, c->by, c->revision});
         }
     }
@@ -296,6 +310,11 @@ Result<StageResult> Session::stage(const std::string& view, const std::string& r
     if (ao.allowed.empty()) return fail("out-of-scope", "none of the writable files is inside the view's scope");
     ao.by = actorName(who_.actor);
     ao.partial = options.partial;
+    std::set<std::string> edited;
+    for (const auto& tx : parsed.transactions) edited.insert(tx.path);
+    for (const auto& [path, text] : parsed.wholeFiles) edited.insert(path);
+    for (const std::string& path : edited)
+        if (r.pin.texts.contains(path) && revisionAtPin(ws_.canvas_, r.pin, path) == 0) return fail("gone", goneText(path, view));
     auto applied = trial->stage(parsed, ao, [&](const std::string& path) { return textAtPin(ws_.canvas_, r.pin, path); });
     if (!applied) return fail("stage-refused", applied.error());
     for (const std::string& path : trial->paths()) {   // a file edited back to its base holds nothing pending
@@ -364,7 +383,7 @@ LandReport Session::landImpl(const ViewRecord& rec, Runtime& rt, bool atomic)
         Work w;
         w.path = path;
         w.overlay = rt.scratch->overlay(path).value_or("");
-        w.baseRev = rec.pin.revisionOf(path);
+        w.baseRev = revisionAtPin(canvas, rec.pin, path);
         w.base = textAtPin(canvas, rec.pin, path);
         if (w.base) {
             w.hunks = diffLines(*w.base, w.overlay);
@@ -550,7 +569,7 @@ Result<AdvanceReport> Session::advance(const std::string& view, const AdvanceOpt
     r.pin = pinAtTip(ws_.canvas_, r.scope.paths);
     r.position = built->delta.to;
     rep.anchors = reanchor(r, changed);
-    (void)sub0canvas::acknowledge(ws_.store_, viewSub(view), built->delta.to.storeHead);
+    (void)sub0canvas::acknowledge(ws_.store_, viewSub(view), built->delta.to.seen);
     save(r);
     rep.pin = r.pin;
     rep.moved = true;
@@ -629,7 +648,7 @@ Result<RenderedDelta> Session::refresh(const std::string& view, const RefreshOpt
     if (!built) return std::unexpected(built.error());
     RenderedDelta out = renderDelta(built->delta, form, budget, ws_.compactor_, {r.compactBy});
     if (options.acknowledge) {
-        (void)sub0canvas::acknowledge(ws_.store_, viewSub(view), built->delta.to.storeHead);
+        (void)sub0canvas::acknowledge(ws_.store_, viewSub(view), built->delta.to.seen);
         r.pin = pinAtTip(ws_.canvas_, r.scope.paths);
         r.position = built->delta.to;
         save(r);
@@ -642,10 +661,9 @@ Result<bool> Session::isStale(const std::string& view) const
     auto rec = mine(view);
     if (!rec) return std::unexpected(rec.error());
     if ((*rec)->notify != Notify::flag) return fail("notify-off", std::format("view '{}' asked for no stale flag (notify=none)", view));
-    if (currentPosition(ws_.canvas_, ws_.store_, ws_.index_).generation != (*rec)->position.generation) return true;
     auto built = build(**rec, false);
     if (!built) return std::unexpected(built.error());
-    return !built->delta.events.empty();
+    return !built->delta.files.empty() || !built->delta.events.empty();
 }
 
 Result<void> Session::openChannel(const std::string& view) const
