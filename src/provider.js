@@ -435,7 +435,7 @@ function createHttpProvider(url, { schema, fetch: request = globalThis.fetch } =
 
 // ---- a pinned repository, read on demand (docs/QUERY.md section 10) ------------------------------------------------------------------------------
 // A repository source answers `open()` with `{revisionId}` and the paged operations `tree({path, cursor})`, `file({path, offset})` and
-// `blocks({path, cursor})`; `close()` is optional.
+// `blocks({path, cursor})`; `close()` is optional, and so is `fold({path, text, level, requests})`, one file folded as `sub0canvas fold --request` does.
 
 // What the shell reads of one: every page of a folder or a file, and each text once by its content id.
 function createRepositoryReader(source, { signal } = {}) {
@@ -481,21 +481,30 @@ function createRepositoryReader(source, { signal } = {}) {
 
 // The repository source over the local server's pinned browse session (tools/browse.mjs). The server closes an idle session, so a request that finds
 // none opens another at the same commit.
-function createBrowseProvider({ repo = 'self', rev = 'HEAD', backend = 'cli', fetch: request = (...args) => globalThis.fetch(...args) } = {}) {
+// `onExchange` hears each exchange's times and size, for the walk benchmark (tools/k0/git-walk.mjs).
+function createBrowseProvider({ repo = 'self', rev = 'HEAD', backend = 'cli', fetch: request = (...args) => globalThis.fetch(...args), onExchange } = {}) {
     let session, info;
-    async function exchange(url, method, body, signal) {
-        const response = await request(url, { method, body, signal, mode: 'same-origin', credentials: 'same-origin', redirect: 'error' });
-        let reply;
-        try { reply = await response.json(); }
-        catch { throw Object.assign(new Error(`Browse HTTP ${response.status} returned no JSON response.`), { status: response.status }); }
-        if (!response.ok || reply?.ok !== true) {
+    async function exchange(kind, url, method, body, signal, headers) {
+        const started = Date.now(), clock = globalThis.performance;
+        const from = clock?.now() ?? started;
+        const response = await request(url, { method, body, signal, headers, mode: 'same-origin', credentials: 'same-origin', redirect: 'error' });
+        let reply, payload, received;
+        try {
+            payload = await response.text();
+            received = clock?.now() ?? Date.now();
+            reply = JSON.parse(payload);
+        } catch { throw Object.assign(new Error(`Browse HTTP ${response.status} returned no JSON response.`), { status: response.status }); }
+        onExchange?.({ kind, elapsedMs: received - from, parseMs: (clock?.now() ?? Date.now()) - received,
+            bytes: Number(response.headers?.get('content-length') ?? 0),
+            serverMs: Number(response.headers?.get('server-timing')?.split('dur=')[1] ?? 0) });
+        if (!response.ok || reply?.ok === false) {
             throw Object.assign(new Error(reply?.error?.message ?? reply?.error ?? `Browse HTTP ${response.status}.`),
                 { status: response.status, code: reply?.error?.code });
         }
         return reply;
     }
     function connect() {
-        session ??= exchange('/browse/session?' + new URLSearchParams({ repo, rev: info?.revisionId ?? rev, backend }), 'POST').then(
+        session ??= exchange('session', '/browse/session?' + new URLSearchParams({ repo, rev: info?.revisionId ?? rev, backend }), 'POST').then(
             (reply) => { info = reply.info; return reply.id; },
             (error) => { session = undefined; throw error; });
         return session;
@@ -505,7 +514,7 @@ function createBrowseProvider({ repo = 'self', rev = 'HEAD', backend = 'cli', fe
         for (let attempt = 0; ; ++attempt) {
             const opened = connect();
             const id = await opened;
-            try { return await exchange('/browse/read?' + new URLSearchParams({ id }), 'POST', body, signal); }
+            try { return await exchange(op, '/browse/read?' + new URLSearchParams({ id }), 'POST', body, signal); }
             catch (error) {
                 if (attempt || error.status !== 404) throw error;
                 if (session === opened) session = undefined;
@@ -515,6 +524,7 @@ function createBrowseProvider({ repo = 'self', rev = 'HEAD', backend = 'cli', fe
     return {
         open: async () => { await connect(); return info; },
         info: operation('info'), tree: operation('tree'), file: operation('file'), blocks: operation('blocks'),
+        fold: ({ signal, ...params }) => exchange('fold', '/fold', 'POST', JSON.stringify(params), signal, { 'content-type': 'application/json' }),
         close() {
             session?.then((id) => request('/browse/session?' + new URLSearchParams({ id }), { method: 'DELETE', keepalive: true }))?.catch(() => {});
             session = undefined;
@@ -522,6 +532,47 @@ function createBrowseProvider({ repo = 'self', rev = 'HEAD', backend = 'cli', fe
     };
 }
 
-const canvasProviders = { createRepositoryReader, createBrowseProvider, createProviderReader, validateLayerCut, createHttpProvider, readTranscriptPage, createReplayTranscriptProvider };
+// A repository source for the walk benchmark: `prefetch` reads the next file of a folder when one is opened, and `capture` keeps every reply so that
+// after `replay()` the same walk runs with no request.
+function createWalkProvider(source, { capture = false, prefetch = false } = {}) {
+    const saved = capture ? new Map() : null;
+    const ahead = new Map(), following = new Map(), lastFile = new Map();
+    let replaying = false;
+    const keyOf = (op, { signal, ...params }) => JSON.stringify([op, params]);
+    const operation = (op) => async (params) => {
+        const key = keyOf(op, params);
+        if (replaying) {
+            if (!saved.has(key)) throw new Error('missing captured browse response');
+            return saved.get(key);
+        }
+        const early = ahead.get(key);
+        ahead.delete(key);
+        const reply = await early ?? await source[op](params);
+        saved?.set(key, reply);
+        if (op === 'tree') {
+            for (const entry of reply.entries.filter((e) => e.kind === 'file')) {
+                const path = params.path ? `${params.path}/${entry.name}` : entry.name;
+                if (lastFile.has(params.path)) following.set(lastFile.get(params.path), path);
+                lastFile.set(params.path, path);
+            }
+        } else if (op === 'blocks' && prefetch && following.has(params.path)) {
+            const path = following.get(params.path);
+            for (const next of ['file', 'blocks']) ahead.set(keyOf(next, { path }), source[next]({ path }).catch(() => null));
+        }
+        return reply;
+    };
+    return {
+        ...source,
+        tree: operation('tree'), file: operation('file'), blocks: operation('blocks'),
+        replay() {
+            if (!saved) throw new Error('browse responses were not captured');
+            replaying = true;
+        },
+        // The viewer that is replaced during a replay closes its source: the session stays for the next one.
+        close: () => { if (!replaying) source.close?.(); },
+    };
+}
+
+const canvasProviders = { createWalkProvider, createRepositoryReader, createBrowseProvider, createProviderReader, validateLayerCut, createHttpProvider, readTranscriptPage, createReplayTranscriptProvider };
 if (typeof module === 'object' && module.exports) module.exports = canvasProviders;
 else window.S0CanvasProviders = canvasProviders;

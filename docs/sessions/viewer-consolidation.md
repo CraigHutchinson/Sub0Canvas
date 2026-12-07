@@ -1,39 +1,33 @@
 # Follow-up session: one Canvas viewer over one lazy backend contract
 
-Backlog: [One viewer](../BACKLOG.md#one-viewer-the-critical-path-of-item-1) (steps VC7 to VC10), part of item 1. Design: [AUTHORING.md](../AUTHORING.md) sections 3 and 3.1, [QUERY.md](../QUERY.md),
+Backlog: [One viewer](../BACKLOG.md#one-viewer-what-is-left-of-item-1s-viewer-work) (steps VC9 and VC10), part of item 1. Design: [AUTHORING.md](../AUTHORING.md) sections 3 and 3.1, [QUERY.md](../QUERY.md),
 [DECISIONS.md](../DECISIONS.md) section 5 and the transport row of section 9, the [front-door brief](canvas-front-door.md).
 
 ## Goal
 
-The Canvas shell (`index.html`, `src/view.js`, `src/provider.js`) becomes the only Web viewer. It must open a large repository lazily, host folding and
-accept edits through pluggable providers. Today it loads only whole documents. Its provider's `document` op returns a full `{path, text}` snapshot
-(`src/provider.js` `createHttpProvider`), and `src/model.js` loads whole `turn-N.json` snapshots. The scalable source, the pinned Git browse session
-(`/browse/*` over `BrowseSession`), serves only `git-browser.html` and the desktop viewers. Do not add a second viewer or keep a compatibility path.
-Each step removes what it replaces ([AGENTS.md](../../AGENTS.md), "Keep a clean ship").
+The Canvas shell (`index.html`, `src/view.js`, `src/provider.js`) is the only Web viewer, and it reads a repository on demand
+(`index.html?repo=`, `createBrowseProvider`, [QUERY.md](../QUERY.md#10-the-git-backed-source)). Left: it must host the lab's folding and accept edits
+through pluggable providers. Do not add a second viewer or keep a compatibility path. Each step removes what it replaces
+([AGENTS.md](../../AGENTS.md), "Keep a clean ship").
 
-Motivating numbers, from the private monorepo (467k files, anonymised): every `/browse` op took about 250 ms regardless of target. A 6-turn
-`/snapshot` of one folder of about 120 files took 34 s. `/snapshot` has no server timeout or size cap; it is bounded only by
-`--max-files 150`, `--max-file-bytes 200000` and `--history 8`. The page's bundle fetch has no timeout or cap either. The 30 s timeout and the
-64 MiB cap belong to `/outline`. With the [interactivity budgets](../AUTHORING.md#32-interactivity-budgets-the-viewers-kpis), 250 ms per op
-allows at most about three serial ops before the first view. Whether the cost is Git CLI process start or session work is not yet measured.
+Motivating numbers, from the private monorepo (467k files, anonymised), before the shell read it lazily: every `/browse` op took about 250 ms
+regardless of target, and a 6-turn `/snapshot` of one folder of about 120 files took 34 s. With the
+[interactivity budgets](../AUTHORING.md#32-interactivity-budgets-the-viewers-kpis), 250 ms per op allows at most about three serial ops before the
+first view. Whether the cost is Git CLI process start or session work is not yet measured.
 
 ## Left
 
 Sizes: small (Haiku-class), medium (Sonnet-class). Each step is one session and one change. Write each behavioural test and see it fail before
-the change. The decision half of VC9 is independent. **VC7 and VC8 are the critical path**, on the contract of [QUERY.md](../QUERY.md#10-the-git-backed-source). VC10 needs VC7 and
-the front door's FD6.
+the change. The decision half of VC9 is independent. VC10 needs the front door's FD6.
 
 | # | step | size | the check that proves it |
 |---|---|---|---|
-| VC7 | **`index.html?repo=&rev=`** on that provider, with folding of the open file through `fold --request`. Retarget `tools/k0/git-walk.mjs` and `wasm/browser.mjs --walk` to the shell. Move the Git browser's `prefetch`, `trace` and captured-response replay hooks into a provider wrapper | medium | the walk at a pinned Sub0Canvas commit matches the Git browser's path set and block counts. On the private monorepo, record first paint and per-action p95 for the CLI and libgit2 arms (anonymised) |
-| VC8 | **Remove** `git-browser.html` and `src/git-browser.mjs`. Update [GIT_SOURCE.md](../GIT_SOURCE.md), README and AGENTS.md. List the removed names in `tools/check_one_account.cmake`. Land in the same series as VC7 | small | `check_one_account`; `git grep git-browser` finds only history; the walk still passes |
 | VC9 | **Fold-lab convergence**: the shell's code pane gains a folding mode over the lab's row model (`src/fold-lab-rows.mjs`, `fold-lab-actions.mjs`). The lab page becomes a sample host. Separately, take an Opus-reviewed decision on the saved-view catalog's store: today `tools/view-catalog.mjs` is a JavaScript log with HMAC cursors, outside C++ and Fabric | medium | `test/fold-lab.test.js` scenarios pass against the shell host; a DECISIONS row for the catalog |
 | VC10 | **Edit seam before V3**: one edit as a typed command through the provider (FD6's envelope), bound to the pinned base revision and refused when stale. Run the [`comment-survives-edit` scenario](../AUTHORING.md#6-scripted-scenarios-the-tests-and-the-way-to-multi-user) on the lazy provider | medium | the scenario passes; a stale-base edit returns a structured refusal |
 
 ### Remove, merge, keep, build
 
 * **Remove**:
-  * `git-browser.html`, `src/git-browser.mjs` and `window.S0GitBrowser` (VC8), after VC7 moves the walks and hooks.
   * README no longer points at `?bundle=/snapshot` for viewing a repository. `/snapshot` stays as the offline export.
   * Later, the `/outline` route. Remove it once [NATIVE_PROTOCOL.md](../NATIVE_PROTOCOL.md)'s live-delivery comparison has run or been closed. Until then, its only clients are `wasm/browser.mjs` and its test.
 * **Merge**:
@@ -44,10 +38,9 @@ the front door's FD6.
   * `fold-lab.html` and `fixtures/fold-lab/` stay a lab until VC9.
   * `wasm/outline.html` stays an opt-in experiment.
   * `?extension=fixture`, `fixtures/front-door/`, `fixtures/demo.js`.
-  * The K0 and walk harnesses, retargeted to the shell.
+  * The K0 and walk harnesses.
   * The Qt and Python viewers, owner-wanted clients of the typed browse API that share its contract suite ([desktop brief](desktop-viewers.md)).
 * **Build**:
-  * The entry point of the shell's repository source (VC7).
   * One native worker.
   * An `Origin` check, plus the per-session token AUTHORING.md section 3 asks for, on every route that starts a process or changes state.
 
@@ -61,14 +54,13 @@ the front door's FD6.
   A `GitSource` answers one thread at a time, so a worker that serves requests concurrently opens one per thread.
 * **Whole-document refresh.** `createProviderReader` refetches a document's whole entries when its sequence changes, so one edit costs a full snapshot.
 * **Polling.** The shell polls every second; the 50 ms budget for another actor's event needs the event channel (R-PIN-8, Fabric W4).
-* **Contracts outside Fabric.** `canvas-event-provider-1`, the browse JSONL and `saved-view-1` are defined here. Each is a migration owed to Sub0Fabric.
-* **Browse cost at scale.** At about 250 ms per op, two serial ops breach a click budget. Measure the libgit2 arm and prefetch there before the lazy shell
-  becomes the default.
+* **Contracts outside Fabric.** `canvas-event-provider-1` and `saved-view-1` are defined here. Each is a migration owed to Sub0Fabric.
+* **Browse cost at scale.** At about 250 ms per op, two serial ops breach a click budget, and opening a file is two (`file`, then `blocks`). Measure the
+  CLI and libgit2 arms and prefetch on the private monorepo.
 
 ## Done means
 
-`index.html?repo=<alias>&rev=<rev>` opens any named repository lazily, folds the open file, and passes the Git walk. `git-browser.html` is gone.
-Browse, the shell's provider and the desktop viewers share one contract and its vectors. A typed edit command against a pinned base passes the
+The shell's folding mode replaces the lab's page as the product's folding. A typed edit command against a pinned base passes the
 `comment-survives-edit` scenario. The private monorepo's anonymised timings are recorded in [GIT_SOURCE.md](../GIT_SOURCE.md).
 
 ## Environment and constraints

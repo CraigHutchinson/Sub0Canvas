@@ -139,7 +139,7 @@ try {
         const fallback = await waitFor("return location.pathname === '/index.html' && !!document.querySelector('.code .line')");
         assert.ok(fallback, 'failed frame redirects to the JSON viewer');
     }
-    writeFileSync(join(root, 'out/wasm', live ? 'git-browser-timing.json' : 'browser-timing.json'), JSON.stringify(report, null, 2) + '\n');
+    writeFileSync(join(root, 'out/wasm', live ? 'git-outline-timing.json' : 'browser-timing.json'), JSON.stringify(report, null, 2) + '\n');
     for (const [scale, samples] of Object.entries(report.frames))
         for (const [decoder, values] of Object.entries(samples))
             console.log(scale, decoder, 'cold first paint median', median(values.map((x) => x.firstPaintMs)).toFixed(2), 'ms');

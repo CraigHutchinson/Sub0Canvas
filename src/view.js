@@ -34,7 +34,7 @@ function mountCanvasViewer(host, options = {}) {
     part('load-demo').hidden = !demo;
     part('drop').hidden = true;
 
-    const documentView = () => ({ turn: 0, centre: 'code', file: '', block: '', item: '', a: 0, fix: '', trace: '', unified: '' });
+    const documentView = () => ({ turn: 0, centre: 'code', file: '', block: '', item: '', a: 0, fix: '', trace: '', unified: '', fold: '', unfolded: [] });
     let contextProblem = '';
     const state = { docs: [], doc: null, docIdx: 0, page: '', ...documentView(), open: new Set(), connection: null, events: [], streams: [] };
 
@@ -140,7 +140,7 @@ function mountCanvasViewer(host, options = {}) {
 
     function connectRepository(source) {
         const mine = repo = { source, reader: browser.S0CanvasProviders.createRepositoryReader(source, { signal: lifetime.signal }),
-            pending: new Map(), failed: new Map(), message: 'Opening the repository…' };
+            pending: new Map(), failed: new Map(), folds: new Map(), message: 'Opening the repository…' };
         render();
         repoOpening = (async () => {
             const { revisionId } = await source.open({ signal: lifetime.signal });
@@ -193,6 +193,29 @@ function mountCanvasViewer(host, options = {}) {
     async function settled() {
         await repoOpening;
         while (repo?.pending.size) await Promise.all(repo.pending.values());
+    }
+
+    const foldLevels = ['full', 'declarations', 'context', 'names'];
+
+    /** The open file folded by the source at the chosen level, or null while it is being read. */
+    function foldedView(path) {
+        const mine = repo;
+        const targets = state.unfolded.filter((open) => open.path === path).map((open) => open.target).slice(-64);
+        const key = `fold:${JSON.stringify([path, state.fold, targets])}`;
+        if (mine.folds.has(key)) return { rows: mine.folds.get(key) };
+        const { text } = turn().files[path];
+        readOnce(key, async () => {
+            const view = await mine.source.fold({ path, text, level: state.fold, requests: targets.map((target) => ({ target, fold: 'full' })),
+                signal: lifetime.signal });
+            mine.folds.set(key, view.rows);
+        });
+        return { rows: null, message: mine.failed.get(key) ?? 'Folding…' };
+    }
+
+    function foldBar() {
+        return h('div', { key: 'foldbar', class: 'foldbar' }, h('label', null, 'Show ',
+            h('select', { 'aria-label': 'Folding level', onchange: (e) => set({ fold: e.currentTarget.value === 'full' ? '' : e.currentTarget.value, unfolded: [] }) },
+                foldLevels.map((level) => h('option', { key: level, value: level, selected: (state.fold || 'full') === level }, level)))));
     }
 
     /** What the code pane says instead of lines, for a repository's file. */
@@ -1517,12 +1540,15 @@ function mountCanvasViewer(host, options = {}) {
 
     function blockMatches() {
         const doc = state.doc;
-        // A repository's blocks arrive file by file: list the open file's.
-        const found = M.findBlocks(doc, state.query || '').filter((b) => !doc.lazy || b.paths.includes(state.file));
+        // A repository's blocks arrive file by file: list the open file's, in file order.
+        const query = (state.query || '').trim().toLowerCase();
+        const found = !doc.lazy ? M.findBlocks(doc, query) : M.blocksOf(doc, state.turn, state.file)
+            .filter((b) => !query || b.id.toLowerCase() === query || b.name.toLowerCase().includes(query))
+            .map((b) => ({ id: b.id, names: [b.name], fold: b.fold }));
         return found.map((b) => {
             const r = M.resolveId(doc, state.turn, b.id);
             return h('button', { key: b.id, class: `blockrow ${b.id === state.block ? 'on' : ''} st-${r.status}`, onclick: () => selectBlock(b.id), oncontextmenu: r.status === 'live' ? (e) => blockMenu(e, r.block) : undefined },
-                h('span', { class: 'bid' }, b.id), h('span', { class: 'bname' }, b.names[b.names.length - 1] || ''),
+                h('span', { class: 'bid' }, b.fold ? '' : b.id), h('span', { class: 'bname' }, b.names[b.names.length - 1] || ''),
                 r.status === 'live' ? null : h('span', { class: `tag st-${r.status}` }, r.status === 'merged' ? `→ ${r.block.id}` : r.status === 'unknown' ? 'absent' : r.status));
         });
     }
@@ -1570,12 +1596,33 @@ function mountCanvasViewer(host, options = {}) {
         });
         const note = doc.lazy ? fileNote(path) : '';
         if (note) rows.push(h('p', { key: 'note', class: 'muted', role: 'status' }, note));
+        // A repository's source may fold the open file: its rows replace the lines.
+        let shown = rows;
+        if (doc.lazy && !note && repo?.source.fold) {
+            const folded = state.fold ? foldedView(path) : null;
+            if (folded) {
+                shown = !folded.rows ? [h('p', { key: 'folding', class: 'muted', role: 'status' }, folded.message)] : folded.rows.map((row, i) => {
+                    if (row.kind === 'fold') {
+                        return h('button', { key: `fold:${row.target}:${row.first}`, class: 'foldrow',
+                            onclick: () => set({ unfolded: [...state.unfolded, { path, target: row.target }] }) },
+                            `▸ ${row.text || row.target} · ${row.first}-${row.last}`);
+                    }
+                    if (row.kind === 'notice') return h('p', { key: `notice:${i}`, class: 'muted' }, row.text);
+                    const holder = M.blockAt(doc, state.turn, path, row.line);
+                    return h('div', { key: row.line, class: `line ${holder ? 'inblock' : ''} ${holder && holder.id === sel.block?.id ? 'sel' : ''}`,
+                        'data-line': row.line, onclick: holder ? () => set({ block: holder.id }) : undefined,
+                        oncontextmenu: holder ? (e) => blockMenu(e, holder) : undefined },
+                        h('span', { class: 'ln' }, row.line), h('span', { class: 'gut' }, ''), h('code', null, row.text || ' '));
+                });
+            }
+            shown = [foldBar(), ...shown];
+        }
         const centre = part('centre');
         const prev = centre.querySelector('.code');
         const was = { file: prev?.dataset.file, block: prev?.dataset.block ?? '' };
         put(centre, h('div', { key: 'code', class: 'codeview' },
             fileTree(paths, path, t, counts),
-            h('div', { key: path ?? '', class: 'code', 'data-file': path, 'data-block': sel.block?.id ?? '' }, rows)));
+            h('div', { key: path ?? '', class: 'code', 'data-file': path, 'data-block': sel.block?.id ?? '' }, shown)));
         const code = centre.querySelector('.code');
         // A block chosen anywhere (the block list, the inspector, a history row) is brought into view, its header at the top; one already fully on
         // screen stays put, so clicking a block in the code does not move it.
@@ -1872,18 +1919,20 @@ function mountCanvasViewer(host, options = {}) {
         }
         put(part('inspector'),
             h('div', { key: `block:${id}`, class: 'insphead' },
-                h('div', null, h('span', { class: 'bid big' }, id), ' ', h('strong', null, r.block ? r.block.name : hist.names[hist.names.length - 1] || '')),
+                h('div', null, h('span', { class: 'bid big' }, r.block?.fold ? '' : id), ' ', h('strong', null, r.block ? r.block.name : hist.names[hist.names.length - 1] || '')),
                 r.block ? h('div', { class: 'muted' }, `${r.block.path} · ${linesLabel(r.block)} · `, h('code', null, r.block.signature || '')) : null,
                 r.status === 'merged' ? h('div', { class: 'note merged' }, `merged into ${r.block.id} (${r.via.join(' → ')} → ${r.block.id})`) : null,
                 r.status === 'orphan' ? h('div', { class: 'note orphan' }, `retired at turn ${state.turn} without a successor: its items are orphans`) : null,
                 r.status === 'unknown' ? h('div', { class: 'note' }, `not present at turn ${state.turn}`) : null,
                 h('button', { class: 'btn small close', title: 'Clear selection', onclick: () => set({ block: '' }) }, '×')),
-            h('h3', null, `Anchored here at turn ${state.turn}`),
-            hits.length ? [...byLayer].map(([layer, items]) => h('div', { key: `layer:${layer}`, class: 'attached' },
-                h('div', { class: 'attached-layer' }, chip(layer), h('span', { class: 'muted' }, ` ${items.size} item${items.size === 1 ? '' : 's'}`)),
-                [...items].map(([item, list]) => itemLink(list[0], list.length)))) : h('p', { class: 'muted' }, 'Nothing in any layer.'),
-            h('h3', null, 'History'),
-            historyView(hist),
+            // A repository has no layers and no history.
+            doc.lazy ? null : [
+                h('h3', null, `Anchored here at turn ${state.turn}`),
+                hits.length ? [...byLayer].map(([layer, items]) => h('div', { key: `layer:${layer}`, class: 'attached' },
+                    h('div', { class: 'attached-layer' }, chip(layer), h('span', { class: 'muted' }, ` ${items.size} item${items.size === 1 ? '' : 's'}`)),
+                    [...items].map(([item, list]) => itemLink(list[0], list.length)))) : h('p', { class: 'muted' }, 'Nothing in any layer.'),
+                h('h3', null, 'History'),
+                historyView(hist)],
             extensionPanels('inspector'));
     }
 

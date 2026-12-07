@@ -9,7 +9,8 @@
 //   /outline?repo=NAME&paths=a,b[&rev=REV][&history=N][&format=json|native]
 //                                   the same pinned Git outline projected to JSON or a native block frame.
 //   /snapshot/repos                 the repository names a snapshot may read
-//   /browse/session, /browse/read   a revision-pinned, read-only Git browse session (tools/browse.mjs)
+//   /browse/session, /browse/read   a revision-pinned, read-only Git browse session (tools/browse.mjs); index.html?repo=NAME reads one
+//   /fold                           POST one file's text, folded by `sub0canvas fold --request`: reads and writes no files
 //   /event-provider/archive, /live  the native event provider, over SUB0CANVAS_ARCHIVE or SUB0CANVAS_SCOPE_ROOT (tools/event-provider.mjs)
 //   /fold-lab/...                   the folding lab and its saved views (tools/fold-lab.mjs, tools/saved-views.mjs)
 //
@@ -21,7 +22,7 @@ import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { join, normalize, extname, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { json, ownOrigin, repositoryPath, run, scopedPaths, validRevision } from './local-json.mjs';
+import { json, invoke, ownOrigin, readBody, repositoryPath, run, scopedPaths, validRevision } from './local-json.mjs';
 import { savedViewRoutes } from './saved-views.mjs';
 import { foldLabRoutes } from './fold-lab.mjs';
 import { browseRoutes } from './browse.mjs';
@@ -94,6 +95,19 @@ async function outline(req, url, res) {
         'server-timing': 'git-outline;dur=' + (performance.now() - started).toFixed(2) }).end(result.stdout);
 }
 
+async function fold(req, res) {
+    if (req.method !== 'POST') return sendText(res, 405, 'fold requires POST');
+    const exe = executable();
+    if (!exe) return json(res, 503, { error: 'sub0canvas is not built' });
+    let request;
+    try {
+        request = JSON.parse(await readBody(req, 1024 * 1024));
+    } catch (error) { return json(res, 400, { error: error.message }); }
+    try {
+        json(res, 200, await invoke(exe, ['fold', '--request'], request, res));
+    } catch (error) { if (!res.destroyed) json(res, 422, { error: error.message }); }
+}
+
 const browse = browseRoutes(executable);
 const foldLab = foldLabRoutes(root, executable);
 const savedViews = savedViewRoutes(root, executable);
@@ -111,12 +125,13 @@ createServer(async (req, res) => {
     // A page on another site can make the browser send requests here; checking Host stops DNS rebinding from reading what this server answers.
     if (!/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(req.headers.host ?? '')) { res.writeHead(403).end(); return; }
     // The routes that start a process or change state answer this viewer's own pages only; the event provider says so in its own envelope.
-    if (/^\/(fold-lab|browse|outline|snapshot)(\/|$)/.test(url.pathname) && !ownOrigin(req)) { res.writeHead(403).end(); return; }
+    if (/^\/(fold-lab|fold|browse|outline|snapshot)(\/|$)/.test(url.pathname) && !ownOrigin(req)) { res.writeHead(403).end(); return; }
     if (url.pathname === '/fold-lab/views' || url.pathname === '/fold-lab/views/events') { await savedViews(req, url, res); return; }
     if (url.pathname.startsWith('/fold-lab/')) { await foldLab(req, url, res); return; }
     if (url.pathname === '/event-provider/archive') { await archiveProvider(req, res); return; }
     if (url.pathname === '/event-provider/live') { await liveProvider(req, res); return; }
     if (url.pathname.startsWith('/browse/')) { await browse(req, url, res); return; }
+    if (url.pathname === '/fold') { await fold(req, res); return; }
     if (url.pathname === '/outline') { await outline(req, url, res); return; }
     if (url.pathname === '/snapshot' || url.pathname === '/snapshot/repos') { await snapshot(url, res); return; }
     const rel = normalize(decodeURIComponent(url.pathname)).replace(/^[\\/]+/, '') || 'index.html';

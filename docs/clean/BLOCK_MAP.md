@@ -130,7 +130,7 @@ A register for **follow-up reviews**, not instructions. Each needs its own revie
 | D9 | item scratch field on the public type | `StoredItem::touchedBy` in `store.hpp` | read | side table inside `putLayer` ([layer-item plan](layer-item/plan.md) P5) |
 | D10 | same file name, two roles: `src/saved-views.mjs` (215 lines, the client) and `tools/saved-views.mjs` (661 lines, a local server) | `src/`, `tools/` | measured | rename by role; check for shared logic |
 | D11 | the native block table is read by C++ (`table_reader`), three Wasm decoders and JavaScript | `lib/src/read_native_block_table.cpp`, `wasm/` | read in MODULES section 3 and NATIVE_PROTOCOL | **parity by design**: keep, and keep the parity check; not debt |
-| D12 | `view.js` is 1,813 lines in one file | `src/view.js` | measured | split (M3); coordinate with the [one-viewer plan](../sessions/viewer-consolidation.md), which already makes the shell the only Web viewer and retires `git-browser` (so D10's `src/git-browser.mjs` and the `git-browser.html` page are on its removal path, not this register's) |
+| D12 | `view.js` is 1,813 lines in one file | `src/view.js` | measured | split (M3); coordinate with the [one-viewer plan](../sessions/viewer-consolidation.md), which made the shell the only Web viewer and removed the Git browser page (so D10's mention of it is closed) |
 
 Checked and **not** debt: `isPythonPath` is live (`skeleton.cpp`, `canvas.cpp`, the mock squad), though REQUIREMENTS says it "stays for callers"; it is a caller choice, not a leftover.
 

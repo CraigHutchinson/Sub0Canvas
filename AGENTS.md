@@ -54,8 +54,8 @@ hold up on codebases of billions of lines.
 * `app/`: the code that does the I/O, never under `src/` (the viewer's). The static library `sub0canvas_io`: `git_source` (the git `DocumentSource` and process
   runner, the optional libgit2 adapter), `file_log` (the file `Log`), `browse_session`. The executable `sub0canvas` (`snapshot`, `history`, `browse`, `fold`, `view`, `review`, `scope`;
   `serve` is designed, not built). The optional Qt viewer `sub0canvas-desktop` (`SUB0CANVAS_BUILD_DESKTOP`).
-* `index.html`, `src/`: **the** Web viewer, the Canvas shell (no build step, no dependencies). Other pages are not products: `git-browser.html` (a spike,
-  removed by [one viewer](docs/sessions/viewer-consolidation.md) VC8), `fold-lab.html` (the folding lab), `wasm/outline.html` (the opt-in Wasm experiment).
+* `index.html`, `src/`: **the** Web viewer, the Canvas shell (no build step, no dependencies). `index.html?repo=NAME` reads a local
+  repository on demand through the server. Other pages are not products: `fold-lab.html` (the folding lab), `wasm/outline.html` (the opt-in Wasm experiment).
   `test/*.test.js`: the node tests of the viewer and the tools (ctest `test_viewer`).
 * `tools/`: the viewer's tools (`gen-fixtures`, `serve` and its routes `browse`, `event-provider`, `fold-lab`, `saved-views` with `view-catalog`; `vscode-fold`, `screenshots`, `scale-check`); `git-fixture.mjs` (the invented 200-commit repository, captured in
   `fixtures/git`); `check_modules.cmake` and `area_gate.cmake` (module boundaries and area gates, [docs/TESTING.md](docs/TESTING.md)); `mirror/` ([docs/MIRROR.md](docs/MIRROR.md), `npm run mirror -- <mode>`); `k0/` ([docs/K0.md](docs/K0.md), label `timing`, budgets and baselines in
@@ -128,7 +128,7 @@ The same table and rule are to be shared through the Sub0Perf / Sub0Platform too
 * `[[nodiscard]]` on functions whose result matters; `std::format` and `std::print`; `std::expected` for fallible operations in new code.
 * Line length about 160; comments explain why, and cite the doc section a rule comes from.
 * JavaScript: no dependencies, Node 20+, `node:test`. The extension names the module kind: `.mjs` is an ES module (`tools/**/*.mjs` entry points;
-  `src/git-browser.mjs`, which needs the server); `.js` is CommonJS, and `src/*.js` are classic scripts that also export CommonJS (the page runs from `file://` and
+  the folding lab's `src/*.mjs`, which need the server); `.js` is CommonJS, and `src/*.js` are classic scripts that also export CommonJS (the page runs from `file://` and
   tests `require` them). Change a file's kind only with its extension.
 
 ## Rules (the owner's standing rules)

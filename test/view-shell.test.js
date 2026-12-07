@@ -1675,7 +1675,7 @@ test('the browse provider opens one pinned session and reopens it after it idles
         repo: 'self', rev: 'HEAD',
         fetch: async (url, { method, body }) => {
             calls.push(method + ' ' + url + (body ? ' ' + JSON.parse(body).op : ''));
-            const reply = (status, data) => ({ ok: status < 300, status, json: async () => data });
+            const reply = (status, data) => ({ ok: status < 300, status, text: async () => JSON.stringify(data) });
             if (url.startsWith('/browse/session?repo')) return reply(201, { ok: true, id: 's' + ++session, info: { revisionId: 'abc' } });
             if (url.endsWith('id=s1') && calls.length > 2) return reply(404, { ok: false, error: 'Git session not found' });
             return reply(200, { ok: true, entries: [], next: null });
@@ -1688,4 +1688,51 @@ test('the browse provider opens one pinned session and reopens it after it idles
         'POST /browse/session?repo=self&rev=HEAD&backend=cli', 'POST /browse/read?id=s1 tree',
         'POST /browse/read?id=s1 tree', 'POST /browse/session?repo=self&rev=abc&backend=cli', 'POST /browse/read?id=s2 tree',
     ]);
+});
+
+test('a repository file folds through its source, and a fold row opens that target', async () => {
+    const browser = loadViewer();
+    const { host, part } = makeHost(browser);
+    const asked = [], folded = [];
+    const source = { ...repositorySource(asked), fold: async ({ path, level, requests }) => {
+        folded.push([path, level, Array.from(requests, (request) => request.target)]);
+        return { rows: requests.length ? [{ kind: 'source', line: 2, text: '  return 1;' }]
+            : [{ kind: 'source', line: 1, text: 'int add() {' }, { kind: 'fold', first: 2, last: 2, target: 'add', text: 'add' }] };
+    } };
+    const viewer = browser.S0CanvasViewer.mount(host, { repository: source });
+    await viewer.settled();
+    part('centre').querySelector('button[title="copy.cpp"]').click();
+    await viewer.settled();
+    assert.deepEqual(folded, []);
+
+    part('centre').querySelector('select').onchange({ currentTarget: { value: 'declarations' } });
+    await viewer.settled();
+    assert.deepEqual(folded, [['copy.cpp', 'declarations', []]]);
+    assert.doesNotMatch(part('centre').textContent, /return 1;/);
+    part('centre').querySelector('button.foldrow').click();
+    await viewer.settled();
+    assert.deepEqual(folded[1], ['copy.cpp', 'declarations', ['add']]);
+    assert.match(part('centre').textContent, /return 1;/);
+
+    part('centre').querySelector('select').onchange({ currentTarget: { value: 'full' } });
+    await viewer.settled();
+    assert.equal(folded.length, 2);
+    assert.match(part('centre').textContent, /int add\(\)/);
+    viewer.destroy();
+});
+
+test('the walk source reads ahead and replays a walk without a request', async () => {
+    const { createWalkProvider } = require('../src/provider.js');
+    const asked = [];
+    const source = createWalkProvider(repositorySource(asked), { capture: true, prefetch: true });
+    await source.tree({ path: 'src' });
+    await source.tree({ path: 'src', cursor: 'page-2' });
+    await source.blocks({ path: 'src/add.cpp' });
+    await source.file({ path: 'src/notes.txt' });
+    assert.deepEqual(asked, ['tree src', 'tree src', 'blocks src/add.cpp', 'file src/notes.txt', 'blocks src/notes.txt']);
+    source.replay();
+    asked.length = 0;
+    await source.blocks({ path: 'src/add.cpp' });
+    assert.deepEqual(asked, []);
+    await assert.rejects(source.file({ path: 'copy.cpp' }), /missing captured/);
 });
