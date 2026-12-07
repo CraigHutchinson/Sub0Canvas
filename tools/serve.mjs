@@ -3,7 +3,7 @@
 // Usage: node tools/serve.mjs [port]  (0 picks a free port)
 //
 //   /<file>                         the viewer's files (never .git/)
-//   /snapshot?repo=NAME&paths=a,b[&rev=REV][&history=N][&max-files=N]
+//   /snapshot?repo=NAME&paths=a,b[&rev=REV][&history=N][&max-files=N][&worktree=1]
 //                                   a bundle made from a local git repository by `sub0canvas snapshot` (app/): nothing is written to disk.
 //                                   Open it with index.html?bundle=<that URL, encoded>.
 //   /outline?repo=NAME&paths=a,b[&rev=REV][&history=N][&format=json|native]
@@ -60,6 +60,7 @@ async function snapshot(url, res) {
     if (!exe) return sendText(res, 503, 'sub0canvas is not built: cmake --build --preset default');
     const args = ['snapshot', '--repo', scope.repo, '--rev', scope.revision, '--history', String(Number(q.get('history')) || 8)];
     if (q.get('max-files')) args.push('--max-files', String(Number(q.get('max-files')) || 150));
+    if (q.get('worktree') === '1') args.push('--worktree');
     const result = await run(exe, [...args, '--', ...scope.paths], res, { timeoutMs: 120_000, maxBytes: 256 * 1024 * 1024 });
     console.log(result.stderr);
     if (res.destroyed) return;

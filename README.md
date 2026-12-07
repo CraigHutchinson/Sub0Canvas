@@ -188,7 +188,9 @@ The project extension reads the live worktree and checks the file sizes against 
 
 `sub0canvas snapshot` (built with the library, `app/`) turns the recent history of part of a local repository into a bundle the viewer opens:
 one turn per commit that touched the pathspec, the library's block identities carried across them, and a `commits` layer anchoring each commit to
-the blocks it changed. A pathspec is required (a view is scoped, never the whole repository), and `--max-files` and `--history` bound the size.
+the blocks it changed. A merge commit is titled by the change it merges. A pathspec is required (a view is scoped, never the whole repository), and
+`--max-files` and `--history` bound the size. `--worktree` (`&worktree=1` on the server) adds the uncommitted state of the pathspec as a last turn,
+untracked files included and ignored ones left out.
 
 ```bash
 build/default/sub0canvas snapshot --repo ../SomeRepo --history 8 -- src/parser > out/parser.bundle.json
@@ -196,8 +198,7 @@ build/default/sub0canvas snapshot --repo ../SomeRepo --history 8 -- src/parser >
 
 `npm run serve` also serves snapshots straight from git, so no copy of the code is written:
 `http://127.0.0.1:8765/?bundle=%2Fsnapshot%3Frepo%3Dself%26paths%3Dlib%2Fsrc`. This is an export of a small scope's history, not a way to
-browse a repository: a snapshot reads every file and turn in its scope before the page paints, and `/snapshot` has no server timeout or size cap
-(only `--max-files`, `--max-file-bytes` and `--history`). Repositories are named, never given by path in a request: `self`
+browse a repository: a snapshot reads every file and turn in its scope before the page paints, so the server stops one after 120 s or past 256 MiB. Repositories are named, never given by path in a request: `self`
 is this one, and others are registered locally in `.git/sub0canvas/repos.json` (`{"name": "path"}`) or `SUB0CANVAS_REPOS`, so a private
 repository's location never enters this tree.
 

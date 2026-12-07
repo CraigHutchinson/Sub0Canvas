@@ -51,7 +51,7 @@ Backlog: <item>. Design: <BACKBONE.md section and slice>.
 | [desktop-viewers.md](desktop-viewers.md) | Share the Git browse API and deliver native and scriptable Python viewers |
 | [cpp-coverage-follow-up.md](cpp-coverage-follow-up.md) | Close current C++ review gaps and prove the planned backend contracts |
 | [s0-scale-harness.md](s0-scale-harness.md) | S0: the sizes beyond 10^5 lines, profile B, change sets, the index against the truth |
-| [v0-worktree-snapshot.md](v0-worktree-snapshot.md) | V0: Markdown blocks, Markdown rendered in the viewer, the worktree's uncommitted state, merge titles |
+| [v0-worktree-snapshot.md](v0-worktree-snapshot.md) | V0: Markdown blocks and Markdown rendered in the viewer |
 | [platform-migration.md](platform-migration.md) | Move Sub0Squad's platform layer to Sub0Platform, with the `getenv` fix; Squad and Canvas consume it |
 | [canvas-runtime-evidence.md](canvas-runtime-evidence.md) | Receive on-demand trace evidence from Sub0Squad on the exact canvas revision that ran |
 | [canvas-test-coverage.md](canvas-test-coverage.md) | Later U8: per-test coverage in source and scoped assertion evidence |
