@@ -30,7 +30,7 @@ function address(child, pattern) {
         child.stdout.on('data', (chunk) => {
             output += chunk;
             const match = pattern.exec(output);
-            if (match) { clearTimeout(timer); resolve('http://127.0.0.1:' + match[1]); }
+            if (match) { clearTimeout(timer); resolve(['http://127.0.0.1:' + match[1], match[2]]); }
         });
     });
 }
@@ -45,7 +45,7 @@ async function request(path, body, method = body === undefined ? 'GET' : 'POST')
     return value;
 }
 try {
-    const [origin, webdriver] = await Promise.all([address(server, /127\.0\.0\.1:(\d+)/), address(driver, /127\.0\.0\.1:(\d+)/)]);
+    const [[origin, token], [webdriver]] = await Promise.all([address(server, /127\.0\.0\.1:(\d+)\/\S*#token=([\w-]+)/), address(driver, /127\.0\.0\.1:(\d+)/)]);
     endpoint = webdriver;
     const created = await request('/session', { capabilities: { alwaysMatch: {
         browserName: 'firefox',
@@ -58,7 +58,7 @@ try {
     session = '/session/' + created.sessionId;
     const execute = (script, args = []) => request(session + '/execute/sync', { script, args });
     const asyncScript = (script, args = []) => request(session + '/execute/async', { script, args });
-    const go = (path) => request(session + '/url', { url: origin + path });
+    const go = (path) => request(session + '/url', { url: origin + path + '#token=' + token });
     const waitFor = async (script) => {
         for (let i = 0; i < 200; i++) {
             const value = await execute(script);
@@ -71,7 +71,7 @@ try {
     if (walk) {
         await measureWalk({ go, waitFor, asyncScript, browser: report.browser, root });
     } else {
-    const content = await fetch(origin + '/out/wasm/reader.wasm');
+    const content = await fetch(origin + '/out/wasm/reader.wasm');   // a module import loads it, with no header
     assert.equal(content.headers.get('content-type'), 'application/wasm');
     const orders = [['json', 'js', 'wasm'], ['js', 'wasm', 'json'], ['wasm', 'json', 'js'],
         ['wasm', 'js', 'json'], ['json', 'wasm', 'js'], ['js', 'json', 'wasm']];

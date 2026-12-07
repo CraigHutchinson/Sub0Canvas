@@ -51,7 +51,8 @@ and layers shown inline (section 13). Requirements: R-FOLD in [REQUIREMENTS.md](
 `query-1` (VC4 and VC5); the shell reads a repository on demand and the Git browser page is gone (VC6 to VC8) and folds a file at each level (VC9). Sub0Squad adoption is parked (owner, 2026-12-07). [Cleanup rounds still wanted](BACKLOG.md#cleanup-rounds-still-wanted).
 Since then: the unreviewed code was reviewed except the outline providers, with faults fixed in turn control, review subscriptions, the Python
 bindings, stored item data and Markdown headings; Markdown renders in the shell; a subscription can select one writer.
-Not built from the backbone: VC10 and front-door FD4, FD6 and FD10 (presence); [what each waits for](BACKLOG.md#what-the-rest-of-the-backbone-waits-for-2026-12-07). Not run: the shell walk's libgit2, prefetch and control arms in Firefox
+Not built from the backbone: VC10, VC9's move and front-door FD4, FD6 and FD10 (presence); [their one brief](sessions/serve-backbone.md) has the order.
+The local server now takes a token on everything but the viewer's own files (it served the whole checkout to any local process before). Not run: the shell walk's libgit2, prefetch and control arms in Firefox
 (replay and prefetch are checked by test and by hand), and any timing on the private monorepo.
 Checks ran on Linux with GCC 15 and Node; CI's GCC 14 smoke gates each merge. The private-name check does not run on that machine, so those pushes were
 not checked by it.
@@ -63,9 +64,8 @@ that the timing gate did not run). Say so when reporting the push. Once the core
 on this machine. Verify the baseline with the optimized build and use interleaved optimization benchmarks as milestone evidence.
 [Backbone performance acceptance](BACKLOG.md#backbone-performance-acceptance) records the workloads and pass conditions.
 
-**One viewer.** The Canvas shell reads a repository on demand (`index.html?repo=`) and the separate Git browser page is gone. Left: a typed edit (VC10), the saved-view catalog's review (VC9) and the private monorepo's timings, in the [one-viewer brief](sessions/viewer-consolidation.md). The
-transport conflict between AUTHORING.md section 3 and DECISIONS.md section 5 is recorded
-as provisional in [DECISIONS.md](DECISIONS.md) section 9.
+**One viewer.** The Canvas shell reads a repository on demand (`index.html?repo=`) and the separate Git browser page is gone. Left: one owner process behind it, with a typed edit (VC10) and the saved-view catalog (VC9), in the [owner-process brief](sessions/serve-backbone.md);
+and the private monorepo's timings.
 
 **The next milestone is the Canvas backbone, which includes the Canvas viewer as the backbone of the portal view (owner, 2026-12-01).** The squad's side is its
 [backbone plan](https://github.com/CraigHutchinson/Sub0Squad/blob/main/docs/sessions/canvas-backbone-adoption.md) (backlog item 2 here); the viewer part is the front door (backlog item 1,
@@ -88,7 +88,7 @@ Also open: the [agent review](sessions/agent-review/README.md) has one package l
 
 | Area | Remaining work and owner |
 | --- | --- |
-| Front door | [One viewer](sessions/viewer-consolidation.md) VC10 first; then FD4 durable live pins and frontier replay, FD6 commands and confirmations, FD7 windowing, FD10 presence, and FD11 binding across multiple receiving documents. FD13 already reopens verified archive frontiers. [Front-door brief](sessions/canvas-front-door.md) |
+| Front door | [The owner process](sessions/serve-backbone.md) first (VC9, VC10, FD4, FD6, FD10); then FD7 windowing and FD11 binding across multiple receiving documents. FD13 already reopens verified archive frontiers. [Front-door brief](sessions/canvas-front-door.md) |
 | Folding and outlining | Shared budget accounting, level projection, preset migration, and F5 to F8. The folding index also tracks the requirement-to-test audit. [Folding packages](sessions/folding/README.md) |
 | Authoring and tooling | Virtual drafts and materialization, directional editing, last-put reads, guarded continuation, atomic batches, and the narrow Unix-style command set. [Write-tooling brief](sessions/write-tooling.md) |
 | Evidence and release | Producer capture, general body reachability and Windows durability. The real review round and two-clone proof are tracked separately. Capture the host timing baseline after the core Canvas backlog. [Capture and lifetime](sessions/capture-and-lifetime.md) · [Agent review](sessions/agent-review/README.md) · [Performance acceptance](BACKLOG.md#backbone-performance-acceptance) |

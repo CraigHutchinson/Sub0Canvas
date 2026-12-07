@@ -1,6 +1,6 @@
 // Read-only local HTTP transport for archived and live native events.
 import { createLineWorker } from './line-worker.mjs';
-import { json, ownOrigin, readRequest } from './local-json.mjs';
+import { json, readRequest } from './local-json.mjs';
 
 const schema = 'canvas-event-provider-1';
 
@@ -17,9 +17,6 @@ export function eventProviderRoute(source, executable) {
             });
         };
         if (req.method !== 'POST') return replyError(405, 'bad-request', 'Event provider requests use POST.');
-        if (!ownOrigin(req)) {
-            return replyError(403, 'not-available', 'The event provider only accepts requests from this viewer origin.');
-        }
         if (req.headers['content-type']?.split(';')[0].trim() !== 'application/json') {
             return replyError(415, 'bad-request', 'Expected application/json.');
         }

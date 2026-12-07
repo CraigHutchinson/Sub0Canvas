@@ -10,7 +10,7 @@ export function setupSavedViews({ mode, refresh, selectFile, baseFile, resetActi
     const request = (op, fields) => send(envelope(op, fields));
 
     async function send(body) {
-        const response = await fetch(endpoint, {
+        const response = await S0Session.fetch(endpoint, {
             method: 'POST', headers: { 'content-type': 'application/json',
                 ...(session && { authorization: 'Bearer ' + session.token }) },
             body: JSON.stringify(body),
@@ -55,19 +55,36 @@ export function setupSavedViews({ mode, refresh, selectFile, baseFile, resetActi
         }
     }
 
+    // The feed is server-sent events read with `fetch`: `EventSource` cannot carry the page's token.
     function connect() {
-        connection?.close();
+        connection?.abort();
+        const feed = connection = new AbortController();
         const params = new URLSearchParams({ session: session.token, key: session.feed, cursor });
-        connection = new EventSource('/fold-lab/views/events?' + params);
-        connection.addEventListener('changes', (event) => changes(JSON.parse(event.data)).catch((error) => report(error.message)));
-        connection.addEventListener('reset', () => reconnect().catch((error) => report(error.message)));
-        connection.onerror = () => {
-            if (connection.readyState === EventSource.CLOSED) reconnect().catch((error) => report(error.message));
-        };
+        const lost = () => { if (!feed.signal.aborted) reconnect().catch((error) => report(error.message)); };
+        S0Session.fetch('/fold-lab/views/events?' + params, { signal: feed.signal }).then(async (response) => {
+            if (!response.ok) throw new Error((await response.json()).error.message);
+            const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+            for (let pending = '';;) {
+                const { value, done } = await reader.read();
+                if (done) break;
+                pending += value;
+                for (let end; (end = pending.indexOf('\n\n')) >= 0; pending = pending.slice(end + 2)) {
+                    const lines = pending.slice(0, end).split('\n');
+                    const field = (name) => lines.find((line) => line.startsWith(name + ': '))?.slice(name.length + 2);
+                    if (field('event') === 'reset') return lost();
+                    if (field('event') === 'changes') changes(JSON.parse(field('data'))).catch((error) => report(error.message));
+                }
+            }
+            lost();
+        }).catch((error) => {
+            if (feed.signal.aborted) return;
+            report(error.message);
+            setTimeout(lost, 3000);
+        });
     }
 
     async function reconnect() {
-        connection?.close();
+        connection?.abort();
         try { await changes(await request('changes', { cursor })); }
         catch {
             const state = await request('heads');

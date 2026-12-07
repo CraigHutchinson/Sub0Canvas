@@ -119,22 +119,15 @@ allocations and work counters where measured. Withhold milestone sign-off until 
 The Canvas shell (`index.html`) is the one Web viewer: it loads whole documents, or reads a repository on demand over [`query-1`](QUERY.md#10-the-git-backed-source)
 (`?repo=`). The steps left, their checks and the remove, merge, keep and build lists are in the [viewer consolidation brief](sessions/viewer-consolidation.md):
 
-* **Independent, any time:** VC9's review of where the saved-view catalog lives. Left from VC2: the per-session token [AUTHORING.md](AUTHORING.md) section 3 asks for on the
-  routes that start a process or change state. They refuse another site's browser requests (`Origin` and `Sec-Fetch-Site`); a token also stops other
-  programs on the machine only if the page is opened by a link the server prints, which is the **owner's decision**.
-* **Next:** VC10 a typed edit bound to its pinned base, with FD6.
+* **VC9 and VC10** are steps of [the rest of the backbone](#the-rest-of-the-backbone).
 * **Not measured:** first paint and per-action p95 on the private monorepo, CLI and libgit2 arms (item 11). Owner's machine only.
 
 Item 1's remaining FD work (FD4's durable pins, FD6, FD10) builds on the shell's provider contracts.
 
-### What the rest of the backbone waits for (2026-12-07)
+### The rest of the backbone
 
-| item | waits for |
-|---|---|
-| FD6 commands, then VC10 a typed edit | **owner:** the per-session token. The front-door design asks for it on every read and command, handed over in a link the server prints, which changes how the page is opened. Nothing that writes from the page should be built before it |
-| FD4 durable live pins | a design for the persistent producer writer ([front-door brief](sessions/canvas-front-door.md)) |
-| FD10 presence (its writer filter is built) | a channel that reaches another reader without the log (Fabric W4), and the [provisional choice](DECISIONS.md#provisional-choices-open-for-reassessment) on claims settled against it |
-| VC9's review of the saved-view catalog | **owner:** whether to spend an Opus review on it |
+FD4, FD6, FD10, VC9 and VC10 are one piece of work, the document's owner process: [its brief](sessions/serve-backbone.md) holds the steps in order.
+None waits for the owner.
 
 ## Ordered list
 

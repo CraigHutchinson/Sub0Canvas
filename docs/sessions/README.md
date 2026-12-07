@@ -41,6 +41,7 @@ Backlog: <item>. Design: <BACKBONE.md section and slice>.
 | Brief | Task |
 |---|---|
 | [write-tooling.md](write-tooling.md) | Virtual draft files, safe writes, cursor reads, ordered batches and Unix-style CLI operations |
+| [serve-backbone.md](serve-backbone.md) | **Next:** one owner process behind the viewer, with durable pins, commands, a typed edit, presence and saved views |
 | [viewer-consolidation.md](viewer-consolidation.md) | **First in the front door:** one Web viewer over one lazy backend contract; the Git browser page goes, folding and edits come to the shell |
 | [canvas-front-door.md](canvas-front-door.md) | **Part of the next milestone, the Canvas backbone:** the viewer as the backbone of the portal view (the front door): shell, provider, follow, layer views, link health, deep links |
 | [capture-and-lifetime.md](capture-and-lifetime.md) | Finish producer capture, general body reachability and Windows directory durability |
