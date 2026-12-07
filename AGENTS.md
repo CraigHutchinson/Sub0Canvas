@@ -140,6 +140,10 @@ assistant's local memory, a chat, a session card). When the owner gives a new st
 * **Keep a clean ship** (owner, 2026-12-02: "we are forward looking and shall keep a clean ship so we shall be willing to cleanup and remove tech debt as we come to
   improved architecture with a coherant backbone approach"). A slice that brings a better mechanism removes what it replaces, here and in the consumer, or names the
   slice that will; no compatibility path is kept just in case. A single file and many files are viewed through very similar views.
+* **Move toward the final state** (owner, 2026-12-07: "we always move towards the final forward-looking state and minimise legacy upkeep where a logical
+  consolidation and improvement work takes precedence"). When a fix or feature could patch a mechanism that is already slated for replacement, do the
+  replacement work instead, or the part of it that removes the need, and carry the case as a conformance test for the new mechanism. A stopgap on a legacy path
+  is only for a defect that blocks the owner and cannot wait for the replacement; say so, and name the slice that removes it.
 * **Leave it better than you found it** (owner, 2026-12-03: "cleanup any incorrect state, remove old and obsolete when you find it. boy scout rules shall
   always apply"). A stale statement, a wrong status or an obsolete file, branch or path met in passing is fixed or removed in the same session. Ask the owner a
   direct question with options only when the right resolution is not clear.
