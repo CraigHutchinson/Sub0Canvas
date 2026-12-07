@@ -833,6 +833,18 @@ const Event& Store::emit(std::string kind, std::string subject, std::string payl
 
 namespace {
 
+/// An event is one line in every log. A line break in valid JSON is only space between tokens (a string holds it escaped), so it is written as a space.
+std::string oneLine(std::string json)
+{
+    std::ranges::replace_if(json, [](char c) { return c == '\n' || c == '\r'; }, ' ');
+    return json;
+}
+
+bool sameData(std::string_view stored, std::string_view offered)
+{
+    return std::ranges::equal(stored, offered, [](char a, char b) { return a == b || (a == ' ' && (b == '\n' || b == '\r')); });
+}
+
 std::string putPayload(const std::string& layer, const std::string& source, const ItemInput& in)
 {
     json::Writer w;
@@ -840,7 +852,7 @@ std::string putPayload(const std::string& layer, const std::string& source, cons
     if (!in.detailFormat.empty()) w.kv("detailFormat", in.detailFormat);
     if (!in.item.anchors.empty()) { w.key("anchors"); writeAnchors(w, in.item.anchors); }
     writeDocumentAnchors(w, in.sourceAnchors);
-    if (!in.data.empty()) w.kvRaw("data", in.data);
+    if (!in.data.empty()) w.kvRaw("data", oneLine(in.data));
     w.endObject();
     return w.take();
 }
@@ -856,7 +868,7 @@ bool sameAnchors(const std::vector<Anchor>& a, const std::vector<Anchor>& b)
 bool sameContent(const Store& store, const StoredItem& cur, const std::string& layer, const std::string& source, const ItemInput& in)
 {
     return cur.item.layer == layer && cur.source == source && cur.item.kind == in.item.kind && cur.item.title == in.item.title &&
-           cur.item.detail == in.item.detail && cur.detailFormat == in.detailFormat && cur.data == in.data && sameAnchors(cur.item.anchors, in.item.anchors) &&
+           cur.item.detail == in.item.detail && cur.detailFormat == in.detailFormat && sameData(cur.data, in.data) && sameAnchors(cur.item.anchors, in.item.anchors) &&
            std::ranges::equal(store.sourceAnchors(cur), in.sourceAnchors);
 }
 

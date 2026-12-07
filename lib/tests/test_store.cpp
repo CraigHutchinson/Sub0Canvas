@@ -52,6 +52,18 @@ struct NoteCount { int notes = 0; std::string last; };
 
 int main()
 {
+    {   // An event is one line in every log, so data written over several lines is stored on one; offering it again changes nothing.
+        MemoryLog log;
+        StoreOptions options;
+        options.sink = &log;
+        Store store(options);
+        auto input = mk("note", "Pretty data");
+        input.data = "{\n  \"a\": 1\r\n}";
+        CHECK(store.putItem("notes", "review", input) == PutOutcome::created);
+        CHECK_EQ(eventJson(log.events().back()).find_first_of("\r\n"), std::string::npos);
+        CHECK(store.putItem("notes", "review", input) == PutOutcome::unchanged);
+        CHECK_EQ(store.putLayer("notes", "review", std::vector{input}).unchanged, std::size_t{1});
+    }
     {
         const DocumentAnchor original{"design", {.path = "src/a.cpp", .revision = "r1", .quote = "return 7;", .prefix = {}, .suffix = {}, .blockId = "b1", .textId = {}}};
         MemoryLog log;
