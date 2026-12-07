@@ -24,6 +24,10 @@ bench `bench-stream-guard-large-file`); `applyReply`, `applyWithinClaims` and th
 **Not yet reviewed:** `joinContinuation`, `completeCutFile` and `endsInsideBlock`; the outline providers in depth; store and event replay; the review commands; the
 Wasm and Python bindings; `GitSource` used from several threads (its const `read` changes a cache: inferred race).
 
+**Consumer rung, to check:** `test_consumer_mock_squad` (`CMakeLists.txt`) passes `CPM_Sub0Platform_SOURCE=${Sub0Platform_SOURCE_DIR}`. Configured by
+hand in a fresh directory with that value (the `cpp` subdirectory) the mock squad has no `Sub0Platform::sub0platform` target; the checkout's root works.
+Not yet run through ctest's full tier to see whether that path fails the same way.
+
 **Consumer follow-up from the 2026-12-04 review:** Sub0Squad has two copies of `leaf()`. During adoption, use the Canvas provider's local names
 and the shared outline kind predicates where the consumer handles the same Canvas nodes.
 
