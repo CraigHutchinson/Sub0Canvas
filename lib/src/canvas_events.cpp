@@ -35,7 +35,6 @@ std::string canvasEditJson(const CanvasEdit& edit)
         w.kv("text", op.text).endObject();
     }
     w.endArray();
-    if (!edit.requestId.empty()) w.key("request").beginObject().kv("id", edit.requestId).kv("digest", edit.requestDigest).endObject();
     w.endObject();
     return w.take();
 }
@@ -69,13 +68,6 @@ std::expected<CanvasEdit, std::string> parseCanvasEdit(std::string_view text)
                             else if (ok == "text") op.text = json::toString(ov);
                         }
                         edit.ops.push_back(std::move(op));
-                    }
-                } else if (k == "request") {
-                    for (auto rf : v.get_object()) {
-                        const std::string_view rk = json::keyOf(rf);
-                        auto rv = rf.value();
-                        if (rk == "id") edit.requestId = json::toString(rv);
-                        else if (rk == "digest") edit.requestDigest = json::toString(rv);
                     }
                 }
             }
