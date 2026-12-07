@@ -197,7 +197,6 @@ is VC6 and VC7.
     d. The process runner moves to Sub0Platform's argv-based one (standard input by pipe, standard error kept), which removes the shell-character refusal.
     e. Retire `cmake/platform_msvc.cmake`: raise the Sub0Platform issue (item 3 names the `strerror` half), bump the pin, delete the adapter.
     f. The tests of `app/` leave the requirement-test loop in `CMakeLists.txt`.
-    g. Design documents' opening status paragraphs shrink to one word and a date; their built-lists duplicate RESUME (BACKBONE section 2 included).
 18. **Modules, what is left** ([MODULES.md](MODULES.md); the targets, boundary checks and area gates are built; each step its own change): (a) one batch blob
     reader in `app/`, before 17d; (b) public headers that still include more of the library than they use, found by reading them against their module's
     `DEPENDS`; (c) raise in Sub0Perf a way to give its gate the rows it must measure, then decide the push-time area timing ([DECISIONS.md](DECISIONS.md) section 9).

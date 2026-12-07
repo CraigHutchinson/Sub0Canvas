@@ -1,10 +1,9 @@
 # Block discovery: finding the blocks of any language
 
-Status: **D0 built** (2026-11-23: the seam, `braces@3` and `indent@2`, the block-comment, name and decorator fixes; `braces@4`, one-line definitions, 2026-12-01); D1-D3 are design (2026-11-25). Section 2 is the limits measured against v0.2.1, and
-section 2.1 says what D0 changed and what is left. Sections 4.3 to 4.6 (declarative and data providers, tree-sitter, the snapshot record) are not built. It answers the owner's note that folding needs language-aware
-processing (YAML, XML, JSON, Rust, Python, C++, JavaScript, TypeScript and more), that Notepad++ has an extensible mechanism, and that existing tools
-should be drawn on rather than reinvented. It extends [BACKBONE.md](BACKBONE.md) (section 14, amendment A8) and [SCALE.md](SCALE.md) (section 4, "block discovery") and
-states its requirements in [REQUIREMENTS.md](REQUIREMENTS.md) (R-BLK).
+Status: partly built (2026-12-01). Section 2 is the limits measured against v0.2.1, and section 2.1 says what D0 changed and what is left. It answers the
+owner's note that folding needs language-aware processing (YAML, XML, JSON, Rust, Python, C++, JavaScript, TypeScript and more), that Notepad++ has an
+extensible mechanism, and that existing tools should be drawn on rather than reinvented. It extends [BACKBONE.md](BACKBONE.md) (section 14, amendment A8)
+and [SCALE.md](SCALE.md) (section 4, "block discovery") and states its requirements in [REQUIREMENTS.md](REQUIREMENTS.md) (R-BLK).
 
 ## 1. Why it matters more than folding
 

@@ -1,8 +1,8 @@
 # Scale: very large repositories and the work around them
 
-Status: **design; S0, S1 and G1 are built and measured** (sections 6.0 to 6.3; 2026-11-25). This is the one home for scale: the target profiles, the requirements they set, the design
-that answers them, and the budgets. It consolidates what was in USE_CASES.md (U4), BACKBONE.md section 12 and the scale rows of REQUIREMENTS.md,
-which now point here. S0 (the harness, `bench/`) replaced the guesses with measurements; S1 (the compact, lazy `BlockIndex`, section 6.3) and G1's per-scope `RevisionIndex` (section 6.2) are built, and so are the store core, inboxes and the query layer. S2 onwards (sketches, the merge pass, the sharded store) is design.
+Status: partly built (2026-11-25); sections 6.0 to 6.3 hold the measurements. This is the one home for scale: the target profiles, the requirements they set,
+the design that answers them, and the budgets. It consolidates what was in USE_CASES.md (U4), BACKBONE.md section 12 and the scale rows of
+REQUIREMENTS.md, which now point here.
 
 ## 1. The rule
 

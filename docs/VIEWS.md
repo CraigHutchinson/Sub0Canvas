@@ -1,7 +1,7 @@
 # Canvas view definitions and sessions
 
-Status: **design, 2026-11-24; built except the channel and presence (section 8).** The channel and presence are not built. This is the one home for the idea; the mechanisms it rests on are described where they are built
-and are linked, not copied.
+Status: partly built (2026-11-24); section 8's channel and presence are not. This is the one home for the idea; the mechanisms it rests on are described
+where they are built and are linked, not copied.
 
 The owner's idea (2026-11-24, verbatim): "a canvas view/observer could be pinned or unpinned. A pinned view is at a base revision for consistent editing
 without external async change events, while unpinned is a view on latest and refreshing a view contains the delta of changes in a brief, elided,

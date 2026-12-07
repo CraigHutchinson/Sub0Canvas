@@ -1,11 +1,11 @@
 # The Sub0Canvas backbone: layers as the place where agents, people and sources meet
 
-Status: **design, with its built parts marked "As built"** (2026-11-25). Built and tagged (v0.4.0): the canvas, block index and issues layer, the store core, inboxes, claims, source anchors,
-the git document source and revision index, the query layer, views and sessions; designed, not built: the `ItemSource` and `WriteSink` adapters beyond git, GitHub, the editor, collaborative review
-(sections 9 and 10 list each slice). Section 14 checks the design against the later use cases, lists the amendments that found, and keeps the register of open decisions; the authoring tool
-([AUTHORING.md](AUTHORING.md)) is the first use case to invest in, and block discovery has its own design ([BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md)). Written 2026-11-17 from the owner's direction
-([DIRECTION.md](DIRECTION.md), originally Sub0Squad's `docs/LAYERED_DOCUMENT.md`; the sections "Direction: Sub0Canvas as the squad's backbone" and "Sources"), the slice 1 and slice 2 code in `lib/`,
-the viewer in `src/`, and the viewer's schema requests in [the README](../README.md#the-fields-beyond-the-basics).
+Status: partly built (2026-11-25). Built parts are marked "As built", and sections 9 and 10 list each slice. Section 14 checks the design against the later
+use cases, lists the amendments that found, and keeps the register of open decisions; the authoring tool ([AUTHORING.md](AUTHORING.md)) is the first use
+case to invest in, and block discovery has its own design ([BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md)). Written 2026-11-17 from the owner's direction
+([DIRECTION.md](DIRECTION.md), originally Sub0Squad's `docs/LAYERED_DOCUMENT.md`; the sections "Direction: Sub0Canvas as the squad's backbone" and
+"Sources"), the slice 1 and slice 2 code in `lib/`, the viewer in `src/`, and the viewer's schema requests in
+[the README](../README.md#the-fields-beyond-the-basics).
 
 ## 1. What this document decides
 
