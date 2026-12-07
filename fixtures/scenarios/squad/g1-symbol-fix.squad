@@ -1,5 +1,5 @@
 # name: g1-symbol-fix
-# cites: tier 0 bugs-6 (golden on-bugs-6-run-2): one function wrong, one SYMBOL edit repairs it in one reply (R-CAN-6, R-ID-2, R-ISS-3)
+# cites: tier 0 bugs-6 (c2-calc-six-failures-layer-always is a whole attempt of it): one function wrong, one SYMBOL edit repairs it in one reply (R-CAN-6, R-ID-2, R-ISS-3)
 # expect: passed
 --- base src/calc.cpp
 #include <stdexcept>

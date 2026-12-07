@@ -23,10 +23,9 @@ not left on a second mechanism.
      which the Python provider never sets (`outline.cpp` then points one line past the body).
    * **cost:** measure repeated folds and viewer reopens before adding a content-keyed cache; incremental reparsing after an edit is not built.
 2. **C and C++.** The provider, its conformance cases, the damage measurement and the identity migration gate are in
-   [BLOCK_DISCOVERY.md](../BLOCK_DISCOVERY.md) 4.5. Left: the registered-provider trial needs the real golden re-capture in
-   [backlog item 2](../BACKLOG.md) with the provider in that producer build. Then switch the registry in one change: `c` and `cpp` to
-   `treeSitterCProvider` and `treeSitterCppProvider` in `builtinProvider` (`blocks.cpp`), `.h` to `cpp`, and move the expectations written for `braces@5`
-   in `test_blocks`, `test_folding`, `test_edits`, `test_doc_layers` and the `C++ outliner` metrics. Run Sub0Squad's tests at the switch. Watch the
+   [BLOCK_DISCOVERY.md](../BLOCK_DISCOVERY.md) 4.5. Left: switch the registry in one change: `c` and `cpp` to
+   `treeSitterCProvider` and `treeSitterCppProvider` in `builtinProvider` (`blocks.cpp`), `.h` to `cpp`, move the expectations written for `braces@5`
+   in `test_blocks`, `test_folding`, `test_edits`, `test_doc_layers` and the `C++ outliner` metrics, and regenerate the mock attempts. Watch the
    cold cost (BLOCK_DISCOVERY.md 4.5, "Cost") on large histories; reuse parses where a budget is missed.
    Smaller: `qualifiedName` in `c_family_provider.cpp` asks each node for its parent repeatedly, quadratic in nesting depth per block; several
    `TEST(Suite, Name)` blocks in one file are all named `TEST`, as under `braces@5`, so the address needs ordinals or the macro's arguments.
@@ -70,7 +69,7 @@ The CLI can fold the whole file today. On `index.html`, `context` finds the inli
 * **Speed.** A full parse was 25 to 65 times slower than the line scan on Python (7.9). Measure full-view and index latency on large files and histories before
   C++ switches; reuse parses (cache by content id, then incremental reparsing) where a budget is missed.
 * **Size and build time** of each grammar; C++'s is far larger than Python's 484 KB. The WebAssembly reader does no outlining today; if it is to, set a size budget.
-* **Consumers:** run Sub0Squad's tests at each switch.
+* **Consumers** prove their own use when they move their pin ([INTEGRATION.md](../INTEGRATION.md)); this repository does not build or test against them.
 
 ## Done means
 

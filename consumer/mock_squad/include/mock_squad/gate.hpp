@@ -6,8 +6,11 @@
 ///
 /// Rules, one per line of a scenario's `--- gate` section:
 ///   `test <name> passes when <path> contains <text>`       a test: passes while the file holds the text (`lacks`: while it does not)
-///   `compile <message> when <path> contains <text>`        a compile error: reported at the first line holding the text, for as long as it is there
+///   `test <name> passes when <path> contains <text> fails with <message>`   the same, failing with the runner's own message (`CHECK_NEAR failed: ev("10%3") is 3.33333 but 1 is 1`),
+///                                                          whose quoted text is what `parseIssues` localises the test by
+///   `compile <message> when <path> contains <text>`        a compile error: reported at every place the text sits, for as long as it is there
 ///   `compile <message> when <path> contains <text> and lacks <cure>`   the same, until the file holds `cure` too (a declaration added elsewhere, as in an undeclared name)
+///   `compile ... with note <note>`                         each place is followed by `path:line:col: note: <note>`, as GCC adds a suggestion (last in the rule)
 ///   `flap=<seed> <name>`                                   a flapping test (B15): it fails on the runs where (run number + seed) is even and passes on the others, whatever
 ///                                                          the files hold: the same name and message each time it fails, so it is one item that comes and goes
 
@@ -26,6 +29,8 @@ struct GateRule
     std::string name;        ///< a test's name; a compile error's message
     std::string path, text;
     std::string unless;      ///< compile: the error stands only while the file does NOT hold this text (empty: no cure needed beyond removing `text`)
+    std::string note;        ///< compile: the note after each place (empty: none)
+    std::string message;     ///< test: the failure message (empty: `CHECK failed:` naming the path and the text)
     bool contains = true;    ///< test: passes when the text is present (true) or absent (false); compile: the error stands while the text is present
     int seed = 0;            ///< flap: see the rule above
 };

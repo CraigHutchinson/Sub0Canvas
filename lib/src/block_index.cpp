@@ -61,7 +61,7 @@ constexpr std::size_t kMinTokensToCompare = 3;   ///< below this a body is too s
 //   * merge candidates: every live block carries a 128-bit token filter, an exact pre-test with no false negatives (a block holding 60% of a body's tokens passes), after
 //     which the few survivors are confirmed from their text. The scan over live blocks remains (cheap: a few bit tests per block); S2's inverted index removes it.
 // Identity decisions are those of the set-based implementation: the same rules, the same tie orders (by id, and by path then position), tested by test_doc_layers,
-// test_golden_replay, test_consumer_contract and the corpus truth.
+// test_attempt_replay, test_consumer_contract and the corpus truth.
 
 namespace {
 

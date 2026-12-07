@@ -59,7 +59,7 @@ that case belongs in the next benchmark revision.
 
 **Left (D0's faults and gaps):** a one-line definition whose header the rule does not read is still no block unless its line holds a `;` (a Rust `where` clause with two bounds, a literal union return type, a constructor with a member initialiser list); a constructor whose member initialiser list is on its own line above a multi-line body is named after a member; `answerRead` for a SYMBOL in a brace language reads one line past the closing line; a Rust lifetime on a signature line (`fn f<'a>(x: &'a str) {`) opens a "character literal" that never closes, so that function is not found; CRLF text keeps a `
 ` on every line, which defeats the Allman rule (a signature line followed by a lone `{`);
-multi-line decorators and the doc comments and attributes of C-like text are not yet inside the span; nested functions and classes are not nodes (outlines are flat); unnamed nodes still carry an identity (skipping them is an identity-policy change: check it against the golden replay first);
+multi-line decorators and the doc comments and attributes of C-like text are not yet inside the span; nested functions and classes are not nodes (outlines are flat); unnamed nodes still carry an identity (skipping them is an identity-policy change: check it against the attempt replay first);
 R-BLK-4 is asserted for the probe cases, not for arbitrary text.
 
 A block with no name breaks two rules at once: identity's second rule (same name, new signature) and `SYMBOL name` editing. A file whose blocks
@@ -200,7 +200,7 @@ outlining thread. A comparison with per-call parser allocation produced the same
 inputs from 7.10.
 
 **The C-family provider** (`c_family_provider.cpp`, `treesitter-c@1` and `treesitter-cpp@1`, grammars tree-sitter-c v0.24.2 and tree-sitter-cpp v0.23.4,
-both MIT) is built into the blocks module and is not registered by default: C and C++ still use `braces@5` until the golden re-capture below. It names
+both MIT) is built into the blocks module and is not registered by default yet: C and C++ still use `braces@5` until the switch below. It names
 a definition by its declarator, so a constructor with a member initialiser list is named by its class and starts at its declaration line in every
 layout, where `braces@5` takes the line above a lone `{` and names it after the last initialiser. Qualified names carry the enclosing namespaces and
 classes (`io::Reader::Reader`); a template scope is written without its arguments (`store::Box<T>::get` reads `store::Box::get`), and a conversion
@@ -242,11 +242,9 @@ which reuses the thread's retained tree, 0.023 against 0.135 ms median (p95 0.22
 cold medians are 0.015 against 1.7 ms. Incremental reparsing is not built. The grammar objects are 3.4 MB (C++) and 0.6 MB (C) of code at `-O2`; a static
 link pulls them only when the provider is referenced. The Sub0Perf rows (`C++ outliner`) time the same comparison on generated files.
 
-**The switch.** In a trial with C and C++ registered by default, `test_golden_replay` fails ten checks over the three recorded attempts (one more initial
-identity in each, the one-line constructor of section 9's provisional row), and `test_blocks`, `test_folding`, `test_edits`, `test_doc_layers` and the
-benchmark metrics hold expectations written for `braces@5` (unqualified method names, unnamed initialiser-list constructors, `braces@5` in
-`index.outliners`). The real re-capture of the golden fixtures with the provider in the producer's build ([BACKLOG.md](BACKLOG.md), "Robust outlining") is
-the gate; those tests move with the registry change.
+**The switch.** `test_blocks`, `test_folding`, `test_edits`, `test_doc_layers` and the benchmark metrics hold expectations written for `braces@5`
+(unqualified method names, unnamed initialiser-list constructors, `braces@5` in `index.outliners`), and the mock attempts hold its outlines; the registry
+change moves them and regenerates the attempts, with the diff reviewed by hand.
 
 #### Declared and used names (owner, 2026-12-03; reviewed 2026-12-04, not built)
 
@@ -342,7 +340,7 @@ over a large new git project and by the portal's file views.
 ## 5. Order of work
 
 1. **D0, the seam** (no new dependency): `OutlineNode`, `Outline`, `OutlineProvider`, `Languages`; today's heuristics as `braces@1` and `indent@1`;
-   every internal caller passes a path; `foldRegions` becomes a wrapper; byte-identical output on every existing test and on the golden replay. Then
+   every internal caller passes a path; `foldRegions` becomes a wrapper; byte-identical output on every existing test and on the attempt replay. Then
    fix the measured faults of section 2 inside the heuristic providers (block comments, generic names, arrow functions, Go receivers, decorators),
    each with a conformance case. Built: section 2.1.
 2. **D1, the conformance corpus**: `fixtures/languages/<language>/*.{ext}` with a hand-checked `outline.json` each (R-BLK-7), for C++, C, Python,

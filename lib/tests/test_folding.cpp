@@ -379,8 +379,8 @@ int main()
             CHECK(names.empty());
         }
         CHECK(namesOf("a.cpp", "Parser::Parser()\n    : n_(0)\n{}\n").empty());   // not named after the member initialiser
-        // Provisional (docs/DECISIONS.md section 9): a one-line constructor with a member initialiser list and no `;` is not yet a block. The recorded
-        // producer output holds one (test_golden_replay), so finding it waits for the re-capture.
+        // Provisional (docs/DECISIONS.md section 9): under `braces@5` a one-line constructor with a member initialiser list and no `;` is not a block;
+        // the C++ tree-sitter provider finds it, and the registry switch settles the row.
         CHECK(namesOf("a.cpp", "    Parser(const std::string& s, bool d) : s_(s), d_{d} {}\n").empty());
         CHECK(namesOf("a.cpp", "    Handle(Handle&& o) noexcept : h_(o.release()) {}\n").empty());
         CHECK(one("a.cpp", "auto name() const -> std::string {}", "name"));
