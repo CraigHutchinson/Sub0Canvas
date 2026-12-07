@@ -59,6 +59,8 @@ private:
     /// Runs `git -C repo --literal-pathspecs <args>` (stdin from `stdinFile` when given); the output, or nullopt when git exited non-zero.
     [[nodiscard]] std::optional<std::string> run(const std::string& args, const std::string& stdinFile = {}) const;
     [[nodiscard]] bool shallow() const;
+    /// True when the revision's tree is readable and holds no document at the path.
+    [[nodiscard]] bool lacks(const FileRef& ref) const;
 
     struct NativeGit;
     std::string repo_;
