@@ -74,7 +74,7 @@ and live scope providers deliver policy-filtered events. Source-bearing archives
 operator-selected bundle at the end of a cut. Its text reader serves live channels and paged saved transcripts from authorized control items in both live
 and archived stores. Scoped publications preserve same-turn source history. Activity receipts bind live follow, held links and replay to exact published source. The Canvas-only two-lane fixture exercises live follow, archive pin reopening and offline replay with a saved transcript. Windows directory durability, general captured-body reachability and consumer capture remain open. Start Sub0Squad integration once the Sub0Canvas backbone backlog is near complete.
 
-Also open: the [agent review](sessions/agent-review/README.md) has two packages left (06 can start now; the shared contracts are settled,
+Also open: the [agent review](sessions/agent-review/README.md) has one package left, run with the owner (the shared contracts are settled,
 [DECISIONS.md](DECISIONS.md) section 11). The whole ordered list is [BACKLOG.md](BACKLOG.md). **What has been done is in `git log`.**
 
 ## Session handoff
@@ -89,7 +89,7 @@ Also open: the [agent review](sessions/agent-review/README.md) has two packages 
 
 ## Known gaps
 
-* Agent review is proved on temporary repositories locally on one Windows machine and by the Linux CI smoke, whose first run (2026-12-01, `7ec88b3`) failed only `check_deps_policy`, which scanned the dependencies fetched inside the checkout (since fixed in the check); no real round on this repository has run. Command-line anchors carry no block id.
+* Agent review is proved on temporary repositories locally on one Windows machine and by the Linux CI smoke, whose first run (2026-12-01, `7ec88b3`) failed only `check_deps_policy`, which scanned the dependencies fetched inside the checkout (since fixed in the check); no real round on this repository has run.
 * Timing of that work (2026-12-01, Clang, interleaved A/B against `7dfa4de`): the 2 inbox and 18 query rows are unchanged within tolerance (the cold inbox read, which now also indexes by writer, +4.7%). The store area gate failed one row, `store emit 1e4 tags in order`, at +21.7% over the committed baseline; the A/B puts the two builds 0.2% apart (20 rounds), so the work did not cause it. The baseline names no compiler and was not accepted anew; why it differs is not established, and the pre-push gate's GCC build has not been timed.
 * Heap per block is 319 B against the 200 B target (an expected failure in `perf/metrics.json`); `BlockIndex` has no reader, so checkpoints are not persisted.
 * Block discovery: the open faults are listed in [BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 2.1; Grammars for TypeScript, YAML, XML and the rest come with the [tree-sitter rollout](sessions/treesitter-language-rollout.md).

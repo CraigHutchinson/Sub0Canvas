@@ -8,6 +8,7 @@
 #include "json_util.hpp"
 
 #include <sub0canvas/anchor.hpp>
+#include <sub0canvas/revision_index.hpp>
 #include <sub0canvas/review_commands.hpp>
 
 #include <algorithm>
@@ -80,6 +81,20 @@ std::string trimmedRight(std::string s)
     return s;
 }
 
+/// The innermost block holding `line` at `revision`, by the identity the revision index gives it (it replays the file's own history), so a `blocks`
+/// subscription matches. Empty when no block holds the line or the history cannot be read: the anchor still places by its quote.
+std::string blockAt(const std::string& repo, const std::string& revision, const std::string& path, int line)
+{
+    const GitSource source(repo);
+    RevisionIndex index(source);
+    const auto state = index.at({path}, revision);
+    if (!state) return {};
+    const Block* innermost = nullptr;
+    for (const Block* block : (*state)->index.blocks(path))
+        if (block->first <= line && line <= block->last && (!innermost || block->last - block->first < innermost->last - innermost->first)) innermost = block;
+    return innermost ? innermost->id : std::string{};
+}
+
 /// `path:line` of a committed, unchanged file as the anchor object of a request.
 std::string anchorFor(const std::string& repo, const std::string& spec)
 {
@@ -104,7 +119,9 @@ std::string anchorFor(const std::string& repo, const std::string& spec)
     if (!text) fail(std::format("{} is not a file at HEAD (paths are from the repository's root)", path));
     const auto lineCount = std::ranges::count(*text, '\n') + (!text->empty() && text->back() != '\n' ? 1 : 0);
     if (line > lineCount) fail(std::format("{} has {} lines: no line {}", path, lineCount, line));
-    return sourceAnchorJson(makeLineAnchor(path, revision, *text, line));
+    SourceAnchor anchor = makeLineAnchor(path, revision, *text, line);
+    anchor.blockId = blockAt(root, revision, path, line);
+    return sourceAnchorJson(anchor);
 }
 
 /// The request the flags describe. Which members the operation takes is the handler's to say, so a wrong flag gets its message.

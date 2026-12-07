@@ -65,8 +65,10 @@ The handler is built with the **actor** it acts as (`person/<name>`, `agent/<nam
   worktree revision is not built yet, V0).
 
 **As built:** `Store::putItem`; keys are `rv-` and the first 12 hex digits of that content id (short enough to retype; a clash within one document is not
-expected, and a request's `key` overrides it). The command line leaves the anchor's **block id empty**: it does not build a revision index yet, so a `blocks`
-subscription does not match a comment made from the command line, while a `paths` one does.
+expected, and a request's `key` overrides it). The command line takes the anchor's block id from a revision index of the file at `HEAD`, so a `blocks`
+subscription matches; that replay took about 0.15 s on this repository's files with up to 57 commits (2026-12-07, Linux, GCC 15). A round on a clone of
+this repository (comment, inbox, edit and commit, reply, state, acknowledge) worked. Its one finding: `inbox` and `list` report the line the anchor was
+made at, not where that text is at `HEAD`.
 
 ## 4. Writers
 
