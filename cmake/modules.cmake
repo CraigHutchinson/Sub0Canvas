@@ -129,7 +129,7 @@ sub0canvas_module(review
   BENCH "claims " "resolver " "session ")
 
 sub0canvas_module(commands
-  SOURCES review_commands.cpp
-  HEADERS review_commands.hpp
+  SOURCES review_commands.cpp command_gate.cpp
+  HEADERS review_commands.hpp command_gate.hpp
   DEPENDS envelope store layers identity review support
-  TESTS test_review_commands)
+  TESTS test_review_commands test_command_gate)

@@ -98,6 +98,7 @@ and the fixed commit identity are the contract's. Sub0Canvas's own part:
 * **Source text stays private**: `canvas.*` events always go to the private store too. A `canvas.edit@1` names texts by content id, and its batch's
   tree holds them as `bodies/<id>`, so git keeps them as long as the stream; an edit whose text is not held is refused. Readers of the contract
   ignore the extra entry; the clause is owed to Fabric's `CONTRACTS.md`.
+* **A command's receipt** (`command.receipt@1`) is written in the same commit as what it records: shared only when all of that is, else private.
 * **A process that stays up** replays once, then `refresh()` reads only the commits that are new (`readSince`).
 * **The tool never touches the network.** It neither fetches nor pushes. Whether annotation refs are ever pushed to a public remote is open
   ([DECISIONS.md](DECISIONS.md) section 9): the pre-push private-name check reads branch commits, not these refs, so a content check must exist first.

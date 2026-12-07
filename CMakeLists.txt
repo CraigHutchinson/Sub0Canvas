@@ -293,7 +293,7 @@ if(SUB0CANVAS_BUILD_TESTING)
     add_test(NAME ${name} COMMAND ${name} ${ARGN})
   endfunction()
   # Requirement tests (docs/REQUIREMENTS.md): each names the requirements it checks; doc_driver.hpp keeps them independent of the library's internals.
-  foreach(name test_blocks test_treesitter test_review_commands test_envelope test_edits test_doc_layers test_views test_folding test_canvas_model test_attempt_replay test_replies test_turn_control test_revision_index test_store test_claims test_inbox test_query test_views_sessions test_hunks test_block_table test_native_block_table test_scope_removal)
+  foreach(name test_blocks test_treesitter test_review_commands test_command_gate test_envelope test_edits test_doc_layers test_views test_folding test_canvas_model test_attempt_replay test_replies test_turn_control test_revision_index test_store test_claims test_inbox test_query test_views_sessions test_hunks test_block_table test_native_block_table test_scope_removal)
     set(args "")
     if(name STREQUAL "test_folding")
       set(args ${CMAKE_CURRENT_SOURCE_DIR}/fixtures)           # the block reference vectors (fixtures/block-reference), shared with the viewer's tests
