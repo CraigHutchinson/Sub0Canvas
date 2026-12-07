@@ -3,6 +3,9 @@
 // and naming whom, the exact bytes of every refresh form on a hand-built delta, never read back from the code under test.
 #include "sub0platform/testing/check.hpp"
 #include "sub0canvas/anchor.hpp"
+#include "sub0canvas/body_store.hpp"
+#include "sub0canvas/canvas_events.hpp"
+#include "sub0canvas/content_id.hpp"
 #include "sub0canvas/session.hpp"
 #include "sub0canvas/view.hpp"
 
@@ -265,7 +268,7 @@ int main()
         CHECK_EQ(adv->land.applied, std::size_t{1});                       // alice's line 2 landed, rebased to line 3
         CHECK(adv->land.refused.empty());
         CHECK_STR(r.canvas.text("a.cpp"), "// header\nint alpha() {\n    return 10;\n}\n\nint beta() {\n    return 22;\n}\n\nint gamma() {\n    return 3;\n}\n");
-        CHECK_EQ(adv->pin.revisionOf("a.cpp"), 4);
+        CHECK_EQ(adv->pin.texts.at("a.cpp").revision, 4);
         CHECK_EQ(adv->anchors.size(), std::size_t{1});                     // only beta's anchor needs saying
         CHECK_EQ(adv->anchors[0].key, *beta);
         CHECK_EQ(adv->anchors[0].status, std::string{"moved"});
@@ -298,7 +301,7 @@ int main()
         CHECK_EQ(atomic->land.refused[0].by, std::string{"t/bob"});
         CHECK_STR(q.canvas.text("a.cpp"), before);                            // nothing applied
         CHECK_EQ(P->pending(vp)->hunks, std::size_t{2});                      // pending intact
-        CHECK_EQ((**P->view(vp)).pin.revisionOf("a.cpp"), 1);                 // and the pin did not move
+        CHECK_EQ((**P->view(vp)).pin.texts.at("a.cpp").revision, 1);                 // and the pin did not move
         const auto partial = P->advance(vp);
         CHECK(partial->moved);
         CHECK_EQ(partial->land.applied, std::size_t{1});
@@ -737,6 +740,133 @@ int main()
         CHECK(!refused);
         CHECK_EQ(refused.error().limit, std::string{"pendingBytes"});
         CHECK_EQ(refused.error().max, std::uint64_t{60});
+    }
+
+    {   // R-PIN-1 with several writers: another writer's event that arrives late, numbered below the pinned head, is not in the pinned view.
+        Rig r;
+        Session* A = r.open(who("alice"));
+        (void)r.store->putLayer("issues", "src", std::vector<LayerItem>{item("k1")});
+        const std::string pinned = *A->openView({}), tip = *A->openView({.state = PinState::unpinned});
+        const std::size_t seen = A->events(pinned)->size();
+        CHECK_EQ(seen, std::size_t{1});
+        StoreOptions o;
+        o.writer = {"proj", "remote"};
+        MemoryLog away;
+        o.sink = &away;
+        Store remote(std::move(o));
+        (void)remote.putLayer("notes", "src", std::vector<LayerItem>{item("late")});
+        r.store->replay(away);
+        CHECK(away.events().front().lamport < r.store->head());
+        CHECK_EQ(A->events(pinned)->size(), seen);
+        CHECK_EQ(A->events(tip)->size(), seen + 1);
+        CHECK_EQ(A->since(pinned)->events, std::size_t{1});                   // and it is reported as new
+    }
+    {   // A pin names the text it read, so it means the same after a restart over a canvas that numbers revisions differently; a text no longer held is `gone`.
+        Rig r;
+        const Identity alice = who("alice");
+        Session* A = r.open(alice);
+        CHECK_EQ(r.edit("t/bob", 2, 2, "    return 10;\n"), 2);
+        const std::string v = *A->openView({});
+        StoreOptions o;
+        o.writer = {"proj", "replica"};
+        (void)registerViewReducers(o.registry);
+        Store replica(std::move(o));
+        replica.replay(r.log);
+        LogViewStore rv(replica);
+        DataSessionPolicy p;
+
+        Canvas collapsed;                                                     // the history is gone: the pinned text is now revision 1
+        collapsed.addFile("a.cpp", kT2);
+        Workspace again(collapsed, replica, rv, p, r.compactor);
+        Session* A2 = *again.attach("s1", alice, 1);
+        CHECK_STR(A2->read(v, "a.cpp")->text, kT2);
+        CHECK_EQ(A2->read(v, "a.cpp")->revision, 1);
+        CHECK_EQ(A2->since(v)->files, std::size_t{0});
+
+        Canvas moved;                                                         // a different text at the same revision number as the pin's
+        moved.addFile("a.cpp", kT1);
+        CHECK(moved.apply({"a.cpp", 1, "t/carol", {CanvasOp{CanvasOp::Kind::replaceLines, 10, 10, "", "    return 30;\n"}}}).ok);
+        Workspace third(moved, replica, rv, p, r.compactor);
+        Session* A3 = *third.attach("s1", alice, 2);
+        CHECK_EQ(A3->read(v, "a.cpp").error().code, std::string{"gone"});
+        CHECK_EQ(A3->since(v)->files, std::size_t{1});
+        CHECK(A3->stage(v, editLines(2, 2, "x\n"), {{"a.cpp"}, false}).error().code == "gone");
+    }
+
+    {   // canvas.edit@1: accepted edits are events, so a restarted process rebuilds the canvas, its history and so every pin; the files as they are come last.
+        Rig r;
+        MemoryBodyStore bodies;
+        const Identity alice = who("alice");
+        StoreOptions o;
+        o.writer = {"proj", "srv"};
+        MemoryLog log;
+        o.sink = &log;
+        (void)registerViewReducers(o.registry);
+        CHECK(registerCanvasReducers(o.registry));
+        Store store(std::move(o));
+        LogViewStore views(store);
+        Workspace ws(r.canvas, store, views, r.policy, r.compactor);
+        Session* A = *ws.attach(*ws.open(alice, 0), alice, 0);
+        const std::string first = *A->openView({});                              // pinned at kT1
+
+        const auto accept = [&](const std::string& path, const std::optional<std::string>& before, const std::string& by) {
+            auto edit = recordEdit(path, before, r.canvas.text(path), by, bodies);
+            CHECK(edit.has_value());
+            if (edit) (void)store.emit(std::string{kCanvasEditKind}, path, canvasEditJson(*edit));
+            return edit.value_or(CanvasEdit{});
+        };
+        CHECK_EQ(r.edit("t/bob", 2, 2, "    return 10;\n"), 2);
+        const CanvasEdit one = accept("a.cpp", kT1, "t/bob");
+        CHECK_EQ(one.base, contentId(kT1));
+        CHECK_EQ(one.result, contentId(kT2));
+        CHECK_EQ(one.ops.size(), std::size_t{1});
+        const std::string second = *A->openView({});                             // pinned at kT2
+        CHECK_EQ(r.edit("t/carol", 10, 10, "    return 30;\n"), 3);
+        (void)accept("a.cpp", kT2, "t/carol");
+        r.canvas.addFile("new.txt", "no newline at its end");                    // a created file, which no line operation can make
+        const CanvasEdit made = accept("new.txt", std::nullopt, "t/carol");
+        CHECK(made.base.empty() && made.ops.empty());
+
+        CanvasEdit asked = one;
+        asked.requestId = "0123456789abcdef";
+        asked.requestDigest = contentId("the request");
+        const auto read = parseCanvasEdit(canvasEditJson(asked));
+        CHECK(read && *read == asked);
+        CHECK(!parseCanvasEdit(R"({"path":"a.cpp"})").has_value());              // no result: not an edit
+
+        StoreOptions again;
+        again.writer = {"proj", "next"};
+        (void)registerViewReducers(again.registry);
+        (void)registerCanvasReducers(again.registry);
+        Store replica(std::move(again));
+        replica.replay(log);
+        const auto* recorded = replica.state().extIf<CanvasEditsState>();
+        CHECK(recorded != nullptr && recorded->edits.size() == 3);
+        Canvas rebuilt;
+        CHECK(replayEdits(rebuilt, *recorded, bodies).has_value());
+        CHECK_STR(rebuilt.text("a.cpp"), kT3);
+        CHECK_STR(rebuilt.text("new.txt"), "no newline at its end");
+        CHECK_EQ(rebuilt.revision("a.cpp"), 3);
+        CHECK_EQ(rebuilt.log().back().by, std::string{"t/carol"});
+        LogViewStore rv(replica);
+        Workspace restarted(rebuilt, replica, rv, r.policy, r.compactor);
+        Session* A2 = *restarted.attach("s1", alice, 1);
+        CHECK_STR(A2->read(first, "a.cpp")->text, kT1);
+        CHECK_STR(A2->read(second, "a.cpp")->text, kT2);
+        CHECK(A2->stage(second, editLines(10, 10, "    return 31;\n"), {{"a.cpp"}, false}).has_value());
+        CHECK_EQ(A2->land(second)->refused.at(0).by, std::string{"t/carol"});    // the history says who
+
+        // A text changed outside the canvas between two edits: the chain restarts from the second edit's own base.
+        CanvasEditsState broken;
+        broken.edits.push_back(recorded->edits[1]);                              // kT2 to kT3 with no kT1 before it
+        Canvas partial;
+        partial.addFile("a.cpp", "something else\n");
+        CHECK(replayEdits(partial, broken, bodies).has_value());
+        CHECK_STR(partial.text("a.cpp"), kT3);
+        CHECK_STR(partial.textAt("a.cpp", 2), kT2);
+        MemoryBodyStore empty;
+        Canvas lost;
+        CHECK(replayEdits(lost, broken, empty).error().find(contentId(kT2)) != std::string::npos);
     }
 
     return finish();

@@ -21,7 +21,7 @@ A **View** is an observer of one document. It holds:
 | field | what it is | built on |
 |---|---|---|
 | `pin` | `pinned` (at a base position) or `unpinned` (follows the tip) | new |
-| `position` | the `at` tuple it was last computed at: `generation` (canvas revisions; per-file revisions for a canvas), `indexEvents`, `storeHead` (lamport), `storeEvents`. Pinned: fixed until re-pinned. Unpinned: where the last refresh left it | QUERY.md section 1, inbox positions (lamport) |
+| `position` | the `at` tuple it was last computed at: `generation` (canvas revisions; per-file revisions for a canvas), `indexEvents`, `storeHead` (lamport), `storeEvents`, and the record's `frontier` (which events it saw). Pinned: fixed until re-pinned. Unpinned: where the last refresh left it | QUERY.md section 1, inbox positions (lamport) |
 | `scope` | a query: paths, blocks, layers, states, actor (`writers`); the same `SubscriptionQuery` an inbox uses | `inbox.hpp`, BACKBONE.md 3.4 |
 | `detail` | the default delta form for a refresh (section 3) and the rendering budget (items, characters, folded or whole) | A14, R-AUTH-1, `foldedView` |
 | `owner`, `id`, `parent` | the actor holding it, its identifier, and the view it was forked or re-pinned from (lineage) | actor views (source-addressing brief) |
@@ -125,8 +125,9 @@ existing 10 ms budget; channel event to painted patch inside K0's 50 ms row.
 
 Each decision names its extension point, so a later change is a policy or an implementation behind a seam, not a rewrite.
 
-1. **The pin is a revision set, defaulting to one revision.** `Pin{base, overrides}`: `base` is the revision every path is read at; `overrides` maps a path to another revision
-   (empty today). Today's `baseRevision` is the `base`; a fork's manifest uses `overrides` without a format change. *Extension:* `overrides` is optional in the schema.
+1. **The pin is the set of texts read.** `Pin{texts}` maps each path in scope to the content id of its text and the revision it had; a path with no entry
+   is absent (born after the pin). The content id is what survives a restart; the revision says where the file's history starts while the canvas still
+   numbers it so. A pinned text the canvas no longer holds is refused as `gone`, never replaced by another. *Extension:* a fork may pin any set.
 2. **A pinned view reads its own pending edits (a scratch overlay), labelled.** Reads return base plus the session's uncommitted edits, each overlaid region marked; `overlay=off` returns the
    pure base. *Extension:* the overlay is a `ScratchLayer` interface; the first implementation is the session's own edit list.
 3. **`compacted` merges by block identity only.** Cross-layer folding of item events is a policy field (`compact.by = block | block+item`), default `block`. *Extension:* a data policy.
@@ -170,9 +171,13 @@ Files: `lib/include/sub0canvas/view.hpp` and `session.hpp`, `lib/src/view.cpp` a
   views and positions but not its pending edits.
 * **One subscription per view** (`view:<id>`, owner = the session id): its cursor is the view's store position, the inbox is the store half of a delta, and `Session::subscribe` adds free ones. Both count
   against the session's `subscriptions` quota. Events of the view, session and subscription kinds are dropped from deltas (`isViewBookkeeping`).
-* **Pin** is `{base, overrides, sealed}`. A canvas keeps a revision per file, so `pinAtTip` records one override per file in scope and seals the pin (a file with no entry is absent: born after the
-  pin). An unpinned view keeps the revision set its last refresh left it at, so its first refresh after `unpin` is the delta since the old pin. `Position.generation` is the sum of the canvas's
-  file revisions.
+* **Pin** is `{texts: path to {id, revision}}`, and `Position.seen` is the cut of the store's events: a frontier, so another writer's event that arrives
+  late stays outside a pinned view. An unpinned view keeps the texts its last refresh left it at, so its first refresh after `unpin` is the delta since
+  the old pin. `Position.generation` is the sum of the canvas's file revisions, for people to read: nothing decides by it.
+* **The canvas is events** (`canvas_events.hpp`). An accepted edit is recorded as `canvas.edit@1`: the content ids of the text edited and the text made,
+  the line operations (none when only the whole new text reproduces the bytes), who, and the command that asked. `recordEdit` keeps the texts a
+  replay can need in a `BodyStore`; `replayEdits` rebuilds the canvas and its history, restarting from an edit's own base where the file was changed
+  outside the canvas. The host replays first and loads the current texts after.
 * **Editing** is `stage` then `land`. `stage` applies a reply to the view's `ScratchLayer` (`FileScratch`: pending text per file, in the view's own numbering) and tells at once where it meets
   others' changes (`overlaps`, advisory). `land` turns the pending text into hunks against the pinned text (`diffLines`) and applies them through `applyReply` with `baseRevision` set to the
   pin (grouped by base revision), so the canvas rebases or refuses; a refusal names the other actor and revision, found by `conflictSince`, which restates the canvas's own rule (a test holds the
@@ -182,10 +187,10 @@ Files: `lib/include/sub0canvas/view.hpp` and `session.hpp`, `lib/src/view.cpp` a
   (full, elided, compacted, brief) and says `requested` and `degraded`; there is no paging inside a form yet.
 * **Containment.** A session id is checked against the caller's identity on every `attach`; another session's view id answers `unknown-view`. `SessionPolicy` is an interface (`DataSessionPolicy`: limits per actor,
   required capabilities, touch granularity as JSON); expiry compares numbers (`idleTtl`, `sweep(now)`, `attach(.., now)`).
-* **Costs and limits to know.** `currentPosition` and `makeDelta` scan the canvas's paths when the generation moved, so a whole-canvas scope should be narrowed by path prefixes at scale; `Canvas::textAt`
+* **Costs and limits to know.** `currentPosition` and `makeDelta` scan the canvas's paths, so a whole-canvas scope should be narrowed by path prefixes at scale; `Canvas::textAt`
   returns copies; an atomic `land` over several base revisions copies the canvas (so does `applyReply`'s all-or-nothing); the caller keeps its `BlockIndex` fed, and `advance` resolves held anchors against
   the index as it stands (the session's own landed lines are not yet in it). The channel (R-PIN-8) and presence (R-PIN-13) are not built; `openChannel` refuses a pinned view naming the pin.
-* **Limits left.** Need design: the canvas-path scan in `currentPosition` and `makeDelta` (a per-scope change index), `Canvas::textAt` copies, the canvas copy on atomic land (a canvas undo), the workspace feeding the `BlockIndex`, paging inside a form, the channel (R-PIN-8, with Fabric W4), presence and peer patches (R-PIN-13), `Pin.overrides`.
+* **Limits left.** Need design: the canvas-path scan in `currentPosition` and `makeDelta` (a per-scope change index), `Canvas::textAt` copies, the canvas copy on atomic land (a canvas undo), the workspace feeding the `BlockIndex`, paging inside a form, the channel (R-PIN-8, with Fabric W4), presence and peer patches (R-PIN-13).
 
 ## 9. Saved definitions, composition, and catalog review
 

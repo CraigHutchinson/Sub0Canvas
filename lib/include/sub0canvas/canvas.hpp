@@ -11,6 +11,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace sub0canvas {
@@ -71,6 +72,11 @@ public:
     [[nodiscard]] int revision(const std::string& path) const;
     /// The text of an earlier revision (empty if unknown).
     [[nodiscard]] std::string textAt(const std::string& path, int revision) const;
+    /// The content id (`contentId`) of an earlier or the current revision's text; empty when there is no such revision.
+    [[nodiscard]] std::string textId(const std::string& path, int revision) const;
+    /// The revision of `path` whose text has this content id: `hint` when it does, else the latest that does; 0 when none does. A revision number counts
+    /// only within one canvas; the content id is what another process, or the same one restarted, can find again.
+    [[nodiscard]] int revisionWith(const std::string& path, std::string_view textId, int hint = 0) const;
     /// Apply a transaction: all operations or none. An edit made against an older revision is rebased when it does not overlap what changed since.
     [[nodiscard]] TxResult apply(const Transaction& tx);
     /// Replace the whole text as a new revision: the deliberate whole-file operation (a file not yet on the canvas is added at revision 1).
@@ -86,7 +92,11 @@ public:
     [[nodiscard]] std::string logJson() const;
 
 private:
-    struct File { std::vector<std::string> revisions; };   // revisions[i] is the text at revision i + 1
+    struct File
+    {
+        std::vector<std::string> revisions;     // revisions[i] is the text at revision i + 1
+        mutable std::vector<std::string> ids;   // their content ids, filled when first asked for
+    };
     std::map<std::string, File> files_;
     std::vector<CanvasLogEntry> log_;
     static const std::string empty_;

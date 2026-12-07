@@ -1,8 +1,12 @@
 #include "git_ref_document.hpp"
 
 #include "git_source.hpp"
+#include "temp_file.hpp"
 
 #include "json_util.hpp"
+
+#include <sub0canvas/canvas_events.hpp>
+#include <sub0canvas/content_id.hpp>
 
 #include <algorithm>
 #include <filesystem>
@@ -57,6 +61,24 @@ std::expected<sub0platform::FileLock, std::string> takeLock(const std::filesyste
 }
 
 }  // namespace
+
+std::expected<std::string, std::string> GitBodyStore::put(std::string_view body)
+{
+    const TempFile file(body);
+    if (!file.ok()) return std::unexpected("cannot write a temporary file");
+    const auto out = runGit(repo_, "hash-object -w --stdin --no-filters", file.path());
+    const std::string id = contentId(body);
+    if (!out || trimmed(*out) != id) return std::unexpected("git did not keep the body as " + id + " (a SHA-1 repository is needed)");
+    return id;
+}
+
+std::optional<std::string> GitBodyStore::get(std::string_view id) const
+{
+    if (id.size() != 40 || id.find_first_not_of("0123456789abcdef") != std::string_view::npos) return std::nullopt;
+    auto out = runGit(repo_, "cat-file blob " + std::string{id});
+    if (!out || contentId(*out) != id) return std::nullopt;
+    return std::move(*out);
+}
 
 std::expected<std::string, std::string> gitCommonDir(const std::string& repo)
 {
@@ -139,18 +161,51 @@ std::expected<std::vector<Event>, std::string> GitRefDocument::replay(const std:
             events.push_back(std::move(r.event));
         }
         std::ranges::stable_sort(events, [](const Event& a, const Event& b) { return eventOrder(a, b) < 0; });
+        sharedRead_ = std::move(after->first);
+        localRead_ = std::move(after->second);
         return events;
     }
     return std::unexpected("the log kept moving while it was read: try again");
 }
 
+std::expected<std::vector<Event>, std::string> GitRefDocument::refresh()
+{
+    auto shared = shared_.tips();
+    if (!shared) return std::unexpected(shared.error());
+    auto local = local_.tips();
+    if (!local) return std::unexpected(local.error());
+    auto fromShared = shared_.readSince(*shared, sharedRead_);
+    if (!fromShared) return std::unexpected(fromShared.error());
+    auto fromLocal = local_.readSince(*local, localRead_);
+    if (!fromLocal) return std::unexpected(fromLocal.error());
+    std::vector<Event> events;
+    for (StreamRecord& r : *fromShared) events.push_back(std::move(r.event));
+    for (StreamRecord& r : *fromLocal) {
+        if (r.event.kind.starts_with("item.")) privateSubjects_.insert(r.event.subject);
+        events.push_back(std::move(r.event));
+    }
+    std::ranges::stable_sort(events, [](const Event& a, const Event& b) { return eventOrder(a, b) < 0; });
+    sharedRead_ = std::move(*shared);
+    localRead_ = std::move(*local);
+    return events;
+}
+
 std::expected<void, std::string> GitRefDocument::append(const WriterId& writer, const std::vector<Event>& batch, bool keepLocal)
 {
     std::vector<Event> toShared, toLocal;
-    for (const Event& e : batch)
-        (keepLocal || e.kind.starts_with("sub.") || privateSubjects_.contains(e.subject) ? toLocal : toShared).push_back(e);
-    if (auto done = shared_.append(writer, toShared); !done) return done;
-    return local_.append(writer, toLocal);
+    std::set<std::string> texts;
+    for (const Event& e : batch) {
+        const bool source = e.kind.starts_with("canvas.");
+        if (e.kind == kCanvasEditKind) {
+            const auto edit = parseCanvasEdit(e.payload);
+            if (!edit) return std::unexpected("refused: " + edit.error());
+            if (!edit->base.empty()) texts.insert(edit->base);
+            if (edit->ops.empty()) texts.insert(edit->result);
+        }
+        (keepLocal || source || e.kind.starts_with("sub.") || privateSubjects_.contains(e.subject) ? toLocal : toShared).push_back(e);
+    }
+    if (auto done = local_.append(writer, toLocal, texts); !done) return done;   // first: it is the one that can refuse a text
+    return shared_.append(writer, toShared);
 }
 
 }  // namespace sub0canvas::app

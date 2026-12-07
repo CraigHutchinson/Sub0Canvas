@@ -429,7 +429,7 @@ private:
             else
                 for (const Refusal& x : *kept) refused += "\n- kept for a redo: " + x.replacement;
             int base = 0;
-            for (const auto& [path, rev] : done->pin.overrides) base = std::max(base, rev);
+            for (const auto& [path, pinned] : done->pin.texts) base = std::max(base, pinned.revision);
             const std::string text = std::format("applied {}, refused {}, anchors {}, pin r{}", done->land.applied, done->land.refused.size(), done->anchors.size(), base);
             record(actor, "advanced", text, text + refused);
             return {};
