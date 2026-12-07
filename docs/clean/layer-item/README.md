@@ -9,12 +9,12 @@ The item exists in five writers and under two names for identity; that is the bl
 
 | file | what it holds |
 |---|---|
-| [spec.md](spec.md) | the promise, as numbered rules L1 to L18 |
+| [spec.md](spec.md) | the promise, as numbered rules L1 to L18, L12a |
 | [consumer.md](consumer.md) | producing, reading and displaying items; diagnosis |
 | [design.md](design.md) | the five representations, decisions, limits |
 | [plan.md](plan.md) | open work |
 | [provenance.md](provenance.md) | sources, conflicts, removal ledger |
 
-**Owns (code):** `lib/include/sub0canvas/layer.hpp`, `lib/src/layer.cpp`, `lib/src/layer_json.hpp` (module `layers`); the item types in `store.hpp` (`StoredItem`, `Link`, `ItemState`, `ItemInput`);
+**Owns (code):** `lib/include/sub0canvas/layer.hpp`, `lib/src/layer.cpp`, `lib/src/layer_json.hpp` (module `layers`); the item types in `store.hpp` (`StoredItem`, `Link`, `ItemState`, `ItemInput`); the item's use of `link_policy.hpp` (`LinkHealth`) and `source_anchor.hpp` (`DocumentAnchor`), whose rules belong to other blocks;
 the item writers in `lib/src/snapshot.cpp`; the item reading in `src/model.js` (`validateTurn`'s layer part, `normaliseLayers`).
 **Tests:** `test/layer-item.test.js` (T13, run); `lib/tests/test_store.cpp`, `lib/tests/test_query.cpp` (C++, not run here).

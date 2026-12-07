@@ -8,6 +8,7 @@
 | P4 | C++ tests for the rules marked *built, no test*: L2 rejected items, L8 states, L10 hidden links, L12 column and range members, L14 layer meta, L15 store layer owning its name | each seen failing when its code is removed | P3 |
 | P5 | Move `StoredItem::touchedBy` out of the public item (a side table in `putLayer`) | the public header no longer names it; replay results unchanged | store block |
 | P6 | Make the key convention (L5) enforceable or state it as a producer rule in the consumer contract with a check in the mock squad | the mock squad fails a producer that changes a key between turns | consumers block |
+| P8 | Settle whether `test_query.cpp:495` still passes now that links carry `health` (conflict C4); if it fails, it was failing on `main` | the C++ run in P3 | P3 |
 | P7 | A unit of each projection's member list in one table kept by a test, so docs and code cannot drift | the table is generated or checked against the writers | P2 |
 
 Order: P3 first (it turns reads into runs), then P4, P2 with P1, then the rest.

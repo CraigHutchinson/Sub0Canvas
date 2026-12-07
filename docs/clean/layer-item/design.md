@@ -2,12 +2,12 @@
 
 ## The five representations
 
-The item is one idea written five ways. Every difference below is read from the code (2026-12-05).
+The item is one idea written five ways. Every difference below is read from the code (2026-12-07, after link health and document anchors landed).
 
 | form | where | identity | members | purpose |
 |---|---|---|---|---|
 | `LayerItem` + `Anchor` | `layer.hpp` | `key` | layer, number, kind, title, detail, anchors, key | what a flat producer hands over |
-| `StoredItem` | `store.hpp` | `item.key` | the `LayerItem` plus source, data, detailFormat, state, tags, links, created, updated, lastTransition | what the store holds |
+| `StoredItem` | `store.hpp` | `item.key` | the `LayerItem` plus source, data, detailFormat, state, tags, links, document anchors (held by the store state), created, updated, lastTransition | what the store holds |
 | layered-doc `layers[]` item | `snapshot.cpp` (`writeLayerItemMembers`, `writeStoredLayerItemMembers`) | `id` | L6 or L7 | the interchange read by tools and the viewer; the same writer serves `query-1` |
 | `store-snapshot-1` item | `store.cpp` lines near 458 and 959 | `key` | adds created/updated authorship, transitions; always writes `links` and `tags` | the store's own state for existing consumers |
 | review output and session item | `review_commands.cpp` near 143, `view.cpp` near 729 | `key` | commands' and sessions' own subsets | the `review-1` and views surfaces |

@@ -87,3 +87,22 @@ test('L10, L11: a malformed item or anchor is reported, and loading does not thr
     assert.deepEqual(load(turn({ issues: [null, { id: 'ok', anchors: [] }] })).turn.layers.issues.map((i) => i.id), ['ok'], 'a bad item is dropped, its neighbours stay');
     assert.deepEqual(load(turn({ issues: [{ id: 'a', anchors: {} }] })).turn.layers.issues[0].anchors, [], 'non-array anchors load as none');
 });
+
+test('L17: valid document-qualified source anchors join the anchors; an ordinary load carries no placement', () => {
+    const item = {
+        id: 'a', anchors: [{ path: 'x.cpp', line: 1 }],
+        sourceAnchors: [
+            { document: 'doc-1', source: { path: 'src/a.cpp', line: 7, column: 3 } },
+            { document: '', source: { path: 'src/b.cpp' } },
+            { document: 'doc-1', source: { path: '' } },
+            { document: 'doc-1' },
+            null,
+        ],
+        sourcePlacements: ['placed'],
+    };
+    const { turn: t } = load(turn({ issues: [item] }));
+    const anchors = t.layers.issues[0].anchors;
+    assert.equal(anchors.length, 2, 'one local anchor and one valid document anchor');
+    assert.deepEqual(anchors[1], { document: 'doc-1', source: { path: 'src/a.cpp', line: 7, column: 3 }, path: 'src/a.cpp', line: 7, column: 3, placement: null });
+    assert.deepEqual(load(turn({ issues: [{ id: 'b', anchors: [], sourceAnchors: 'nope' }] })).turn.layers.issues[0].anchors, []);
+});

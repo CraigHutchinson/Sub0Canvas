@@ -50,7 +50,7 @@ Written bottom-up, so a block cites only blocks above it. `Docs today` names the
 | B14 | **durable stores and capture lifetime**: directory log, git-ref log, archives, body store, scope sealing and removal | `app/file_*`, `app/git_ref_*`, `app/scope_*`, `app/source_publication*`, `review` (scope_removal) | [../sessions/capture-and-lifetime.md](../sessions/capture-and-lifetime.md), [../AGENT_REVIEW.md](../AGENT_REVIEW.md) | large | not started |
 | B15 | **agent review**: `review-1` commands and the CLI | `commands`, `app/review_cli.cpp` | [../AGENT_REVIEW.md](../AGENT_REVIEW.md) | medium | not started |
 | B16 | **native protocol**: block-table frames, the Wasm reader, the C++26 verifier | `protocol/`, `table_reader`, `wasm/` | [../NATIVE_PROTOCOL.md](../NATIVE_PROTOCOL.md) | small | not started |
-| B17 | **viewer shell and provider seam**: mounting, routing, retained panes, the provider contract, follow, replay, live text | `src/view.js`, `src/provider.js`, `index.html` | [../sessions/canvas-front-door.md](../sessions/canvas-front-door.md), [../K0.md](../K0.md), [../AUTHORING.md](../AUTHORING.md) | large | not started |
+| B17 | **viewer shell and provider seam** (the [one-viewer plan](../sessions/viewer-consolidation.md) is active work on it: capture after its steps settle or record what is planned): mounting, routing, retained panes, the provider contract, follow, replay, live text | `src/view.js`, `src/provider.js`, `index.html` | [../sessions/canvas-front-door.md](../sessions/canvas-front-door.md), [../K0.md](../K0.md), [../AUTHORING.md](../AUTHORING.md) | large | not started |
 | B18 | [**views and extensions**](views-and-extensions/README.md) | `src/extensions.js`, `src/graph.js`, renderer registry | [../EXTENSIONS.md](../EXTENSIONS.md) | small | **drafted and merged** |
 | B19 | **native and desktop viewers; the Python binding** | `app/desktop*`, `python/` | [../GIT_SOURCE.md](../GIT_SOURCE.md), `README.md` | medium | not started |
 | B20 | **consumers**: the mock squad, the consumer contract, the synthetic mirror | `consumer/`, `tools/mirror/` | [../MOCK_SQUAD.md](../MOCK_SQUAD.md), [../MIRROR.md](../MIRROR.md), [../INTEGRATION.md](../INTEGRATION.md) | medium | not started |
@@ -93,6 +93,8 @@ Deferred until their code settles: B6 (folding is being reworked, F4 to F8), B10
 
 ## 5. Naming
 
+This section is about **module and concept** names. The product's own name (the candidate *Mylar*) is a separate owner decision ([../BACKLOG.md](../BACKLOG.md) item 26); the block names here do not depend on it.
+
 Module names are build targets consumers can link (`sub0canvas::<module>`), so a rename is a breaking change for any consumer that links a part (the squad links the whole). These are proposals for the owner; the blocks use descriptive names meanwhile.
 Marks as in section 1.
 
@@ -128,7 +130,7 @@ A register for **follow-up reviews**, not instructions. Each needs its own revie
 | D9 | item scratch field on the public type | `StoredItem::touchedBy` in `store.hpp` | read | side table inside `putLayer` ([layer-item plan](layer-item/plan.md) P5) |
 | D10 | same file name, two roles: `src/saved-views.mjs` (215 lines, the client) and `tools/saved-views.mjs` (661 lines, a local server) | `src/`, `tools/` | measured | rename by role; check for shared logic |
 | D11 | the native block table is read by C++ (`table_reader`), three Wasm decoders and JavaScript | `lib/src/read_native_block_table.cpp`, `wasm/` | read in MODULES section 3 and NATIVE_PROTOCOL | **parity by design**: keep, and keep the parity check; not debt |
-| D12 | `view.js` is 1,813 lines in one file | `src/view.js` | measured | split (M3) |
+| D12 | `view.js` is 1,813 lines in one file | `src/view.js` | measured | split (M3); coordinate with the [one-viewer plan](../sessions/viewer-consolidation.md), which already makes the shell the only Web viewer and retires `git-browser` (so D10's `src/git-browser.mjs` and the `git-browser.html` page are on its removal path, not this register's) |
 
 Checked and **not** debt: `isPythonPath` is live (`skeleton.cpp`, `canvas.cpp`, the mock squad), though REQUIREMENTS says it "stays for callers"; it is a caller choice, not a leftover.
 
