@@ -842,6 +842,20 @@ Then F4, after which the presets go once Sub0Squad has moved, and O2, F5 to F8.
 | 11 | Markdown headings | **nest by level** | flat |
 | 12 | `closer` | **a new field** | redefine `bodyTo` |
 
+### 14.5 A block reference (pasting a block into a chat)
+
+Right-click a block (its row or a line of its source) in the viewer, the folding lab, the Qt viewer or the Python viewer and copy:
+
+```
+`lib/src/query.cpp#opTree` (lines 389-426, rev 79ae00012345)
+```
+
+`path#target` is an address of 14.4, so `sub0canvas fold lib/src/query.cpp declarations --fold 'lib/src/query.cpp#opTree' full` shows that block. The
+target is the block's own address (`data/data`, `f@12`); where no address names it alone it is the line range. The revision is the one viewed, and is
+left out when the files are working copies. `blockReference` (C++) and `src/block-reference.js` write the text, held together by
+`fixtures/block-reference/vectors.tsv`. The viewer's documents carry no addresses, so there the target is the block's name when no other block of the
+file has it, else the line range.
+
 ## 15. Hard and soft blocks: where an edit may not reach (owner, 2026-12-03)
 
 The owner's words:

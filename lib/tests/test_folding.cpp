@@ -10,6 +10,7 @@
 #include "outline_cases.hpp"
 
 #include <cstdint>
+#include <fstream>
 #include <print>
 #include <ranges>
 #include <string>
@@ -18,7 +19,7 @@
 using namespace sub0canvas;
 using namespace outline_cases;
 
-int main()
+int main(int argc, char** argv)
 {
     {   // ambiguous-candidates-addressable, inline-method-container-address
         const std::string source = "class Box {\npublic:\n    void add(int n) {\n        a(n);\n        b(n);\n        c(n);\n    }\n"
@@ -546,6 +547,37 @@ int main()
         // A name opens its block however its scopes are written.
         const std::string py = "class C:\n    def m(self):\n        a = 1\n        return a\n";
         for (const char* name : {"C/m", "C.m", "a.py#C/m", "m"}) CHECK(foldTargetCost({"worktree", "a.py"}, py, name, FoldLevel::full).has_value());
+    }
+    // A block reference (FOLDING.md 14.5): the text the viewer's tests expect too, and a target that names one block.
+    {
+        CHECK(argc > 1);
+        std::ifstream in(std::string(argc > 1 ? argv[1] : "") + "/block-reference/vectors.tsv", std::ios::binary);
+        int vectors = 0;
+        for (std::string line; std::getline(in, line); ++vectors) {
+            if (!line.empty() && line.back() == '\r') line.pop_back();
+            std::vector<std::string> cell(1);
+            for (const char c : line) {
+                if (c == '\t') cell.emplace_back();
+                else cell.back() += c;
+            }
+            CHECK(cell.size() == 6);
+            if (cell.size() == 6) CHECK(blockReference(cell[0], cell[1], std::stoi(cell[2]), std::stoi(cell[3]), cell[4]) == cell[5]);
+        }
+        CHECK(vectors > 0);
+
+        const auto scopesOf = [](std::string_view path, const std::string& text) {
+            return foldScopes(defaultLanguages().outline(path, text, OutlineDetail::foldTargets), text);
+        };
+        // A key inside a key of the same name is addressed through its parent.
+        const std::string json = "{\n  \"data\": {\n    \"data\": {\n      \"x\": 1\n    }\n  }\n}\n";
+        const auto nested = scopesOf("x.json", json);
+        CHECK(blockTarget(nested, "data", 3, 5) == "data/data");
+        CHECK(foldTargetCost({"worktree", "x.json"}, json, blockTarget(nested, "data", 3, 5), FoldLevel::full).has_value());
+        CHECK(blockTarget(nested, "absent", 3, 5) == "3-5");
+        // An `@` a name holds is part of it, not a line number the resolver added.
+        const std::string keys = "{\n  \"v@2\": {\n    \"a\": 1\n  }\n}\n";
+        CHECK(!foldTargetCost({"worktree", "k.json"}, keys, "v", FoldLevel::full).has_value());
+        CHECK(foldTargetCost({"worktree", "k.json"}, keys, "v@2", FoldLevel::full).has_value());
     }
     return finish();
 }

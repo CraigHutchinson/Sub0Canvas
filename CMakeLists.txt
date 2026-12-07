@@ -303,6 +303,8 @@ if(SUB0CANVAS_BUILD_TESTING)
       set(args ${CMAKE_CURRENT_BINARY_DIR}/test-workspace-repos)
     elseif(name STREQUAL "test_filesystem_source")
       set(args ${CMAKE_CURRENT_BINARY_DIR}/test-filesystem-source-root)
+    elseif(name STREQUAL "test_folding")
+      set(args ${CMAKE_CURRENT_SOURCE_DIR}/fixtures)           # the block reference vectors (fixtures/block-reference), shared with the viewer's tests
     elseif(name STREQUAL "test_attempt_replay")
       set(args ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/mock)      # the mock squad's generated attempts
     elseif(name STREQUAL "test_replies")

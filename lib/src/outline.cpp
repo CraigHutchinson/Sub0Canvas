@@ -320,7 +320,7 @@ std::string foldedViewFor(std::string_view path, const std::string& text, const 
 namespace {
 
 /// A node a name may open, together with its file-relative address.
-struct Openable { const OutlineNode* node; std::string address, region; std::optional<std::size_t> parent; };
+struct Openable { const OutlineNode* node; std::string address, region; std::optional<std::size_t> parent; bool numbered = false; };
 
 /// A name as an address writes it, with `/` between its scopes (FOLDING.md 14.4). A separator inside brackets belongs to its segment, and an
 /// `operator` segment takes the rest, since the symbol may be the separator or `/` itself.
@@ -380,7 +380,10 @@ std::vector<Openable> openables(const std::vector<OutlineNode>& nodes)
     for (auto& entry : out)
         if (counts.at(entry.address) > 1) duplicates.push_back(&entry);
     counts.clear();
-    for (auto* entry : duplicates) entry->address += std::format("@{}", entry->node->nameLine);
+    for (auto* entry : duplicates) {
+        entry->address += std::format("@{}", entry->node->nameLine);
+        entry->numbered = true;
+    }
     return out;
 }
 
@@ -418,9 +421,9 @@ std::set<const OutlineNode*> resolve(const std::vector<Openable>& all, const std
                 const auto normalized = sourceAddress(*local, node.separator);   // a name may be written as its language writes it
                 if (entry.address == normalized) exact.push_back(&entry);
                 const bool leaf = node.kind != "region" && node.name == *local;
-                const auto line = entry.address.rfind('@');
+                const auto line = entry.numbered ? entry.address.rfind('@') : entry.address.npos;   // an `@` a name holds is part of it
                 if (leaf || node.qualifiedName == *local ||
-                    (line != entry.address.npos && entry.address.substr(0, line) == normalized) ||
+                    (entry.numbered && entry.address.substr(0, line) == normalized) ||
                     (!entry.region.empty() && node.kind != "region" &&
                      (joinAddress(entry.region, node.name) == *local || joinAddress(entry.region, node.qualifiedName) == *local)))
                     fits.push_back(&entry);
@@ -1039,6 +1042,39 @@ FoldView detail::planFoldFile(const FileRef& file, const std::string& text, cons
     if (spec.level != FoldLevel::full && outline.support != OutlineSupport::tree)
         view.rows.push_back({FoldRowKind::notice, outline.support == OutlineSupport::legacy ? "(read by a legacy outliner)" : "(no outliner for this file: no code targets)"});
     return view;
+}
+
+std::vector<FoldScope> foldScopes(const Outline& foldTargets, std::string_view text)
+{
+    return structureOf(foldTargets, text).scopes;
+}
+
+std::string blockTarget(std::span<const FoldScope> scopes, std::string_view name, int first, int last)
+{
+    const FoldScope* found = nullptr;
+    bool several = false;
+    for (const auto& scope : scopes) {
+        if (scope.first != first || scope.last != last || scope.name != name) continue;
+        several = found != nullptr;
+        found = &scope;
+    }
+    if (found && !several && std::ranges::count(scopes, found->target, &FoldScope::target) == 1) return found->target;
+    return std::format("{}-{}", first, last);
+}
+
+std::string blockReference(std::string_view path, std::string_view target, int first, int last, std::string_view revision)
+{
+    const auto address = std::format("{}#{}", path, target);
+    // The fence is one tick longer than the longest run inside (CommonMark), with a space either side when there is one.
+    std::size_t longest = 0, run = 0;
+    for (const char c : address) longest = std::max(longest, run = c == '`' ? run + 1 : 0);
+    const std::string fence(longest + 1, '`'), pad(longest ? 1 : 0, ' ');
+    auto out = fence + pad + address + pad + fence;
+    out += first == last ? std::format(" (line {}", first) : std::format(" (lines {}-{}", first, last);
+    const bool objectId = (revision.size() == 40 || revision.size() == 64) &&
+                          std::ranges::all_of(revision, [](unsigned char c) { return std::isxdigit(c) != 0; });
+    if (!revision.empty()) out += std::format(", rev {}", objectId ? revision.substr(0, 12) : revision);
+    return out + ")";
 }
 
 std::vector<FoldFileView> foldView(const DocumentSource& source, const std::vector<FileRef>& files, const FoldSpec& spec, FoldBudgetAudit* audit)
