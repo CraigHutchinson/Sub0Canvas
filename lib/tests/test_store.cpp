@@ -69,6 +69,12 @@ int main()
         invalid.sourceAnchors[0].document.clear();
         CHECK(!store.putItem("notes", "review", invalid));
         CHECK_EQ(store.putLayer("notes", "review", std::vector{invalid}).rejected, std::size_t{1});
+        invalid = input;
+        invalid.sourceAnchors[0].source.path.clear();
+        CHECK(!store.putItem("notes", "review", invalid));
+        invalid = input;
+        invalid.sourceAnchors[0].source.revision.clear();
+        CHECK(!store.putItem("notes", "review", invalid));
 
         Store replayed, restored;
         replayed.replay(log);
@@ -796,6 +802,38 @@ int main()
         CHECK(!privateView.contains("\"k2\""));
         spec.store = nullptr;
         CHECK_EQ(layeredJson(spec, index), plain);   // a query without a store changes nothing
+    }
+    {
+        // A flat item keeps the number its producer gave and writes every anchor in order (docs/clean/layer-item/spec.md L3, L13).
+        LayerItem note;
+        note.key = "n";
+        note.number = 7;
+        note.anchors = {Anchor{.blockId = "b1", .path = {}, .line = 1}, Anchor{.blockId = "b2", .path = {}, .line = 2}};
+        SnapshotSpec spec;
+        spec.layers["notes"] = {note};
+        const std::string text = layeredJson(spec, BlockIndex{});
+        CHECK(text.contains(R"("layers":{"notes":[{"id":"n","number":7,)"));
+        CHECK(text.contains(R"("anchors":[{"blockId":"b1","path":"","line":1,"confidence":"none"},{"blockId":"b2","path":"","line":2,"confidence":"none"}]}])"));
+    }
+    {
+        // The order of a stored item's members, and a link out of the projection's scope, which carries no `seen` although the store holds one (L7, L9).
+        Store s;
+        ItemInput from = mk("from", "From");
+        from.data = R"({"n":1})";
+        from.detailFormat = "markdown";
+        from.sourceAnchors = {DocumentAnchor{"design", {.path = "src/a.cpp", .revision = "r1", .quote = {}, .prefix = {}, .suffix = {}, .blockId = {}, .textId = {}}}};
+        (void)s.putLayer("a", "src", {from});
+        (void)s.putLayer("b", "src", {mk("to", "To")});
+        CHECK(s.link("from", "discusses", "to", "me").value());
+        CHECK_EQ(s.linkReceipt(*s.item("from"), 0).size(), std::size_t{40});
+        Query only;
+        only.layers = {"a"};
+        SnapshotSpec spec;
+        spec.store = &s;
+        spec.storeQuery = &only;
+        const std::string text = layeredJson(spec, BlockIndex{});
+        CHECK(text.contains(R"("anchors":[],"sourceAnchors":[{"document":"design",)"));
+        CHECK(text.contains(R"(}],"source":"src","state":"open","tags":[],"links":[{"kind":"discusses","key":"to","health":"elsewhere"}],"detailFormat":"markdown","data":{"n":1}}])"));
     }
     {
         // putItem puts ONE item: two calls with one source leave both open (putLayer would have closed the first), and each outcome is reported.
