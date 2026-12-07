@@ -121,7 +121,8 @@ The Canvas shell (`index.html`) is the one Web viewer: it loads whole documents,
 (`?repo=`). The steps left, their checks and the remove, merge, keep and build lists are in the [viewer consolidation brief](sessions/viewer-consolidation.md):
 
 * **Independent, any time:** the catalog-store decision half of VC9. Left from VC2: the per-session token [AUTHORING.md](AUTHORING.md) section 3 asks for on the
-  routes that start a process or change state (they check `Origin` only).
+  routes that start a process or change state. They refuse another site's browser requests (`Origin` and `Sec-Fetch-Site`); a token also stops other
+  programs on the machine only if the page is opened by a link the server prints, which is the **owner's decision**.
 * **Next:** the VC9 shell folding mode (the lab becomes a sample host); VC10 a typed edit bound to its pinned base, with FD6.
 * **Not measured:** first paint and per-action p95 on the private monorepo, CLI and libgit2 arms (item 11). Owner's machine only.
 
@@ -233,5 +234,5 @@ Not done, and each its own change. Findings with a reviewer's name are in [Open 
   Sub0Fabric's contract section 8.
 * **Needs the owner:** the decisions in the findings table (graph pixel bound, item identity name, `detailFormat`, the no-lost-commit rule), the
   two-clone review round ([package 08](sessions/agent-review/README.md)), and a timing baseline after the backbone.
-* **Local server:** the per-session token for routes that start a process or change state.
+* **Local server (owner):** the per-session token, which changes how the page is opened.
 

@@ -92,6 +92,10 @@ test('the routes that start a process refuse another origin and unscoped reposit
     const cross = { origin: 'https://elsewhere.example' };
     for (const [url, method] of [['/browse/session', 'POST'], ['/fold', 'POST'], ['/outline?paths=app', 'GET'], ['/snapshot?paths=app', 'GET'], ['/fold-lab/run', 'POST']])
         assert.equal((await fetch(origin + url, { method, headers: cross })).status, 403, url);
+    // A browser sends no Origin on a plain cross-site GET (an image, a link), but it says where the request comes from.
+    for (const site of ['cross-site', 'same-site'])
+        assert.equal((await fetch(origin + '/snapshot?paths=app', { headers: { 'sec-fetch-site': site } })).status, 403, site);
+    assert.equal((await fetch(origin + '/snapshot?paths=', { headers: { 'sec-fetch-site': 'same-origin' } })).status, 400);
     const own = await fetch(origin + '/browse/session', { method: 'POST', headers: { origin } });
     assert.equal(own.status, 201);
     await fetch(origin + '/browse/session?id=' + (await own.json()).id, { method: 'DELETE' });

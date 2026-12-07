@@ -46,9 +46,11 @@ and layers shown inline (section 13). Requirements: R-FOLD in [REQUIREMENTS.md](
   local and qualified names. CMake command browse rows carry distinct view IDs, and the shared outline predicates keep view-only commands outside SYMBOL edits.
 * **Keep a clean ship:** a slice that brings a better mechanism removes what it replaces.
 
-**Backlog session of 2026-12-07 (merged pull requests #30 to #37 and after).** Open review findings are gathered in one
+**Backlog session of 2026-12-07 (pull requests #30 to #41 and after).** Open review findings are gathered in one
 [table](BACKLOG.md#open-review-findings); those left there wait for a decision, a measurement or the squad. V0's code parts are built. The Git browse session speaks
 `query-1` (VC4 and VC5); the shell reads a repository on demand and the Git browser page is gone (VC6 to VC8). Sub0Squad adoption is parked (owner, 2026-12-07). [Cleanup rounds still wanted](BACKLOG.md#cleanup-rounds-still-wanted).
+Not built from the backbone: VC9, VC10 and front-door FD4, FD6 and FD10. Not run: the shell walk's libgit2, prefetch and control arms in Firefox
+(replay and prefetch are checked by test and by hand), and any timing on the private monorepo.
 Checks ran on Linux with GCC 15 and Node; CI's GCC 14 smoke gates each merge. The private-name check does not run on that machine, so those pushes were
 not checked by it.
 
