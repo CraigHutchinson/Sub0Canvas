@@ -89,7 +89,7 @@ Also open: the [agent review](sessions/agent-review/README.md) has one package l
 
 ## Known gaps
 
-* Agent review is proved on temporary repositories locally on one Windows machine and by the Linux CI smoke, whose first run (2026-12-01, `7ec88b3`) failed only `check_deps_policy`, which scanned the dependencies fetched inside the checkout (since fixed in the check); no real round on this repository has run.
+* Agent review is proved on temporary repositories locally on one Windows machine and by the Linux CI smoke, whose first run (2026-12-01, `7ec88b3`) failed only `check_deps_policy`, which scanned the dependencies fetched inside the checkout (since fixed in the check); one round on a clone of this repository ran (2026-12-07); none with the owner or across two clones.
 * Timing of that work (2026-12-01, Clang, interleaved A/B against `7dfa4de`): the 2 inbox and 18 query rows are unchanged within tolerance (the cold inbox read, which now also indexes by writer, +4.7%). The store area gate failed one row, `store emit 1e4 tags in order`, at +21.7% over the committed baseline; the A/B puts the two builds 0.2% apart (20 rounds), so the work did not cause it. The baseline names no compiler and was not accepted anew; why it differs is not established, and the pre-push gate's GCC build has not been timed.
 * Heap per block is 319 B against the 200 B target (an expected failure in `perf/metrics.json`); `BlockIndex` has no reader, so checkpoints are not persisted.
 * Block discovery: the open faults are listed in [BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 2.1; Grammars for TypeScript, YAML, XML and the rest come with the [tree-sitter rollout](sessions/treesitter-language-rollout.md).
