@@ -215,7 +215,7 @@ std::expected<void, std::string> FileLog::appendBatch(std::span<const Event> eve
         error_ = std::format("cannot append to {}", path_.string());
         return std::unexpected(error_);
     }
-    offsets_.append_range(starts);
+    offsets_.insert(offsets_.end(), starts.begin(), starts.end());
     end_ += bytes.size();
     return {};
 }
