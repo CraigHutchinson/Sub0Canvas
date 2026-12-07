@@ -33,20 +33,20 @@ per format.
 This scope makes Git production the main measured cost. Keep the viewer default decision open for larger repositories, real HTTP compression,
 and an adapter comparison that can distinguish Git walking, object reads, and replay.
 
-## Pinned browse sessions
+## Views pinned at a commit
 
 With the C++ app built and `npm run serve` running, open [the viewer on this repository](http://127.0.0.1:8765/index.html?repo=self&rev=HEAD).
-`index.html?repo=NAME[&rev=REV][&backend=libgit2]` opens a local, read-only worker pinned to one resolved commit. The root and each expanded folder
+`index.html?repo=NAME[&rev=REV][&backend=libgit2]` opens a local, read-only view pinned to one resolved commit ([the server](QUERY.md#the-server-and-its-sessions)). The root and each expanded folder
 are requested as immediate-child pages. Opening a file requests its committed text, then its block ranges, and each text is read once by its content
-id. A folding level other than `full` posts the open file to `/fold`. The page closes its worker when it leaves, and opens another at the same
-commit if the server closed an idle one. Each worker retains up to 32 recently used folder listings and reads blobs by object ID when it already has
+id. A folding level other than `full` asks the server to fold the open file. The page closes its session when it leaves, and opens another at the same
+commit if the server closed it to make room. Each view retains up to 32 recently used folder listings and reads blobs by object ID when it already has
 the listing. When a folder ages out, a file can still be read from its path at the pinned revision. Text files above the current 256 KiB reply
 budget and binary files get a note instead of text. These view ranges are for the pinned file projection. History identity remains with
 `RevisionIndex`.
 
 Native hosts can include `browse_session.hpp` and link `sub0canvas::io` for the same operations. A `sub0canvas::io::BrowseSession`
-owns its Git reader, resolves the revision on open, and returns owned tree pages, file text and block ranges. Call it from a session worker.
-The worker answers the browser in [`query-1`](QUERY.md#10-the-git-backed-source).
+owns its Git reader, resolves the revision on open, and returns owned tree pages, file text and block ranges. Call it from one thread at a time.
+The server answers the browser from it in [`query-1`](QUERY.md#10-the-git-backed-source).
 
 Enable the optional CPM-pinned libgit2 1.9.4 build and run the browser walk as follows.
 
@@ -81,7 +81,7 @@ Firefox 161 opened all 484 committed regular files in 45 folders and expanded 2,
 18 ms p95 file paint. The replay of the captured responses took 9.38 s with zero Git requests. These are single test runs and the walk waits for
 display frames, so the duration includes those waits.
 
-A headless composition probe used the same C++ browse workers with separate commit pins for Squad and Canvas. The local Squad CMake cache listed ten
+A headless composition probe used the same C++ browse sessions with separate commit pins for Squad and Canvas. The local Squad CMake cache listed ten
 configured CPM packages. The CMake syntax tree at the Squad pin exposed seven direct `CPMAddPackage(NAME ...)` declarations. Its `Sub0Canvas` declaration at
 `cmake/dependencies.cmake` lines 58–62 linked to the local Canvas override. Opening that mount issued one root-page request and one file request.
 When closed it received zero requests. Each repository's `CMakeLists.txt` resolved with a distinct qualified address and content hash.
@@ -97,7 +97,7 @@ and added 15. The reconciliation held two old brace matches for review: embedded
 `cmake_parse_arguments` call in `tools/modules_read.cmake`.
 Functions and macros carry persistent block identities. Commands of three or more lines carry a fold ID derived from their file, name and span.
 The fold ID is stable for the same browse target and lets clients distinguish commands with the same name. It addresses a view row.
-At the same pin the browse worker exposes all seven declarations. From the Squad checkout,
+At the same pin the browse session exposes all seven declarations. From the Squad checkout,
 `sub0canvas fold cmake/dependencies.cmake --open 'CPMAddPackage(Sub0Canvas)'` opens lines 58–62.
 Dynamic command arguments can still be folded as source. The [F8 workspace surface](sessions/folding/08-workspace-surface.md) owns package resolution
 and replacing the browse projection with the shared workspace rows.

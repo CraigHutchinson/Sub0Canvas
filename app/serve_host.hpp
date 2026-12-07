@@ -1,0 +1,59 @@
+#pragma once
+// What `sub0canvas serve` answers (docs/QUERY.md section 10): one process, one request line in, one response out, routed by the request's `schema`.
+// `session-1` holds the sessions and their views; `query-1` reads through a view. No transport here: a loop or a test feeds `handle`.
+
+#include "browse_query.hpp"
+
+#include <cstddef>
+#include <cstdint>
+#include <list>
+#include <map>
+#include <memory>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace sub0canvas::io {
+
+inline constexpr std::string_view kSessionSchema = "session-1";
+
+struct ServeOptions
+{
+    std::map<std::string, std::string, std::less<>> repos;   ///< the name a client asks for, to its directory: the only repositories it can reach
+    std::size_t maxSessions = 16;                            ///< past it the session used least recently is closed
+    std::size_t maxViews = 8;                                ///< over all sessions; past it the view used least recently is closed
+    std::size_t maxRequestBytes = 2 * 1024 * 1024;
+};
+
+/// Call it from one thread at a time. Every failure is a structured error in the schema of the request; a client that finds its session or view gone
+/// (`not-found` naming `session` or `view`) opens another.
+class ServeHost
+{
+public:
+    explicit ServeHost(ServeOptions options) : options_(std::move(options)) {}
+
+    [[nodiscard]] std::string handle(std::string_view request);
+    [[nodiscard]] std::size_t maxRequestBytes() const { return options_.maxRequestBytes; }
+
+private:
+    struct View
+    {
+        std::string id, session;
+        std::unique_ptr<BrowseQuery> query;
+    };
+    struct Request;
+
+    [[nodiscard]] std::string sessionRequest(Request& request);
+    /// The session named by `request`, now the one used most recently. Throws the protocol's refusal.
+    void useSession(const Request& request);
+    /// The view named by `request` in its session, now the one used most recently. Throws the protocol's refusal.
+    [[nodiscard]] std::list<View>::iterator useView(const Request& request);
+    void closeSession(const std::string& id);
+
+    ServeOptions options_;
+    std::list<std::string> sessions_;   ///< most recently used first
+    std::list<View> views_;             ///< most recently used first
+    std::uint64_t nextSession_ = 1, nextView_ = 1;
+};
+
+}  // namespace sub0canvas::io

@@ -56,6 +56,7 @@ std::string BrowseQuery::handle(std::string_view text)
             else if (key == "offset") r.offset = envelope::wholeValue(v, key);
             else if (key == "maxBytes") r.maxBytes = envelope::wholeValue(v, key);
             else if (key == "have") r.have = envelope::stringList(v, key, policy_.maxHave);
+            else if (key == "session" || key == "view") (void)envelope::stringValue(v, key);   // how a server found this source
             else if (key == "revision") throw Failure{"bad-request", key, "the session is pinned to one commit"};
             else return false;
             return true;

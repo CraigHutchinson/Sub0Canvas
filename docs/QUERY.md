@@ -333,7 +333,23 @@ A path the commit does not have is `not-found`; an object this clone does not ho
 every other operation is `not-available`. The worker keeps a few parsed files by `textId`, so `file` then `blocks` reads once. A client may cache a text by
 `textId` and blocks by path and `textId`. `textId` is the repository's own blob id, which for a SHA-1 repository is what `contentId` computes.
 
-Over standard input the worker reads one request per line (at most `maxRequestBytes`) and first writes its `info` answer; when the session cannot open it
-writes a `not-available` error and exits. Over HTTP (`tools/browse.mjs`) the transport opens and
-closes sessions (`POST /browse/session?repo&rev&backend` answers `{ok,id,info}`, `DELETE /browse/session?id`), takes each request as the body of
-`POST /browse/read?id` and passes it and the reply through unread; its own refusals are `{ok:false,error:<message>}`.
+### The server and its sessions
+
+`sub0canvas serve --repo NAME=DIR...` is the one process behind the viewer. It reads one request object per line on standard input and writes one
+response per line, routing by `schema`: `query-1` and `session-1`, both in the envelope of section 1. It reaches only the repositories it was started
+with, and a client names one, never a path. A client holds a session; the session holds its views; a `query-1` request names both.
+
+| `session-1` | request | answer |
+|---|---|---|
+| `open` | | `session`, `repos` (the names) |
+| `view.open` | `session`, `repo`, `pin` (a revision, default `HEAD`), `backend` (`cli`, the default, or `libgit2`) | `at`, `view`, `info` (the view's `info` answer). `not-found` for an unknown repository, `not-available` when it cannot be read at that pin |
+| `view.close` | `session`, `view` | |
+| `close` | `session` | its views close with it |
+| `fold` | `request`: one folding request ([FOLDING.md](FOLDING.md)) | `result`. Reads and writes no files; needs no session |
+
+The process holds at most 16 sessions and 8 views and closes the one used least recently to make room. A request that names a session or view it does
+not hold is `not-found` with `field` `session` or `view`: the client opens another, at the commit its `info` named. A view of another session is not
+found either. Requests are answered one at a time, in order.
+
+Over HTTP the local server (`tools/serve.mjs`) forwards: the body of `POST /rpc` is one request and the response body is the answer, with status 200
+for every answer of the protocol, refusals included. The bridge reads neither and holds no state of its own.

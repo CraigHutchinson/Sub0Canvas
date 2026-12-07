@@ -72,7 +72,7 @@ test('built output the viewer reads needs the token', async (t) => {
 
 test('every route that reads or runs something needs the token, this server\'s own address and its own pages', async (t) => {
     const server = await serve(t);
-    const routes = ['/snapshot/repos', '/snapshot?repo=self&paths=src', '/outline?repo=self&paths=src', '/fold', '/browse/session', '/browse/read',
+    const routes = ['/snapshot/repos', '/snapshot?repo=self&paths=src', '/outline?repo=self&paths=src', '/rpc',
         '/event-provider/archive', '/event-provider/live', '/fold-lab/capabilities', '/fold-lab/run', '/fold-lab/views', '/fold-lab/views/events'];
     for (const route of routes) {
         for (const headers of [{}, token('x'.repeat(43)), token(server.token.slice(1)), { authorization: 'Bearer ' + server.token }]) {
