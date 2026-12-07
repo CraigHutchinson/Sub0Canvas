@@ -115,7 +115,8 @@ The page uses classic scripts, not ES modules, so it runs when opened straight f
 ### Interactive folding lab
 
 A lab for the folding model and saved views, not a product page. The Canvas viewer folds a repository's files the same way (`index.html?repo=`): choose a level
-above the code, give one scope another level, open a folded row, then undo or fold back.
+above the code, give one scope another level, open a folded row, then undo or fold back. A Markdown file has a **Rendered** button: a click on a paragraph,
+list or table there selects its section. Links to web and mail addresses open; other links and pictures are shown as text.
 
 Build the CLI, run `npm run serve`, and open the [folding lab](http://127.0.0.1:8765/fold-lab.html).
 It opens a small route-planning project with Python, CMake and Markdown files. Choose a folder and file on the left, change

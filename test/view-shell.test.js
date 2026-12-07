@@ -18,7 +18,7 @@ function loadViewer() {
     const browser = Object.assign(new EventTarget(), { AbortController, URLSearchParams, TextEncoder, TextDecoder, setTimeout, clearTimeout });
     browser.window = browser;
     const context = vm.createContext(browser);
-    for (const file of ['model.js', 'block-reference.js', 'fold-model.js', 'provider.js', 'extensions.js', 'graph.js', 'view.js']) {
+    for (const file of ['model.js', 'block-reference.js', 'fold-model.js', 'markdown.js', 'provider.js', 'extensions.js', 'graph.js', 'view.js']) {
         const filename = require.resolve('../src/' + file);
         vm.runInContext(fs.readFileSync(filename, 'utf8'), context, { filename });
     }
@@ -1731,6 +1731,32 @@ test('a repository file folds through its source: a fold row opens it, a scope t
     await choose('select[aria-label="Folding level"]', '');
     assert.match(part('centre').textContent, /int add\(\)/);
     assert.equal(part('centre').querySelector('button.foldrow'), null);
+    viewer.destroy();
+});
+
+test('a Markdown file shows rendered on request, and a click there selects its section', async () => {
+    const browser = loadViewer();
+    const { host, part } = makeHost(browser);
+    const text = '# Guide\n\nSee **this** <script>x</script>.\n\n## Next\n\n- item\n';
+    const viewer = browser.S0CanvasViewer.mount(host, { repository: {
+        open: async () => ({ revisionId: 'f'.repeat(40) }),
+        tree: async () => ({ entries: [{ name: 'a.md', kind: 'file', textId: 't' }], next: null }),
+        file: async () => ({ textId: 't', text, next: null }),
+        blocks: async () => ({ textId: 't', entries: [{ id: 'b1', name: 'Guide', first: 1, last: 4 }, { id: 'b2', name: 'Next', first: 5, last: 7 }], next: null }),
+    } });
+    await viewer.settled();
+    part('centre').querySelector('button[title="a.md"]').click();
+    await viewer.settled();
+    assert.match(part('centre').textContent, /# Guide/);
+    part('centre').querySelector('button[title="Show this Markdown file rendered"]').click();
+    await viewer.settled();
+    assert.doesNotMatch(part('centre').textContent, /# Guide|\*\*/);
+    assert.match(part('centre').textContent, /<script>x<\/script>/);
+    assert.equal(part('centre').querySelector('script'), null);
+    assert.equal(part('centre').querySelector('strong').textContent, 'this');
+    part('centre').querySelector('h2').click();
+    await viewer.settled();
+    assert.match(part('centre').querySelector('h2').className, /sel/);
     viewer.destroy();
 });
 

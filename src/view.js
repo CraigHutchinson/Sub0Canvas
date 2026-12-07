@@ -13,6 +13,7 @@ function mountCanvasViewer(host, options = {}) {
     const M = browser.S0Model;
     const Ref = browser.S0BlockRef;
     const Fold = browser.S0Fold;
+    const Markdown = browser.S0Markdown;
     const compileExtensions = browser.S0CanvasExtensions.compile;
     const hostExtensions = compileExtensions(options.extensions ?? []);
     let extensions = hostExtensions;
@@ -35,7 +36,7 @@ function mountCanvasViewer(host, options = {}) {
     part('load-demo').hidden = !demo;
     part('drop').hidden = true;
 
-    const documentView = () => ({ turn: 0, centre: 'code', file: '', block: '', item: '', a: 0, fix: '', trace: '', unified: '', fold: '', foldApply: 'target', folds: [] });
+    const documentView = () => ({ turn: 0, centre: 'code', file: '', block: '', item: '', a: 0, fix: '', trace: '', unified: '', fold: '', foldApply: 'target', folds: [], reading: false });
     let contextProblem = '';
     const state = { docs: [], doc: null, docIdx: 0, page: '', ...documentView(), open: new Set(), connection: null, events: [], streams: [] };
 
@@ -1600,6 +1601,39 @@ function mountCanvasViewer(host, options = {}) {
 
     // ---- centre: code -------------------------------------------------------------------------------------------------------------------------------
 
+    // A Markdown file read as a document (src/markdown.js). A block of text selects the section that holds its first line, as its source lines do.
+    function renderedMarkdown(path, lines, sel, marks) {
+        const words = (tokens) => tokens.map((token, i) => {
+            if (token.type === 'text') return token.text;
+            if (token.type === 'code') return h('code', { key: i }, token.text);
+            if (token.type !== 'link') return h(token.type, { key: i }, words(token.children));
+            return token.href ? h('a', { key: i, href: token.href, target: '_blank', rel: 'noopener noreferrer' }, words(token.children))
+                : h('span', { key: i, class: 'mdlink' }, words(token.children));
+        });
+        const say = (text) => words(Markdown.inline(text));
+        const draw = (node) => {
+            const holder = M.blockAt(state.doc, state.turn, path, node.first);
+            let mark;
+            for (let line = node.first; line <= node.last && !mark; line++) mark = marks.get(line);
+            const attrs = { key: `${node.type}:${node.first}`, 'data-line': node.first,
+                class: `md-${node.type} ${holder && holder.id === sel.block?.id ? 'sel' : ''} ${mark ? 'marked ' + layerClass(mark) : ''}`,
+                onclick: holder ? (e) => { e?.stopPropagation?.(); set({ block: holder.id }); } : undefined,
+                oncontextmenu: holder ? (e) => blockMenu(e, holder) : undefined };
+            if (node.type === 'heading') return h(`h${node.level}`, attrs, say(node.text));
+            if (node.type === 'code') return h('pre', attrs, h('code', null, node.text));
+            if (node.type === 'rule') return h('hr', attrs);
+            if (node.type === 'quote') return h('blockquote', attrs, node.children.map(draw));
+            if (node.type === 'list') {
+                return h(node.ordered ? 'ol' : 'ul', attrs, node.items.map((item) => h('li', { key: item.line, style: `--depth:${Math.floor(item.indent / 2)}` }, say(item.text))));
+            }
+            if (node.type === 'table') {
+                return h('table', attrs, node.rows.map((row, i) => h('tr', { key: i }, row.map((cell, j) => h(i ? 'td' : 'th', { key: j }, say(cell))))));
+            }
+            return h('p', attrs, say(node.text));
+        };
+        return h('div', { key: 'md', class: 'md' }, Markdown.parse(lines.join('\n')).map(draw));
+    }
+
     function renderCode() {
         const doc = state.doc;
         const t = turn();
@@ -1642,13 +1676,19 @@ function mountCanvasViewer(host, options = {}) {
         const note = doc.lazy ? fileNote(path) : '';
         if (note) rows.push(h('p', { key: 'note', class: 'muted', role: 'status' }, note));
         // A repository's source may fold the open file: its rows replace the lines.
-        let shown = rows;
-        if (doc.lazy && !note && repo?.source.fold) {
+        const markdown = !note && /\.(md|markdown)$/i.test(path ?? '');
+        const reading = markdown && state.reading;
+        let shown = reading ? renderedMarkdown(path, lines, sel, marks) : rows;
+        if (!reading && doc.lazy && !note && repo?.source.fold) {
             if (state.fold) {
                 const folded = foldedView(path);
                 shown = folded.view ? foldedRows(path, folded.view, sel) : [h('p', { key: 'folding', class: 'muted', role: 'status' }, folded.message)];
             }
             shown = [foldBar(path), ...shown];
+        }
+        if (markdown) {
+            shown = [h('div', { key: 'mdbar', class: 'foldbar' }, h('button', { class: 'btn small', title: 'Show this Markdown file rendered',
+                'aria-pressed': String(state.reading), onclick: () => set({ reading: !state.reading }) }, state.reading ? 'Source' : 'Rendered')), shown];
         }
         const centre = part('centre');
         const prev = centre.querySelector('.code');
@@ -1659,7 +1699,7 @@ function mountCanvasViewer(host, options = {}) {
         const code = centre.querySelector('.code');
         // A block chosen anywhere (the block list, the inspector, a history row) is brought into view, its header at the top; one already fully on
         // screen stays put, so clicking a block in the code does not move it.
-        const head = code.querySelector('.blockhead.on');
+        const head = code.querySelector(reading ? '.sel' : '.blockhead.on');   // read as a document, the first selected block of text
         if (head && (sel.block.id !== was.block || was.file !== path)) {
             const box = code.getBoundingClientRect(), at = head.getBoundingClientRect();
             const last = code.querySelector(`.line[data-line="${sel.block.last}"]`)?.getBoundingClientRect() ?? at;
