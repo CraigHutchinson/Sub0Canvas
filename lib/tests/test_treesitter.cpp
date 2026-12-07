@@ -451,5 +451,48 @@ def route(path):
             for (std::size_t n = 0; n <= text.size(); ++n) (void)defaultLanguages().outline(path, text.substr(0, n), OutlineDetail::foldTargets);
         }
     }
+    {   // A view never changes which blocks exist (R-BLK-11): cuts and damaged bytes of each language give the same blocks with and without fold targets.
+        const auto blocksOf = [](const std::vector<OutlineNode>& nodes) {
+            std::string out;
+            const auto walk = [&](const auto& self, const std::vector<OutlineNode>& level) -> void {
+                for (const auto& n : level) {
+                    if (isFunctionKind(n.kind)) out += n.qualifiedName + " " + std::to_string(n.first) + "-" + std::to_string(n.last) + ";";
+                    self(self, n.children);
+                }
+            };
+            walk(walk, nodes);
+            return out;
+        };
+        const std::pair<const char*, const char*> samples[] = {
+            {"a.ts", "class A {\n  handler = () => {\n  };\n  @dec() m() { return 1; }\n}\n"},
+            {"a.java", "class A {\n    @Override\n    public String toString() {\n        return \"\";\n    }\n}\n"},
+            {"a.m", "@implementation Foo\n- (void)a:(int)x :(int)y {\n}\nint (*get(void))(int) {\n  return 0;\n}\n@end\n"},
+            {"a.swift", "struct S {\n    var x = 1\n    func run() {\n    }\n}\n"},
+            {"a.rs", "impl W for &mut Foo {\n    #[inline]\n    fn a() {\n    }\n}\n"},
+            {"a.kt", "class C {\n    val x = 1\n    fun f() {\n    }\n}\n"},
+            {"a.cs", "class C {\n    int P { get; set; }\n    void F() {\n    }\n}\n"},
+            {"a.go", "type S struct {\n    n int\n}\nfunc a() {}; func b() {}\n"},
+        };
+        const std::string junk[] = {"\xff", "{", "}", "@", "(", "\"", "\n", " "};
+        for (const auto& [path, sample] : samples) {
+            const std::string text = sample;
+            for (std::size_t at = 0; at <= text.size(); ++at) {
+                for (const auto& added : junk) {
+                    const std::string damaged = text.substr(0, at) + added + text.substr(at);
+                    const auto base = blocksOf(defaultLanguages().outline(path, damaged).nodes);
+                    const auto view = blocksOf(defaultLanguages().outline(path, damaged, OutlineDetail::foldTargets).nodes);
+                    if (base != view) {
+                        CHECK_EQ(base, view);
+                        at = text.size();
+                        break;
+                    }
+                }
+            }
+        }
+        const auto rust = defaultLanguages().outline("a.rs", "impl W for &mut Foo {\n fn a() {}\n}\nimpl W for dyn Tr {\n fn b() {}\n}\nimpl<T> W for [T] {\n fn c() {}\n}\n");
+        CHECK_EQ(shape(rust.nodes), std::string("Foo::a 2-2-2-2;Tr::b 5-5-5-5;[T]::c 8-8-8-8;"));
+        const auto objc = defaultLanguages().outline("a.m", "@implementation Foo\n- (void)a:(int)x :(int)y {\n}\n@end\nint (*get(void))(int) {\n  return 0;\n}\n");
+        CHECK_EQ(shape(objc.nodes), std::string("Foo.a:: 2-2-3-3;get 5-5-6-7;"));
+    }
     return finish();
 }

@@ -160,7 +160,7 @@ attribute, a fence's info string). `Languages` treats a region as a small file: 
 content decides by the rules above. The region's blocks are placed inside the block that holds it, at the outer text's lines. JSON where script is
 expected is JSON only when the whole body parses as JSON; a media type nothing knows is left as text; nesting stops at three levels. A format says
 whether a region's blocks carry identities (a page's script does) or are only things to fold (a document's code examples). The providers of the
-identity-carrying regions are part of the outline's provider name (`treesitter-html@1+treesitter-javascript@1`), so a change in any of them is
+identity-carrying regions are part of the outline's provider name (`treesitter-html@1+treesitter-javascript@2`), so a change in any of them is
 reconciled and reported.
 
 Built: HTML (`script`, `style`), Markdown (fences, front matter). In HTML an element carries an identity when it has an `id`, is a landmark (`head`,
@@ -391,7 +391,8 @@ grammar objects add about 22 MB of code (C# and Objective-C 5 MB each, Swift and
 references every one, so a static link takes them all.
 
 **Limits.** Kotlin's grammar needs a line break before the `}` that closes a type body, so `class C { val x = 1 }` on one line reads as damaged. An `.mm`
-file is read by the Objective-C grammar, which does not read C++. A property with accessor bodies (C#, Swift, Kotlin) is a fold target, not a block.
+file is read by the Objective-C grammar, which does not read C++. A property with accessor bodies (C#, Swift, Kotlin) is a fold target, not a block. Blocks are
+whole lines, so of two functions written on one line only the first is a block.
 
 ## 5. Order of work
 

@@ -84,11 +84,21 @@ Name goName(TSNode node, std::string_view text)
     return name;
 }
 
+/// An `impl` is named by the type it is for, without references, pointers, generics or `dyn`; a tuple or slice keeps its written form.
 Name rustName(TSNode node, std::string_view text)
 {
     if (kindOf(node) != "impl_item") return fieldName(node, text);
-    const auto type = field(node, "type");
-    return {type, bare(sourceOf(type, text)), {}};
+    const auto written = field(node, "type");
+    auto type = written;
+    for (;;) {
+        const auto kind = kindOf(type);
+        const auto inner = kind == "reference_type" || kind == "pointer_type" || kind == "generic_type" ? field(type, "type")
+                           : kind == "dynamic_type" ? field(type, "trait")
+                                                    : TSNode{};
+        if (ts_node_is_null(inner)) break;
+        type = inner;
+    }
+    return {written, scan::collapse(sourceOf(type, text)), {}};
 }
 
 Name csharpName(TSNode node, std::string_view text)
@@ -153,16 +163,17 @@ Name objcName(TSNode node, std::string_view text)
     if (kind == "method_definition" || kind == "method_declaration") {
         Name name;
         for (auto child = ts_node_named_child(node, 0); !ts_node_is_null(child); child = ts_node_next_named_sibling(child)) {
+            if (kindOf(child) == "method_parameter") name.leaf += ':';   // a part with no keyword adds only its colon
             if (kindOf(child) != "identifier") continue;
             if (ts_node_is_null(name.at)) name.at = child;
             name.leaf += sourceOf(child, text);
-            if (kindOf(ts_node_next_named_sibling(child)) == "method_parameter") name.leaf += ':';
         }
         return name;
     }
     if (kind == "function_definition") {
         auto declarator = field(node, "declarator");
-        while (!ts_node_is_null(declarator) && kindOf(declarator) != "identifier") declarator = field(declarator, "declarator");
+        while (!ts_node_is_null(declarator) && kindOf(declarator) != "identifier")
+            declarator = kindOf(declarator) == "parenthesized_declarator" ? ts_node_named_child(declarator, 0) : field(declarator, "declarator");
         return written(declarator, text);
     }
     return written(namedChild(node, "identifier"), text);
@@ -327,6 +338,7 @@ void project(const Declarations& language, const Tree& tree, std::string_view te
     const auto order = [](const OutlineNode& a, const OutlineNode& b) { return a.first != b.first ? a.first < b.first : a.last > b.last; };
     std::ranges::stable_sort(out.nodes, order);
     std::ranges::stable_sort(extras, order);
+    detail::keepBlocksWhole(extras, out.nodes);
     if (detail::mergeOutlineTargets(out, std::move(extras))) out.partial = true;
 }
 

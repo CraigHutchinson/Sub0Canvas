@@ -131,8 +131,8 @@ void projectJavaScript(TSParser*, const Tree& tree, std::string_view text, Outli
     out.partial = damaged(tree);
     const auto lines = scan::splitViews(text);
     const bool targets = detail == OutlineDetail::foldTargets;
-    std::vector<OutlineNode> nodes;
-    if (targets) detail::leadingTargets(nodes, lines, kJavaScriptLeading);
+    std::vector<OutlineNode> extras;   // a block wins over a fold target of the same lines, so a class field that holds a function stays a block
+    if (targets) detail::leadingTargets(extras, lines, kJavaScriptLeading);
     walk(tree, [&](TSNode node) {
         const auto kind = kindOf(node);
         const bool method = kind == "method_definition";
@@ -156,20 +156,23 @@ void projectJavaScript(TSParser*, const Tree& tree, std::string_view text, Outli
         const int closer = braced ? endLine(body, lines.size()) : 0;
         const int bodyFrom = function && braced ? std::min(lineOf(ts_node_start_point(body)) + 1, closer) : 0;
         const std::string_view outline = type ? (typed.empty() ? "class" : typed) : declaration ? "declaration" : method ? "method" : "function";
-        nodes.push_back({.kind = std::string(outline), .name = name.leaf,
+        (function ? out.nodes : extras).push_back({.kind = std::string(outline), .name = name.leaf,
                          .qualifiedName = scopesOf(node, text) + name.path, .first = first, .last = last, .nameLine = nameLine,
                          .bodyFrom = bodyFrom, .bodyTo = bodyFrom ? closer : 0,
                          .signature = scan::collapse(lines[static_cast<std::size_t>(nameLine - 1)]), .children = {}, .closer = closer, .separator = "."});
     });
-    std::ranges::stable_sort(nodes, [](const OutlineNode& a, const OutlineNode& b) { return a.first != b.first ? a.first < b.first : a.last > b.last; });
-    if (detail::mergeOutlineTargets(out, std::move(nodes))) out.partial = true;
+    const auto order = [](const OutlineNode& a, const OutlineNode& b) { return a.first != b.first ? a.first < b.first : a.last > b.last; };
+    std::ranges::stable_sort(out.nodes, order);
+    std::ranges::stable_sort(extras, order);
+    detail::keepBlocksWhole(extras, out.nodes);
+    if (detail::mergeOutlineTargets(out, std::move(extras))) out.partial = true;
 }
 
 }  // namespace
 
 const OutlineProvider& detail::treeSitterJavaScriptProvider()
 {
-    static const syntax::Provider provider({"treesitter-javascript@1", tree_sitter_javascript, projectJavaScript});
+    static const syntax::Provider provider({"treesitter-javascript@2", tree_sitter_javascript, projectJavaScript});
     return provider;
 }
 

@@ -195,5 +195,6 @@ No function, type or behaviour is removed, and output is byte for byte the same.
   `-java@1`, `-csharp@1`, `-kotlin@1`, `-swift@1` and `-objc@1` ([BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 4.9). An index reconciles identities on the next
   update (R-BLK-10). Qualified names change to the language's own (`Parser.Term`, not `Parser::Term`, for a Go method; classes and namespaces are carried).
 * `.tsx` is the language `tsx`, not `typescript`. `.mts`, `.cts` and `.kts` are now recognised.
+* `treesitter-javascript@2`: a class field that holds a function stays a block in a folded view, and spans of damaged text stay inside the file.
 * The library links eight more grammars: about 22 MB more code at `-O2`.
 
