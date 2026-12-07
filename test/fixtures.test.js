@@ -25,7 +25,7 @@ test('fixtures are up to date with tools/gen-fixtures.mjs', () => {
 });
 
 test('the viewer scripts parse as classic scripts (they must run from file://)', () => {
-    for (const f of ['src/model.js', 'src/extensions.js', 'src/view.js', 'fixtures/demo.js']) new vm.Script(fs.readFileSync(path.join(root, f), 'utf8'), { filename: f });
+    for (const f of ['src/model.js', 'src/fold-model.js', 'src/extensions.js', 'src/view.js', 'fixtures/demo.js']) new vm.Script(fs.readFileSync(path.join(root, f), 'utf8'), { filename: f });
 });
 
 test('the bundled demo holds the same files as fixtures/demo', () => {

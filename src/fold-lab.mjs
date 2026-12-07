@@ -1,7 +1,8 @@
 import './block-reference.js';
-import { compactFoldRequests, foldActionInput, foldBackActions, foldBackFileActions, foldTerminalCommand, isFileAction, levelDrag } from './fold-lab-actions.mjs';
-import { combineSignatureRows, compactBlankRows } from './fold-lab-rows.mjs';
+import './fold-model.js';
 import { setupSavedViews } from './saved-views.mjs';
+const { compactFoldRequests, foldActionInput, foldBackActions, foldBackFileActions, foldRows, foldTerminalCommand, isFileAction, levelDrag,
+    parentTargets, rangeFor, rangePattern } = globalThis.S0Fold;
 const byId = (id) => document.getElementById(id);
 const controls = new Map();
 let savedViews, capabilities, current, inspectRequest, applied = [], selectedRange, selectedLevel, generation = 0;
@@ -120,8 +121,6 @@ function showStructure(result) {
     }
 }
 
-const rangePattern = /^\d+-\d+$/;
-
 /** The context menu of a block or line range of the open file; the lab reads working files, so a reference names no revision. */
 function referenceMenu(event, path, { target, first, last }) {
     if (String(window.getSelection())) return;
@@ -131,8 +130,8 @@ function referenceMenu(event, path, { target, first, last }) {
 
 function addAction(action) {
     if (applied.length >= 64) { status('Remove an applied action before adding another.'); return; }
-    applied.push({ action, order: nextActionOrder++, range: action.target ? rangeFor(action.target) ?? selectedRange : undefined,
-        parents: parentTargets(action.target) });
+    applied.push({ action, order: nextActionOrder++, range: action.target ? rangeFor(current, action.target) ?? selectedRange : undefined,
+        parents: parentTargets(current, action.target) });
     refresh();
 }
 
@@ -227,56 +226,39 @@ function show(result, invocation) {
     const activeLine = document.activeElement.closest('#rows .row')?.dataset.first;
     const scopes = result.structure?.scopes ?? [];
     const scopeByTarget = new Map(scopes.map((scope) => [scope.target, scope]));
-    const scopeByLine = new Map(scopes.filter((scope) => scope.last > scope.first).map((scope) => [scope.nameLine, scope]));
-    const displayed = compactBlankRows(combineSignatureRows(result.rows, scopes));
+    const displayed = foldRows(result);
     showStructure(result);
-    const rows = displayed.map((display) => {
-        const { row } = display;
-        const line = element('div', undefined, 'row ' + row.kind);
-        if (row.kind === 'notice') {
-            line.append(element('span'), element('code', row.text));
+    const rows = displayed.map((entry) => {
+        const { row, kind, first, last, range, lines, control } = entry;
+        const line = element('div', undefined, 'row ' + kind);
+        if (kind === 'notice') {
+            line.append(element('span'), element('code', entry.text));
             return line;
         }
-        const first = row.first ?? row.line;
-        const last = row.last ?? first;
-        const rangeTarget = first + '-' + last;
         line.dataset.first = first;
         line.dataset.last = last;
-        const lineLabel = first === last ? String(first) : first + '–' + last;
-        const wholeFile = row.target === result.path && first === 1 && last === result.structure?.lines;
-        const scoped = row.target && (wholeFile || row.target !== result.path);
-        const select = () => wholeFile ? selectTarget(result.path, undefined, undefined, row.level) :
-            selectTarget(scoped ? row.target : rangeTarget, first, last, row.level);
-        const displayLabel = row.signature ? display.first + '–' + last :
-            row.kind === 'source' && display.first !== display.last ? display.first + '–' + display.last : lineLabel;
-        const gutter = button(displayLabel, select);
+        const select = () => entry.wholeFile ? selectTarget(result.path, undefined, undefined, row.level) :
+            selectTarget(entry.scoped ? row.target : range, first, last, row.level);
+        const gutter = button(entry.label, select);
         gutter.className = 'gutter';
-        gutter.setAttribute('aria-label', 'Select ' + (row.kind === 'fold' ? 'lines ' : 'line ') + lineLabel);
-        if (display.first !== (row.displayFirst ?? first) || display.last !== last) {
-            gutter.title = 'Includes adjacent blank source lines';
-        }
+        gutter.setAttribute('aria-label', 'Select ' + (kind === 'fold' ? 'lines ' : 'line ') + lines);
+        if (entry.includesBlank) gutter.title = 'Includes adjacent blank source lines';
         const actions = element('div', undefined, 'row-actions');
-        const scope = row.kind === 'source' ? scopeByLine.get(row.line) : scopeByTarget.get(row.target);
-        if (wholeFile || (scope && !rangePattern.test(scope.target))) {
-            const name = wholeFile ? 'file' : scope.name || scope.kind;
-            const level = wholeFile ? result.structure.level : scope.level ?? row.level;
-            const selectScope = wholeFile ? select : () => selectTarget(scope.target, scope.first, scope.last, level);
-            addLevelPicker(actions, selectScope, level, name);
-            if (row.kind === 'source') line.classList.add('scope-heading');
-        } else if (row.kind === 'fold') {
-            const reveal = button('Reveal', () => { selectTarget(rangeTarget, first, last); revealRange(); });
-            reveal.setAttribute('aria-label', 'Reveal lines ' + lineLabel);
+        if (control?.kind === 'level') {
+            const selectScope = entry.wholeFile ? select : () => selectTarget(control.target, control.first, control.last, control.level);
+            addLevelPicker(actions, selectScope, control.level, control.name);
+            if (kind === 'source') line.classList.add('scope-heading');
+        } else if (control?.kind === 'reveal') {
+            const reveal = button('Reveal', () => { selectTarget(range, first, last); revealRange(); });
+            reveal.setAttribute('aria-label', 'Reveal lines ' + lines);
             actions.append(reveal);
         }
-        const text = row.signature ?? (row.role === 'file-content' ? 'File content' : row.text);
-        line.append(gutter, element('code', text), actions);
-        // The scope the row names, else the innermost one that holds it, else its own lines.
-        const holder = scope ?? scopes.findLast((candidate) => candidate.first <= first && candidate.last >= last) ?? { target: rangeTarget, first, last };
-        line.oncontextmenu = (event) => referenceMenu(event, result.path, holder);
+        line.append(gutter, element('code', entry.text), actions);
+        line.oncontextmenu = (event) => referenceMenu(event, result.path, entry.holder);
         return line;
     });
     byId('rows').replaceChildren(...rows);
-    const focused = displayed.findIndex((display) => contains(display, Number(activeLine)));
+    const focused = displayed.findIndex(({ display }) => contains(display, Number(activeLine)));
     rows[focused]?.querySelector('.gutter').focus({ preventScroll: true });
     byId('applied').replaceChildren(...applied.map(({ action, order }, index) => {
         const scope = capabilities.choices.apply.find(({ value }) => value === action.scope)?.label;
@@ -428,31 +410,10 @@ async function refresh() {
     }
 }
 
-function rangeFor(target) {
-    if (target === current?.path && current.structure?.lines) return { first: 1, last: current.structure.lines };
-    const match = /^(\d+)-(\d+)$/.exec(target);
-    if (match) return { first: Number(match[1]), last: Number(match[2]) };
-    const scopes = current?.structure?.scopes ?? [];
-    const exact = scopes.find((scope) => scope.target === target);
-    const named = scopes.filter((scope) => scope.name === target);
-    const row = exact ?? (named.length === 1 ? named[0] : undefined) ??
-        current?.rows.find((row) => row.kind === 'fold' && row.target === target);
-    return row ? { first: row.first, last: row.last } : undefined;
-}
-
-function parentTargets(target) {
-    const scopes = current?.structure?.scopes;
-    const scope = scopes?.find((candidate) => candidate.target === target);
-    if (!scope) return undefined;
-    const result = [];
-    for (let index = scope.parent; index !== undefined; index = scopes[index].parent) result.push(scopes[index].target);
-    return result;
-}
-
 async function perform(id) {
     const target = value('target').trim();
     if (id === 'refold') {
-        const range = selectedRange ?? rangeFor(target);
+        const range = selectedRange ?? rangeFor(current, target);
         const path = value('file');
         if (!target || target === path) { foldBackFile(); return; }
         const index = applied.findLastIndex((entry) => entry.action.target === target ||

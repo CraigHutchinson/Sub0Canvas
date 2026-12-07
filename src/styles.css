@@ -141,11 +141,12 @@ h3 { font-size: 13px; margin: 18px 0 6px; }
 .trow .tcount { font-size: 11px; padding: 0 6px; border-radius: 999px; background: var(--hover); color: var(--accent); }
 .code { padding: 8px 0 40px; background: var(--code-bg); overflow: auto; }
 .code > p { margin: 4px 16px; }
-.foldbar { padding: 0 16px 6px; font-size: 12px; color: var(--muted); }
-.foldrow { display: block; width: 100%; white-space: nowrap; padding: 0 0 0 64px; border: 0; background: transparent; color: var(--muted); cursor: pointer; text-align: left;
-  font-family: var(--mono); font-size: 12.5px; line-height: 1.6; }
+.foldbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 16px 6px; font-size: 12px; color: var(--muted); }
+.foldrow { border: 0; padding: 0; background: transparent; color: var(--muted); cursor: pointer; text-align: left; font: inherit; }
 .foldrow:hover { background: var(--hover); }
 .line { display: grid; grid-template-columns: 48px 16px 1fr; white-space: pre; font-family: var(--mono); font-size: 12.5px; line-height: 1.6; }
+.line.foldline { grid-template-columns: 64px 16px 1fr auto; }
+.foldline select { position: sticky; right: 8px; font-size: 11px; }
 .line .ln { color: var(--muted); text-align: right; padding-right: 8px; user-select: none; }
 .line .gut { color: var(--lc, var(--muted)); text-align: center; font-size: 10px; }
 .line.inblock { box-shadow: inset 3px 0 0 var(--line); cursor: pointer; }

@@ -18,11 +18,11 @@ first view. Whether the cost is Git CLI process start or session work is not yet
 ## Left
 
 Sizes: small (Haiku-class), medium (Sonnet-class). Each step is one session and one change. Write each behavioural test and see it fail before
-the change. The decision half of VC9 is independent. VC10 needs the front door's FD6.
+the change. VC9 is independent. VC10 needs the front door's FD6.
 
 | # | step | size | the check that proves it |
 |---|---|---|---|
-| VC9 | **Fold-lab convergence**: the shell's code pane gains a folding mode over the lab's row model (`src/fold-lab-rows.mjs`, `fold-lab-actions.mjs`). The lab page becomes a sample host. Separately, take an Opus-reviewed decision on the saved-view catalog's store: today `tools/view-catalog.mjs` is a JavaScript log with HMAC cursors, outside C++ and Fabric | medium | `test/fold-lab.test.js` scenarios pass against the shell host; a DECISIONS row for the catalog |
+| VC9 | **The saved-view catalog's store** (the folding half is built: the shell and the lab draw `src/fold-model.js`): have the [provisional choice](../DECISIONS.md#provisional-choices-open-for-reassessment) reviewed by Opus, as asked, and act on it. Today `tools/view-catalog.mjs` is a JavaScript log with HMAC cursors, outside C++ and Fabric | small | the DECISIONS row is reviewed |
 | VC10 | **Edit seam before V3**: one edit as a typed command through the provider (FD6's envelope), bound to the pinned base revision and refused when stale. Run the [`comment-survives-edit` scenario](../AUTHORING.md#6-scripted-scenarios-the-tests-and-the-way-to-multi-user) on the lazy provider | medium | the scenario passes; a stale-base edit returns a structured refusal |
 
 ### Remove, merge, keep, build
@@ -32,10 +32,9 @@ the change. The decision half of VC9 is independent. VC10 needs the front door's
   * Later, the `/outline` route. Remove it once [NATIVE_PROTOCOL.md](../NATIVE_PROTOCOL.md)'s live-delivery comparison has run or been closed. Until then, its only clients are `wasm/browser.mjs` and its test.
 * **Merge**:
   * The native workers behind `tools/serve.mjs` (`browse`, `scope provider`, `fold --request`, `view`, `snapshot`, `history`) into one worker speaking the shared envelope. This is the first cut of `sub0canvas serve` (AUTHORING.md section 3).
-  * The lab's folding UI into the shell (VC9).
-  * The saved-view catalog into the C++ and Fabric store (decision in VC9).
+  * The saved-view catalog into the C++ and Fabric store (when the [provisional choice](../DECISIONS.md#provisional-choices-open-for-reassessment) says so; VC9).
 * **Keep as sample, lab or test**:
-  * `fold-lab.html` and `fixtures/fold-lab/` stay a lab until VC9.
+  * `fold-lab.html` and `fixtures/fold-lab/` stay a lab: the shell has the folding, the lab keeps the saved views, targets, budget and raw commands.
   * `wasm/outline.html` stays an opt-in experiment.
   * `?extension=fixture`, `fixtures/front-door/`, `fixtures/demo.js`.
   * The K0 and walk harnesses.

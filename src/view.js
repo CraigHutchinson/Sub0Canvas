@@ -12,6 +12,7 @@ function mountCanvasViewer(host, options = {}) {
     const browser = document.defaultView;
     const M = browser.S0Model;
     const Ref = browser.S0BlockRef;
+    const Fold = browser.S0Fold;
     const compileExtensions = browser.S0CanvasExtensions.compile;
     const hostExtensions = compileExtensions(options.extensions ?? []);
     let extensions = hostExtensions;
@@ -34,7 +35,7 @@ function mountCanvasViewer(host, options = {}) {
     part('load-demo').hidden = !demo;
     part('drop').hidden = true;
 
-    const documentView = () => ({ turn: 0, centre: 'code', file: '', block: '', item: '', a: 0, fix: '', trace: '', unified: '', fold: '', unfolded: [] });
+    const documentView = () => ({ turn: 0, centre: 'code', file: '', block: '', item: '', a: 0, fix: '', trace: '', unified: '', fold: '', foldApply: 'target', folds: [] });
     let contextProblem = '';
     const state = { docs: [], doc: null, docIdx: 0, page: '', ...documentView(), open: new Set(), connection: null, events: [], streams: [] };
 
@@ -195,27 +196,71 @@ function mountCanvasViewer(host, options = {}) {
         while (repo?.pending.size) await Promise.all(repo.pending.values());
     }
 
-    const foldLevels = ['full', 'declarations', 'context', 'names'];
+    // Folding (src/fold-model.js): the source plans the view; `state.folds` is the reader's actions on it, per file. A level of '' is the plain source.
+    const foldLevels = [['', 'full'], ['declarations', 'declarations'], ['signatures', 'context'], ['names', 'names'], ['line', 'one line']];
+    const scopeLevels = [['line', 'Line'], ['names', 'Names'], ['signatures', 'Context'], ['declarations', 'Decls'], ['full', 'Full']];
+    const applyScopes = [['target', 'the scope'], ['children', 'its children'], ['subtree', 'all inside it']];
+    const actionsOn = (path) => state.folds.filter((entry) => entry.path === path);
 
-    /** The open file folded by the source at the chosen level, or null while it is being read. */
+    /** The open file folded by the source, or null with what to say while there is none. */
     function foldedView(path) {
         const mine = repo;
-        const targets = state.unfolded.filter((open) => open.path === path).map((open) => open.target).slice(-64);
-        const key = `fold:${JSON.stringify([path, state.fold, targets])}`;
-        if (mine.folds.has(key)) return { rows: mine.folds.get(key) };
+        const actions = actionsOn(path).map((entry) => entry.action);
+        const key = `fold:${JSON.stringify([path, state.fold, actions])}`;
+        if (mine.folds.has(key)) return { view: mine.folds.get(key) };
         const { text } = turn().files[path];
         readOnce(key, async () => {
-            const view = await mine.source.fold({ path, text, level: state.fold, requests: targets.map((target) => ({ target, fold: 'full' })),
-                signal: lifetime.signal });
-            mine.folds.set(key, view.rows);
+            mine.folds.set(key, await mine.source.fold({ path, text, level: state.fold, structure: true,
+                requests: actions.map((action) => Fold.foldActionInput(path, action)), signal: lifetime.signal }));
         });
-        return { rows: null, message: mine.failed.get(key) ?? 'Folding…' };
+        return { view: null, message: mine.failed.get(key) ?? 'Folding…' };
     }
 
-    function foldBar() {
-        return h('div', { key: 'foldbar', class: 'foldbar' }, h('label', null, 'Show ',
-            h('select', { 'aria-label': 'Folding level', onchange: (e) => set({ fold: e.currentTarget.value === 'full' ? '' : e.currentTarget.value, unfolded: [] }) },
-                foldLevels.map((level) => h('option', { key: level, value: level, selected: (state.fold || 'full') === level }, level)))));
+    function addFold(path, view, action) {
+        if (actionsOn(path).length >= 64) return;   // what one folding request takes
+        set({ folds: [...state.folds, { path, action, range: Fold.rangeFor(view, action.target), parents: Fold.parentTargets(view, action.target) }] });
+    }
+
+    function keepFolds(path, kept) {
+        set({ folds: [...state.folds.filter((entry) => entry.path !== path), ...kept] });
+    }
+
+    const choice = (label, entries, selected, onchange) => h('select', { 'aria-label': label, onchange: (e) => onchange(e.currentTarget.value) },
+        entries.map(([value, text]) => h('option', { key: value, value, selected: value === selected }, text)));
+
+    function foldBar(path) {
+        const actions = actionsOn(path);
+        return h('div', { key: 'foldbar', class: 'foldbar' },
+            h('label', null, 'Show ', choice('Folding level', foldLevels, state.fold, (fold) => set({ fold, folds: [] }))),
+            state.fold ? [
+                h('label', null, ' Apply a level to ', choice('Apply a level to', applyScopes, state.foldApply, (foldApply) => set({ foldApply }))),
+                h('button', { class: 'btn small', title: 'Undo the last folding change', disabled: !actions.length,
+                    onclick: () => keepFolds(path, Fold.foldBackActions(actions, actions.length - 1, path)) }, 'Undo'),
+                h('button', { class: 'btn small', title: 'Fold the file back to its summary', disabled: !actions.length,
+                    onclick: () => keepFolds(path, Fold.foldBackFileActions(actions, path)) }, 'Fold back')] : null);
+    }
+
+    function foldedRows(path, view, sel) {
+        const setLevel = (target, level, scope) => addFold(path, view, { kind: 'setFoldLevel', target, level, scope });
+        const reveal = (target) => addFold(path, view, { kind: 'revealSourceRange', target });
+        return Fold.foldRows(view).map((entry, i) => {
+            if (entry.kind === 'notice') return h('p', { key: `notice:${i}`, class: 'muted' }, entry.text);
+            const { control, first, last, holder } = entry;
+            const block = M.blockAt(state.doc, state.turn, path, first);
+            const open = () => (control?.kind === 'level' ? setLevel(control.target, 'full', 'target') : reveal(entry.range));
+            const menu = (event) => {
+                if (String(window.getSelection())) return;
+                const revision = turn().files[path]?.revisionId;
+                Ref.menu(event, [{ label: 'Copy block reference', run: () => Ref.copy(Ref.reference(path, holder.target, holder.first, holder.last, revision)) }]);
+            };
+            return h('div', { key: `${entry.kind}:${first}-${last}`, class: `line foldline ${block && block.id === sel.block?.id ? 'sel' : ''}`,
+                    'data-line': first, oncontextmenu: menu },
+                h('span', { class: 'ln' }, entry.label), h('span', { class: 'gut' }, ''),
+                entry.kind === 'fold' ? h('button', { class: 'foldrow', title: `Open lines ${entry.lines}`, onclick: open }, `▸ ${entry.text || entry.row.target}`)
+                    : h('code', { onclick: block ? () => set({ block: block.id }) : undefined }, entry.text || ' '),
+                control?.kind === 'level' ? choice(`Summary level for ${control.name}`, scopeLevels, control.level,
+                    (level) => setLevel(control.target, level, state.foldApply)) : null);
+        });
     }
 
     /** What the code pane says instead of lines, for a repository's file. */
@@ -1599,23 +1644,11 @@ function mountCanvasViewer(host, options = {}) {
         // A repository's source may fold the open file: its rows replace the lines.
         let shown = rows;
         if (doc.lazy && !note && repo?.source.fold) {
-            const folded = state.fold ? foldedView(path) : null;
-            if (folded) {
-                shown = !folded.rows ? [h('p', { key: 'folding', class: 'muted', role: 'status' }, folded.message)] : folded.rows.map((row, i) => {
-                    if (row.kind === 'fold') {
-                        return h('button', { key: `fold:${row.target}:${row.first}`, class: 'foldrow',
-                            onclick: () => set({ unfolded: [...state.unfolded, { path, target: row.target }] }) },
-                            `▸ ${row.text || row.target} · ${row.first}-${row.last}`);
-                    }
-                    if (row.kind === 'notice') return h('p', { key: `notice:${i}`, class: 'muted' }, row.text);
-                    const holder = M.blockAt(doc, state.turn, path, row.line);
-                    return h('div', { key: row.line, class: `line ${holder ? 'inblock' : ''} ${holder && holder.id === sel.block?.id ? 'sel' : ''}`,
-                        'data-line': row.line, onclick: holder ? () => set({ block: holder.id }) : undefined,
-                        oncontextmenu: holder ? (e) => blockMenu(e, holder) : undefined },
-                        h('span', { class: 'ln' }, row.line), h('span', { class: 'gut' }, ''), h('code', null, row.text || ' '));
-                });
+            if (state.fold) {
+                const folded = foldedView(path);
+                shown = folded.view ? foldedRows(path, folded.view, sel) : [h('p', { key: 'folding', class: 'muted', role: 'status' }, folded.message)];
             }
-            shown = [foldBar(), ...shown];
+            shown = [foldBar(path), ...shown];
         }
         const centre = part('centre');
         const prev = centre.querySelector('.code');

@@ -150,7 +150,7 @@ test('budget reclamation preserves the requested body in file and saved projecti
 });
 
 test('terminal words and compact interchange produce the same view', { skip: !exe && 'build the native CLI' }, async (t) => {
-    const { foldActionInput, foldTerminalCommand } = await import('../src/fold-lab-actions.mjs');
+    const { foldActionInput, foldTerminalCommand } = require('../src/fold-model.js');
     const path = 'src/routes.py';
     const file = 'fixtures/fold-lab/sample/' + path;
     const origin = await startCanvasServer(t, exe);
@@ -211,7 +211,7 @@ test('raw line numbers vary without changing the folded rows', { skip: !exe && '
 });
 
 test('compact replay drops cancelled settings and preserves hidden child choices', { skip: !exe && 'build the native CLI' }, async (t) => {
-    const { compactFoldRequests } = await import('../src/fold-lab-actions.mjs');
+    const { compactFoldRequests } = require('../src/fold-model.js');
     const origin = await startCanvasServer(t, exe);
     const path = 'src/routes.py';
     const view = async (requests) => (await request(origin, { path, mode: 'cli', level: 'signatures', structure: true, requests })).json();
@@ -269,7 +269,7 @@ test('the Route outline exposes imports and class members with planner addresses
     assert.deepEqual(members.map(({ name }) => name), ['__init__', 'itinerary', 'reverse']);
     const detailed = await view({ ...input, requests: [{ kind: 'detail', target: 'Route' }] });
     assert.ok(detailed.rows.some((row) => row.kind === 'source' && row.line === 11 && row.text.includes('def itinerary')));
-    const { combineSignatureRows } = await import('../src/fold-lab-rows.mjs');
+    const { combineSignatureRows } = require('../src/fold-model.js');
     const compact = combineSignatureRows(detailed.rows, detailed.structure.scopes);
     const itinerary = compact.find((row) => row.kind === 'fold' && row.target === members[1].target);
     assert.equal(itinerary.displayFirst, 11);
@@ -290,7 +290,7 @@ test('the Route outline exposes imports and class members with planner addresses
 });
 
 test('adjacent blank lines use one display row without changing source or fold coordinates', async () => {
-    const { compactBlankRows } = await import('../src/fold-lab-rows.mjs');
+    const { compactBlankRows } = require('../src/fold-model.js');
     const source = (line, text = '') => ({ kind: 'source', line, text });
     const folded = { kind: 'fold', first: 6, last: 10, target: 'example' };
     const rows = [source(1), source(2, 'hello'), { kind: 'fold', first: 3, last: 4, blank: true }, source(5, 'world'),
@@ -356,7 +356,7 @@ test('root Unfold shows context while Full unfold opens descendants recursively'
 });
 
 test('folding back the file restores its previous summary after unfolding descendants', { skip: !exe && 'build the native CLI' }, async (t) => {
-    const { foldBackActions, foldBackFileActions } = await import('../src/fold-lab-actions.mjs');
+    const { foldBackActions, foldBackFileActions } = require('../src/fold-model.js');
     const origin = await startCanvasServer(t, exe);
     const path = 'src/routes.py';
     const input = { mode: 'cli', path, level: 'line', structure: true };
@@ -425,7 +425,7 @@ test('Markdown local prose and child headings have separate detail, even at a co
     assert.equal(view([{ kind: 'adjust', target: guide.target, steps: 1, fromLevel: 'line' }], mixed).rows.some(
         (row) => row.kind === 'notice'), false);
 
-    const { foldBackActions } = await import('../src/fold-lab-actions.mjs');
+    const { foldBackActions } = require('../src/fold-model.js');
     const range = { first: 1, last: outline.lines };
     const parent = { action: { target: 'parent' }, range, parents: [] };
     const nested = { action: { target: 'nested' }, range, parents: ['parent'] };
@@ -474,7 +474,7 @@ test('application scope preserves hidden child levels and adjusts them from one 
 });
 
 test('level drag samples signed steps on independent level and application axes', async () => {
-    const { levelDrag } = await import('../src/fold-lab-actions.mjs');
+    const { levelDrag } = require('../src/fold-model.js');
     assert.equal(levelDrag(2, 1, 12, -14, 5, 3), undefined);
     assert.deepEqual(levelDrag(1, 0, 60, 30, 5, 3), { level: 3, apply: 1 });
     assert.deepEqual(levelDrag(2, 1, -32, 200, 5, 3), { level: 1, apply: 2 });

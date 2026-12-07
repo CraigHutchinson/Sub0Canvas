@@ -114,7 +114,8 @@ The page uses classic scripts, not ES modules, so it runs when opened straight f
 
 ### Interactive folding lab
 
-A lab for the folding model and saved views, not a product page; its folding mode moves into the Canvas viewer ([one viewer](docs/sessions/viewer-consolidation.md) VC9).
+A lab for the folding model and saved views, not a product page. The Canvas viewer folds a repository's files the same way (`index.html?repo=`): choose a level
+above the code, give one scope another level, open a folded row, then undo or fold back.
 
 Build the CLI, run `npm run serve`, and open the [folding lab](http://127.0.0.1:8765/fold-lab.html).
 It opens a small route-planning project with Python, CMake and Markdown files. Choose a folder and file on the left, change

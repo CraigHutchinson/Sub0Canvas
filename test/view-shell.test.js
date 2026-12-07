@@ -6,17 +6,19 @@ const path = require('node:path');
 const { once } = require('node:events');
 const { createServer } = require('node:http');
 const { blobId, fileRef } = require('../tools/format/layered_doc.js');
-const { readEntries } = require('./support.js');
+const { readEntries, builtTool } = require('./support.js');
+const { execFileSync } = require('node:child_process');
 const { compile: compileExtensions, compileViewSpec, projectViewRows } = require('../src/extensions.js');
 const { layoutGraph } = require('../src/graph.js');
 const test = require('node:test');
+const foldTool = builtTool('sub0canvas', 'SUB0CANVAS_EXE');
 const vm = require('node:vm');
 
 function loadViewer() {
     const browser = Object.assign(new EventTarget(), { AbortController, URLSearchParams, TextEncoder, TextDecoder, setTimeout, clearTimeout });
     browser.window = browser;
     const context = vm.createContext(browser);
-    for (const file of ['model.js', 'block-reference.js', 'provider.js', 'extensions.js', 'graph.js', 'view.js']) {
+    for (const file of ['model.js', 'block-reference.js', 'fold-model.js', 'provider.js', 'extensions.js', 'graph.js', 'view.js']) {
         const filename = require.resolve('../src/' + file);
         vm.runInContext(fs.readFileSync(filename, 'utf8'), context, { filename });
     }
@@ -1690,35 +1692,71 @@ test('the browse provider opens one pinned session and reopens it after it idles
     ]);
 });
 
-test('a repository file folds through its source, and a fold row opens that target', async () => {
+test('a repository file folds through its source: a fold row opens it, a scope takes a level, and folding back undoes', async () => {
     const browser = loadViewer();
     const { host, part } = makeHost(browser);
     const asked = [], folded = [];
-    const source = { ...repositorySource(asked), fold: async ({ path, level, requests }) => {
-        folded.push([path, level, Array.from(requests, (request) => request.target)]);
-        return { rows: requests.length ? [{ kind: 'source', line: 2, text: '  return 1;' }]
-            : [{ kind: 'source', line: 1, text: 'int add() {' }, { kind: 'fold', first: 2, last: 2, target: 'add', text: 'add' }] };
+    const scope = { kind: 'function', name: 'add', target: 'add', first: 1, nameLine: 1, last: 3, level: 'declarations' };
+    const source = { ...repositorySource(asked), fold: async ({ path, level, structure, requests }) => {
+        folded.push([path, level, structure, JSON.stringify(Array.from(requests))]);
+        const closed = !requests.length || requests.at(-1).fold !== 'full';
+        return { path, structure: { lines: 3, scopes: [scope] }, rows: closed
+            ? [{ kind: 'source', line: 1, text: 'int add() {' }, { kind: 'fold', first: 2, last: 2, target: 'add', text: 'add' }]
+            : [{ kind: 'source', line: 2, text: '  return 1;' }] };
     } };
     const viewer = browser.S0CanvasViewer.mount(host, { repository: source });
     await viewer.settled();
     part('centre').querySelector('button[title="copy.cpp"]').click();
     await viewer.settled();
     assert.deepEqual(folded, []);
+    const choose = async (selector, value) => {
+        part('centre').querySelector(selector).onchange({ currentTarget: { value } });
+        await viewer.settled();
+    };
+    const press = async (selector) => { part('centre').querySelector(selector).click(); await viewer.settled(); };
 
-    part('centre').querySelector('select').onchange({ currentTarget: { value: 'declarations' } });
-    await viewer.settled();
-    assert.deepEqual(folded, [['copy.cpp', 'declarations', []]]);
+    await choose('select[aria-label="Folding level"]', 'declarations');
+    assert.deepEqual(folded, [['copy.cpp', 'declarations', true, '[]']]);
     assert.doesNotMatch(part('centre').textContent, /return 1;/);
-    part('centre').querySelector('button.foldrow').click();
-    await viewer.settled();
-    assert.deepEqual(folded[1], ['copy.cpp', 'declarations', ['add']]);
+    await press('button.foldrow');
+    assert.equal(folded[1][3], '[{"target":"add","fold":"full"}]');
     assert.match(part('centre').textContent, /return 1;/);
+    await press('button[title="Undo the last folding change"]');
+    assert.doesNotMatch(part('centre').textContent, /return 1;/);
 
-    part('centre').querySelector('select').onchange({ currentTarget: { value: 'full' } });
-    await viewer.settled();
-    assert.equal(folded.length, 2);
+    await choose('select[aria-label="Apply a level to"]', 'subtree');
+    await choose('select[aria-label="Summary level for add"]', 'names');
+    assert.equal(folded.at(-1)[3], '[{"target":"copy.cpp#add/**","fold":"names"}]');
+
+    await choose('select[aria-label="Folding level"]', '');
     assert.match(part('centre').textContent, /int add\(\)/);
+    assert.equal(part('centre').querySelector('button.foldrow'), null);
     viewer.destroy();
+});
+
+test('every folding lab scenario shows in the shell', { skip: !foldTool && 'build the native CLI' }, async () => {
+    const { scenarios } = require('../fixtures/fold-lab/capabilities.json');
+    const sample = path.join(__dirname, '../fixtures/fold-lab/sample');
+    for (const { label, request, expect } of scenarios) {
+        const browser = loadViewer();
+        const { host, part } = makeHost(browser);
+        const text = fs.readFileSync(path.join(sample, request.path), 'utf8');
+        const planned = JSON.parse(execFileSync(foldTool, ['fold', '--request'], { input: JSON.stringify({ ...request, text, structure: true }) }));
+        const viewer = browser.S0CanvasViewer.mount(host, { repository: {
+            open: async () => ({ revisionId: 'f'.repeat(40) }),
+            tree: async () => ({ entries: [{ name: 'sample', kind: 'file', textId: 't' }], next: null }),
+            file: async () => ({ textId: 't', text, next: null }),
+            blocks: async () => ({ textId: 't', entries: [], next: null }),
+            fold: async () => ({ ...planned, path: 'sample' }),
+        } });
+        await viewer.settled();
+        part('centre').querySelector('button[title="sample"]').click();
+        await viewer.settled();
+        part('centre').querySelector('select[aria-label="Folding level"]').onchange({ currentTarget: { value: 'signatures' } });
+        await viewer.settled();
+        assert.ok(part('centre').textContent.includes(expect.contains), label);
+        viewer.destroy();
+    }
 });
 
 test('the walk source reads ahead and replays a walk without a request', async () => {
