@@ -159,7 +159,7 @@ is VC6 and VC7.
    The [C++ coverage audit](TESTING.md#c-coverage-audit-2026-11-28) records the current findings. Settle the receiving checks at their slices using the [follow-up brief](sessions/cpp-coverage-follow-up.md).
 4. **Mock-squad leftovers** ([MOCK_SQUAD.md](MOCK_SQUAD.md) section 4.1): a pinned actor's reads show the pin; an `advance` that lands edits through the loop; views with claims; fork; atomic land over two base revisions; `advance` with a moved held block; the inbox half of B2.
    Regenerate `fixtures/mock` only for an intended byte change, with an "identical modulo" check.
-5. **Views and sessions, the limits** ([VIEWS.md](VIEWS.md) section 8): the quick ones as tests or `SessionPolicy` data, one at a time; the ones that need design (a per-scope change index, a canvas undo, paging inside a form) after. The channel (R-PIN-8, with Fabric W4), presence
+5. **Views and sessions, the limits** ([VIEWS.md](VIEWS.md) section 8): what is left needs design (a per-scope change index, a canvas undo, paging inside a form). The channel (R-PIN-8, with Fabric W4), presence
    and peer patches (R-PIN-13) stay planned; the seams are in place.
 6. **Sub0Fabric** (its own repository; F0 is lifted and CI is green): W2's rest (the read-only Sub0Log codec adapter, the budgets as benchmarks), **W3** the `query-1` protocol and the projection shared with `layeredJson`, with transport-independent contract tests;
    **W4** the transports: the `IHttpFront` / `IHttpClient` seam, implementation A (Sub0Squad's HTTP/1.1 lifted onto Platform `net`, plus SSE), implementation B (Boost.Beast), the HTTP/2 route ([DECISIONS.md](DECISIONS.md) section 9); Canvas itself stays free of I/O (R-BB-7);
@@ -233,3 +233,17 @@ is VC6 and VC7.
 26. **Production-readiness naming review** (owner, 2026-12-06). Consider **Mylar** as a candidate name for Sub0Canvas when the project is ready
     for production consideration. The name decision is open. At that review, assess name availability and the impact on repository links,
     packages, CLI names, and consumers. Any rename depends on the review and an explicit decision.
+
+## Cleanup rounds still wanted
+
+Not done, and each its own change. Findings with a reviewer's name are in [Open review findings](#open-review-findings).
+
+* **Review what has not been:** the list under that table, and this session's changes by a second reader.
+* **After pull request 31:** items 17c and 17f (`app/` stops including private `lib/src` headers; `app/` tests leave the requirement-test loop), and
+  item 18(b)'s headers that include more than they use.
+* **Needs another repository:** 17d and 17e (Sub0Platform's process runner and MSVC support), 18(c) (Sub0Perf), and listing `FileLog`'s batch append in
+  Sub0Fabric's contract section 8.
+* **Needs the owner:** the decisions in the findings table (graph pixel bound, item identity name, `detailFormat`, the no-lost-commit rule), the
+  two-clone review round ([package 08](sessions/agent-review/README.md)), and a timing baseline after the backbone.
+* **Local server:** the per-session token for routes that start a process or change state.
+
