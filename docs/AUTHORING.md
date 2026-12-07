@@ -1,6 +1,6 @@
 # The authoring tool: the viewer becomes where people and agents work on a document
 
-Status: **design** (2026-11-18); built so far: `sub0canvas snapshot` and `tools/serve.mjs` (V0 in part), the pure query layer ([QUERY.md](QUERY.md), V1a-q), views and sessions ([VIEWS.md](VIEWS.md)) and the interactivity benchmark ([K0.md](K0.md)); the server process, the page's windowing and everything from V1 on are not. It answers the owner's direction of 2026-11-18 ([DIRECTION.md](DIRECTION.md)
+Status: **design** (2026-11-18); what is built is in [RESUME.md](RESUME.md). Not built: the `sub0canvas serve` process, the page's windowing and everything from V1 on. The transport arrangement below is provisional ([DECISIONS.md](DECISIONS.md) section 9, "Which process serves the viewer"). It answers the owner's direction of 2026-11-18 ([DIRECTION.md](DIRECTION.md)
 section 4): the interactive viewer is the **first use case to invest in**, extended into a Markdown, code and GitHub-like authoring tool in which a
 person can test, validate, push and respond on a document that later becomes multi-user, with scripted scenarios as its tests; and **Sub0Canvas's own
 design work is its first document**. Use case U7 ([USE_CASES.md](USE_CASES.md)); requirements R-AUTH ([REQUIREMENTS.md](REQUIREMENTS.md)); the
@@ -51,7 +51,7 @@ short view. The rule (R-AUTH-1): **a view is bounded by attention, not by the da
 * **One process owns the document** (BACKBONE.md section 4, rule 1): `sub0canvas serve`, a new executable in this repository linking the library.
   It speaks **JSON lines over stdio**, LSP-like: each request is a command (an event to append, R-BB-8) or a query (an inbox, a view, a range of
   history). The library stays pure; the executable does the I/O (files, the clock, running checks).
-* **The bridge** (`tools/serve.mjs`, Node, no dependencies, grown from today's static and git-backed server) serves the page, forwards requests to the
+* **The bridge** (`tools/serve.mjs`, Node, no dependencies, grown from today's static and git-backed server; provisional until Fabric W4's native HTTP front replaces it, [DECISIONS.md](DECISIONS.md) section 5) serves the page, forwards requests to the
   process, and pushes updates to the page as server-sent events. It binds `127.0.0.1` only and requires a per-session token in every request, so
   another local web page cannot drive it.
 * **Why not a JavaScript store**: the store's rules (identity, reconciliation by key, claims) must have one implementation, or the viewer and the
@@ -177,7 +177,7 @@ Scenarios are the L2 rung of TESTING.md for this track: deterministic (a passed 
 with two people and an agent is how C1 (multi-user review) is tested long before two real people use it.
 
 The [Web viewer](../README.md#web-viewer-for-layered-documents) opens JSON bundles and provides the layer, anchor and history workflows.
-A separate [Web Git browser](GIT_SOURCE.md#pinned-browse-sessions) opens pinned Git revisions for read-only file and block navigation.
+A separate [Web Git browser](GIT_SOURCE.md#pinned-browse-sessions) opens pinned Git revisions for read-only file and block navigation; it is a spike that the Canvas viewer absorbs ([one viewer](sessions/viewer-consolidation.md)).
 The [native Qt viewer](GIT_SOURCE.md#native-desktop-viewer) also browses pinned revisions through the typed C++ session API. These Git viewers
 provide the browse workflow that precedes the authoring slices below. The binary block table is a scoped read projection for exchange across
 a process or file boundary. See [Git replay and frontends](BACKBONE.md#git-replay-and-frontends).
@@ -189,7 +189,7 @@ Each slice is used (by the owner, on this repository) before the next is built.
 | slice | what is built | check |
 |---|---|---|
 | **V0** a worktree snapshot | the `sub0canvas` executable with `snapshot <dir> [paths]` writing `layered-doc-1`; a minimal Markdown provider (headings, fences); the viewer renders Markdown (headings, lists, code) and code side by side | `sub0canvas snapshot . docs` opens in the viewer; every heading of every doc is a block; golden snapshot of `docs/` checked byte for byte |
-| **V1a** live views (**V1a-q, the pure query layer, is built: [QUERY.md](QUERY.md)**; the page mounts and patches keyed panes, and the server transport, event-scoped updates and windowing remain) | section 3.1 without a store yet: `serve` answers scoped queries (tree, file at revision, blocks of a file, layer page) from the snapshot executable, texts by content id; the page renders per pane with keyed patches and windowed lists; turns as deltas (changed files, per-turn events) | on the 1,590-file subtree of SCALE.md 6.1: a click under 50 ms, first view under 1 s, and a scripted stream of 100 events applied while a reader is scrolled and has a block selected leaves scroll and selection unchanged (a scenario, R-AUTH-10) |
+| **V1a** live views (**V1a-q, the pure query layer, is built: [QUERY.md](QUERY.md)**; the page mounts and patches keyed panes, and the server transport, event-scoped updates and windowing remain) | section 3.1 without a store yet: `serve` answers scoped queries (tree, file at revision, blocks of a file, layer page) from the lazy Git browse session in the `query-1` contract ([one viewer](sessions/viewer-consolidation.md) VC4 to VC7), texts by content id; the page renders per pane with keyed patches and windowed lists; turns as deltas (changed files, per-turn events) | on the 1,590-file subtree of SCALE.md 6.1: a click under 50 ms, first view under 1 s, and a scripted stream of 100 events applied while a reader is scrolled and has a block selected leaves scroll and selection unchanged (a scenario, R-AUTH-10) |
 | **V1** comments | `serve` with a minimal store (B1's core: `item.put`, `item.state`, `item.link`) and the log as its own module (A18), events with writer and Lamport clock (A15), written locally in the per-writer segment format; the bridge; comment, reply, resolve from the viewer | scenario: a comment and its thread survive a restart (replayed from the log) and render identically |
 | **V2** the agent's inbox | B2's `inbox` and `acknowledge` over the review layer; the CLI (`inbox`, `reply`, `state`); views with budgets (R-AUTH-1); the git-ref log backend (A17), so a review on one device reaches an agent on another | **the round of section 1 on this repository**, done for real, and recorded as a scenario |
 | **V3** edits and suggestions | editing in the page as transactions; suggestions with `fix`; quote re-anchoring (B4's resolver, first part) | scenario: a comment's anchor follows its text through an agent's rewrite of the section, or is marked outdated, never moved silently |

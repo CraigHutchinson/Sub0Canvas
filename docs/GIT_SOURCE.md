@@ -9,7 +9,8 @@ The loopback viewer can now request a live outline from a named local Git reposi
 ```
 
 The endpoint looks up repositories through the existing named allowlist. It requires relative, non-root paths, bounds the history window to
-200 commits and caps responses at 64 MiB. It reports producer time with `Server-Timing`. The viewer can pass either URL as its `frame`
+200 commits, times out after 30 s and caps responses at 64 MiB (`/snapshot` has neither limit). It reports producer time with `Server-Timing`.
+The Wasm outline experiment (`wasm/outline.html`) can pass either URL as its `frame`
 parameter and choose `decoder=json`, `decoder=js` or `decoder=wasm`. The Node test checks full parity at a pinned revision, including
 signatures, revision metadata and scope. The Git source test checks raw blob bytes, non-document objects and unavailable revisions.
 

@@ -7,8 +7,10 @@
 <main>
   <h1>Local Git browser</h1>
   <p id="browse-status" role="status">Opening Git session…</p>
-  <nav aria-label="Repository folders"><ul id="browse-tree"></ul></nav>
-  <section id="browse-file" aria-label="Open file"></section>
+  <div class="browse-layout">
+    <nav aria-label="Repository folders"><ul id="browse-tree"></ul></nav>
+    <section id="browse-file" aria-label="Open file"></section>
+  </div>
 </main>
 <script type="module" src="src/git-browser.mjs"></script>
 </html>

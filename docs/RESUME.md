@@ -1,4 +1,4 @@
-# Where Sub0Canvas stands (2026-12-05)
+# Where Sub0Canvas stands (2026-12-07)
 
 Status: living. Rewritten at the end of each working session. What is next is [BACKLOG.md](BACKLOG.md); why things are as they are is [DECISIONS.md](DECISIONS.md); a task with its own brief is in [sessions/](sessions/README.md).
 
@@ -19,7 +19,7 @@ Released: **v0.5.0**. Sub0Squad builds from `main` while both are in development
 | views and sessions: pinned and tip workers, four refresh forms, containment | [VIEWS.md](VIEWS.md) section 8 |
 | Web layer viewer and interactive demo | [README.md](../README.md#web-viewer-for-layered-documents), [K0.md](K0.md) |
 | versioned extension views with bounded list, table and compound graph renderers | [EXTENSIONS.md](EXTENSIONS.md) |
-| Web, C++ Qt and Python Qt viewers for pinned Git revisions | [GIT_SOURCE.md](GIT_SOURCE.md#pinned-browse-sessions), [desktop walkthrough](../README.md#optional-native-desktop-viewer) |
+| C++ Qt and Python Qt viewers for pinned Git revisions, and the Web `git-browser.html` spike the Canvas viewer replaces | [GIT_SOURCE.md](GIT_SOURCE.md#pinned-browse-sessions), [desktop walkthrough](../README.md#optional-native-desktop-viewer) |
 | the native block-table protocol (`sub0canvas_protocol`), the Wasm reader proof, the opt-in C++26 verifier | [NATIVE_PROTOCOL.md](NATIVE_PROTOCOL.md) |
 | the mock squad: a consumer project over the public API, 22 scenarios, the consumer contract | [MOCK_SQUAD.md](MOCK_SQUAD.md) |
 | the library as modules the build enforces, with area test and timing gates | [MODULES.md](MODULES.md), [TESTING.md](TESTING.md) "Area gates" |
@@ -53,6 +53,13 @@ that the timing gate did not run). Say so when reporting the push. Once the core
 on this machine. Verify the baseline with the optimized build and use interleaved optimization benchmarks as milestone evidence.
 [Backbone performance acceptance](BACKLOG.md#backbone-performance-acceptance) records the workloads and pass conditions.
 
+**One viewer first (review, 2026-12-07).** The Canvas shell loads only whole documents: its provider returns full snapshots, and `/snapshot` took 34 s
+for six turns of one folder of about 120 files on the private monorepo (467k files). The lazy pinned browse session costs about 250 ms per op there,
+and it serves only the `git-browser.html` spike and the desktop viewers. The [one-viewer brief](sessions/viewer-consolidation.md) orders the work. Its
+critical path is one `query-1` contract for browse, then a lazy document in the shell, then `index.html?repo=&rev=`, then removing the Git browser
+page. It comes before the front door's remaining FD items. The transport conflict between AUTHORING.md section 3 and DECISIONS.md section 5 is recorded
+as provisional in [DECISIONS.md](DECISIONS.md) section 9.
+
 **The next milestone is the Canvas backbone, which includes the Canvas viewer as the backbone of the portal view (owner, 2026-12-01).** The squad's side is its
 [backbone plan](https://github.com/CraigHutchinson/Sub0Squad/blob/main/docs/sessions/canvas-backbone-adoption.md) (backlog item 2 here); the viewer part is the front door (backlog item 1,
 [brief](sessions/canvas-front-door.md)). The [capture and lifetime](sessions/capture-and-lifetime.md) prerequisite now guards directory writer admission,
@@ -74,7 +81,7 @@ Also open: the [agent review](sessions/agent-review/README.md) has four packages
 
 | Area | Remaining work and owner |
 | --- | --- |
-| Front door | FD4 durable live pins and frontier replay, FD6 commands and confirmations, FD7 windowing, FD10 presence, and FD11 binding across multiple receiving documents. FD13 already reopens verified archive frontiers. [Front-door brief](sessions/canvas-front-door.md) |
+| Front door | [One viewer](sessions/viewer-consolidation.md) VC2 to VC10 first (VC4 to VC8 the critical path); then FD4 durable live pins and frontier replay, FD6 commands and confirmations, FD7 windowing, FD10 presence, and FD11 binding across multiple receiving documents. FD13 already reopens verified archive frontiers. [Front-door brief](sessions/canvas-front-door.md) |
 | Folding and outlining | Finish the C and C++ provider gates and real golden capture, then proceed through shared budget accounting, level projection, preset migration, and F5–F8. The folding index also tracks the requirement-to-test audit. [Folding packages](sessions/folding/README.md) |
 | Authoring and tooling | Virtual drafts and materialization, directional editing, last-put reads, guarded continuation, atomic batches, and the narrow Unix-style command set. [Write-tooling brief](sessions/write-tooling.md) |
 | Evidence and release | Producer capture, general body reachability and Windows durability. The real review round and two-clone proof are tracked separately. Capture the host timing baseline after the core Canvas backlog. [Capture and lifetime](sessions/capture-and-lifetime.md) · [Agent review](sessions/agent-review/README.md) · [Performance acceptance](BACKLOG.md#backbone-performance-acceptance) |

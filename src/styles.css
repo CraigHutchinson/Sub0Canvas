@@ -249,3 +249,8 @@ mark { background: color-mix(in srgb, var(--accent) 30%, transparent); color: in
   .codeview { grid-template-columns: 1fr; height: auto; }
   .filetree { max-height: 220px; border-right: 0; border-bottom: 1px solid var(--line); }
 }
+
+/* Git browser: the tree scrolls in its own column so an opened file is never pushed below a long listing. */
+.browse-layout { display: grid; grid-template-columns: minmax(16rem, 24rem) 1fr; gap: 1rem; align-items: start; }
+.browse-layout > nav { position: sticky; top: 0; max-height: 100vh; overflow: auto; }
+.browse-layout > section { min-width: 0; overflow: auto; }
