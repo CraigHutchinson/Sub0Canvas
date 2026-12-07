@@ -29,7 +29,11 @@ constexpr BuiltinExtension kBuiltinExtensions[] = {
     {".cs", "csharp"}, {".java", "java"}, {".js", "javascript"}, {".mjs", "javascript"}, {".cjs", "javascript"}, {".jsx", "javascript"},
     {".ts", "typescript"}, {".mts", "typescript"}, {".cts", "typescript"}, {".tsx", "tsx"}, {".go", "go"}, {".rs", "rust"}, {".m", "objective-c"}, {".mm", "objective-c"},
     {".swift", "swift"}, {".kt", "kotlin"}, {".kts", "kotlin"},
-    {".html", "html"}, {".htm", "html"}, {".xhtml", "html"}, {".css", "css"}, {".json", "json"}, {".xml", "xml"},
+    {".html", "html"}, {".htm", "html"}, {".xhtml", "html"}, {".css", "css"}, {".json", "json"},
+    {".yaml", "yaml"}, {".yml", "yaml"}, {".toml", "toml"}, {".sh", "bash"}, {".bash", "bash"},
+    {".ps1", "powershell"}, {".psm1", "powershell"}, {".psd1", "powershell"},
+    {".xml", "xml"}, {".xsd", "xml"}, {".xsl", "xml"}, {".xslt", "xml"}, {".xaml", "xml"}, {".svg", "xml"}, {".csproj", "xml"}, {".vcxproj", "xml"},
+    {".props", "xml"}, {".targets", "xml"},
 };
 
 struct BuiltinAlias { View hint, extension; };
@@ -41,6 +45,7 @@ constexpr BuiltinAlias kBuiltinAliases[] = {
     {"text/css", ".css"}, {"text/html", ".html"}, {"text/template", ".html"}, {"python", ".py"}, {"python3", ".py"}, {"c++", ".cpp"},
     {"cuda", ".cu"}, {"csharp", ".cs"}, {"c#", ".cs"}, {"typescript", ".ts"}, {"rust", ".rs"}, {"golang", ".go"}, {"kotlin", ".kt"},
     {"objective-c", ".m"}, {"markdown", ".md"},
+    {"shell", ".sh"}, {"powershell", ".ps1"}, {"pwsh", ".ps1"},
 };
 
 struct BuiltinSign { View extension, language, pattern; };
@@ -114,6 +119,11 @@ const OutlineProvider* builtinProvider(View language)
     if (language == "html") return &detail::treeSitterHtmlProvider();
     if (language == "css") return &detail::treeSitterCssProvider();
     if (language == "json") return &detail::treeSitterJsonProvider();
+    if (language == "yaml") return &detail::treeSitterYamlProvider();
+    if (language == "toml") return &detail::treeSitterTomlProvider();
+    if (language == "xml") return &detail::treeSitterXmlProvider();
+    if (language == "bash") return &detail::treeSitterBashProvider();
+    if (language == "powershell") return &detail::treeSitterPowerShellProvider();
     if (language == "markdown") return &detail::treeSitterMarkdownProvider();
     if (language == "typescript") return &detail::treeSitterTypeScriptProvider();
     if (language == "tsx") return &detail::treeSitterTsxProvider();
@@ -195,6 +205,8 @@ std::string Languages::detect(std::string_view path, std::string_view text) cons
         const std::string word = interpreterOf(text.substr(0, text.find('\n')));
         if (builtins_ && word == "python") return word;
         if (builtins_ && word == "node") return "javascript";
+        if (builtins_ && (word == "sh" || word == "bash")) return "bash";
+        if (builtins_ && word == "pwsh") return "powershell";
         for (const auto& d : detects_)
             if (std::ranges::find(d.interpreters, word) != d.interpreters.end()) return d.language;
         return {};

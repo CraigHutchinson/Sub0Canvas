@@ -394,6 +394,19 @@ references every one, so a static link takes them all.
 file is read by the Objective-C grammar, which does not read C++. A property with accessor bodies (C#, Swift, Kotlin) is a fold target, not a block. Blocks are
 whole lines, so of two functions written on one line only the first is a block.
 
+### 4.10 Shells and data files (2026-12-07)
+
+Bash (`.sh`, `.bash`, a `sh` or `bash` interpreter) and PowerShell (`.ps1`, `.psm1`, `.psd1`, `pwsh`): functions and class methods are identity blocks
+(`Box.Open`); classes and control blocks of three lines or more only fold, and a control block opens no scope, as in CMake (`shell_providers.cpp`).
+
+YAML, TOML and XML have no identity blocks, as JSON: what spans more than one line under a name folds, and none of them is a snapshot candidate. YAML folds
+a mapping key with a block value, and a list entry that has a `name` or `id`, by that value (a workflow's steps). TOML folds tables, by their header, and
+multi-line values. XML folds every element below the root, by its `id` or `name` attribute and else its tag. Which data nodes should ever carry identity is
+the document's policy (4.7) and is not set. The same readers serve Markdown fences and front matter.
+
+The grammar objects are about 2.5 MB at `-O2` (Bash 1.3 MB, PowerShell 0.9 MB). No identities existed for these files, so there was nothing to migrate.
+`zsh` and other shells are not read.
+
 ## 5. Order of work
 
 1. **D0, the seam** (no new dependency): `OutlineNode`, `Outline`, `OutlineProvider`, `Languages`; today's heuristics as `braces@1` and `indent@1`;

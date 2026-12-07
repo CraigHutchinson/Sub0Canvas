@@ -73,6 +73,26 @@ CPMAddPackage(NAME tree_sitter_swift
   GIT_REPOSITORY https://github.com/alex-pinkus/tree-sitter-swift.git
   GIT_TAG 0.7.3-with-generated-files
   DOWNLOAD_ONLY YES)
+CPMAddPackage(NAME tree_sitter_yaml
+  GIT_REPOSITORY https://github.com/tree-sitter-grammars/tree-sitter-yaml.git
+  GIT_TAG v0.7.2
+  DOWNLOAD_ONLY YES)
+CPMAddPackage(NAME tree_sitter_bash
+  GIT_REPOSITORY https://github.com/tree-sitter/tree-sitter-bash.git
+  GIT_TAG v0.25.1
+  DOWNLOAD_ONLY YES)
+CPMAddPackage(NAME tree_sitter_powershell
+  GIT_REPOSITORY https://github.com/airbus-cert/tree-sitter-powershell.git
+  GIT_TAG v0.26.6
+  DOWNLOAD_ONLY YES)
+CPMAddPackage(NAME tree_sitter_toml
+  GIT_REPOSITORY https://github.com/tree-sitter-grammars/tree-sitter-toml.git
+  GIT_TAG v0.7.0
+  DOWNLOAD_ONLY YES)
+CPMAddPackage(NAME tree_sitter_xml
+  GIT_REPOSITORY https://github.com/tree-sitter-grammars/tree-sitter-xml.git
+  GIT_TAG v0.7.0
+  DOWNLOAD_ONLY YES)
 
 add_library(sub0canvas_treesitter_c STATIC ${tree_sitter_SOURCE_DIR}/lib/src/lib.c ${tree_sitter_python_SOURCE_DIR}/src/parser.c
             ${tree_sitter_python_SOURCE_DIR}/src/scanner.c
@@ -92,7 +112,12 @@ add_library(sub0canvas_treesitter_c STATIC ${tree_sitter_SOURCE_DIR}/lib/src/lib
             ${tree_sitter_rust_SOURCE_DIR}/src/parser.c ${tree_sitter_rust_SOURCE_DIR}/src/scanner.c
             ${tree_sitter_objc_SOURCE_DIR}/src/parser.c
             ${tree_sitter_kotlin_SOURCE_DIR}/src/parser.c ${tree_sitter_kotlin_SOURCE_DIR}/src/scanner.c
-            ${tree_sitter_swift_SOURCE_DIR}/src/parser.c ${tree_sitter_swift_SOURCE_DIR}/src/scanner.c)
+            ${tree_sitter_swift_SOURCE_DIR}/src/parser.c ${tree_sitter_swift_SOURCE_DIR}/src/scanner.c
+            ${tree_sitter_yaml_SOURCE_DIR}/src/parser.c ${tree_sitter_yaml_SOURCE_DIR}/src/scanner.c
+            ${tree_sitter_bash_SOURCE_DIR}/src/parser.c ${tree_sitter_bash_SOURCE_DIR}/src/scanner.c
+            ${tree_sitter_powershell_SOURCE_DIR}/src/parser.c ${tree_sitter_powershell_SOURCE_DIR}/src/scanner.c
+            ${tree_sitter_toml_SOURCE_DIR}/src/parser.c ${tree_sitter_toml_SOURCE_DIR}/src/scanner.c
+            ${tree_sitter_xml_SOURCE_DIR}/xml/src/parser.c ${tree_sitter_xml_SOURCE_DIR}/xml/src/scanner.c)
 set_target_properties(sub0canvas_treesitter_c PROPERTIES C_STANDARD 11 C_EXTENSIONS ON POSITION_INDEPENDENT_CODE ON)   # gnu11: the runtime uses POSIX declarations on Linux
 target_include_directories(sub0canvas_treesitter_c SYSTEM PUBLIC ${tree_sitter_SOURCE_DIR}/lib/include
                            PRIVATE ${tree_sitter_SOURCE_DIR}/lib/src ${tree_sitter_python_SOURCE_DIR}/src)

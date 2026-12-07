@@ -1,4 +1,4 @@
-/// Markup, style, data and prose: HTML, CSS, JSON and Markdown. A format that carries other languages only says where each stretch is and what the
+/// Markup, style, data and prose: HTML, CSS, JSON, YAML, TOML, XML and Markdown. A format that carries other languages only says where each stretch is and what the
 /// source calls it (`EmbeddedRegion`); `Languages` decides what it really is and reads it (docs/BLOCK_DISCOVERY.md 4.2 and 4.8).
 #include "outline_targets.hpp"
 #include "treesitter_engine.hpp"
@@ -13,6 +13,9 @@ extern "C" const TSLanguage* tree_sitter_html();
 extern "C" const TSLanguage* tree_sitter_css();
 extern "C" const TSLanguage* tree_sitter_json();
 extern "C" const TSLanguage* tree_sitter_markdown();
+extern "C" const TSLanguage* tree_sitter_yaml();
+extern "C" const TSLanguage* tree_sitter_toml();
+extern "C" const TSLanguage* tree_sitter_xml();
 
 namespace sub0canvas {
 namespace {
@@ -24,6 +27,12 @@ int endLine(TSNode node)
 {
     const auto end = ts_node_end_point(node);
     return end.column == 0 && end.row > ts_node_start_point(node).row ? static_cast<int>(end.row) : lineOf(end);
+}
+
+std::string_view trimmedLine(std::string_view line)
+{
+    const auto from = line.find_first_not_of(" \t\r");
+    return from == line.npos ? std::string_view{} : line.substr(from);
 }
 
 std::string lowered(std::string_view text)
@@ -169,6 +178,103 @@ void projectJson(TSParser*, const Tree& tree, std::string_view text, OutlineDeta
     finish(out, std::move(nodes));
 }
 
+// ---- YAML, TOML and XML ----------------------------------------------------------------------------------------------------------------------------------
+
+// Data, as JSON: no identity blocks, and what spans more than one line under a name is something to fold.
+
+/// The last line of `node` that holds something: these grammars end a section after the blank lines that follow it.
+int writtenEnd(TSNode node, const std::vector<std::string_view>& lines)
+{
+    int last = std::min(endLine(node), static_cast<int>(lines.size()));
+    while (last > lineOf(ts_node_start_point(node)) && trimmedLine(lines[static_cast<std::size_t>(last - 1)]).empty()) --last;
+    return last;
+}
+
+std::string unquotedScalar(std::string_view text)
+{
+    if (text.size() >= 2 && (text.front() == '"' || text.front() == '\'') && text.back() == text.front()) text = text.substr(1, text.size() - 2);
+    return std::string(text);
+}
+
+void dataTarget(std::vector<OutlineNode>& nodes, std::string_view kind, std::string name, TSNode node, const std::vector<std::string_view>& lines)
+{
+    const int first = lineOf(ts_node_start_point(node)), last = writtenEnd(node, lines);
+    if (last <= first || name.empty()) return;
+    nodes.push_back({.kind = std::string(kind), .name = name, .qualifiedName = name, .first = first, .last = last, .nameLine = first,
+                     .bodyFrom = first + 1, .bodyTo = last, .signature = scan::collapse(lines[static_cast<std::size_t>(first - 1)]),
+                     .children = {}, .closer = last, .separator = ""});
+}
+
+/// A list entry that names itself, as a workflow's steps do: the value of its `name` or `id` key.
+std::string itemName(TSNode item, std::string_view text)
+{
+    const auto mapping = namedChild(namedChild(item, "block_node"), "block_mapping");
+    if (ts_node_is_null(mapping)) return {};
+    for (auto pair = ts_node_named_child(mapping, 0); !ts_node_is_null(pair); pair = ts_node_next_named_sibling(pair)) {
+        const auto key = sourceOf(field(pair, "key"), text);
+        const auto value = field(pair, "value");
+        if ((key == "name" || key == "id") && kindOf(value) == "flow_node") return unquotedScalar(sourceOf(value, text));
+    }
+    return {};
+}
+
+void projectYaml(TSParser*, const Tree& tree, std::string_view text, OutlineDetail detail, Outline& out)
+{
+    out.partial = damaged(tree);
+    if (detail != OutlineDetail::foldTargets) return;
+    const auto lines = scan::splitViews(text);
+    std::vector<OutlineNode> nodes;
+    walk(tree, [&](TSNode node) {
+        const auto kind = kindOf(node);
+        if (kind == "block_mapping_pair" && kindOf(field(node, "value")) == "block_node")
+            dataTarget(nodes, "property", unquotedScalar(sourceOf(field(node, "key"), text)), node, lines);
+        else if (kind == "block_sequence_item")
+            dataTarget(nodes, "property", itemName(node, text), node, lines);
+    });
+    finish(out, std::move(nodes));
+}
+
+void projectToml(TSParser*, const Tree& tree, std::string_view text, OutlineDetail detail, Outline& out)
+{
+    out.partial = damaged(tree);
+    if (detail != OutlineDetail::foldTargets) return;
+    const auto lines = scan::splitViews(text);
+    std::vector<OutlineNode> nodes;
+    walk(tree, [&](TSNode node) {
+        const auto kind = kindOf(node);
+        if (kind != "table" && kind != "table_array_element" && kind != "pair") return;
+        // The key is the first named child: bare, quoted or dotted.
+        dataTarget(nodes, "property", std::string(sourceOf(ts_node_named_child(node, 0), text)), node, lines);
+    });
+    finish(out, std::move(nodes));
+}
+
+/// An element below the root, named by its `id` or `name` attribute and else by its tag.
+void projectXml(TSParser*, const Tree& tree, std::string_view text, OutlineDetail detail, Outline& out)
+{
+    out.partial = damaged(tree);
+    if (detail != OutlineDetail::foldTargets) return;
+    const auto lines = scan::splitViews(text);
+    const auto root = ts_node_child_by_field_name(ts_tree_root_node(tree.get()), "root", 4);
+    std::vector<OutlineNode> nodes;
+    walk(tree, [&](TSNode node) {
+        if (kindOf(node) != "element" || (!ts_node_is_null(root) && ts_node_eq(node, root))) return;
+        auto tag = namedChild(node, "STag");
+        if (ts_node_is_null(tag)) tag = namedChild(node, "EmptyElemTag");
+        std::string name(sourceOf(namedChild(tag, "Name"), text));
+        if (ts_node_is_null(tag)) return;
+        for (auto child = ts_node_named_child(tag, 0); !ts_node_is_null(child); child = ts_node_next_named_sibling(child)) {
+            if (kindOf(child) != "Attribute") continue;
+            const auto attribute = sourceOf(namedChild(child, "Name"), text);
+            if (attribute != "id" && attribute != "name") continue;
+            name = unquotedScalar(sourceOf(namedChild(child, "AttValue"), text));
+            break;
+        }
+        dataTarget(nodes, "element", std::move(name), node, lines);
+    });
+    finish(out, std::move(nodes));
+}
+
 // ---- Markdown --------------------------------------------------------------------------------------------------------------------------------------------
 
 struct Heading
@@ -266,6 +372,24 @@ const OutlineProvider& detail::treeSitterCssProvider()
 const OutlineProvider& detail::treeSitterJsonProvider()
 {
     static const syntax::Provider provider({"treesitter-json@1", tree_sitter_json, projectJson});
+    return provider;
+}
+
+const OutlineProvider& detail::treeSitterYamlProvider()
+{
+    static const syntax::Provider provider({"treesitter-yaml@1", tree_sitter_yaml, projectYaml});
+    return provider;
+}
+
+const OutlineProvider& detail::treeSitterTomlProvider()
+{
+    static const syntax::Provider provider({"treesitter-toml@1", tree_sitter_toml, projectToml});
+    return provider;
+}
+
+const OutlineProvider& detail::treeSitterXmlProvider()
+{
+    static const syntax::Provider provider({"treesitter-xml@1", tree_sitter_xml, projectXml});
     return provider;
 }
 
