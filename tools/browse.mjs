@@ -1,7 +1,8 @@
-// HTTP façade over a revision-pinned, read-only local Git worker.
+// HTTP transport of the pinned Git `query-1` source (docs/QUERY.md section 10): it opens and closes sessions, takes each request as a POST body and passes
+// it and the reply through unread.
 import { randomUUID } from 'node:crypto';
 import { createLineWorker } from './line-worker.mjs';
-import { repositoryPath, validRevision } from './local-json.mjs';
+import { readBody, repositoryPath, validRevision } from './local-json.mjs';
 
 export function browseRoutes(executable) {
     const sessions = new Map();
@@ -36,10 +37,10 @@ export function browseRoutes(executable) {
                 const initial = JSON.parse(await session.ready);
                 if (!initial.ok) {
                     session.close();
-                    return failure(res, 422, initial.error);
+                    return failure(res, 422, initial.error?.message);
                 }
                 if (res.destroyed) { session.close(); return; }
-                return send(res, 201, JSON.stringify({ ...initial, id }), performance.now() - now);
+                return send(res, 201, JSON.stringify({ ok: true, id, info: initial }), performance.now() - now);
             } catch {
                 session.close();
                 return failure(res, 503, 'could not start Git session');
@@ -51,14 +52,19 @@ export function browseRoutes(executable) {
             session.close();
             return send(res, 200, '{"ok":true}');
         }
-        if (url.pathname !== '/browse/read' || req.method !== 'GET') return failure(res, 405, 'unsupported browse request');
-        const op = q.get('op'), path = q.get('path') ?? '', cursor = q.get('cursor') ?? '0';
-        if (!['tree', 'file', 'stats'].includes(op) || path.length > 1024 || !/^\d{1,9}$/.test(cursor))
-            return failure(res, 400, 'invalid browse request');
+        if (url.pathname !== '/browse/read' || req.method !== 'POST') return failure(res, 405, 'unsupported browse request');
+        let request;
+        try {
+            // A newline is only ever space between JSON tokens, and the worker reads one request a line.
+            request = (await readBody(req, 64 * 1024)).replace(/[\r\n]+/g, ' ');
+        } catch (error) {
+            return failure(res, 413, error.message);
+        }
+        if (!request.trim()) return failure(res, 400, 'a browse request is a query-1 object');
         touch(session);
         const now = performance.now();
         try {
-            const answer = await session.send({ op, path, cursor: Number(cursor) });
+            const answer = await session.sendLine(request);
             send(res, 200, answer, performance.now() - now);
         } catch {
             failure(res, 503, 'Git session unavailable or busy');

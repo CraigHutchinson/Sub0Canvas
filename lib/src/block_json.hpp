@@ -12,6 +12,8 @@ namespace sub0canvas::projection {
 [[nodiscard]] std::string_view carryName(Carry carry);
 /// A block: `{id, path, name, signature, first, last}`. Never its token sets.
 void writeBlock(json::Writer& w, const Block& b);
+/// The same members into an object the caller has open, for an answer that adds its own (the Git source's `reference`).
+void writeBlockMembers(json::Writer& w, const Block& b);
 /// One line of the index's history: `{turn, carry, id, path, name, detail}`.
 void writeBlockEvent(json::Writer& w, const BlockEvent& e);
 /// Event `i` of a block index as the projection's object, without building a BlockEvent (a friend of BlockIndex; the query's `events` operation).

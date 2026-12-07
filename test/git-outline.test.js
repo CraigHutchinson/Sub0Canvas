@@ -43,10 +43,8 @@ test('Git browsing pins a revision and returns identical folder and file pages a
     const origin = await startCanvasServer(t, exe);
     const head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
     const sessionURL = (backend) => origin + '/browse/session?' + new URLSearchParams({ rev: head, backend });
-    const read = async (id, op, path, cursor = 0) => {
-        const answer = await fetch(origin + '/browse/read?' + new URLSearchParams({ id, op, path, cursor }));
-        return answer.json();
-    };
+    const post = (id, body) => fetch(origin + '/browse/read?' + new URLSearchParams({ id }), { method: 'POST', body });
+    const read = async (id, op, members = {}) => (await post(id, JSON.stringify({ schema: 'query-1', op, ...members }))).json();
     let reference;
     for (const backend of ['cli', 'libgit2']) {
         const response = await fetch(sessionURL(backend), { method: 'POST' });
@@ -56,27 +54,34 @@ test('Git browsing pins a revision and returns identical folder and file pages a
             continue;
         }
         assert.equal(response.status, 201);
-        assert.equal(session.backend, backend);
-        assert.equal(session.revision, head);
+        assert.equal(session.info.backend, backend);
+        assert.equal(session.info.revisionId, head);
         const id = session.id;
-        const root = await read(id, 'tree', '');
-        assert.ok(root.ok && root.entries.some((item) => item.name === 'app' && item.folder));
-        const folder = await read(id, 'tree', 'app');
-        const file = await read(id, 'file', 'app/history.cpp');
-        assert.ok(folder.ok && folder.entries.some((item) => item.name === 'history.cpp' && !item.folder));
-        assert.ok(file.ok && file.status === 'text' && file.blocks.length > 0);
-        assert.equal((await read(id, 'tree', 'app', 999999)).ok, false);
-        assert.equal((await read(id, 'file', '../outside')).ok, false);
-        const stats = await read(id, 'stats', '');
+        const root = await read(id, 'tree', { path: '' });
+        assert.ok(root.ok && root.entries.some((item) => item.name === 'app' && item.kind === 'folder'));
+        const folder = await read(id, 'tree', { path: 'app' });
+        const file = await read(id, 'file', { path: 'app/history.cpp' });
+        const blocks = await read(id, 'blocks', { path: 'app/history.cpp' });
+        const listed = folder.entries.find((item) => item.name === 'history.cpp');
+        assert.equal(listed.textId, file.textId);
+        assert.equal(file.next, null);
+        assert.ok(blocks.ok && blocks.textId === file.textId && blocks.entries.length > 0);
+        assert.equal((await read(id, 'tree', { path: 'app', cursor: '999999' })).error.code, 'bad-cursor');
+        assert.equal((await read(id, 'file', { path: '../outside' })).error.code, 'bad-request');
+        const spread = await (await post(id, '{\n"schema":"query-1",\r\n"op":"info","id":7}')).json();
+        assert.equal(spread.id, 7);
+        assert.equal((await post(id, ' '.repeat(65 * 1024))).status, 413);
+        const { stats } = await read(id, 'info');
         assert.equal(stats.oidReads, 1);
         assert.equal(stats.pathReads, 0);
-        if (backend === 'cli') reference = { root, folder, file };
+        const answers = { root, folder, file, blocks };
+        if (backend === 'cli') reference = answers;
         else {
-            assert.deepEqual({ root, folder, file }, { root: reference.root, folder: reference.folder, file: reference.file });
+            assert.deepEqual(answers, reference);
             assert.equal(stats.gitCommands, 0);
         }
         assert.equal((await fetch(origin + '/browse/session?' + new URLSearchParams({ id }), { method: 'DELETE' })).status, 200);
-        assert.equal((await read(id, 'tree', '')).ok, false);
+        assert.equal((await read(id, 'tree', { path: '' })).ok, false);
     }
 });
 

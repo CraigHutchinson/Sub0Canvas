@@ -23,14 +23,17 @@ export function createLineWorker(exe, args, { name, banner = false, onClose = ()
     child.on('error', end);
     child.stdin.on('error', end);
     child.on('close', () => end(new Error(`${name} worker closed`)));
+    // `line` is one request as text, without a newline.
+    const sendLine = (line) => {
+        if (closed || pending.length >= 8) return Promise.reject(new Error(`${name} session unavailable or busy`));
+        const result = receive();
+        child.stdin.write(line + '\n');
+        return result;
+    };
     return {
         ready,
-        send(message) {
-            if (closed || pending.length >= 8) return Promise.reject(new Error(`${name} session unavailable or busy`));
-            const result = receive();
-            child.stdin.write(JSON.stringify(message) + '\n');
-            return result;
-        },
+        sendLine,
+        send: (message) => sendLine(JSON.stringify(message)),
         close: () => end(new Error(`${name} session closed`)),
     };
 }

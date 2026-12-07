@@ -37,7 +37,7 @@ and an adapter comparison that can distinguish Git walking, object reads, and re
 
 With the C++ app built and `npm run serve` running, open [the Web Git browser](http://127.0.0.1:8765/git-browser.html?repo=self&rev=HEAD).
 `git-browser.html` opens a local, read-only worker pinned to one resolved commit. The URL accepts `repo`, `rev` and `backend=libgit2`. The root and each expanded folder are requested as
-immediate-child pages. Opening a file requests its committed text and block ranges together. Expanding a block uses the text already in
+immediate-child pages. Opening a file requests its committed text, then its block ranges. Expanding a block uses the text already in
 the page. The browser closes its worker when it leaves. Each worker retains up to 32 recently used folder listings and reads blobs by
 object ID when it already has the listing. When a folder ages out, a file can still be read from its path at the pinned revision. Text files
 above the current 256 KiB reply budget and binary files get a status instead of a text preview. These view ranges are for the pinned file
@@ -45,7 +45,7 @@ projection. History identity remains with `RevisionIndex`.
 
 Native hosts can include `browse_session.hpp` and link `sub0canvas::io` for the same operations. A `sub0canvas::io::BrowseSession`
 owns its Git reader, resolves the revision on open, and returns owned tree pages, file text and block ranges. Call it from a session worker.
-The JSONL worker serializes those results for the browser.
+The worker answers the browser in [`query-1`](QUERY.md#10-the-git-backed-source).
 
 Enable the optional CPM-pinned libgit2 1.9.4 build and run the browser walk as follows.
 

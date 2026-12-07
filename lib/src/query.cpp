@@ -2,6 +2,7 @@
 #include "sub0canvas/query.hpp"
 
 #include "envelope.hpp"
+#include "text_chunk.hpp"
 #include "json_util.hpp"
 #include "projection.hpp"
 #include "sub0canvas/activity.hpp"
@@ -527,18 +528,13 @@ void opFile(Ctx& c)
     }
     const std::size_t offset = c.req.offset ? static_cast<std::size_t>(*c.req.offset) : 0;
     if (offset > text->size()) throw Failure{"bad-request", "offset", "past the end of the text (" + std::to_string(text->size()) + " bytes)"};
-    if (offset < text->size() && (static_cast<unsigned char>((*text)[offset]) & 0xC0) == 0x80) throw Failure{"bad-request", "offset", "splits a character: use a `next` this server issued"};
+    if (chunk::splitsCharacter(*text, offset)) throw Failure{"bad-request", "offset", "splits a character: use a `next` this server issued"};
     std::size_t most = c.policy.maxTextBytes;
     if (c.req.maxBytes) most = std::min(most, std::max<std::size_t>(1, static_cast<std::size_t>(*c.req.maxBytes)));
-    std::size_t end = std::min(text->size(), offset + most);
-    while (end < text->size() && end > offset && (static_cast<unsigned char>((*text)[end]) & 0xC0) == 0x80) --end;   // never split a character
-    if (end == offset) {   // one character longer than the bound: send it whole, so the reader always advances
-        end = std::min(text->size(), offset + 1);
-        while (end < text->size() && (static_cast<unsigned char>((*text)[end]) & 0xC0) == 0x80) ++end;
-    }
-    const std::string_view chunk = std::string_view{*text}.substr(offset, end - offset);
-    c.w.kv("offset", num(offset)).kv("length", num(chunk.size()));
-    if (validUtf8(chunk)) c.w.kv("text", chunk);
+    const std::size_t end = chunk::end(*text, offset, most);
+    const std::string_view piece = std::string_view{*text}.substr(offset, end - offset);
+    c.w.kv("offset", num(offset)).kv("length", num(piece.size()));
+    if (validUtf8(piece)) c.w.kv("text", piece);
     else c.w.kvBool("binary", true);
     c.w.key("next");
     if (end < text->size()) c.w.num(num(end)); else c.w.null();

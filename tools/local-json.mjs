@@ -24,18 +24,23 @@ export function scopedPaths(list) {
     return paths.length > 32 || paths.some(bad) ? null : paths;
 }
 
-export async function readRequest(req) {
+/** A request's body as text, or an error once it passes `limit` bytes (the rest is drained, so the refusal can still be answered). */
+export async function readBody(req, limit) {
     const chunks = [];
     let size = 0;
     for await (const chunk of req.iterator({ destroyOnReturn: false })) {
         size += chunk.length;
-        if (size > 32 * 1024) {
+        if (size > limit) {
             req.resume();
-            throw new Error('Request exceeds 32 KiB');
+            throw new Error(`Request exceeds ${limit / 1024} KiB`);
         }
         chunks.push(chunk);
     }
-    const body = JSON.parse(Buffer.concat(chunks));
+    return Buffer.concat(chunks).toString();
+}
+
+export async function readRequest(req) {
+    const body = JSON.parse(await readBody(req, 32 * 1024));
     if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('Expected a request object');
     return body;
 }

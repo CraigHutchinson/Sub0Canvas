@@ -1111,9 +1111,16 @@ namespace projection {
 
 void writeBlock(json::Writer& w, const Block& b)
 {
+    w.beginObject();
+    writeBlockMembers(w, b);
+    w.endObject();
+}
+
+void writeBlockMembers(json::Writer& w, const Block& b)
+{
     // The id is hex by construction (idChars): written without the escaper. The three strings are interned text and may hold anything.
-    w.beginObject().key("id").strPlain(b.id).key("path").str(b.path).key("name").str(b.name).key("signature").str(b.signature).key("first").num(static_cast<std::int64_t>(b.first))
-        .key("last").num(static_cast<std::int64_t>(b.last)).endObject();
+    w.key("id").strPlain(b.id).key("path").str(b.path).key("name").str(b.name).key("signature").str(b.signature).key("first").num(static_cast<std::int64_t>(b.first))
+        .key("last").num(static_cast<std::int64_t>(b.last));
 }
 
 void writeBlockEvent(json::Writer& w, const BlockEvent& e) { writeBlockEventParts(w, e.turn, carryName(e.carry), e.id, e.path, e.name, e.detail); }
