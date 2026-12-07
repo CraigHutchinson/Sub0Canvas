@@ -82,6 +82,16 @@ const std::string& need(const std::optional<std::string>& member, const char* na
     return *member;
 }
 
+/// Whether a JSON object (already parsed once) has a member of this name.
+bool hasMember(const std::string& object, std::string_view name)
+{
+    bool found = false;
+    json::withObject(object, [&](simdjson::ondemand::object& obj) {
+        for (auto f : obj) found = found || json::keyOf(f) == name;
+    });
+    return found;
+}
+
 std::string firstLine(std::string_view body)
 {
     std::string_view line = body.substr(0, body.find('\n'));
@@ -273,7 +283,7 @@ void opSubscribe(Ctx& c)
         if (!parsed) throw Failure{"bad-request", "query", parsed.error()};
         query = std::move(*parsed);
         // A request that does not name the hidden prefixes keeps the default: a private item is delivered only when asked for.
-        if (c.req.query->find("\"hiddenTagPrefixes\"") == std::string::npos) query.hiddenTagPrefixes = Query{}.hiddenTagPrefixes;
+        if (!hasMember(*c.req.query, "hiddenTagPrefixes")) query.hiddenTagPrefixes = Query{}.hiddenTagPrefixes;
     } else {
         query.layers = {std::string{kReviewLayer}};
     }
