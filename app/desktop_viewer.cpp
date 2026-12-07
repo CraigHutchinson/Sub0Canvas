@@ -462,7 +462,9 @@ void Viewer::showFile(io::BrowseFile file)
 
     source_->setPlaceholderText(file.text.empty() ? QStringLiteral("Empty file.") : QString{});
     source_->setPlainText(utf8(file.text));
-    outlineCount_->setText(QString::number(file.blocks.size()));
+    outlineCount_->setText(file.support.empty() ? QString::number(file.blocks.size())
+                                                : QStringLiteral("%1 · %2").arg(file.blocks.size()).arg(
+                                                      file.support == "legacy" ? QStringLiteral("legacy outliner") : QStringLiteral("no outliner")));
     std::vector<QTreeWidgetItem*> ancestors;
     for (const auto& block : file.blocks) {
         while (!ancestors.empty()) {

@@ -479,7 +479,8 @@ class Viewer(QMainWindow):
             self.source.setPlaceholderText("Empty file." if not file.text else "")
             self.source.setPlainText(file.text)
             blocks = file.blocks
-            self.outline_count.setText(str(len(blocks)))
+            note = {"legacy": " · legacy outliner", "none": " · no outliner"}.get(file.support, "")
+            self.outline_count.setText(f"{len(blocks)}{note}")
             ancestors = []
             for block in blocks:
                 while ancestors:

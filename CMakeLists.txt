@@ -114,7 +114,7 @@ if(SUB0CANVAS_TOP_LEVEL OR SUB0CANVAS_BUILD_TESTING OR SUB0CANVAS_BUILD_IO OR SU
   endif()
 endif()
 if(SUB0CANVAS_TOP_LEVEL)
-  add_executable(sub0canvas_app app/sub0canvas.cpp app/history.cpp app/browse.cpp app/fold.cpp app/review_cli.cpp app/scope_cli.cpp app/live_text.cpp)
+  add_executable(sub0canvas_app app/sub0canvas.cpp app/history.cpp app/browse.cpp app/coverage.cpp app/fold.cpp app/review_cli.cpp app/scope_cli.cpp app/live_text.cpp)
   set_target_properties(sub0canvas_app PROPERTIES OUTPUT_NAME sub0canvas)
   target_compile_options(sub0canvas_app PRIVATE ${SUB0CANVAS_STRICT})
   target_include_directories(sub0canvas_app PRIVATE lib/src)     # json_util.hpp: one JSON writer for the library and its tools
@@ -483,8 +483,9 @@ if(SUB0CANVAS_BUILD_TESTING)
   # Sub0Squad does, and links only the public target. `ctest --build-and-test` configures, builds and runs it; CPM_Sub0Canvas_SOURCE points it at this source tree,
   # so what it proves is this checkout as a consumer sees it. Labelled full: it builds the library a second time (see the measured cost in docs/MOCK_SQUAD.md).
   set(consumerOptions -DCPM_Sub0Canvas_SOURCE=${CMAKE_CURRENT_SOURCE_DIR} -DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER} -DCMAKE_BUILD_TYPE=Release)
-  if(DEFINED Sub0Platform_SOURCE_DIR)
-    list(APPEND consumerOptions -DCPM_Sub0Platform_SOURCE=${Sub0Platform_SOURCE_DIR})   # the ref this build already resolved
+  # CPM's own entry is the repository root; `Sub0Platform_SOURCE_DIR` is its cpp folder once its project() has run, which the override does not take.
+  if(DEFINED CPM_PACKAGE_Sub0Platform_SOURCE_DIR)
+    list(APPEND consumerOptions -DCPM_Sub0Platform_SOURCE=${CPM_PACKAGE_Sub0Platform_SOURCE_DIR})   # the ref this build already resolved
   endif()
   if(DEFINED CPM_SOURCE_CACHE AND NOT "${CPM_SOURCE_CACHE}" STREQUAL "")
     list(APPEND consumerOptions -DCPM_SOURCE_CACHE=${CPM_SOURCE_CACHE})                # the global cache, never one under out/ or build/

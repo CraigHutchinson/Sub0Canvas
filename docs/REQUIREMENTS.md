@@ -205,6 +205,8 @@ its slice is built.
 | R-BLK-13 | For any block, file or scope, the declared functions and types are listed with their scoped names, signatures and doc summaries, without their bodies. | U1, U2 | after the one engine | open | `declared-symbols-scoped-list` |
 | R-BLK-14 | Whether a use of name X (a call, another reference, a type mention, an import or alias) occurs in a block, file or scope can be asked, answering with each site, its kind and its enclosing block or file. It errs towards reporting: it never says which definition is meant, and says when part of what was searched could not be read reliably. | U2, U3, U12 | after the one engine | open | `call-of-name-reported-over-eagerly` |
 | R-BLK-15 | Each outline says whether a grammar (`tree`), a hand-written reader (`legacy`) or nothing (`none`) read it, apart from `partial` and from an empty outline. | all | D3 | built | `test_blocks` (R-BLK-15 cases) |
+| R-BLK-16 | A gap report gives deterministic file counts per language and support level for a scope: in a snapshot, a query, the command line and the viewers. | all | D3 | built | `test_query` (R-BLK-16 case), `test/coverage-cli.test.js`, `test/model.test.js` |
+| R-BLK-17 | A qualified name is written the way its language writes it, and its address splits it into the same scopes. | all | D0 | built | `test_folding` (R-BLK-17 conformance table) |
 
 ### Folding (R-FOLD; FOLDING.md)
 

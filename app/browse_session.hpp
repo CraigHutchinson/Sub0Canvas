@@ -45,6 +45,7 @@ struct BrowseFile {
     std::size_t bytes = 0;
     std::string text;
     std::vector<BrowseBlock> blocks;
+    std::string language, support;   ///< of a text file that no tree-sitter grammar reads: `support` is "legacy" or "none", else empty
 };
 
 /// Git subprocesses, file lookups and materialized directory entries for the current session.

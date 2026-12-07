@@ -194,7 +194,7 @@ without a browser): [K0.md](K0.md), with the budgets of AUTHORING.md section 3.2
 
 Metric kinds in `perf/metrics.json`: `exact` for what must not move (counts, bytes written), `max` for a ceiling. Allocation counts differ between standard libraries (GCC's and
 MSVC's differ by up to 2x here), so their ceilings are the larger of the two plus 25%, heap bytes plus 10%: they catch a blow-up, not a drift; the timing rows catch the drift.
-The `max` metric `index cold 1e5: live heap bytes per block` is an **xfail** against SCALE.md's 200 bytes until S1; when it starts to pass the check says so and the xfail goes.
+The `max` metric `index cold 1e5: live heap bytes per block` is 332.6, the total-heap ceiling over the corpus's 4,800 blocks: above SCALE.md's first 200 bytes because qualified names are kept (owner, 2026-12-07).
 
 **One timing run at a time on a machine.** Sub0Perf's machine lease keeps Canvas's timing from overlapping another repository's runs or an inference run that
 holds the lease shared. A refused command names the holder and what frees it; deterministic metrics and the smoke run take no lease.
@@ -347,7 +347,7 @@ These are compiler-reported execution counts. They say where tests ran and do no
 | Events, persistence and store | `test_store` checks reordered folds, core checkpoints and replay. `test_file_log` checks normal append, torn tails and corrupt whole lines. | Durable failure propagation through the store, successive checkpoint intervals for extension reducers, and independent source positions when logs are merged. |
 | Claims, inboxes and pinned views | Unit tests plus the embedded mock prove normal claim conflicts, carried claims, isolated scratch, replay and rebasing. Inbox tests prove monotone acknowledgement for the single-writer case. | Replacement of an exclusive claim on a merged target, acknowledgement after a late event and a guarded land after losing authority. Restore must preserve extensions or refuse an incomplete checkpoint. |
 | Query and viewer projection | `test_query` reads fixture pages through `query-1` and compares the bundle projection. Node tests cover the current snapshot viewer. The K0 harness measures the current browser interactions. | Visibility across both item and event projections, paging against a changing log, reconnect, and the real authoring workflow. No native GUI consumer has been exercised. |
-| Scale and toolchains | Generated truth, the 10^5-line corpus, and deterministic limits cover cost and identity on one profile. Existing workflows define other toolchain legs. | A full sanitizer pass, the other release platforms, profile B and the 10^7 and streamed 10^9 cases remain unproved here. The per-block memory limit remains an expected failure. |
+| Scale and toolchains | Generated truth, the 10^5-line corpus, and deterministic limits cover cost and identity on one profile. Existing workflows define other toolchain legs. | A full sanitizer pass, the other release platforms, profile B and the 10^7 and streamed 10^9 cases remain unproved here. |
 
 ### Findings to turn into regression tests
 

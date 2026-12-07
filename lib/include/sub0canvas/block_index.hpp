@@ -122,6 +122,32 @@ struct OutlinerReconciliation
     std::vector<std::string> carried, added, unplaced;
 };
 
+/// The outliner that read a file's current text.
+struct OutlinerInfo
+{
+    std::string_view language, provider;
+    OutlineSupport support = OutlineSupport::none;
+};
+
+/// One row of a coverage report (R-BLK-16): the files of one language and extension that no tree-sitter grammar reads. `extension` is set only when the
+/// language is unknown.
+struct CoverageKey
+{
+    std::string language, extension, provider;
+    OutlineSupport support = OutlineSupport::none;
+    auto operator<=>(const CoverageKey&) const = default;
+};
+
+/// Rows and their file counts, in report order.
+using Coverage = std::map<CoverageKey, std::size_t>;
+
+/// "tree", "legacy" or "none".
+[[nodiscard]] std::string_view supportName(OutlineSupport support);
+/// Count one file. A file read by a tree-sitter grammar is not a gap and is not counted.
+void countCoverage(Coverage& coverage, std::string_view path, const OutlinerInfo& outliner);
+/// The rows as a JSON array of `{language, extension?, provider, support, files}`.
+[[nodiscard]] std::string coverageJson(const Coverage& coverage);
+
 /// Every block of a document, with identities that survive edits. Feed it each file's new text after any change (`update` is cheap when the text is the
 /// same); ask it where an id is now, or which block holds a line.
 ///
@@ -154,6 +180,8 @@ public:
     /// Select providers for subsequent updates. The first update of a path rechecks its provider even when its bytes are unchanged.
     void setLanguages(std::shared_ptr<const Languages> languages);
     [[nodiscard]] const std::vector<OutlinerReconciliation>& outlinerReconciliations() const;
+    /// What read `path` at its last update; nullopt for a path the index was never given. The views live as long as the index.
+    [[nodiscard]] std::optional<OutlinerInfo> outlinerOf(std::string_view path) const;
     /// The turn later events are stamped with.
     void setTurn(int turn) { turn_ = turn; }
     /// The revision a block born now is born in, for its birth id (A16, DECISIONS.md section 3): an id is a hash of (this, path, signature, ordinal among identical
@@ -197,7 +225,7 @@ private:
     /// The members of the index (`blocks`, `retired`, `eventsFrom`, `events` from that position on) into the caller's open object, with no intermediate string,
     /// and a byte count near what they take, to size the caller's buffer.
     /// `blockHunks`, when given, are written on the events of `hunkTurn` of the blocks they name.
-    void writeJsonMembers(json::Writer& w, std::size_t eventsFrom, const std::map<std::string, std::vector<HunkSpan>>* blockHunks = nullptr, int hunkTurn = 0) const;
+    void writeJsonMembers(json::Writer& w, std::size_t eventsFrom, const std::map<std::string, std::vector<HunkSpan>>* blockHunks = nullptr, int hunkTurn = 0, const Coverage* coverage = nullptr) const;
     [[nodiscard]] std::size_t jsonSizeHint(std::size_t eventsFrom) const;
     void writeRetired(json::Writer& w) const;
     [[nodiscard]] BlockEvent eventAt(std::size_t i) const;

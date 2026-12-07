@@ -97,7 +97,8 @@ function showStructure(result) {
     list.replaceChildren();
     if (!structure) return;
     byId('structure-provider').textContent =
-        [structure.provider || structure.language || 'Plain text', structure.partial ? 'Recovered outline' : ''].filter(Boolean).join(' · ');
+        [structure.provider || structure.language || 'Plain text', structure.partial ? 'Recovered outline' : '',
+            structure.support === 'legacy' ? 'legacy outliner' : structure.support === 'none' ? 'no outliner' : ''].filter(Boolean).join(' · ');
     byId('file-select').onclick = () => selectTarget(result.path, undefined, undefined, structure.level);
     byId('file-fold-back').disabled = foldBackFileActions(applied, result.path).length === applied.length;
     byId('file-fold-back').onclick = foldBackFile;

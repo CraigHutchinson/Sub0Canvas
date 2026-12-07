@@ -722,6 +722,7 @@ FoldStructure structureOf(const Outline& outline, std::string_view text)
 {
     FoldStructure result{outline.language, outline.provider, static_cast<int>(scan::splitViews(text).size()),
                          outline.partial || outline.markerPartial, {}};
+    result.support = outline.support;
     const auto targets = openables(outline.nodes);
     result.scopes.reserve(targets.size());
     for (const auto& target : targets) {
@@ -1034,6 +1035,9 @@ FoldView detail::planFoldFile(const FileRef& file, const std::string& text, cons
     }
     for (auto& notice : notices) view.rows.push_back({FoldRowKind::notice, std::move(notice.text)});
     if (outline.partial || outline.markerPartial) view.rows.push_back({FoldRowKind::notice, "(some fold targets are incomplete)"});
+    // A view that asked for everything hides nothing, so how well the file is read does not matter to it.
+    if (spec.level != FoldLevel::full && outline.support != OutlineSupport::tree)
+        view.rows.push_back({FoldRowKind::notice, outline.support == OutlineSupport::legacy ? "(read by a legacy outliner)" : "(no outliner for this file: no code targets)"});
     return view;
 }
 

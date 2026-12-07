@@ -137,6 +137,15 @@ No function, type or behaviour is removed, and output is byte for byte the same.
 * JavaScript, HTML, CSS and Markdown are outlined by tree-sitter (`treesitter-javascript@1`, `-html@1`, `-css@1`, `-markdown@1`; `markdown@1` and `@2` are gone). JavaScript names are qualified (`Engine.start`), and code written inside a string is no longer a block. An index reconciles the change (R-BLK-10).
 * `Outline` gains `support` and `embedded`.
 
+## Next release breaking: qualified names and coverage (2026-12-07)
+
+* `treesitter-c@2`, `-cpp@2`, `-python@4` and `-cmake@2`: operators are written without inner spaces (`operator()`), function template arguments are dropped (`f`, not `f<int>`), nested
+  Python functions keep every scope (`outer.inner.deep`), a macro that defines is named by its call (`TEST(Suite,Name)`), a CMake target command by its target (`add_library(core)`) and a C++
+  access section is `A::public`. A stored name or a `SYMBOL` request using an old spelling no longer matches; identities carry through the signature (R-BLK-10).
+* Addresses split Python and JavaScript names on `.` as they split C++ names on `::`; `OutlineNode` gains `separator`.
+* Additive: `BlockIndex::outlinerOf`, `Coverage`, `countCoverage`, `coverageJson`, `FoldStructure::support`, the `coverage` query and command, and `support` and `index.coverage` in
+  documents ([LAYERED_DOCUMENT.md](LAYERED_DOCUMENT.md)). A fold view below `full` of a file no grammar reads ends with one notice line.
+
 ## Next release breaking: viewer declarations
 
 * Entries in `extension-1.views` use `schema: "view-spec-1"`. Move the former display `title` to `label`. The optional `title` now

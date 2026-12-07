@@ -390,9 +390,11 @@ struct FileState
     std::size_t textSize = 0;
     bool indexed = false;
     bool registryDirty = false;
+    OutlineSupport support = OutlineSupport::none;
     std::string retainedText;          ///< only when the index has no TextSource
     std::vector<LiveBlock> blocks;     ///< in file order
 };
+
 
 struct IndexedOutliner { std::string_view language, provider; };
 
@@ -567,6 +569,46 @@ const std::vector<OutlinerReconciliation>& BlockIndex::outlinerReconciliations()
     return s_->reconciliations;
 }
 
+std::optional<OutlinerInfo> BlockIndex::outlinerOf(std::string_view path) const
+{
+    const auto found = s_->byPath.find(path);
+    if (found == s_->byPath.end()) return std::nullopt;
+    const auto& file = s_->files[found->second];
+    if (file.outlinerId == 0) return std::nullopt;
+    const auto& names = s_->outlinerNames[file.outlinerId - 1];
+    return OutlinerInfo{names.language, names.provider, file.support};
+}
+
+std::string_view supportName(OutlineSupport support)
+{
+    return support == OutlineSupport::tree ? "tree" : support == OutlineSupport::legacy ? "legacy" : "none";
+}
+
+void countCoverage(Coverage& coverage, std::string_view path, const OutlinerInfo& outliner)
+{
+    if (outliner.support == OutlineSupport::tree) return;
+    std::string_view extension;
+    if (outliner.language.empty()) {
+        const auto file = path.substr(path.find_last_of('/') + 1);
+        const auto dot = file.rfind('.');
+        if (dot != std::string_view::npos && dot > 0) extension = file.substr(dot);
+    }
+    ++coverage[{std::string(outliner.language), std::string(extension), std::string(outliner.provider), outliner.support}];
+}
+
+std::string coverageJson(const Coverage& coverage)
+{
+    json::Writer w;
+    w.beginArray();
+    for (const auto& [key, files] : coverage) {
+        w.beginObject().kv("language", key.language);
+        if (!key.extension.empty()) w.kv("extension", key.extension);
+        w.kv("provider", key.provider).kv("support", supportName(key.support)).kv("files", static_cast<std::int64_t>(files)).endObject();
+    }
+    w.endArray();
+    return std::string{w.view()};
+}
+
 void BlockIndex::update(const std::string& path, const std::string& text)
 {
     State& S = *s_;
@@ -599,6 +641,7 @@ void BlockIndex::update(const std::string& path, const std::string& text)
     const auto outline = languages.outline(path, text);
     auto& file = S.files[f];
     file.registryDirty = false;
+    file.support = outline.support;
     const auto previous = file.outlinerId == 0 ? IndexedOutliner{} : S.outlinerNames[file.outlinerId - 1];
     const bool changedProvider = hadOld && (previous.provider != outline.provider || previous.language != outline.language);
     if (sameText && !changedProvider) return;
@@ -997,7 +1040,7 @@ void BlockIndex::writeEventJson(json::Writer& w, std::size_t i) const { writeEv(
 
 void projection::writeIndexEvent(json::Writer& w, const BlockIndex& index, std::size_t i) { index.writeEventJson(w, i); }
 
-void BlockIndex::writeJsonMembers(json::Writer& w, std::size_t eventsFrom, const std::map<std::string, std::vector<HunkSpan>>* blockHunks, int hunkTurn) const
+void BlockIndex::writeJsonMembers(json::Writer& w, std::size_t eventsFrom, const std::map<std::string, std::vector<HunkSpan>>* blockHunks, int hunkTurn, const Coverage* coverage) const
 {
     w.key("index").beginObject().key("outliners").beginObject();
     for (const auto& [language, versions] : s_->outliners) {
@@ -1019,7 +1062,9 @@ void BlockIndex::writeJsonMembers(json::Writer& w, std::size_t eventsFrom, const
         writeIDs("unplaced", migration.unplaced);
         w.endObject();
     }
-    w.endArray().endObject().key("blocks").beginArray();
+    w.endArray();
+    if (coverage != nullptr && !coverage->empty()) w.kvRaw("coverage", coverageJson(*coverage));
+    w.endObject().key("blocks").beginArray();
     for (const auto& [p, fileIndex] : s_->byPath) for (const Block& b : s_->files[fileIndex].blocks) projection::writeBlock(w, b);
     w.endArray().key("retired");
     writeRetired(w);

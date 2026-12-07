@@ -24,6 +24,11 @@
     const CONFIDENCES = ['exact', 'suspect', 'none'];
     const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
+    /** What to say of a file entry that no tree-sitter grammar reads (`support`, R-BLK-16); null for any other. */
+    function outlinerNote(file) {
+        return file?.support === 'legacy' ? 'legacy outliner' : file?.support === 'none' ? 'no outliner' : null;
+    }
+
     // ---- validation -------------------------------------------------------------------------------------------------------------------------------
 
     /** The problems with one parsed turn file, as readable strings; [] when it is a usable `layered-doc-1` snapshot. Unknown fields are allowed. */
@@ -588,6 +593,7 @@
     };
 
     return {
+        outlinerNote,
         SCHEMA, pickTurn,
         validateTurn, loadEntries, overlayLayers, splitLines,
         layerNames, turnOf, itemAt, resolveId, blockAt, blocksOf, fileLines,

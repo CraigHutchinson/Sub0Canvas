@@ -112,7 +112,7 @@ $env:CPM_Sub0Platform_SOURCE='D:\Craig\GitHub\Sub0Platform'; $env:CPM_Sub0Perf_S
 ```
 
 After pushing a consumer, read its CI run: a local pass uses the local checkouts and does not show what CI fetches. Push the library before the change that needs it.
-Reconfigure after setting them. `test_consumer_mock_squad` always passes `CPM_Sub0Canvas_SOURCE` (this checkout) and the Sub0Platform source the build resolved. Change a ref in that file only.
+Reconfigure after setting them. `CPM_Sub0Platform_SOURCE` names the Sub0Platform repository root. `test_consumer_mock_squad` always passes `CPM_Sub0Canvas_SOURCE` (this checkout) and the Sub0Platform source the build resolved. Change a ref in that file only.
 The same table and rule are to be shared through the Sub0Perf / Sub0Platform tooling for Sub0Fabric and Sub0Squad (not done).
 
 ## Code style

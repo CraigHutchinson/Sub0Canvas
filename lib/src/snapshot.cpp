@@ -37,6 +37,7 @@ std::string layeredJson(const SnapshotSpec& spec, const BlockIndex& index)
     json::Writer w{hint};
     w.beginObject().kv("schema", "layered-doc-1").kv("turn", spec.turn).key("files").beginObject();
     std::map<std::string, std::string> ids;   // path -> content id
+    Coverage coverage;
     for (const auto& [path, text] : spec.files) {
         const auto known = spec.textIds.find(path);
         ids[path] = known != spec.textIds.end() ? known->second : contentId(text);
@@ -44,6 +45,10 @@ std::string layeredJson(const SnapshotSpec& spec, const BlockIndex& index)
         const auto opaque = spec.revisionIds.find(path);
         w.key(path).beginObject();
         projection::writeFileRef(w, rev, opaque != spec.revisionIds.end() ? opaque->second : "r" + std::to_string(rev), ids[path]);
+        if (const auto outliner = index.outlinerOf(path); outliner && outliner->support != OutlineSupport::tree) {
+            w.kv("support", supportName(outliner->support));
+            countCoverage(coverage, path, *outliner);
+        }
         w.endObject();
     }
     w.endObject();
@@ -73,7 +78,7 @@ std::string layeredJson(const SnapshotSpec& spec, const BlockIndex& index)
         if (spec.textsCarried) for (const std::string_view id : fresh) spec.textsCarried->emplace(id);
     }
     // The index's own JSON holds blocks, retired and events: spliced in whole, so there is one writer of that shape.
-    index.writeJsonMembers(w, spec.eventsFrom, &spec.blockHunks, spec.turn);
+    index.writeJsonMembers(w, spec.eventsFrom, &spec.blockHunks, spec.turn, &coverage);
     if (spec.hunkCounts) w.key("diffHunks").beginObject().kv("total", static_cast<std::int64_t>(spec.hunkCounts->first)).kv("outside", static_cast<std::int64_t>(spec.hunkCounts->second)).endObject();
     if (!spec.policies.empty()) {
         w.key("policies").beginObject();

@@ -216,3 +216,9 @@ test('scoped placements attach to the resolved block and stay read-only', () => 
     ] }] });
     assert.equal(M.fanOut(invalid, 4, M.turnOf(invalid, 4).layers.review[0]).anchors[0].resolved.status, 'unplaced');
 });
+
+test('a file entry no grammar reads says so, and no other does (R-BLK-16)', () => {
+    assert.equal(M.outlinerNote({ support: 'legacy' }), 'legacy outliner');
+    assert.equal(M.outlinerNote({ support: 'none' }), 'no outliner');
+    assert.equal(M.outlinerNote({ textId: 't' }), null);
+});
