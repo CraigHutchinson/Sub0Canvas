@@ -2,6 +2,7 @@
 // The expected values are written by hand from the requirements: the text of each revision, which lines each actor changed, which edit lands and which is refused
 // and naming whom, the exact bytes of every refresh form on a hand-built delta, never read back from the code under test.
 #include "sub0platform/testing/check.hpp"
+#include "sub0canvas/anchor.hpp"
 #include "sub0canvas/session.hpp"
 #include "sub0canvas/view.hpp"
 

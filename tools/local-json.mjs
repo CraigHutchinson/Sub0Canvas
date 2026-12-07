@@ -6,8 +6,15 @@ export function json(res, status, data) {
     res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(data));
 }
 
-/** False when a page of another origin sent the request. A request without an Origin comes from no page (a tool, a same-origin GET). */
-export const ownOrigin = (req) => !req.headers.origin || req.headers.origin === `http://${req.headers.host}`;
+/**
+ * False when a page of another origin sent the request. A browser says where a request comes from (`Sec-Fetch-Site`, `none` for an address the person
+ * typed), also on the plain GETs that carry no Origin; a request with neither header comes from no page (a tool).
+ */
+export function ownOrigin(req) {
+    const { origin, host, 'sec-fetch-site': site } = req.headers;
+    if (site && site !== 'same-origin' && site !== 'none') return false;
+    return !origin || origin === `http://${host}`;
+}
 
 /** The path of a named repository, or undefined. Requests name repositories, never give a path. */
 export function repositoryPath(alias) {

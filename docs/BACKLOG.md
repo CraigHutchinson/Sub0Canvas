@@ -121,7 +121,8 @@ The Canvas shell (`index.html`) is the one Web viewer: it loads whole documents,
 (`?repo=`). The steps left, their checks and the remove, merge, keep and build lists are in the [viewer consolidation brief](sessions/viewer-consolidation.md):
 
 * **Independent, any time:** the catalog-store decision half of VC9. Left from VC2: the per-session token [AUTHORING.md](AUTHORING.md) section 3 asks for on the
-  routes that start a process or change state (they check `Origin` only).
+  routes that start a process or change state. They refuse another site's browser requests (`Origin` and `Sec-Fetch-Site`); a token also stops other
+  programs on the machine only if the page is opened by a link the server prints, which is the **owner's decision**.
 * **Next:** the VC9 shell folding mode (the lab becomes a sample host); VC10 a typed edit bound to its pinned base, with FD6.
 * **Not measured:** first paint and per-action p95 on the private monorepo, CLI and libgit2 arms (item 11). Owner's machine only.
 
@@ -185,12 +186,11 @@ Item 1's remaining FD work (FD4's durable pins, FD6, FD10) builds on the shell's
     through `github --execute`, [MIRROR.md](MIRROR.md)); E1 an editor served by the same `serve`; C1 collaborative review; a SARIF export of the issues layer (R-EXP-1); the policy registry and loader (BACKBONE.md 14.4) when the first policy needs a second arm.
 16. **One unbounded extraction and its anonymised mirror (low priority)** ([sessions/scale-extraction.md](sessions/scale-extraction.md)): a month of one active area of the private monorepo with its pull requests, comments and reviews, as the scale stress for the history and the viewer (a block's commits, the changed sub-ranges, compacted unchanged turns, a scope that reaches back in time); a seeded anonymiser that keeps the organisation of the work and replaces its content with placeholder text, so a representative mirror can be stored. S3-private's measurement, numbers only. Adapters design: [ADAPTERS.md](ADAPTERS.md).
 17. **Consolidation, from the 2026-11-30 review** (each its own change, in this order):
-    c. `app/` stops including the private `lib/src` headers.
+    c. `app/` stops including the private `lib/src` headers. **Needs a design first:** it shares the JSON writer and reader, the request envelope and the
+    projections, and the library links simdjson privately, so publishing those headers would change what a consumer builds against.
     d. The process runner moves to Sub0Platform's argv-based one (standard input by pipe, standard error kept), which removes the shell-character refusal.
     e. Retire `cmake/platform_msvc.cmake`: raise the Sub0Platform issue (item 3 names the `strerror` half), bump the pin, delete the adapter.
-    f. The tests of `app/` leave the requirement-test loop in `CMakeLists.txt`.
-18. **Modules, what is left** ([MODULES.md](MODULES.md); the targets, boundary checks and area gates are built; each step its own change): (b) public headers that still include more of the library than they use, found by reading them against their module's
-    `DEPENDS`; (c) raise in Sub0Perf a way to give its gate the rows it must measure, then decide the push-time area timing ([DECISIONS.md](DECISIONS.md) section 9).
+18. **Modules, what is left** ([MODULES.md](MODULES.md); the targets, boundary checks and area gates are built): raise in Sub0Perf a way to give its gate the rows it must measure, then decide the push-time area timing ([DECISIONS.md](DECISIONS.md) section 9).
 19. **macOS** (desired, postponed by the owner 2026-11-30; v0.5.0 was tagged without it): port Sub0Platform's POSIX sources, which are Linux-only, replace `std::views::enumerate` where Apple's libc++ lacks it, then turn the hosted
     leg on with a runner label that is still served. What failed is in [TESTING.md](TESTING.md#legs-outside-the-full-tier).
 20. **The Sub0 substrate and reuse** ([review, 2026-11-30](reviews/2026-11-30-fabric-substrate.md); [DECISIONS.md](DECISIONS.md) section 11): the shared contracts are
@@ -229,11 +229,10 @@ Item 1's remaining FD work (FD4's durable pins, FD6, FD10) builds on the shell's
 Not done, and each its own change. Findings with a reviewer's name are in [Open review findings](#open-review-findings).
 
 * **Review what has not been:** the list under that table, and this session's changes by a second reader.
-* **After pull request 31:** items 17c and 17f (`app/` stops including private `lib/src` headers; `app/` tests leave the requirement-test loop), and
-  item 18(b)'s headers that include more than they use.
-* **Needs another repository:** 17d and 17e (Sub0Platform's process runner and MSVC support), 18(c) (Sub0Perf), and listing `FileLog`'s batch append in
+* **Needs a design:** item 17c (`app/` and the private `lib/src` headers).
+* **Needs another repository:** 17d and 17e (Sub0Platform's process runner and MSVC support), 18 (Sub0Perf), and listing `FileLog`'s batch append in
   Sub0Fabric's contract section 8.
 * **Needs the owner:** the decisions in the findings table (graph pixel bound, item identity name, `detailFormat`, the no-lost-commit rule), the
   two-clone review round ([package 08](sessions/agent-review/README.md)), and a timing baseline after the backbone.
-* **Local server:** the per-session token for routes that start a process or change state.
+* **Local server (owner):** the per-session token, which changes how the page is opened.
 

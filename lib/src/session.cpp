@@ -1,5 +1,8 @@
 #include "sub0canvas/session.hpp"
 
+#include "sub0canvas/anchor.hpp"
+#include "sub0canvas/resolver.hpp"
+
 #include "json_util.hpp"
 #include "scan.hpp"
 
