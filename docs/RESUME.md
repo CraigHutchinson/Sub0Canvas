@@ -74,7 +74,7 @@ and live scope providers deliver policy-filtered events. Source-bearing archives
 operator-selected bundle at the end of a cut. Its text reader serves live channels and paged saved transcripts from authorized control items in both live
 and archived stores. Scoped publications preserve same-turn source history. Activity receipts bind live follow, held links and replay to exact published source. The Canvas-only two-lane fixture exercises live follow, archive pin reopening and offline replay with a saved transcript. Windows directory durability, general captured-body reachability and consumer capture remain open. Start Sub0Squad integration once the Sub0Canvas backbone backlog is near complete.
 
-Also open: the [agent review](sessions/agent-review/README.md) has three packages left (05 and 06 can start now; the shared contracts are settled,
+Also open: the [agent review](sessions/agent-review/README.md) has two packages left (06 can start now; the shared contracts are settled,
 [DECISIONS.md](DECISIONS.md) section 11). The whole ordered list is [BACKLOG.md](BACKLOG.md). **What has been done is in `git log`.**
 
 ## Session handoff
