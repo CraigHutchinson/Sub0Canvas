@@ -130,6 +130,14 @@ No function, type or behaviour is removed, and output is byte for byte the same.
   the new providers, and an index reconciles identities on the next update (R-BLK-10). `braces@5`, which still serves `.mm` and files of no known
   language, no longer makes C++ access sections or a namespace header continued on a `:` line. No public symbol changes.
 
+## Next release: review placement and the local server (2026-12-07)
+
+* Additive: `ReviewCommands::placeWith` and `AnchorPlacer`. With a placer, `review-1` `inbox` and `list` report `at` where the anchored text is now and add
+  `placement` to a detailed item. `review_commands.hpp` now includes `resolver.hpp`.
+* `sub0canvas_io`'s Git readers answer `absent`, not `unknown`, for a path the revision does not have. `layoutGraph`'s width lost one trailing column gap.
+* Breaking for a viewer host: the HTTP provider's `command` operation is removed, and the local server's `/fold-lab`, `/browse`, `/outline` and
+  `/snapshot` routes refuse a request from another origin.
+
 ## Next release breaking: content-derived languages (2026-12-07)
 
 * `Languages::setFallback` is removed. A file no provider serves has no code blocks and `Outline::support` `none`; `Languages::provider` returns null for it.

@@ -46,6 +46,13 @@ and layers shown inline (section 13). Requirements: R-FOLD in [REQUIREMENTS.md](
   local and qualified names. CMake command browse rows carry distinct view IDs, and the shared outline predicates keep view-only commands outside SYMBOL edits.
 * **Keep a clean ship:** a slice that brings a better mechanism removes what it replaces.
 
+**Backlog session of 2026-12-07 (merged pull requests #30 to #37 and after).** Open review findings are gathered in one
+[table](BACKLOG.md#open-review-findings); those left there wait for a decision, a measurement or the squad. V0's code parts are built. The browse contract
+(VC4) is written as **proposed** and wants its review. VC5 to VC8 wait for [pull request 31](https://github.com/CraigHutchinson/Sub0Canvas/pull/31), which
+changes the browse session and the viewer they rebuild. Sub0Squad adoption is parked (owner, 2026-12-07). [Cleanup rounds still wanted](BACKLOG.md#cleanup-rounds-still-wanted).
+Checks ran on Linux with GCC 15 and Node; CI's GCC 14 smoke gates each merge. The private-name check does not run on that machine, so those pushes were
+not checked by it.
+
 **Performance gate, for now (owner, 2026-12-02):** "Push with skip for now, we are making major rework so expect baselines may be out of date. We will iterate on
 performance in a later milestone once the feature backbone is Complete." A push whose only failure is the timing gate may skip **that gate only**: build,
 quick tier and the private-name check still run. To do so, move `build/default/sub0perf_tooling_dir.txt` aside for the push and put it back (the hook then warns
