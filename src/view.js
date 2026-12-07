@@ -11,6 +11,7 @@ function mountCanvasViewer(host, options = {}) {
     const document = host.ownerDocument;
     const browser = document.defaultView;
     const M = browser.S0Model;
+    const Ref = browser.S0BlockRef;
     const compileExtensions = browser.S0CanvasExtensions.compile;
     const hostExtensions = compileExtensions(options.extensions ?? []);
     let extensions = hostExtensions;
@@ -254,6 +255,17 @@ function mountCanvasViewer(host, options = {}) {
     }
 
     /** Select a block and open the file it lives in at this turn (through merges), so choosing it anywhere shows it in the code. */
+    /** The context menu of a block of this turn. Selected text keeps the browser's own menu. */
+    function blockMenu(event, block) {
+        if (String(window.getSelection())) return;
+        const path = block.path;
+        const target = Ref.targetOf(M.blocksOf(state.doc, state.turn, path), block);
+        const items = [{ label: 'Copy block reference', run: () => Ref.copy(Ref.reference(path, target, block.first, block.last, turn().files[path]?.revisionId)) }];
+        const link = new URLSearchParams({ document: state.doc.name, turn: state.turn, block: block.id, file: path });
+        if (route) items.push({ label: 'Copy link to block', run: () => Ref.copy(new URL('#' + link, window.location.href).href) });
+        Ref.menu(event, items);
+    }
+
     function selectBlock(id) {
         const r = M.resolveId(state.doc, state.turn, id);
         set(r.block ? { block: id, file: r.block.path } : { block: id });
@@ -1422,7 +1434,7 @@ function mountCanvasViewer(host, options = {}) {
         const doc = state.doc;
         return M.findBlocks(doc, state.query || '').map((b) => {
             const r = M.resolveId(doc, state.turn, b.id);
-            return h('button', { key: b.id, class: `blockrow ${b.id === state.block ? 'on' : ''} st-${r.status}`, onclick: () => selectBlock(b.id) },
+            return h('button', { key: b.id, class: `blockrow ${b.id === state.block ? 'on' : ''} st-${r.status}`, onclick: () => selectBlock(b.id), oncontextmenu: r.status === 'live' ? (e) => blockMenu(e, r.block) : undefined },
                 h('span', { class: 'bid' }, b.id), h('span', { class: 'bname' }, b.names[b.names.length - 1] || ''),
                 r.status === 'live' ? null : h('span', { class: `tag st-${r.status}` }, r.status === 'merged' ? `→ ${r.block.id}` : r.status === 'unknown' ? 'absent' : r.status));
         });
@@ -1456,7 +1468,7 @@ function mountCanvasViewer(host, options = {}) {
             const b = starts.get(n);
             if (b) {
                 const c = counts.get(b.id) || {};
-                rows.push(h('div', { key: b.id, class: `blockhead ${b.id === sel.block?.id ? 'on' : ''}`, onclick: () => set({ block: b.id }) },
+                rows.push(h('div', { key: b.id, class: `blockhead ${b.id === sel.block?.id ? 'on' : ''}`, onclick: () => set({ block: b.id }), oncontextmenu: (e) => blockMenu(e, b) },
                     h('span', { class: 'bid' }, b.id), h('span', { class: 'bname' }, b.name),
                     h('span', { class: 'muted' }, `${b.first}-${b.last}`),
                     h('span', { class: 'badges' }, Object.entries(c).map(([l, k]) => chip(l, `${l} ${k}`, { title: `${k} ${l} anchors` })))));
@@ -1464,7 +1476,7 @@ function mountCanvasViewer(host, options = {}) {
             const inSel = holder && sel.block && holder.id === sel.block.id;
             const mark = marks.get(n);
             rows.push(h('div', { key: n, class: `line ${holder ? 'inblock' : ''} ${inSel ? 'sel' : ''} ${mark ? 'marked ' + layerClass(mark) : ''}`, 'data-line': n,
-                                 onclick: holder ? () => set({ block: holder.id }) : undefined },
+                                 onclick: holder ? () => set({ block: holder.id }) : undefined, oncontextmenu: holder ? (e) => blockMenu(e, holder) : undefined },
                 h('span', { class: 'ln' }, n), h('span', { class: 'gut' }, mark ? '●' : ''), h('code', null, text || ' ')));
         });
         const centre = part('centre');

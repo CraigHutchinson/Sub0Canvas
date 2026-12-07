@@ -1,5 +1,8 @@
 #include "desktop_viewer.hpp"
 
+#include <QTimer>
+#include <QMenu>
+#include <QClipboard>
 #include <QApplication>
 #include <QDir>
 #include <QElapsedTimer>
@@ -127,6 +130,18 @@ int main(int argc, char** argv)
     outline->setFocus();
     outline->setCurrentItem(inner);
     REQUIRE(source->textCursor().blockNumber() == 5);
+
+    // Right-click on a block copies its reference, with the commit the view is pinned to.
+    QGuiApplication::clipboard()->clear();
+    QTimer::singleShot(0, &viewer, [] {
+        if (auto* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget())) {
+            menu->actions().constFirst()->trigger();
+            menu->close();
+        }
+    });
+    emit outline->customContextMenuRequested(outline->visualItemRect(inner).center());
+    const auto copied = QGuiApplication::clipboard()->text();
+    REQUIRE(copied.startsWith(u"`"_s) && copied.contains(u"geometry.py#inner` (lines 6-8"_s) && copied.contains(u", rev "_s + pinned.left(12)));
 
     if (const auto screenshot = qEnvironmentVariable("SUB0CANVAS_DESKTOP_TEST_SCREENSHOT"); !screenshot.isEmpty())
         REQUIRE(viewer.grab().save(screenshot));

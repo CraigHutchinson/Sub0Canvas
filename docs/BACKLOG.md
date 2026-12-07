@@ -51,6 +51,10 @@ Tree-sitter reads Python, CMake, C, C++, JavaScript, HTML, CSS, JSON and Markdow
 [rollout brief](sessions/treesitter-language-rollout.md) also lists the limits met so far. Golden fixtures are retired: a future reference fixture is a generator and
 harness in this repository (AGENTS.md). Not checked: layer items attached to identities the C/C++ and JavaScript switches left unplaced.
 
+**CMake control blocks** (owner, 2026-12-07: root `if` statements are the logical blocking of a CMake file). Today the fold targets are functions, macros and
+commands of three lines or more. Add `if`, `foreach`, `while` and `block` as nested fold targets (not identity blocks), named by their opening command;
+the pinned grammar's own `queries/folds.scm` lists these nodes with `function` and `macro`.
+
 **Declared and used names** (owner, 2026-12-03): list what a block declares, and report where a call of a name occurs, for API audits and integration checks
 (R-BLK-13 and 14), on the one engine.
 
@@ -140,8 +144,6 @@ The Canvas shell (`index.html`) is the one Web viewer, but it loads only whole d
   speaks it -> VC6 a lazy document and `createBrowseProvider` in the shell -> VC7 `index.html?repo=&rev=` with folding and the Git walks retargeted
   -> VC8 `git-browser.html` removed, in the same series as VC7.
 * **After VC7:** the VC9 shell folding mode (the lab becomes a sample host); VC10 a typed edit bound to its pinned base, with FD6.
-
-* **Copy a block reference (owner, 2026-12-07):** right-click a block in every viewer (the Web shell, Qt and Python) and copy its reference, built from Canvas's confirmed naming semantics (the qualified name and `path#address` grammar, [FOLDING.md](FOLDING.md) 14.4, the exact-link form of [QUERY.md](QUERY.md#shareable-viewer-context-links)), so a pasted reference opens the same block through the shared resolver. One shared formatter in the library, not three. Not started.
 
 Item 1's remaining FD work (FD4's durable pins, FD6, FD10) builds on VC6's provider contract, so it follows VC6. V1a's tree and file on demand (item 7)
 is VC6 and VC7.

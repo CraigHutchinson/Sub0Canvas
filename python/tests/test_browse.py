@@ -61,6 +61,7 @@ class BrowseContract(unittest.TestCase):
                 self.assertEqual(file.status, FileStatus.TEXT)
                 self.assertEqual(file.text, "// café\r\nint f() { return 1; }\r\n")
                 self.assertEqual([(block.first, block.last) for block in file.blocks], [(2, 2)])
+                self.assertEqual(file.blocks[0].reference, f"`src/math.cpp#f` (line 2, rev {revision[:12]})")
                 self.assertEqual(len(list(walk(session))), 133)
                 if session.backend == "libgit2":
                     self.assertEqual(session.stats().git_commands, 0)

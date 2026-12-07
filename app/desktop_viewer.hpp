@@ -10,6 +10,7 @@
 class QApplication;
 class QLabel;
 class QLineEdit;
+class QMenu;
 class QPlainTextEdit;
 class QTreeWidget;
 class QTreeWidgetItem;
@@ -32,6 +33,9 @@ private:
     void openFile(QTreeWidgetItem* item);
     void showFile(io::BrowseFile file);
     void selectBlock(QTreeWidgetItem* item);
+    void addCopyReference(QMenu& menu, const QString& reference);
+    /// The reference of the smallest block listed that holds `line` (from 1); empty when none does.
+    [[nodiscard]] QString referenceAt(int line) const;
     void clearFile(const QString& message);
     void showStatus(const QString& message);
 

@@ -2,14 +2,17 @@
 #include "desktop_style.hpp"
 
 #include <QApplication>
+#include <QClipboard>
 #include <QDir>
 #include <QFile>
 #include <QFileDialog>
 #include <QFontDatabase>
 #include <QFrame>
+#include <QGuiApplication>
 #include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
 #include <QPainter>
 #include <QPlainTextEdit>
 #include <QPushButton>
@@ -19,9 +22,11 @@
 #include <QStyleFactory>
 #include <QTextBlock>
 #include <QTreeWidget>
+#include <QTreeWidgetItemIterator>
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <memory>
 
 namespace sub0canvas::desktop {
 namespace {
@@ -32,6 +37,7 @@ constexpr int kCursor = Qt::UserRole + 2;
 constexpr int kLoaded = Qt::UserRole + 3;
 constexpr int kPending = Qt::UserRole + 4;
 constexpr int kFirst = Qt::UserRole;
+constexpr int kReference = Qt::UserRole + 100;
 constexpr int kLast = Qt::UserRole + 1;
 
 enum ItemKind { fileItem, folderItem, pageItem };
@@ -313,6 +319,24 @@ Viewer::Viewer(QWidget* parent)
         if (item) selectBlock(item);
     });
     connect(outline_, &QTreeWidget::itemExpanded, this, &Viewer::selectBlock);
+    // A block is pointed at from its row or from any line of its source: both menus copy the same reference.
+    outline_->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(outline_, &QWidget::customContextMenuRequested, this, [this](const QPoint& at) {
+        auto* item = outline_->itemAt(at);
+        if (!item) return;
+        QMenu menu(this);
+        addCopyReference(menu, item->data(0, kReference).toString());
+        menu.exec(outline_->viewport()->mapToGlobal(at));
+    });
+    source_->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(source_, &QWidget::customContextMenuRequested, this, [this](const QPoint& at) {
+        const std::unique_ptr<QMenu> menu(source_->createStandardContextMenu());
+        if (const auto reference = referenceAt(source_->cursorForPosition(at).blockNumber() + 1); !reference.isEmpty()) {
+            menu->addSeparator();
+            addCopyReference(*menu, reference);
+        }
+        menu->exec(source_->viewport()->mapToGlobal(at));
+    });
     clearFile(QStringLiteral("Open a repository, then select a file."));
 }
 
@@ -481,15 +505,35 @@ void Viewer::showFile(io::BrowseFile file)
         item->setForeground(1, QColor(kMuted));
         item->setData(0, kFirst, block.first);
         item->setData(0, kLast, block.last);
+        item->setData(0, kReference, utf8(block.reference));
         if (!block.signature.empty() && block.signature != block.name) {
             auto* signature = new QTreeWidgetItem(item, {utf8(block.signature)});
             signature->setToolTip(0, utf8(block.signature));
             signature->setForeground(0, QColor(kMuted));
             signature->setData(0, kFirst, block.first);
             signature->setData(0, kLast, block.last);
+            signature->setData(0, kReference, utf8(block.reference));
         }
         ancestors.push_back(item);
     }
+}
+
+void Viewer::addCopyReference(QMenu& menu, const QString& reference)
+{
+    menu.addAction(QStringLiteral("Copy block reference"), this, [reference] { QGuiApplication::clipboard()->setText(reference); });
+}
+
+QString Viewer::referenceAt(int line) const
+{
+    QString found;
+    int size = 0;
+    for (QTreeWidgetItemIterator it(outline_); *it; ++it) {
+        const int first = (*it)->data(0, kFirst).toInt(), last = (*it)->data(0, kLast).toInt();
+        if (line < first || line > last || (!found.isEmpty() && last - first >= size)) continue;
+        found = (*it)->data(0, kReference).toString();
+        size = last - first;
+    }
+    return found;
 }
 
 void Viewer::selectBlock(QTreeWidgetItem* item)

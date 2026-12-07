@@ -1,0 +1,5 @@
+lib/src/query.cpp	opTree	389	426	79ae00012345678901234567890123456789abcd	`lib/src/query.cpp#opTree` (lines 389-426, rev 79ae00012345)
+a.py	C/m	3	3		`a.py#C/m` (line 3)
+x.json	2-2	2	2	r3	`x.json#2-2` (line 2, rev r3)
+doc.md	The `foo` option	1	4		`` doc.md#The `foo` option `` (lines 1-4)
+doc.md	a ``b`` c	5	6		``` doc.md#a ``b`` c ``` (lines 5-6)

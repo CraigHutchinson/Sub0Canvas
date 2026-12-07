@@ -8,7 +8,7 @@ from pathlib import Path
 from PySide6.QtCore import QByteArray, QObject, QRect, Qt, Signal
 from PySide6.QtGui import QColor, QFontDatabase, QKeySequence, QPainter, QPalette, QShortcut, QTextCursor, QTextFormat
 from PySide6.QtWidgets import (
-    QApplication, QDockWidget, QFileDialog, QFrame, QHBoxLayout, QHeaderView, QLabel,
+    QApplication, QDockWidget, QFileDialog, QFrame, QHBoxLayout, QHeaderView, QLabel, QMenu,
     QLineEdit, QMainWindow, QPlainTextEdit, QPushButton, QSplitter, QStyle,
     QSizePolicy, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget, QTextEdit,
 )
@@ -312,6 +312,11 @@ class Viewer(QMainWindow):
         self.files.currentItemChanged.connect(self._select_file)
         self.outline.itemExpanded.connect(self._select_block)
         self.outline.currentItemChanged.connect(self._select_block)
+        # A block is pointed at from its row or from any line of its source: both menus copy the same reference.
+        self.outline.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.outline.customContextMenuRequested.connect(self._outline_menu)
+        self.source.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.source.customContextMenuRequested.connect(self._source_menu)
         self._clear_file("Open a repository, then select a file.")
 
     def extensions_menu(self):
@@ -518,6 +523,33 @@ class Viewer(QMainWindow):
             self.current_block = block
             self.source.select_block(block)
             self.context._selection_changed()
+
+    def reference_at(self, line):
+        """The reference of the smallest block that holds `line` (from 1), or None."""
+        if self.current_file is None:
+            return None
+        holding = [block for block in self.current_file.blocks if block.first <= line <= block.last]
+        return min(holding, key=lambda block: block.last - block.first).reference if holding else None
+
+    def _add_copy_reference(self, menu, reference):
+        menu.addAction("Copy block reference", lambda: QApplication.clipboard().setText(reference))
+
+    def _outline_menu(self, at):
+        item = self.outline.itemAt(at)
+        if item is None:
+            return
+        menu = QMenu(self)
+        self._add_copy_reference(menu, item.data(0, BLOCK).reference)
+        menu.exec(self.outline.viewport().mapToGlobal(at))
+
+    def _source_menu(self, at):
+        menu = self.source.createStandardContextMenu()
+        reference = self.reference_at(self.source.cursorForPosition(at).blockNumber() + 1)
+        if reference:
+            menu.addSeparator()
+            self._add_copy_reference(menu, reference)
+        menu.exec(self.source.viewport().mapToGlobal(at))
+        menu.deleteLater()
 
     def _clear_file(self, message):
         self.current_file = self.current_block = None
