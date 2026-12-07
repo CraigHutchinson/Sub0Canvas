@@ -4,6 +4,7 @@
 
 #include <tree_sitter/api.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -27,6 +28,9 @@ inline bool damaged(const Tree& tree) { return !tree || ts_node_has_error(ts_tre
 
 inline int lineOf(TSPoint p) { return static_cast<int>(p.row) + 1; }
 
+/// The line `node` ends on, within a text of `lines` lines: a node that damage runs past the final newline ends on the last line.
+inline int endLine(TSNode node, std::size_t lines) { return std::min(lineOf(ts_node_end_point(node)), static_cast<int>(lines)); }
+
 inline std::string_view kindOf(TSNode node)
 {
     return ts_node_is_null(node) ? std::string_view{} : ts_node_type(node);
@@ -39,7 +43,11 @@ inline std::string_view sourceOf(TSNode node, std::string_view text)
     return text.substr(first, ts_node_end_byte(node) - first);
 }
 
-inline TSNode field(TSNode node, std::string_view name) { return ts_node_child_by_field_name(node, name.data(), static_cast<std::uint32_t>(name.size())); }
+/// The child in field `name`; null for a null node, which the C API would dereference.
+inline TSNode field(TSNode node, std::string_view name)
+{
+    return ts_node_is_null(node) ? TSNode{} : ts_node_child_by_field_name(node, name.data(), static_cast<std::uint32_t>(name.size()));
+}
 
 /// The first named child of `kind`, for grammars that do not name the field.
 inline TSNode namedChild(TSNode parent, std::string_view kind)
@@ -184,5 +192,14 @@ const OutlineProvider& treeSitterHtmlProvider();
 const OutlineProvider& treeSitterCssProvider();
 const OutlineProvider& treeSitterJsonProvider();
 const OutlineProvider& treeSitterMarkdownProvider();
+const OutlineProvider& treeSitterTypeScriptProvider();
+const OutlineProvider& treeSitterTsxProvider();
+const OutlineProvider& treeSitterGoProvider();
+const OutlineProvider& treeSitterRustProvider();
+const OutlineProvider& treeSitterJavaProvider();
+const OutlineProvider& treeSitterCSharpProvider();
+const OutlineProvider& treeSitterKotlinProvider();
+const OutlineProvider& treeSitterSwiftProvider();
+const OutlineProvider& treeSitterObjCProvider();
 
 }  // namespace sub0canvas::detail

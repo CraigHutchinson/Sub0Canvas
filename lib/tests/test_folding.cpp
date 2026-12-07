@@ -518,6 +518,15 @@ int main(int argc, char** argv)
               "CPMAddPackage(fmt) (CPMAddPackage(fmt))"}},
             {"a.js", "class A {\n  m() {\n  }\n}\ntest(\"adds 1.5\", () => {\n});\n",
              {"A.m (A/m)", "test(adds 1.5) (test(adds 1.5))"}},
+            {"a.ts", "namespace N {\n  class C {\n    m() {\n    }\n  }\n}\n", {"N.C.m (N/C/m)"}},
+            {"a.go", "func (p *Parser) Term() {\n}\n", {"Parser.Term (Parser/Term)"}},
+            {"a.rs", "mod m {\n    impl S {\n        fn f() {\n        }\n    }\n}\n", {"m::S (m/S)", "m::S::f (m/S/f)"}},
+            {"a.java", "class A {\n  class B {\n    void f() {\n    }\n  }\n}\n", {"A.B.f (A/B/f)"}},
+            {"a.cs", "namespace N.M {\n  class C {\n    ~C() {\n    }\n    public static C operator /(C a, C b) {\n      return a;\n    }\n  }\n}\n",
+             {"N.M.C.~C (N/M/C/~C)", "N.M.C.operator/ (N/M/C/operator/)"}},
+            {"a.kt", "object O {\n    fun String.ext() {\n    }\n}\n", {"O.String.ext (O/String/ext)"}},
+            {"a.swift", "extension C {\n    func f() {\n    }\n}\n", {"C.f (C/f)"}},
+            {"a.m", "@implementation Foo\n- (void)bar:(int)a baz:(int)b {\n}\n@end\n", {"Foo.bar:baz: (Foo/bar:baz:)"}},
         };
         for (const auto& c : cases) {
             const MemorySource::Files texts{{c.path, c.text}};

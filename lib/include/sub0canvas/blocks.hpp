@@ -133,8 +133,6 @@ private:
     std::vector<std::pair<std::string, std::string>> aliases_;
 };
 
-/// `braces@5`: the brace heuristic, for the brace languages that have no grammar yet.
-[[nodiscard]] const OutlineProvider& bracesProvider();
 /// The built-in providers, extensions and content signs. Built once and immutable.
 [[nodiscard]] const Languages& defaultLanguages();
 

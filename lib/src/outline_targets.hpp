@@ -7,6 +7,8 @@
 #include <algorithm>
 #include <array>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 namespace sub0canvas::detail {
 
@@ -18,6 +20,7 @@ struct LeadingSyntax
     std::array<std::string_view, 2> imports;      ///< prefixes of an import or include line; an empty one matches nothing
     std::string_view importsName;                 ///< the target name of an import run
     std::string_view regionMarker;                ///< a region marker written after the line-comment opener and a space, empty when no form needs it
+    bool groupedImports = false;                  ///< whether an import line that ends with `(` runs to its `)`
 };
 
 inline constexpr LeadingSyntax kPythonLeading{"#", false, {"import ", "from "}, "#imports", "# region"};
@@ -26,16 +29,20 @@ inline constexpr LeadingSyntax kCFamilyLeading{"//", true, {"#include", {}}, "#i
 /// Recognize only the leading license/comment and include/import runs; markers and shebangs are separate source.
 inline void leadingTargets(std::vector<OutlineNode>& targets, const std::vector<std::string_view>& lines, const LeadingSyntax& syntax, std::size_t start = 0)
 {
-    bool inComment = false;
+    bool inComment = false, inGroup = false;
     for (std::size_t i = start; i < lines.size(); ++i) {
         const auto raw = lines[i];
         const auto first = raw.find_first_not_of(" \t\r");
         const auto line = first == raw.npos ? std::string_view{} : raw.substr(first, raw.find_last_not_of(" \t\r") - first + 1);
-        if (line.empty() || (i == 0 && line.starts_with("#!"))) continue;
+        if ((line.empty() && !inGroup) || (i == 0 && line.starts_with("#!"))) continue;
         if (line.contains("#region") || line.contains("#endregion") || (!syntax.regionMarker.empty() && line.starts_with(syntax.regionMarker))) break;
         std::string_view name;
-        if (std::ranges::any_of(syntax.imports, [&](std::string_view prefix) { return !prefix.empty() && line.starts_with(prefix); })) {
+        if (inGroup) {
             name = syntax.importsName;
+            inGroup = !line.starts_with(')');
+        } else if (std::ranges::any_of(syntax.imports, [&](std::string_view prefix) { return !prefix.empty() && line.starts_with(prefix); })) {
+            name = syntax.importsName;
+            inGroup = syntax.groupedImports && line.ends_with('(');
         } else if (inComment || line.starts_with(syntax.lineComment) || (syntax.blockComments && line.starts_with("/*"))) {
             name = "#header";
             if (line.starts_with("/*")) inComment = true;
@@ -59,6 +66,23 @@ inline void flattenOutline(std::vector<OutlineNode> nested, std::vector<OutlineN
         flat.push_back(std::move(node));
         if (!children.empty()) flattenOutline(std::move(children), flat);
     }
+}
+
+/// Drop each target that shares lines with a block where neither holds the other: damage, or two things on one line, can leave such a pair, and the
+/// merge would then lose the block. `blocks` are flat and in source order. A view must never change which blocks exist.
+inline void keepBlocksWhole(std::vector<OutlineNode>& targets, const std::vector<OutlineNode>& blocks)
+{
+    std::vector<std::pair<int, int>> byLast;
+    byLast.reserve(blocks.size());
+    for (const auto& block : blocks) byLast.emplace_back(block.last, block.first);
+    std::ranges::sort(byLast);
+    std::erase_if(targets, [&](const OutlineNode& target) {
+        for (auto it = std::ranges::upper_bound(blocks, target.first, {}, &OutlineNode::first); it != blocks.end() && it->first <= target.last; ++it)
+            if (it->last > target.last) return true;
+        for (auto it = std::ranges::lower_bound(byLast, std::pair{target.first, 0}); it != byLast.end() && it->first < target.last; ++it)
+            if (it->second < target.first) return true;
+        return false;
+    });
 }
 
 /// Merge the base blocks with the additional fold targets in source order, preserving the block spans and names.

@@ -16,9 +16,9 @@ test('coverage lists the files no grammar reads (R-BLK-16)', { skip: !exe && 'bu
     git('init', '-q');
     const files = {
         'src/tool.py': 'def f():\n    pass\n',
-        'src/Main.java': 'class Main {}\n',
-        'src/Other.java': 'class Other {}\n',
-        'src/build.kts': 'plugins {}\n',
+        'src/main.zig': 'const a = 1;\n',
+        'src/other.zig': 'const b = 2;\n',
+        'src/init.lua': 'local a = 1\n',
         'bin/run': '#!/usr/bin/env python3\nprint()\n',
         'LICENSE': 'words\n',
     };
@@ -32,16 +32,16 @@ test('coverage lists the files no grammar reads (R-BLK-16)', { skip: !exe && 'bu
 
     assert.equal(run(), [
         'none  (no extension)  1 file',
-        'none  .kts  1 file',
-        'legacy  java  braces@5  2 files -- migrate',
+        'none  .lua  1 file',
+        'none  .zig  2 files',
         '4 of 6 files are read by no tree-sitter grammar',
         '',
     ].join('\n'));
     assert.deepEqual(JSON.parse(run('--json', 'src')), {
         files: 4,
         coverage: [
-            { language: '', extension: '.kts', provider: '', support: 'none', files: 1 },
-            { language: 'java', provider: 'braces@5', support: 'legacy', files: 2 },
+            { language: '', extension: '.lua', provider: '', support: 'none', files: 1 },
+            { language: '', extension: '.zig', provider: '', support: 'none', files: 2 },
         ],
     });
 });

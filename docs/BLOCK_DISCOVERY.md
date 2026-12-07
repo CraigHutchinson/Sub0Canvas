@@ -56,7 +56,7 @@ cost was in how the seam was written, not in what it computes: whole-vector copi
 and two sibling sources); against the build before D0 C++ is -34% and Python -57%. What the correctness fixes still cost is **not measured**: the generated corpus has no `/*`, so the blanking copy is never paid there (a text with a block comment pays one extra copy and one linear pass). A probe of
 that case belongs in the next benchmark revision.
 
-**Left (D0's faults and gaps):** a one-line definition whose header the rule does not read is still no block unless its line holds a `;` (a Rust `where` clause with two bounds, a literal union return type, a constructor with a member initialiser list); a constructor whose member initialiser list is on its own line above a multi-line body is named after a member; `answerRead` for a SYMBOL in a brace language reads one line past the closing line; a Rust lifetime on a signature line (`fn f<'a>(x: &'a str) {`) opens a "character literal" that never closes, so that function is not found; CRLF text keeps a `
+**Gone with `braces@5`** (2026-12-07, 4.9): the faults of the brace heuristic above are history. **Left then:** a one-line definition whose header the rule does not read is still no block unless its line holds a `;` (a Rust `where` clause with two bounds, a literal union return type, a constructor with a member initialiser list); a constructor whose member initialiser list is on its own line above a multi-line body is named after a member; `answerRead` for a SYMBOL in a brace language reads one line past the closing line; a Rust lifetime on a signature line (`fn f<'a>(x: &'a str) {`) opens a "character literal" that never closes, so that function is not found; CRLF text keeps a `
 ` on every line, which defeats the Allman rule (a signature line followed by a lone `{`);
 multi-line decorators and the doc comments and attributes of C-like text are not yet inside the span; nested functions and classes are not nodes (outlines are flat); unnamed nodes still carry an identity (skipping them is an identity-policy change: check it against the attempt replay first);
 R-BLK-4 is asserted for the probe cases, not for arbitrary text.
@@ -160,7 +160,7 @@ attribute, a fence's info string). `Languages` treats a region as a small file: 
 content decides by the rules above. The region's blocks are placed inside the block that holds it, at the outer text's lines. JSON where script is
 expected is JSON only when the whole body parses as JSON; a media type nothing knows is left as text; nesting stops at three levels. A format says
 whether a region's blocks carry identities (a page's script does) or are only things to fold (a document's code examples). The providers of the
-identity-carrying regions are part of the outline's provider name (`treesitter-html@1+treesitter-javascript@1`), so a change in any of them is
+identity-carrying regions are part of the outline's provider name (`treesitter-html@1+treesitter-javascript@2`), so a change in any of them is
 reconciled and reported.
 
 Built: HTML (`script`, `style`), Markdown (fences, front matter). In HTML an element carries an identity when it has an `id`, is a landmark (`head`,
@@ -361,6 +361,38 @@ and incremental**, and ordered by what is in view:
 The core stays pure and synchronous per file; the scheduling (the queue, the priorities, the threads) is a separate layer over `OutlineProvider`, and a
 caller may still ask for one file's outline now. Whether the scheduler lives in the library or in a consumer is open; it is needed first by the viewer
 over a large new git project and by the portal's file views.
+
+### 4.9 The other brace languages (2026-12-07)
+
+TypeScript, TSX, Go, Rust, Java, C#, Kotlin, Swift and Objective-C are outlined by their grammars and `braces@5` is gone: no built-in reader of code is
+hand-written. TypeScript and TSX are JavaScript's projection over their own grammars (`.tsx` is the language `tsx`). The other seven share one projection
+(`declared_provider.cpp`), each a table of the syntax nodes that matter and a rule for names. A function with a body is an identity block; types, namespaces,
+members and declarations without a body are fold targets only.
+
+Names are written as the language writes them (R-BLK-17): `Parser.Term` (a Go receiver), `m::S::fmt` (Rust, an `impl` named by its type), `N.M.C.~C` and
+`operator+` (C#), `C.Companion.make` (Kotlin), `Foo.bar:baz:` (an Objective-C selector). Java and Kotlin packages do not qualify; C# namespaces do. Rust and
+TypeScript attributes and decorators written before a declaration are inside its span.
+
+**Identity migration gate** (R-BLK-10), each file indexed with `braces@5` and then the default registry, over the sources that come with the pinned grammars
+and runtime (so mostly bindings and highlight tests, not large applications):
+
+| language | files | KiB | carried | added | unplaced | retired | partial |
+|---|---|---|---|---|---|---|---|
+| TypeScript | 27 | 570 | 545 | 251 | 14 | 0 | 0 |
+| Rust | 152 | 2295 | 1571 | 418 | 234 | 0 | 1 |
+| Go | 39 | 212 | 320 | 0 | 0 | 0 | 0 |
+| C# | 7 | 47 | 11 | 5 | 5 | 0 | 0 |
+| Swift | 45 | 53 | 73 | 3 | 5 | 0 | 3 |
+| Java | 3 | 3 | 9 | 0 | 0 | 0 | 0 |
+
+The unplaced rows sampled are blocks `braces@5` made from statements and calls (`Some(`, `.map(`, `push({`, `Do(async () => { })`), and one Swift computed
+property. Kotlin and Objective-C had no source to measure. **Cost** (one run, GCC 15 `-O2`): 0.1 to 0.5 ms per KiB, 40 to 250 times `braces@5`. The
+grammar objects add about 22 MB of code (C# and Objective-C 5 MB each, Swift and Kotlin 3.5 MB, TypeScript and TSX 1.4 MB each); the default registry
+references every one, so a static link takes them all.
+
+**Limits.** Kotlin's grammar needs a line break before the `}` that closes a type body, so `class C { val x = 1 }` on one line reads as damaged. An `.mm`
+file is read by the Objective-C grammar, which does not read C++. A property with accessor bodies (C#, Swift, Kotlin) is a fold target, not a block. Blocks are
+whole lines, so of two functions written on one line only the first is a block.
 
 ## 5. Order of work
 
