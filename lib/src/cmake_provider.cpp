@@ -3,7 +3,10 @@
 #include "outline_targets.hpp"
 #include "treesitter_engine.hpp"
 
+#include <algorithm>
 #include <cctype>
+#include <iterator>
+#include <utility>
 
 extern "C" const TSLanguage* tree_sitter_cmake();
 
@@ -36,6 +39,10 @@ bool sameCommand(std::string_view name, std::string_view lower)
 {
     return std::ranges::equal(name, lower, [](unsigned char value, char want) { return std::tolower(value) == want; });
 }
+
+/// The blocks CMake's own control flow makes, and the command that opens each (the nodes of the grammar's `queries/folds.scm` beside definitions).
+constexpr std::pair<std::string_view, std::string_view> kControlBlocks[] = {
+    {"if_condition", "if_command"}, {"foreach_loop", "foreach_command"}, {"while_loop", "while_command"}, {"block_def", "block_command"}};
 
 bool cpmCall(std::string_view name) { return sameCommand(name, "cpmaddpackage"); }
 
@@ -92,12 +99,22 @@ void projectCMake(TSParser*, const Tree& tree, std::string_view text, OutlineDet
 {
     out.partial = damaged(tree);
     const auto lines = scan::splitViews(text);
-    std::vector<OutlineNode> commands;
+    std::vector<OutlineNode> commands, controls;
     walk(tree, [&](TSNode node) {
         const auto type = kindOf(node);
         const bool function = type == "function_def";
         const bool macro = type == "macro_def";
         const bool command = type == "normal_command";
+        const auto control = std::ranges::find(kControlBlocks, type, &std::pair<std::string_view, std::string_view>::first);
+        if (control != std::end(kControlBlocks)) {
+            // A view target, never an identity block. Damage inside it leaves its own opener and end readable.
+            const auto opener = namedChild(node, control->second);
+            const int first = lineOf(ts_node_start_point(node)), last = lineOf(ts_node_end_point(node));
+            if (detail != OutlineDetail::foldTargets || ts_node_is_null(opener) || last - first < 2) return;
+            const auto name = scan::collapse(sourceOf(opener, text));
+            controls.push_back({"control", name, name, first, last, first, std::min(last, lineOf(ts_node_end_point(opener)) + 1), last, name, {}, last, ""});
+            return;
+        }
         if (!function && !macro && (!command || detail != OutlineDetail::foldTargets)) return;
         if (ts_node_has_error(node)) return;
         const int first = lineOf(ts_node_start_point(node)), last = lineOf(ts_node_end_point(node));
@@ -122,6 +139,8 @@ void projectCMake(TSParser*, const Tree& tree, std::string_view text, OutlineDet
         if (!nodes.empty() && nodes.back().last >= first) return;
         nodes.push_back(std::move(target));
     });
+    commands.insert(commands.end(), std::make_move_iterator(controls.begin()), std::make_move_iterator(controls.end()));
+    std::ranges::stable_sort(commands, [](const OutlineNode& a, const OutlineNode& b) { return a.first != b.first ? a.first < b.first : a.last > b.last; });
     if (!commands.empty() && sub0canvas::detail::mergeOutlineTargets(out, std::move(commands))) out.partial = true;
 }
 
@@ -145,7 +164,7 @@ std::vector<CpmDeclaration> cmakeCpmDeclarations(std::string_view text)
 
 const OutlineProvider& detail::treeSitterCMakeProvider()
 {
-    static const syntax::Provider provider({"treesitter-cmake@2", tree_sitter_cmake, projectCMake});
+    static const syntax::Provider provider({"treesitter-cmake@3", tree_sitter_cmake, projectCMake});
     return provider;
 }
 

@@ -384,7 +384,7 @@ def route(path):
         custom.detects("explicit", {}, {"CMakeLists.txt"});
         CHECK_EQ(custom.detect("dir/CMakeLists.txt"), std::string("explicit"));
         const auto base = languages.outline("CMakeLists.txt", cmake);
-        CHECK_EQ(base.provider, std::string("treesitter-cmake@2"));
+        CHECK_EQ(base.provider, std::string("treesitter-cmake@3"));
         CHECK(!base.partial);
         CHECK_EQ(shape(base.nodes), std::string("configure 3-3-4-9;setup 10-10-11-11;"));
         const auto targets = languages.outline("dir/dependencies.cmake", cmake, OutlineDetail::foldTargets);

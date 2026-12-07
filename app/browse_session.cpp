@@ -158,7 +158,7 @@ BrowseFile BrowseSession::outlined(std::string_view path, FileText text) const
         if (defaultLanguages().detect(result.path) == "cmake") {
             const auto appendCommands = [&](const auto& self, const std::vector<OutlineNode>& nodes) -> void {
                 for (const auto& node : nodes) {
-                    if (node.kind == "command") {
+                    if (node.kind == "command" || node.kind == "control") {
                         const auto address = result.path + '\0' + node.qualifiedName + '\0' +
                             std::to_string(node.first) + ':' + std::to_string(node.last);
                         result.blocks.push_back({"fold:" + contentId(address), node.name, node.signature, node.first, node.last,
