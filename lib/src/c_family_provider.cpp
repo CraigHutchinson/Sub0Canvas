@@ -305,7 +305,7 @@ void projectC(TSParser* parser, const Tree& parsed, std::string_view original, O
         const bool declaration = syntaxKind == "declaration" || syntaxKind == "field_declaration";
         const auto declarator = declaration || syntaxKind == "function_definition" ? field(node, "declarator") : TSNode{};
         const auto initializer = kindOf(declarator) == "init_declarator" ? field(declarator, "value") : TSNode{};
-        // Preserve the identities the brace provider gives assigned lambdas.
+        // An assigned lambda is an identity block, named by what holds it.
         const bool lambda = declaration && kindOf(initializer) == "lambda_expression";
         const bool anonymousLambda = targets && syntaxKind == "lambda_expression" && kindOf(ts_node_parent(node)) == "expression_statement";
         const bool function = syntaxKind == "function_definition" || lambda || anonymousLambda;

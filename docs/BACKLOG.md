@@ -35,10 +35,10 @@ The remaining folding and outlining work is one package, in order: [sessions/fol
 
 ## Robust outlining: one outliner
 
-Tree-sitter reads Python, CMake, C, C++, JavaScript, HTML, CSS, JSON and Markdown, and the content of a file or region decides which
-([BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 4.2). **Next:** the languages still on `braces@5`, one change each, then removing it; the
-[rollout brief](sessions/treesitter-language-rollout.md) also lists the limits met so far. Golden fixtures are retired: a future reference fixture is a generator and
-harness in this repository (AGENTS.md). Not checked: layer items attached to identities the C/C++ and JavaScript switches left unplaced.
+Tree-sitter reads every language Canvas outlines (BLOCK_DISCOVERY.md 2.1 and 4.9), and the content of a file or region decides which
+([BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 4.2). **Next:** the readers beside the providers (marker regions, skeletons, symbol edits, cut-reply checks), then the
+project's own file types; the [rollout brief](sessions/treesitter-language-rollout.md) has the order and the limits met so far. Golden fixtures are retired: a future reference fixture is a generator and
+harness in this repository (AGENTS.md). Not checked: layer items attached to identities the switches to tree-sitter left unplaced.
 
 **Declared and used names** (owner, 2026-12-03): list what a block declares, and report where a call of a name occurs, for API audits and integration checks
 (R-BLK-13 and 14), on the one engine.

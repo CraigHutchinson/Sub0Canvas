@@ -6,11 +6,10 @@ Backlog [Robust outlining](../BACKLOG.md#robust-outlining-one-outliner). Decided
 ## Goal
 
 tree-sitter is the one way Canvas reads the structure of a file: one provider engine, with each language as data (its pinned grammar and a mapping from syntax
-nodes to block kinds, names and spans). The hand-written readers (`braces@5` and its fold targets, `markdown@1`, the line scanners of `scan.hpp`, the places
-that branch on "is it Python") are removed as their last user goes. Python is done.
+nodes to block kinds, names and spans). Every language with a provider is read this way ([BLOCK_DISCOVERY.md](../BLOCK_DISCOVERY.md) 4.5 and 4.9). The hand-written
+line scanners that remain beside the providers (`scan.hpp`, the places that branch on "is it Python") go as their last user goes.
 
-The owner decided **whether**. Measurements decide **the order, and what has to be fixed** before a language switches; a language that falls short is improved,
-not left on a second mechanism.
+The owner decided **whether**. Measurements decide **the order, and what has to be fixed**; a language that falls short is improved, not given a second mechanism.
 
 ## Work, in order
 
@@ -26,8 +25,7 @@ not left on a second mechanism.
    cold cost (BLOCK_DISCOVERY.md 4.5, "Cost") on large histories; reuse parses where a budget is missed.
    Smaller: `qualifiedName` in `c_family_provider.cpp` asks each node for its parent repeatedly, quadratic in nesting depth per block.
    Each new language sets `OutlineNode::separator` and adds its rows to the R-BLK-17 table (`test_folding.cpp`).
-3. **The other languages**, in this order:
-   * the brace languages still on `braces@5`: TypeScript (with TSX), C#, Java, Go, Rust; then Objective-C, Swift, Kotlin;
+3. **More languages**, in this order:
    * the project's own files: YAML, Bash, PowerShell, TOML;
    * XML;
    * further languages as a use appears: PHP, Ruby, Lua, SQL, Dockerfile, diff.
@@ -42,9 +40,8 @@ not left on a second mechanism.
    replacement and move both consumers first.
    Consolidate symbol selection for reads, edits and Squad section ownership on the same exact-or-unique address resolver. Today they share
    the outline but still resolve names separately. Use qualified duplicate methods to prove that a reply stays with its intended section.
-5. **Remove** `braces@5`, `trackMultiline`, `nameBefore` and the `bool python` overloads (the rest of `scan.hpp` is general and stays); add each
-   removed name to `check_one_account` and [INTEGRATION.md](../INTEGRATION.md). `braces@5` serves `.cs`, `.java`, `.ts`, `.tsx`, `.go`, `.rs`, `.m`, `.mm`, `.swift` and `.kt`, its fold
-   targets (`braceTargets`) serve the same files, and the `C++ outliner` benchmark rows compare against it.
+5. **Remove** `trackMultiline`, `nameBefore` and the `bool python` overloads once step 4 has moved their users; add each removed name to
+   `check_one_account` and [INTEGRATION.md](../INTEGRATION.md).
 
 Each language is one change: grammar, mapping, conformance cases, identity fixtures and its numbers.
 
@@ -71,7 +68,7 @@ Make the engine's language description able to carry the queries for them from s
 
 ## Done means
 
-No hand-written provider remains (the damage cutters of step 1 apart); every registered language goes through tree-sitter with conformance cases and recorded numbers; both CI runs are green.
+No hand-written reader of structure remains (the damage cutters of step 1 apart); every registered language goes through tree-sitter with conformance cases and recorded numbers; both CI runs are green.
 
 ## Needs the owner
 
