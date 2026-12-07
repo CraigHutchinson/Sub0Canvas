@@ -636,7 +636,6 @@ int main()
         CHECK_EQ(A->stage(v, editLines(2, 2, "x\n"), {{"a.cpp"}, false}).error().code, std::string{"unpinned"});
         Rig n;
         Session* N = n.open(who("nina"), 0);
-        SubscriptionQuery flagged;
         const std::string f = *N->openView({.state = PinState::unpinned, .notify = Notify::flag});
         const std::string quiet = *N->openView({.state = PinState::unpinned});
         CHECK(!*N->isStale(f));
@@ -645,7 +644,6 @@ int main()
         CHECK(*N->isStale(f));
         CHECK(N->closeView(f).has_value());
         CHECK_EQ(N->closeView(f).error().code, std::string{"unknown-view"});
-        (void)flagged;
     }
 
     {   // parseSessionPolicy: the data-driven policy. Members override the defaults; an actor entry inherits the defaults it does not name; absent members keep them.
@@ -678,6 +676,66 @@ int main()
         const auto unknown = parseSessionPolicy(R"({"limits":{"views":3},"bogus":1,"touchGranularity":7})");   // an unknown member is an error naming it
         CHECK(!unknown.has_value());
         CHECK_EQ(unknown.error(), std::string{"session policy: unknown member bogus"});
+    }
+
+    {   // An atomic land over two base revisions rolls back whole: a conflict in one file leaves the other, which would have landed, unchanged.
+        Rig r;
+        r.canvas.addFile("b.cpp", kT1);
+        CHECK(r.canvas.apply({"b.cpp", 1, "t/bob", {CanvasOp{CanvasOp::Kind::replaceLines, 10, 10, "", "    return 30;\n"}}}).ok);   // b is at revision 2
+        Session* A = r.open(who("alice"));
+        const std::string v = *A->openView({});
+        const std::string reply = editLines(2, 2, "    return 10;\n") + "=== EDIT: b.cpp LINES 2-2 ===\n    return 10;\n=== END EDIT ===\n";
+        CHECK(A->stage(v, reply, {{"a.cpp", "b.cpp"}, false}).has_value());
+        CHECK_EQ(r.edit("t/bob", 2, 2, "    return 99;\n"), 2);
+        const std::string a0 = r.canvas.text("a.cpp"), b0 = r.canvas.text("b.cpp");
+        const auto report = A->land(v, {.atomic = true});
+        CHECK(report && report->rolledBack);
+        CHECK_EQ(report->applied, std::size_t{0});
+        CHECK_STR(r.canvas.text("a.cpp"), a0);
+        CHECK_STR(r.canvas.text("b.cpp"), b0);
+        CHECK_EQ(r.canvas.revision("b.cpp"), 2);
+        CHECK_EQ(A->pending(v)->hunks, std::size_t{2});
+    }
+    {   // Advance does not feed the caller's index, so an anchor on lines the session itself lands is reported as moved, never silently kept.
+        Rig r;
+        Session* A = r.open(who("alice"));
+        const std::string v = *A->openView({});
+        const auto held = A->hold(v, makeSourceAnchor("a.cpp", anchorRevision(**A->view(v)), kT1, 2, 5, 2, 14, &r.index));   // "return 1;"
+        CHECK(held.has_value());
+        CHECK(A->stage(v, editLines(2, 2, "    int one = 1;\n    return 1;\n"), {{"a.cpp"}, false}).has_value());
+        const auto adv = A->advance(v);
+        CHECK(adv && adv->moved);
+        CHECK_EQ(adv->anchors.size(), std::size_t{1});
+        if (adv && adv->anchors.size() == 1) CHECK_EQ(adv->anchors[0].status, std::string{"moved"});
+    }
+    {   // A view scoped by path prefix sees the same delta as the whole canvas when every change is under the prefix.
+        Rig r;
+        r.canvas.addFile("src/b.cpp", kT1);
+        Session* A = r.open(who("alice"));
+        SubscriptionQuery under;
+        under.paths.insert("src/");
+        const std::string whole = *A->openView({.state = PinState::unpinned}), scoped = *A->openView({.state = PinState::unpinned, .scope = under});
+        CHECK(r.canvas.apply({"src/b.cpp", 1, "t/bob", {CanvasOp{CanvasOp::Kind::replaceLines, 2, 2, "", "    return 10;\n"}}}).ok);
+        const auto all = A->refresh(whole, {.form = DeltaForm::full}), some = A->refresh(scoped, {.form = DeltaForm::full});
+        CHECK(all && some);
+        if (all && some) {
+            CHECK_EQ(some->files, all->files);
+            CHECK_STR(briefOf(some->json), briefOf(all->json));
+        }
+    }
+    {   // The pending-bytes quota is the actor's own: the policy's entry for one writer widens it for that writer only.
+        const auto policy = parseSessionPolicy(R"({"limits":{"pendingBytes":60},"actors":{"t/alice":{"pendingBytes":1000}}})");
+        CHECK(policy.has_value());
+        Rig r(*policy);
+        Session* A = r.open(who("alice"));
+        Session* B = r.open(who("bob"));
+        const std::string va = *A->openView({}), vb = *B->openView({});
+        const std::string big = editLines(2, 2, std::string(100, 'x') + "\n");
+        CHECK(A->stage(va, big, {{"a.cpp"}, false}).has_value());
+        const auto refused = B->stage(vb, big, {{"a.cpp"}, false});
+        CHECK(!refused);
+        CHECK_EQ(refused.error().limit, std::string{"pendingBytes"});
+        CHECK_EQ(refused.error().max, std::uint64_t{60});
     }
 
     return finish();
