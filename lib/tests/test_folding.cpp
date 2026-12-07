@@ -469,5 +469,68 @@ int main()
         CHECK(h.commits.size() == 1 && h.commits[0].changes.size() == 2 && !h.cut);
         CHECK(!source.changes("worktree", "worktree"));
     }
+    {   // R-BLK-17: names are well formed in every language, and an address splits them into scopes (FOLDING.md 14.4).
+        struct Case { const char* path; std::string text; std::vector<std::string> rows; };
+        const std::vector<Case> cases = {
+            {"a.py",
+             "class C:\n    def __init__(self):\n        pass\n    def __eq__(self, o):\n        pass\n    async def fetch(self):\n        pass\n"
+             "    @property\n    def x(self):\n        return 1\n    @x.setter\n    def x(self, v):\n        pass\n"
+             "class Outer:\n    class Inner:\n        def m(self):\n            pass\n"
+             "def outer():\n    def inner():\n        def deep():\n            pass\n"
+             "def f():\n    class L:\n        def m(self):\n            pass\n",
+             {"C.__init__ (C/__init__)", "C.__eq__ (C/__eq__)", "C.fetch (C/fetch)", "C.x (C/x@9)", "C.x (C/x@12)", "Outer.Inner.m (Outer/Inner/m)",
+              "outer.inner (outer/inner)", "outer.inner.deep (outer/inner/deep)", "f.L.m (f/L/m)"}},
+            {"a.cpp",
+             "class X {\n  X() {}\n  X(int) {}\n  ~X() {}\n  void operator () () {}\n  X& operator<<(int) {}\n  operator bool() const {}\n"
+             "  operator const char *() const {}\n};\n"
+             "void* operator new(size_t) {}\nvoid* operator new [] (size_t) {}\nstruct A {\n  A operator/(A) {}\n public:\n  friend void swap(A&, A&) {}\n};\n"
+             "template <class T> struct Box { void get() {} };\ntemplate <> struct Box<int> { void get() {} };\n"
+             "template <> void f<int>() {}\n"
+             "namespace ns {\nvoid A::B::f() {}\nvoid ::g() {}\nauto cb = [] {};\nenum class Color {\n  red,\n};\n}\n"
+             "namespace { void h() {} }\nextern \"C\" { void c() {} }\n"
+             "TEST(Suite, Name) {}\nTEST(Suite, Other) {}\n",
+             {"X::X (X/X@2)", "X::~X (X/~X)", "X::operator() (X/operator())", "X::operator<< (X/operator<<)", "X::operator bool (X/operator bool)",
+              "X::operator const char* (X/operator const char*)", "operator new (operator new)", "operator new[] (operator new[])",
+              "A::operator/ (A/operator/)", "A::public (A/public)", "A::swap (A/swap)", "Box::get (Box/get@17)", "Box::get (Box/get@18)",
+              "f (f)", "ns::A::B::f (ns/A/B/f)", "g (ns/g)", "ns::cb (ns/cb)", "ns::Color (ns/Color)", "h (h)", "c (c)",
+              "TEST(Suite,Name) (TEST(Suite,Name))", "TEST(Suite,Other) (TEST(Suite,Other))"}},
+            {"a.c", "struct S {\n  int a;\n};\nvoid reg(void (*cb)(int)) {}\n", {"S (S)", "reg (reg)"}},
+            {"CMakeLists.txt",
+             "function(my_func)\nendfunction()\nmacro(My_Macro)\nendmacro()\nadd_library(core\n  a.cpp\n  b.cpp\n)\n"
+             "add_test(NAME unit\n  COMMAND core\n  WORKING_DIRECTORY x\n)\nCPMAddPackage(\n  NAME fmt\n  GIT_TAG 1\n)\n",
+             {"my_func (my_func)", "My_Macro (My_Macro)", "add_library(core) (add_library(core))", "add_test(unit) (add_test(unit))",
+              "CPMAddPackage(fmt) (CPMAddPackage(fmt))"}},
+            {"a.js", "class A {\n  m() {\n  }\n}\ntest(\"adds 1.5\", () => {\n});\n",
+             {"A.m (A/m)", "test(adds 1.5) (test(adds 1.5))"}},
+        };
+        for (const auto& c : cases) {
+            const MemorySource::Files texts{{c.path, c.text}};
+            const MemorySource source(texts);
+            FoldSpec spec;
+            spec.includeStructure = true;
+            const auto view = foldView(source, {{"worktree", c.path}}, spec).front();
+            std::vector<std::string> names, rows;
+            const auto walk = [&](const auto& self, const std::vector<OutlineNode>& nodes) -> void {
+                for (const auto& n : nodes) {
+                    names.push_back(n.qualifiedName);
+                    self(self, n.children);
+                }
+            };
+            walk(walk, defaultLanguages().outline(c.path, c.text, OutlineDetail::foldTargets).nodes);
+            CHECK(view.structure && view.structure->scopes.size() == names.size());
+            if (!view.structure || view.structure->scopes.size() != names.size()) continue;
+            for (std::size_t i = 0; i < names.size(); ++i) rows.push_back(names[i] + " (" + view.structure->scopes[i].target + ")");
+            for (const auto& want : c.rows)
+                if (!std::ranges::contains(rows, want)) {
+                    std::println("{}: no row `{}` among:", c.path, want);
+                    for (const auto& row : rows) std::println("    {}", row);
+                    CHECK(false);
+                    break;
+                }
+        }
+        // A name opens its block however its scopes are written.
+        const std::string py = "class C:\n    def m(self):\n        a = 1\n        return a\n";
+        for (const char* name : {"C/m", "C.m", "a.py#C/m", "m"}) CHECK(foldTargetCost({"worktree", "a.py"}, py, name, FoldLevel::full).has_value());
+    }
     return finish();
 }

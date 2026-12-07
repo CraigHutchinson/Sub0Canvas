@@ -131,7 +131,7 @@ void projectJavaScript(TSParser*, const Tree& tree, std::string_view text, Outli
         nodes.push_back({.kind = type ? "class" : method ? "method" : "function", .name = name.leaf,
                          .qualifiedName = scopesOf(node, text) + name.path, .first = first, .last = last, .nameLine = nameLine,
                          .bodyFrom = bodyFrom, .bodyTo = bodyFrom ? closer : 0,
-                         .signature = scan::collapse(lines[static_cast<std::size_t>(nameLine - 1)]), .children = {}, .closer = closer});
+                         .signature = scan::collapse(lines[static_cast<std::size_t>(nameLine - 1)]), .children = {}, .closer = closer, .separator = "."});
     });
     std::ranges::stable_sort(nodes, [](const OutlineNode& a, const OutlineNode& b) { return a.first != b.first ? a.first < b.first : a.last > b.last; });
     if (detail::mergeOutlineTargets(out, std::move(nodes))) out.partial = true;

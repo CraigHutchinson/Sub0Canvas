@@ -103,7 +103,7 @@ int main()
         CHECK_EQ(identities.nodes.front().last, 2);
         CHECK(prose.nodes[0].name == "Start" && prose.nodes[0].first == 1 && prose.nodes[0].last == 5);
         CHECK(prose.nodes[1].name == "Next" && prose.nodes[1].first == 6 && prose.nodes[1].last == 7);
-        CHECK(l.provider("python") != nullptr && l.provider("python")->name() == "treesitter-python@3");
+        CHECK(l.provider("python") != nullptr && l.provider("python")->name() == "treesitter-python@4");
         CHECK(l.provider("") == nullptr);
         // the registry is data: a language added by a client wins by priority, and a filename beats an extension
         Languages mine;
@@ -247,7 +247,7 @@ int main()
         mine.detects("notebook", {".nb"});
         mine.add("notebook", std::make_shared<Notebook>(), 1);
         const auto o = mine.outline("a.nb", "%% py\ndef a():\n    return 1\n%% cpp\nint f() {\n    return 2;\n}\n");
-        CHECK(o.provider == "notebook@1+treesitter-cpp@1+treesitter-python@3");
+        CHECK(o.provider == "notebook@1+treesitter-cpp@2+treesitter-python@4");
         CHECK(o.nodes.size() == 2 && o.nodes[0].name == "a" && o.nodes[0].first == 2 && o.nodes[1].name == "f" && o.nodes[1].first == 5);
     }
     {   // R-BLK-1: total and deterministic on every prefix of every sample and on noise; R-BLK-3: well-formed nesting.

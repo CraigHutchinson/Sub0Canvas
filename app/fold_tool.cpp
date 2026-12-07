@@ -400,6 +400,7 @@ void writeDocument(json::Writer& out, const PlannedDocument& document, FoldTextO
     if (structure) {
         out.key("structure").beginObject().kv("language", structure->language).kv("provider", structure->provider)
             .kv("lines", structure->lines).kvBool("partial", structure->partial);
+        if (structure->support != OutlineSupport::tree) out.kv("support", structure->support == OutlineSupport::legacy ? "legacy" : "none");
         if (structure->level) out.kv("level", kLevels[static_cast<std::size_t>(*structure->level)]);
         writeLevelResult(out, structure->levelResult);
         out.key("scopes").beginArray();

@@ -10,6 +10,7 @@
 #include <simdjson.h>
 
 #include <algorithm>
+#include <cctype>
 #include <charconv>
 #include <iterator>
 #include <map>
@@ -321,18 +322,29 @@ namespace {
 /// A node a name may open, together with its file-relative address.
 struct Openable { const OutlineNode* node; std::string address, region; std::optional<std::size_t> parent; };
 
-std::string sourceAddress(std::string_view name)
+/// A name as an address writes it, with `/` between its scopes (FOLDING.md 14.4). A separator inside brackets belongs to its segment, and an
+/// `operator` segment takes the rest, since the symbol may be the separator or `/` itself.
+std::string sourceAddress(std::string_view name, std::string_view separator)
 {
+    if (separator.empty()) return std::string(name);
+    const auto word = [](char c) { return c == '_' || std::isalnum(static_cast<unsigned char>(c)); };
     std::string out;
+    int depth = 0;
+    bool segment = true;
     for (std::size_t pos = 0; pos < name.size();) {
-        const auto separator = name.find("::", pos);
-        if (separator == name.npos) {
-            out += name.substr(pos);
-            break;
+        const auto rest = name.substr(pos);
+        if (segment && rest.starts_with("operator") && (rest.size() == 8 || !word(rest[8]))) return out += rest;
+        segment = false;
+        if (depth == 0 && rest.starts_with(separator)) {
+            out += '/';
+            pos += separator.size();
+            segment = true;
+            continue;
         }
-        out += name.substr(pos, separator - pos);
-        out += '/';
-        pos = separator + 2;
+        if (rest.front() == '(' || rest.front() == '[') ++depth;
+        else if (depth > 0 && (rest.front() == ')' || rest.front() == ']')) --depth;
+        out += rest.front();
+        ++pos;
     }
     return out;
 }
@@ -347,7 +359,7 @@ void appendOpenables(const std::vector<OutlineNode>& nodes, const std::string& p
 {
     for (const OutlineNode& node : nodes) {
         const bool unnamed = node.qualifiedName.empty();
-        auto address = unnamed ? std::format("{}-{}", node.first, node.last) : sourceAddress(node.qualifiedName);
+        auto address = unnamed ? std::format("{}-{}", node.first, node.last) : sourceAddress(node.qualifiedName, node.separator);
         if (!unnamed && !parent.empty() && !address.starts_with(parent + "/"))
             address = joinAddress(parent, node.name);
         const auto index = out.size();
@@ -401,9 +413,9 @@ std::set<const OutlineNode*> resolve(const std::vector<Openable>& all, const std
     for (const std::string& name : names) {
         std::vector<const Openable*> fits, exact;
         if (const auto local = localAddress(path, name)) {
-            const auto normalized = sourceAddress(*local);
             for (const Openable& entry : all) {
                 const auto& node = *entry.node;
+                const auto normalized = sourceAddress(*local, node.separator);   // a name may be written as its language writes it
                 if (entry.address == normalized) exact.push_back(&entry);
                 const bool leaf = node.kind != "region" && node.name == *local;
                 const auto line = entry.address.rfind('@');
@@ -710,6 +722,7 @@ FoldStructure structureOf(const Outline& outline, std::string_view text)
 {
     FoldStructure result{outline.language, outline.provider, static_cast<int>(scan::splitViews(text).size()),
                          outline.partial || outline.markerPartial, {}};
+    result.support = outline.support;
     const auto targets = openables(outline.nodes);
     result.scopes.reserve(targets.size());
     for (const auto& target : targets) {
@@ -1022,6 +1035,9 @@ FoldView detail::planFoldFile(const FileRef& file, const std::string& text, cons
     }
     for (auto& notice : notices) view.rows.push_back({FoldRowKind::notice, std::move(notice.text)});
     if (outline.partial || outline.markerPartial) view.rows.push_back({FoldRowKind::notice, "(some fold targets are incomplete)"});
+    // A view that asked for everything hides nothing, so how well the file is read does not matter to it.
+    if (spec.level != FoldLevel::full && outline.support != OutlineSupport::tree)
+        view.rows.push_back({FoldRowKind::notice, outline.support == OutlineSupport::legacy ? "(read by a legacy outliner)" : "(no outliner for this file: no code targets)"});
     return view;
 }
 

@@ -61,6 +61,7 @@ std::string request(io::BrowseSession& session, simdjson::dom::parser& parser, s
             for (const auto& block : file->blocks)
                 projection::writeBlock(out, Block{block.id, file->path, block.name, block.signature, block.first, block.last});
             out.endArray();
+            if (!file->support.empty()) out.kv("language", file->language).kv("support", file->support);
         }
     } else if (op == "tree") {
         std::uint64_t cursor = 0;

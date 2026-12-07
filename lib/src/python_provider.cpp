@@ -286,23 +286,28 @@ void projectPython(TSParser* parser, const Tree& tree, std::string_view text, Ou
     if (targets) modulePreamble(tree, text, lines, extras);
     std::vector<std::pair<int, std::string>> enclosing;   // (last line, qualified name) of the classes around the current line
     int functionLast = 0;                                 // declarations inside an outermost function belong to its block
+    std::vector<std::pair<int, std::string>> inner;       // the same for the declarations nested inside that function
     for (const Declaration& d : found) {
         if (d.first <= functionLast) {
-            if (targets && d.function && d.nameLine > out.nodes.back().nameLine && d.nameLine <= functionLast) {
-                const auto signature = static_cast<std::size_t>(d.nameLine - 1);
-                extras.push_back({"declaration", d.name, out.nodes.back().qualifiedName + "." + d.name,
-                                  d.nameLine, d.nameLine, d.nameLine, 0, 0, scan::collapse(lines[signature]), {}});
-            }
+            if (!targets || d.nameLine <= out.nodes.back().nameLine || d.nameLine > functionLast) continue;
+            while (!inner.empty() && d.first > inner.back().first) inner.pop_back();
+            auto qualified = (inner.empty() ? out.nodes.back().qualifiedName : inner.back().second) + "." + d.name;
+            if (d.function)
+                extras.push_back({.kind = "declaration", .name = d.name, .qualifiedName = qualified, .first = d.nameLine, .last = d.nameLine,
+                                  .nameLine = d.nameLine, .bodyFrom = 0, .bodyTo = 0,
+                                  .signature = scan::collapse(lines[static_cast<std::size_t>(d.nameLine - 1)]), .children = {}, .separator = "."});
+            inner.emplace_back(d.last, std::move(qualified));
             continue;
         }
         while (!enclosing.empty() && d.first > enclosing.back().first) enclosing.pop_back();
         const auto signature = static_cast<std::size_t>(d.nameLine - 1);
         OutlineNode node{.kind = d.function ? "function" : "class", .name = d.name, .qualifiedName = d.name, .first = d.first, .last = d.last,
                          .nameLine = d.nameLine, .bodyFrom = 0, .bodyTo = 0, .signature = signature < lines.size() ? scan::collapse(lines[signature]) : std::string(),
-                         .children = {}};
+                         .children = {}, .separator = "."};
         if (!enclosing.empty()) node.qualifiedName = enclosing.back().second + "." + d.name;
         if (d.function) {
             functionLast = d.last;
+            inner.clear();
             node.bodyFrom = std::min(d.bodyFrom, d.last);
             node.bodyTo = d.last;
             out.nodes.push_back(std::move(node));
@@ -318,7 +323,7 @@ void projectPython(TSParser* parser, const Tree& tree, std::string_view text, Ou
 
 const OutlineProvider& detail::treeSitterPythonProvider()
 {
-    static const syntax::Provider provider({"treesitter-python@3", tree_sitter_python, projectPython});
+    static const syntax::Provider provider({"treesitter-python@4", tree_sitter_python, projectPython});
     return provider;
 }
 

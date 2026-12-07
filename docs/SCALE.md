@@ -100,7 +100,7 @@ First targets; S0 replaces them with measurements, and R-SCALE-2 holds them at 1
 |---|---|---|
 | cold indexing of a code file | at least 1 million lines per second per core | timing: `index cold build 1e5 lines`; every tier: blocks found equal the generator's truth |
 | classification of a path | under 10 us, without reading the file for most paths | not yet benchmarked (the classifier is S2's) |
-| a compact block | under about 200 bytes | every tier: metric `index cold 1e5: live heap bytes per block`, **still an xfail: S1 reached 319 bytes** (section 6.3); its ceiling (total live heap bytes) holds |
+| a compact block | at most 332.6 bytes, with qualified names (owner, 2026-12-07; first aim 200) | every tier: metric `index cold 1e5: live heap bytes per block` (a ceiling, as is the total live heap bytes; section 6.3) |
 | a warm anchor resolution | under 10 ms | timing: `index warm resolve and at, x1000` |
 | an incremental commit or merge | proportional to the paths it changed and the open changes it meets | timing: `index incremental update, 1e5 lines, per commit`; every tier: events, live blocks and allocations over a fixed 100-commit stream |
 | a change's footprint | proportional to its diff; computed once per (base, head) | not yet benchmarked (P0) |
@@ -212,7 +212,7 @@ What `BlockIndex` is now (`lib/src/block_index.cpp`, `block_index.hpp`), against
 
 | what | before | after |
 |---|---|---|
-| live heap per block, cold 1e5 (no text held) | 2,613 B (2,122 without the held texts) | **319 B** (1.53 MB; 4,800 blocks): still above the 200 B target |
+| live heap per block, cold 1e5 (no text held) | 2,613 B (2,122 without the held texts) | **319 B** (1.53 MB; 4,800 blocks): above the first 200 B aim |
 | allocations, cold 1e5 | 917,863 (85 per block) | 14,298 (3 per block) |
 | cold index build, 1e5 lines | 45-50 ms | 18 ms (2.6 times faster; 5.5 million lines per second) |
 | incremental update, per commit | 1.19-1.28 ms | 0.81-0.82 ms |

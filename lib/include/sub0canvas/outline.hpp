@@ -191,6 +191,7 @@ struct FoldStructure
     std::vector<FoldScope> scopes;
     std::optional<FoldLevel> level{};
     std::optional<FoldLevelResult> levelResult{};
+    OutlineSupport support = OutlineSupport::none;   ///< how well the file's structure is read
 };
 
 /// The initial detail level and ordered requests applied to the pinned files.

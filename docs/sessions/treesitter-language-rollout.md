@@ -18,15 +18,14 @@ not left on a second mechanism.
    for each provider switch and account for the carried, added and unplaced identities before adopting it.
 1. **The engine.** The shared walk, parser reuse and retained parse are in `treesitter_engine.hpp`; each language is a projection with its recovery, and its
    leading comment and import runs are a `LeadingSyntax` value. Still to make language data:
-   * **one naming rule.** Python writes `Engine.start`, C++ `io::Reader::start`; map both to the shared address grammar.
    * marker comments (`markers.cpp`), where `SYMBOL` inserts in C++ (`canvas.cpp`), the skeleton's default language, shebang detection, and `closer`,
      which the Python provider never sets (`outline.cpp` then points one line past the body).
    * **cost:** measure repeated folds and viewer reopens before adding a content-keyed cache; incremental reparsing after an edit is not built.
 2. **C and C++.** Registered by default on 2026-12-07, `.h` read as C++; the provider, its conformance cases, the damage measurement, the identity
    migration gate and what the switch moved are in [BLOCK_DISCOVERY.md](../BLOCK_DISCOVERY.md) 4.5. Left: watch the
    cold cost (BLOCK_DISCOVERY.md 4.5, "Cost") on large histories; reuse parses where a budget is missed.
-   Smaller: `qualifiedName` in `c_family_provider.cpp` asks each node for its parent repeatedly, quadratic in nesting depth per block; several
-   `TEST(Suite, Name)` blocks in one file are all named `TEST`, as under `braces@5`, so the address needs ordinals or the macro's arguments.
+   Smaller: `qualifiedName` in `c_family_provider.cpp` asks each node for its parent repeatedly, quadratic in nesting depth per block.
+   Each new language sets `OutlineNode::separator` and adds its rows to the R-BLK-17 table (`test_folding.cpp`).
 3. **The other languages**, in this order:
    * the brace languages still on `braces@5`: TypeScript (with TSX), C#, Java, Go, Rust; then Objective-C, Swift, Kotlin;
    * the project's own files: YAML, Bash, PowerShell, TOML;

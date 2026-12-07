@@ -5,6 +5,7 @@
 // compares two answers of the system to each other (paging against the unpaged list, the store's own filter against ours).
 #include "sub0platform/testing/check.hpp"
 #include "sub0canvas/activity.hpp"
+#include "sub0canvas/block_index.hpp"
 #include "sub0canvas/content_id.hpp"
 #include "sub0canvas/doc_layers.hpp"
 #include "sub0canvas/query.hpp"
@@ -1116,6 +1117,60 @@ int main(int argc, char** argv)
         CHECK_EQ(ask(server, R"({"op":"activity","selector":{"role":"tester"}})")->entries().at(0)["lamport"].get_uint64().value(),
                  std::uint64_t{3});
         CHECK(server.handle(R"({"op":"events","source":"store"})").find("issues/hidden") == std::string::npos);
+    }
+
+    // R-BLK-16: the coverage of a folder, and a snapshot's, count the files no tree-sitter grammar reads.
+    {
+        BlockIndex index;
+        QueryDocument doc(&index, nullptr);
+        SnapshotSpec spec;
+        for (const auto& [path, text] : std::map<std::string, std::string>{{"a/Main.java", "class Main {}\n"}, {"a/b/Other.java", "class Other {}\n"},
+                 {"a/b/tool.py", "def f():\n    pass\n"}, {"a/notes.kts", "plugins {}\n"}, {"top.py", "x = 1\n"}}) {
+            index.update(path, text);
+            CHECK(doc.addRevision(path, 1, {}, text));
+            spec.files[path] = text;
+        }
+        const std::string rows = R"([{"language":"","extension":".kts","provider":"","support":"none","files":1},)"
+                                 R"({"language":"java","provider":"braces@5","support":"legacy","files":2}])";
+        QueryServer server(doc);
+        const auto all = ask(server, R"({"op":"coverage","path":"a"})");
+        CHECK(all->ok() && all->num("scanned") == 4 && all->num("filesBelow") == 4 && all->isNull("next"));
+        CHECK((std::string_view{all->text.data(), all->text.size()}.find(rows) != std::string_view::npos));
+
+        // One file a page: the pages visit every file once.
+        QueryPolicy one;
+        one.maxScan = 1;
+        const QueryServer small(doc, one);
+        std::int64_t scanned = 0, gaps = 0;
+        std::string cursor;
+        for (int page = 0; page < 10; ++page) {
+            const auto r = ask(small, R"({"op":"coverage","path":"a")" + (cursor.empty() ? std::string{} : ",\"cursor\":\"" + cursor + "\"") + "}");
+            CHECK(r->ok());
+            scanned += r->num("scanned");
+            for (simdjson::dom::element row : arrayOf(r->root["coverage"])) gaps += row["files"].get_int64().value();
+            if (r->isNull("next")) break;
+            cursor = r->str("next");
+        }
+        CHECK_EQ(scanned, std::int64_t{4});
+        CHECK_EQ(gaps, std::int64_t{3});
+        CHECK_EQ(ask(server, R"({"op":"coverage","path":"top.py"})")->errorCode(), std::string{"not-a-folder"});
+
+        const auto tree = ask(server, R"({"op":"tree","path":"a"})");
+        for (simdjson::dom::element e : tree->entries()) {
+            const std::string_view name{e["name"]};
+            if (name == "Main.java") CHECK(std::string_view{e["support"]} == "legacy");
+            if (name == "notes.kts") CHECK(std::string_view{e["support"]} == "none");
+        }
+
+        const std::string bundle = layeredJson(spec, index);
+        CHECK(bundle.find("\"coverage\":" + rows) != std::string::npos);
+        CHECK(bundle.find(R"("support":"legacy")") != std::string::npos);
+        BlockIndex served;
+        served.update("top.py", "x = 1\n");
+        SnapshotSpec whole;
+        whole.files = {{"top.py", "x = 1\n"}};
+        const std::string plain = layeredJson(whole, served);
+        CHECK(plain.find("coverage") == std::string::npos && plain.find("support") == std::string::npos);
     }
 
     return finish();

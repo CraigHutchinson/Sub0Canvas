@@ -76,7 +76,7 @@
     "index cold 1e5: events": {"kind": "exact", "expected": 4800, "unit": "n"},
     "index cold 1e5: allocations": {"kind": "max", "limit": 18323, "unit": "n"},
     "index cold 1e5: live heap bytes": {"kind": "max", "limit": 1596464, "unit": "B"},
-    "index cold 1e5: live heap bytes per block": {"kind": "max", "limit": 200, "unit": "B/block", "xfail": "SCALE.md section 6 asks for about 200 bytes per compact block. S1 measured 319 (from 2,613; the ceiling is the metric above): per block a 120-byte record, about 27 for the id table, 32 for its event, and about 110 for its interned name and signature. What remains: the event log held in memory (belongs to the log module, which can drop it behind a cursor), the 13-character id and the signature kept as strings in the public Block"},
+    "index cold 1e5: live heap bytes per block": {"kind": "max", "limit": 332.6, "unit": "B/block"},
     "incremental 100 commits: files changed": {"kind": "exact", "expected": 259, "unit": "files"},
     "incremental 100 commits: events": {"kind": "exact", "expected": 626, "unit": "n"},
     "incremental 100 commits: live blocks after": {"kind": "exact", "expected": 5167, "unit": "blocks"},
@@ -955,6 +955,18 @@
         "query viewer activity, two lanes: response bytes": {
           "from": null,
           "to": 937,
+          "kind": "max"
+        }
+      }
+    },
+    {
+      "date": "2026-12-07",
+      "commit": "768d9efd5bdd611852ccbc8da9584b4dd03b8ff4",
+      "reason": "qualified names accepted by the owner: per-block ceiling 200 -> 332.6",
+      "metrics": {
+        "index cold 1e5: live heap bytes per block": {
+          "from": 200,
+          "to": 332.6,
           "kind": "max"
         }
       }

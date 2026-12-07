@@ -227,6 +227,14 @@ See [native desktop browsing](docs/GIT_SOURCE.md#native-desktop-viewer) for shor
 
 </details>
 
+## Which files are not outlined
+
+`sub0canvas coverage` counts the files of a revision that no tree-sitter grammar reads, by language and by reader:
+
+```bash
+build/default/sub0canvas coverage --repo ../SomeRepo
+```
+
 ## Agent review from the command line
 
 `sub0canvas review` lets a person or an agent take part in a review round in one repository, with no server: comment on a committed line, read what is new,

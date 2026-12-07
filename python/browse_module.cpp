@@ -155,7 +155,9 @@ PYBIND11_MODULE(_browse, module)
         .def_readonly("status", &io::BrowseFile::status)
         .def_readonly("bytes", &io::BrowseFile::bytes)
         .def_readonly("text", &io::BrowseFile::text)
-        .def_readonly("blocks", &io::BrowseFile::blocks);
+        .def_readonly("blocks", &io::BrowseFile::blocks)
+        .def_readonly("language", &io::BrowseFile::language)
+        .def_readonly("support", &io::BrowseFile::support);
     py::class_<io::BrowseStats>(module, "BrowseStats")
         .def_readonly("git_commands", &io::BrowseStats::gitCommands)
         .def_readonly("oid_reads", &io::BrowseStats::oidReads)

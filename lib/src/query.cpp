@@ -24,7 +24,7 @@ using envelope::Failure;
 using envelope::stringList;
 using envelope::stringValue;
 
-constexpr std::string_view kOps = "info, tree, file, revisions, blocks, layers, layer, backlinks, link-report, events, activity";
+constexpr std::string_view kOps = "info, tree, coverage, file, revisions, blocks, layers, layer, backlinks, link-report, events, activity";
 constexpr std::size_t kMaxFilterValues = 64;
 
 // ---- the policy --------------------------------------------------------------------------------------------------------------------------------------------
@@ -361,7 +361,7 @@ void opInfo(Ctx& c)
 {
     begin(c);
     c.w.key("ops").beginArray();
-    for (const char* op : {"info", "tree", "file", "revisions", "blocks", "layers", "layer", "backlinks", "link-report", "events", "activity"}) c.w.str(op);
+    for (const char* op : {"info", "tree", "coverage", "file", "revisions", "blocks", "layers", "layer", "backlinks", "link-report", "events", "activity"}) c.w.str(op);
     c.w.endArray().kvRaw("policy", queryPolicyJson(c.policy)).kv("files", num(c.doc.fileCount()));
     c.w.kvBool("index", c.doc.index() != nullptr).kvBool("store", c.doc.store() != nullptr);
     if (const Store* store = c.doc.store()) {
@@ -373,7 +373,7 @@ void opInfo(Ctx& c)
 
 // ---- tree ---------------------------------------------------------------------------------------------------------------------------------------------------
 
-void opTree(Ctx& c)
+const Folder& needFolder(Ctx& c)
 {
     std::size_t steps = 0;
     const Folder* folder = c.doc.folder(c.req.path, steps);
@@ -383,6 +383,12 @@ void opTree(Ctx& c)
         if (c.doc.revisions(c.req.path, s2) != nullptr) throw Failure{"not-a-folder", "path", c.req.path + " is a file"};
         throw Failure{"not-found", "path", "no folder " + c.req.path};
     }
+    return *folder;
+}
+
+void opTree(Ctx& c)
+{
+    const Folder* folder = &needFolder(c);
     begin(c);
     c.w.kv("path", c.req.path).kv("folders", num(folder->folders.size())).kv("files", num(folder->files.size())).kv("filesBelow", num(folder->filesBelow));
     const std::size_t limit = pageSize(c, c.policy.tree);
@@ -412,7 +418,12 @@ void opTree(Ctx& c)
             const FileRevision& r = lit->second.back();
             c.w.beginObject().kv("name", lit->first).kv("kind", "file");
             projection::writeFileRef(c.w, r.number, r.id, r.textId);
-            c.w.kv("bytes", num(r.bytes)).kv("lines", num(r.lines)).endObject();
+            c.w.kv("bytes", num(r.bytes)).kv("lines", num(r.lines));
+            if (const BlockIndex* index = c.doc.index()) {
+                const auto outliner = index->outlinerOf(c.req.path.empty() ? lit->first : c.req.path + "/" + lit->first);
+                if (outliner && outliner->support != OutlineSupport::tree) c.w.kv("support", supportName(outliner->support));
+            }
+            c.w.endObject();
             last = "f:" + lit->first;
             ++lit;
         }
@@ -422,6 +433,56 @@ void opTree(Ctx& c)
     nextCursor(c, next);
     c.stats.visited += sent;
     c.stats.entries = sent;
+    finish(c);
+}
+
+// ---- coverage ------------------------------------------------------------------------------------------------------------------------------------------------
+
+/// The walk of one page: the folders of a folder (by name) before its files (by name), at most `left` files, resuming after the path `after`.
+struct CoverageWalk
+{
+    const BlockIndex& index;
+    std::size_t left, files = 0;
+    Coverage rows;
+    std::string last;           ///< the last file counted, relative to the folder asked for
+    bool more = false;
+
+    void walk(const Folder& folder, const std::string& full, const std::string& relative, std::string_view after)
+    {
+        const auto slash = after.find('/');
+        auto fit = folder.folders.begin();
+        auto lit = folder.files.begin();
+        if (slash != std::string_view::npos) {
+            const std::string name{after.substr(0, slash)};
+            if (const auto inside = folder.folders.find(name); inside != folder.folders.end())
+                walk(*inside->second, full + name + "/", relative + name + "/", after.substr(slash + 1));
+            fit = folder.folders.upper_bound(name);
+        } else if (!after.empty()) {
+            fit = folder.folders.end();
+            lit = folder.files.upper_bound(std::string{after});
+        }
+        for (; !more && fit != folder.folders.end(); ++fit) walk(*fit->second, full + fit->first + "/", relative + fit->first + "/", {});
+        for (; !more && lit != folder.files.end(); ++lit) {
+            if (left == 0) { more = true; return; }
+            --left;
+            ++files;
+            last = relative + lit->first;
+            if (const auto outliner = index.outlinerOf(full + lit->first)) countCoverage(rows, full + lit->first, *outliner);
+        }
+    }
+};
+
+void opCoverage(Ctx& c)
+{
+    if (c.doc.index() == nullptr) throw Failure{"not-available", "", "this document has no block index"};
+    const Folder& folder = needFolder(c);
+    CoverageWalk page{*c.doc.index(), c.policy.maxScan, 0, {}, {}, false};
+    page.walk(folder, c.req.path.empty() ? std::string{} : c.req.path + "/", {}, c.req.cursor);
+    begin(c);
+    c.w.kv("path", c.req.path).kv("filesBelow", num(folder.filesBelow)).kv("scanned", num(page.files)).kvRaw("coverage", coverageJson(page.rows));
+    nextCursor(c, page.more ? std::optional<std::string>{page.last} : std::nullopt);
+    c.stats.visited += page.files;
+    c.stats.entries = page.rows.size();
     finish(c);
 }
 
@@ -905,6 +966,7 @@ std::string QueryServer::handle(std::string_view requestText, QueryStats* stats)
     try {
         if (req.op == "info") opInfo(c);
         else if (req.op == "tree") opTree(c);
+        else if (req.op == "coverage") opCoverage(c);
         else if (req.op == "file") opFile(c);
         else if (req.op == "revisions") opRevisions(c);
         else if (req.op == "blocks") opBlocks(c);

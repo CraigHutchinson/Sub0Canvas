@@ -1527,6 +1527,7 @@ function mountCanvasViewer(host, options = {}) {
                 const k = anchored(p);
                 rows.push(h('button', { key: `file:${p}`, class: `trow file ${p === current ? 'on' : ''}`, style: `--depth:${depth}`, title: p, onclick: () => set({ file: p }) },
                     h('span', { class: 'caret' }), h('span', { class: 'tname' }, p.split('/').pop()), h('span', { class: 'muted' }, `r${t.files[p].revision}`),
+                    M.outlinerNote(t.files[p]) ? h('span', { class: 'tag' }, M.outlinerNote(t.files[p])) : null,
                     k ? h('span', { class: 'tcount', title: `${k} layer anchors in this file` }, String(k)) : null));
             }
         };

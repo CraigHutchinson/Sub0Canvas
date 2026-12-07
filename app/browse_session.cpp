@@ -123,6 +123,10 @@ std::expected<BrowseFile, BrowseError> BrowseSession::file(std::string_view path
         BlockIndex index;
         index.update(result.path, result.text);
         const auto blocks = index.blocks(result.path);
+        if (const auto outliner = index.outlinerOf(result.path); outliner && outliner->support != OutlineSupport::tree) {
+            result.language = outliner->language;
+            result.support = supportName(outliner->support);
+        }
         result.blocks.reserve(blocks.size());
         for (const Block* block : blocks)
             result.blocks.push_back({block->id, std::string(block->name), std::string(block->signature), block->first, block->last});
