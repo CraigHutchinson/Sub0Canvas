@@ -6,7 +6,7 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 export const tokenHeader = 'x-sub0canvas-token';
 
 /** The routes that read a repository or a store, run a process, or change state. */
-export const dataRoute = /^\/(fold-lab|outline|rpc|snapshot)(\/|$)/;
+export const dataRoute = /^\/(fold-lab|outline|rpc)(\/|$)/;
 
 // The shell: tracked files of a public repository, and the two build outputs a module import loads, which can send no header.
 const shell = /^(index\.html|fold-lab\.html|src\/.+|wasm\/.+|fixtures\/demo\.js|fixtures\/front-door\/.+|out\/wasm\/reader\.(mjs|wasm))$/;

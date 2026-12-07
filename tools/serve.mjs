@@ -1,17 +1,13 @@
 #!/usr/bin/env node
-// A zero-dependency server for the viewer, for browsers or tools that will not run scripts from file://, and a snapshot backend.
+// A zero-dependency server for the viewer, for browsers or tools that will not run scripts from file://, and the bridge to `sub0canvas serve`.
 // Usage: node tools/serve.mjs [port]  (0 picks a free port)
 //
 // It listens on loopback and prints the link to open. The link carries this run's token, which every route below and every built file takes
 // (tools/guard.mjs); without it the server sends only the viewer's own files.
 //
 //   /<file>                         the viewer's files, and built output under out/{wasm,mirror,k0} with the token
-//   /snapshot?repo=NAME&paths=a,b[&rev=REV][&history=N][&max-files=N][&worktree=1]
-//                                   a bundle made from a local git repository by `sub0canvas snapshot` (app/): nothing is written to disk.
-//                                   Open it with index.html?bundle=<that URL, encoded>.
 //   /outline?repo=NAME&paths=a,b[&rev=REV][&history=N][&format=json|native]
-//                                   the same pinned Git outline projected to JSON or a native block frame.
-//   /snapshot/repos                 the repository names a snapshot may read
+//                                   a pinned Git outline projected to JSON or a native block frame, for the Wasm experiment (docs/GIT_SOURCE.md)
 //   /rpc                            POST one request to `sub0canvas serve` (tools/rpc.mjs): browsing a repository at a commit (index.html?repo=NAME), folding, and the events of the sources named on the command line (index.html?live=1, ?archive=1)
 //   /fold-lab/...                   the folding lab and its saved views (tools/fold-lab.mjs, tools/saved-views.mjs)
 //
@@ -51,7 +47,7 @@ function sendText(res, status, text) {
     res.writeHead(status, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }).end(text);
 }
 
-/** What `/snapshot` and `/outline` ask of a request, or the reason it is refused. */
+/** What `/outline` asks of a request, or the reason it is refused. */
 function pinnedScope(q) {
     const repo = repositoryPath(q.get('repo') ?? 'self');
     const revision = q.get('rev') || 'HEAD';
@@ -60,24 +56,6 @@ function pinnedScope(q) {
     if (!validRevision(revision)) return { refused: 'invalid revision' };
     if (!paths) return { refused: 'paths= takes 1 to 32 scoped, repository-relative paths: never the whole repository' };
     return { repo, revision, paths };
-}
-
-async function snapshot(url, res) {
-    if (url.pathname === '/snapshot/repos') return json(res, 200, Object.keys(repositories()));
-    const q = url.searchParams, scope = pinnedScope(q);
-    if (scope.refused) return sendText(res, 400, scope.refused);
-    const exe = executable();
-    if (!exe) return sendText(res, 503, 'sub0canvas is not built: cmake --build --preset default');
-    const args = ['snapshot', '--repo', scope.repo, '--rev', scope.revision, '--history', String(Number(q.get('history')) || 8)];
-    if (q.get('max-files')) args.push('--max-files', String(Number(q.get('max-files')) || 150));
-    if (q.get('worktree') === '1') args.push('--worktree');
-    const result = await run(exe, [...args, '--', ...scope.paths], res, { timeoutMs: 120_000, maxBytes: 256 * 1024 * 1024 });
-    console.log(result.stderr);
-    if (res.destroyed) return;
-    if (result.limit === 'time') return sendText(res, 504, 'snapshot timed out');
-    if (result.limit === 'size') return sendText(res, 413, 'snapshot exceeds the response limit: narrow the paths or the history');
-    if (result.code !== 0) return sendText(res, 500, result.stderr || `sub0canvas exited ${result.code}`);
-    res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(result.stdout);
 }
 
 async function outline(req, url, res) {
@@ -118,7 +96,6 @@ async function route(req, url, res) {
     if (url.pathname.startsWith('/fold-lab/')) { await foldLab(req, url, res); return; }
     if (url.pathname === '/rpc') { await rpc(req, res); return; }
     if (url.pathname === '/outline') { await outline(req, url, res); return; }
-    if (url.pathname === '/snapshot' || url.pathname === '/snapshot/repos') { await snapshot(url, res); return; }
     sendText(res, 404, 'not found');
 }
 

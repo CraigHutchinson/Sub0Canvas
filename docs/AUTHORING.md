@@ -94,7 +94,7 @@ and each must reach an open page without disturbing the reader (the owner, 2026-
 
 **Built (V1a-q, 2026-11-24)**: the query half, as a pure library layer: `QueryServer::handle(json) -> json` over a `QueryDocument`, schema `query-1`, one home
 [QUERY.md](QUERY.md) (operations `info`, `tree`, `file`, `revisions`, `blocks`, `layers`, `layer`, `events`; bounds and cursors; the policy as data; unknown members by policy).
-It writes through the same projection as the bundle, which a test proves on the mock attempts. The `serve` process, its transports and the page's windowing are not built.
+It writes through the same projection as the bundle, which a test proves on the mock attempts. `sub0canvas serve` answers it over a pinned Git source ([QUERY.md](QUERY.md#the-server-and-its-sessions)); the document source behind it and the page's windowing are not built.
 
 This is the same rule as U4's and section 2's, applied to time: what is sent and redrawn is proportional to what changed.
 

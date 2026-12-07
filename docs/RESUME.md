@@ -51,7 +51,8 @@ and layers shown inline (section 13). Requirements: R-FOLD in [REQUIREMENTS.md](
 `query-1` (VC4 and VC5); the shell reads a repository on demand and the Git browser page is gone (VC6 to VC8) and folds a file at each level (VC9). Sub0Squad adoption is parked (owner, 2026-12-07). [Cleanup rounds still wanted](BACKLOG.md#cleanup-rounds-still-wanted).
 Since then: the unreviewed code was reviewed except the outline providers, with faults fixed in turn control, review subscriptions, the Python
 bindings, stored item data and Markdown headings; Markdown renders in the shell; a subscription can select one writer.
-Not built from the backbone: VC10, VC9's move and front-door FD4, FD6 and FD10 (presence); [their one brief](sessions/serve-backbone.md) has the order.
+One process, `sub0canvas serve`, answers browsing, folding and events behind the bridge ([QUERY.md](QUERY.md#the-server-and-its-sessions)).
+Not built from the backbone: VC10, VC9's move and front-door FD4, FD6 and FD10 (presence), all on that process; [their one brief](sessions/serve-backbone.md) has the order.
 The local server now takes a token on everything but the viewer's own files (it served the whole checkout to any local process before). Not run: the shell walk's libgit2, prefetch and control arms in Firefox
 (replay and prefetch are checked by test and by hand), and any timing on the private monorepo.
 Checks ran on Linux with GCC 15 and Node; CI's GCC 14 smoke gates each merge. The private-name check does not run on that machine, so those pushes were
@@ -64,7 +65,7 @@ that the timing gate did not run). Say so when reporting the push. Once the core
 on this machine. Verify the baseline with the optimized build and use interleaved optimization benchmarks as milestone evidence.
 [Backbone performance acceptance](BACKLOG.md#backbone-performance-acceptance) records the workloads and pass conditions.
 
-**One viewer.** The Canvas shell reads a repository on demand (`index.html?repo=`) and the separate Git browser page is gone. Left: one owner process behind it, with a typed edit (VC10) and the saved-view catalog (VC9), in the [owner-process brief](sessions/serve-backbone.md);
+**One viewer.** The Canvas shell reads a repository on demand (`index.html?repo=`) and the separate Git browser page is gone. Left: a typed edit (VC10) and the saved-view catalog (VC9) on the owner process, in its [brief](sessions/serve-backbone.md);
 and the private monorepo's timings.
 
 **The next milestone is the Canvas backbone, which includes the Canvas viewer as the backbone of the portal view (owner, 2026-12-01).** The squad's side is its
