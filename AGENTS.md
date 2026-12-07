@@ -144,6 +144,11 @@ assistant's local memory, a chat, a session card). When the owner gives a new st
   consolidation and improvement work takes precedence"). When a fix or feature could patch a mechanism that is already slated for replacement, do the
   replacement work instead, or the part of it that removes the need, and carry the case as a conformance test for the new mechanism. A stopgap on a legacy path
   is only for a defect that blocks the owner and cannot wait for the replacement; say so, and name the slice that removes it.
+* **Canvas stands alone; golden fixtures are generated here** (owner, 2026-12-07: "for a future golden fixture it should be codified into a generator and
+  Sub0Canvas harness in the project - Sub0Squad is a consumer and not a dependency of the Canvas. Canvas uses and provides requirements but Canvas should be
+  standalone and useable by other projects"). A golden or reference fixture is produced by a deterministic generator and harness in this repository, regenerable with
+  one command and checked byte-identical, never captured from a consumer's run. No test, tool or document here treats a Sub0Squad (or any other consumer) run,
+  build or checkout as a source of truth or a dependency; a consumer states its requirements and proves its own use against the public API.
 * **Leave it better than you found it** (owner, 2026-12-03: "cleanup any incorrect state, remove old and obsolete when you find it. boy scout rules shall
   always apply"). A stale statement, a wrong status or an obsolete file, branch or path met in passing is fixed or removed in the same session. Ask the owner a
   direct question with options only when the right resolution is not clear.
