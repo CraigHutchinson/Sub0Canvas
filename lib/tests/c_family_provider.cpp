@@ -142,7 +142,7 @@ void projectC(TSParser*, const Tree& tree, std::string_view text, OutlineDetail 
     const auto lines = scan::splitViews(text);
     const bool targets = detail == OutlineDetail::foldTargets;
     std::vector<OutlineNode> extras;
-    if (targets) sub0canvas::detail::leadingTargets(extras, lines, false);
+    if (targets) sub0canvas::detail::leadingTargets(extras, lines, sub0canvas::detail::kCFamilyLeading);
 
     std::vector<OutlineNode*> functions;
     walk(tree, [&](TSNode node) {

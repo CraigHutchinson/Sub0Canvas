@@ -1,5 +1,3 @@
-#include "python_provider.hpp"
-
 #include "sub0canvas/blocks.hpp"
 
 #include "outline_targets.hpp"
@@ -253,7 +251,7 @@ bool docstringLiteral(TSNode node, View text)
 /// A module docstring may precede its import run. Use the syntax tree to skip the entire literal, including embedded newlines.
 void modulePreamble(const Tree& tree, View text, const std::vector<View>& lines, std::vector<OutlineNode>& targets)
 {
-    detail::leadingTargets(targets, lines, true);
+    detail::leadingTargets(targets, lines, detail::kPythonLeading);
     if (!tree) return;
     const auto root = ts_tree_root_node(tree.get());
     for (std::uint32_t i = 0; i < ts_node_named_child_count(root); ++i) {
@@ -267,7 +265,7 @@ void modulePreamble(const Tree& tree, View text, const std::vector<View>& lines,
             const auto last = lineOf(ts_node_end_point(child));
             targets.push_back({"boilerplate", "#docstring", "#docstring", first, last, first, 0, 0,
                                scan::collapse(lines[static_cast<std::size_t>(first - 1)]), {}});
-            detail::leadingTargets(targets, lines, true, static_cast<std::size_t>(last));
+            detail::leadingTargets(targets, lines, detail::kPythonLeading, static_cast<std::size_t>(last));
         }
         return;
     }

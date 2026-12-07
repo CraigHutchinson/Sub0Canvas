@@ -1,5 +1,3 @@
-#include "cmake_provider.hpp"
-
 #include "sub0canvas/cmake_syntax.hpp"
 
 #include "outline_targets.hpp"
@@ -23,13 +21,6 @@ std::string_view literalArgument(TSNode node, std::string_view text)
     }
     constexpr std::string_view chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.+-";
     return value.find_first_not_of(chars) == value.npos ? value : std::string_view{};
-}
-
-TSNode namedChild(TSNode parent, std::string_view kind)
-{
-    for (auto child = ts_node_named_child(parent, 0); !ts_node_is_null(child); child = ts_node_next_named_sibling(child))
-        if (kindOf(child) == kind) return child;
-    return {};
 }
 
 TSNode arguments(TSNode node)
