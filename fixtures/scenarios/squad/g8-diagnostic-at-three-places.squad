@@ -1,0 +1,78 @@
+# name: g8-diagnostic-at-three-places
+# cites: tier 0 undeclared-member: a rename left three callers on the old name; the compiler reports each place with a note, the issue is one item with an anchor per place and the first place's text in full, then two replies fix the places (R-ISS-3, R-U1-4)
+# expect: staged:'scale' was not declared | passed
+--- base src/shapes.cpp
+double resize(double x, double k)
+{
+    return x * k;
+}
+
+double width(double w)
+{
+    return scale(w, 2);
+}
+
+double height(double h)
+{
+    return scale(h, 3);
+}
+
+double depth(double d)
+{
+    return scale(d, 4);
+}
+--- gate
+compile 'scale' was not declared in this scope when src/shapes.cpp contains scale( with note suggested alternative: 'resize'
+test depth passes when src/shapes.cpp contains resize(d, 4)
+test height passes when src/shapes.cpp contains resize(h, 3)
+--- reply
+=== EDIT: src/shapes.cpp ===
+<<<<<<< SEARCH
+    return scale(w, 2);
+=======
+    return resize(w, 2);
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+    return scale(h, 3);
+=======
+    return resize(h, 3);
+>>>>>>> REPLACE
+=== END EDIT ===
+--- reply
+=== EDIT: src/shapes.cpp SYMBOL depth ===
+double depth(double d)
+{
+    return resize(d, 4);
+}
+=== END EDIT ===
+--- want src/shapes.cpp
+double resize(double x, double k)
+{
+    return x * k;
+}
+
+double width(double w)
+{
+    return resize(w, 2);
+}
+
+double height(double h)
+{
+    return resize(h, 3);
+}
+
+double depth(double d)
+{
+    return resize(d, 4);
+}
+--- expect-ids
+# Turn 0: one message at lines 8, 13 and 18 is one item, anchored in the three callers in file order.
+id @0 src/shapes.cpp width = w
+id @0 src/shapes.cpp height = h
+id @0 src/shapes.cpp depth = d
+issue @0 1 = c
+anchors @0 1 src/shapes.cpp width src/shapes.cpp height src/shapes.cpp depth
+# Turn 1: two callers fixed, the third still says scale, so the same item stands at one place.
+issue @1 1 = c
+anchors @1 1 src/shapes.cpp depth
+id @1 src/shapes.cpp depth = d

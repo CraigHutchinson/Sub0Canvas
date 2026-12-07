@@ -92,7 +92,7 @@ sub0canvas_module(document
   SOURCES layer_text.cpp snapshot.cpp
   HEADERS doc_layers.hpp projection.hpp
   DEPENDS identity layers store replies support
-  TESTS test_doc_layers test_golden_replay test_hunks
+  TESTS test_doc_layers test_attempt_replay test_hunks
   BENCH "layeredJson")
 
 sub0canvas_module(git

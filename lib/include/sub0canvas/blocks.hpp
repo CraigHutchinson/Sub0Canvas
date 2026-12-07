@@ -43,7 +43,7 @@ struct OutlineNode
 struct Outline
 {
     std::string language;                ///< "cpp", "python", ... ("" when the file is loose text)
-    std::string provider;                ///< the provider's name and version ("braces@1"); recorded in the snapshot so a change of provider is reported (section 4.6)
+    std::string provider;                ///< the provider's name and version ("treesitter-python@3"); recorded in the snapshot so a change of provider is reported (section 4.6)
     std::vector<OutlineNode> nodes;      ///< in file order; siblings disjoint
     bool partial = false;                ///< the provider recovered from incomplete source syntax
     bool markerPartial = false;          ///< source region markers are incomplete or inconsistent
@@ -57,7 +57,7 @@ class OutlineProvider
 {
 public:
     virtual ~OutlineProvider() = default;
-    /// The provider's name and version, `braces@1`: bumped whenever its output for some text changes.
+    /// The provider's name and version (`treesitter-python@3`): bumped whenever its output for some text changes.
     [[nodiscard]] virtual std::string name() const = 0;
     /// The outline of `text`. `language` and `provider` are filled by the provider's own name; `Languages` sets the language.
     [[nodiscard]] virtual Outline outline(std::string_view text) const = 0;

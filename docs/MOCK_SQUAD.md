@@ -1,12 +1,13 @@
 # The mock squad: Sub0Canvas tested as a project the squad consumes
 
-Status: built (2026-11-25): MS0-MS5 and the store policy, 22 scenarios in `fixtures/scenarios/squad`, frozen in `fixtures/mock`. The evidence home for the consumer contract; section 4 says what each slice proves, section 6 holds what the baseline taught the library and section 7 what the Sub0Squad session is asked to take up.
+Status: built (2026-11-25): MS0-MS5 and the store policy, 26 scenarios in `fixtures/scenarios/squad`, frozen in `fixtures/mock`. The evidence home for the consumer contract; section 4 says what each slice proves, section 6 holds what the baseline taught the library and section 7 what the Sub0Squad session is asked to take up.
 
 The squad is the first and most demanding consumer ([INTEGRATION.md](INTEGRATION.md)), but real models cannot be re-run on demand, and most of
 the squad's canvas loop is policy, not library calls (`src/canvas_agent.cpp` is about 1,100 lines, about 20 of them library calls). The **mock
 squad** is an ideal, deterministic stand-in that lives here: scripted actors, a reference loop, a gate that reacts to the files, and the
 squad's persisted attempt format. It emulates good and bad behaviour so a library or format change is proved as a consumer would meet it, before
-a Sub0Squad pull request exists. Real goldens (`fixtures/golden/`) stay the truth about real output (R-U1).
+a Sub0Squad pull request exists. Its persisted attempts are also what the library is replayed against (`test_attempt_replay`, R-U1), and three scenarios
+carry the replies of recorded model attempts (`c1` to `c3`).
 
 ## 1. What it is
 
@@ -18,12 +19,12 @@ Run by a top-level `ctest --build-and-test` entry (`test_consumer_mock_squad`); 
 | part | what it does |
 |---|---|
 | `scenario` | reads `fixtures/scenarios/squad/<name>.squad`: the sections of `fixtures/replies` (`--- base`, `--- reply`, `--- want`) plus header keys `# actors`, `# allowed`, `# policy`, `# expect` (outcome sequence), reply attributes mirroring the squad's `fake::Reply` (`finish=length|stop`, `pieces=`, `base=rN`), `--- reasoning`, `--- gate`, `--- expect-ids` |
-| `gate` | a function of the current files, never a scripted verdict: test rules (`test <name> passes when <path> contains <text>`) give `GATE FAIL/PASS` lines and a `failures.txt`; compile rules give `path:line:col: error:` where the pattern really sits; `flap=<seed>` alternates on unchanged files |
+| `gate` | a function of the current files, never a scripted verdict: test rules (`test <name> passes when <path> contains <text>`) give `GATE FAIL/PASS` lines and a `failures.txt`; compile rules give `path:line:col: error:` at every place the pattern really sits, each with an optional `note:`; a test rule may carry the runner's own failure message; `flap=<seed>` alternates on unchanged files |
 | `loop` | the reference loop on the public API only, in the order the squad's loop uses it: stream guard (`detectRunaway`, `detectEditOverrun`), continuation (`cutOffInsideEdit`, `continuationPrompt`, `joinContinuation`, `completeCutFile`), reads, `parseCanvasReply` and `applyReply`, stage, commit, gate, `revertTo`, then the verdict through `BlockIndex`, `parseIssues`, `layerSummary`, `layerInline`, `layerFocus`. Every squad constant is a `LoopPolicy` field (later a `mock-loop@1` policy document: data-driven). Two actors share one `Canvas`, each holding the base revision it was shown |
 | `record` | writes `canvas.json`, `canvas/<flat>.rN`, `layers/turn-N.json`, `reply-N.txt`, `gate.txt`, `agent.json` (a subset) in the production format, plus `mock-trace.json` (the outcome per turn), into `fixtures/mock/<name>/` |
 
 It differs from `fixtures/replies` (one reply, one `applyReply`) by being a whole attempt: revisions, identities, issue keys and allowances carry
-across turns and a gate reacts. It differs from `fixtures/golden` by regenerating deterministically (`--update`; a format change such as B0 is
+across turns and a gate reacts. Its attempts regenerate deterministically (`--update`; a format change such as B0 is
 regenerated and the diff reviewed by hand in the same commit). Scenarios use the words of [AUTHORING.md](AUTHORING.md) section 6 (`as`, `do`,
 `expect`) so the two runners can merge once the store exists.
 
@@ -61,7 +62,7 @@ hand-written `expect` lines; regenerated files only prove the writer's bytes ([T
 | slice | what it proves |
 |---|---|
 | **MS0** | the consumer project, loop, gate and record writer; ten scenarios (G1, G2, G4, G6, B1, B3, B8, B9 twice, B12) frozen in the format of v0.3.0. Mutation proof: with `applyReply` made non-atomic, with a stale conflict applied silently and with no rename carry, the consumer contract goes red (b9 atomic, b8, g4) and green after the revert. The attempts are byte-stable across two runs. No library bug was found. The first run takes about 32 s, later runs about 1.3 s (label `full`; moving it to `smoke` is the owner's call) |
-| **MS1 = B0** | `fixtures/mock` regenerated with `id`, `column`, ranges, `layerMeta`, `policies`, string revision ids, per-turn `events` with `eventsFrom`, `texts` by content id (15 scenarios: G3, G5, G7, B10, B11 added); `test/mock.test.js` opens every attempt in the viewer, traces an item by `id` through G4 (the title changes, so title matching would fail), checks per-turn and cumulative events agree and measures an 8-turn attempt against one turn (G7: 112,668 B by id, 2.5 times one turn at 45,828 B; 7.5 times with texts inline). R-U1-4 still needs one real capture |
+| **MS1 = B0** | `fixtures/mock` regenerated with `id`, `column`, ranges, `layerMeta`, `policies`, string revision ids, per-turn `events` with `eventsFrom`, `texts` by content id (15 scenarios: G3, G5, G7, B10, B11 added); `test/mock.test.js` opens every attempt in the viewer, traces an item by `id` through G4 (the title changes, so title matching would fail), checks per-turn and cumulative events agree and measures an 8-turn attempt against one turn (G7: 112,668 B by id, 2.5 times one turn at 45,828 B; 7.5 times with texts inline) |
 | **MS2** | the producer API proposal: diff the mock loop against the squad's loop; generic turn policy (partial and prefill, rollback and kept file, continuation budget, the attempt record) is a candidate for the library, for example a pure `attemptRecord(...)` so naming and content ids live in one place. Answers section 6 |
 | **MS3 = B1** | policy `useStore=yes`: each verdict's issues go through a `Store` over a `MemoryLog` (`putLayer`; the passing run offers an empty layer) and the verdict is built from what the store holds; it equals the direct verdict byte for byte (the contract re-runs every scenario with the policy flipped); `store/events.ndjson` and `store/snapshot.json` are persisted; replay and a checkpoint plus tail equal the live snapshot. B15 (gate rule `flap=<seed>`: fails on runs where run+seed is even) gives open, done, reopened with 6 events and 2 items; G4 gives one item and 5 events. `# expect-store` holds the hand-written truth. Off by default |
 | **MS4 = B2, B3** | policy `claims=on` (control steps run; `claims/events.ndjson` and `claims/step-K.json` persisted) or `enforce` (a reply that changes a block another actor holds is refused on the scratch copy, before commit, with the library's refusal text). One `Store` replica per actor (writer `{"mock",actor}`) plus the loop's. Scenarios: `b14-claim-contention` (refused naming holder and expiry, files unchanged), `b14-claim-expiry` (frees at `at+ttl`, exclusive), `b14-claim-merge-order` (two offline takes, lamport 1 each, settled by `(lamport, writer)`; the contract re-runs it with the replicas merging in the other order and requires byte-identical claim files), `b8-claim-follows-merge` (a claim on a merged block covers the survivor; a stale id is refused naming the holder, then taken after the release). R-CONS-6, R-CONS-7 |
@@ -83,8 +84,8 @@ Every new library call sits behind a new policy, so an earlier attempt's bytes n
 
 ## 5. Risks
 
-* **Drift from the real squad.** Each scenario cites its T0 case or intervention; real goldens stay the truth; the shared scenario format lets the squad
-  run the same files.
+* **Drift from the real squad.** Each scenario cites its T0 case or intervention; `c1` to `c3` keep recorded model replies in the set; the shared scenario
+  format lets the squad run the same files.
 * **Squad policy copied here** (DRY across repositories): keep the loop minimal; every copied rule is an extraction candidate (MS2), never a second maintained
   copy.
 * **Configure time** of the nested project: smoke only if about 30 s or less, else full.
@@ -130,8 +131,8 @@ The loop is about 370 lines (`consumer/mock_squad/src/loop.cpp`), 14 policy fiel
    that, so the formats are implicit in the library today. One consequence worth a decision: a compile diagnostic's key drops digits only, so two errors that differ only by a number
    (`expected 3 arguments`, `expected 4`) are one issue.
 
-Smaller findings: the parser accepts an EDIT block that is never closed at the end of a reply (R-EDIT-6 refuses an empty block or one with no form, and a SEARCH that never closes),
-so a consumer must decide a cut-off by the finish reason, not by a parse error. The stream guard judges after each streamed piece, so a loop's `detail` counts what had arrived (11 copies at 48
+Smaller findings: an EDIT block that is never closed at the end of a reply is refused (`no matching end marker`; `c2` keeps a recorded reply of that shape), so a cut-off
+reply is never applied half-framed. The stream guard judges after each streamed piece, so a loop's `detail` counts what had arrived (11 copies at 48
 characters a piece, 10 being the limit): a message that quotes it is not stable across piece sizes. Partial application commits one revision per operation, so one reply of two operations
 is two revisions in the log. No library bug was found. Not built, from section 2: B2, B4-B7, B10, B11, B13-B18 and G3, G5; the split and merge steps of G4 (a rename, a re-signing and a move
 are there); `flap=<seed>` in the gate; the folded view the next message carries.
@@ -141,7 +142,7 @@ are there); `flap=<seed>` in the gate; the folded view the next message carries.
 The squad's migration plan, with its phases and the exact changes for the next pin, is its [canvas-backbone-adoption brief](https://github.com/CraigHutchinson/Sub0Squad/blob/main/docs/sessions/canvas-backbone-adoption.md). What it must carry from here:
 
 1. **Phase 1 is on its `main`** (pin `v0.3.0`, no copies left). Open: the T0 comparison (`half-written`, `undeclared-member`, owner-run); one `test_canvas_agent` failure was seen once and never captured.
-2. **Phase 2 (v0.5.0)**: `SnapshotSpec` (per-turn events, texts by id: 34% of the earlier shape's bytes at 8 turns), `%2F` revision-file names in every writer and reader, and one real attempt with compiler diagnostics (R-U1-4).
+2. **Phase 2 (v0.5.0)**: `SnapshotSpec` (per-turn events, texts by id: 34% of the earlier shape's bytes at 8 turns), `%2F` revision-file names in every writer and reader.
 3. **Section 6's questions** (open): which loop parts become generic library code (the guard allowance, `keptFileMadeWhole`, best-revision restore, the outcome vocabulary), a library-owned `attemptRecord`, one `.squad` scenario file read by `fake::Engine` too, the gate's text formats, the compile-key digit collapse.
 4. **The log module (Fabric)**: freeze `journal-1`'s tests as the behaviour to preserve; check its `seq` and `type` field names against the Canvas event fields; writer ids become composite `{namespace, writer}`; the portal's work registry is the merged reader's source list; the per-attempt segment option stays off by default.
 5. **HTTP** (decided, [DECISIONS.md](DECISIONS.md)): one seam in Fabric's transport; first the squad's HTTP/1.1 lifted onto Platform `net`, then Boost.Beast behind the same seam.

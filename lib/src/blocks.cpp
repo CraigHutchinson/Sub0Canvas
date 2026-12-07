@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cctype>
-#include <optional>
 
 #include "outline_targets.hpp"
 #include "scan.hpp"
@@ -209,8 +208,7 @@ std::string signatureName(View line)
 
 /// Whether a line is a whole definition: a parameter list, what a language writes between it and the body (qualifiers, a return type, `throws`, an arrow), then
 /// a brace pair, empty or not, that ends the line (a `;` or `,` and a `//` comment may follow). What the body holds never decides it. An operator between the
-/// list and the body (`make() || {}`) or a brace glued to a name (`y_{}`) is an expression, not a body. A member initialiser list is not read yet
-/// (docs/DECISIONS.md section 9).
+/// list and the body (`make() || {}`) or a brace glued to a name (`y_{}`) is an expression, not a body. A constructor initialiser (`: base(x)`) is not read.
 bool definesOnOneLine(View line)
 {
     const auto first = firstNonBlank(line);
@@ -318,7 +316,7 @@ Header namedHeader(View text)
     if (kind == "enum" && (rest.starts_with("class ") || rest.starts_with("struct ")))
         rest = trim(rest.substr(rest.find(' ')));
     std::size_t end = 0;
-    while (end < rest.size() && (identChar(rest[end]) || (kind == "namespace" && rest[end] == ':'))) ++end;
+    while (end < rest.size() && identChar(rest[end])) ++end;
     return end == 0 ? Header{} : Header{kind, rest.substr(0, end)};
 }
 
@@ -333,14 +331,10 @@ void braceTargets(Outline& outline, const std::vector<View>& raw, const std::vec
     struct Frame {
         int depth;
         std::size_t target;
-        std::optional<std::size_t> access;
     };
     std::vector<OutlineNode> targets;
     detail::leadingTargets(targets, raw, detail::kCFamilyLeading);
     std::vector<Frame> stack;
-    const auto closeAccess = [&](Frame& frame, int last) {
-        if (frame.access) targets[*frame.access].last = last;
-    };
     int depth = 0;
     std::size_t block = 0;
     for (std::size_t i = 0; i < lines.size(); ++i) {
@@ -357,15 +351,7 @@ void braceTargets(Outline& outline, const std::vector<View>& raw, const std::vec
                     : targets[stack.back().target].qualifiedName + "::" + std::string(header.name);
                 const int first = braceBelow ? number - 1 : number;
                 targets.push_back(targetOf(header.kind, header.name, qualified, first, delta == 0 ? number : 0, heading));
-                if (delta > 0) stack.push_back({depth, targets.size() - 1, std::nullopt});
-            } else if (!stack.empty() && depth == stack.back().depth + 1 &&
-                       (targets[stack.back().target].kind == "class" || targets[stack.back().target].kind == "struct") &&
-                       (line == "public:" || line == "private:" || line == "protected:")) {
-                auto& frame = stack.back();
-                closeAccess(frame, number - 1);
-                const auto access = line.substr(0, line.size() - 1);
-                targets.push_back(targetOf("access", access, targets[frame.target].qualifiedName + "/" + std::string(access), number, 0, line));
-                frame.access = targets.size() - 1;
+                if (delta > 0) stack.push_back({depth, targets.size() - 1});
             } else if (line.ends_with(';') && !opens && delta == 0 && !line.starts_with('#')) {
                 std::string name;
                 if (functionLike(line)) name = signatureName(line);
@@ -383,7 +369,6 @@ void braceTargets(Outline& outline, const std::vector<View>& raw, const std::vec
         }
         depth += delta;
         while (!stack.empty() && stack.back().depth >= depth) {
-            closeAccess(stack.back(), number - 1);
             auto& target = targets[stack.back().target];
             target.last = target.closer = number;
             stack.pop_back();
@@ -527,9 +512,10 @@ private:
 
 struct BuiltinExtension { View extension, language; };
 
+// `.h` is read as C++: C++ headers do not parse as C, and the C++ grammar reads C declarations (provisional, docs/DECISIONS.md section 9).
 constexpr BuiltinExtension kBuiltinExtensions[] = {
     {".py", "python"}, {".cmake", "cmake"}, {".md", "markdown"}, {".markdown", "markdown"},
-    {".c", "c"}, {".h", "c"}, {".cc", "cpp"}, {".cpp", "cpp"}, {".cxx", "cpp"}, {".hh", "cpp"}, {".hpp", "cpp"},
+    {".c", "c"}, {".h", "cpp"}, {".cc", "cpp"}, {".cpp", "cpp"}, {".cxx", "cpp"}, {".hh", "cpp"}, {".hpp", "cpp"},
     {".hxx", "cpp"}, {".inl", "cpp"}, {".cs", "csharp"}, {".java", "java"}, {".js", "javascript"}, {".mjs", "javascript"},
     {".ts", "typescript"}, {".go", "go"}, {".rs", "rust"}, {".m", "objective-c"}, {".mm", "objective-c"}, {".swift", "swift"}, {".kt", "kotlin"},
 };
@@ -539,6 +525,8 @@ const OutlineProvider* builtinProvider(View language)
     static const MarkdownProvider markdown;
     if (language == "python") return &detail::treeSitterPythonProvider();
     if (language == "cmake") return &detail::treeSitterCMakeProvider();
+    if (language == "c") return &detail::treeSitterCProvider();
+    if (language == "cpp") return &detail::treeSitterCppProvider();
     if (language == "markdown") return &markdown;
     for (const auto& ext : kBuiltinExtensions) if (ext.language == language) return &bracesProvider();
     return nullptr;

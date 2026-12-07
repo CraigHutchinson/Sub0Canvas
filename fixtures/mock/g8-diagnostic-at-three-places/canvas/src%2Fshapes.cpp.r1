@@ -1,0 +1,19 @@
+double resize(double x, double k)
+{
+    return x * k;
+}
+
+double width(double w)
+{
+    return scale(w, 2);
+}
+
+double height(double h)
+{
+    return scale(h, 3);
+}
+
+double depth(double d)
+{
+    return scale(d, 4);
+}

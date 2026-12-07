@@ -1,0 +1,499 @@
+# name: c1-calc-ten-failures-three-replies
+# cites: tier 0 calculator case with ten seeded bugs, ported from a recorded model attempt: five SYMBOL edits fix eight failures, a SEARCH edit grows primary by four lines, a one-line SEARCH fixes the last; the layer is shown only while more than six tests fail (R-U1-1..4, R-ISS-1, R-ISS-5, R-ID-2)
+# policy: issueMode=2
+# expect: failed:2 failing | failed:1 failing | passed
+--- base src/calc.cpp
+#include "calc/calc.hpp"
+
+#include <cctype>
+#include <cmath>
+#include <cstdlib>
+#include <stdexcept>
+#include <vector>
+
+namespace calc {
+
+namespace {
+
+class Parser
+{
+public:
+    Parser(const std::string& s, bool degrees) : s_(s), degrees_(degrees) {}
+
+    double run()
+    {
+        const double v = expr();
+        skip();
+        if (pos_ != s_.size()) fail(std::string("unexpected '") + s_[pos_] + "'");
+        return v;
+    }
+
+private:
+    [[noreturn]] static void fail(const std::string& m) { throw std::runtime_error(m); }
+    void skip() { while (pos_ < s_.size() && std::isspace(static_cast<unsigned char>(s_[pos_]))) ++pos_; }
+    bool eat(char c) { skip(); if (pos_ < s_.size() && s_[pos_] == c) { ++pos_; return true; } return false; }
+
+    double expr()
+    {
+        double v = term();
+        for (;;) {
+            if (eat('+')) v += term();
+            else if (eat('-')) v += term();
+            else return v;
+        }
+    }
+
+    double term()
+    {
+        double v = unary();
+        for (;;) {
+            if (eat('*')) v *= unary();
+            else if (eat('/')) v /= unary();
+            else if (eat('%')) { const double d = unary(); if (d == 0) fail("modulo by zero"); v = v / d; }
+            else return v;
+        }
+    }
+
+    // Unary minus binds looser than ^, so -2^2 is -4; the exponent may itself be unary and ^ is right associative.
+    double unary()
+    {
+        if (eat('-')) return -unary();
+        if (eat('+')) return unary();
+        const double base = postfix();
+        if (eat('^')) return std::pow(base, unary());
+        return base;
+    }
+
+    double postfix()
+    {
+        double v = primary();
+        while (eat('!')) v = factorial(v);
+        return v;
+    }
+
+    static double factorial(double v)
+    {
+        if (v < 0 || v != std::floor(v) || v > 170) fail("factorial needs an integer from 0 to 170");
+        double r = 1;
+        for (int i = 2; i < static_cast<int>(v); ++i) r *= i;
+        return r;
+    }
+
+    double primary()
+    {
+        skip();
+        if (pos_ >= s_.size()) fail("unexpected end of expression");
+        if (eat('(')) { const double v = expr(); (void)eat(')'); return v; }
+        const char c = s_[pos_];
+        if (std::isdigit(static_cast<unsigned char>(c)) || c == '.') return number();
+        if (std::isalpha(static_cast<unsigned char>(c))) return name();
+        fail(std::string("unexpected '") + c + "'");
+    }
+
+    double number()
+    {
+        const char* start = s_.c_str() + pos_;
+        char* end = nullptr;
+        const double v = std::strtod(start, &end);
+        if (end == start) fail("bad number");
+        pos_ += static_cast<std::size_t>(end - start);
+        return v;
+    }
+
+    double name()
+    {
+        std::string id;
+        while (pos_ < s_.size() && (std::isalnum(static_cast<unsigned char>(s_[pos_])) || s_[pos_] == '_')) id += s_[pos_++];
+        if (id == "pi") return M_PI;
+        if (id == "e") return M_E;
+        if (id == "tau") return M_PI;
+        if (!eat('(')) fail("unknown name '" + id + "'");
+        std::vector<double> args;
+        if (!eat(')')) {
+            do args.push_back(expr()); while (eat(','));
+            if (!eat(')')) fail("missing closing parenthesis");
+        }
+        return call(id, args);
+    }
+
+    double toRad(double x) const { return degrees_ ? x * M_PI / 180 : x; }
+    double fromRad(double x) const { return degrees_ ? x * M_PI / 180 : x; }
+
+    double call(const std::string& f, const std::vector<double>& a)
+    {
+        if (f == "pow" || f == "min" || f == "max") {
+            if (a.size() != 2) fail(f + " takes two arguments");
+            return f == "pow" ? std::pow(a[0], a[1]) : f == "min" ? std::fmax(a[0], a[1]) : std::fmax(a[0], a[1]);
+        }
+        if (a.size() != 1) fail(f + " takes one argument");
+        const double x = a[0];
+        if (f == "sin") return std::sin(toRad(x));
+        if (f == "cos") return std::cos(toRad(x));
+        if (f == "tan") return std::tan(toRad(x));
+        if (f == "asin") return fromRad(std::asin(x));
+        if (f == "acos") return fromRad(std::acos(x));
+        if (f == "atan") return fromRad(std::atan(x));
+        if (f == "sinh") return std::sinh(x);
+        if (f == "cosh") return std::cosh(x);
+        if (f == "tanh") return std::tanh(x);
+        if (f == "ln") { if (x <= 0) fail("ln needs a positive number"); return std::log(x); }
+        if (f == "log") { if (x <= 0) fail("log needs a positive number"); return std::log(x); }
+        if (f == "log2") { if (x <= 0) fail("log2 needs a positive number"); return std::log2(x); }
+        if (f == "sqrt") { if (x < 0) fail("sqrt of a negative number"); return std::sqrt(x); }
+        if (f == "cbrt") return std::sqrt(x);
+        if (f == "abs") return std::fabs(x);
+        if (f == "exp") return std::exp(x);
+        if (f == "floor") return std::floor(x);
+        if (f == "ceil") return std::ceil(x);
+        if (f == "round") return std::round(x);
+        if (f == "fact") return factorial(x);
+        fail("unknown function '" + f + "'");
+    }
+
+    const std::string& s_;
+    bool degrees_;
+    std::size_t pos_ = 0;
+};
+
+}  // namespace
+
+double evaluate(const std::string& expr, bool degrees)
+{
+    return Parser(expr, degrees).run();
+}
+
+}  // namespace calc
+--- gate
+test addition_and_subtraction passes when src/calc.cpp contains v -= term(); fails with CHECK_NEAR failed: ev("10-4-3") is 17 but 3 is 3
+test modulo passes when src/calc.cpp contains v = std::fmod(v, d); fails with CHECK_NEAR failed: ev("10%3") is 3.33333 but 1 is 1
+test factorial passes when src/calc.cpp contains i <= static_cast<int>(v) fails with CHECK_NEAR failed: ev("5!") is 24 but 120 is 120
+test constants passes when src/calc.cpp contains return 2 * M_PI; fails with CHECK_NEAR failed: ev("tau") is 3.14159 but 6.28318530717959 is 6.28319
+test degrees passes when src/calc.cpp contains x * 180 / M_PI fails with CHECK_NEAR failed: ev("asin(1)", true) is 0.0274156 but 90 is 90
+test logarithms passes when src/calc.cpp contains std::log10(x) fails with CHECK_NEAR failed: ev("log(1000)") is 6.90776 but 3 is 3
+test roots_and_rounding passes when src/calc.cpp contains return std::cbrt(x); fails with CHECK_NEAR failed: ev("cbrt(27)") is 5.19615 but 3 is 3
+test two_argument_functions passes when src/calc.cpp contains std::fmin(a[0], a[1]) fails with CHECK_NEAR failed: ev("min(3,4)") is 4 but 3 is 3
+test division_by_zero_throws passes when src/calc.cpp contains fail("division by zero") fails with CHECK_THROWS failed: ev("1/0") did not throw
+test invalid_input_throws passes when src/calc.cpp lacks (void)eat(')') fails with CHECK_THROWS failed: ev("(1+2") did not throw
+--- reply
+=== EDIT: src/calc.cpp SYMBOL expr ===
+    double expr()
+    {
+        double v = term();
+        for (;;) {
+            if (eat('+')) v += term();
+            else if (eat('-')) v -= term();
+            else return v;
+        }
+    }
+=== END EDIT ===
+=== EDIT: src/calc.cpp SYMBOL term ===
+    double term()
+    {
+        double v = unary();
+        for (;;) {
+            if (eat('*')) v *= unary();
+            else if (eat('/')) { const double d = unary(); if (d == 0) fail("division by zero"); v /= d; }
+            else if (eat('%')) { const double d = unary(); if (d == 0) fail("modulo by zero"); v = std::fmod(v, d); }
+            else return v;
+        }
+    }
+=== END EDIT ===
+=== EDIT: src/calc.cpp SYMBOL factorial ===
+    static double factorial(double v)
+    {
+        if (v < 0 || v != std::floor(v) || v > 170) fail("factorial needs an integer from 0 to 170");
+        double r = 1;
+        for (int i = 2; i <= static_cast<int>(v); ++i) r *= i;
+        return r;
+    }
+=== END EDIT ===
+=== EDIT: src/calc.cpp SYMBOL name ===
+    double name()
+    {
+        std::string id;
+        while (pos_ < s_.size() && (std::isalnum(static_cast<unsigned char>(s_[pos_])) || s_[pos_] == '_')) id += s_[pos_++];
+        if (id == "pi") return M_PI;
+        if (id == "e") return M_E;
+        if (id == "tau") return 2 * M_PI;
+        if (!eat('(')) fail("unknown name '" + id + "'");
+        std::vector<double> args;
+        if (!eat(')')) {
+            do args.push_back(expr()); while (eat(','));
+            if (!eat(')')) fail("missing closing parenthesis");
+        }
+        return call(id, args);
+    }
+=== END EDIT ===
+=== EDIT: src/calc.cpp SYMBOL call ===
+    double call(const std::string& f, const std::vector<double>& a)
+    {
+        if (f == "pow" || f == "min" || f == "max") {
+            if (a.size() != 2) fail(f + " takes two arguments");
+            return f == "pow" ? std::pow(a[0], a[1]) : f == "min" ? std::fmin(a[0], a[1]) : std::fmax(a[0], a[1]);
+        }
+        if (a.size() != 1) fail(f + " takes one argument");
+        const double x = a[0];
+        if (f == "sin") return std::sin(toRad(x));
+        if (f == "cos") return std::cos(toRad(x));
+        if (f == "tan") return std::tan(toRad(x));
+        if (f == "asin") return fromRad(std::asin(x));
+        if (f == "acos") return fromRad(std::acos(x));
+        if (f == "atan") return fromRad(std::atan(x));
+        if (f == "sinh") return std::sinh(x);
+        if (f == "cosh") return std::cosh(x);
+        if (f == "tanh") return std::tanh(x);
+        if (f == "ln") { if (x <= 0) fail("ln needs a positive number"); return std::log(x); }
+        if (f == "log") { if (x <= 0) fail("log needs a positive number"); return std::log10(x); }
+        if (f == "log2") { if (x <= 0) fail("log2 needs a positive number"); return std::log2(x); }
+        if (f == "sqrt") { if (x < 0) fail("sqrt of a negative number"); return std::sqrt(x); }
+        if (f == "cbrt") return std::cbrt(x);
+        if (f == "abs") return std::fabs(x);
+        if (f == "exp") return std::exp(x);
+        if (f == "floor") return std::floor(x);
+        if (f == "ceil") return std::ceil(x);
+        if (f == "round") return std::round(x);
+        if (f == "fact") return factorial(x);
+        fail("unknown function '" + f + "'");
+    }
+=== END EDIT ===
+--- reply
+=== EDIT: src/calc.cpp ===
+<<<<<<< SEARCH
+    double primary()
+    {
+        skip();
+        if (pos_ >= s_.size()) fail("unexpected end of expression");
+        if (eat('(')) { const double v = expr(); (void)eat(')'); return v; }
+        const char c = s_[pos_];
+        if (std::isdigit(static_cast<unsigned char>(c)) || c == '.') return number();
+        if (std::isalpha(static_cast<unsigned char>(c))) return name();
+        fail(std::string("unexpected '") + c + "'");
+    }
+=======
+    double primary()
+    {
+        skip();
+        if (pos_ >= s_.size()) fail("unexpected end of expression");
+        if (eat('(')) {
+            const double v = expr();
+            if (!eat(')')) fail("missing closing parenthesis");
+            return v;
+        }
+        const char c = s_[pos_];
+        if (std::isdigit(static_cast<unsigned char>(c)) || c == '.') return number();
+        if (std::isalpha(static_cast<unsigned char>(c))) return name();
+        fail(std::string("unexpected '") + c + "'");
+    }
+>>>>>>> REPLACE
+=== END EDIT ===
+--- reply
+=== EDIT: src/calc.cpp ===
+<<<<<<< SEARCH
+    double toRad(double x) const { return degrees_ ? x * M_PI / 180 : x; }
+    double fromRad(double x) const { return degrees_ ? x * M_PI / 180 : x; }
+=======
+    double toRad(double x) const { return degrees_ ? x * M_PI / 180 : x; }
+    double fromRad(double x) const { return degrees_ ? x * 180 / M_PI : x; }
+>>>>>>> REPLACE
+=== END EDIT ===
+--- want src/calc.cpp
+#include "calc/calc.hpp"
+
+#include <cctype>
+#include <cmath>
+#include <cstdlib>
+#include <stdexcept>
+#include <vector>
+
+namespace calc {
+
+namespace {
+
+class Parser
+{
+public:
+    Parser(const std::string& s, bool degrees) : s_(s), degrees_(degrees) {}
+
+    double run()
+    {
+        const double v = expr();
+        skip();
+        if (pos_ != s_.size()) fail(std::string("unexpected '") + s_[pos_] + "'");
+        return v;
+    }
+
+private:
+    [[noreturn]] static void fail(const std::string& m) { throw std::runtime_error(m); }
+    void skip() { while (pos_ < s_.size() && std::isspace(static_cast<unsigned char>(s_[pos_]))) ++pos_; }
+    bool eat(char c) { skip(); if (pos_ < s_.size() && s_[pos_] == c) { ++pos_; return true; } return false; }
+
+    double expr()
+    {
+        double v = term();
+        for (;;) {
+            if (eat('+')) v += term();
+            else if (eat('-')) v -= term();
+            else return v;
+        }
+    }
+
+    double term()
+    {
+        double v = unary();
+        for (;;) {
+            if (eat('*')) v *= unary();
+            else if (eat('/')) { const double d = unary(); if (d == 0) fail("division by zero"); v /= d; }
+            else if (eat('%')) { const double d = unary(); if (d == 0) fail("modulo by zero"); v = std::fmod(v, d); }
+            else return v;
+        }
+    }
+
+    // Unary minus binds looser than ^, so -2^2 is -4; the exponent may itself be unary and ^ is right associative.
+    double unary()
+    {
+        if (eat('-')) return -unary();
+        if (eat('+')) return unary();
+        const double base = postfix();
+        if (eat('^')) return std::pow(base, unary());
+        return base;
+    }
+
+    double postfix()
+    {
+        double v = primary();
+        while (eat('!')) v = factorial(v);
+        return v;
+    }
+
+    static double factorial(double v)
+    {
+        if (v < 0 || v != std::floor(v) || v > 170) fail("factorial needs an integer from 0 to 170");
+        double r = 1;
+        for (int i = 2; i <= static_cast<int>(v); ++i) r *= i;
+        return r;
+    }
+
+    double primary()
+    {
+        skip();
+        if (pos_ >= s_.size()) fail("unexpected end of expression");
+        if (eat('(')) {
+            const double v = expr();
+            if (!eat(')')) fail("missing closing parenthesis");
+            return v;
+        }
+        const char c = s_[pos_];
+        if (std::isdigit(static_cast<unsigned char>(c)) || c == '.') return number();
+        if (std::isalpha(static_cast<unsigned char>(c))) return name();
+        fail(std::string("unexpected '") + c + "'");
+    }
+
+    double number()
+    {
+        const char* start = s_.c_str() + pos_;
+        char* end = nullptr;
+        const double v = std::strtod(start, &end);
+        if (end == start) fail("bad number");
+        pos_ += static_cast<std::size_t>(end - start);
+        return v;
+    }
+
+    double name()
+    {
+        std::string id;
+        while (pos_ < s_.size() && (std::isalnum(static_cast<unsigned char>(s_[pos_])) || s_[pos_] == '_')) id += s_[pos_++];
+        if (id == "pi") return M_PI;
+        if (id == "e") return M_E;
+        if (id == "tau") return 2 * M_PI;
+        if (!eat('(')) fail("unknown name '" + id + "'");
+        std::vector<double> args;
+        if (!eat(')')) {
+            do args.push_back(expr()); while (eat(','));
+            if (!eat(')')) fail("missing closing parenthesis");
+        }
+        return call(id, args);
+    }
+
+    double toRad(double x) const { return degrees_ ? x * M_PI / 180 : x; }
+    double fromRad(double x) const { return degrees_ ? x * 180 / M_PI : x; }
+
+    double call(const std::string& f, const std::vector<double>& a)
+    {
+        if (f == "pow" || f == "min" || f == "max") {
+            if (a.size() != 2) fail(f + " takes two arguments");
+            return f == "pow" ? std::pow(a[0], a[1]) : f == "min" ? std::fmin(a[0], a[1]) : std::fmax(a[0], a[1]);
+        }
+        if (a.size() != 1) fail(f + " takes one argument");
+        const double x = a[0];
+        if (f == "sin") return std::sin(toRad(x));
+        if (f == "cos") return std::cos(toRad(x));
+        if (f == "tan") return std::tan(toRad(x));
+        if (f == "asin") return fromRad(std::asin(x));
+        if (f == "acos") return fromRad(std::acos(x));
+        if (f == "atan") return fromRad(std::atan(x));
+        if (f == "sinh") return std::sinh(x);
+        if (f == "cosh") return std::cosh(x);
+        if (f == "tanh") return std::tanh(x);
+        if (f == "ln") { if (x <= 0) fail("ln needs a positive number"); return std::log(x); }
+        if (f == "log") { if (x <= 0) fail("log needs a positive number"); return std::log10(x); }
+        if (f == "log2") { if (x <= 0) fail("log2 needs a positive number"); return std::log2(x); }
+        if (f == "sqrt") { if (x < 0) fail("sqrt of a negative number"); return std::sqrt(x); }
+        if (f == "cbrt") return std::cbrt(x);
+        if (f == "abs") return std::fabs(x);
+        if (f == "exp") return std::exp(x);
+        if (f == "floor") return std::floor(x);
+        if (f == "ceil") return std::ceil(x);
+        if (f == "round") return std::round(x);
+        if (f == "fact") return factorial(x);
+        fail("unknown function '" + f + "'");
+    }
+
+    const std::string& s_;
+    bool degrees_;
+    std::size_t pos_ = 0;
+};
+
+}  // namespace
+
+double evaluate(const std::string& expr, bool degrees)
+{
+    return Parser(expr, degrees).run();
+}
+
+}  // namespace calc
+--- expect-ids
+# Turn 0: ten failures. addition and invalid input name no function and quote only '-' and '+', each held by expr and unary, so they have no suspect;
+# each other test is named like its function (factorial) or quotes a literal one function holds ('%' and '/' in term, "tau" in name, "asin", "log", "cbrt"
+# and "min" in call; ',' in name ties min's call to name, which comes first).
+id @0 src/calc.cpp expr = e
+id @0 src/calc.cpp term = t
+id @0 src/calc.cpp factorial = f
+id @0 src/calc.cpp primary = p
+id @0 src/calc.cpp name = n
+id @0 src/calc.cpp call = c
+issue @0 2 = mod
+issue @0 5 = deg
+issue @0 10 = inv
+anchor @0 2 src/calc.cpp term
+anchor @0 3 src/calc.cpp factorial
+anchor @0 4 src/calc.cpp name
+anchor @0 5 src/calc.cpp call
+anchor @0 6 src/calc.cpp call
+anchor @0 7 src/calc.cpp call
+anchor @0 8 src/calc.cpp name
+anchor @0 9 src/calc.cpp term
+# Turn 1: the SYMBOL edits keep every identity; degrees and invalid input are left, under their keys.
+id @1 src/calc.cpp expr = e
+id @1 src/calc.cpp term = t
+id @1 src/calc.cpp factorial = f
+id @1 src/calc.cpp primary = p
+id @1 src/calc.cpp name = n
+id @1 src/calc.cpp call = c
+issue @1 1 = deg
+issue @1 2 = inv
+anchor @1 1 src/calc.cpp call
+# Turn 2: primary is four lines longer and keeps its identity, as call does four lines lower.
+id @2 src/calc.cpp primary = p
+id @2 src/calc.cpp call = c
+issue @2 1 = deg
+anchor @2 1 src/calc.cpp call

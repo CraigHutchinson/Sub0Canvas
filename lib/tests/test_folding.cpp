@@ -378,11 +378,11 @@ int main()
             if (!names.empty()) std::println("not a definition, reported as `{}`: {}", names.front(), line);
             CHECK(names.empty());
         }
-        CHECK(namesOf("a.cpp", "Parser::Parser()\n    : n_(0)\n{}\n").empty());   // not named after the member initialiser
-        // Provisional (docs/DECISIONS.md section 9): a one-line constructor with a member initialiser list and no `;` is not yet a block. The recorded
-        // producer output holds one (test_golden_replay), so finding it waits for the re-capture.
-        CHECK(namesOf("a.cpp", "    Parser(const std::string& s, bool d) : s_(s), d_{d} {}\n").empty());
-        CHECK(namesOf("a.cpp", "    Handle(Handle&& o) noexcept : h_(o.release()) {}\n").empty());
+        // A constructor with a member initialiser list is a block named by its declarator, never after an initialiser, on one line or several
+        // (docs/DECISIONS.md section 12).
+        CHECK_EQ(namesOf("a.cpp", "Parser::Parser()\n    : n_(0)\n{}\n"), std::vector<std::string>{"Parser"});
+        CHECK_EQ(namesOf("a.cpp", "    Parser(const std::string& s, bool d) : s_(s), d_{d} {}\n"), std::vector<std::string>{"Parser"});
+        CHECK_EQ(namesOf("a.cpp", "    Handle(Handle&& o) noexcept : h_(o.release()) {}\n"), std::vector<std::string>{"Handle"});
         CHECK(one("a.cpp", "auto name() const -> std::string {}", "name"));
 
         // The list of definitions (`all`) has them; the editor's folds do not: there is nothing to hide.

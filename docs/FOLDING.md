@@ -58,11 +58,11 @@ The default projection contains the blocks used for identity and replay. Ask the
 larger regions and declarations without changing the base block names and ranges. Markdown fold targets nest by heading
 depth. Markdown identity blocks keep their existing flat headings and anchors. Marker regions have their own nesting pass.
 
-| Fold target or detail | `braces@5` (C-like) | `treesitter-python@3` (Python) | `markdown@2` fold targets |
+| Fold target or detail | `treesitter-cpp@1` and `treesitter-c@1` (C, C++); `braces@5` (other brace languages) | `treesitter-python@3` (Python) | `markdown@2` fold targets |
 |---|---|---|---|
 | Functions and methods | Existing function blocks and their signatures | `def` and `async def`, with decorators | |
 | Containers | Named class, struct, namespace, interface and enum headers | Nested class headers | Headings |
-| Member detail | Explicit access labels, function declarations and simple fields | Function blocks grouped under their class | |
+| Member detail | Explicit access labels (C++ only), function declarations and simple fields | Function blocks grouped under their class | |
 | Leading boilerplate | Comment and include runs | Comment and import runs | |
 
 Signatures come from the name line. The structural projection groups the blocks but preserves the provider's identities. A before/after Git

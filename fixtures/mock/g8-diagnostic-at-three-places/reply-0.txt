@@ -1,0 +1,12 @@
+=== EDIT: src/shapes.cpp ===
+<<<<<<< SEARCH
+    return scale(w, 2);
+=======
+    return resize(w, 2);
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+    return scale(h, 3);
+=======
+    return resize(h, 3);
+>>>>>>> REPLACE
+=== END EDIT ===
