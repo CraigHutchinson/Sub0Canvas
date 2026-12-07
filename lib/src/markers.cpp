@@ -59,7 +59,7 @@ Outline nestInMarkerRegions(Outline outline, std::string_view text, std::string_
         return false;
     };
     const bool python = outline.language == "python" || path.ends_with(".py");
-    const bool script = path.ends_with(".js") || path.ends_with(".mjs") || path.ends_with(".cjs") || path.ends_with(".ts") || path.ends_with(".jsx") || path.ends_with(".tsx");
+    const bool script = outline.language == "javascript" || outline.language == "typescript";
     std::vector<OutlineNode> open, closed;   // closed regions arrive innermost first
     std::set<std::string> names;
     std::string inside;

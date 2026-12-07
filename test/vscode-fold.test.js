@@ -43,7 +43,7 @@ test('fold tool rejects invalid levels, budgets, and source ranges', async () =>
 
 test('fold tool returns a revealed source range and folded JavaScript scopes', async (t) => {
     if (!exe) return t.skip('build the sub0canvas_app target');
-    const result = await foldWorkspaceFiles({ workspaceRoot, files: ['vscode-canvas-proof.html'], reveal: '1-40' });
+    const result = await foldWorkspaceFiles({ workspaceRoot, files: ['vscode-canvas-proof.html'], reveal: '15-55' });
     assert.match(result, /River Walk Notes/);
     assert.match(result, /function (stopMinutes|totalMinutes|routeName)/);
     assert.match(result, /[0-9]+-[0-9]+\|/);

@@ -130,6 +130,13 @@ No function, type or behaviour is removed, and output is byte for byte the same.
   the new providers, and an index reconciles identities on the next update (R-BLK-10). `braces@5`, which still serves `.mm` and files of no known
   language, no longer makes C++ access sections or a namespace header continued on a `:` line. No public symbol changes.
 
+## Next release breaking: content-derived languages (2026-12-07)
+
+* `Languages::setFallback` is removed. A file no provider serves has no code blocks and `Outline::support` `none`; `Languages::provider` returns null for it.
+* `Languages::detect(path, text)` takes the file's text, not its first line, and may name another language than the extension does (BLOCK_DISCOVERY.md 4.2). Pass the whole text.
+* JavaScript, HTML, CSS and Markdown are outlined by tree-sitter (`treesitter-javascript@1`, `-html@1`, `-css@1`, `-markdown@1`; `markdown@1` and `@2` are gone). JavaScript names are qualified (`Engine.start`), and code written inside a string is no longer a block. An index reconciles the change (R-BLK-10).
+* `Outline` gains `support` and `embedded`.
+
 ## Next release breaking: viewer declarations
 
 * Entries in `extension-1.views` use `schema: "view-spec-1"`. Move the former display `title` to `label`. The optional `title` now

@@ -66,8 +66,12 @@ std::vector<std::string> lines(const std::string& text)
     return out;
 }
 
-/// Snapshot candidates use path detection before fetching blobs.
-bool isSupportedPath(std::string_view path) { return !defaultLanguages().detect(path).empty(); }
+/// Snapshot candidates use path detection before fetching blobs. Data files carry no identity blocks, so they are not candidates.
+bool isSupportedPath(std::string_view path)
+{
+    const auto language = defaultLanguages().detect(path);
+    return language != "json" && defaultLanguages().provider(language) != nullptr;
+}
 
 /// Blob texts for `rev:path` names, read through one `git cat-file --batch` (its input from a temporary file: popen is one-directional).
 std::map<std::string, std::string> readBlobs(const Options& o, const std::string& rev, const std::vector<std::string>& paths)
