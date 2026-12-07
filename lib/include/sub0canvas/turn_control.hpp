@@ -69,7 +69,8 @@ struct Runaway
 
 /// The body of a FILE block cut off part-way (`cut`: a loop rolled back, the worker then moving on to other blocks) made whole from the file's previous
 /// revision, so no code on either side is lost (owner, 2026-11-18): the cut text back to its last complete definition, then the functions of `previous`
-/// after the last one it reached (by name), in their order. `python` selects indentation instead of braces.
+/// after the last one it reached (by name), in their order. One that sits in a class or namespace the kept text does not have comes with that whole holder.
+/// The path selects the language.
 [[nodiscard]] std::string completeCutFileFor(std::string_view path, std::string_view cut, const std::string& previous);
 
 /// If a worker moves on after rollback, finish a kept plain FILE and frame it before appending the next reply.
