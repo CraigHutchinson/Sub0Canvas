@@ -403,7 +403,7 @@ int main(int argc, char** argv)
     if (command != "snapshot" && command != "history" && command != "serve" && command != "coverage" && command != "fold" && command != "review" && command != "scope") {
         eprintln("usage: sub0canvas snapshot --repo DIR [--rev REV] [--history N] [--worktree] [--max-files N] [--max-file-bytes N] [--] PATHSPEC...");
         eprintln("       sub0canvas history --repo DIR [--rev REV] [--max N] [--checkpoint N] [--no-follow] [--name NAME]... [--blocks | --blocks-binary | --blocks-native | --blocks-json] [--] PATH...");
-        eprintln("       sub0canvas serve [--repo NAME=DIR]...   (requests on standard input: docs/QUERY.md section 10)");
+        eprintln("       sub0canvas serve [--repo NAME=DIR]... [--archive DIR] [--live ROOT ...]   (requests on standard input: docs/QUERY.md section 10)");
         eprintln("       sub0canvas coverage [--repo DIR] [--rev REV] [--json] [--] [PATHSPEC...]");
         eprintln("       sub0canvas fold FILE [LEVEL] [--fold TARGET LEVEL]... [--file FILE]... [--workspace-budget BYTES]");
         eprintln("       sub0canvas fold --request < request.json");

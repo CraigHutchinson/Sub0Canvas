@@ -43,7 +43,7 @@ merges the workers below.
   publication. Every lazy file read must carry its publication identity, or anchors from later writes are placed on the wrong text.
 * **Committed-only source.** `GitSource` reads commits, and edits live in the worktree. `FilesystemSource` serves only `fold`. The worktree as a last
   turn is [V0](v0-worktree-snapshot.md) (backlog item 8).
-* **No single writer yet.** Browsing and folding go through the one `serve` process; the event provider is a second process and `view` and `snapshot` are processes per request.
+* **No single writer yet.** Browsing, folding and events go through the one `serve` process; `view` and `snapshot` are still processes per request.
   A `GitSource` answers one thread at a time, and `serve` answers one request at a time; serving them concurrently takes a reader per thread.
 * **Whole-document refresh.** `createProviderReader` refetches a document's whole entries when its sequence changes, so one edit costs a full snapshot.
 * **Polling.** The shell polls every second; the 50 ms budget for another actor's event needs the event channel (R-PIN-8, Fabric W4).

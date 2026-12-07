@@ -61,7 +61,7 @@ test('deep stacks preserve canonical coverage and narrow folder queries visit on
 async function environment(t) {
     const directory = await mkdtemp(join(tmpdir(), 'sub0canvas-views-'));
     // The server is stopped before its temporary registry is removed.
-    const origin = await startCanvasServer(t, exe, { SUB0CANVAS_VIEW_CATALOG: directory });
+    const origin = await startCanvasServer(t, exe, [], { SUB0CANVAS_VIEW_CATALOG: directory });
     t.after(() => rm(directory, { recursive: true, force: true }));
     const call = async (session, op, input = {}, status = 200) => {
         const response = await fetch(origin + '/fold-lab/views', {

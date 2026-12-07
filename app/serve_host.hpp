@@ -1,8 +1,9 @@
 #pragma once
 // What `sub0canvas serve` answers (docs/QUERY.md section 10): one process, one request line in, one response out, routed by the request's `schema`.
-// `session-1` holds the sessions and their views; `query-1` reads through a view. No transport here: a loop or a test feeds `handle`.
+// `session-1` holds the sessions and their views; `query-1` reads through a view; `canvas-event-provider-1` reads an event source. No transport here: a loop or a test feeds `handle`.
 
 #include "browse_query.hpp"
+#include "event_provider.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -19,7 +20,9 @@ inline constexpr std::string_view kSessionSchema = "session-1";
 
 struct ServeOptions
 {
-    std::map<std::string, std::string, std::less<>> repos;   ///< the name a client asks for, to its directory: the only repositories it can reach
+    std::map<std::string, std::string, std::less<>> repos{};   ///< the name a client asks for, to its directory: the only repositories it can reach
+    std::filesystem::path archive{};                         ///< the `archive` event source; empty: none
+    LiveEventsOptions live{};                                ///< the `live` event source; no root: none
     std::size_t maxSessions = 16;                            ///< past it the session used least recently is closed
     std::size_t maxViews = 8;                                ///< over all sessions; past it the view used least recently is closed
     std::size_t maxRequestBytes = 2 * 1024 * 1024;
@@ -44,6 +47,8 @@ private:
     struct Request;
 
     [[nodiscard]] std::string sessionRequest(Request& request);
+    /// The event source a request names, opened at its first use. Throws the protocol's refusal.
+    [[nodiscard]] EventProvider& events(const std::string& source);
     /// The session named by `request`, now the one used most recently. Throws the protocol's refusal.
     void useSession(const Request& request);
     /// The view named by `request` in its session, now the one used most recently. Throws the protocol's refusal.
@@ -51,6 +56,7 @@ private:
     void closeSession(const std::string& id);
 
     ServeOptions options_;
+    std::unique_ptr<EventProvider> archive_, live_;
     std::list<std::string> sessions_;   ///< most recently used first
     std::list<View> views_;             ///< most recently used first
     std::uint64_t nextSession_ = 1, nextView_ = 1;

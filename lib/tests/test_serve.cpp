@@ -105,5 +105,23 @@ int main(int argc, char** argv)
     CHECK_HAS(ask(R"({"schema":"session-1","op":"nope","id":1})"), R"({"schema":"session-1","ok":false,"op":"nope","id":1,"error":{"code":"unknown-op")");
     CHECK_HAS(ask(std::string(host.maxRequestBytes() + 1, ' ')), R"("code":"too-large")");
 
+    // the event sources: none, one that cannot be read, and two to choose between
+    const auto events = [](io::ServeHost& server, const std::string& members) {
+        return server.handle(std::format(R"({{"schema":"canvas-event-provider-1","op":"manifest","id":"m"{}}})", members));
+    };
+    CHECK_HAS(events(host, ""), R"({"schema":"canvas-event-provider-1","ok":false,"op":"manifest","id":"m","error":{"code":"not-available","field":"source")");
+    CHECK_HAS(events(host, R"(,"source":"other")"), R"("code":"bad-request","field":"source")");
+    const fs::path live = root / "events";
+    fs::create_directories(live / ".canvas-scopes");   // what makes a directory a managed scope root
+    io::ServeHost watching({.live = {.root = live}});
+    CHECK_HAS(events(watching, ""), R"("schema":"canvas-event-provider-1","op":"manifest","ok":true)");
+    CHECK_HAS(events(watching, R"(,"source":"live")"), R"("ok":true)");
+    CHECK_HAS(events(watching, R"(,"source":"archive")"), R"("code":"not-available","field":"source")");
+    CHECK_HAS(events(watching, R"(,"other":1)"), R"("code":"unknown-field","field":"other")");
+    io::ServeHost both({.archive = root / "no-archive", .live = {.root = live}});
+    CHECK_HAS(events(both, ""), R"("code":"bad-request","field":"source")");
+    CHECK_HAS(events(both, R"(,"source":"archive")"), R"("code":"not-available","field":"source")");
+    CHECK_HAS(events(both, R"(,"source":"live")"), R"("ok":true)");
+
     return finish();
 }

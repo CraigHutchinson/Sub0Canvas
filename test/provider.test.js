@@ -317,8 +317,8 @@ test('the loopback archive provider replays native filtered pages without trunca
 `);
     execFileSync(exe, ['scope', 'seal', root, 'p/attempt']);
     execFileSync(exe, ['scope', 'archive', root, 'p/attempt', archive]);
-    const base = await startCanvasServer(t, exe, { SUB0CANVAS_ARCHIVE: archive });
-    const endpoint = base + '/event-provider/archive';
+    const base = await startCanvasServer(t, exe, ['--archive', archive]);
+    const endpoint = base + '/rpc';
     const provider = createHttpProvider(endpoint, { schema: 'canvas-event-provider-1' });
     const requests = [];
     const updates = [];
@@ -366,8 +366,8 @@ test('live scoped changes deliver late records and clear events that became priv
     const first = join(scope, 'first.ndjson');
     const late = join(scope, 'late.ndjson');
     writeFileSync(first, header + put('first', 8, 'issues/first'));
-    const base = await startCanvasServer(t, exe, { SUB0CANVAS_SCOPE_ROOT: root });
-    const endpoint = base + '/event-provider/live';
+    const base = await startCanvasServer(t, exe, ['--live', root]);
+    const endpoint = base + '/rpc';
     const provider = createHttpProvider(endpoint, { schema: 'canvas-event-provider-1' });
     const changes = [];
     let hideBetweenPages = false;
@@ -462,8 +462,8 @@ test('native text feeds resume UTF-8 channels before source and withdraw hidden 
     const seed = 'a'.repeat(65535);
     writeFileSync(join(streams, 'reasoning'), seed + 'π');
     announce();
-    const base = await startCanvasServer(t, exe, { SUB0CANVAS_SCOPE_ROOT: root, SUB0CANVAS_LIVE_FEEDS: streams });
-    const provider = createHttpProvider(base + '/event-provider/live', { schema: 'canvas-event-provider-1' });
+    const base = await startCanvasServer(t, exe, ['--live', root, '--feeds', streams]);
+    const provider = createHttpProvider(base + '/rpc', { schema: 'canvas-event-provider-1', members: { source: 'live' } });
     const updates = [];
     const reader = createProviderReader(provider, { commit() {}, updateFeeds: (value) => updates.push(value) });
     t.after(() => reader.close());
@@ -628,9 +628,9 @@ test('a saved transcript is authorized by its control item and readable after ar
     assert.deepEqual(incomplete.bodies, { [thinkingTextId]: reasoning });
     assert.equal(incomplete.transcripts[0].answerTextId, answerTextId);
 
-    const base = await startCanvasServer(t, exe, { SUB0CANVAS_SCOPE_ROOT: root, SUB0CANVAS_ARCHIVE: archive });
+    const base = await startCanvasServer(t, exe, ['--live', root, '--archive', archive]);
     for (const source of ['live', 'archive']) {
-        const provider = createHttpProvider(base + '/event-provider/' + source, { schema: 'canvas-event-provider-1' });
+        const provider = createHttpProvider(base + '/rpc', { schema: 'canvas-event-provider-1', members: { source } });
         const info = await provider.transcript({ key });
         assert.equal(info.title, 'Saved call');
         assert.equal(info.thinking, undefined);
@@ -646,9 +646,9 @@ test('a saved transcript is authorized by its control item and readable after ar
         await assert.rejects(provider.transcript({ key: 'control/private', offsets: {} }), { code: 'not-found' });
     }
     rmSync(join(root, '.bodies', answerTextId.slice(0, 2), answerTextId.slice(2)));
-    const provider = createHttpProvider(base + '/event-provider/live', { schema: 'canvas-event-provider-1' });
+    const provider = createHttpProvider(base + '/rpc', { schema: 'canvas-event-provider-1', members: { source: 'live' } });
     await assert.rejects(provider.transcript({ key, offsets: {} }), { code: 'not-available', field: 'answer' });
-    const archived = createHttpProvider(base + '/event-provider/archive', { schema: 'canvas-event-provider-1' });
+    const archived = createHttpProvider(base + '/rpc', { schema: 'canvas-event-provider-1', members: { source: 'archive' } });
     const retained = await archived.transcript({ key, offsets: { thinking: 2, answer: 65535 } });
     assert.equal(retained.answer.text, '🌱');
 });
@@ -709,10 +709,8 @@ test('indexed source publications retain every exact same-turn version in live a
     assert.equal(new Set(published).size, 3);
     assert.ok(published.every((id) => /^[0-9a-f]{40}$/.test(id)));
 
-    const base = await startCanvasServer(t, exe, {
-        SUB0CANVAS_SCOPE_ROOT: root, SUB0CANVAS_LIVE_SOURCE_SCOPE: 'p/attempt', SUB0CANVAS_ARCHIVE: archive,
-    });
-    const live = createHttpProvider(base + '/event-provider/live', { schema: 'canvas-event-provider-1' });
+    const base = await startCanvasServer(t, exe, ['--live', root, '--source-scope', 'p/attempt', '--archive', archive]);
+    const live = createHttpProvider(base + '/rpc', { schema: 'canvas-event-provider-1', members: { source: 'live' } });
     const firstCut = await live.manifest();
     assert.deepEqual(firstCut.documents, [{ id: 'source', sequence: published[2] }]);
     assert.equal(firstCut.layerCut.version.length, 40);
@@ -730,6 +728,7 @@ test('indexed source publications retain every exact same-turn version in live a
     ]);
     const partial = await live.changes({ frontier: frontier(), limit: 1 });
     assert.ok(partial.next);
+    assert.equal(partial.documents, undefined);
     assert.equal(partial.layerCut, undefined);
     const steady = await live.changes({ frontier: frontier(), layerVersion: firstCut.layerCut.version });
     assert.equal(steady.layerCut, undefined);
@@ -763,7 +762,7 @@ test('indexed source publications retain every exact same-turn version in live a
     run('archive', root, 'p/attempt', archive);
     const publications = run('events', archive).split('\n').map(JSON.parse).filter((item) => item.kind === 'source.snapshot@1');
     assert.deepEqual(publications.map((item) => item.payload.sequence), published);
-    const saved = createHttpProvider(base + '/event-provider/archive', { schema: 'canvas-event-provider-1' });
+    const saved = createHttpProvider(base + '/rpc', { schema: 'canvas-event-provider-1', members: { source: 'archive' } });
     for (const provider of [live, saved]) {
         const manifest = await provider.manifest();
         assert.deepEqual(manifest.documents, [{ id: 'source', sequence: published[3] }]);
@@ -808,100 +807,6 @@ test('indexed source publications retain every exact same-turn version in live a
     assert.equal(revisionOf(await saved.document({ id: 'source', sequence: published[0] })), 1);
 });
 
-test('native live cuts advertise exact source snapshots, including same-turn rewrites', async (t) => {
-    const { mkdtempSync, mkdirSync, writeFileSync, renameSync, appendFileSync, rmSync } = require('node:fs');
-    const { tmpdir } = require('node:os');
-    const { join } = require('node:path');
-    const { blobId, fileRef } = require('../tools/format/layered_doc.js');
-    const { createHttpProvider } = require('../src/provider.js');
-    const { builtTool, startCanvasServer } = require('./support.js');
-    const exe = builtTool('sub0canvas', 'SUB0CANVAS_EXE');
-    if (!exe) return t.skip('build the native CLI');
-
-    const work = mkdtempSync(join(tmpdir(), 'canvas-live-snapshot-'));
-    t.after(() => rmSync(work, { recursive: true, force: true }));
-    const root = join(work, 'scopes');
-    const source = join(work, 'source.json');
-    const staging = join(work, 'source.next');
-    const segment = join(root, 'p', 'a', 'writer.ndjson');
-    mkdirSync(join(root, 'p', 'a'), { recursive: true });
-    mkdirSync(join(root, '.canvas-scopes'));
-    const header = '{"schema":"canvas-events-1","document":"fixture","scope":"p/a"}\n';
-    writeFileSync(segment, header);
-
-    function publish(value) {
-        const text = `int count = ${value};\n`;
-        const turn = {
-            schema: 'layered-doc-1', turn: 1, files: { 'count.cpp': fileRef(value, blobId(text)) },
-            blocks: [], texts: { [blobId(text)]: text }, eventsFrom: 0,
-            layers: { issues: [{ id: 'secret', title: 'Unchecked layer must never reach the source projection' }] },
-        };
-        writeFileSync(staging, JSON.stringify([{ path: 'work/layers/turn-1.json', text: JSON.stringify(turn) }]));
-        renameSync(staging, source);
-    }
-
-    const base = await startCanvasServer(t, exe, { SUB0CANVAS_SCOPE_ROOT: root, SUB0CANVAS_LIVE_SNAPSHOT: source });
-    const provider = createHttpProvider(base + '/event-provider/live', { schema: 'canvas-event-provider-1' });
-    const cuts = [];
-    let checkedPartial = false;
-    const reader = createProviderReader({
-        ...provider, async changes(options) {
-            const page = await provider.changes({ ...options, limit: 1 });
-            if (page.next) {
-                assert.equal(page.documents, undefined);
-                checkedPartial = true;
-            }
-            return page;
-        },
-    }, { commit: (cut) => cuts.push(cut) });
-    t.after(() => reader.close());
-    assert.deepEqual((await provider.manifest()).documents, []);
-    await reader.refresh();
-    assert.deepEqual(cuts.at(-1).entries, []);
-
-    function readValue(entries, value) {
-        const turn = JSON.parse(entries[0].text);
-        assert.equal(turn.turn, 1);
-        assert.deepEqual(Object.values(turn.texts), [`int count = ${value};\n`]);
-        assert.deepEqual(turn.layers, {});
-    }
-
-    publish(1);
-    const initial = (await provider.manifest()).documents[0];
-    await reader.refresh();
-    readValue(cuts.at(-1).entries, 1);
-
-    publish(2);
-    appendFileSync(segment, JSON.stringify({ writer: { namespace: 'p', writer: 'one' }, lamport: 3,
-        kind: 'item.put@1', subject: 'issues/example', payload: { layer: 'issues', title: 'New item' } }) + '\n');
-    writeFileSync(join(root, 'p', 'a', 'second.ndjson'), header + JSON.stringify({ writer: { namespace: 'p', writer: 'two' }, lamport: 4,
-        kind: 'item.put@1', subject: 'issues/another', payload: { layer: 'issues', title: 'Second lane' } }) + '\n');
-    await reader.refresh();
-    readValue(cuts.at(-1).entries, 2);
-    assert.equal(checkedPartial, true);
-    assert.deepEqual(cuts.at(-1).events.map((entry) => entry.subject), ['issues/example', 'issues/another']);
-    const updated = (await provider.manifest()).documents[0];
-    assert.notEqual(updated.sequence, initial.sequence);
-    readValue(await provider.document(initial), 1);
-
-    const count = cuts.length;
-    writeFileSync(staging, '{');
-    renameSync(staging, source);
-    appendFileSync(segment, JSON.stringify({ writer: { namespace: 'p', writer: 'one' }, lamport: 5,
-        kind: 'item.put@1', subject: 'issues/retained', payload: { layer: 'issues', title: 'Retained item' } }) + '\n');
-    await assert.rejects(reader.refresh(), { code: 'not-available' });
-    assert.equal(cuts.length, count);
-    publish(3);
-    await reader.refresh();
-    readValue(cuts.at(-1).entries, 3);
-    assert.deepEqual(cuts.at(-1).events.map((entry) => entry.subject), ['issues/retained']);
-    await assert.rejects(provider.document(initial), { code: 'gone', field: 'sequence' });
-    rmSync(source);
-    await reader.refresh();
-    assert.deepEqual(cuts.at(-1).entries, []);
-    await assert.rejects(provider.document(updated), { code: 'gone', field: 'sequence' });
-});
-
 test('a provider pin reopens the exact archived snapshot and refuses a different publication', async (t) => {
     const { execFileSync } = require('node:child_process');
     const fs = require('node:fs');
@@ -934,8 +839,8 @@ test('a provider pin reopens the exact archived snapshot and refuses a different
     execFileSync(exe, ['scope', 'archive', root, 'p/a', archive, '--snapshot', source]);
     // The worker must reopen the archived bytes, even after the original producer disappears.
     fs.rmSync(source);
-    const base = await startCanvasServer(t, exe, { SUB0CANVAS_ARCHIVE: archive });
-    const browser = () => createHttpProvider(base + '/event-provider/archive', { schema: 'canvas-event-provider-1' });
+    const base = await startCanvasServer(t, exe, ['--archive', archive]);
+    const browser = () => createHttpProvider(base + '/rpc', { schema: 'canvas-event-provider-1', members: { source: 'archive' } });
     const first = browser();
     const offered = await first.manifest();
     assert.equal(offered.documents.length, 1);
@@ -953,8 +858,8 @@ test('a provider pin reopens the exact archived snapshot and refuses a different
     const different = join(directory, 'same frontier, different source');
     fs.writeFileSync(source, JSON.stringify([{ path: 'work/layers/turn-2.json', text: JSON.stringify({ ...snapshot, turn: 2 }) }]));
     execFileSync(exe, ['scope', 'archive', root, 'p/a', different, '--snapshot', source]);
-    const alternate = await startCanvasServer(t, exe, { SUB0CANVAS_ARCHIVE: different });
-    const competing = createHttpProvider(alternate + '/event-provider/archive', { schema: 'canvas-event-provider-1' });
+    const alternate = await startCanvasServer(t, exe, ['--archive', different]);
+    const competing = createHttpProvider(alternate + '/rpc', { schema: 'canvas-event-provider-1', members: { source: 'archive' } });
     const alternatePin = JSON.parse((await competing.manifest()).pin);
     assert.deepEqual(alternatePin.frontier, JSON.parse(offered.pin).frontier);
     await assert.rejects(competing.manifest({ pin: offered.pin }), (error) => error.code === 'gone');
