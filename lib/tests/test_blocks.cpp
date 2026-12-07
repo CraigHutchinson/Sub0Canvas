@@ -5,7 +5,9 @@
 #include "sub0canvas/markers.hpp"
 #include "outline_cases.hpp"
 
+#include <algorithm>
 #include <cstdint>
+#include <memory>
 #include <print>
 #include <ranges>
 #include <string>
@@ -88,9 +90,9 @@ int main()
         CHECK_EQ(l.detect("ui/example.ts"), std::string("typescript"));
         CHECK_EQ(l.detect("cmd/example.go"), std::string("go"));
         const auto prose = l.outline("guide.md", "# Start ###\nbody\n~~~markdown\n# Example\n~~~\n## Next\nbody\n");
-        CHECK(prose.language == "markdown" && prose.provider == "markdown@1" && prose.nodes.size() == 2);
+        CHECK(prose.language == "markdown" && prose.provider == "treesitter-markdown@1" && prose.nodes.size() == 2);
         const auto nested = defaultLanguages().outline("a.md", "# Guide\nIntro.\n## Details\nContent.\n", OutlineDetail::foldTargets);
-        CHECK_EQ(nested.provider, std::string("markdown@2"));
+        CHECK_EQ(nested.provider, std::string("treesitter-markdown@1"));
         CHECK_EQ(nested.nodes.size(), std::size_t{1});
         if (!nested.nodes.empty()) {
             CHECK_EQ(nested.nodes.front().last, 4);
@@ -102,17 +104,151 @@ int main()
         CHECK(prose.nodes[0].name == "Start" && prose.nodes[0].first == 1 && prose.nodes[0].last == 5);
         CHECK(prose.nodes[1].name == "Next" && prose.nodes[1].first == 6 && prose.nodes[1].last == 7);
         CHECK(l.provider("python") != nullptr && l.provider("python")->name() == "treesitter-python@3");
-        CHECK(l.provider("")->name() == "braces@5");
+        CHECK(l.provider("") == nullptr);
         // the registry is data: a language added by a client wins by priority, and a filename beats an extension
         Languages mine;
         mine.detects("cmake", {".cmake"}, {"CMakeLists.txt"});
         mine.detects("text", {".txt"});
         CHECK_EQ(mine.detect("a/CMakeLists.txt"), std::string("cmake"));
         CHECK_EQ(mine.detect("a/b.txt"), std::string("text"));
-        CHECK(mine.provider("cmake") == nullptr);                // no provider and no fallback: nothing, not a crash
+        CHECK(mine.provider("cmake") == nullptr);                // no provider: nothing, not a crash
         CHECK(mine.outline("a.cmake", "function(x)\nendfunction()\n").nodes.empty());
         // an extensionless script is outlined by its interpreter's provider
         CHECK_EQ(namesOf("tools/run", "#!/usr/bin/env python3\ndef a():\n    x = 1\n    return x\n"), std::vector<std::string>{"a"});
+    }
+    {   // R-BLK-8: the path is a hint and the content decides (BLOCK_DISCOVERY.md 4.2).
+        const Languages& l = defaultLanguages();
+        struct Case { const char* path; const char* text; const char* language; };
+        const Case cases[] = {
+            {"a.c", "int f(void) { return 0; }\n", "c"},
+            {"a.c", "class Engine {\npublic:\n  void run();\n};\n", "cpp"},
+            {"a.c", "namespace io { int x; }\n", "cpp"},
+            {"a.c", "void f() { std::sort(a, b); }\n", "cpp"},
+            {"a.c", "#include <vector>\n", "cpp"},
+            {"a.c", "struct D : public B { int x; };\n", "cpp"},
+            {"a.c", "/* class Engine { */\n// std::vector\nconst char* s = \"a::b\";\nint n = 1'000;\n", "c"},
+            {"a.c", "#ifdef __cplusplus\nextern \"C\" {\n#endif\nint f(void);\n#ifdef __cplusplus\n}\n#endif\n", "c"},
+            {"a.c", "[[gnu::unused]] static int x;\nvoid f(void) { __asm__(\"nop\" :: \"r\"(x)); }\n", "c"},
+            {"a.h", "int f(void);\n", "cpp"},
+            {"a.h", "#ifdef __cplusplus\nextern \"C\" {\n#endif\nint f(void);\n#ifdef __cplusplus\n}\n#endif\n", "cpp"},
+            {"a.h", "struct node { struct node *next; int class; };\n", "c"},
+            {"a.h", "void* operator new(unsigned long);\nclass A {};\n", "cpp"},
+            {"a.h", "#import <Foundation/Foundation.h>\n@interface Foo : NSObject\n@end\n", "objective-c"},
+            {"a.cpp", "int new_(int x);\n", "cpp"},
+            {"a.cu", "__global__ void k() {}\n", "cuda"},
+            {"a.inc", "<?php echo A::b; ?>\n", ""},
+            {"include/vector", "// -*- C++ -*-\n", "cpp"},
+            {"include/thing", "#pragma once\nnamespace a { }\n", "cpp"},
+            {"NOTES", "Call Foo::bar to start.\n", ""},
+            {"page", "<!-- c -->\n<!DOCTYPE html>\n<html></html>\n", "html"},
+            {"data", "{\"a\": 1}\n", "json"},
+            {"tools/go", "#!/usr/bin/env node\nconsole.log(1)\n", "javascript"},
+        };
+        for (const auto& c : cases) {
+            const auto got = l.detect(c.path, c.text);
+            if (got != c.language) std::println(stderr, "detect {} [{}] -> {}", c.path, c.text, got);
+            CHECK_EQ(got, std::string(c.language));
+        }
+        // Signs are data: a registry adds its own, and they are tried first.
+        Languages mine;
+        mine.detects("c", {".c"});
+        mine.sign(".c", "unity", "TEST_CASE (");
+        CHECK_EQ(mine.detect("t.c", "TEST_CASE(adds) {}\n"), std::string("unity"));
+        CHECK_EQ(mine.detect("t.c", "int x; /* TEST_CASE( */\n"), std::string("c"));
+        // R-BLK-15: how well each file is read is said, apart from damage and from an empty outline.
+        CHECK(l.outline("x.java", "class A {}\n").support == OutlineSupport::legacy);
+        CHECK(l.outline("x.kts", "fun a() {}\n").support == OutlineSupport::none);
+        CHECK(l.outline("x.kts", "fun a() {\n}\n").nodes.empty());
+        CHECK(l.outline("x.py", "").support == OutlineSupport::tree);
+        CHECK(l.outline("x.cpp", "").support == OutlineSupport::tree);
+    }
+    {   // One file, several languages (4.8): each region is read as what it holds, at the page's own lines.
+        const Languages& l = defaultLanguages();
+        const std::string page = "<!DOCTYPE html>\n"                                  // 1
+                                 "<html>\n"                                           // 2
+                                 "<head>\n"                                           // 3
+                                 "<style>\n"                                          // 4
+                                 "  .counter { color: red; }\n"                       // 5
+                                 "</style>\n"                                         // 6
+                                 "<script type=\"application/ld+json\">\n"            // 7
+                                 "{ \"name\": \"x\" }\n"                               // 8
+                                 "</script>\n"                                        // 9
+                                 "</head>\n"                                          // 10
+                                 "<body>\n"                                           // 11
+                                 "<div id=\"app\">\n"                                   // 12
+                                 "<script>\n"                                         // 13
+                                 "  function render() {\n"                            // 14
+                                 "    return 1;\n"                                    // 15
+                                 "  }\n"                                              // 16
+                                 "</script>\n"                                        // 17
+                                 "</div>\n"                                           // 18
+                                 "</body>\n"                                          // 19
+                                 "</html>\n";                                         // 20
+        const auto o = l.outline("index.html", page);
+        CHECK(o.language == "html" && o.support == OutlineSupport::tree && !o.partial && wellFormed(o, page));
+        CHECK_EQ(o.embedded.size(), std::size_t{3});
+        if (o.embedded.size() == 3)
+            CHECK(o.embedded[0].language == "css" && o.embedded[1].language == "json" && o.embedded[2].language == "javascript");
+        std::vector<std::string> seen;
+        const auto walk = [&](const auto& self, const std::vector<OutlineNode>& nodes) -> void {
+            for (const auto& n : nodes) {
+                seen.push_back(n.name + "@" + std::to_string(n.first));
+                self(self, n.children);
+            }
+        };
+        walk(walk, o.nodes);
+        CHECK_EQ(seen, (std::vector<std::string>{"head@3", "style@4", ".counter@5", "script@7", "body@11", "app@12", "script@13", "render@14"}));
+        // JSON where script is expected is JSON only when the whole of it reads as JSON.
+        CHECK_EQ(l.detectRegion("javascript", "[1, 2]"), std::string("json"));
+        CHECK_EQ(l.detectRegion("javascript", "[1, 2].forEach(f)"), std::string("javascript"));
+        CHECK_EQ(l.detectRegion("text/x-unknown", "a"), std::string(""));
+        CHECK_EQ(l.detectRegion("c", "class A {};"), std::string("cpp"));   // a fence marked c holding C++
+        CHECK_EQ(l.detectRegion("", "#!/usr/bin/env python3\n"), std::string("python"));
+
+        // Markdown: fenced code folds in its own language, also inside a quote, and never moves an identity block.
+        const std::string doc = "# Guide\n"            // 1
+                                "\n"                    // 2
+                                "> ```py\n"             // 3
+                                "> def a():\n"          // 4
+                                ">     return 1\n"      // 5
+                                "> ```\n"               // 6
+                                "```c\n"                // 7
+                                "class A {\n"           // 8
+                                "  void f() {\n"        // 9
+                                "  }\n"                 // 10
+                                "};\n"                  // 11
+                                "```\n";                // 12
+        const auto blocks = l.outline("a.md", doc);
+        CHECK(blocks.nodes.size() == 1 && blocks.nodes[0].children.empty() && blocks.provider == "treesitter-markdown@1");
+        const auto folds = l.outline("a.md", doc, OutlineDetail::foldTargets);
+        CHECK(wellFormed(folds, doc) && folds.embedded.size() == 2);
+        if (folds.embedded.size() == 2) CHECK(folds.embedded[0].language == "python" && folds.embedded[1].language == "cpp");
+        seen.clear();
+        walk(walk, folds.nodes);
+        CHECK(std::ranges::contains(seen, "a@4") && std::ranges::contains(seen, "A@8") && std::ranges::contains(seen, "f@9"));
+    }
+    {   // A format the library has never heard of plugs in the same way: it only says where its regions are and what it calls them.
+        struct Notebook final : OutlineProvider
+        {
+            std::string name() const override { return "notebook@1"; }
+            Outline outline(std::string_view text) const override
+            {
+                Outline out;
+                out.provider = name();
+                for (auto at = text.find("%% "); at != text.npos; at = text.find("%% ", at + 3)) {
+                    const auto eol = text.find('\n', at);
+                    const auto next = text.find("%% ", eol);
+                    out.embedded.push_back({{{eol + 1, next == text.npos ? text.size() : next}}, std::string(text.substr(at + 3, eol - at - 3)), true, {}, {}});
+                }
+                return out;
+            }
+        };
+        Languages mine = defaultLanguages();
+        mine.detects("notebook", {".nb"});
+        mine.add("notebook", std::make_shared<Notebook>(), 1);
+        const auto o = mine.outline("a.nb", "%% py\ndef a():\n    return 1\n%% cpp\nint f() {\n    return 2;\n}\n");
+        CHECK(o.provider == "notebook@1+treesitter-cpp@1+treesitter-python@3");
+        CHECK(o.nodes.size() == 2 && o.nodes[0].name == "a" && o.nodes[0].first == 2 && o.nodes[1].name == "f" && o.nodes[1].first == 5);
     }
     {   // R-BLK-1: total and deterministic on every prefix of every sample and on noise; R-BLK-3: well-formed nesting.
         std::uint32_t seed = 12345;
@@ -129,7 +265,7 @@ int main()
         for (int round = 0; round < 300; ++round) {
             std::string noise;
             for (std::uint32_t k = next() % 120; k > 0; --k) noise += alphabet[next() % alphabet.size()];
-            for (const char* path : {"x.cpp", "x.py", "x.rs", "x.go", "x.js"}) ok = ok && wellFormed(defaultLanguages().outline(path, noise), noise);
+            for (const char* path : {"x.cpp", "x.py", "x.rs", "x.go", "x.js", "x.c", "x.h", "x.html", "x.md", "x.css", "x.json"}) ok = ok && wellFormed(defaultLanguages().outline(path, noise), noise);
         }
         CHECK(ok);
         CHECK(again);

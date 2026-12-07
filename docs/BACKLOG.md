@@ -46,16 +46,12 @@ link health, and provider identity. Two failures were reproduced on `2c3d2c5`. T
 
 ## Robust outlining: one outliner
 
-**Designed and ready to build (owner decisions, 2026-12-07):** [outline coverage, the C/C++ extension table and well-formed qualified names](sessions/outline-coverage-and-names.md) (tasks T1 to T4: `.h` and `.hpp` are C++, every file without a tree-sitter provider is flagged `legacy` or `none` with a gap report, the `braces@5` fallback for unknown extensions goes, the qualified-name defects D1 to D8 are fixed under one conformance table, the heap-per-block row is re-targeted to 332.6 B, and the consumer rung's Sub0Platform source is fixed). Golden fixtures are retired: a future reference fixture is a generator and harness in this repository (AGENTS.md); the next outliner languages follow the [rollout brief](sessions/treesitter-language-rollout.md).
+**Designed and ready to build (owner decisions, 2026-12-07):** [the coverage gap report and well-formed qualified names](sessions/outline-coverage-and-names.md) (every file without a grammar is reported, the qualified-name defects D1 to D8 are fixed under one conformance table, the heap-per-block row is re-targeted to 332.6 B, and the consumer rung's Sub0Platform source is fixed).
 
-Python and CMake use pinned Tree-sitter providers by default ([DECISIONS.md](DECISIONS.md) 12). The recovery measurements and remaining limits are in
-[BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 7.10. **Next (owner, 2026-12-03):** tree-sitter for every language, C++ first, then the
-hand-written readers go; the [rollout brief](sessions/treesitter-language-rollout.md). Its engine and C++ steps come before the later folding slices, so those
-are built on one reader. C and C++ use the tree-sitter providers by default since 2026-12-07 ([BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 4.5); the
-other brace languages are next. Not checked at the switch: layer items attached to the 191 identities this repository's files left unplaced.
-
-**HTML page folding** needs element-level targets for `.html` and `.htm`. The [rollout brief](sessions/treesitter-language-rollout.md#html-page-folding)
-owns the markup provider and its viewer checks. D4 owns folding JavaScript, CSS and other supported languages inside the page.
+Tree-sitter reads Python, CMake, C, C++, JavaScript, HTML, CSS, JSON and Markdown, and the content of a file or region decides which
+([BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 4.2). **Next:** the languages still on `braces@5`, one change each, then removing it; the
+[rollout brief](sessions/treesitter-language-rollout.md) also lists the limits met so far. Golden fixtures are retired: a future reference fixture is a generator and
+harness in this repository (AGENTS.md). Not checked: layer items attached to identities the C/C++ and JavaScript switches left unplaced.
 
 **Declared and used names** (owner, 2026-12-03): list what a block declares, and report where a call of a name occurs, for API audits and integration checks
 (R-BLK-13 and 14), on the one engine.

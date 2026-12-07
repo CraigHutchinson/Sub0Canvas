@@ -67,10 +67,8 @@ vanish orphans every item anchored to it. These are the failure modes the design
 
 ### 2.2 Language registration in Git replay
 
-The default registry names the existing brace languages and selects the indentation provider for Python, including recognised shebangs. Markdown
-files use `markdown@1` for ATX headings. Sections run up to the next heading and fenced examples do not introduce headings. Setext headings
-and nested Markdown sections are follow-up work. Snapshots use the registry's path detection before fetching candidates. A scoped history
-read can also recognise a shebang after fetching the text.
+The default registry is described in 4.2. Snapshot candidates are the files whose path names a language with a provider, data files apart; a scoped
+history read also recognises a language from the text it fetched.
 
 A native client can copy `defaultLanguages()`, register an `OutlineProvider` and its detection rules, then pass the registry to `BlockIndex` or
 `RevisionIndex::Options::languages`. Finish registration before replay and keep the registry fixed while any index uses it. A new provider
@@ -130,29 +128,53 @@ bodies of three lines or more); an **identity policy** per language picks the no
 that `all` reaches; for YAML, perhaps mappings two levels deep; for Markdown, headings). The canvas's `SYMBOL name` resolves against the qualified
 name, so `Parser::term` and a free `term` can no longer be confused.
 
-### 4.2 Providers, chosen per path
+### 4.2 Providers, chosen per file
 
-```cpp
-class OutlineProvider {
-public:
-    virtual ~OutlineProvider() = default;
-    [[nodiscard]] virtual std::string name() const = 0;                       // "braces@1", "indent@1", "treesitter-rust@0.23", "yaml@1"
-    [[nodiscard]] virtual Outline outline(std::string_view text) const = 0;   // pure, total (never throws), deterministic, O(n)
-};
-class Languages {                                                              // the registry
-public:
-    void add(std::string language, std::shared_ptr<const OutlineProvider>, int priority);
-    [[nodiscard]] std::string detect(std::string_view path, std::string_view firstLine) const;   // Linguist's order: modeline, filename, shebang, extension
-    [[nodiscard]] Outline outline(std::string_view path, std::string_view text) const;          // the best provider, falling back down the chain
-};
-```
+An `OutlineProvider` is a pure, total, deterministic, linear function of a text. `Languages` is the registry: it names the language of a file and hands
+the text to that language's provider.
 
-The chain, best first: a **tree-sitter** provider where one is built in for the language; a **dedicated** provider for a well-specified data format;
-a **declarative** provider (section 4.3); the **braces** or **indentation** heuristic (today's code, kept as the last resort, so no language is
-ever worse than today); nothing (the file is loose text). The core stays pure: every provider is a function of the text. LSP outlines (E1) come in from
-outside as an `Outline` value, never by the core calling a server.
+**The path is a hint; the content decides** (owner, 2026-12-07: "extension is a hint, the files content is the truth"). Developers put C++ in `.c` files
+that a C++ compiler builds, headers serve both languages behind preprocessor guards, and one HTML file holds markup, CSS, JavaScript and JSON.
+`Languages::detect(path, text)` works in this order:
 
-`foldRegions(text, python, all)` stays as a wrapper over the heuristic providers, because Sub0Squad calls it 19 times; new code passes a path.
+1. **The hint**: a whole file name, then the extension, then the `#!` interpreter.
+2. **Content signs**, data keyed by the extension: a token pattern that, found in the file's code, names another language. Comments and string and
+   character literals are never searched. Signs are tried in order and the first that matches wins.
+
+   | extension | sign in the code | language |
+   |---|---|---|
+   | `.h` | a line starts with `@interface`, `@protocol`, `@implementation` or `@class` | objective-c |
+   | `.c`, `.h` | something C cannot say: `namespace N {`, `template <`, `class N {` or `class N :`, `struct N : public B`, `static_cast<`, `a::b`, an access label, `using namespace`, `= new T`, `#include <vector>` and the other C++ standard headers | cpp |
+   | `.h` | something C++ cannot say: a C++ keyword declared as a name (`int new;`, `char *class,`) | c |
+
+   `extern "C"` is not a sign: it is how a C header stays usable from C++. A `.cpp` file has no signs, because the C++ grammar reads it either way.
+3. **No hint** (no extension, or one the table does not know): the `#!` line or an editor's `-*- C++ -*-` line, then the head of the text. `<!DOCTYPE html`
+   or `<html` is HTML, `<?xml` is XML, an object or array that opens with a quoted key is JSON. A file with no extension at all that has an `#include` or
+   `#pragma once` line is also searched for the C++ signs; no other unknown file is, since prose and logs quote `a::b`.
+
+A wrong move towards `cpp` costs little, since the C++ grammar reads C declarations; a missed one loses classes and namespaces. The signs therefore
+require syntax C does not have. A change of language between two revisions is a change of provider and is reconciled and reported (4.6).
+
+**Several languages in one file** (4.8). A format adds nothing to the registry to carry other languages: its provider lists `EmbeddedRegion`s, each the
+bytes of a stretch (several ranges when the container interrupts it, as a quote marker does) and the word the source uses for it (a `type` or `lang`
+attribute, a fence's info string). `Languages` treats a region as a small file: the word stands for an extension (`alias`, a registry's data) and the
+content decides by the rules above. The region's blocks are placed inside the block that holds it, at the outer text's lines. JSON where script is
+expected is JSON only when the whole body parses as JSON; a media type nothing knows is left as text; nesting stops at three levels. A format says
+whether a region's blocks carry identities (a page's script does) or are only things to fold (a document's code examples). The providers of the
+identity-carrying regions are part of the outline's provider name (`treesitter-html@1+treesitter-javascript@1`), so a change in any of them is
+reconciled and reported.
+
+Built: HTML (`script`, `style`), Markdown (fences, front matter). In HTML an element carries an identity when it has an `id`, is a landmark (`head`,
+`body`, `header`, `nav`, `main`, `footer`) or is a script or style; every multi-line element can be folded.
+
+**What tree-sitter gives, and what it does not** (checked against the pinned 0.27.2). The C library can parse chosen byte ranges of a text in place
+(`ts_parser_set_included_ranges`) and runs queries; it applies no `injections.scm`, evaluates no query predicate and chooses no grammar. Those are the
+Rust loader and highlighter; the loader's `content-regex` only breaks ties between grammars sharing an extension, and no grammar built here sets it.
+Regions are therefore read from their own text with a line map rather than parsed in place: outlines are line-based, the same path serves a provider
+that is not tree-sitter, and a projection over the whole text for each region would not be linear. A grammar that needs byte columns, or one grammar
+reading several ranges as one program, would use the included ranges.
+
+The core stays pure: LSP outlines (E1) come in from outside as an `Outline` value, never by the core calling a server.
 
 ### 4.3 Declarative providers for the long tail
 
@@ -200,7 +222,7 @@ outlining thread. A comparison with per-call parser allocation produced the same
 inputs from 7.10.
 
 **The C-family provider** (`c_family_provider.cpp`, `treesitter-c@1` and `treesitter-cpp@1`, grammars tree-sitter-c v0.24.2 and tree-sitter-cpp v0.23.4,
-both MIT) is built into the blocks module and is the default for C and C++ (`.h` is read as C++). It names
+both MIT) is built into the blocks module and is the default for C and C++ (`.h` starts as C++, 4.2). It names
 a definition by its declarator, so a constructor with a member initialiser list is named by its class and starts at its declaration line in every
 layout, where `braces@5` takes the line above a lone `{` and names it after the last initialiser. Qualified names carry the enclosing namespaces and
 classes (`io::Reader::Reader`); a template scope is written without its arguments (`store::Box<T>::get` reads `store::Box::get`), and a conversion
@@ -235,7 +257,7 @@ and 5 methods of a calculator held in a raw-string test fixture). A bounded samp
 added, 414 unplaced, none retired; the unplaced are 287 statements inside functions, 102 initialiser lines, 12 in partial files, 2 declarations and 11
 others (array initialisers, an immediately invoked lambda, code inside a raw string). The added identities are mostly the constructors `braces@5`
 misnamed or missed and one-line `TEST` and lambda blocks. Reading `.h` with the C grammar left 1,263 unplaced on that sample, because C++ headers do
-not parse as C, so `.h` maps to C++ ([DECISIONS.md](DECISIONS.md) section 9).
+not parse as C, so `.h` starts as C++ (4.2).
 
 **Cost.** One machine, GCC 15 `-O2`, one thread, two runs of the private sample: cold outline 0.011 ms median per file for `braces@5` against 0.93 ms
 for tree-sitter (p95 0.12 against 15 ms, worst 1.3 against 134 to 181 ms; 16 ms against 1.7 s for all 5.3 MB); a repeated fold view of unchanged bytes,
@@ -244,8 +266,7 @@ which reuses the thread's retained tree, 0.023 against 0.135 ms median (p95 0.22
 cold medians are 0.015 against 1.7 ms. Incremental reparsing is not built. The grammar objects are 3.4 MB (C++) and 0.6 MB (C) of code at `-O2`; a static
 link pulls them only when the provider is referenced. The Sub0Perf rows (`C++ outliner`) time the same comparison on generated files.
 
-**The switch** (2026-12-07). The registry maps `c` and `cpp` to the providers and `.h` to `cpp`. `braces@5` keeps serving `.mm` and files of no known
-language; its C++-only paths (access sections as blocks, the namespace header continued on a `:` line) are gone. What moved: method names are qualified
+**The switch** (2026-12-07). The registry maps `c` and `cpp` to the providers and `.h` to `cpp`. `braces@5` keeps serving the brace languages with no grammar yet; its C++-only paths (access sections as blocks, the namespace header continued on a `:` line) are gone. What moved: method names are qualified
 (`demo::Engine::run`), constructors with an initialiser list are blocks named by their class, on one line too, and `index.outliners` records
 `treesitter-cpp@1`. In the regenerated mock attempts every C and C++ block keeps its identity; the calculator attempts gain one block, the one-line
 constructor `calc::Parser::Parser`, and one `added` event, and no issue or anchor moved. The benchmark byte and allocation rows grew by the longer names
@@ -317,7 +338,7 @@ Two consequences:
 R-BLK-11 and R-BLK-12 (REQUIREMENTS.md) state this as checks: the same text gives the same outline and the same identities whatever view is asked for,
 and no view request changes the document or its history.
 
-### 4.8 One file, several languages; and discovery that arrives in pieces (owner, 2026-12-01; design only, nothing built)
+### 4.8 One file, several languages; and discovery that arrives in pieces (owner, 2026-12-01; mixed languages built as 4.2 says, discovery in pieces not built)
 
 **Mixed-language files.** An HTML page is markup with JavaScript, CSS and other languages inside it (`<script>`, `<style>`, inline `style=` and `on...=`
 attributes, JSON data blocks, templates). Its blocks are found by **content**, not only by the extension: the outline of a page is the element tree, and

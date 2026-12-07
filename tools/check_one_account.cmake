@@ -56,7 +56,7 @@ list(REMOVE_DUPLICATES codeFiles)
 list(SORT codeFiles)
 
 # 1: removed symbols. `public` entries must also be named in the breaking list consumers read.
-set(removedPublic textsById setAnalysisCacheLimit analysisHits briefJson liveSessions LineRange outlinersOf indexedTextId eventLogNdjson jsonFrom
+set(removedPublic setFallback textsById setAnalysisCacheLimit analysisHits briefJson liveSessions LineRange outlinersOf indexedTextId eventLogNdjson jsonFrom
     SUB0CANVAS_BUILD_APP SUB0CANVAS_PERF_GATE SUB0CANVAS_BUILD_CONSUMER_TESTS)
 set(removedPrivate inlineSpecs stripCumulativeEvents numberRevisions perTurnEvents sub0canvas_treesitter_c_family test_golden_replay)
 list(JOIN removedPublic "|" publicPattern)

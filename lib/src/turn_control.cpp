@@ -415,7 +415,7 @@ std::string continuationPrompt(std::string_view partialView, std::size_t tailCha
 
 std::string completeCutFileFor(std::string_view path, std::string_view cutView, const std::string& previous)
 {
-    const bool python = defaultLanguages().detect(path, cutView.substr(0, cutView.find('\n'))) == "python";
+    const bool python = defaultLanguages().detect(path, cutView) == "python";
     const auto lines = completeLines(cutView);
     // 1. Back to the end of its last complete top-level definition: braces back at depth 0 on a closing line, or a declaration or directive at depth 0
     //    (C-like); before the last definition at the left margin, which may be unfinished (Python).

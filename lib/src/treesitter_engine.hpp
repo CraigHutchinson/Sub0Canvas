@@ -44,6 +44,7 @@ inline TSNode field(TSNode node, std::string_view name) { return ts_node_child_b
 /// The first named child of `kind`, for grammars that do not name the field.
 inline TSNode namedChild(TSNode parent, std::string_view kind)
 {
+    if (ts_node_is_null(parent)) return {};
     for (auto child = ts_node_named_child(parent, 0); !ts_node_is_null(child); child = ts_node_next_named_sibling(child))
         if (kindOf(child) == kind) return child;
     return {};
@@ -178,5 +179,10 @@ const OutlineProvider& treeSitterPythonProvider();
 const OutlineProvider& treeSitterCMakeProvider();
 const OutlineProvider& treeSitterCProvider();
 const OutlineProvider& treeSitterCppProvider();
+const OutlineProvider& treeSitterJavaScriptProvider();
+const OutlineProvider& treeSitterHtmlProvider();
+const OutlineProvider& treeSitterCssProvider();
+const OutlineProvider& treeSitterJsonProvider();
+const OutlineProvider& treeSitterMarkdownProvider();
 
 }  // namespace sub0canvas::detail

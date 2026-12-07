@@ -1,0 +1,148 @@
+#include "outline_targets.hpp"
+#include "treesitter_engine.hpp"
+
+#include <algorithm>
+#include <string>
+#include <utility>
+#include <vector>
+
+extern "C" const TSLanguage* tree_sitter_javascript();
+
+namespace sub0canvas {
+namespace {
+
+using namespace detail::syntax;
+
+constexpr detail::LeadingSyntax kJavaScriptLeading{"//", true, {"import ", {}}, "#imports", ""};
+
+bool functionValue(std::string_view kind)
+{
+    return kind == "arrow_function" || kind == "function_expression" || kind == "generator_function";
+}
+
+std::string_view unquoted(std::string_view text)
+{
+    if (text.size() >= 2 && (text.front() == '"' || text.front() == '\'' || text.front() == '`') && text.back() == text.front())
+        return text.substr(1, text.size() - 2);
+    return text;
+}
+
+/// What a function or class is called where it is written: its own name, else the variable, property or field that holds it. A callback of a call
+/// that opens with a string, such as `test("adds", () => {})`, is named by that call. Empty for any other anonymous value.
+struct Name
+{
+    TSNode at{};
+    std::string leaf, path;   ///< `path` is the leaf, or the dotted target it was assigned to
+};
+
+Name nameOf(TSNode node, std::string_view text)
+{
+    const auto kind = kindOf(node);
+    const auto named = [&](TSNode at) {
+        std::string leaf(unquoted(sourceOf(at, text)));
+        return Name{at, leaf, leaf};
+    };
+    if (kind == "function_declaration" || kind == "generator_function_declaration" || kind == "class_declaration" || kind == "method_definition")
+        return named(field(node, "name"));
+    const auto owner = ts_node_parent(node);
+    const auto holds = kindOf(owner);
+    if (holds == "variable_declarator") return named(field(owner, "name"));
+    if (holds == "pair") return named(field(owner, "key"));
+    if (holds == "field_definition") return named(field(owner, "property"));
+    if (holds == "assignment_expression") {
+        const auto left = field(owner, "left");
+        if (kindOf(left) == "identifier") return named(left);
+        if (kindOf(left) == "member_expression") {
+            const auto property = field(left, "property");
+            return {property, std::string(sourceOf(property, text)), std::string(sourceOf(left, text))};
+        }
+    }
+    const auto own = field(node, "name");
+    if (!ts_node_is_null(own)) return named(own);
+    if (holds == "arguments") {
+        const auto call = ts_node_parent(owner);
+        const auto first = ts_node_named_child(owner, 0);
+        if (kindOf(call) == "call_expression" && (kindOf(first) == "string" || kindOf(first) == "template_string")) {
+            const auto label = std::string(sourceOf(field(call, "function"), text)) + "(" + std::string(unquoted(sourceOf(first, text))) + ")";
+            return {first, label, label};
+        }
+    }
+    return {};
+}
+
+/// The names of the classes, functions and named objects around a node, outermost first.
+std::string scopesOf(TSNode node, std::string_view text)
+{
+    std::vector<std::string> scopes;
+    for (auto parent = ts_node_parent(node); !ts_node_is_null(parent); parent = ts_node_parent(parent)) {
+        const auto kind = kindOf(parent);
+        const bool callable = functionValue(kind) || kind == "function_declaration" || kind == "generator_function_declaration" || kind == "method_definition";
+        const bool type = kind == "class_declaration" || kind == "class";
+        const bool object = kind == "object" && kindOf(ts_node_parent(parent)) == "variable_declarator";
+        if (!callable && !type && !object) continue;
+        auto name = nameOf(parent, text).path;
+        if (!name.empty()) scopes.push_back(std::move(name));
+    }
+    std::string out;
+    for (auto it = scopes.rbegin(); it != scopes.rend(); ++it) {
+        out += *it;
+        out += '.';
+    }
+    return out;
+}
+
+/// The statement that introduces a value, so `export const run = () => {}` spans from `export`.
+TSNode statementOf(TSNode node)
+{
+    for (;;) {
+        const auto parent = ts_node_parent(node);
+        const auto kind = kindOf(parent);
+        const bool wraps = kind == "variable_declarator" || kind == "lexical_declaration" || kind == "variable_declaration" ||
+                           kind == "export_statement" || kind == "assignment_expression" || kind == "expression_statement" || kind == "pair" ||
+                           kind == "field_definition";
+        if (!wraps || ts_node_start_point(parent).row != ts_node_start_point(node).row) return node;
+        node = parent;
+    }
+}
+
+void projectJavaScript(TSParser*, const Tree& tree, std::string_view text, OutlineDetail detail, Outline& out)
+{
+    out.partial = damaged(tree);
+    const auto lines = scan::splitViews(text);
+    const bool targets = detail == OutlineDetail::foldTargets;
+    std::vector<OutlineNode> nodes;
+    if (targets) detail::leadingTargets(nodes, lines, kJavaScriptLeading);
+    walk(tree, [&](TSNode node) {
+        const auto kind = kindOf(node);
+        const bool method = kind == "method_definition";
+        const bool function = method || kind == "function_declaration" || kind == "generator_function_declaration" || functionValue(kind);
+        const bool type = targets && (kind == "class_declaration" || kind == "class");
+        if (!function && !type) return;
+        if (!ts_node_is_named(node)) return;   // the `class` keyword shares its expression's kind
+        const auto name = nameOf(node, text);
+        if (name.leaf.empty()) return;
+        const auto body = field(node, "body");
+        const bool braced = kindOf(body) == "statement_block" || kindOf(body) == "class_body";
+        const auto whole = statementOf(node);
+        const int first = lineOf(ts_node_start_point(whole)), last = lineOf(ts_node_end_point(whole));
+        const int nameLine = lineOf(ts_node_start_point(name.at));
+        const int closer = braced ? lineOf(ts_node_end_point(body)) : 0;
+        const int bodyFrom = function && braced ? std::min(lineOf(ts_node_start_point(body)) + 1, closer) : 0;
+        nodes.push_back({.kind = type ? "class" : method ? "method" : "function", .name = name.leaf,
+                         .qualifiedName = scopesOf(node, text) + name.path, .first = first, .last = last, .nameLine = nameLine,
+                         .bodyFrom = bodyFrom, .bodyTo = bodyFrom ? closer : 0,
+                         .signature = scan::collapse(lines[static_cast<std::size_t>(nameLine - 1)]), .children = {}, .closer = closer});
+    });
+    std::ranges::stable_sort(nodes, [](const OutlineNode& a, const OutlineNode& b) { return a.first != b.first ? a.first < b.first : a.last > b.last; });
+    if (detail::mergeOutlineTargets(out, std::move(nodes))) out.partial = true;
+}
+
+}  // namespace
+
+const OutlineProvider& detail::treeSitterJavaScriptProvider()
+{
+    static const syntax::Provider provider({"treesitter-javascript@1", tree_sitter_javascript, projectJavaScript});
+    return provider;
+}
+
+}  // namespace sub0canvas

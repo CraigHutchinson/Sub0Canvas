@@ -21,12 +21,37 @@ CPMAddPackage(NAME tree_sitter_cmake
   GIT_REPOSITORY https://github.com/uyha/tree-sitter-cmake.git
   GIT_TAG v0.7.6
   DOWNLOAD_ONLY YES)
+CPMAddPackage(NAME tree_sitter_javascript
+  GIT_REPOSITORY https://github.com/tree-sitter/tree-sitter-javascript.git
+  GIT_TAG v0.25.0
+  DOWNLOAD_ONLY YES)
+CPMAddPackage(NAME tree_sitter_html
+  GIT_REPOSITORY https://github.com/tree-sitter/tree-sitter-html.git
+  GIT_TAG v0.23.2
+  DOWNLOAD_ONLY YES)
+CPMAddPackage(NAME tree_sitter_css
+  GIT_REPOSITORY https://github.com/tree-sitter/tree-sitter-css.git
+  GIT_TAG v0.25.0
+  DOWNLOAD_ONLY YES)
+CPMAddPackage(NAME tree_sitter_json
+  GIT_REPOSITORY https://github.com/tree-sitter/tree-sitter-json.git
+  GIT_TAG v0.24.8
+  DOWNLOAD_ONLY YES)
+CPMAddPackage(NAME tree_sitter_markdown
+  GIT_REPOSITORY https://github.com/tree-sitter-grammars/tree-sitter-markdown.git
+  GIT_TAG v0.5.4
+  DOWNLOAD_ONLY YES)
 
 add_library(sub0canvas_treesitter_c STATIC ${tree_sitter_SOURCE_DIR}/lib/src/lib.c ${tree_sitter_python_SOURCE_DIR}/src/parser.c
             ${tree_sitter_python_SOURCE_DIR}/src/scanner.c
             ${tree_sitter_c_SOURCE_DIR}/src/parser.c
             ${tree_sitter_cpp_SOURCE_DIR}/src/parser.c ${tree_sitter_cpp_SOURCE_DIR}/src/scanner.c
-            ${tree_sitter_cmake_SOURCE_DIR}/src/parser.c ${tree_sitter_cmake_SOURCE_DIR}/src/scanner.c)
+            ${tree_sitter_cmake_SOURCE_DIR}/src/parser.c ${tree_sitter_cmake_SOURCE_DIR}/src/scanner.c
+            ${tree_sitter_javascript_SOURCE_DIR}/src/parser.c ${tree_sitter_javascript_SOURCE_DIR}/src/scanner.c
+            ${tree_sitter_html_SOURCE_DIR}/src/parser.c ${tree_sitter_html_SOURCE_DIR}/src/scanner.c
+            ${tree_sitter_css_SOURCE_DIR}/src/parser.c ${tree_sitter_css_SOURCE_DIR}/src/scanner.c
+            ${tree_sitter_json_SOURCE_DIR}/src/parser.c
+            ${tree_sitter_markdown_SOURCE_DIR}/tree-sitter-markdown/src/parser.c ${tree_sitter_markdown_SOURCE_DIR}/tree-sitter-markdown/src/scanner.c)
 set_target_properties(sub0canvas_treesitter_c PROPERTIES C_STANDARD 11 C_EXTENSIONS ON POSITION_INDEPENDENT_CODE ON)   # gnu11: the runtime uses POSIX declarations on Linux
 target_include_directories(sub0canvas_treesitter_c SYSTEM PUBLIC ${tree_sitter_SOURCE_DIR}/lib/include
                            PRIVATE ${tree_sitter_SOURCE_DIR}/lib/src ${tree_sitter_python_SOURCE_DIR}/src)

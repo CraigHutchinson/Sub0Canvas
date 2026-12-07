@@ -351,8 +351,8 @@ int main()
         CHECK(one("a.js", "export function bare() { return '' }", "bare"));        // no semicolon in the body
         CHECK(one("a.js", "function spaced() { }   // nothing yet", "spaced"));
         CHECK(one("a.js", "const noop = () => {}", "noop"));
-        CHECK(one("a.js", "  close() {},", "close"));                             // a method of an object literal
-        CHECK(one("a.js", "  onClose: () => {},", "onClose"));                    // a property bound to an arrow
+        CHECK(one("a.js", "export default { close() {} };", "close"));            // a method of an object literal
+        CHECK(one("a.js", "export default { onClose: () => {} };", "onClose"));   // a property bound to an arrow
         CHECK(one("a.rs", "fn empty() -> HashMap<u8, u8> {}", "empty"));
         CHECK(one("a.ts", "export function typed(a: number = 1): void {}", "typed"));
         CHECK(one("a.cpp", "void f() {}", "f"));

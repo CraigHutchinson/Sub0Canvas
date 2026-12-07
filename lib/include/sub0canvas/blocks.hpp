@@ -1,10 +1,11 @@
 #pragma once
 /// @file blocks.hpp
 /// Block discovery behind one seam (docs/BLOCK_DISCOVERY.md sections 4.1, 4.2 and 4.7): every language's provider turns a text into the same result, an
-/// `Outline` (a tree of nodes with kind, name, qualified name and spans), and `Languages` chooses the provider from the path. Structure is DERIVED here, a pure
+/// `Outline` (a tree of nodes with kind, name, qualified name and spans), and `Languages` chooses the provider from what the file holds, with its path as the hint. Structure is DERIVED here, a pure
 /// function of (text, language, provider version): what carries an identity and what a view folds are policies applied to the outline (`foldRegionsOf`,
 /// outline.hpp), never a caller's reason to change what a block is (R-BLK-11, R-BLK-12).
 
+#include <cstddef>
 #include <memory>
 #include <utility>
 #include <string>
@@ -39,6 +40,26 @@ struct OutlineNode
     return isFunctionKind(kind) || kind == "command";
 }
 
+/// How well a file's structure is read: by a grammar (`tree`), by a hand-written reader due for removal (`legacy`), or not at all (`none`). Separate from
+/// `partial` (recovery from damage) and from an outline with no nodes (read, and holding no blocks).
+enum class OutlineSupport { tree, legacy, none };
+
+/// Bytes `[from, to)` of a text.
+struct ByteRange
+{
+    std::size_t from = 0, to = 0;
+};
+
+/// A stretch of a text written in another language: a script or style body, a fenced code block, front matter. A provider says where it is and what the
+/// source calls it; `Languages` decides what it is from its content, reads it, and places its blocks inside the block that holds it, with this text's lines.
+struct EmbeddedRegion
+{
+    std::vector<ByteRange> ranges;  ///< its bytes in the text the provider was given, in order: several when the container interrupts it
+    std::string hint;               ///< a type, `lang` or fence word, "" when the source says nothing
+    bool identities = true;         ///< whether its blocks carry identities, or are only things to fold
+    std::string language, provider; ///< what read it, filled by `Languages`; "" when nothing did
+};
+
 /// What a provider returns for one text.
 struct Outline
 {
@@ -47,6 +68,8 @@ struct Outline
     std::vector<OutlineNode> nodes;      ///< in file order; siblings disjoint
     bool partial = false;                ///< the provider recovered from incomplete source syntax
     bool markerPartial = false;          ///< source region markers are incomplete or inconsistent
+    OutlineSupport support = OutlineSupport::none;   ///< set by `Languages` from the providers that served the file; the weakest of them
+    std::vector<EmbeddedRegion> embedded{};   ///< the stretches written in other languages
 };
 
 /// Select the base blocks used by identity, or add targets for a richer folded view.
@@ -63,6 +86,8 @@ public:
     [[nodiscard]] virtual Outline outline(std::string_view text) const = 0;
     /// Providers may add fold targets without changing their identity blocks.
     [[nodiscard]] virtual Outline outline(std::string_view text, OutlineDetail) const { return outline(text); }
+    /// Whether this is a hand-written reader that a grammar is to replace.
+    [[nodiscard]] virtual bool legacy() const { return false; }
 };
 
 /// The provider registry and language detection (section 4.2). The default registry is what the library itself uses.
@@ -73,31 +98,43 @@ public:
     void add(std::string language, std::shared_ptr<const OutlineProvider> provider, int priority);
     /// Declares how a language is recognised: file name extensions (".py"), whole file names ("CMakeLists.txt") and interpreters named by a `#!` first line.
     void detects(const std::string& language, std::vector<std::string> extensions, std::vector<std::string> filenames = {}, std::vector<std::string> interpreters = {});
-    /// The last-resort provider for text of a language with no provider of its own, or none detected: today's brace heuristic keeps every language no worse than it was.
-    void setFallback(std::shared_ptr<const OutlineProvider> provider);
+    /// A content sign: a file with `extension` whose code matches `pattern` is `language`. The pattern is space-separated tokens, each `a|b` or `$id` (any
+    /// identifier), with a leading `^` for the start of a line; comments and literals are never searched. A registry's own signs are tried before the
+    /// built-in ones, each set in the order added, and the first that matches wins. An unusable pattern (more than eight items) never matches.
+    void sign(std::string extension, std::string language, std::string_view pattern);
 
-    /// The language of a path, by (Linguist's order, less modelines) file name, then extension, then the `#!` interpreter of `firstLine`; "" when unknown.
+    /// What a hint on an embedded region stands for: `extension` (with its dot), under which the region's content is then detected like a file's. A hint
+    /// with no alias is itself read as an extension, so a fence marked `py` or `cpp` needs none; an unknown media type names nothing.
+    void alias(std::string hint, std::string extension);
+
+    /// The language of a file. The path is the hint (whole file name, then extension, then the `#!` interpreter) and the content decides: a sign of the
+    /// extension may name another language, and with no hint the head of the text is read (docs/BLOCK_DISCOVERY.md 4.2). "" when unknown.
     /// Case-sensitive, and an extension needs a non-empty stem (`.py` alone is a hidden file, not Python).
-    [[nodiscard]] std::string detect(std::string_view path, std::string_view firstLine = {}) const;
-    /// The provider that serves `language` (the fallback for "" or an unserved language); null only when none was registered.
+    [[nodiscard]] std::string detect(std::string_view path, std::string_view text = {}) const;
+    /// The provider that serves `language`; null when none does.
     [[nodiscard]] const OutlineProvider* provider(std::string_view language) const;
-    /// The outline of a file: detects the language from the path and the text's first line, then asks its provider.
+    /// The outline of a file: detects its language, then asks that provider. A file no provider serves has no nodes and `support` `none`.
     [[nodiscard]] Outline outline(std::string_view path, std::string_view text,
                                   OutlineDetail detail = OutlineDetail::blocks) const;
+    /// The language of an embedded region from its hint and its content: the same rule as for a file.
+    [[nodiscard]] std::string detectRegion(std::string_view hint, std::string_view body) const;
 
 private:
+    void readEmbedded(Outline& outline, std::string_view text, OutlineDetail detail, int depth) const;
     friend const Languages& defaultLanguages();
     bool builtins_ = false;
     struct Entry { std::string language; std::shared_ptr<const OutlineProvider> provider; int priority; };
     struct Detect { std::string language; std::vector<std::string> extensions, filenames, interpreters; };
+    struct Content { std::string extension, language, pattern; };
     std::vector<Entry> entries_;
     std::vector<Detect> detects_;
-    std::shared_ptr<const OutlineProvider> fallback_;
+    std::vector<Content> signs_;
+    std::vector<std::pair<std::string, std::string>> aliases_;
 };
 
-/// `braces@5`: the brace heuristic for C-like text (C, C++, JavaScript, TypeScript, Rust, Go, Java, C#, ...).
+/// `braces@5`: the brace heuristic, for the brace languages that have no grammar yet.
 [[nodiscard]] const OutlineProvider& bracesProvider();
-/// Default providers: brace languages, Python, CMake and Markdown, with braces as the fallback. Built once and immutable.
+/// The built-in providers, extensions and content signs. Built once and immutable.
 [[nodiscard]] const Languages& defaultLanguages();
 
 }  // namespace sub0canvas
