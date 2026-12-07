@@ -315,3 +315,19 @@ Expanding a 1,588-file folder in 50 ms needs a listing the page can parse and re
 in 159 folders of ten: 11,765 bytes for the folder of 159 folders (160 nodes), 1,552 bytes for one folder of ten files (12 nodes). The page that windows a long list asks
 for the rows on screen: a layer page of 50 costs 50 nodes and about 14 KB at item 4,000 as at item 0. Timing rows (local) are in `perf/baselines`. The client's cost to parse
 and render a page is V1a-page's to measure against K0.
+
+## 10. The Git-backed source
+
+Status: proposed (2026-12-07, [VC4](sessions/viewer-consolidation.md); not built). The pinned Git browse session answers `query-1` from a repository
+without loading it: one commit per session, resolved when the transport opens it. It differs from the in-memory document only where reading less demands it.
+
+| | answer |
+|---|---|
+| `at` | `{"revisionId":<the pinned commit>}`; it never changes within a session |
+| `info` | `ops` (`info`, `tree`, `file`, `blocks`), `policy`, `revisionId`, and `stats` (`gitCommands`, `oidReads`, `pathReads`, `entriesListed`) |
+| `tree` | the order and `d:`/`f:` name cursors of section 2. A folder is `{name,kind:"folder"}`: its counts would walk the subtree, so they and the answer's `folders`, `files` and `filesBelow` are left out, which means unknown. A file is `{name,kind:"file",textId,bytes}`; `revision` and `lines` would read it and are left out |
+| `file` | by `path` or `textId`, in `maxTextBytes` chunks, with `have` honoured. `textId` is the Git blob id, which is what `contentId` computes for the same bytes. Invalid UTF-8 is `"binary":true`; a file over the source's `maxFileBytes` is `"oversized":true` with its `bytes` and no text; an object this clone does not hold is `not-available` |
+| `blocks` | as section 2, plus `language` and `support` when no tree-sitter grammar reads the file. The ids belong to this revision's outline; following a block across revisions is the revision index's job |
+
+Every other operation answers `not-available`. `maxFileBytes` joins the policy of section 5. Over standard input the worker reads one request per line and
+first writes its `info` answer. Over HTTP the transport opens and closes sessions and passes request and reply through unread.
