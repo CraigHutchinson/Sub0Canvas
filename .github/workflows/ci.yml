@@ -18,18 +18,13 @@ on:
       - 'perf/baselines/**'
   pull_request:
     branches: [main]
+    # No paths-ignore: the ruleset requires merge-gate, and a pull request that never ran would wait for it forever.
     # labeled/unlabeled re-evaluate the ci/policy status (ci:local-verified, ci:skip); they do not rebuild.
     types: [opened, synchronize, reopened, labeled, unlabeled]
-    paths-ignore:
-      - '**/*.md'
-      - 'docs/**'
-      - 'LICENSE*'
-      - 'NOTICE*'
-      - '.ci/**'
-      - 'perf/baselines/**'
 
 concurrency:
-  group: ci-smoke-${{ github.event.pull_request.number || github.ref }}
+  # Label events rebuild nothing, so they must not cancel the build in progress.
+  group: ci-smoke-${{ github.event.pull_request.number || github.ref }}-${{ (github.event.action == 'labeled' || github.event.action == 'unlabeled') && 'label' || 'build' }}
   cancel-in-progress: true
 
 permissions:
@@ -44,3 +39,21 @@ jobs:
       cpm-cache-key-files: CMakeLists.txt cmake/get_cpm.cmake cmake/sub0_deps.cmake treesitter/CMakeLists.txt
       timeout-minutes: 20
     permissions: { contents: read, statuses: write, actions: read, pull-requests: read, checks: read }
+
+  # The one check the ruleset on main requires. Not `smoke / smoke` itself: a label event skips that job, and GitHub counts a skipped required check as passed.
+  merge-gate:
+    needs: smoke
+    if: ${{ always() && github.event_name == 'pull_request' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: { checks: read }
+    steps:
+      - name: Smoke passed on this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          n=$(gh api "repos/$REPO/commits/$SHA/check-runs?filter=all&per_page=100" \
+            --jq '[.check_runs[] | select(.name == "smoke / smoke" and .conclusion == "success")] | length')
+          [ "$n" -gt 0 ] || { echo "smoke has not passed on $SHA"; exit 1; }
