@@ -128,8 +128,8 @@ The Canvas shell (`index.html`) is the one Web viewer, but it loads only whole d
 
 * **Independent, any time:** the catalog-store decision half of VC9. Left from VC2: the per-session token [AUTHORING.md](AUTHORING.md) section 3 asks for on the
   routes that start a process or change state (they check `Origin` only).
-* **Built:** the pinned Git browse session speaks [`query-1`](QUERY.md#10-the-git-backed-source) (VC4, VC5).
-* **Critical path, in order:** VC6 a lazy document and `createBrowseProvider` in the shell -> VC7 `index.html?repo=&rev=` with folding and the Git walks retargeted
+* **Built:** the pinned Git browse session speaks [`query-1`](QUERY.md#10-the-git-backed-source) (VC4, VC5), and the shell reads a repository on demand (`createBrowseProvider`, VC6).
+* **Critical path, in order:** VC7 `index.html?repo=&rev=` with folding and the Git walks retargeted
   -> VC8 `git-browser.html` removed, in the same series as VC7.
 * **After VC7:** the VC9 shell folding mode (the lab becomes a sample host); VC10 a typed edit bound to its pinned base, with FD6.
 
@@ -142,7 +142,7 @@ is VC6 and VC7.
    wider than this item: the squad's move onto the canvas is its [backbone plan](https://github.com/CraigHutchinson/Sub0Squad/blob/main/docs/sessions/canvas-backbone-adoption.md) (item 2). This item is the viewer part, the front door ([brief](sessions/canvas-front-door.md), which
    holds the work items FD1a to FD13 and E7; the [design across repositories](https://github.com/CraigHutchinson/Sub0Squad/blob/main/docs/sessions/canvas-front-door.md)).
    The viewer becomes a shell that a consumer extends with data and serves through a provider: following a chosen worker, layer views (the task graph among
-   them), link health, then commands. **First: [one viewer](#one-viewer-the-critical-path-of-item-1)** (VC6 to VC10): the shell reads a repository lazily
+   them), link health, then commands. **First: [one viewer](#one-viewer-the-critical-path-of-item-1)** (VC7 to VC10): the shell reads a repository lazily
    and the Git browser page goes; FD4's durable pins, FD6 and FD10 follow VC6. F1, following a worker, is proved here on a fixture with no consumer. Forward only. [Deep links for sharing context](QUERY.md#shareable-viewer-context-links)
    name exact targets and carry verified archive pins. Durable live pins remain open. The mountable shell, keyed pane updates, and the E7/FD12 store query are built. The viewer receives snapshots, completed event cuts and growing text from fixtures. The native archive and live scope providers deliver filtered events and exact source snapshots. The native text feed is served from append-only channels. Captured transcript bodies can be opened from live and archived stores. Reuse integrity verification across pages of an immutable body while keeping authorization per request. Offline replay opens verified source and visible activity. Scoped source publications preserve same-turn versions in live, archived and offline reads. Recorded source receipts resolve older live follow targets directly. The Canvas-only F1a fixture exercises one native two-lane run from a waiting stream to offline replay. A persistent producer writer remains open. Offline replay includes archived bodies from visible saved transcripts. **Before F1 writes much data** (owner, 2026-12-02): capture every step and model call by default, and give recorded data a lifetime so scopes can be cleaned up ([brief](sessions/capture-and-lifetime.md): CL1 and CL2 first). **Owner (2026-12-02): keep it lean; the canvas store comes before other work; add post-run archiving** (CL5; the order is CL1, CL2, CL3, CL5). Of the items below it draws on 6
    (Fabric W4 and W7), 7 (V1a's page work, in part pulled forward) and 20 (E7).

@@ -1,6 +1,6 @@
 # Follow-up session: one Canvas viewer over one lazy backend contract
 
-Backlog: [One viewer](../BACKLOG.md#one-viewer-the-critical-path-of-item-1) (steps VC6 to VC10), part of item 1. Design: [AUTHORING.md](../AUTHORING.md) sections 3 and 3.1, [QUERY.md](../QUERY.md),
+Backlog: [One viewer](../BACKLOG.md#one-viewer-the-critical-path-of-item-1) (steps VC7 to VC10), part of item 1. Design: [AUTHORING.md](../AUTHORING.md) sections 3 and 3.1, [QUERY.md](../QUERY.md),
 [DECISIONS.md](../DECISIONS.md) section 5 and the transport row of section 9, the [front-door brief](canvas-front-door.md).
 
 ## Goal
@@ -20,12 +20,11 @@ allows at most about three serial ops before the first view. Whether the cost is
 ## Left
 
 Sizes: small (Haiku-class), medium (Sonnet-class). Each step is one session and one change. Write each behavioural test and see it fail before
-the change. The decision half of VC9 is independent. **VC6 to VC8 are the critical path, in order**, on the contract of [QUERY.md](../QUERY.md#10-the-git-backed-source). VC10 needs VC7 and
+the change. The decision half of VC9 is independent. **VC7 and VC8 are the critical path**, on the contract of [QUERY.md](../QUERY.md#10-the-git-backed-source). VC10 needs VC7 and
 the front door's FD6.
 
 | # | step | size | the check that proves it |
 |---|---|---|---|
-| VC6 | **A lazy document in the shell**: paged `tree`, `file` and `blocks` ops in the provider contract; `createBrowseProvider` in `src/provider.js`; a `model.js` document whose texts load on demand by content id ([AUTHORING.md](../AUTHORING.md) 3.1, "Content is sent once") | medium | `test/view-shell.test.js`: a fixture lazy provider paints the tree with zero file reads, opening a file costs one read, and reopening the same `textId` costs none. The entry shapes are [QUERY.md](../QUERY.md#10-the-git-backed-source) section 10: a file has no `revision` number and a tree entry no `support`, which `model.js` reads today |
 | VC7 | **`index.html?repo=&rev=`** on that provider, with folding of the open file through `fold --request`. Retarget `tools/k0/git-walk.mjs` and `wasm/browser.mjs --walk` to the shell. Move the Git browser's `prefetch`, `trace` and captured-response replay hooks into a provider wrapper | medium | the walk at a pinned Sub0Canvas commit matches the Git browser's path set and block counts. On the private monorepo, record first paint and per-action p95 for the CLI and libgit2 arms (anonymised) |
 | VC8 | **Remove** `git-browser.html` and `src/git-browser.mjs`. Update [GIT_SOURCE.md](../GIT_SOURCE.md), README and AGENTS.md. List the removed names in `tools/check_one_account.cmake`. Land in the same series as VC7 | small | `check_one_account`; `git grep git-browser` finds only history; the walk still passes |
 | VC9 | **Fold-lab convergence**: the shell's code pane gains a folding mode over the lab's row model (`src/fold-lab-rows.mjs`, `fold-lab-actions.mjs`). The lab page becomes a sample host. Separately, take an Opus-reviewed decision on the saved-view catalog's store: today `tools/view-catalog.mjs` is a JavaScript log with HMAC cursors, outside C++ and Fabric | medium | `test/fold-lab.test.js` scenarios pass against the shell host; a DECISIONS row for the catalog |
@@ -48,7 +47,7 @@ the front door's FD6.
   * The K0 and walk harnesses, retargeted to the shell.
   * The Qt and Python viewers, owner-wanted clients of the typed browse API that share its contract suite ([desktop brief](desktop-viewers.md)).
 * **Build**:
-  * A lazy source in the shell (VC6) and its entry point (VC7).
+  * The entry point of the shell's repository source (VC7).
   * One native worker.
   * An `Origin` check, plus the per-session token AUTHORING.md section 3 asks for, on every route that starts a process or changes state.
 

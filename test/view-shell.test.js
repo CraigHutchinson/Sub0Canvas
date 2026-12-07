@@ -1589,3 +1589,103 @@ test('S32: a session pin keeps the displayed contributions until it is released'
     assert.equal(part('centre').querySelector('h1').textContent, 'Extension page unavailable');
     viewer.destroy();
 });
+
+// A pinned repository as the shell reads one (docs/QUERY.md section 10), counting what it was asked for.
+function repositorySource(asked) {
+    const texts = { a: 'int add() {\n  return 1;\n}\n', n: 'notes\n' };
+    const folders = {
+        '': [{ name: 'src', kind: 'folder' }, { name: 'copy.cpp', kind: 'file', textId: 'a' }, { name: 'logo.bin', kind: 'file', textId: 'z' }],
+        src: [{ name: 'add.cpp', kind: 'file', textId: 'a' }, { name: 'notes.txt', kind: 'file', textId: 'n' }],
+    };
+    const textIds = Object.fromEntries(Object.entries(folders).flatMap(([folder, entries]) =>
+        entries.map((entry) => [folder ? folder + '/' + entry.name : entry.name, entry.textId])));
+    return {
+        open: async () => ({ revisionId: 'f'.repeat(40) }),
+        tree: async ({ path, cursor }) => {
+            asked.push('tree ' + path);
+            const entries = folders[path];
+            return cursor === undefined ? { entries: entries.slice(0, 1), next: 'page-2' } : { entries: entries.slice(1), next: null };
+        },
+        file: async ({ path }) => {
+            asked.push('file ' + path);
+            const textId = textIds[path];
+            return textId === 'z' ? { textId, bytes: 3, binary: true } : { textId, bytes: texts[textId].length, text: texts[textId], next: null };
+        },
+        blocks: async ({ path }) => {
+            asked.push('blocks ' + path);
+            return { textId: textIds[path], next: null, entries: path.endsWith('.cpp')
+                ? [{ id: 'id-' + path, name: 'add', signature: 'int add()', first: 1, last: 3, reference: '`' + path + '#add` (lines 1-3)' }] : [] };
+        },
+    };
+}
+
+test('a repository paints its tree without reading a file, reads one when opened and each text once', async () => {
+    const browser = loadViewer();
+    const { host, part } = makeHost(browser);
+    const asked = [];
+    const viewer = browser.S0CanvasViewer.mount(host, { repository: repositorySource(asked) });
+    const row = (title) => part('centre').querySelector(`button[title="${title}"]`);
+    const open = async (title) => { row(title).click(); await viewer.settled(); };
+
+    await viewer.settled();
+    assert.deepEqual(asked, ['tree ', 'tree ']);
+    assert.ok(row('src') && row('copy.cpp') && row('logo.bin'));
+    assert.match(part('turns').textContent, /ffffffffffff/);
+    assert.match(part('centre').textContent, /Open a file/);
+
+    asked.length = 0;
+    await open('src');
+    assert.deepEqual(asked, ['tree src', 'tree src']);
+    await open('src/add.cpp');
+    assert.deepEqual(asked.slice(2), ['file src/add.cpp', 'blocks src/add.cpp']);
+    assert.match(part('centre').textContent, /return 1;/);
+    assert.match(part('nav').textContent, /id-src\/add\.cpp/);
+
+    asked.length = 0;
+    await open('copy.cpp');
+    assert.deepEqual(asked, ['blocks copy.cpp']);   // the same text as src/add.cpp
+    assert.doesNotMatch(part('nav').textContent, /id-src\/add\.cpp/);
+    await open('src/add.cpp');
+    assert.deepEqual(asked, ['blocks copy.cpp']);
+
+    asked.length = 0;
+    await open('logo.bin');
+    assert.deepEqual(asked, ['file logo.bin']);
+    assert.match(part('centre').textContent, /Binary file/);
+    viewer.destroy();
+});
+
+test('a shared link opens a file in a folder that was never expanded', async () => {
+    const browser = loadViewer();
+    const { host, part } = makeHost(browser);
+    const asked = [];
+    const route = { hash: '#turn=0&file=src%2Fnotes.txt', read() { return this.hash; }, replace(hash) { this.hash = hash; }, subscribe() {} };
+    const viewer = browser.S0CanvasViewer.mount(host, { repository: repositorySource(asked), route });
+    await viewer.settled();
+    assert.deepEqual(asked, ['tree ', 'tree ', 'tree src', 'tree src', 'file src/notes.txt', 'blocks src/notes.txt']);
+    assert.match(part('centre').textContent, /notes/);
+    viewer.destroy();
+});
+
+test('the browse provider opens one pinned session and reopens it after it idles out', async () => {
+    const { createBrowseProvider } = require('../src/provider.js');
+    const calls = [];
+    let session = 0;
+    const provider = createBrowseProvider({
+        repo: 'self', rev: 'HEAD',
+        fetch: async (url, { method, body }) => {
+            calls.push(method + ' ' + url + (body ? ' ' + JSON.parse(body).op : ''));
+            const reply = (status, data) => ({ ok: status < 300, status, json: async () => data });
+            if (url.startsWith('/browse/session?repo')) return reply(201, { ok: true, id: 's' + ++session, info: { revisionId: 'abc' } });
+            if (url.endsWith('id=s1') && calls.length > 2) return reply(404, { ok: false, error: 'Git session not found' });
+            return reply(200, { ok: true, entries: [], next: null });
+        },
+    });
+    assert.equal((await provider.open()).revisionId, 'abc');
+    await provider.tree({ path: '' });
+    await provider.tree({ path: 'src' });
+    assert.deepEqual(calls, [
+        'POST /browse/session?repo=self&rev=HEAD&backend=cli', 'POST /browse/read?id=s1 tree',
+        'POST /browse/read?id=s1 tree', 'POST /browse/session?repo=self&rev=abc&backend=cli', 'POST /browse/read?id=s2 tree',
+    ]);
+});

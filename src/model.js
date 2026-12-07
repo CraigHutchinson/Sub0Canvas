@@ -259,6 +259,49 @@
             }
     }
 
+    // ---- a document read on demand ------------------------------------------------------------------------------------------------------------------
+
+    /**
+     * A pinned repository as a document of one turn that starts empty: folders and texts are added as they are read (docs/QUERY.md section 10). It has no
+     * layers and no history, and its files carry no `revision` number.
+     */
+    function lazyDoc(name, revisionId) {
+        const turn = { turn: 0, files: {}, blocks: [], retired: [], events: [], layers: {}, layerMeta: {} };
+        const doc = { name, turns: [turn], turnNumbers: [0], log: [], layerMeta: {}, policies: {}, events: [], revisions: {}, paths: [],
+            lazy: { revisionId, folders: new Map() } };
+        doc.index = buildIndex(doc);
+        return doc;
+    }
+
+    /** Records the listing of one folder (`''` is the root): its entries as the source ordered them. */
+    function addFolder(doc, folder, entries) {
+        const dirs = [], files = [];
+        for (const entry of entries) {
+            const path = folder ? `${folder}/${entry.name}` : entry.name;
+            if (entry.kind === 'folder') dirs.push(path);
+            else {
+                files.push(path);
+                doc.turns[0].files[path] ??= { textId: entry.textId, revisionId: entry.revisionId };
+            }
+        }
+        doc.lazy.folders.set(folder, { dirs, files });
+    }
+
+    /** Adds a listed file's content, once: `{text, binary, oversized, language, support, blocks}`. */
+    function addContent(doc, path, { blocks, ...content }) {
+        const entry = doc.index.perTurn.get(0);
+        const file = entry.turn.files[path];
+        if (!file || file.text !== undefined) return;
+        Object.assign(file, content);
+        const added = blocks.map((block) => ({ ...block, path })).sort((a, b) => a.first - b.first || b.last - a.last);
+        for (const block of added) {
+            entry.turn.blocks.push(block);
+            entry.live.set(block.id, block);
+            doc.index.ids.set(block.id, { names: new Set(block.name ? [block.name] : []), paths: new Set([path]) });
+        }
+        entry.byPath.set(path, added);
+    }
+
     /** Apply the authorized store cut to the tip while sharing source text and block indexes. */
     function overlayLayers(doc, layers) {
         const sourceTurn = doc.turns.at(-1);
@@ -350,7 +393,7 @@
     /** The lines of a file at a turn (1-based access via [n - 1]). */
     function fileLines(doc, turn, path) {
         const f = turnOf(doc, turn).files[path];
-        return f ? splitLines(f.text) : [];
+        return f?.text !== undefined ? splitLines(f.text) : [];
     }
     function splitLines(text) {
         const l = text.split('\n');
@@ -595,7 +638,7 @@
     return {
         outlinerNote,
         SCHEMA, pickTurn,
-        validateTurn, loadEntries, overlayLayers, splitLines,
+        validateTurn, loadEntries, overlayLayers, splitLines, lazyDoc, addFolder, addContent,
         layerNames, turnOf, itemAt, resolveId, blockAt, blocksOf, fileLines,
         attachedTo, orphans, lineAnchored, attachmentCounts, fanOut, itemKey, itemTrace, blockHistory, findBlocks,
         duplicateGroups, unify, previewFix,

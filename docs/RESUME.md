@@ -48,7 +48,7 @@ and layers shown inline (section 13). Requirements: R-FOLD in [REQUIREMENTS.md](
 
 **Backlog session of 2026-12-07 (merged pull requests #30 to #37 and after).** Open review findings are gathered in one
 [table](BACKLOG.md#open-review-findings); those left there wait for a decision, a measurement or the squad. V0's code parts are built. The Git browse session speaks
-`query-1` (VC4 and VC5); next on the critical path is VC6. Sub0Squad adoption is parked (owner, 2026-12-07). [Cleanup rounds still wanted](BACKLOG.md#cleanup-rounds-still-wanted).
+`query-1` (VC4 and VC5); the shell reads a repository on demand (VC6); next is VC7. Sub0Squad adoption is parked (owner, 2026-12-07). [Cleanup rounds still wanted](BACKLOG.md#cleanup-rounds-still-wanted).
 Checks ran on Linux with GCC 15 and Node; CI's GCC 14 smoke gates each merge. The private-name check does not run on that machine, so those pushes were
 not checked by it.
 
@@ -87,7 +87,7 @@ Also open: the [agent review](sessions/agent-review/README.md) has one package l
 
 | Area | Remaining work and owner |
 | --- | --- |
-| Front door | [One viewer](sessions/viewer-consolidation.md) VC6 to VC10 first (VC6 to VC8 the critical path); then FD4 durable live pins and frontier replay, FD6 commands and confirmations, FD7 windowing, FD10 presence, and FD11 binding across multiple receiving documents. FD13 already reopens verified archive frontiers. [Front-door brief](sessions/canvas-front-door.md) |
+| Front door | [One viewer](sessions/viewer-consolidation.md) VC7 to VC10 first (VC7 and VC8 the critical path); then FD4 durable live pins and frontier replay, FD6 commands and confirmations, FD7 windowing, FD10 presence, and FD11 binding across multiple receiving documents. FD13 already reopens verified archive frontiers. [Front-door brief](sessions/canvas-front-door.md) |
 | Folding and outlining | Shared budget accounting, level projection, preset migration, and F5 to F8. The folding index also tracks the requirement-to-test audit. [Folding packages](sessions/folding/README.md) |
 | Authoring and tooling | Virtual drafts and materialization, directional editing, last-put reads, guarded continuation, atomic batches, and the narrow Unix-style command set. [Write-tooling brief](sessions/write-tooling.md) |
 | Evidence and release | Producer capture, general body reachability and Windows durability. The real review round and two-clone proof are tracked separately. Capture the host timing baseline after the core Canvas backlog. [Capture and lifetime](sessions/capture-and-lifetime.md) · [Agent review](sessions/agent-review/README.md) · [Performance acceptance](BACKLOG.md#backbone-performance-acceptance) |

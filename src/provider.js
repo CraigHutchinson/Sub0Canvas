@@ -433,6 +433,95 @@ function createHttpProvider(url, { schema, fetch: request = globalThis.fetch } =
     };
 }
 
-const canvasProviders = { createProviderReader, validateLayerCut, createHttpProvider, readTranscriptPage, createReplayTranscriptProvider };
+// ---- a pinned repository, read on demand (docs/QUERY.md section 10) ------------------------------------------------------------------------------
+// A repository source answers `open()` with `{revisionId}` and the paged operations `tree({path, cursor})`, `file({path, offset})` and
+// `blocks({path, cursor})`; `close()` is optional.
+
+// What the shell reads of one: every page of a folder or a file, and each text once by its content id.
+function createRepositoryReader(source, { signal } = {}) {
+    const texts = new Map();
+    async function pages(op, path) {
+        const entries = [];
+        let first, cursor;
+        do {
+            const reply = await source[op]({ path, signal, ...(cursor === undefined ? {} : { cursor }) });
+            first ??= reply;
+            entries.push(...reply.entries);
+            cursor = reply.next ?? undefined;
+        } while (cursor !== undefined);
+        return { ...first, entries };
+    }
+    async function content(path, textId) {
+        if (texts.has(textId)) return texts.get(textId);
+        const reply = await source.file({ path, signal });
+        let text = reply.text ?? '';
+        for (let offset = reply.next; offset !== undefined && offset !== null;) {
+            const more = await source.file({ path, offset, signal });
+            text += more.text;
+            offset = more.next;
+        }
+        const read = { text, binary: Boolean(reply.binary), oversized: Boolean(reply.oversized) };
+        texts.set(textId, read);
+        return read;
+    }
+    // The tree and a file being opened below it may ask for one folder at once.
+    const listing = new Map();
+    return {
+        folder(path) {
+            if (!listing.has(path)) listing.set(path, pages('tree', path).then((reply) => reply.entries).finally(() => listing.delete(path)));
+            return listing.get(path);
+        },
+        async file(path, textId) {
+            const read = await content(path, textId);
+            const list = read.binary || read.oversized ? { entries: [] } : await pages('blocks', path);
+            return { ...read, language: list.language, support: list.support, blocks: list.entries };
+        },
+    };
+}
+
+// The repository source over the local server's pinned browse session (tools/browse.mjs). The server closes an idle session, so a request that finds
+// none opens another at the same commit.
+function createBrowseProvider({ repo = 'self', rev = 'HEAD', backend = 'cli', fetch: request = (...args) => globalThis.fetch(...args) } = {}) {
+    let session, info;
+    async function exchange(url, method, body, signal) {
+        const response = await request(url, { method, body, signal, mode: 'same-origin', credentials: 'same-origin', redirect: 'error' });
+        let reply;
+        try { reply = await response.json(); }
+        catch { throw Object.assign(new Error(`Browse HTTP ${response.status} returned no JSON response.`), { status: response.status }); }
+        if (!response.ok || reply?.ok !== true) {
+            throw Object.assign(new Error(reply?.error?.message ?? reply?.error ?? `Browse HTTP ${response.status}.`),
+                { status: response.status, code: reply?.error?.code });
+        }
+        return reply;
+    }
+    function connect() {
+        session ??= exchange('/browse/session?' + new URLSearchParams({ repo, rev: info?.revisionId ?? rev, backend }), 'POST').then(
+            (reply) => { info = reply.info; return reply.id; },
+            (error) => { session = undefined; throw error; });
+        return session;
+    }
+    const operation = (op) => async ({ signal, ...params } = {}) => {
+        const body = JSON.stringify({ schema: 'query-1', op, ...params });
+        for (let attempt = 0; ; ++attempt) {
+            const opened = connect();
+            const id = await opened;
+            try { return await exchange('/browse/read?' + new URLSearchParams({ id }), 'POST', body, signal); }
+            catch (error) {
+                if (attempt || error.status !== 404) throw error;
+                if (session === opened) session = undefined;
+            }
+        }
+    };
+    return {
+        open: async () => { await connect(); return info; },
+        info: operation('info'), tree: operation('tree'), file: operation('file'), blocks: operation('blocks'),
+        close() {
+            session?.then((id) => request('/browse/session?' + new URLSearchParams({ id }), { method: 'DELETE', keepalive: true }))?.catch(() => {});
+            session = undefined;
+        },
+    };
+}
+
+const canvasProviders = { createRepositoryReader, createBrowseProvider, createProviderReader, validateLayerCut, createHttpProvider, readTranscriptPage, createReplayTranscriptProvider };
 if (typeof module === 'object' && module.exports) module.exports = canvasProviders;
 else window.S0CanvasProviders = canvasProviders;

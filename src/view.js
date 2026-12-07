@@ -7,7 +7,7 @@
 'use strict';
 
 function mountCanvasViewer(host, options = {}) {
-    const { demo, route, bundle, provider, providerPollMs = 1000, activity = false, followDwellMs = 1000 } = options;
+    const { demo, route, bundle, provider, repository, providerPollMs = 1000, activity = false, followDwellMs = 1000 } = options;
     const document = host.ownerDocument;
     const browser = document.defaultView;
     const M = browser.S0Model;
@@ -133,6 +133,79 @@ function mountCanvasViewer(host, options = {}) {
 
     // ---- state <-> hash ---------------------------------------------------------------------------------------------------------------------------
 
+    // ---- a repository, read on demand -------------------------------------------------------------------------------------------------------------
+
+    let repo;                              // the open source: its reader, what is being read and what failed
+    let repoOpening = Promise.resolve();
+
+    function connectRepository(source) {
+        const mine = repo = { source, reader: browser.S0CanvasProviders.createRepositoryReader(source, { signal: lifetime.signal }),
+            pending: new Map(), failed: new Map(), message: 'Opening the repository…' };
+        render();
+        repoOpening = (async () => {
+            const { revisionId } = await source.open({ signal: lifetime.signal });
+            const doc = M.lazyDoc(revisionId.slice(0, 12), revisionId);
+            M.addFolder(doc, '', await mine.reader.folder(''));
+            if (repo !== mine) return;
+            state.docs = [doc];
+            readHash();
+            render();
+        })().catch((error) => {
+            if (repo !== mine) return;
+            mine.message = error.message;
+            render();
+        });
+    }
+
+    function disconnectRepository() {
+        repo?.source.close?.();
+        repo = undefined;
+    }
+
+    /** Reads once and renders when it arrives. A failure stays until the reader asks again. */
+    function readOnce(key, work) {
+        const mine = repo;
+        if (!mine || mine.pending.has(key) || mine.failed.has(key)) return;
+        mine.pending.set(key, work(mine.reader)
+            .catch((error) => { mine.failed.set(key, error.message); })
+            .finally(() => {
+                mine.pending.delete(key);
+                if (repo === mine) render();
+            }));
+    }
+
+    async function listFolder(reader, doc, folder) {
+        if (!doc.lazy.folders.has(folder)) M.addFolder(doc, folder, await reader.folder(folder));
+    }
+    const needFolder = (folder) => { const doc = state.doc; readOnce(`dir:${folder}`, (reader) => listFolder(reader, doc, folder)); };
+    function needFile(path) {
+        const doc = state.doc;
+        readOnce(`file:${path}`, async (reader) => {
+            const parts = path.split('/');
+            for (let i = 1; i < parts.length; ++i) await listFolder(reader, doc, parts.slice(0, i).join('/'));
+            const file = doc.turns[0].files[path];
+            if (!file) throw new Error(`The commit has no file ${path}`);
+            if (file.text === undefined) M.addContent(doc, path, await reader.file(path, file.textId));
+        });
+    }
+
+    /** Resolves when the repository is open and nothing it was asked for is still being read. */
+    async function settled() {
+        await repoOpening;
+        while (repo?.pending.size) await Promise.all(repo.pending.values());
+    }
+
+    /** What the code pane says instead of lines, for a repository's file. */
+    function fileNote(path) {
+        if (!path) return 'Open a file from the tree.';
+        const failed = repo?.failed.get(`file:${path}`);
+        if (failed) return failed;
+        const file = turn().files[path];
+        if (file?.binary) return 'Binary file: no text to show.';
+        if (file?.oversized) return 'This file is too large to show.';
+        return file?.text === undefined ? 'Loading…' : '';
+    }
+
     function writeHash() {
         if (!route) return;
         const p = new URLSearchParams();
@@ -168,6 +241,8 @@ function mountCanvasViewer(host, options = {}) {
     }
 
     function contextLink() {
+        // A repository's document holds what has been read, so its link names the file and block, not a document to check it against.
+        if (state.doc.lazy) return '#' + new URLSearchParams({ turn: 0, ...(state.file ? { file: state.file } : {}), ...(state.block ? { block: state.block } : {}) });
         const p = new URLSearchParams({ document: state.doc.name, turn: state.turn });
         if (focusMode === 'pinned' && archivedPin) {
             p.set('pin', archivedPin);
@@ -263,8 +338,8 @@ function mountCanvasViewer(host, options = {}) {
         if (String(window.getSelection())) return;
         const path = block.path;
         const target = Ref.targetOf(M.blocksOf(state.doc, state.turn, path), block);
-        const items = [{ label: 'Copy block reference', run: () => Ref.copy(Ref.reference(path, target, block.first, block.last, turn().files[path]?.revisionId)) }];
-        const link = new URLSearchParams({ document: state.doc.name, turn: state.turn, block: block.id, file: path });
+        const items = [{ label: 'Copy block reference', run: () => Ref.copy(block.reference ?? Ref.reference(path, target, block.first, block.last, turn().files[path]?.revisionId)) }];
+        const link = new URLSearchParams({ ...(state.doc.lazy ? {} : { document: state.doc.name }), turn: state.turn, block: block.id, file: path });
         if (route) items.push({ label: 'Copy link to block', run: () => Ref.copy(new URL('#' + link, window.location.href).href) });
         Ref.menu(event, items);
     }
@@ -341,6 +416,7 @@ function mountCanvasViewer(host, options = {}) {
         if (!docs.length && !recording) problems.unshift(`No layers/turn-N.json found in ${source} (${entries.length} files read).`);
         showProblems(problems);
         if (!docs.length && !recording) return;
+        disconnectRepository();
         disconnectProvider();
         stopReplay();
         replay = recording?.replay;
@@ -1262,7 +1338,7 @@ function mountCanvasViewer(host, options = {}) {
                     readHash();
                     render();
                 } }, 'Browse available documents') : null,
-                h('p', null, 'Open a Canvas attempt folder or drop its source files here.'),
+                h('p', { role: 'status' }, repo ? repo.message : 'Open a Canvas attempt folder or drop its source files here.'),
                 demo && h('button', { class: 'btn primary', onclick: () => loadDemo(false) }, 'Load the demo')));
             return;
         }
@@ -1291,6 +1367,11 @@ function mountCanvasViewer(host, options = {}) {
     function renderTurns() {
         const turns = state.doc.turnNumbers;
         const i = turns.indexOf(state.turn);
+        if (state.doc.lazy) {
+            const { revisionId } = state.doc.lazy;
+            put(part('turns'), h('span', { class: 'muted', title: revisionId }, `commit ${revisionId.slice(0, 12)}`));
+            return;
+        }
         put(part('turns'),
             h('button', { class: 'btn icon', disabled: i <= 0, title: 'Previous turn', onclick: () => set({ turn: turns[i - 1] }) }, '◀'),
             ...turns.map((t) => {
@@ -1415,7 +1496,8 @@ function mountCanvasViewer(host, options = {}) {
     function renderNav() {
         const doc = state.doc;
         const t = turn();
-        const entries = [['code', `${t.blocks.length} blocks`]].concat(M.layerNames(doc).map((l) => [l, `${(t.layers[l] || []).length} items`]));
+        const blockCount = doc.lazy ? M.blocksOf(doc, state.turn, state.file).length : t.blocks.length;
+        const entries = [['code', `${blockCount} blocks`]].concat(M.layerNames(doc).map((l) => [l, `${(t.layers[l] || []).length} items`]));
         const onSearch = (event) => {
             state.query = event.currentTarget.value;
             put(part('nav').querySelector('.blocklist'), blockMatches());
@@ -1435,7 +1517,9 @@ function mountCanvasViewer(host, options = {}) {
 
     function blockMatches() {
         const doc = state.doc;
-        return M.findBlocks(doc, state.query || '').map((b) => {
+        // A repository's blocks arrive file by file: list the open file's.
+        const found = M.findBlocks(doc, state.query || '').filter((b) => !doc.lazy || b.paths.includes(state.file));
+        return found.map((b) => {
             const r = M.resolveId(doc, state.turn, b.id);
             return h('button', { key: b.id, class: `blockrow ${b.id === state.block ? 'on' : ''} st-${r.status}`, onclick: () => selectBlock(b.id), oncontextmenu: r.status === 'live' ? (e) => blockMenu(e, r.block) : undefined },
                 h('span', { class: 'bid' }, b.id), h('span', { class: 'bname' }, b.names[b.names.length - 1] || ''),
@@ -1448,11 +1532,13 @@ function mountCanvasViewer(host, options = {}) {
     function renderCode() {
         const doc = state.doc;
         const t = turn();
-        const paths = Object.keys(t.files).sort();
+        // A repository opens no file by itself, and does not list every path.
+        const paths = doc.lazy ? [] : Object.keys(t.files).sort();
         const sel = M.resolveId(doc, state.turn, state.block || '_');
         if (sel.block && !state.file) state.file = sel.block.path;
-        if (!paths.includes(state.file)) state.file = sel.block ? sel.block.path : paths[0];
+        if (!doc.lazy && !paths.includes(state.file)) state.file = sel.block ? sel.block.path : paths[0];
         const path = state.file;
+        if (doc.lazy && path && t.files[path]?.text === undefined) needFile(path);
         const lines = M.fileLines(doc, state.turn, path);
         const blocks = M.blocksOf(doc, state.turn, path);
         const counts = M.attachmentCounts(doc, state.turn);
@@ -1472,7 +1558,7 @@ function mountCanvasViewer(host, options = {}) {
             if (b) {
                 const c = counts.get(b.id) || {};
                 rows.push(h('div', { key: b.id, class: `blockhead ${b.id === sel.block?.id ? 'on' : ''}`, onclick: () => set({ block: b.id }), oncontextmenu: (e) => blockMenu(e, b) },
-                    h('span', { class: 'bid' }, b.id), h('span', { class: 'bname' }, b.name),
+                    h('span', { class: 'bid' }, b.fold ? '' : b.id), h('span', { class: 'bname' }, b.name),
                     h('span', { class: 'muted' }, `${b.first}-${b.last}`),
                     h('span', { class: 'badges' }, Object.entries(c).map(([l, k]) => chip(l, `${l} ${k}`, { title: `${k} ${l} anchors` })))));
             }
@@ -1482,6 +1568,8 @@ function mountCanvasViewer(host, options = {}) {
                                  onclick: holder ? () => set({ block: holder.id }) : undefined, oncontextmenu: holder ? (e) => blockMenu(e, holder) : undefined },
                 h('span', { class: 'ln' }, n), h('span', { class: 'gut' }, mark ? '●' : ''), h('code', null, text || ' ')));
         });
+        const note = doc.lazy ? fileNote(path) : '';
+        if (note) rows.push(h('p', { key: 'note', class: 'muted', role: 'status' }, note));
         const centre = part('centre');
         const prev = centre.querySelector('.code');
         const was = { file: prev?.dataset.file, block: prev?.dataset.block ?? '' };
@@ -1510,7 +1598,14 @@ function mountCanvasViewer(host, options = {}) {
     const dirToggles = new Map();
 
     function fileTree(paths, current, t, counts) {
-        const root = { dirs: new Map(), files: [] };
+        const lazy = state.doc.lazy;
+        // A repository's tree is the folders read so far; a folder not yet listed has `listed` false.
+        const listed = (folder) => {
+            const listing = lazy.folders.get(folder);
+            return { listed: Boolean(listing), files: listing?.files ?? [],
+                dirs: new Map((listing?.dirs ?? []).map((dir) => [dir.slice(folder ? folder.length + 1 : 0), listed(dir)])) };
+        };
+        const root = lazy ? listed('') : { dirs: new Map(), files: [] };
         for (const p of paths) {
             let node = root;
             for (const d of p.split('/').slice(0, -1)) {
@@ -1528,20 +1623,23 @@ function mountCanvasViewer(host, options = {}) {
             for (const [first, firstNode] of [...node.dirs].sort(([a], [b]) => (a < b ? -1 : 1))) {
                 // A chain of directories with one child each is one row (core/details/panel), as editors show compact folders.
                 let name = first, child = firstNode, full = prefix + first;
-                while (!child.files.length && child.dirs.size === 1) {
+                while (!lazy && !child.files.length && child.dirs.size === 1) {
                     const [nextName, next] = [...child.dirs][0];
                     name += `/${nextName}`; full += `/${nextName}`; child = next;
                 }
-                const open = dirToggles.has(full) ? dirToggles.get(full) : few || current.startsWith(`${full}/`);
+                const open = dirToggles.has(full) ? dirToggles.get(full) : (!lazy && few) || Boolean(current?.startsWith(`${full}/`));
                 rows.push(h('button', { key: `dir:${full}`, class: 'trow dir', style: `--depth:${depth}`, title: full, 'aria-expanded': String(open),
-                                        onclick: () => { dirToggles.set(full, !open); render(); } },
-                    h('span', { class: 'caret' }, open ? '▾' : '▸'), h('span', { class: 'tname' }, `${name}/`), h('span', { class: 'muted' }, String(size(child)))));
-                if (open) walk(child, `${full}/`, depth + 1);
+                                        onclick: () => { dirToggles.set(full, !open); repo?.failed.delete(`dir:${full}`); render(); } },
+                    h('span', { class: 'caret' }, open ? '▾' : '▸'), h('span', { class: 'tname' }, `${name}/`), h('span', { class: 'muted' }, lazy ? '' : String(size(child)))));
+                if (open && lazy && !child.listed) {
+                    needFolder(full);
+                    rows.push(h('p', { key: `wait:${full}`, class: 'trow muted', style: `--depth:${depth + 1}` }, repo?.failed.get(`dir:${full}`) ?? 'Loading…'));
+                } else if (open) walk(child, `${full}/`, depth + 1);
             }
             for (const p of node.files.slice().sort()) {
                 const k = anchored(p);
-                rows.push(h('button', { key: `file:${p}`, class: `trow file ${p === current ? 'on' : ''}`, style: `--depth:${depth}`, title: p, onclick: () => set({ file: p }) },
-                    h('span', { class: 'caret' }), h('span', { class: 'tname' }, p.split('/').pop()), h('span', { class: 'muted' }, `r${t.files[p].revision}`),
+                rows.push(h('button', { key: `file:${p}`, class: `trow file ${p === current ? 'on' : ''}`, style: `--depth:${depth}`, title: p, onclick: () => { repo?.failed.delete(`file:${p}`); set({ file: p }); } },
+                    h('span', { class: 'caret' }), h('span', { class: 'tname' }, p.split('/').pop()), t.files[p].revision === undefined ? null : h('span', { class: 'muted' }, `r${t.files[p].revision}`),
                     M.outlinerNote(t.files[p]) ? h('span', { class: 'tag' }, M.outlinerNote(t.files[p])) : null,
                     k ? h('span', { class: 'tcount', title: `${k} layer anchors in this file` }, String(k)) : null));
             }
@@ -1897,12 +1995,14 @@ function mountCanvasViewer(host, options = {}) {
             if (pendingFocusSource) state.doc = null;
             render();
         }
-        else if (!providerReader && routeHash().length > 1 && !replayFromRoute()) loadDemo(true);
+        else if (!providerReader && !repo && routeHash().length > 1 && !replayFromRoute()) loadDemo(true);
         if (activityPart && providerReader) requestActivity();
     });
 
     if (streamsPart) streamsPart.hidden = true;
-    if (provider) {
+    if (repository) {
+        connectRepository(repository);
+    } else if (provider) {
         connectProvider(pinFromRoute());
     } else if (bundle) {
         browser.fetch(bundle, { signal: lifetime.signal })
@@ -1922,6 +2022,7 @@ function mountCanvasViewer(host, options = {}) {
         lifetime.abort();
         stopReplay();
         replay = undefined;
+        disconnectRepository();
         disconnectProvider();
         renderReplay();
         unsubscribe?.();
@@ -1929,7 +2030,7 @@ function mountCanvasViewer(host, options = {}) {
         for (const name of ['problems', 'doc-select', 'load-demo', 'drop']) part(name).hidden = true;
     }
 
-    return { load, state, render, refreshProvider, destroy };
+    return { load, state, render, refreshProvider, settled, destroy };
 }
 
 function canvasBrowserRoute(browser) {
