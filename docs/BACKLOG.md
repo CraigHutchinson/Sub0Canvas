@@ -40,10 +40,6 @@ Tree-sitter reads Python, CMake, C, C++, JavaScript, HTML, CSS, JSON and Markdow
 [rollout brief](sessions/treesitter-language-rollout.md) also lists the limits met so far. Golden fixtures are retired: a future reference fixture is a generator and
 harness in this repository (AGENTS.md). Not checked: layer items attached to identities the C/C++ and JavaScript switches left unplaced.
 
-**CMake control blocks** (owner, 2026-12-07: root `if` statements are the logical blocking of a CMake file). Today the fold targets are functions, macros and
-commands of three lines or more. Add `if`, `foreach`, `while` and `block` as nested fold targets (not identity blocks), named by their opening command;
-the pinned grammar's own `queries/folds.scm` lists these nodes with `function` and `macro`.
-
 **Declared and used names** (owner, 2026-12-03): list what a block declares, and report where a call of a name occurs, for API audits and integration checks
 (R-BLK-13 and 14), on the one engine.
 

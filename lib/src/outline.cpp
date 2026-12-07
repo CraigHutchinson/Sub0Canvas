@@ -364,7 +364,7 @@ void appendOpenables(const std::vector<OutlineNode>& nodes, const std::string& p
             address = joinAddress(parent, node.name);
         const auto index = out.size();
         out.push_back({&node, address, region, parentIndex});
-        appendOpenables(node.children, node.kind == "access" ? parent : address,
+        appendOpenables(node.children, node.kind == "access" || node.kind == "control" ? parent : address,   // neither opens a scope
                         node.kind == "region" ? node.name : region, out, index);
     }
 }
@@ -570,19 +570,25 @@ std::optional<std::pair<int, int>> sourceRange(std::string_view address)
     return std::pair(first, last);
 }
 
+/// The names a fold lists. A control block names no scope, so what it holds is listed in its place.
+void labelNames(const std::vector<OutlineNode>& nodes, std::vector<std::string_view>& names)
+{
+    for (const auto& node : nodes) {
+        if (node.kind == "control") labelNames(node.children, names);
+        else if (!node.name.empty()) names.push_back(node.name);
+    }
+}
+
 std::string foldLabel(const OutlineNode& node, FoldLevel level)
 {
     if (hasFoldableBody(node.kind) || node.kind == "declaration") return node.name;
-    std::string label = node.kind + " " + node.name;
+    std::string label = node.kind == "control" ? node.name : node.kind + " " + node.name;
     if (level == FoldLevel::line || node.children.empty()) return label;
     constexpr std::size_t kMaxNames = 12;
-    std::size_t names = 0;
-    for (const auto& child : node.children) {
-        if (child.name.empty()) continue;
-        if (names < kMaxNames) label += (names == 0 ? ": " : ", ") + child.name;
-        ++names;
-    }
-    if (names > kMaxNames) label += std::format(", +{} more", names - kMaxNames);
+    std::vector<std::string_view> names;
+    labelNames(node.children, names);
+    for (std::size_t i = 0; i < names.size() && i < kMaxNames; ++i) label.append(i == 0 ? ": " : ", ").append(names[i]);
+    if (names.size() > kMaxNames) label += std::format(", +{} more", names.size() - kMaxNames);
     return label;
 }
 
@@ -655,21 +661,22 @@ public:
 
         int cursor = node.first + 1;   // a container retains its first and last lines at signature detail
         for (const auto& child : node.children) {
-            hide(node, cursor, child.first - 1, level);
+            hide(node, cursor, child.first - 1, level, false, true);
             plan(child, FoldLevel::names);
             cursor = child.last + 1;
         }
-        hide(node, cursor, beforeCloser(node.last, node.closer), level);
+        hide(node, cursor, beforeCloser(node.last, node.closer), level, false, !node.children.empty());
     }
 
     std::vector<Hidden> ranges;
     Levels* observed = nullptr;
 
 private:
-    void hide(const OutlineNode& node, int first, int last, FoldLevel level, bool allowShort = false)
+    /// `gap`: the lines are between the node's children, so its label does not list them.
+    void hide(const OutlineNode& node, int first, int last, FoldLevel level, bool allowShort = false, bool gap = false)
     {
         if ((allowShort && first > 0 && first <= last) || worthFolding(first, last))
-            ranges.push_back({first, last, std::string(addresses_.at(&node)), foldLabel(node, level), level});
+            ranges.push_back({first, last, std::string(addresses_.at(&node)), foldLabel(node, gap ? FoldLevel::line : level), level});
     }
 
     const Levels& levels_;
