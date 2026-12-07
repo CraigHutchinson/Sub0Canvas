@@ -237,7 +237,12 @@
     "session replay: views equal to live (1 = all)": {"kind": "exact", "expected": 1, "unit": "n"},
     "query viewer activity, two lanes: entries": {"kind": "exact", "expected": 2, "unit": "n"},
     "query viewer activity, two lanes: visited": {"kind": "max", "limit": 256, "unit": "n"},
-    "query viewer activity, two lanes: response bytes": {"kind": "max", "limit": 937, "unit": "B"}
+    "query viewer activity, two lanes: response bytes": {"kind": "max", "limit": 937, "unit": "B"},
+    "review inbox, one page of 100 comments: allocations": {"kind": "max", "limit": 1200, "unit": "n"},
+    "review inbox, one page of 100 comments: bytes": {"kind": "exact", "expected": 23383, "unit": "bytes"},
+    "frontier of 1 writer: bytes": {"kind": "exact", "expected": 108, "unit": "bytes"},
+    "frontier of 10 writers: bytes": {"kind": "exact", "expected": 765, "unit": "bytes"},
+    "frontier of 100 writers: bytes": {"kind": "exact", "expected": 7335, "unit": "bytes"}
   },
   "accepted": [
     {
@@ -968,6 +973,38 @@
           "from": 200,
           "to": 332.6,
           "kind": "max"
+        }
+      }
+    },
+    {
+      "date": "2026-12-07",
+      "commit": "983ec3a7ceb16f22d53001012db73a355dbdbd07",
+      "reason": "agent review package 05: review inbox cost through the handler and frontier bytes by writer count; no existing limit moves. The allocation ceiling is 1200 over a measured 1045 (GCC 15), standard libraries differ",
+      "metrics": {
+        "review inbox, one page of 100 comments: allocations": {
+          "from": null,
+          "to": 1045,
+          "kind": "max"
+        },
+        "review inbox, one page of 100 comments: bytes": {
+          "from": null,
+          "to": 23383,
+          "kind": "exact"
+        },
+        "frontier of 1 writer: bytes": {
+          "from": null,
+          "to": 108,
+          "kind": "exact"
+        },
+        "frontier of 10 writers: bytes": {
+          "from": null,
+          "to": 765,
+          "kind": "exact"
+        },
+        "frontier of 100 writers: bytes": {
+          "from": null,
+          "to": 7335,
+          "kind": "exact"
         }
       }
     }

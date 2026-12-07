@@ -14,8 +14,8 @@ namespace sub0canvas::app {
 /// `e` as one line with its newline. The error: a payload or an unknown member holding a newline, which would break the line framing.
 [[nodiscard]] std::expected<std::string, std::string> eventLine(const Event& e);
 
-/// Whole lines to events. A final line without '\n', and a line that is not an event, are errors naming the line (a caller with a torn-tail rule cuts the
-/// tail off first).
-[[nodiscard]] std::expected<std::vector<Event>, std::string> parseEventLines(std::string_view text);
+/// Whole lines to events. A final line without '\n', and a line that is not an event, are errors naming the line, counted from `firstLine` (a caller with a
+/// header or a torn-tail rule passes the lines after the one and before the other).
+[[nodiscard]] std::expected<std::vector<Event>, std::string> parseEventLines(std::string_view text, std::size_t firstLine = 1);
 
 }  // namespace sub0canvas::app

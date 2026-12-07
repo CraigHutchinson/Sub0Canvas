@@ -1,13 +1,13 @@
 # Follow-up session: the review round across two clones
 
 Backlog: item 7. Design: [AGENT_REVIEW.md](../../AGENT_REVIEW.md) sections 5 and 6; [AUTHORING.md](../../AUTHORING.md) section 1. Package 08 of
-[the agent review work](README.md). Needs package 06.
+[the agent review work](README.md). Package 06 is built.
 
 ## Goal
 Show that a comment made in one clone reaches an agent working in another, then close the agent review work.
 
 ## Left
-Read first: the "As built" paragraphs of AGENT_REVIEW, package 06's working notes, `.githooks/pre-push`.
+Read first: the "As built" paragraphs of AGENT_REVIEW, `.githooks/pre-push`.
 
 * Two clones and a local bare repository, with explicit refspecs for fetch and push (git's defaults carry none of `refs/sub0canvas/`), without force. Both sides
   comment before either fetches; the agent's inbox shows the late comment; the owner verifies or reopens.

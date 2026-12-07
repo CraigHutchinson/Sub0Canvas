@@ -4,12 +4,15 @@
 #include "bench_support.hpp"
 #include "bench_runner.hpp"
 
+#include "sub0canvas/frontier.hpp"
 #include "sub0canvas/inbox.hpp"
+#include "sub0canvas/review_commands.hpp"
 #include "sub0canvas/store.hpp"
 
 #include <functional>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace sub0canvas;
@@ -121,6 +124,34 @@ void runInboxBenchmarks(sub0bench::BenchRunner& runner, const std::size_t& alloc
             auto in = reader.inbox("sub500");
             ankerl::nanobench::doNotOptimizeAway(in);
         });
+    }
+
+    // What a review inbox costs through the `review-1` handler (AGENT_REVIEW.md sections 2 and 6): one page of 100 comments by another actor. The bytes are what
+    // an agent reads; the allocations are the handler's own work on a warm reader.
+    {
+        StoreOptions o;
+        o.writer = {"bench", "person/owner"};
+        o.clock = [] { return std::string{"2026-01-01T00:00:00Z"}; };
+        (void)registerSubscriptionReducers(o.registry);
+        Store store(std::move(o));
+        ReviewCommands owner(store, "person/owner"), agent(store, "agent/worker");
+        for (int n = 0; n < 100; ++n)
+            (void)owner.handle(R"({"op":"comment","key":"c)" + std::to_string(n) + R"(","body":"Please name the overflow case."})");
+        (void)agent.handle(R"({"op":"subscribe","sub":"worker"})");
+        const std::string request = R"({"op":"inbox","sub":"worker","limit":100})";
+        (void)agent.handle(request);   // builds the index
+        const std::size_t before = allocations;
+        const std::string page = agent.handle(request);
+        runner.metric("review inbox, one page of 100 comments: allocations", static_cast<double>(allocations - before), "n", MetricKind::max);
+        runner.metric("review inbox, one page of 100 comments: bytes", static_cast<double>(page.size()), "bytes");
+    }
+
+    // A frontier lists every writer a reader has seen, and travels on each `sub.ack@2` and last inbox page: its bytes grow with the writers (DECISIONS.md 9).
+    for (const auto& [writers, name] : {std::pair{1, "frontier of 1 writer: bytes"}, std::pair{10, "frontier of 10 writers: bytes"},
+                                        std::pair{100, "frontier of 100 writers: bytes"}}) {
+        Frontier frontier;
+        for (int w = 0; w < writers; ++w) frontier.raise({"0123456789abcdef", "agent/w" + std::to_string(1000 + w)}, 100000);
+        runner.metric(name, static_cast<double>(frontier.toJson().size()), "bytes");
     }
 
     // The same read through a warm reader: the index is built once, a read costs its events.

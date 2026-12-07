@@ -21,8 +21,8 @@ test('workspace file resolution rejects absolute and escaping paths', async () =
 });
 
 test('workspace file resolution accepts a real file under the root', async () => {
-    const resolved = await resolveWorkspaceFile(workspaceRoot, 'vscode-canvas-proof.html');
-    assert.equal(await realpath(join(resolved.root, resolved.file)), await realpath(join(workspaceRoot, 'vscode-canvas-proof.html')));
+    const resolved = await resolveWorkspaceFile(workspaceRoot, 'fixtures/samples/vscode-canvas-proof.html');
+    assert.equal(await realpath(join(resolved.root, resolved.file)), await realpath(join(workspaceRoot, 'fixtures/samples/vscode-canvas-proof.html')));
 });
 
 test('fold tool refuses to fold a file that does not exist yet', async () => {
@@ -33,17 +33,17 @@ test('fold tool refuses to fold a file that does not exist yet', async () => {
 });
 
 test('fold tool rejects invalid levels, budgets, and source ranges', async () => {
-    const fold = (fields) => foldWorkspaceFiles({ workspaceRoot, files: ['vscode-canvas-proof.html'], ...fields });
+    const fold = (fields) => foldWorkspaceFiles({ workspaceRoot, files: ['fixtures/samples/vscode-canvas-proof.html'], ...fields });
     await assert.rejects(fold({ level: 'unknown' }), FoldToolError);
     await assert.rejects(fold({ budget: -1 }), FoldToolError);
     await assert.rejects(fold({ reveal: '24-12' }), FoldToolError);
     await assert.rejects(fold({ reveal: '0-12' }), /positive/);
-    await assert.rejects(fold({ files: ['vscode-canvas-proof.html', 'vscode-canvas-proof.html'] }), FoldToolError);
+    await assert.rejects(fold({ files: ['fixtures/samples/vscode-canvas-proof.html', 'fixtures/samples/vscode-canvas-proof.html'] }), FoldToolError);
 });
 
 test('fold tool returns a revealed source range and folded JavaScript scopes', async (t) => {
     if (!exe) return t.skip('build the sub0canvas_app target');
-    const result = await foldWorkspaceFiles({ workspaceRoot, files: ['vscode-canvas-proof.html'], reveal: '15-55' });
+    const result = await foldWorkspaceFiles({ workspaceRoot, files: ['fixtures/samples/vscode-canvas-proof.html'], reveal: '15-55' });
     assert.match(result, /River Walk Notes/);
     assert.match(result, /function (stopMinutes|totalMinutes|routeName)/);
     assert.match(result, /[0-9]+-[0-9]+\|/);
@@ -53,11 +53,11 @@ test('fold tool composes multiple files under one workspace budget', async (t) =
     if (!exe) return t.skip('build the sub0canvas_app target');
     const result = await foldWorkspaceFiles({
         workspaceRoot,
-        files: ['vscode-canvas-proof.html', 'README.md'],
+        files: ['fixtures/samples/vscode-canvas-proof.html', 'README.md'],
         budget: 16_000,
         reveal: '15-40',
     });
-    assert.match(result, /=== vscode-canvas-proof\.html ===/);
+    assert.match(result, /=== fixtures\/samples\/vscode-canvas-proof\.html ===/);
     assert.match(result, /=== README\.md ===/);
     assert.match(result, /River Walk Notes/);
 });
@@ -97,7 +97,7 @@ test('fold tool accepts an option-like filename without treating it as an option
 
 test('a zero budget returns the minimal fold instead of the full source', async (t) => {
     if (!exe) return t.skip('build the sub0canvas_app target');
-    const result = await foldWorkspaceFiles({ workspaceRoot, files: ['vscode-canvas-proof.html'], level: 'full', budget: 0 });
+    const result = await foldWorkspaceFiles({ workspaceRoot, files: ['fixtures/samples/vscode-canvas-proof.html'], level: 'full', budget: 0 });
     assert.match(result, /1-63\| budget/);
     assert.match(result, /workspace view budget 0 bytes/);
     assert.doesNotMatch(result, /<!doctype html>/);
