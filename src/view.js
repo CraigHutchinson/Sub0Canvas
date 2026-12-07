@@ -8,6 +8,7 @@
 
 function mountCanvasViewer(host, options = {}) {
     const { demo, route, bundle, provider, repository, providerPollMs = 1000, activity = false, followDwellMs = 1000 } = options;
+    const request = options.fetch ?? ((...args) => browser.fetch(...args));
     const document = host.ownerDocument;
     const browser = document.defaultView;
     const M = browser.S0Model;
@@ -2127,7 +2128,7 @@ function mountCanvasViewer(host, options = {}) {
     } else if (provider) {
         connectProvider(pinFromRoute());
     } else if (bundle) {
-        browser.fetch(bundle, { signal: lifetime.signal })
+        request(bundle, { signal: lifetime.signal })
             .then((r) => { if (!r.ok) throw new Error(`${r.status} ${r.statusText}`); return r.json(); })
             .then((entries) => load(entries, 'bundle'))
             .catch((e) => {

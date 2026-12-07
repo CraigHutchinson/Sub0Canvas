@@ -1,3 +1,4 @@
+import './local-session.js';
 import './block-reference.js';
 import './fold-model.js';
 import { setupSavedViews } from './saved-views.mjs';
@@ -62,7 +63,7 @@ function button(label, callback) {
 }
 
 async function run(request, mode = value('mode')) {
-    const response = await fetch('/fold-lab/run', {
+    const response = await S0Session.fetch('/fold-lab/run', {
         method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...request, mode }),
     });
     const result = await response.json();
@@ -526,7 +527,7 @@ function setup() {
 }
 
 try {
-    const response = await fetch('/fold-lab/capabilities');
+    const response = await S0Session.fetch('/fold-lab/capabilities');
     if (!response.ok) throw new Error('Start the local Canvas server to load the folding lab.');
     capabilities = await response.json();
     setup();

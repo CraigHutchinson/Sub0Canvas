@@ -1,3 +1,4 @@
+import '../src/local-session.js';
 import { createReader, MAX_FRAME, WINDOW } from './reader.mjs';
 import { openReference } from './reference.mjs';
 import { openJSON } from './json.mjs';
@@ -47,7 +48,7 @@ async function start() {
     const source = params.get('frame') || (mode === 'json' ? '../out/wasm/outline.json' : '../out/wasm/outline.bin');
     const timing = {};
     let t = performance.now();
-    const response = await fetch(sameOriginURL(source, page), { redirect: 'error' });
+    const response = await S0Session.fetch(sameOriginURL(source, page), { redirect: 'error' });
     const server = response.headers.get('server-timing');
     if (server?.startsWith('git-outline;dur=')) timing.gitProducerMs = Number(server.slice('git-outline;dur='.length));
     const bytes = await readFrameResponse(response);

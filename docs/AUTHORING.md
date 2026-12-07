@@ -53,8 +53,8 @@ short view. The rule (R-AUTH-1): **a view is bounded by attention, not by the da
   It speaks **JSON lines over stdio**, LSP-like: each request is a command (an event to append, R-BB-8) or a query (an inbox, a view, a range of
   history). The library stays pure; the executable does the I/O (files, the clock, running checks).
 * **The bridge** (`tools/serve.mjs`, Node, no dependencies, grown from today's static and git-backed server; provisional until Fabric W4's native HTTP front replaces it, [DECISIONS.md](DECISIONS.md) section 5) serves the page, forwards requests to the
-  process, and pushes updates to the page as server-sent events. It binds `127.0.0.1` only and requires a per-session token in every request, so
-  another local web page cannot drive it.
+  process, and pushes updates to the page as server-sent events. It binds `127.0.0.1` only and requires a per-session token, printed in the link to open, on every
+  request that reads or runs something, so another local process or web page cannot drive it; without the token it sends only the viewer's own files.
 * **Why not a JavaScript store**: the store's rules (identity, reconciliation by key, claims) must have one implementation, or the viewer and the
   squad would disagree. The C++ library is it; the viewer stays a renderer of views. The same `serve` process is E1's editor server later.
 * **The viewer keeps working read-only from `file://`** (today's mode: open a folder of snapshots). Authoring needs the server.

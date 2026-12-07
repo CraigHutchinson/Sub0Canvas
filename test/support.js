@@ -39,7 +39,25 @@ async function startCanvasServer(t, exe, env = {}) {
         }
     });
     const [output] = await once(server.stdout, 'data', { signal: AbortSignal.timeout(5000) });
-    return /http:\/\/127\.0\.0\.1:\d+/.exec(output.toString())[0];
+    const [, origin, token] = /(http:\/\/127\.0\.0\.1:\d+)\/index\.html#token=([\w-]+)/.exec(output.toString());
+    authorize(origin, token);
+    return origin;
+}
+
+// A test is a client that holds the link: its requests to a server it started carry that server's token, as the pages' do.
+const tokens = new Map();
+function authorize(origin, token) {
+    if (!tokens.size) {
+        const send = globalThis.fetch;
+        globalThis.fetch = (input, init = {}) => {
+            const held = tokens.get(new URL(input).origin);
+            if (!held) return send(input, init);
+            const headers = new Headers(init.headers);
+            headers.set('x-sub0canvas-token', held);
+            return send(input, { ...init, headers });
+        };
+    }
+    tokens.set(origin, token);
 }
 
 module.exports = { readEntries, readTree, builtTool, startCanvasServer };

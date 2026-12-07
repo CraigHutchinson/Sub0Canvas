@@ -61,7 +61,7 @@ function startServer() {
     const child = spawn(process.execPath, [join(root, 'tools', 'serve.mjs'), '0'], { env: { ...process.env, PORT: '0' }, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
     return new Promise((resolve, reject) => {
         const timer = setTimeout(() => reject(new Error('tools/serve.mjs printed no port in 20 s')), 20000);
-        child.stdout.on('data', (d) => { const m = String(d).match(/:(\d+)\//); if (m) { clearTimeout(timer); resolve({ port: m[1], stop: () => child.kill() }); } });
+        child.stdout.on('data', (d) => { const m = String(d).match(/:(\d+)\/\S*#token=([\w-]+)/); if (m) { clearTimeout(timer); resolve({ port: m[1], token: m[2], stop: () => child.kill() }); } });
         child.on('exit', (c) => reject(new Error(`tools/serve.mjs exited (${c})`)));
     });
 }
@@ -139,7 +139,7 @@ export async function main(argv) {
         for (const scope of scopes) {
             scopeInfo[scope] = { bundleBytes: statSync(files[scope]).size };
             const rel = relative(root, files[scope]).replace(/\\/g, '/');
-            await measureScope(browserRun.cdp, scope, `http://127.0.0.1:${server.port}/index.html?bundle=${encodeURIComponent('/' + rel)}`, args, benchmarks, scopeInfo, log);
+            await measureScope(browserRun.cdp, scope, `http://127.0.0.1:${server.port}/index.html?bundle=${encodeURIComponent('/' + rel)}#token=${server.token}`, args, benchmarks, scopeInfo, log);
         }
     } finally { browserRun?.stop(); server.stop(); }
 

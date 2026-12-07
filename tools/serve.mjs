@@ -2,7 +2,10 @@
 // A zero-dependency server for the viewer, for browsers or tools that will not run scripts from file://, and a snapshot backend.
 // Usage: node tools/serve.mjs [port]  (0 picks a free port)
 //
-//   /<file>                         the viewer's files (never .git/)
+// It listens on loopback and prints the link to open. The link carries this run's token, which every route below and every built file takes
+// (tools/guard.mjs); without it the server sends only the viewer's own files.
+//
+//   /<file>                         the viewer's files, and built output under out/{wasm,mirror,k0} with the token
 //   /snapshot?repo=NAME&paths=a,b[&rev=REV][&history=N][&max-files=N][&worktree=1]
 //                                   a bundle made from a local git repository by `sub0canvas snapshot` (app/): nothing is written to disk.
 //                                   Open it with index.html?bundle=<that URL, encoded>.
@@ -20,7 +23,7 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
-import { join, normalize, extname, dirname, resolve } from 'node:path';
+import { join, extname, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { json, invoke, ownOrigin, readBody, repositoryPath, run, scopedPaths, validRevision } from './local-json.mjs';
 import { savedViewRoutes } from './saved-views.mjs';
@@ -28,6 +31,7 @@ import { foldLabRoutes } from './fold-lab.mjs';
 import { browseRoutes } from './browse.mjs';
 import { eventProviderRoute } from './event-provider.mjs';
 import { repositories } from './repos.mjs';
+import { createGuard, dataRoute, fileOf } from './guard.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const port = Number(process.env.PORT ?? process.argv[2] ?? 8765);
@@ -120,12 +124,13 @@ const liveProvider = eventProviderRoute(process.env.SUB0CANVAS_SCOPE_ROOT
         ...(liveFeeds ? ['--feeds', liveFeeds] : []),
         ...(liveSourceScope ? ['--source-scope', liveSourceScope] : [])] : null, executable);
 
-createServer(async (req, res) => {
-    const url = new URL(req.url, 'http://x');
-    // A page on another site can make the browser send requests here; checking Host stops DNS rebinding from reading what this server answers.
-    if (!/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(req.headers.host ?? '')) { res.writeHead(403).end(); return; }
-    // The routes that start a process or change state answer this viewer's own pages only; the event provider says so in its own envelope.
-    if (/^\/(fold-lab|fold|browse|outline|snapshot)(\/|$)/.test(url.pathname) && !ownOrigin(req)) { res.writeHead(403).end(); return; }
+const guard = createGuard();
+
+function refuse(res, status, code, message) {
+    json(res, status, { ok: false, error: { code, field: '', message } });
+}
+
+async function route(req, url, res) {
     if (url.pathname === '/fold-lab/views' || url.pathname === '/fold-lab/views/events') { await savedViews(req, url, res); return; }
     if (url.pathname.startsWith('/fold-lab/')) { await foldLab(req, url, res); return; }
     if (url.pathname === '/event-provider/archive') { await archiveProvider(req, res); return; }
@@ -134,12 +139,29 @@ createServer(async (req, res) => {
     if (url.pathname === '/fold') { await fold(req, res); return; }
     if (url.pathname === '/outline') { await outline(req, url, res); return; }
     if (url.pathname === '/snapshot' || url.pathname === '/snapshot/repos') { await snapshot(url, res); return; }
-    const rel = normalize(decodeURIComponent(url.pathname)).replace(/^[\\/]+/, '') || 'index.html';
-    if (rel.startsWith('..') || /^\.git([\\/]|$)/.test(rel)) { res.writeHead(403).end(); return; }
+    sendText(res, 404, 'not found');
+}
+
+async function file(req, rel, res) {
+    if (!rel || (req.method !== 'GET' && req.method !== 'HEAD') || !guard.mayRead(req, rel)) return sendText(res, 404, 'not found');
     try {
         const body = await readFile(join(root, rel));
-        res.writeHead(200, { 'content-type': types[extname(rel)] ?? 'text/plain; charset=utf-8', 'cache-control': 'no-store' }).end(body);
+        res.writeHead(200, { 'content-type': types[extname(rel)] ?? 'text/plain; charset=utf-8' }).end(body);
     } catch {
-        res.writeHead(404).end('not found');
+        sendText(res, 404, 'not found');
     }
-}).listen(port, '127.0.0.1', function () { console.log(`sub0canvas on http://127.0.0.1:${this.address().port}/`); });
+}
+
+const server = createServer(async (req, res) => {
+    // The path as the request spells it: `new URL` would resolve `..` before it could be refused.
+    const [raw] = req.url.split('?', 1);
+    const rel = fileOf(raw);
+    guard.headers(res, rel);
+    if (!guard.ownHost(req, server.address().port)) return refuse(res, 403, 'not-authorized', 'This server answers its own address only.');
+    const url = URL.parse(req.url, 'http://x');
+    if (!url || !dataRoute.test(url.pathname)) return file(req, rel, res);
+    if (!ownOrigin(req)) return refuse(res, 403, 'not-authorized', 'This server answers its own pages only.');
+    if (!guard.authorized(req)) return refuse(res, 401, 'not-authorized', 'Open the link the server printed when it started.');
+    await route(req, url, res);
+});
+server.listen(port, '127.0.0.1', () => console.log(`sub0canvas on http://127.0.0.1:${server.address().port}/index.html#token=${guard.token}`));

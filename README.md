@@ -96,15 +96,23 @@ The library's producer (`layeredJson`, `sub0canvas snapshot`) writes the rows ma
 ```bash
 npm test             # node:test, no dependencies (Node 20+)
 npm run fixtures     # regenerate every generated fixture (fixtures:demo, fixtures:mirror; fixtures/README.md)
-npm run serve        # http://127.0.0.1:8765: needed for ?bundle=<url> (a JSON array of {path, text}, as `npm run mirror -- canvas` writes),
+npm run serve        # prints the link to open: needed for ?bundle=<url> (a JSON array of {path, text}, as `npm run mirror -- canvas` writes),
                      # the live and archive providers, the Git browser, the folding lab, and browsers that refuse scripts from file://
 node tools/screenshots.mjs   # regenerate the Web demo screenshots with headless Edge or Chrome
 ```
+
+### The local server
+
+`npm run serve` listens on this machine only and prints a link such as `http://127.0.0.1:8765/index.html#token=...`. **Open that link**; the tab keeps the
+token, so the other `127.0.0.1:8765` addresses on this page then work in it. The token is new on every start. Without it the server sends only the
+viewer's own files: reading a repository or a store, running a command and reading built output under `out/` all need it, from this server's own pages.
 
 | Path | What it is |
 |---|---|
 | `src/model.js` | Pure model: loading, validation, a per-turn index (live and retired blocks, anchors keyed by the block they *resolve* to through merges), and the queries (`attachedTo`, `fanOut`, `blockHistory`, `itemTrace`, `duplicateGroups`, `unify`, `previewFix`). It is a classic script and a CommonJS module, so the page and the tests load the same file. |
 | `src/view.js` | The page: plain DOM, re-rendered from one state object kept in the URL hash. |
+| `src/boot.js`, `src/local-session.js` | What `index.html` opens from its address, and the local server's token in a page. |
+| `tools/serve.mjs`, `tools/guard.mjs` | The local server, and what it answers to whom. |
 | `src/extensions.js` | [Data-only viewer extensions](docs/EXTENSIONS.md) for pages and panels. |
 | `tools/gen-fixtures.mjs` | The demo story in four turns, with block lines computed from the source text: a SYMBOL edit, a batch regex fix, a rename, a whole-file rewrite with a signature change, a merge, an orphan, a revival, a 1-N issue (8 anchors, 2 files), duplicate review notes, and prose and decision layers. |
 | `tools/mirror/` | The synthetic mirror: a seeded, invented project with real-world repository shape, a topic of pull requests and its exact truth, as a git repository, a canvas, a data source or a forge plan ([docs/MIRROR.md](docs/MIRROR.md)). `npm run mirror -- <mode>`. |

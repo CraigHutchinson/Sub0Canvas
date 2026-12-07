@@ -24,14 +24,14 @@ const shots = {
 };
 
 const server = spawn(process.execPath, [join(root, 'tools', 'serve.mjs'), '0'], { env: { ...process.env, PORT: '0' }, stdio: ['ignore', 'pipe', 'inherit'] });
-const port = await new Promise((resolve) => server.stdout.on('data', (d) => { const m = String(d).match(/:(\d+)\//); if (m) resolve(m[1]); }));
+const [, port, token] = await new Promise((resolve) => server.stdout.on('data', (d) => { const m = String(d).match(/:(\d+)\/\S*#token=([\w-]+)/); if (m) resolve(m); }));
 const out = join(root, 'docs', 'screenshots');
 mkdirSync(out, { recursive: true });
 const profile = mkdtempSync(join(tmpdir(), 'sub0canvas-shot-'));
 try {
     for (const [name, hash] of Object.entries(shots)) {
         execFileSync(browser, ['--headless=new', '--disable-gpu', '--hide-scrollbars', `--user-data-dir=${profile}`, '--force-color-profile=srgb',
-            '--window-size=1440,900', '--virtual-time-budget=2000', `--screenshot=${join(out, name + '.png')}`, `http://127.0.0.1:${port}/index.html${hash}`],
+            '--window-size=1440,900', '--virtual-time-budget=2000', `--screenshot=${join(out, name + '.png')}`, `http://127.0.0.1:${port}/index.html#token=${token}${hash.replace('#', '&')}`],
             { stdio: 'ignore' });
         console.log(`docs/screenshots/${name}.png`);
     }
