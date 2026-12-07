@@ -23,7 +23,7 @@ int main()
                                 "    int count;\n};\nenum class Mode {\n    live,\n};\n}\n";
         const auto blocks = languages.outline("engine.cpp", cpp);
         const auto folds = languages.outline("engine.cpp", cpp, OutlineDetail::foldTargets);
-        CHECK(blocks.nodes.size() == 1 && blocks.nodes.front().qualifiedName == "run");
+        CHECK(blocks.nodes.size() == 1 && blocks.nodes.front().qualifiedName == "demo::Engine::run");   // qualified by its namespace and class
         CHECK(wellFormed(folds, cpp));
         CHECK_EQ(folds.nodes.size(), std::size_t{3});
         if (folds.nodes.size() == 3) {
@@ -42,7 +42,7 @@ int main()
                     const auto& privateMembers = engine.children[1];
                     CHECK(publicMembers.kind == "access" && publicMembers.name == "public" && publicMembers.last == 8);
                     CHECK(publicMembers.children.size() == 2 && publicMembers.children[0].kind == "declaration"
-                          && publicMembers.children[0].name == "start" && publicMembers.children[1].qualifiedName == "run");
+                          && publicMembers.children[0].name == "start" && publicMembers.children[1].qualifiedName == "demo::Engine::run");
                     CHECK(privateMembers.kind == "access" && privateMembers.children.size() == 1
                           && privateMembers.children.front().name == "count");
                 }

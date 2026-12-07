@@ -49,7 +49,7 @@ the viewer outputs and the benchmark metrics were untouched. The faults, one com
 | a brace or signature inside `/* */` (R-BLK-5) | `braces@2` | block comments blanked before the scan, across lines. The section 2 probe (a `{` in a comment, then two functions) did **not** reproduce: depth is relative, so a stray `{` before a function is tolerated. The fault that does reproduce is a `{` or `}` inside a comment within a function: the function never closes, so it and every later function vanish (four such cases failed before the fix). No file of the repository had it, so no output changed |
 | names (R-BLK-4) | `braces@3` | generics (Rust, TypeScript), functions bound to a name (arrow functions, function expressions, typed bindings, assigned C++ lambdas), Go receivers (`Parser::Term`, so a method and a free function of one name stay two blocks) and Go type parameters, C++ `operator<` and friends. Over the repository the only output changes are about 19 distinct blocks that had an empty name and now have one; no block appears or disappears, no span moves |
 | decorators (R-BLK-6) | `indent@2` | the `@name` lines directly above a `def` are inside the node (`first`); `FoldRegion::first` stays the signature line (views and SYMBOL unchanged) and `spanFirst` is the whole span, which the block index uses. No Python file of the repository carries a decorator, so no output changed |
-| a definition whose line holds no `;` (R-BLK-3, 2026-12-01) | `braces@4` | a function on one line was a block only if the line held a `;`, so `function none() {}`, `void f() {}`, `fn none() {}` and `func None() {}` were no block: not listed, not addressable by name, no identity. Python (`def f(): pass`) was already right. A line is now also a definition when what lies between its parameter list and a brace pair that ends it reads as a function header (qualifiers, a return type, `throws`, an arrow); the body's content does not matter. The same holds for a `{}` or `{ ... }` alone on the line under its signature. A line that was a block before still is. A property bound to a function (`onClose: () => {`) is now named `onClose`, not `onClose:`. The fix is in the outline, not the fold policy: these blocks have nothing to hide, so `foldRegions` without `all` and the folded views do not select them. Over the C-like, JavaScript and Python sources of this repository, Sub0Platform and simdjson (old against new, same files) 6 blocks appear, all functions with empty bodies, and none disappears. A one-line constructor with a member initialiser list and no `;` is left out for now ([DECISIONS.md](DECISIONS.md) section 9) |
+| a definition whose line holds no `;` (R-BLK-3, 2026-12-01) | `braces@4` | a function on one line was a block only if the line held a `;`, so `function none() {}`, `void f() {}`, `fn none() {}` and `func None() {}` were no block: not listed, not addressable by name, no identity. Python (`def f(): pass`) was already right. A line is now also a definition when what lies between its parameter list and a brace pair that ends it reads as a function header (qualifiers, a return type, `throws`, an arrow); the body's content does not matter. The same holds for a `{}` or `{ ... }` alone on the line under its signature. A line that was a block before still is. A property bound to a function (`onClose: () => {`) is now named `onClose`, not `onClose:`. The fix is in the outline, not the fold policy: these blocks have nothing to hide, so `foldRegions` without `all` and the folded views do not select them. Over the C-like, JavaScript and Python sources of this repository, Sub0Platform and simdjson (old against new, same files) 6 blocks appear, all functions with empty bodies, and none disappears. A one-line constructor with a member initialiser list and no `;` was left out; the C++ tree-sitter provider makes it a block (4.5, [DECISIONS.md](DECISIONS.md) section 12) |
 
 **Cost, and the lesson.** The first pre-push performance gate blocked the push: against the committed baseline the D0 commits made `foldRegions C++ 1e5 lines` +90%, Python +15% and `index cold build 1e5 lines` +12.5% (an interleaved `compare` against the build before D0 reproduced it). The
 cost was in how the seam was written, not in what it computes: whole-vector copies and a character walk in the block-comment pass, a `std::string` copy and an `istringstream` split per text, a `std::string` per character of a signature line. The fix was one change: the providers read
@@ -192,7 +192,7 @@ state before this decision. The time budget is to be set again against cached or
 **Decided (owner, 2026-12-03; [DECISIONS.md](DECISIONS.md) 12):** tree-sitter is the default and only outliner. It is built privately into Canvas for Python (7.10) and [CMake](GIT_SOURCE.md#squad-dogfood-and-workspace-probe). Each language is a pinned grammar and a mapping from syntax nodes to Canvas blocks, over one engine; upstream queries are reused where they cover the
 kinds. Where sections 4.1 to 4.4 design hand-written providers, this replaces them.
 
-C and C++ are next. The [rollout brief](sessions/treesitter-language-rollout.md) has the order, the risks and the download approval and its licence check.
+C and C++ are outlined by it since 2026-12-07 (below). The [rollout brief](sessions/treesitter-language-rollout.md) has the order, the risks and the download approval and its licence check.
 
 The shared engine (`treesitter_engine.hpp`) owns the parse, the cursor walk and the per-thread parser. Each language is a projection plus data: the
 leading comment and import runs are a `LeadingSyntax` value, and recovery belongs to the projection of its family. Parser state is reused on each
@@ -200,7 +200,7 @@ outlining thread. A comparison with per-call parser allocation produced the same
 inputs from 7.10.
 
 **The C-family provider** (`c_family_provider.cpp`, `treesitter-c@1` and `treesitter-cpp@1`, grammars tree-sitter-c v0.24.2 and tree-sitter-cpp v0.23.4,
-both MIT) is built into the blocks module and is not registered by default yet: C and C++ still use `braces@5` until the switch below. It names
+both MIT) is built into the blocks module and is the default for C and C++ (`.h` is read as C++). It names
 a definition by its declarator, so a constructor with a member initialiser list is named by its class and starts at its declaration line in every
 layout, where `braces@5` takes the line above a lone `{` and names it after the last initialiser. Qualified names carry the enclosing namespaces and
 classes (`io::Reader::Reader`); a template scope is written without its arguments (`store::Box<T>::get` reads `store::Box::get`), and a conversion
@@ -226,14 +226,16 @@ whose span stays right, and the files where some were lost while the outline sai
 `braces@5` loses 12 to 142 files silently in the same arms, partly because it disagrees with the intact tree-sitter outline before any damage. No cutter
 of our own is needed for C-like text: the grammar's own recovery keeps damage within the braces around it.
 
-**Identity migration gate** (R-BLK-10, 4.6): every file indexed with the default registry, then the same bytes with C and C++ on tree-sitter and `.h` read
-as C++. This repository's 218 tracked C and C++ files: 1,660 carried, 314 added, 178 unplaced, none retired. The unplaced rows are `braces@5` phantoms:
-119 statements inside a function body (`CHECK_EQ(x, {...});`, `push_back({...})`), 43 declarations ending in `;` with a braced default, 5 lines of an
-initialiser list named as constructors, and 11 others (6 `constexpr` table initialisers, and 5 methods of a calculator held in a raw-string test fixture). A bounded sample of a private monorepo (503 files, 5.3 MB, every 25th tracked C and C++ file of three source roots): 4,858 carried, 449
+**Identity migration gate** (R-BLK-10, 4.6): every file indexed with C and C++ on `braces@5` and `.h` read as C, then the same bytes with the default
+registry. This repository's 218 tracked C and C++ files at the switch (2026-12-07): 1,641 carried, 332 added, 191 unplaced, none retired; 99 of the
+unplaced are in two files, `test_store.cpp` (79) and `outline.cpp` (20). An earlier run on the tree of 2026-12-04 (1,660 carried, 314 added, 178
+unplaced) sorted every unplaced row as a `braces@5` phantom: 119 statements inside a function body (`CHECK_EQ(x, {...});`, `push_back({...})`), 43
+declarations ending in `;` with a braced default, 5 lines of an initialiser list named as constructors, and 11 others (6 `constexpr` table initialisers,
+and 5 methods of a calculator held in a raw-string test fixture). A bounded sample of a private monorepo (503 files, 5.3 MB, every 25th tracked C and C++ file of three source roots): 4,858 carried, 449
 added, 414 unplaced, none retired; the unplaced are 287 statements inside functions, 102 initialiser lines, 12 in partial files, 2 declarations and 11
 others (array initialisers, an immediately invoked lambda, code inside a raw string). The added identities are mostly the constructors `braces@5`
 misnamed or missed and one-line `TEST` and lambda blocks. Reading `.h` with the C grammar left 1,263 unplaced on that sample, because C++ headers do
-not parse as C; the switch maps `.h` to C++ ([DECISIONS.md](DECISIONS.md) section 9).
+not parse as C, so `.h` maps to C++ ([DECISIONS.md](DECISIONS.md) section 9).
 
 **Cost.** One machine, GCC 15 `-O2`, one thread, two runs of the private sample: cold outline 0.011 ms median per file for `braces@5` against 0.93 ms
 for tree-sitter (p95 0.12 against 15 ms, worst 1.3 against 134 to 181 ms; 16 ms against 1.7 s for all 5.3 MB); a repeated fold view of unchanged bytes,
@@ -242,9 +244,12 @@ which reuses the thread's retained tree, 0.023 against 0.135 ms median (p95 0.22
 cold medians are 0.015 against 1.7 ms. Incremental reparsing is not built. The grammar objects are 3.4 MB (C++) and 0.6 MB (C) of code at `-O2`; a static
 link pulls them only when the provider is referenced. The Sub0Perf rows (`C++ outliner`) time the same comparison on generated files.
 
-**The switch.** `test_blocks`, `test_folding`, `test_edits`, `test_doc_layers` and the benchmark metrics hold expectations written for `braces@5`
-(unqualified method names, unnamed initialiser-list constructors, `braces@5` in `index.outliners`), and the mock attempts hold its outlines; the registry
-change moves them and regenerates the attempts, with the diff reviewed by hand.
+**The switch** (2026-12-07). The registry maps `c` and `cpp` to the providers and `.h` to `cpp`. `braces@5` keeps serving `.mm` and files of no known
+language; its C++-only paths (access sections as blocks, the namespace header continued on a `:` line) are gone. What moved: method names are qualified
+(`demo::Engine::run`), constructors with an initialiser list are blocks named by their class, on one line too, and `index.outliners` records
+`treesitter-cpp@1`. In the regenerated mock attempts every C and C++ block keeps its identity; the calculator attempts gain one block, the one-line
+constructor `calc::Parser::Parser`, and one `added` event, and no issue or anchor moved. The benchmark byte and allocation rows grew by the longer names
+(block counts are unchanged).
 
 #### Declared and used names (owner, 2026-12-03; reviewed 2026-12-04, not built)
 
@@ -268,7 +273,7 @@ Two lists from the same parse, derived and never stored as truth (R-BLK-13 and 1
 macro, a string, reflection or a function pointer can all hide a use. The answer names the files not read reliably, and the limits are stated with it.
 Resolving a name to its definition is not part of this; a compiler index could be a later provider.
 
-**What it needs first.** C and C++ in the product: while they use `braces@5` an answer must call every such file unreadable. In the engine: a second projection
+**What it needs first.** In the engine: a second projection
 beside the outline (`syntax::Language::project` writes only an `Outline`), a doc summary field, and a cache that does not reparse a whole scope on each query,
 with its cost bound stated. It then replaces the text scans that do this job today (`suspects` in `layer_text.cpp`, `callAt` in Sub0Squad's `contract.cpp`).
 

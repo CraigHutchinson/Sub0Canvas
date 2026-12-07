@@ -10,7 +10,7 @@ Released: **v0.5.0**. Sub0Squad builds from `main` while both are in development
 |---|---|
 | canvas: revisions, transactions, rebase, revert, tolerant edits, atomic `applyReply`, turn control, folded views | [CANVAS.md](CANVAS.md) |
 | block index (compact and lazy, deterministic birth ids), identity rules, the issues layer, `layered-doc-1` | [LAYERED_DOCUMENT.md](LAYERED_DOCUMENT.md), [SCALE.md](SCALE.md) 6.3 |
-| block discovery behind a provider seam (`braces@5`, Tree-sitter for Python and CMake; the C and C++ Tree-sitter provider built, not yet registered) | [BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 2.1 |
+| block discovery behind a provider seam (Tree-sitter for Python, CMake, C and C++; `braces@5` for the other brace languages) | [BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 2.1 |
 | store core, event log (`FileLog`), inboxes, claims and notes, source anchors and the resolver | [BACKBONE.md](BACKBONE.md) (the "As built" paragraphs of sections 3 to 5) |
 | git document source, per-scope `RevisionIndex`, `sub0canvas history`, `sub0canvas snapshot` | [BACKBONE.md](BACKBONE.md) section 6, [SCALE.md](SCALE.md) 6.2 |
 | the query layer `query-1` (pure, no transport) | [QUERY.md](QUERY.md) |
@@ -35,10 +35,9 @@ Designed, not built: the authoring tool beyond the snapshot ([AUTHORING.md](AUTH
 **Folding is a core feature being made solid (owner, 2026-12-02).** Read [FOLDING.md](FOLDING.md): the owner's words, the model (targets, five detail levels,
 requests, budget, annotations), the review of the region view, one view over one file or many (section 11), the module plan (section 12), and pluggable sources
 and layers shown inline (section 13). Requirements: R-FOLD in [REQUIREMENTS.md](REQUIREMENTS.md).
-* **Next:** Register the [C and C++ provider](sessions/treesitter-language-rollout.md) before F4's shared budget picker: it names constructors with
-  initialiser lists by their declaration and passes its conformance and identity gates (BLOCK_DISCOVERY.md 4.5). Its cold parse is about 0.9 ms median per file against 0.01 ms for `braces@5`. Move the consumer from
-  legacy string presets, then continue with O2 and F5 to F8 in the [folding work packages](sessions/folding/README.md). F8 still needs to enforce the edit boundaries of folder, file and run rows in the project view.
-* **Built:** Python and CMake use private Tree-sitter outliners. CMake command targets reach the shared Git browse API. The CLI and structured folding API share the same target tree and renderer. Reply framing and file
+* **Next:** F4's shared budget picker. Watch the C and C++ cold parse (about 0.9 ms median per file against 0.01 ms for `braces@5`, BLOCK_DISCOVERY.md
+  4.5) on large histories. Move the consumer from legacy string presets, then continue with O2 and F5 to F8 in the [folding work packages](sessions/folding/README.md). F8 still needs to enforce the edit boundaries of folder, file and run rows in the project view.
+* **Built:** Python, CMake, C and C++ use private Tree-sitter outliners; `.h` is read as C++ (provisional, DECISIONS.md section 9). CMake command targets reach the shared Git browse API. The CLI and structured folding API share the same target tree and renderer. Reply framing and file
   bounds are covered across all edit forms. [F6](sessions/folding/06-volatile-regions.md) owns the provisional virtual-region rule.
 * **Consumer plan:** Sub0Squad's [many writers on one file](https://github.com/CraigHutchinson/Sub0Squad/blob/main/docs/sessions/many-writers-after-backbone.md)
   waits for backbone steps K1 to K4; K0 (region folds) is done.
@@ -82,7 +81,7 @@ Also open: the [agent review](sessions/agent-review/README.md) has four packages
 | Area | Remaining work and owner |
 | --- | --- |
 | Front door | [One viewer](sessions/viewer-consolidation.md) VC2 to VC10 first (VC4 to VC8 the critical path); then FD4 durable live pins and frontier replay, FD6 commands and confirmations, FD7 windowing, FD10 presence, and FD11 binding across multiple receiving documents. FD13 already reopens verified archive frontiers. [Front-door brief](sessions/canvas-front-door.md) |
-| Folding and outlining | Register the C and C++ provider, then proceed through shared budget accounting, level projection, preset migration, and F5 to F8. The folding index also tracks the requirement-to-test audit. [Folding packages](sessions/folding/README.md) |
+| Folding and outlining | Shared budget accounting, level projection, preset migration, and F5 to F8. The folding index also tracks the requirement-to-test audit. [Folding packages](sessions/folding/README.md) |
 | Authoring and tooling | Virtual drafts and materialization, directional editing, last-put reads, guarded continuation, atomic batches, and the narrow Unix-style command set. [Write-tooling brief](sessions/write-tooling.md) |
 | Evidence and release | Producer capture, general body reachability and Windows durability. The real review round and two-clone proof are tracked separately. Capture the host timing baseline after the core Canvas backlog. [Capture and lifetime](sessions/capture-and-lifetime.md) · [Agent review](sessions/agent-review/README.md) · [Performance acceptance](BACKLOG.md#backbone-performance-acceptance) |
 | Follow-up reviews | HTML folding and grammar rollout, the dependency license registry, cross-viewer performance and visual fidelity, and optional similarity and semantic search have their own backlog entries. Review Mylar as a candidate name at production readiness. [Backlog](BACKLOG.md) |

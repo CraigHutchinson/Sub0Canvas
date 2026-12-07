@@ -22,10 +22,8 @@ not left on a second mechanism.
    * marker comments (`markers.cpp`), where `SYMBOL` inserts in C++ (`canvas.cpp`), the skeleton's default language, shebang detection, and `closer`,
      which the Python provider never sets (`outline.cpp` then points one line past the body).
    * **cost:** measure repeated folds and viewer reopens before adding a content-keyed cache; incremental reparsing after an edit is not built.
-2. **C and C++.** The provider, its conformance cases, the damage measurement and the identity migration gate are in
-   [BLOCK_DISCOVERY.md](../BLOCK_DISCOVERY.md) 4.5. Left: switch the registry in one change: `c` and `cpp` to
-   `treeSitterCProvider` and `treeSitterCppProvider` in `builtinProvider` (`blocks.cpp`), `.h` to `cpp`, move the expectations written for `braces@5`
-   in `test_blocks`, `test_folding`, `test_edits`, `test_doc_layers` and the `C++ outliner` metrics, and regenerate the mock attempts. Watch the
+2. **C and C++.** Registered by default on 2026-12-07, `.h` read as C++; the provider, its conformance cases, the damage measurement, the identity
+   migration gate and what the switch moved are in [BLOCK_DISCOVERY.md](../BLOCK_DISCOVERY.md) 4.5. Left: watch the
    cold cost (BLOCK_DISCOVERY.md 4.5, "Cost") on large histories; reuse parses where a budget is missed.
    Smaller: `qualifiedName` in `c_family_provider.cpp` asks each node for its parent repeatedly, quadratic in nesting depth per block; several
    `TEST(Suite, Name)` blocks in one file are all named `TEST`, as under `braces@5`, so the address needs ordinals or the macro's arguments.
@@ -42,8 +40,8 @@ not left on a second mechanism.
    Consolidate symbol selection for reads, edits and Squad section ownership on the same exact-or-unique address resolver. Today they share
    the outline but still resolve names separately. Use qualified duplicate methods to prove that a reply stays with its intended section.
 5. **Remove** `braces@5`, `markdown@1`, `trackMultiline`, `nameBefore` and the `bool python` overloads (the rest of `scan.hpp` is general and stays); add each
-   removed name to `check_one_account` and [INTEGRATION.md](../INTEGRATION.md). Besides C and C++, `braces@5` serves every other extension in the
-   built-in table (`.cs`, `.java`, `.js`, `.mjs`, `.ts`, `.go`, `.rs`, `.m`, `.mm`, `.swift`, `.kt`), is the registry's fallback for unknown extensions, its fold
+   removed name to `check_one_account` and [INTEGRATION.md](../INTEGRATION.md). `braces@5` serves every extension in the
+   built-in table other than Python, CMake, C and C++ (`.cs`, `.java`, `.js`, `.mjs`, `.ts`, `.go`, `.rs`, `.m`, `.mm`, `.swift`, `.kt`), is the registry's fallback for unknown extensions, its fold
    targets (`braceTargets`) serve the same files, and the `C++ outliner` benchmark rows compare against it.
 
 Each language is one change: grammar, mapping, conformance cases, identity fixtures and its numbers.

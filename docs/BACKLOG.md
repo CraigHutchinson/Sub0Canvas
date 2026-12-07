@@ -45,9 +45,8 @@ link health, and provider identity. Two failures were reproduced on `2c3d2c5`. T
 Python and CMake use pinned Tree-sitter providers by default ([DECISIONS.md](DECISIONS.md) 12). The recovery measurements and remaining limits are in
 [BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 7.10. **Next (owner, 2026-12-03):** tree-sitter for every language, C++ first, then the
 hand-written readers go; the [rollout brief](sessions/treesitter-language-rollout.md). Its engine and C++ steps come before the later folding slices, so those
-are built on one reader. The C and C++ provider is built and passes its conformance cases, damage measurement and identity migration gate
-([BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 4.5); registering it by default is next, and settles the one-line constructor row of [DECISIONS.md](DECISIONS.md)
-section 9. Not yet checked at the switch: layer items attached to the unplaced identities.
+are built on one reader. C and C++ use the tree-sitter providers by default since 2026-12-07 ([BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 4.5); the
+other brace languages are next. Not checked at the switch: layer items attached to the 191 identities this repository's files left unplaced.
 
 **HTML page folding** needs element-level targets for `.html` and `.htm`. The [rollout brief](sessions/treesitter-language-rollout.md#html-page-folding)
 owns the markup provider and its viewer checks. D4 owns folding JavaScript, CSS and other supported languages inside the page.
