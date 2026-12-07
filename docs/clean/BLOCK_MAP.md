@@ -35,7 +35,7 @@ Written bottom-up, so a block cites only blocks above it. `Docs today` names the
 | # | block | code it owns | docs today | size | state |
 |---|---|---|---|---|---|
 | B1 | **foundations**: hashing, JSON helpers, scanning, reply framing; the request/response envelope | `support`, `envelope` | [../BACKBONE.md](../BACKBONE.md) (envelope), `AGENTS.md` | small | not started |
-| B2 | **layers**: an item, its places, its JSON | `layers`; `src/model.js` item reading | [../LAYERED_DOCUMENT.md](../LAYERED_DOCUMENT.md) | tiny (81 lines, 5 dependents) | **next** |
+| B2 | [**layer item**](layer-item/README.md): the item (identity, number, anchors, state, tags, links, data), its JSON forms and the viewer's reading | `layers`; item types in `store`; item writers in `snapshot.cpp`; item reading in `src/model.js` | [../LAYERED_DOCUMENT.md](../LAYERED_DOCUMENT.md) | small | **captured** (C++ rules read, not run) |
 | B3 | **block discovery**: finding the blocks of a file behind the provider seam, region markers, outline targets | `blocks`, `treesitter/` | [../BLOCK_DISCOVERY.md](../BLOCK_DISCOVERY.md) (602 lines) | medium | not started |
 | B4 | **block identity**: stable ids across revisions, hunks, content ids, body store | `identity` | [../LAYERED_DOCUMENT.md](../LAYERED_DOCUMENT.md), [../SCALE.md](../SCALE.md) | medium | not started |
 | B5 | **canvas and replies**: the revisioned document, transactions, edits, skeletons, turn control | `replies` | [../CANVAS.md](../CANVAS.md), [../AGENT_REVIEW.md](../AGENT_REVIEW.md) | medium | not started |
@@ -73,6 +73,7 @@ Each is a proposal. The block map already treats the proposed shape; the code st
 | M7 | `view_definition` (saved views) is 454 lines with no dependents and no module-level tests; its JavaScript and tool halves live in `src/` and `tools/` | measured; read from `cmake/modules.cmake` | keep as a part of B6, not its own block; give it tests with B6 | small | B6 |
 | M8 | existing docs are organised by feature, code by module | measured: `FOLDING.md` 924 lines, `BACKBONE.md` 756, `BLOCK_DISCOVERY.md` 602 each cross several modules | the block map is the join: each block lists the documents it draws from; confirm the mapping of each long document's sections when its first block is written | none | process |
 | M9 | `blocks` carries both discovery (providers, Tree-sitter) and the region markers laid over blocks | read from `cmake/modules.cmake` (`markers.cpp`) | document markers as a part of B3; split only if the spec shows a separate contract | low | B3 |
+| M11 | the layer item is one idea written five ways, so the block is the item, not the `layers` module | read: `layer.hpp`, `store.hpp`, `snapshot.cpp`, `store.cpp` near 458 and 959, `review_commands.cpp` near 143, `view.cpp` near 729, `src/model.js`; identity is `id` in one writer and `key` in four | captured as B2; consolidate the writers ([layer-item plan](layer-item/plan.md) P1, P2) | medium | owner for the name |
 | M10 | reply framing is the contract for model replies but lives in `support` (shared by `folding`'s `outline.cpp` and `replies`) | read: four files include `reply_framing.hpp` | document in B5 as its owner, noting the physical home; no move | none | B5 |
 
 ## 4. Order of work
@@ -81,7 +82,7 @@ Principle: **bottom-up so blocks cite blocks, small ones first to prove the temp
 
 | order | block | why now |
 |---|---|---|
-| 1 | B2 layers | smallest; every later block uses items; the pilot (B18) already assumes its vocabulary |
+| 1 | B2 layer item | smallest; every later block uses items; the pilot (B18) already assumed its vocabulary. **Done** |
 | 2 | B17 viewer shell and provider seam | the pilot depends on it; the front-door milestone is live; M3 benefits from the spec first |
 | 3 | B3 block discovery | feeds identity, folding and Sub0Squad's main use; its provider-gate work is active |
 | 4 | B4 block identity | next layer up; the 319 B per block gap and the open migration fault are already known |
@@ -90,7 +91,48 @@ Principle: **bottom-up so blocks cite blocks, small ones first to prove the temp
 
 Deferred until their code settles: B6 (folding is being reworked, F4 to F8), B10 and B14 (the capture-lifetime work is open), B20 and B21.
 
-## 5. Changing this map
+## 5. Naming
+
+Module names are build targets consumers can link (`sub0canvas::<module>`), so a rename is a breaking change for any consumer that links a part (the squad links the whole). These are proposals for the owner; the blocks use descriptive names meanwhile.
+Marks as in section 1.
+
+| # | name | ambiguity | proposal |
+|---|---|---|---|
+| N1 | `review` module | none of its files is about the `review-1` protocol or the review layer: anchors, resolver, claims, views, sessions, scope removal (read from `cmake/modules.cmake`) | rename with the split (M1): `anchors`, `claims`, `sessions` and so on |
+| N2 | `commands` module | holds only the `review-1` commands (read) | `review_commands`, or merge into the agent-review block's module |
+| N3 | **view** | five meanings: `lib/src/view.cpp` (saved and pinned views, sessions), module `view_definition` (saved selections), `src/view.js` (the viewer shell), `view-spec-1` (a drawn view), `test_views.cpp` (a replies-module test) | one word per meaning: *session* or *pin* for `view.cpp`, *saved selection* for `view_definition`, *shell* for `view.js`, *view spec* kept |
+| N4 | `replies` module | holds the revisioned canvas, edits, skeletons and turn control; the name covers one part (read) | `canvas`, with reply handling as a part |
+| N5 | `document` module | is the snapshot writer, the projection and layer text; the document model itself is the canvas (read) | `snapshot` or `projection` |
+| N6 | outline / fold / blocks | `outline.cpp` (the largest file, 1,190 lines) lives in module `folding`; `blocks` has `outline_targets.hpp` (measured, read) | decide whether outline belongs to blocks or folding; name the module for the decision |
+| N7 | `log` and `store` | the family has Sub0Log and Sub0Fabric's own log and store; the same words mean different packages (DECISIONS section 5) | qualify in docs; rename only if consumers confuse them |
+| N8 | `identity` module | means *block* identity; items also have identity (the key) | `block_identity` |
+| N9 | `layers` module | holds only the flat item types (81 lines) while "layer" also names store layers | `layer_item` |
+| N10 | `support` | a grab bag: hash, JSON, scan (including block-name splitting) and reply framing (a replies rule) | split by concern, or accept as foundations (B1) and document each part |
+| N11 | `source` | three meanings: the document source seam, an item's `source` field (the adapter), and a source publication (a body of source text) | *document source* for the seam; keep the other two as named |
+| N12 | `history` | the per-scope revision index and block tables, while `history` is also a CLI command and per-block history | `revision_index` |
+
+## 6. Legacy, duplication and consolidation candidates
+
+A register for **follow-up reviews**, not instructions. Each needs its own review before any change, and none is part of the documentation work. `Evidence` as in section 1.
+
+| # | what | where | evidence | action to review |
+|---|---|---|---|---|
+| D1 | five hand-written item-member writers, identity named `id` in one and `key` in four | `lib/src/layer.cpp`, `store.cpp` (two), `review_commands.cpp`, `view.cpp` | measured by grep | consolidate into one writer with profiles ([layer-item plan](layer-item/plan.md) P2) |
+| D2 | `git cat-file --batch` implemented three times, plus single-blob `cat-file blob` three more times | `app/git_ref_log.cpp:96`, `app/git_source.cpp:344`, `app/sub0canvas.cpp:106` (batch); `git_ref_document.cpp`, `git_source.cpp:258`, `review_cli.cpp` (blob) | measured by grep | one reader with a size limit (MODULES section 3, BACKLOG 17d) |
+| D3 | three git-runner wrappers with different names and shapes: `runGit`, `run`, `git` | `app/git_ref_*`, `review_cli`; `git_source.cpp`; `sub0canvas.cpp` | measured by grep | one runner, preferably Sub0Platform's argument-vector runner (BACKLOG 17d) |
+| D4 | the "is this block a function" test is repeated in two places and both leave out `command`; the squad copies `leaf()` twice | `canvas.cpp`, `outline.cpp`; Sub0Squad | read in BACKLOG ("2026-12-04 review") | one predicate and one exported helper |
+| D5 | `scan::leafName` splits on `.` for every provider, which cuts Markdown headings and dotted CMake labels | `lib/src/layer_text.cpp`, `revision_index.cpp`, `scan.hpp` | read in BACKLOG; uses seen by grep | split only where a provider's names are qualified (a behaviour fix, then a refactor) |
+| D6 | `doc_layers.hpp` re-exports everything that moved out of it | `lib/include/sub0canvas/doc_layers.hpp`, 14 includes | measured; MODULES section 1 | remove when callers include precise headers |
+| D7 | `app/` includes private library headers | `app/` (6,356 lines) | read in BACKLOG 17c | make the needed headers public, or move the code into the library |
+| D8 | hand-written outliners to go once Tree-sitter covers every language; legacy string presets in the folding consumer | `lib/src/blocks.cpp` (brace outliner, inferred), the folding consumer | read in RESUME and BACKLOG | remove after the rollout gates pass |
+| D9 | item scratch field on the public type | `StoredItem::touchedBy` in `store.hpp` | read | side table inside `putLayer` ([layer-item plan](layer-item/plan.md) P5) |
+| D10 | same file name, two roles: `src/saved-views.mjs` (215 lines, the client) and `tools/saved-views.mjs` (661 lines, a local server) | `src/`, `tools/` | measured | rename by role; check for shared logic |
+| D11 | the native block table is read by C++ (`table_reader`), three Wasm decoders and JavaScript | `lib/src/read_native_block_table.cpp`, `wasm/` | read in MODULES section 3 and NATIVE_PROTOCOL | **parity by design**: keep, and keep the parity check; not debt |
+| D12 | `view.js` is 1,813 lines in one file | `src/view.js` | measured | split (M3) |
+
+Checked and **not** debt: `isPythonPath` is live (`skeleton.cpp`, `canvas.cpp`, the mock squad), though REQUIREMENTS says it "stays for callers"; it is a caller choice, not a leftover.
+
+## 7. Changing this map
 
 A new block, a merge or a split is edited here first, with its evidence, and recorded in the commit message. A split of the code module itself is a separate change that follows
 [../MODULES.md](../MODULES.md) section 2 ("a new DEPENDS is a design change: the commit says why") and, for the findings above, an owner decision.
