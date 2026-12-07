@@ -558,6 +558,8 @@ def route(path):
             {"a.rs", "const S: &str = r#\"\n//#region no\n\"#;\n//#region yes\nfn f() {}\n//#endregion\n"},
             {"a.sh", "cat <<X\n#region no\nX\n#region yes\nf() { :; }\n#endregion\n"},
             {"a.tsx", "const s = `\n//#region no\n`;\n//#region yes\nfunction f() {}\n//#endregion\n"},
+            {"a.cpp", "//#region yes\nvoid f();\n//#endregion\n/* never closed\n//#region no\n//#endregion\n"},
+            {"a.cmake", "set(D \"\n#region no\n\")\n# see src/*.c\n#region yes\nset(x 1)\n#endregion\n"},
             {"a.md", "Sources are in src/*.cpp.\n\n<!-- #region yes -->\n\ntext\n\n<!-- #endregion -->\n"},
         };
         for (const auto& c : cases) {

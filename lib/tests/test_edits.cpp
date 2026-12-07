@@ -337,5 +337,19 @@ int main()
                                           {{"a.cpp", "namespace n {\nint one() { return 1; }\n}\n"}}, {"a.cpp"}, "writer");
         CHECK(added && added->at("a.cpp") == "namespace n {\nint one() { return 1; }\n\nint two() { return 2; }\n\n}\n");
     }
+    {   // From review: not into `std`, a one-line or conditional namespace, or ahead of what is declared after the namespace.
+        const auto add = [](const std::string& code) {
+            const auto result = applyReplyText("=== EDIT: a.cpp SYMBOL two ===\nint two() { return 2; }\n=== END EDIT ===\n", {{"a.cpp", code}}, {"a.cpp"}, "writer");
+            return result ? result->at("a.cpp") : result.error();
+        };
+        const std::string added = "int two() { return 2; }\n";
+        const std::string app = "namespace app {\nint one() { return 1; }\n";
+        CHECK_EQ(add(app + "}\nnamespace std {\nint x;\n}\n"), app + "\n" + added + "\n}\nnamespace std {\nint x;\n}\n");
+        CHECK_EQ(add(app + "}\nint main() { return 0; }\n"), app + "\n" + added + "\n}\nint main() { return 0; }\n");
+        CHECK_EQ(add("#ifndef A_H\n#define A_H\n" + app + "}\n#endif\n"), "#ifndef A_H\n#define A_H\n" + app + "\n" + added + "\n}\n#endif\n");
+        for (const std::string& code : {std::string("namespace d { struct I; }\nstruct W {};\n"), std::string("int one() { return 1; }\nnamespace a { int x; }\n"),
+                                        app + "}\nclass Later {};\n", std::string("int one() { return 1; }\n#if 0\nnamespace old {\nint y;\n}\n#endif\n")})
+            CHECK_EQ(add(code), code + "\n" + added);
+    }
     return finish();
 }

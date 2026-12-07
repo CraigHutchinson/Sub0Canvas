@@ -82,6 +82,48 @@ int Canvas::revisionWith(const std::string& path, std::string_view wanted, int h
     return 0;
 }
 
+namespace {
+
+/// Whether line `line` is under a preprocessor condition other than an include guard, where code may not be compiled. The outline has no node for one.
+bool underCondition(const std::vector<std::string>& lines, int line)
+{
+    const auto directive = [](std::string_view text) {
+        const auto skip = [&] { while (!text.empty() && (text.front() == ' ' || text.front() == '\t')) text.remove_prefix(1); };
+        skip();
+        if (!text.starts_with('#')) return std::string_view{};
+        text.remove_prefix(1);
+        skip();
+        return text.substr(0, text.find_first_of(" \t("));
+    };
+    std::vector<bool> open;   // for each condition still open, whether it is an include guard
+    for (int i = 0; i < line - 1 && i < static_cast<int>(lines.size()); ++i) {
+        const auto word = directive(lines[static_cast<std::size_t>(i)]);
+        if (word == "if" || word == "ifdef" || word == "ifndef") {
+            const bool guard = word == "ifndef" && static_cast<std::size_t>(i) + 1 < lines.size() && directive(lines[static_cast<std::size_t>(i) + 1]) == "define";
+            open.push_back(guard);
+        } else if (word == "endif" && !open.empty()) {
+            open.pop_back();
+        }
+    }
+    return std::ranges::contains(open, false);
+}
+
+/// The closing line of the namespace a C++ file ends with, else `otherwise`. `main` and additions to `std` may follow it; anything else declared after it
+/// may be what a new function needs.
+int namespaceEnd(const std::vector<OutlineNode>& nodes, const std::vector<std::string>& lines, int otherwise)
+{
+    for (auto node = nodes.rbegin(); node != nodes.rend(); ++node) {
+        if (node->kind == "namespace" && node->name == "std") continue;
+        if (node->kind == "function" && node->name == "main") continue;
+        if (node->kind == "region") return namespaceEnd(node->children, lines, otherwise);
+        const bool usable = node->kind == "namespace" && node->closer > node->first && !underCondition(lines, node->first);
+        return usable ? node->closer : otherwise;
+    }
+    return otherwise;
+}
+
+}  // namespace
+
 TxResult Canvas::apply(const Transaction& tx)
 {
     TxResult r;
@@ -123,19 +165,10 @@ TxResult Canvas::apply(const Transaction& tx)
                     r.error = "cannot create SYMBOL '" + op.symbol + "': the outline is incomplete or already declares that name";
                     return r;
                 }
-                // A function the file does not have yet is ADDED (SYMBOL means replace or create): before the line that closes the file's last namespace
-                // in C++, else at the end of the file, after a blank line. Refused, a worker that needed a helper had no simple way to write it (10
+                // A function the file does not have yet is ADDED (SYMBOL means replace or create): in C++ before the line that closes the namespace the file
+                // ends with, else at the end of the file, after a blank line. Refused, a worker that needed a helper had no simple way to write it (10
                 // refusals in the 35B runs of 2026-11-17).
-                int at = baseCount + 1;
-                if (outline.language == "cpp") {
-                    const auto lastNamespace = [&](const auto& self, const std::vector<OutlineNode>& nodes) -> void {
-                        for (const auto& node : nodes) {
-                            if (node.kind == "namespace" && node.closer > 0) at = node.closer;
-                            else if (node.kind == "region" || node.kind == "control") self(self, node.children);
-                        }
-                    };
-                    lastNamespace(lastNamespace, outline.nodes);
-                }
+                const int at = outline.language == "cpp" ? namespaceEnd(outline.nodes, baseLines, baseCount + 1) : baseCount + 1;
                 s.from = at; s.to = at - 1; s.insert = true;
                 s.repl = splitLines(op.text);
                 const bool blankBefore = at > 1 && trimmedEmpty(baseLines[static_cast<std::size_t>(at) - 2]);

@@ -58,7 +58,7 @@ Skeleton expandSkeleton(const std::string& declared, const std::string& path)
     const bool python = language == "python";
     // A page's inline script is script: the placeholder must not bring a C++ include above the doctype (Squad smoke rung S1).
     const bool script = language == "javascript" || language == "typescript" || language == "tsx" || language == "html";
-    const bool cpp = language == "cpp" || language.empty();
+    const bool cpp = language == "cpp" || language == "cuda" || path.ends_with(".mm") || language.empty();
     const auto lines = splitLines(declared);
     struct Decl { std::size_t line; std::string indent, signature, name; };
     std::vector<Decl> decls;

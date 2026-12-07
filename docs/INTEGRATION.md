@@ -226,7 +226,8 @@ No function, type or behaviour is removed, and output is byte for byte the same.
 * A `SYMBOL` edit finds its function as a `READ` does: the address a view prints (`Parser/term`, `term@12`) and any end of a qualified name work, where
   an address used to add a second copy of the function. New public `symbolTargets(outline, path, symbol)`; use it in place of `foldRegionsFor` with
   `matchingFoldRegions`.
-* A new C++ `SYMBOL` goes inside the file's last namespace whether or not its closing line carries a comment.
+* A new C++ `SYMBOL` goes inside the namespace the file ends with (only `main` and `std` may follow it), whether or not its closing line carries a
+  comment, and else at the end of the file.
 * A skeleton for a language it has no placeholder for (Go, Rust, C and others) is refused; it used to write C++.
 * A region marker is text when the grammar reads it as part of a string or comment. `Outline` gained `quoted`.
 

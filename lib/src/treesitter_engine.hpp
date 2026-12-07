@@ -140,7 +140,8 @@ private:
 /// What the grammars call their strings and comments.
 inline bool quotes(std::string_view kind)
 {
-    for (const std::string_view part : {"string", "comment", "Comment", "heredoc", "text_block", "block_scalar", "bracket_argument", "CData"})
+    for (const std::string_view part : {"string", "comment", "Comment", "heredoc", "text_block", "scalar", "bracket_argument", "quoted_argument",
+                                        "quoted_attribute_value", "CData"})
         if (kind.contains(part)) return !kind.starts_with("concatenated");   // a comment between joined strings is a comment
     return false;
 }

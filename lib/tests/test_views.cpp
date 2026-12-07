@@ -65,6 +65,7 @@ int main()
         CHECK_EQ(page.text, std::string("<!doctype html>\n<script>\n  function render() {\n      throw new Error('not implemented: render');\n  }\n</script>\n"));
         CHECK_EQ(page.sections.size(), std::size_t{1});
         CHECK(!expandSkeleton("@@ function f()\n", "a.htm").text.contains("std::"));
+        CHECK(expandSkeleton("@@ int f(int a)\n", "a.mm").error.empty() && expandSkeleton("@@ int f(int a)\n", "a.cu").error.empty());
         CHECK(expandSkeleton("@@ func f()\n", "a.go").error.contains("no placeholder for go"));
         CHECK_EQ(expandSkeleton("package main\n", "a.go").text, std::string("package main\n"));
         CHECK(expandSkeleton("x = 1\n@@ compute the total\n", "a.py").error.contains("line 2 is not a function signature"));
