@@ -1121,17 +1121,30 @@ int main(int argc, char** argv)
 
     // R-BLK-16: the coverage of a folder, and a snapshot's, count the files no tree-sitter grammar reads.
     {
-        BlockIndex index;
+        struct Hand final : OutlineProvider
+        {
+            std::string name() const override { return "hand@1"; }
+            Outline outline(std::string_view) const override
+            {
+                Outline out;
+                out.provider = name();
+                return out;
+            }
+            bool legacy() const override { return true; }
+        };
+        auto languages = std::make_shared<Languages>(defaultLanguages());
+        languages->add("java", std::make_shared<Hand>(), 1);   // no built-in reader is hand-written: a consumer's own can be
+        BlockIndex index(languages);
         QueryDocument doc(&index, nullptr);
         SnapshotSpec spec;
         for (const auto& [path, text] : std::map<std::string, std::string>{{"a/Main.java", "class Main {}\n"}, {"a/b/Other.java", "class Other {}\n"},
-                 {"a/b/tool.py", "def f():\n    pass\n"}, {"a/notes.kts", "plugins {}\n"}, {"top.py", "x = 1\n"}}) {
+                 {"a/b/tool.py", "def f():\n    pass\n"}, {"a/notes.zig", "const a = 1;\n"}, {"top.py", "x = 1\n"}}) {
             index.update(path, text);
             CHECK(doc.addRevision(path, 1, {}, text));
             spec.files[path] = text;
         }
-        const std::string rows = R"([{"language":"","extension":".kts","provider":"","support":"none","files":1},)"
-                                 R"({"language":"java","provider":"braces@5","support":"legacy","files":2}])";
+        const std::string rows = R"([{"language":"","extension":".zig","provider":"","support":"none","files":1},)"
+                                 R"({"language":"java","provider":"hand@1","support":"legacy","files":2}])";
         QueryServer server(doc);
         const auto all = ask(server, R"({"op":"coverage","path":"a"})");
         CHECK(all->ok() && all->num("scanned") == 4 && all->num("filesBelow") == 4 && all->isNull("next"));
@@ -1159,7 +1172,7 @@ int main(int argc, char** argv)
         for (simdjson::dom::element e : tree->entries()) {
             const std::string_view name{e["name"]};
             if (name == "Main.java") CHECK(std::string_view{e["support"]} == "legacy");
-            if (name == "notes.kts") CHECK(std::string_view{e["support"]} == "none");
+            if (name == "notes.zig") CHECK(std::string_view{e["support"]} == "none");
         }
 
         const std::string bundle = layeredJson(spec, index);

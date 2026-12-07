@@ -58,7 +58,7 @@ The default projection contains the blocks used for identity and replay. Ask the
 larger regions and declarations without changing the base block names and ranges. Markdown fold targets nest by heading
 depth. Markdown identity blocks keep their existing flat headings and anchors. Marker regions have their own nesting pass.
 
-| Fold target or detail | `treesitter-cpp@1` and `treesitter-c@1` (C, C++); `braces@5` (other brace languages) | `treesitter-python@3` (Python) | `markdown@2` fold targets |
+| Fold target or detail | `treesitter-cpp` and `treesitter-c` (C, C++); the grammars of 4.9 of BLOCK_DISCOVERY.md (other brace languages) | `treesitter-python@3` (Python) | `markdown@2` fold targets |
 |---|---|---|---|
 | Functions and methods | Existing function blocks and their signatures | `def` and `async def`, with decorators | |
 | Containers | Named class, struct, namespace, interface and enum headers | Nested class headers | Headings |
@@ -323,7 +323,7 @@ amend M2, M4, F1, F3 and F4 and add O1 (overlays inline) and O2 (layers folded a
 |---|---|---|---|
 | **F0** | Fix the section 2 defects: one marker reader for views and claims (comment styles, unnamed and named ends, name = first word, comments and strings skipped, duplicates and mismatches reported, no dropped node); `regionView` opens qualified and region-qualified names, refuses ambiguous ones, never folds under three lines, folds Python bodies whole, caps labels, reports `partial`, ends with the request footer; `answerRead` reads a region by name | the sixteen named in section 2 (`test_claims` for `region-set-same-for-every-caller` and `region-nesting-dotted-agrees-with-position`); `region-fold-full-file` changed for defect 8 | none: `regionView` has no caller; claims change only for texts with the faulty markers |
 | **F1** | A view returns its folds as data beside the text; the fold line pinned as an R-REN rendering | `fold-view-structured-matches-text` | none (additive); Sub0Squad's `compactFolds` moves to the data behind its `SUB0SQUAD_FOLDS` |
-| **F2** | Container nodes (class, struct, namespace, enum; Python `class`), access sections, declarations without bodies, boilerplate ranges, from the built-in providers (`braces@5`, `treesitter-python@1`) | `container-nodes-identities-unchanged` (the identity projection and folding tests preserve names and ranges, as D0's dump) | none, gated by the byte-identical dump |
+| **F2** | Container nodes (class, struct, namespace, enum; Python `class`), access sections, declarations without bodies, boilerplate ranges, from the built-in providers | `container-nodes-identities-unchanged` (the identity projection and folding tests preserve names and ranges, as D0's dump) | none, gated by the byte-identical dump |
 | **F3** | `foldView(path, text, spec)` with the five levels and the two requests; the three existing views become presets of it | `fold-levels-superset`, `more-raises-one-level`, `fold-never-moves-a-block`, `file-target-line-and-names` (section 11.8) | none in Canvas; Sub0Squad behind `SUB0SQUAD_FOLDS=levels` |
 | **F4** | The deterministic budget picker | `fold-budget-deterministic` (same bytes twice, fits whenever the all-floor view fits, reports otherwise) | none |
 | **F5** | Policy as data and in-text annotations on markers | `fold-policy-precedence` | none |

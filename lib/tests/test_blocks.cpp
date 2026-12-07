@@ -156,9 +156,9 @@ int main()
         CHECK_EQ(mine.detect("t.c", "TEST_CASE(adds) {}\n"), std::string("unity"));
         CHECK_EQ(mine.detect("t.c", "int x; /* TEST_CASE( */\n"), std::string("c"));
         // R-BLK-15: how well each file is read is said, apart from damage and from an empty outline.
-        CHECK(l.outline("x.java", "class A {}\n").support == OutlineSupport::legacy);
-        CHECK(l.outline("x.kts", "fun a() {}\n").support == OutlineSupport::none);
-        CHECK(l.outline("x.kts", "fun a() {\n}\n").nodes.empty());
+        CHECK(l.outline("x.java", "class A {}\n").support == OutlineSupport::tree);
+        CHECK(l.outline("x.zig", "fn a() void {}\n").support == OutlineSupport::none);
+        CHECK(l.outline("x.zig", "fn a() void {\n}\n").nodes.empty());
         CHECK(l.outline("x.py", "").support == OutlineSupport::tree);
         CHECK(l.outline("x.cpp", "").support == OutlineSupport::tree);
     }
@@ -265,7 +265,8 @@ int main()
         for (int round = 0; round < 300; ++round) {
             std::string noise;
             for (std::uint32_t k = next() % 120; k > 0; --k) noise += alphabet[next() % alphabet.size()];
-            for (const char* path : {"x.cpp", "x.py", "x.rs", "x.go", "x.js", "x.c", "x.h", "x.html", "x.md", "x.css", "x.json"}) ok = ok && wellFormed(defaultLanguages().outline(path, noise), noise);
+            for (const char* path : {"x.cpp", "x.py", "x.rs", "x.go", "x.js", "x.c", "x.h", "x.html", "x.md", "x.css", "x.json", "x.ts", "x.tsx", "x.java",
+                                     "x.cs", "x.kt", "x.swift", "x.m"}) ok = ok && wellFormed(defaultLanguages().outline(path, noise), noise);
         }
         CHECK(ok);
         CHECK(again);
@@ -295,7 +296,7 @@ int main()
         CHECK_EQ(namesOf("a.go", "func (s Stack[T]) Push(x T) {\n\ts.items = append(s.items, x)\n}\n"), std::vector<std::string>{"Push"});
         const auto goQ = defaultLanguages().outline("a.go", "func (p *Parser) Term() float64 {\n\treturn 1\n}\nfunc Term() int {\n\treturn 2\n}\n");
         CHECK_EQ(goQ.nodes.size(), static_cast<std::size_t>(2));   // the method and the free function of one name stay two addressable blocks
-        if (goQ.nodes.size() == 2) CHECK(goQ.nodes[0].qualifiedName == "Parser::Term" && goQ.nodes[1].qualifiedName == "Term");
+        if (goQ.nodes.size() == 2) CHECK(goQ.nodes[0].qualifiedName == "Parser.Term" && goQ.nodes[1].qualifiedName == "Term");
         CHECK_EQ(namesOf("a.cpp", "bool operator<(const A& a, const A& b) {\n    return true;\n}\ntemplate <class T>\nT id(T x) {\n    return x;\n}\n"), (std::vector<std::string>{"operator<", "id"}));   // named, not left empty
     }
     {   // region-markers-nest: `// #region <id>` ... `// #endregion` are `region` nodes, nested as written, each function in its innermost one

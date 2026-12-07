@@ -392,5 +392,107 @@ def route(path):
         const auto incomplete = languages.outline("CMakeLists.txt", "function(unfinished)\nset(x a)\n");
         CHECK(incomplete.partial && incomplete.nodes.empty());
     }
+    {   // Each language read by declaration or type: the identity blocks, then what a folded view adds, and that a block never depends on the view.
+        struct Case { const char *path, *provider, *text, *blocks, *targets; };
+        const Case cases[] = {
+            {"a.go", "treesitter-go@1",
+             "package p\nimport (\n\t\"fmt\"\n)\ntype Parser struct {\n\tn int\n}\nfunc (p *Parser) Term() int {\n\treturn 1\n}\n"
+             "func (s *Stack[T]) Push(v T) {}\nfunc Map[T any](a T) {\n}\n",
+             "Parser.Term 8-8-9-10;Stack.Push 11-11-11-11;Map 12-12-13-13;",
+             "#imports 1-1-0-4;Parser 5-5-0-7 {Parser.n 6-6-0-6;};Parser.Term 8-8-9-10;Stack.Push 11-11-11-11;Map 12-12-13-13;"},
+            {"a.rs", "treesitter-rust@1",
+             "use std::fmt;\nmod m {\n    impl<T> fmt::Display for S<T> where T: A, T: B {\n        #[inline]\n        fn fmt<'a>(&'a self) -> &'a str {\n"
+             "            \"\"\n        }\n    }\n    trait T {\n        fn go(&self);\n    }\n}\n",
+             "m::S::fmt 4-5-6-7;",
+             "#imports 1-1-0-1;m 2-2-0-12 {m::S 3-3-0-8 {m::S::fmt 4-5-6-7;};m::T 9-9-0-11 {m::T::go 10-10-0-10;};};"},
+            {"a.java", "treesitter-java@1",
+             "package a;\nclass C {\n    private int x;\n    @Deprecated\n    C() {}\n    void run() {\n        new Object() { void inner() {} };\n    }\n"
+             "    interface I {\n        void f();\n    }\n    record P(int x) { P {} }\n}\n",
+             "C.C 4-5-5-5;C.run 6-6-7-8 {C.run.inner 7-7-7-7;};C.P.P 12-12-12-12;",
+             "#imports 1-1-0-1;C 2-2-0-13 {C.x 3-3-0-3;C.C 4-5-5-5;C.run 6-6-7-8 {C.run.inner 7-7-7-7;};C.I 9-9-0-11 {C.I.f 10-10-0-10;};C.P.P 12-12-12-12;};"},
+            {"a.cs", "treesitter-csharp@1",
+             "using System;\nnamespace N.M;\nclass C {\n    public int P { get; set; }\n    C() : base() { }\n    ~C() { }\n"
+             "    public static C operator +(C a, C b) => a;\n    public static implicit operator int(C c) { return 1; }\n}\n",
+             "N.M.C.C 5-5-5-5;N.M.C.~C 6-6-6-6;N.M.C.operator+ 7-7-0-7;N.M.C.operator int 8-8-8-8;",
+             "#imports 1-1-0-1;N.M.C 3-3-0-9 {N.M.C.P 4-4-0-4;N.M.C.C 5-5-5-5;N.M.C.~C 6-6-6-6;N.M.C.operator+ 7-7-0-7;N.M.C.operator int 8-8-8-8;};"},
+            {"a.kt", "treesitter-kotlin@1",
+             "package a\nclass C {\n    constructor() : this(1) {}\n    fun short() = 1\n    companion object {\n        fun make() = C()\n    }\n}\n"
+             "fun String.ext() {\n}\n",
+             "C.constructor 3-3-3-3;C.short 4-4-0-4;C.Companion.make 6-6-0-6;String.ext 9-9-10-10;",
+             "#imports 1-1-0-1;C 2-2-0-8 {C.constructor 3-3-3-3;C.short 4-4-0-4;C.Companion 5-5-0-7 {C.Companion.make 6-6-0-6;};};String.ext 9-9-10-10;"},
+            {"a.swift", "treesitter-swift@1",
+             "import Foundation\nstruct S {\n    var x = 1\n    init() { }\n    deinit { }\n    func run() {\n    }\n}\nprotocol P {\n    func f()\n}\n"
+             "extension S { func g() {} }\n",
+             "S.init 4-4-4-4;S.deinit 5-5-5-5;S.run 6-6-7-7;S.g 12-12-12-12;",
+             "#imports 1-1-0-1;S 2-2-0-8 {S.x 3-3-0-3;S.init 4-4-4-4;S.deinit 5-5-5-5;S.run 6-6-7-7;};P 9-9-0-11 {P.f 10-10-0-10;};S.g 12-12-12-12;"},
+            {"a.m", "treesitter-objc@1",
+             "#import <F.h>\n@interface Foo : NSObject\n- (void)bar:(int)a baz:(int)b;\n@end\n@implementation Foo\n- (void)bar:(int)a baz:(int)b {\n}\n"
+             "+ (id)make { return nil; }\n@end\nstatic int helper(int a) { return a; }\n",
+             "Foo.bar:baz: 6-6-7-7;Foo.make 8-8-8-8;helper 10-10-10-10;",
+             "#includes 1-1-0-1;Foo 2-2-0-4 {Foo.bar:baz: 3-3-0-3;};Foo 5-5-0-9 {Foo.bar:baz: 6-6-7-7;Foo.make 8-8-8-8;};helper 10-10-10-10;"},
+            {"a.ts", "treesitter-typescript@1",
+             "import x from \"y\";\ninterface I {\n  f(): void;\n}\nnamespace N {\n  export function g() {}\n}\nabstract class C {\n  abstract h(): void;\n"
+             "  @dec()\n  m<U>(a: U): U { return a; }\n}\n",
+             "N.g 6-6-6-6;C.m 10-11-11-11;",
+             "#imports 1-1-0-1;I 2-2-0-4 {I.f 3-3-0-3;};N 5-5-0-7 {N.g 6-6-6-6;};C 8-8-0-12 {C.h 9-9-0-9;C.m 10-11-11-11;};"},
+            {"a.tsx", "treesitter-tsx@1", "export const App = () => {\n  return <div/>;\n};\n", "App 1-1-2-3;", "App 1-1-2-3;"},
+        };
+        for (const auto& c : cases) {
+            const auto base = defaultLanguages().outline(c.path, c.text);
+            const auto targets = defaultLanguages().outline(c.path, c.text, OutlineDetail::foldTargets);
+            CHECK_EQ(base.provider, std::string(c.provider));
+            CHECK(base.support == OutlineSupport::tree && !base.partial);
+            CHECK_EQ(shape(base.nodes), std::string(c.blocks));
+            CHECK_EQ(shape(targets.nodes), std::string(c.targets));
+        }
+        // A conversion operator cut off before its type once asked a missing node for a field.
+        for (const char* path : {"a.cs", "a.go", "a.rs", "a.java", "a.kt", "a.swift", "a.m", "a.ts"}) {
+            const std::string text = "class C { public static implicit operator\nfield event struct func (";
+            for (std::size_t n = 0; n <= text.size(); ++n) (void)defaultLanguages().outline(path, text.substr(0, n), OutlineDetail::foldTargets);
+        }
+    }
+    {   // A view never changes which blocks exist (R-BLK-11): cuts and damaged bytes of each language give the same blocks with and without fold targets.
+        const auto blocksOf = [](const std::vector<OutlineNode>& nodes) {
+            std::string out;
+            const auto walk = [&](const auto& self, const std::vector<OutlineNode>& level) -> void {
+                for (const auto& n : level) {
+                    if (isFunctionKind(n.kind)) out += n.qualifiedName + " " + std::to_string(n.first) + "-" + std::to_string(n.last) + ";";
+                    self(self, n.children);
+                }
+            };
+            walk(walk, nodes);
+            return out;
+        };
+        const std::pair<const char*, const char*> samples[] = {
+            {"a.ts", "class A {\n  handler = () => {\n  };\n  @dec() m() { return 1; }\n}\n"},
+            {"a.java", "class A {\n    @Override\n    public String toString() {\n        return \"\";\n    }\n}\n"},
+            {"a.m", "@implementation Foo\n- (void)a:(int)x :(int)y {\n}\nint (*get(void))(int) {\n  return 0;\n}\n@end\n"},
+            {"a.swift", "struct S {\n    var x = 1\n    func run() {\n    }\n}\n"},
+            {"a.rs", "impl W for &mut Foo {\n    #[inline]\n    fn a() {\n    }\n}\n"},
+            {"a.kt", "class C {\n    val x = 1\n    fun f() {\n    }\n}\n"},
+            {"a.cs", "class C {\n    int P { get; set; }\n    void F() {\n    }\n}\n"},
+            {"a.go", "type S struct {\n    n int\n}\nfunc a() {}; func b() {}\n"},
+        };
+        const std::string junk[] = {"\xff", "{", "}", "@", "(", "\"", "\n", " "};
+        for (const auto& [path, sample] : samples) {
+            const std::string text = sample;
+            for (std::size_t at = 0; at <= text.size(); ++at) {
+                for (const auto& added : junk) {
+                    const std::string damaged = text.substr(0, at) + added + text.substr(at);
+                    const auto base = blocksOf(defaultLanguages().outline(path, damaged).nodes);
+                    const auto view = blocksOf(defaultLanguages().outline(path, damaged, OutlineDetail::foldTargets).nodes);
+                    if (base != view) {
+                        CHECK_EQ(base, view);
+                        at = text.size();
+                        break;
+                    }
+                }
+            }
+        }
+        const auto rust = defaultLanguages().outline("a.rs", "impl W for &mut Foo {\n fn a() {}\n}\nimpl W for dyn Tr {\n fn b() {}\n}\nimpl<T> W for [T] {\n fn c() {}\n}\n");
+        CHECK_EQ(shape(rust.nodes), std::string("Foo::a 2-2-2-2;Tr::b 5-5-5-5;[T]::c 8-8-8-8;"));
+        const auto objc = defaultLanguages().outline("a.m", "@implementation Foo\n- (void)a:(int)x :(int)y {\n}\n@end\nint (*get(void))(int) {\n  return 0;\n}\n");
+        CHECK_EQ(shape(objc.nodes), std::string("Foo.a:: 2-2-3-3;get 5-5-6-7;"));
+    }
     return finish();
 }
