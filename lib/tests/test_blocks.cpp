@@ -82,7 +82,8 @@ int main()
         CHECK_EQ(l.detect("calc/engine.py"), std::string("python"));
         CHECK_EQ(l.detect("tools/run", "#!/usr/bin/env python3"), std::string("python"));
         CHECK_EQ(l.detect("tools/run", "#!/usr/bin/python3.12"), std::string("python"));
-        CHECK_EQ(l.detect("tools/run", "#!/bin/sh"), std::string(""));
+        CHECK_EQ(l.detect("tools/run", "#!/bin/sh"), std::string("bash"));
+        CHECK_EQ(l.detect("tools/run", "#!/usr/bin/env ruby"), std::string(""));
         CHECK_EQ(l.detect("src/a.cpp"), std::string("cpp"));
         CHECK_EQ(l.detect(".py"), std::string(""));
         CHECK_EQ(l.detect("tools/.py"), std::string(""));

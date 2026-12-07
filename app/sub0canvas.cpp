@@ -73,7 +73,7 @@ std::vector<std::string> lines(const std::string& text)
 bool isSupportedPath(std::string_view path)
 {
     const auto language = defaultLanguages().detect(path);
-    return language != "json" && defaultLanguages().provider(language) != nullptr;
+    return language != "json" && language != "yaml" && language != "toml" && language != "xml" && defaultLanguages().provider(language) != nullptr;
 }
 
 /// Blob texts of `paths` at `rev`: sizes are asked first, so a large blob never enters the snapshot buffer.

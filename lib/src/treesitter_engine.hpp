@@ -201,5 +201,10 @@ const OutlineProvider& treeSitterCSharpProvider();
 const OutlineProvider& treeSitterKotlinProvider();
 const OutlineProvider& treeSitterSwiftProvider();
 const OutlineProvider& treeSitterObjCProvider();
+const OutlineProvider& treeSitterBashProvider();
+const OutlineProvider& treeSitterPowerShellProvider();
+const OutlineProvider& treeSitterYamlProvider();
+const OutlineProvider& treeSitterTomlProvider();
+const OutlineProvider& treeSitterXmlProvider();
 
 }  // namespace sub0canvas::detail

@@ -25,13 +25,10 @@ The owner decided **whether**. Measurements decide **the order, and what has to 
    cold cost (BLOCK_DISCOVERY.md 4.5, "Cost") on large histories; reuse parses where a budget is missed.
    Smaller: `qualifiedName` in `c_family_provider.cpp` asks each node for its parent repeatedly, quadratic in nesting depth per block.
    Each new language sets `OutlineNode::separator` and adds its rows to the R-BLK-17 table (`test_folding.cpp`).
-3. **More languages**, in this order:
-   * the project's own files: YAML, Bash, PowerShell, TOML;
-   * XML;
-   * further languages as a use appears: PHP, Ruby, Lua, SQL, Dockerfile, diff.
+3. **More languages** as a use appears: PHP, Ruby, Lua, SQL, Dockerfile, diff, zsh.
 
-   A new language is a provider and its extensions; a format that holds others lists `EmbeddedRegion`s and needs nothing else. JSON is read for folding
-   only and is not a snapshot candidate. A templating grammar whose host text is split across a file, or a grammar that ships a useful `injections.scm`,
+   A new language is a provider and its extensions; a format that holds others lists `EmbeddedRegion`s and needs nothing else. JSON, YAML, TOML and XML
+   are read for folding only and are not snapshot candidates. A templating grammar whose host text is split across a file, or a grammar that ships a useful `injections.scm`,
    is the case for running that query through the C query API (BLOCK_DISCOVERY.md 4.2, "What tree-sitter gives").
 
    Data and markup need their own block kinds (keys, objects, elements) and a rule for which are worth showing, so a large JSON file is not thousands of blocks.

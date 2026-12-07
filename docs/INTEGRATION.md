@@ -216,3 +216,9 @@ No function, type or behaviour is removed, and output is byte for byte the same.
 * `treesitter-javascript@2`: a class field that holds a function stays a block in a folded view, and spans of damaged text stay inside the file.
 * The library links eight more grammars: about 22 MB more code at `-O2`.
 
+## Next release: shells and data files (2026-12-07)
+
+* Additive: Bash and PowerShell are outlined by `treesitter-bash@1` and `-powershell@1` (functions and class methods are blocks), and YAML, TOML and XML
+  by `treesitter-yaml@1`, `-toml@1` and `-xml@1` (fold targets only) ([BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 4.10). An index gains blocks for shell files
+  on its next update. A `#!/bin/sh` or `bash` file with no extension is Bash. Five more grammars link, about 2.5 MB of code.
+

@@ -392,7 +392,24 @@ references every one, so a static link takes them all.
 
 **Limits.** Kotlin's grammar needs a line break before the `}` that closes a type body, so `class C { val x = 1 }` on one line reads as damaged. An `.mm`
 file is read by the Objective-C grammar, which does not read C++. A property with accessor bodies (C#, Swift, Kotlin) is a fold target, not a block. Blocks are
-whole lines, so of two functions written on one line only the first is a block.
+whole lines, so of two functions that share a line only the first is a block.
+
+### 4.10 Shells and data files (2026-12-07)
+
+Bash (`.sh`, `.bash`, a `sh` or `bash` interpreter) and PowerShell (`.ps1`, `.psm1`, `.psd1`, `pwsh`): functions and class methods are identity blocks
+(`Box.Open`); classes and control blocks of three lines or more only fold, and a control block opens no scope, as in CMake (`shell_providers.cpp`).
+
+YAML, TOML and XML have no identity blocks, as JSON: what spans more than one line under a name folds, and none of them is a snapshot candidate. YAML folds
+a mapping key with a block value, and a list entry that has a `name` or `id`, by that value (a workflow's steps). TOML folds tables, by their header, and
+multi-line values. XML folds every element below the root, by its `id` or `name` attribute and else its tag. Which data nodes should ever carry identity is
+the document's policy (4.7) and is not set. The same readers serve Markdown fences and front matter.
+
+The grammar objects are about 2.5 MB at `-O2` (Bash 1.3 MB, PowerShell 0.9 MB). No identities existed for these files, so there was nothing to migrate.
+`zsh` and other shells are not read.
+
+**Upstream limits found by review.** The YAML grammar overran its saved state at about 250 levels of nesting and crashed; the build corrects its check
+(`treesitter/CMakeLists.txt`). The XML grammar cannot save more than about 1 KB of open tag names, past which the whole file is damaged and nothing folds.
+The Swift grammar takes cubic time on unclosed block comment openers on one line (800 of them took 7 s).
 
 ## 5. Order of work
 
