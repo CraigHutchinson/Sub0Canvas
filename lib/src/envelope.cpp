@@ -1,5 +1,8 @@
 #include "envelope.hpp"
 
+#include "sub0canvas/content_id.hpp"
+
+#include <algorithm>
 #include <charconv>
 #include <format>
 
@@ -11,7 +14,81 @@ constexpr std::size_t kMaxUnknownEchoed = 16, kMaxUnknownNameChars = 64;
 
 std::int64_t num(std::size_t v) { return static_cast<std::int64_t>(v); }
 
+constexpr int kMaxDepth = 32;
+
+std::string jsonString(std::string_view text)
+{
+    json::Writer w;
+    w.str(text);
+    return w.take();
+}
+
+std::string canonical(simdjson::ondemand::value value, int depth);
+
+std::string canonicalObject(simdjson::ondemand::object object, int depth, std::span<const std::string_view> without)
+{
+    if (depth > kMaxDepth) throw Failure{"bad-request", "", "the request nests too deeply"};
+    std::vector<std::pair<std::string, std::string>> members;
+    for (auto field : object) {
+        std::string key{json::keyOf(field)};
+        simdjson::ondemand::value v = field.value();
+        if (std::ranges::find(without, std::string_view(key)) != without.end()) continue;
+        std::string rendered = canonical(v, depth + 1);
+        members.emplace_back(std::move(key), std::move(rendered));
+    }
+    std::ranges::sort(members, {}, &std::pair<std::string, std::string>::first);
+    std::string out = "{";
+    for (std::size_t i = 0; i < members.size(); ++i) {
+        if (i && members[i].first == members[i - 1].first) throw Failure{"bad-request", members[i].first, "given twice"};
+        if (i) out += ',';
+        out += jsonString(members[i].first) + ':' + members[i].second;
+    }
+    return out + '}';
+}
+
+std::string canonical(simdjson::ondemand::value value, int depth)
+{
+    using simdjson::ondemand::json_type;
+    switch (json_type(value.type())) {
+    case json_type::object: return canonicalObject(value.get_object(), depth, {});
+    case json_type::array: {
+        if (depth > kMaxDepth) throw Failure{"bad-request", "", "the request nests too deeply"};
+        std::string out = "[";
+        for (auto item : value.get_array()) {
+            if (out.size() > 1) out += ',';
+            out += canonical(item.value(), depth + 1);
+        }
+        return out + ']';
+    }
+    case json_type::string: return jsonString(std::string_view(value.get_string()));
+    default: {
+        std::string_view token = value.raw_json_token();
+        token = token.substr(0, token.find_last_not_of(" \t\r\n") + 1);
+        const bool word = token == "true" || token == "false" || token == "null";
+        if (!word && (token.empty() || token.find_first_not_of("+-.0123456789Ee") != token.npos)) throw Failure{"bad-request", "", "not a JSON value"};
+        return std::string{token};
+    }
+    }
+}
+
 }  // namespace
+
+bool validRequestId(std::string_view id)
+{
+    return id.size() >= 16 && id.size() <= 64
+        && id.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") == id.npos;
+}
+
+std::string requestDigest(std::string_view request, std::span<const std::string_view> without)
+{
+    try {
+        std::string form;
+        json::withObject(request, [&](simdjson::ondemand::object& object) { form = canonicalObject(object, 0, without); });
+        return contentId(form);
+    } catch (const simdjson::simdjson_error&) {
+        throw Failure{"bad-request", "", "not a JSON object"};
+    }
+}
 
 std::string stringValue(simdjson::ondemand::value v, const std::string& field)
 {
