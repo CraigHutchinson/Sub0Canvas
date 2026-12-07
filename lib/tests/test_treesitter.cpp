@@ -1,5 +1,5 @@
 // The tree-sitter providers (docs/BLOCK_DISCOVERY.md 4.5 and 7.10): Python spans and recovery from half-written text, CMake commands, and the C-family
-// conformance cases the registry switch for C and C++ is judged by.
+// conformance cases that the default C and C++ outlines must meet.
 #include "sub0platform/testing/check.hpp"
 #include "sub0canvas/blocks.hpp"
 #include "sub0canvas/markers.hpp"

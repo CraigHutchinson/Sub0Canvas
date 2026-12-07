@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { access, realpath, stat } from "node:fs/promises";
 import { isAbsolute, relative, resolve, sep, win32 } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const kMaxFilePathLength = 1024;
 const kMaxFiles = 16;
@@ -170,7 +171,7 @@ export async function foldWorkspaceFiles({ workspaceRoot, files, level = kDefaul
     const executableName = process.platform === "win32" ? "sub0canvas.exe" : "sub0canvas";
     const executable = process.env.SUB0CANVAS_EXE
         ? resolve(process.env.SUB0CANVAS_EXE)
-        : resolve(root, "build", "default", executableName);
+        : resolve(fileURLToPath(new URL("..", import.meta.url)), "build", "default", executableName);   // this checkout's build, not the workspace's
     try {
         await access(executable);
     } catch (error) {

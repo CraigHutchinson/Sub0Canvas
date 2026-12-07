@@ -15,12 +15,12 @@
     "native protocol 1 traverse: allocations": {"kind": "max", "limit": 0, "unit": "n"},
     "native protocol 1: native row weight": {"kind": "exact", "expected": 61, "unit": "n"},
     "native protocol 1: portable row weight": {"kind": "exact", "expected": 61, "unit": "n"},
-    "native protocol 4800: bytes": {"kind": "exact", "expected": 559593, "unit": "B"},
+    "native protocol 4800: bytes": {"kind": "exact", "expected": 582639, "unit": "B"},
     "native protocol 4800: rows validated": {"kind": "exact", "expected": 4800, "unit": "blocks"},
     "native protocol 4800 validate: allocations": {"kind": "max", "limit": 0, "unit": "n"},
     "native protocol 4800 traverse: allocations": {"kind": "max", "limit": 0, "unit": "n"},
-    "native protocol 4800: native row weight": {"kind": "exact", "expected": 3829048, "unit": "n"},
-    "native protocol 4800: portable row weight": {"kind": "exact", "expected": 3829048, "unit": "n"},
+    "native protocol 4800: native row weight": {"kind": "exact", "expected": 3852094, "unit": "n"},
+    "native protocol 4800: portable row weight": {"kind": "exact", "expected": 3852094, "unit": "n"},
     "query viewer blocks, 2e3 lines: entries": {"kind": "exact", "expected": 10, "unit": "n"},
     "query viewer blocks, 2e3 lines: visited": {"kind": "max", "limit": 25, "unit": "n"},
     "query viewer blocks, 2e3 lines: response bytes": {"kind": "max", "limit": 2200, "unit": "B"},
@@ -65,7 +65,7 @@
     "block table 1 encode: allocations": {"kind": "max", "limit": 16, "unit": "n"},
     "block table 1: rows decoded": {"kind": "exact", "expected": 1, "unit": "blocks"},
     "block table 1 decode: allocations": {"kind": "max", "limit": 2, "unit": "n"},
-    "block table 4800: bytes": {"kind": "exact", "expected": 482757, "unit": "B"},
+    "block table 4800: bytes": {"kind": "exact", "expected": 505803, "unit": "B"},
     "block table 4800 encode: allocations": {"kind": "max", "limit": 48, "unit": "n"},
     "block table 4800: rows decoded": {"kind": "exact", "expected": 4800, "unit": "blocks"},
     "block table 4800 decode: allocations": {"kind": "max", "limit": 2, "unit": "n"},
@@ -74,8 +74,8 @@
     "corpus 1e5: blocks (generator truth)": {"kind": "exact", "expected": 4800, "unit": "blocks"},
     "index cold 1e5: blocks found": {"kind": "exact", "expected": 4800, "unit": "blocks"},
     "index cold 1e5: events": {"kind": "exact", "expected": 4800, "unit": "n"},
-    "index cold 1e5: allocations": {"kind": "max", "limit": 14298, "unit": "n"},
-    "index cold 1e5: live heap bytes": {"kind": "max", "limit": 1531392, "unit": "B"},
+    "index cold 1e5: allocations": {"kind": "max", "limit": 18323, "unit": "n"},
+    "index cold 1e5: live heap bytes": {"kind": "max", "limit": 1596464, "unit": "B"},
     "index cold 1e5: live heap bytes per block": {"kind": "max", "limit": 200, "unit": "B/block", "xfail": "SCALE.md section 6 asks for about 200 bytes per compact block. S1 measured 319 (from 2,613; the ceiling is the metric above): per block a 120-byte record, about 27 for the id table, 32 for its event, and about 110 for its interned name and signature. What remains: the event log held in memory (belongs to the log module, which can drop it behind a cursor), the 13-character id and the signature kept as strings in the public Block"},
     "incremental 100 commits: files changed": {"kind": "exact", "expected": 259, "unit": "files"},
     "incremental 100 commits: events": {"kind": "exact", "expected": 626, "unit": "n"},
@@ -100,20 +100,20 @@
     "applyReply 50 ops: applied": {"kind": "exact", "expected": 1, "unit": "bool"},
     "applyReply 50 ops: log entries": {"kind": "exact", "expected": 5, "unit": "n"},
     "layeredJson 1 turn 2e4: allocations": {"kind": "max", "limit": 721, "unit": "n"},
-    "layeredJson 1 turn 2e4: output bytes": {"kind": "exact", "expected": 797512, "unit": "B"},
+    "layeredJson 1 turn 2e4: output bytes": {"kind": "exact", "expected": 807458, "unit": "B"},
     "layeredJson 1 turn 2e4: files": {"kind": "exact", "expected": 58, "unit": "files"},
     "layeredJson 1 turn 2e4: blocks": {"kind": "exact", "expected": 988, "unit": "blocks"},
     "layeredJson 8 turns 2e4 per-turn: allocations": {"kind": "max", "limit": 2851, "unit": "n"},
-    "layeredJson 8 turns 2e4: bytes, per-turn events, texts by id": {"kind": "exact", "expected": 2213567, "unit": "B"},
+    "layeredJson 8 turns 2e4: bytes, per-turn events, texts by id": {"kind": "exact", "expected": 2259823, "unit": "B"},
     "layeredJson 8 turns 2e4: files changed over the turns": {"kind": "exact", "expected": 22, "unit": "files"},
     "revive scan 1e4: retired blocks": {"kind": "exact", "expected": 486, "unit": "blocks"},
     "revive scan 1e4: novel blocks indexed": {"kind": "exact", "expected": 22, "unit": "blocks"},
     "revive scan 1e4: events from the update": {"kind": "exact", "expected": 22, "unit": "n"},
-    "revive scan 1e4: allocations": {"kind": "max", "limit": 351, "unit": "n"},
+    "revive scan 1e4: allocations": {"kind": "max", "limit": 382, "unit": "n"},
     "revive scan 1e5: retired blocks": {"kind": "exact", "expected": 4800, "unit": "blocks"},
     "revive scan 1e5: novel blocks indexed": {"kind": "exact", "expected": 22, "unit": "blocks"},
     "revive scan 1e5: events from the update": {"kind": "exact", "expected": 22, "unit": "n"},
-    "revive scan 1e5: allocations": {"kind": "max", "limit": 334, "unit": "n"},
+    "revive scan 1e5: allocations": {"kind": "max", "limit": 364, "unit": "n"},
     "history replay 200: commits in the stream": {"kind": "exact", "expected": 200, "unit": "n"},
     "history replay 200: paths changed over the commits": {"kind": "exact", "expected": 507, "unit": "n"},
     "history replay 200: baseline files": {"kind": "exact", "expected": 58, "unit": "files"},
@@ -209,14 +209,14 @@
     "query tree one folder 1e5: response bytes": {"kind": "exact", "expected": 3807, "unit": "B"},
     "query blocks of the largest file 1e5: blocks in the file": {"kind": "exact", "expected": 70, "unit": "n"},
     "query blocks of the largest file 1e5: nodes visited": {"kind": "exact", "expected": 70, "unit": "n"},
-    "query blocks of the largest file 1e5: response bytes": {"kind": "exact", "expected": 13648, "unit": "B"},
+    "query blocks of the largest file 1e5: response bytes": {"kind": "exact", "expected": 14068, "unit": "B"},
     "query layer 4,800 items, page of 50 at the start: nodes visited": {"kind": "exact", "expected": 50, "unit": "n"},
-    "query layer 4,800 items, page of 50 at the start: response bytes": {"kind": "exact", "expected": 14511, "unit": "B"},
+    "query layer 4,800 items, page of 50 at the start: response bytes": {"kind": "exact", "expected": 15311, "unit": "B"},
     "query layer 4,800 items, page of 50 at item 4,000: nodes visited": {"kind": "exact", "expected": 50, "unit": "n"},
-    "query layer 4,800 items, page of 50 at item 4,000: response bytes": {"kind": "exact", "expected": 15597, "unit": "B"},
+    "query layer 4,800 items, page of 50 at item 4,000: response bytes": {"kind": "exact", "expected": 16041, "unit": "B"},
     "query layer 4,800 items, page of 50 of one kind in two: nodes visited": {"kind": "exact", "expected": 100, "unit": "n"},
     "query events page of 200 from 2,000: entries": {"kind": "exact", "expected": 200, "unit": "n"},
-    "query events page of 200 from 2,000: response bytes": {"kind": "exact", "expected": 23678, "unit": "B"},
+    "query events page of 200 from 2,000: response bytes": {"kind": "exact", "expected": 24236, "unit": "B"},
     "query file the largest text 1e5: response bytes": {"kind": "exact", "expected": 40973, "unit": "B"},
     "query file the largest text 1e5: text bytes": {"kind": "exact", "expected": 38866, "unit": "B"},
     "query layer page of 50: allocations": {"kind": "max", "limit": 12, "unit": "n"},
@@ -234,7 +234,10 @@
     "session replay: events replayed": {"kind": "exact", "expected": 10000, "unit": "n"},
     "session replay: sessions": {"kind": "exact", "expected": 101, "unit": "n"},
     "session replay: views": {"kind": "exact", "expected": 816, "unit": "n"},
-    "session replay: views equal to live (1 = all)": {"kind": "exact", "expected": 1, "unit": "n"}
+    "session replay: views equal to live (1 = all)": {"kind": "exact", "expected": 1, "unit": "n"},
+    "query viewer activity, two lanes: entries": {"kind": "exact", "expected": 2, "unit": "n"},
+    "query viewer activity, two lanes: visited": {"kind": "max", "limit": 256, "unit": "n"},
+    "query viewer activity, two lanes: response bytes": {"kind": "max", "limit": 937, "unit": "B"}
   },
   "accepted": [
     {
@@ -861,6 +864,98 @@
           "from": 2212791,
           "to": 2213567,
           "kind": "exact"
+        }
+      }
+    },
+    {
+      "date": "2026-12-07",
+      "commit": "e69f0c56f110a99341fcefc1df05c3d8be9af8ef",
+      "reason": "C and C++ move to treesitter-cpp@1 (DECISIONS.md 12): the corpus's functions sit in a namespace, so every qualified name gains its 'ns::' prefix. Block counts are unchanged. The serialised names grow the native protocol, block table, layeredJson and query responses; qualified names past the short-string buffer add allocations and heap in the cold index and the revive scan. The three 'query viewer activity, two lanes' rows had no entry in the spec before and are recorded as measured.",
+      "metrics": {
+        "native protocol 4800: bytes": {
+          "from": 559593,
+          "to": 582639,
+          "kind": "exact"
+        },
+        "native protocol 4800: native row weight": {
+          "from": 3829048,
+          "to": 3852094,
+          "kind": "exact"
+        },
+        "native protocol 4800: portable row weight": {
+          "from": 3829048,
+          "to": 3852094,
+          "kind": "exact"
+        },
+        "block table 4800: bytes": {
+          "from": 482757,
+          "to": 505803,
+          "kind": "exact"
+        },
+        "index cold 1e5: allocations": {
+          "from": 14298,
+          "to": 18323,
+          "kind": "max"
+        },
+        "index cold 1e5: live heap bytes": {
+          "from": 1531392,
+          "to": 1596464,
+          "kind": "max"
+        },
+        "layeredJson 1 turn 2e4: output bytes": {
+          "from": 797512,
+          "to": 807458,
+          "kind": "exact"
+        },
+        "layeredJson 8 turns 2e4: bytes, per-turn events, texts by id": {
+          "from": 2213567,
+          "to": 2259823,
+          "kind": "exact"
+        },
+        "revive scan 1e4: allocations": {
+          "from": 351,
+          "to": 382,
+          "kind": "max"
+        },
+        "revive scan 1e5: allocations": {
+          "from": 334,
+          "to": 364,
+          "kind": "max"
+        },
+        "query blocks of the largest file 1e5: response bytes": {
+          "from": 13648,
+          "to": 14068,
+          "kind": "exact"
+        },
+        "query layer 4,800 items, page of 50 at the start: response bytes": {
+          "from": 14511,
+          "to": 15311,
+          "kind": "exact"
+        },
+        "query layer 4,800 items, page of 50 at item 4,000: response bytes": {
+          "from": 15597,
+          "to": 16041,
+          "kind": "exact"
+        },
+        "query events page of 200 from 2,000: response bytes": {
+          "from": 23678,
+          "to": 24236,
+          "kind": "exact"
+        },
+        "query viewer activity, two lanes: entries": {
+          "from": null,
+          "to": 2,
+          "kind": "exact"
+        },
+        "query viewer activity, two lanes: visited": {
+          "from": null,
+          "to": 256,
+          "kind": "max"
+        },
+        "query viewer activity, two lanes: response bytes": {
+          "from": null,
+          "to": 937,
+          "kind": "max"
         }
       }
     }

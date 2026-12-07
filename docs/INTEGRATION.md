@@ -122,6 +122,14 @@ No function, type or behaviour is removed, and output is byte for byte the same.
   before any write, partial mode included, and `SEARCH` is no longer read inside a `FILE` body. A consumer's prompts must teach these forms.
 * **Behaviour: claims.** Region and block claims exclude each other by source nesting; bind a region claim with `bindClaimRegions` before taking it.
 
+## Next release: C and C++ outlined by tree-sitter (2026-12-07)
+
+* **Behaviour change** ([BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 4.5). C and C++ files are outlined by `treesitter-c@1` and `treesitter-cpp@1`
+  in place of `braces@5`, and `.h` is read as C++. Qualified names carry namespaces and classes (`demo::Engine::run`); leaf names are unchanged, so
+  `SYMBOL run` still resolves. A constructor with a member initialiser list is a block named by its class, on one line too. `index.outliners` records
+  the new providers, and an index reconciles identities on the next update (R-BLK-10). `braces@5`, which still serves `.mm` and files of no known
+  language, no longer makes C++ access sections or a namespace header continued on a `:` line. No public symbol changes.
+
 ## Next release breaking: viewer declarations
 
 * Entries in `extension-1.views` use `schema: "view-spec-1"`. Move the former display `title` to `label`. The optional `title` now

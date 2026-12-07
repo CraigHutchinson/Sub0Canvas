@@ -298,7 +298,8 @@ target_link_libraries(my_target PRIVATE sub0canvas::sub0canvas)
 ```
 
 `ctest --preset quick` runs the library's tests and, when node is installed, the viewer's (`test_viewer`); `ctest --preset full` adds the tests
-labelled `full` (the consumer rung, `test_consumer_mock_squad`). The golden fixtures (`fixtures/golden/`, real Sub0Squad output) are checked by the viewer's tests.
+labelled `full` (the consumer rung, `test_consumer_mock_squad`). The generated attempts in `fixtures/mock/` are checked by the viewer's tests and replayed
+through the library (`test_attempt_replay`).
 
 **CI** and the local pre-push gate follow the family strategy; the tiers and triggers are in [AGENTS.md](AGENTS.md), "Rules", and in the workflow headers.
 

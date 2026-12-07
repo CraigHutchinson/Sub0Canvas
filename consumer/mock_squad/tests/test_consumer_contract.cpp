@@ -85,6 +85,7 @@ std::string checkFiles(const Scenario& sc, const Attempt& a)
 ///   `issue @N <number> = <label>`     the same rule for an issue's key
 ///   `retitled <label>`                the issue labelled so is listed under at least two different titles
 ///   `anchor @N <number> <path> <leaf>`  the issue's first anchor lies in that block
+///   `anchors @N <number> <path> <leaf> [<path> <leaf>]...`  the issue's anchors, every one in order: one message at several places (R-ISS-3)
 std::string checkIds(const Scenario& sc, const Attempt& a)
 {
     std::map<std::string, std::string> idOf, keyOf;
@@ -121,6 +122,12 @@ std::string checkIds(const Scenario& sc, const Attempt& a)
             const std::size_t n = static_cast<std::size_t>(std::atoi(w[2].c_str()));
             if (n < 1 || n > t->issues.size() || t->issues[n - 1].anchors.empty()) return "issue " + w[2] + " at " + w[1] + " has no anchor";
             if (t->issues[n - 1].anchors[0] != w[3] + " " + w[4]) return "issue " + w[2] + " at " + w[1] + " is anchored at '" + t->issues[n - 1].anchors[0] + "', expected '" + w[3] + " " + w[4] + "'";
+        } else if (w[0] == "anchors" && w.size() >= 5 && w.size() % 2 == 1) {
+            const std::size_t n = static_cast<std::size_t>(std::atoi(w[2].c_str()));
+            if (n < 1 || n > t->issues.size()) return "no issue " + w[2] + " at " + w[1];
+            std::vector<std::string> want;
+            for (std::size_t k = 3; k + 1 < w.size(); k += 2) want.push_back(w[k] + " " + w[k + 1]);
+            if (t->issues[n - 1].anchors != want) return "issue " + w[2] + " at " + w[1] + " has " + std::to_string(t->issues[n - 1].anchors.size()) + " anchor(s), not those of: " + line;
         } else {
             return "not an identity expectation: " + line;
         }

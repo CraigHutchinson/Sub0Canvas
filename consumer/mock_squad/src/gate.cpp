@@ -1,5 +1,6 @@
 #include "mock_squad/gate.hpp"
 
+#include <algorithm>
 #include <cctype>
 #include <cstdlib>
 #include <ranges>
@@ -49,6 +50,11 @@ std::expected<std::vector<GateRule>, std::string> parseGate(const std::vector<st
             r.contains = verb == "contains";
             std::getline(rest, r.text);
             r.text.erase(0, r.text.find_first_not_of(' '));
+            if (const auto says = r.text.find(" fails with "); says != std::string::npos) {   // the runner's own failure message, as a real suite words it
+                r.message = r.text.substr(says + 12);
+                r.text.erase(says);
+                if (r.message.empty()) return std::unexpected("an empty failure message: " + line);
+            }
         } else if (line.starts_with("compile ")) {
             const auto when = mid(line, " when ");
             if (when == std::string::npos) return std::unexpected("not a gate rule (compile <message> when <path> contains <text>): " + line);
@@ -60,6 +66,11 @@ std::expected<std::vector<GateRule>, std::string> parseGate(const std::vector<st
             if (verb != "contains") return std::unexpected("a compile rule needs 'contains': " + line);
             std::getline(rest, r.text);
             r.text.erase(0, r.text.find_first_not_of(' '));
+            if (const auto note = r.text.find(" with note "); note != std::string::npos) {
+                r.note = r.text.substr(note + 11);
+                r.text.erase(note);
+                if (r.note.empty()) return std::unexpected("an empty note: " + line);
+            }
             if (const auto lacks = r.text.find(" and lacks "); lacks != std::string::npos) {   // the cure: the error stands until the file holds this text
                 r.unless = r.text.substr(lacks + 11);
                 r.text.erase(lacks);
@@ -81,21 +92,22 @@ std::string compileCheck(const std::vector<GateRule>& rules, const std::map<std:
         const auto it = files.find(r.path);
         if (it == files.end()) continue;
         const std::string& text = it->second;
-        const auto at = text.find(r.text);
-        if (at == std::string::npos || (!r.unless.empty() && text.contains(r.unless))) continue;
-        const std::size_t before = at == 0 ? std::string::npos : text.rfind('\n', at - 1);
-        const std::size_t lineStart = before == std::string::npos ? 0 : before + 1;
-        int line = 1;
-        for (std::size_t i = 0; i < lineStart; ++i) line += text[i] == '\n';
-        const auto eol = text.find('\n', at);
-        const std::string src = text.substr(lineStart, eol == std::string::npos ? std::string::npos : eol - lineStart);
-        const std::size_t col = at - lineStart + 1;
-        const std::string number = std::to_string(line);
-        out += r.path + ":" + number + ":" + std::to_string(col) + ": error: " + r.name + "\n";
-        out += std::string(5 - std::min<std::size_t>(5, number.size()), ' ') + number + " | " + src + "\n";
+        if (!r.unless.empty() && text.contains(r.unless)) continue;
         std::size_t width = 0;   // as GCC underlines the identifier it names: the caret, then tildes
         while (width < r.text.size() && (std::isalnum(static_cast<unsigned char>(r.text[width])) || r.text[width] == '_')) ++width;
-        out += "      | " + std::string(col - 1, ' ') + "^" + std::string(width > 1 ? width - 1 : 0, '~') + "\n";
+        // Every occurrence is reported, as a compiler reports each use of an undeclared name: parseIssues makes them one item with an anchor per place (R-ISS-3).
+        for (auto at = text.find(r.text); at != std::string::npos; at = text.find(r.text, at + r.text.size())) {
+            const std::size_t before = at == 0 ? std::string::npos : text.rfind('\n', at - 1);
+            const std::size_t lineStart = before == std::string::npos ? 0 : before + 1;
+            const auto line = 1 + std::count(text.begin(), text.begin() + static_cast<std::ptrdiff_t>(lineStart), '\n');
+            const auto eol = text.find('\n', at);
+            const std::string src = text.substr(lineStart, eol == std::string::npos ? std::string::npos : eol - lineStart);
+            const std::string number = std::to_string(line), place = r.path + ":" + number + ":" + std::to_string(at - lineStart + 1);
+            out += place + ": error: " + r.name + "\n";
+            out += std::string(5 - std::min<std::size_t>(5, number.size()), ' ') + number + " | " + src + "\n";
+            out += "      | " + std::string(at - lineStart, ' ') + "^" + std::string(width > 1 ? width - 1 : 0, '~') + "\n";
+            if (!r.note.empty()) out += place + ": note: " + r.note + "\n";
+        }
     }
     return out;
 }
@@ -114,7 +126,8 @@ GateVerdict runTests(const std::vector<GateRule>& rules, const std::map<std::str
         if (r.kind != GateRule::Kind::test) continue;
         ++v.total;
         if (holds(files, r) == r.contains) continue;
-        failures.push_back("FAIL " + std::to_string(v.total) + " - " + r.name + ": CHECK failed: " + r.path + (r.contains ? " does not contain \"" : " still contains \"") + r.text + "\"\n");
+        const std::string message = !r.message.empty() ? r.message : "CHECK failed: " + r.path + (r.contains ? " does not contain \"" : " still contains \"") + r.text + "\"";
+        failures.push_back("FAIL " + std::to_string(v.total) + " - " + r.name + ": " + message + "\n");
     }
     v.failing = static_cast<int>(failures.size());
     v.pass = failures.empty();

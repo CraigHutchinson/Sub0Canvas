@@ -17,7 +17,7 @@ Open this repository's own docs in the viewer as a layered document. `sub0canvas
 ## Done means
 
 * `sub0canvas snapshot . docs` writes a snapshot that the viewer opens: every heading of every doc is a block, Markdown renders, code still renders; a golden snapshot of a small fixture tree is byte-compared.
-* `ctest --preset quick` and `npm test` are green; the viewer still opens the demo and the golden attempts read-only from `file://` (R-AUTH-11).
+* `ctest --preset quick` and `npm test` are green; the viewer still opens the demo and the mock attempts read-only from `file://` (R-AUTH-11).
 
 ## Environment and constraints
 

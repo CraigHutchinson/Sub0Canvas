@@ -1,0 +1,6 @@
+=== EDIT: src/shapes.cpp SYMBOL depth ===
+double depth(double d)
+{
+    return resize(d, 4);
+}
+=== END EDIT ===

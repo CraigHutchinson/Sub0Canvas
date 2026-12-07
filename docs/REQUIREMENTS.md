@@ -90,17 +90,17 @@ Status: living (2026-11-18). The catalogue the tests check. Use cases are in [US
 | R-ID-8 | A block written again gets its identity back (`revived`). | built | `test_doc_layers` |
 | R-ID-9 | A block moved to another file keeps its identity there. | built | `test_doc_layers` |
 | R-ID-10 | Indentation-based languages get identities by the same rules. | built (Python) | `test_doc_layers` |
-| R-ID-11 | Identities are opaque: consumers compare them and never derive meaning from their spelling. | built (as a test rule) | the driver; `test_golden_replay` maps ids one to one rather than comparing spellings |
+| R-ID-11 | Identities are opaque: consumers compare them and never derive meaning from their spelling. | built (as a test rule) | the driver; `test_attempt_replay` maps ids one to one rather than comparing spellings |
 
 ### The issues layer (R-ISS)
 
 | id | requirement | status | check |
 |---|---|---|---|
-| R-ISS-1 | A failing test lands on its suspect block (named like the test, or holding the literal under test, rarer tokens weighing more), marked suspect. | built | `test_doc_layers`, `test_golden_replay` |
+| R-ISS-1 | A failing test lands on its suspect block (named like the test, or holding the literal under test, rarer tokens weighing more), marked suspect. | built | `test_doc_layers`, `test_attempt_replay` |
 | R-ISS-2 | A literal held by several blocks points at none of them: no pointer is better than a wrong one. | built | `test_doc_layers` |
-| R-ISS-3 | A diagnostic lands exactly on the block holding its line; one message at several places is one item with an anchor per place; the first occurrence keeps its context. | built | `test_doc_layers` |
+| R-ISS-3 | A diagnostic lands exactly on the block holding its line; one message at several places is one item with an anchor per place; the first occurrence keeps its context. | built | `test_doc_layers`, `test_consumer_contract` (`g8`) |
 | R-ISS-4 | A diagnostic outside every block keeps its path and line. | built | `test_doc_layers` |
-| R-ISS-5 | An item's key is the same across turns whatever its number. | built | `test_doc_layers`, `test_golden_replay` |
+| R-ISS-5 | An item's key is the same across turns whatever its number. | built | `test_doc_layers`, `test_attempt_replay` |
 | R-ISS-6 | Python's syntax check, naming a line, lands like a diagnostic. | built | `test_doc_layers` |
 | R-ISS-7 | A runner that reports no expression is localised from the test's own function in the test sources given; without them, no anchor. | built | `test_doc_layers` |
 | R-ISS-8 | Carriage returns from a Windows runner, even inside a line, change nothing. | built | `test_doc_layers` |
@@ -119,7 +119,7 @@ Status: living (2026-11-18). The catalogue the tests check. Use cases are in [US
 
 | id | requirement | status | check |
 |---|---|---|---|
-| R-FMT-1 | A snapshot is valid JSON with the schema name, the turn, each file's text and revision, the blocks, their history and every layer's items and anchors. | built | `test_doc_layers`, `test/golden.test.js` |
+| R-FMT-1 | A snapshot is valid JSON with the schema name, the turn, each file's text and revision, the blocks, their history and every layer's items and anchors. | built | `test_doc_layers`, `test/mock.test.js` |
 | R-FMT-2 | Within `layered-doc-1` the format grows additively: a reader ignores fields it does not know. Older shapes are not read. | built (as a rule) | `test/model.test.js` (validation), `check_one_account` (committed fixtures) |
 | R-FMT-3 | A snapshot writes each item's `id`, each anchor's `column` and range where known, a `layerMeta` entry for the issues, each file's `revisionId` and `textId`, and the `policies` that made it. | built | `test_doc_layers`, `test/mock.test.js` |
 | R-FMT-4 | A snapshot's `events` are those since the previous one, `eventsFrom` says where they start in the log, and concatenating the turns gives the block events in order. | built | `test_doc_layers`, `test/mock.test.js` |
@@ -129,22 +129,22 @@ Status: living (2026-11-18). The catalogue the tests check. Use cases are in [US
 
 | id | requirement | status | check |
 |---|---|---|---|
-| R-U1-1 | Replaying a real attempt gives the same blocks per file (names and lines) as the producer recorded. | built | `test_golden_replay` |
-| R-U1-2 | Identities correspond one to one with the recorded ones across every turn of the attempt. | built | `test_golden_replay` |
-| R-U1-3 | Each turn's identity history matches (carry and block). | built | `test_golden_replay` |
-| R-U1-4 | The same verdict gives the same issues: keys in order, kinds, anchors on the same blocks with the same confidence. | built (test failures only) | `test_golden_replay`. **Gap**: no golden attempt with compiler diagnostics yet; capture one at B0. |
+| R-U1-1 | Replaying a persisted attempt gives the same blocks per file (names and lines) as the attempt recorded. | built | `test_attempt_replay` over `fixtures/mock` |
+| R-U1-2 | Identities correspond one to one with the recorded ones across every turn of the attempt. | built | `test_attempt_replay` |
+| R-U1-3 | Each turn's identity history matches (carry and block). | built | `test_attempt_replay` |
+| R-U1-4 | The same verdict gives the same issues: keys in order, kinds, anchors on the same blocks with the same confidence, a diagnostic at several places and its notes included. | built | `test_attempt_replay` (test failures, compile errors, `g8`'s message at three places with notes) |
 
 ### The viewer (R-VWR, U7)
 
 | id | requirement | status | check |
 |---|---|---|---|
-| R-VWR-1 | Folders of attempts, or loose turn files, load as documents; a malformed file is reported, not fatal. | built | `test/model.test.js`, `test/golden.test.js` |
+| R-VWR-1 | Folders of attempts, or loose turn files, load as documents; a malformed file is reported, not fatal. | built | `test/model.test.js`, `test/mock.test.js` |
 | R-VWR-2 | Layers are whatever the files hold; every revision of every file is available. | built | `test/model.test.js` |
 | R-VWR-3 | A block's identity history across turns: kept, renamed, re-signed, merged, retired, revived; orphans listed and reattached on revival. | built | `test/model.test.js` |
 | R-VWR-4 | Code to layers and back: everything attached to a block, and one item fanned out to all its anchors in stepping order. | built | `test/model.test.js` |
 | R-VWR-5 | An item is traced across turns by its id, not its title. | built | `test/model.test.js` |
 | R-VWR-6 | Events are read in `eventsFrom` order; a gap or an overlap is reported. | built | `test/mock.test.js` |
-| R-VWR-7 | Real producer output validates, every item has a stable id, and every block anchor resolves to a live block. | built | `test/golden.test.js` |
+| R-VWR-7 | A persisted attempt validates, every item has a stable id, and every block anchor resolves to a live block. | built | `test/mock.test.js` |
 
 ## Sub0Squad's use, mapped (the coverage audit of 2026-11-18)
 

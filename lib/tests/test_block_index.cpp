@@ -1,6 +1,6 @@
 // The compact, lazy block index (S1, docs/SCALE.md sections 3-4; docs/BACKBONE.md A16): ids are deterministic birth ids; a lazy index (a TextSource, no held
 // text) decides exactly what the retaining one decides; a revive probe compares only the retired blocks that can reach the threshold; the per-blob analysis is
-// reused. The identity RULES are checked by test_doc_layers, test_golden_replay and test_corpus; this checks what S1 added.
+// reused. The identity RULES are checked by test_doc_layers, test_attempt_replay and test_corpus; this checks what S1 added.
 #include "sub0platform/testing/check.hpp"
 #include "bench/corpus.hpp"
 #include "sub0canvas/doc_layers.hpp"

@@ -284,7 +284,7 @@ if(SUB0CANVAS_BUILD_TESTING)
     set_property(GLOBAL APPEND PROPERTY SUB0CANVAS_AREA_TESTS "${name}=${area}")
   endfunction()
   # Requirement tests (docs/REQUIREMENTS.md): each names the requirements it checks; doc_driver.hpp keeps them independent of the library's internals.
-  foreach(name test_blocks test_treesitter test_review_commands test_envelope test_edits test_doc_layers test_views test_folding test_canvas_model test_golden_replay test_replies test_turn_control test_revision_index test_store test_claims test_inbox test_file_log test_query test_views_sessions test_hunks test_block_table test_native_block_table test_git_source test_workspace_browse test_cli_util test_filesystem_source test_body_store test_scope_removal test_scope_dir test_scope_archive)
+  foreach(name test_blocks test_treesitter test_review_commands test_envelope test_edits test_doc_layers test_views test_folding test_canvas_model test_attempt_replay test_replies test_turn_control test_revision_index test_store test_claims test_inbox test_file_log test_query test_views_sessions test_hunks test_block_table test_native_block_table test_git_source test_workspace_browse test_cli_util test_filesystem_source test_body_store test_scope_removal test_scope_dir test_scope_archive)
     add_executable(${name} lib/tests/${name}.cpp)
     target_compile_options(${name} PRIVATE ${SUB0CANVAS_STRICT} ${SUB0CANVAS_TEST_DEBUG})
     target_include_directories(${name} PRIVATE lib/tests)
@@ -303,8 +303,8 @@ if(SUB0CANVAS_BUILD_TESTING)
       set(args ${CMAKE_CURRENT_BINARY_DIR}/test-workspace-repos)
     elseif(name STREQUAL "test_filesystem_source")
       set(args ${CMAKE_CURRENT_BINARY_DIR}/test-filesystem-source-root)
-    elseif(name STREQUAL "test_golden_replay")
-      set(args ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/golden)    # real producer output
+    elseif(name STREQUAL "test_attempt_replay")
+      set(args ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/mock)      # the mock squad's generated attempts
     elseif(name STREQUAL "test_replies")
       set(args ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/replies)   # recorded reply shapes
     elseif(name STREQUAL "test_query")

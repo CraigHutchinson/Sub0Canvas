@@ -8,7 +8,7 @@ Sub0Squad ([INTEGRATION.md](INTEGRATION.md)). A rung that is skipped is said so 
 | rung | what | where | runs | label |
 |---|---|---|---|---|
 | **L0 unit** | the library's rules, one behaviour per block of `CHECK`s, each naming its requirement (REQUIREMENTS.md): identity rules, transactions, folding, parsing, rendering; and properties against an independent model (`test_canvas_model`: 1,200 random transaction sequences) | `lib/tests/test_*.cpp` (C++), `test/*.test.js` (viewer, under ctest as `test_viewer`) | every change; CI smoke | `smoke` |
-| **L1 golden** | real producer output (converted once to the current format, see its README): Sub0Squad turn files and gate verdicts, validated by the viewer and **replayed through the library** (`test_golden_replay`: same blocks, identities one to one, same history, same issues); every recorded reply shape from real runs with its intended outcome (`test_replies`) | `fixtures/golden/`, `fixtures/replies/` | every change; CI smoke | `smoke` |
+| **L1 golden** | goldens generated here: the mock squad's persisted attempts (three of them carrying recorded model replies), validated by the viewer (`test/mock.test.js`) and **replayed through the library** (`test_attempt_replay`: same blocks, identities one to one, same history, same issues); every recorded reply shape with its intended outcome (`test_replies`) | `fixtures/mock/`, `fixtures/replies/` | every change; CI smoke | `smoke` |
 | **L2 use case** | a scenario a consumer depends on, with **hand-checked truth**: a git history's block identities, PR review comments landing on blocks, a recorded squad workflow replayed through the store, a scripted authoring session (actors, commands, expected views; AUTHORING.md section 6); a language's conformance corpus (BLOCK_DISCOVERY.md, D1) | `fixtures/scenarios/<name>/` (inputs and `truth.json`), `fixtures/languages/<language>/`, a test per scenario | every change to what it covers; CI full when long | `smoke` or `full` |
 | **L3 scale** | the budgets of SCALE.md section 6 on a synthetic corpus (10^5 to 10^9 lines) and, locally, on large public repositories | `bench/` (S0) | locally before a release, and for any change to index internals; **never in CI** (shared runners are too noisy) | `timing` (skips on battery) |
 | **L4a mock consumer** | the library as a project the squad consumes: a separate CMake project (`consumer/mock_squad/`) that fetches it through CPM, a reference loop on the public API, a gate that reacts to the files, and hand-written scenarios (`fixtures/scenarios/squad`) with their persisted attempts (`fixtures/mock`); MOCK_SQUAD.md | `test_consumer_mock_squad` (`ctest --build-and-test`), `test_consumer_contract` | every change to what the squad calls or reads; before a Sub0Squad pull request exists | `full` |
@@ -25,12 +25,14 @@ Tests state what consumers rely on, so that the architecture can move under them
 * **Go through the driver where the architecture is expected to move.** `lib/tests/doc_driver.hpp` is the one place that knows today's types. It
   finds blocks by name, compares identities without parsing them, reports history with the format's carry names, and builds items by field name (so a
   new field never breaks a test). When B1's store or S1's index arrives, the driver is rewritten and the requirement tests stay.
-* **Compare against independent truth, never against the code's own output.** A model written from the requirement (`test_canvas_model`), a real
-  producer's recorded output (`test_golden_replay`, which maps identities one to one instead of matching their spelling), or hand-checked truth (L2).
+* **Compare against independent truth, never against the code's own output.** A model written from the requirement (`test_canvas_model`), the
+  hand-written expectations of a scenario (`test_consumer_contract`), or hand-checked truth (L2). A generated golden is a regression check, not truth:
+  `test_attempt_replay` holds the library to the attempts an earlier build wrote (identities mapped one to one, never by spelling), and every regeneration
+  is reviewed by hand.
 * **Pinned text is deliberate.** Renderings a model reads (R-REN) are pinned exactly, because their wording is the requirement and is measured in
   Sub0Squad. Everything else is checked by meaning.
-* **A test that has never failed proves little.** When a check is new, break its input once and see it fail (the golden replay was checked so:
-  a moved block, a changed carry and a misplaced anchor in a copy of the fixtures each fail it).
+* **A test that has never failed proves little.** When a check is new, break its input once and see it fail (the attempt replay was checked so:
+  an anchor moved to another block in a copy of the fixtures fails it).
 * **The library's contract is tested here.** A behaviour Sub0Squad relies on is checked in this repository, not only in Sub0Squad's tests
   (REQUIREMENTS.md, "Sub0Squad's use, mapped", lists what is still checked only there).
 
@@ -113,11 +115,13 @@ with `native_block_reader` row for row. That checks the C++ at wasm32's pointer 
 
 ## The golden fixtures (L1)
 
-`fixtures/golden/` holds producer output captured from real Sub0Squad runs; its README says which run and build, and what a one-off conversion to the current format changed. Two tests read it:
-`test/golden.test.js` (the viewer loads and validates every turn file) and `test_golden_replay` (the library, fed each turn's texts and the gate's
-lines, agrees with what the producer recorded). B0 adds byte-for-byte writer checks; the next capture should include an attempt with compiler
-diagnostics at several places, which no golden attempt has yet (R-U1-4). When the producer's
-output changes on purpose, the golden files are re-captured from a real run, and the diff is reviewed as part of the change.
+Goldens are generated here, never captured from a consumer's run (AGENTS.md, "Canvas stands alone"). The attempts in `fixtures/mock/` are written by the
+mock squad (`consumer/mock_squad`, `mock_squad <scenarios> <mock> --update`) from the scenarios in `fixtures/scenarios/squad`; three of them (`c1` to `c3`)
+carry the replies of recorded model attempts on an invented calculator, and `g8` a compile message at three places with notes. Three tests read them:
+`test_consumer_contract` (byte-identical to a fresh run, and the hand-written expectations), `test/mock.test.js` (the viewer loads and validates every
+turn file; every anchor resolves to a live block) and `test_attempt_replay` (the library, fed each turn's texts and the verdict rebuilt from the recorded
+items, gives the same blocks, identities one to one, the same history and the same issues, diagnostics at several places included, R-U1-4). A change that
+moves them on purpose regenerates them and reviews the diff in the same commit.
 
 ## The git fixture (L2, G1)
 
@@ -337,7 +341,7 @@ These are compiler-reported execution counts. They say where tests ran and do no
 
 | Area | Existing evidence | Missing or weaker evidence |
 |---|---|---|
-| Canvas, edit protocol and turn control | `test_canvas_model` compares transactions against an independent sequence model. `test_replies` and `test_turn_control` use recorded worker output. `test_edits` now includes more than one prior shift and a real overlap. | Strict parsing of out-of-range or partially valid line numbers across READ and EDIT forms. Golden replay still lacks a real run with several compiler diagnostics. |
+| Canvas, edit protocol and turn control | `test_canvas_model` compares transactions against an independent sequence model. `test_replies` and `test_turn_control` use recorded worker output. `test_edits` now includes more than one prior shift and a real overlap. | Strict parsing of out-of-range or partially valid line numbers across READ and EDIT forms. |
 | Outlines, block identity, binary table | `test_blocks`, `test_folding`, `test_block_index`, `test_doc_layers` and `test_block_table` check provider examples, identity, native rows and truncation. A custom provider's nested output goes through replay. The Git CLI compares live rows in JSON and binary. | One independent conformance corpus per declared language. The binary format has no independent golden file covering all fields and invalid header values. Provider kinds and parent relationships are absent from the native and binary block projections. |
 | Git source, history, hunks and anchors | Captured Git plumbing and the recreated repository share hand-checked truth. Tests include shallow and partial clones, mutable refs and pinned text, hunk accounting and bounded snapshots. | Check identities on real histories across branch merge bases. Check renamed files, Unicode paths and missing objects together. A binary block table comparison proves projection parity, not a restorable checkpoint or an independent history oracle. |
 | Events, persistence and store | `test_store` checks reordered folds, core checkpoints and replay. `test_file_log` checks normal append, torn tails and corrupt whole lines. | Durable failure propagation through the store, successive checkpoint intervals for extension reducers, and independent source positions when logs are merged. |
