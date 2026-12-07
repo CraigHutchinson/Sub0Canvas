@@ -1,6 +1,6 @@
 # Follow-up session: one Canvas viewer over one lazy backend contract
 
-Backlog: [One viewer](../BACKLOG.md#one-viewer-the-critical-path-of-item-1) (steps VC4 to VC10), part of item 1. Design: [AUTHORING.md](../AUTHORING.md) sections 3 and 3.1, [QUERY.md](../QUERY.md),
+Backlog: [One viewer](../BACKLOG.md#one-viewer-the-critical-path-of-item-1) (steps VC5 to VC10), part of item 1. Design: [AUTHORING.md](../AUTHORING.md) sections 3 and 3.1, [QUERY.md](../QUERY.md),
 [DECISIONS.md](../DECISIONS.md) section 5 and the transport row of section 9, the [front-door brief](canvas-front-door.md).
 
 ## Goal
@@ -20,12 +20,11 @@ allows at most about three serial ops before the first view. Whether the cost is
 ## Left
 
 Sizes: small (Haiku-class), medium (Sonnet-class). Each step is one session and one change. Write each behavioural test and see it fail before
-the change. The decision half of VC9 is independent. **VC4 to VC8 are the critical path, in order.** VC10 needs VC7 and
+the change. The decision half of VC9 is independent. **VC5 to VC8 are the critical path, in order**, on the contract of [QUERY.md](../QUERY.md#10-the-git-backed-source). VC10 needs VC7 and
 the front door's FD6.
 
 | # | step | size | the check that proves it |
 |---|---|---|---|
-| VC4 | **Review the contract decision**: written as proposed in [DECISIONS.md](../DECISIONS.md) section 5 and [QUERY.md](../QUERY.md#10-the-git-backed-source). It wants an Opus review before VC5 builds on it | small | the DECISIONS row loses "proposed" |
 | VC5 | **Browse in that contract** (`app/browse.cpp`, `tools/browse.mjs`). The desktop viewers keep the typed C++ API | medium | golden request and reply vectors; `test_browse`, `test/git-outline.test.js`, `python/tests/test_browse.py` |
 | VC6 | **A lazy document in the shell**: paged `tree`, `file` and `blocks` ops in the provider contract; `createBrowseProvider` in `src/provider.js`; a `model.js` document whose texts load on demand by content id ([AUTHORING.md](../AUTHORING.md) 3.1, "Content is sent once") | medium | `test/view-shell.test.js`: a fixture lazy provider paints the tree with zero file reads, opening a file costs one read, and reopening the same `textId` costs none. Can start on the fixture after VC4 |
 | VC7 | **`index.html?repo=&rev=`** on that provider, with folding of the open file through `fold --request`. Retarget `tools/k0/git-walk.mjs` and `wasm/browser.mjs --walk` to the shell. Move the Git browser's `prefetch`, `trace` and captured-response replay hooks into a provider wrapper | medium | the walk at a pinned Sub0Canvas commit matches the Git browser's path set and block counts. On the private monorepo, record first paint and per-action p95 for the CLI and libgit2 arms (anonymised) |
