@@ -26,8 +26,8 @@ function builtTool(name, variable) {
     return [process.env[variable], path.join(dir, `${name}.exe`), path.join(dir, name)].find((p) => p && fs.existsSync(p));
 }
 
-async function startCanvasServer(t, exe, env = {}) {
-    const server = spawn(process.execPath, ['tools/serve.mjs', '0'], {
+async function startCanvasServer(t, exe, events = [], env = {}) {
+    const server = spawn(process.execPath, ['tools/serve.mjs', '0', ...events], {
         cwd: path.join(__dirname, '..'), env: { ...process.env, PORT: '0', SUB0CANVAS_EXE: exe, ...env },
         stdio: ['ignore', 'pipe', 'inherit'],
     });

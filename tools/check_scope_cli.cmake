@@ -69,7 +69,7 @@ file(WRITE "${input}" [=[{"schema":"canvas-event-provider-1","op":"manifest","id
 {"schema":"canvas-event-provider-1","op":"changes","id":"policy","hiddenTagPrefixes":[]}
 {"schema":"canvas-event-provider-1","op":"layer","id":"layer"}
 ]=])
-execute_process(COMMAND "${SCOPE_EXE}" scope provider "${receiving}" INPUT_FILE "${input}"
+execute_process(COMMAND "${SCOPE_EXE}" serve --archive "${receiving}" INPUT_FILE "${input}"
   RESULT_VARIABLE status OUTPUT_VARIABLE replies ERROR_VARIABLE errors)
 if(NOT status EQUAL 0 OR NOT replies MATCHES "\"id\":\"manifest\".*\"documents\":\\[\\]"
    OR NOT replies MATCHES "\"id\":\"first\"[^\n]*issues/visible[^\n]*9007199254740995"

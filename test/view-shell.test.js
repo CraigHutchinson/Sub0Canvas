@@ -1216,13 +1216,13 @@ test('Canvas front door follows, holds, pins and replays one native two-lane run
     const directory = fs.mkdtempSync(path.join(tmpdir(), 'canvas-front-door-'));
     t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
     const fixture = createFrontDoorFixture(exe, directory);
-    const base = await startCanvasServer(t, exe, fixture.environment);
+    const base = await startCanvasServer(t, exe, fixture.serverArgs);
     const browser = loadViewer();
     const { host, part } = makeHost(browser);
     const route = {
         hash: '', read() { return this.hash; }, replace(hash) { this.hash = hash; }, subscribe() {},
     };
-    const native = createHttpProvider(base + '/event-provider/live', { schema: 'canvas-event-provider-1' });
+    const native = createHttpProvider(base + '/rpc', { schema: 'canvas-event-provider-1', members: { source: 'live' } });
     let sourceReads = 0;
     const extension = {
         ...native, async document(options) {
@@ -1320,7 +1320,7 @@ test('Canvas front door follows, holds, pins and replays one native two-lane run
     await part('streams').querySelector('[data-action="open-record"]').onclick();
     assert.match(part('streams').querySelector('.saved-transcript').textContent, /original order/);
 
-    const savedProvider = createHttpProvider(base + '/event-provider/archive', { schema: 'canvas-event-provider-1' });
+    const savedProvider = createHttpProvider(base + '/rpc', { schema: 'canvas-event-provider-1', members: { source: 'archive' } });
     const archived = makeHost(browser);
     const savedRoute = { ...route, hash: '' };
     const saved = browser.S0CanvasViewer.mount(archived.host, { provider: savedProvider, activity: true, providerPollMs: 0, route: savedRoute });

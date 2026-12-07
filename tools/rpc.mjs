@@ -4,12 +4,12 @@ import { createLineWorker } from './line-worker.mjs';
 import { json, readBody } from './local-json.mjs';
 import { repositories } from './repos.mjs';
 
-export function rpcRoute(executable) {
+export function rpcRoute(executable, events = []) {
     let worker;
     const failure = (res, status, code, message) => { if (!res.destroyed) json(res, status, { ok: false, error: { code, field: '', message } }); };
     function start(exe) {
         const repos = Object.entries(repositories()).filter(([name, path]) => !name.includes('=') && typeof path === 'string' && !path.includes('\0'));
-        const mine = createLineWorker(exe, ['serve', ...repos.flatMap(([name, path]) => ['--repo', `${name}=${path}`])],
+        const mine = createLineWorker(exe, ['serve', ...repos.flatMap(([name, path]) => ['--repo', `${name}=${path}`]), ...events],
             { name: 'serve', most: 64, onClose() { if (worker === mine) worker = undefined; } });
         return mine;
     }

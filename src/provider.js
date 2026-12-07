@@ -390,7 +390,8 @@ function createProviderReader(provider, { commit, updateFeeds = () => {}, pin })
 
 // A host supplies the endpoint and schema. Operations share Fabric's request envelope.
 // A frontier crosses this binding as serialized JSON so 64-bit Lamport values stay exact.
-function createHttpProvider(url, { schema, fetch: request = globalThis.fetch } = {}) {
+// `members` go in every request: what a server needs to find the source (`{source: 'live'}` for the local server's `/rpc`).
+function createHttpProvider(url, { schema, members, fetch: request = globalThis.fetch } = {}) {
     if (typeof schema !== 'string' || !schema) throw new Error('The HTTP provider needs a protocol schema.');
     let nextId = 0;
     async function call(op, { signal, ...params } = {}) {
@@ -401,7 +402,7 @@ function createHttpProvider(url, { schema, fetch: request = globalThis.fetch } =
             credentials: 'same-origin',
             redirect: 'error',
             headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ ...params, schema, op, id }),
+            body: JSON.stringify({ ...params, ...members, schema, op, id }),
             signal,
         });
         let reply;

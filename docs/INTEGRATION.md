@@ -141,6 +141,12 @@ No function, type or behaviour is removed, and output is byte for byte the same.
 * Breaking for a browse client: `sub0canvas browse`, the local server's `/browse` and `/fold` routes are gone.
   `sub0canvas serve --repo NAME=DIR` answers [`session-1` and `query-1`](QUERY.md#the-server-and-its-sessions) on standard input, and over HTTP at
   `POST /rpc`. A folding request is `session-1` `fold` and its answer is in `result`. `createBrowseProvider` has the same options and operations.
+* Breaking for an event provider's host: `sub0canvas scope provider` is `sub0canvas serve --archive DIR` or `--live ROOT`, and the local server's
+  `/event-provider/archive` and `/live` are `POST /rpc` with `source` in the request (`createHttpProvider` gains `members` for it). The server's
+  `SUB0CANVAS_ARCHIVE`, `SUB0CANVAS_SCOPE_ROOT` and `SUB0CANVAS_LIVE_*` variables are arguments: `npm run serve -- --live ROOT`. The single
+  `--snapshot` bundle of the live provider is gone: publish with `scope publish-source` and serve with `--source-scope`.
+  `sub0canvas_io`
+  gains `event_provider.hpp` and `serve_host.hpp`.
 * Additive: `ReviewCommands::placeWith` and `AnchorPlacer`. With a placer, `review-1` `inbox` and `list` report `at` where the anchored text is now and add
   `placement` to a detailed item. `review_commands.hpp` now includes `resolver.hpp`.
 * `sub0canvas_io`'s Git readers answer `absent`, not `unknown`, for a path the revision does not have. `layoutGraph`'s width lost one trailing column gap.
