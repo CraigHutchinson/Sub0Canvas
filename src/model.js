@@ -22,6 +22,7 @@
     const SCHEMA = 'layered-doc-1';
     const CARRIES = ['kept', 'resigned', 'renamed', 'revived', 'added', 'retired', 'merged'];
     const CONFIDENCES = ['exact', 'suspect', 'none'];
+    const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
     // ---- validation -------------------------------------------------------------------------------------------------------------------------------
 
@@ -66,10 +67,14 @@
         for (const [name, items] of Object.entries(t.layers || {})) {
             if (!Array.isArray(items)) { errors.push(`layer "${name}" is not an array`); continue; }
             items.forEach((it, i) => {
+                if (!isRecord(it)) { errors.push(`${name}[${i}] is not an object`); return; }
                 need(typeof it.id === 'string' && it.id !== '', `${name}[${i}] has no id`);
                 need(Array.isArray(it.anchors), `${name}[${i}] has no anchors array`);
-                for (const a of it.anchors || [])
+                if (!Array.isArray(it.anchors)) return;
+                for (const a of it.anchors) {
+                    if (!isRecord(a)) { errors.push(`${name}[${i}] has an anchor that is not an object`); continue; }
                     need(a.confidence === undefined || CONFIDENCES.includes(a.confidence), `${name}[${i}] anchor has unknown confidence "${a.confidence}"`);
+                }
             });
         }
         return errors;
@@ -111,13 +116,13 @@
     const trimSlash = (s) => s.replace(/\/+$/, '');
 
     function normaliseLayers(layers, scoped = false) {
-        return Object.fromEntries(Object.entries(layers).map(([name, items]) => [name, (items || []).map((it, i) => ({
+        return Object.fromEntries(Object.entries(layers).map(([name, items]) => [name, (Array.isArray(items) ? items : []).filter(isRecord).map((it, i) => ({
             ...it,
             number: Number.isInteger(it.number) ? it.number : i + 1,
             tags: Array.isArray(it.tags) ? it.tags.filter((tag) => typeof tag === 'string') : [],
             links: Array.isArray(it.links) ? it.links.filter((link) => typeof link?.kind === 'string' && typeof link.key === 'string') : [],
             anchors: [
-                ...(it.anchors || []).map((a) => ({ blockId: a.blockId || '', path: a.path || '', line: a.line || 0, confidence: a.confidence || 'none', ...a })),
+                ...(Array.isArray(it.anchors) ? it.anchors : []).filter(isRecord).map((a) => ({ blockId: a.blockId || '', path: a.path || '', line: a.line || 0, confidence: a.confidence || 'none', ...a })),
                 ...(Array.isArray(it.sourceAnchors) ? it.sourceAnchors : [])
                     .flatMap((a, index) => typeof a?.document === 'string' && a.document && typeof a.source?.path === 'string' && a.source.path
                         ? [{ document: a.document, source: a.source, path: a.source.path, line: a.source.line || 0, column: a.source.column || 0,

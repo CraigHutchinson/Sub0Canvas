@@ -34,13 +34,14 @@ A block is one directory with the same six files ([BLOCK_TEMPLATE.md](BLOCK_TEMP
 
 ## Blocks
 
+The full list of 21 blocks, their code, sources and order is [BLOCK_MAP.md](BLOCK_MAP.md); how each is captured is [WORKFLOW.md](WORKFLOW.md).
+
 | block | state | notes |
 |---|---|---|
-| [views-and-extensions](views-and-extensions/README.md) | drafted, awaiting review against the code | `extension-1`, `view-spec-1`, `list@1`, `table@1`, `graph@1`; first block, also the pilot of this structure |
+| [layer-item](layer-item/README.md) (B2) | captured | the item and its JSON forms; found five writers and two names for identity |
+| [views-and-extensions](views-and-extensions/README.md) (B18) | captured, merged; awaiting acceptance | the pilot of this structure |
 
-Candidate next blocks, from the areas in [../RESUME.md](../RESUME.md) (not started): canvas and transactions; block index and discovery; store and event log;
-git document source; query layer; layered documents and links; viewer shell and provider seam; folding; agent review; native protocol; scale harness.
-Pick the next by consumer demand, one at a time; do not scaffold empty blocks.
+Next in order: B17 viewer shell and provider seam ([BLOCK_MAP.md](BLOCK_MAP.md) section 4).
 
 ## Acceptance of a block
 
