@@ -142,6 +142,7 @@ No function, type or behaviour is removed, and output is byte for byte the same.
   `BrowseSession` API only gained members (`BrowseEntry::oid`, `entries`, `fileAt`, `kMaxFileBytes`).
 * Breaking for a page link: `git-browser.html` is gone; use `index.html?repo=NAME[&rev=REV]`. `mount()` gains a `repository` option and a `settled()`
   method, and `S0CanvasProviders` gains `createBrowseProvider`. The local server adds `POST /fold`.
+* Additive: `SubscriptionQuery::writers` selects the events one actor made. A query without it is written as before.
 * `treesitter-markdown@2`: a heading inside a quote or a list item no longer opens a section. A file that has one loses that block.
 * Behaviour: `completeCutFileFor` takes a function of a class or namespace the cut never reached together with that holder, and `endsInsideBlock`
   and the cut-back read digit separators, lifetimes, block comments and an unfinished last line as code does.

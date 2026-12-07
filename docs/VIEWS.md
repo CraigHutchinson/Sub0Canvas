@@ -22,7 +22,7 @@ A **View** is an observer of one document. It holds:
 |---|---|---|
 | `pin` | `pinned` (at a base position) or `unpinned` (follows the tip) | new |
 | `position` | the `at` tuple it was last computed at: `generation` (canvas revisions; per-file revisions for a canvas), `indexEvents`, `storeHead` (lamport), `storeEvents`. Pinned: fixed until re-pinned. Unpinned: where the last refresh left it | QUERY.md section 1, inbox positions (lamport) |
-| `scope` | a query: paths, blocks, layers, states, actor; the same `SubscriptionQuery` an inbox uses | `inbox.hpp`, BACKBONE.md 3.4 |
+| `scope` | a query: paths, blocks, layers, states, actor (`writers`); the same `SubscriptionQuery` an inbox uses | `inbox.hpp`, BACKBONE.md 3.4 |
 | `detail` | the default delta form for a refresh (section 3) and the rendering budget (items, characters, folded or whole) | A14, R-AUTH-1, `foldedView` |
 | `owner`, `id`, `parent` | the actor holding it, its identifier, and the view it was forked or re-pinned from (lineage) | actor views (source-addressing brief) |
 

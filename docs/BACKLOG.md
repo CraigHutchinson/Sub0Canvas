@@ -127,6 +127,15 @@ The Canvas shell (`index.html`) is the one Web viewer: it loads whole documents,
 
 Item 1's remaining FD work (FD4's durable pins, FD6, FD10) builds on the shell's provider contracts.
 
+### What the rest of the backbone waits for (2026-12-07)
+
+| item | waits for |
+|---|---|
+| FD6 commands, then VC10 a typed edit | **owner:** the per-session token. The front-door design asks for it on every read and command, handed over in a link the server prints, which changes how the page is opened. Nothing that writes from the page should be built before it |
+| FD4 durable live pins | a design for the persistent producer writer ([front-door brief](sessions/canvas-front-door.md)) |
+| FD10 presence (its writer filter is built) | a channel that reaches another reader without the log (Fabric W4), and the [provisional choice](DECISIONS.md#provisional-choices-open-for-reassessment) on claims settled against it |
+| VC9's review of the saved-view catalog | **owner:** whether to spend an Opus review on it |
+
 ## Ordered list
 
 1. **The next milestone is the Canvas backbone, which includes the Canvas viewer as the backbone of the portal view** (owner, 2026-12-01). The milestone is
@@ -227,7 +236,8 @@ Item 1's remaining FD work (FD4's durable pins, FD6, FD10) builds on the shell's
 
 Not done, and each its own change. Findings with a reviewer's name are in [Open review findings](#open-review-findings).
 
-* **Review what has not been:** the list under that table, and this session's changes by a second reader.
+* **Review what has not been:** the list under that table, and the 2026-12-07 sessions' changes by a second reader (they were checked by their own tests
+  and by hand; only the VC4 change had one).
 * **Needs a design:** item 17c (`app/` and the private `lib/src` headers).
 * **Needs another repository:** 17d and 17e (Sub0Platform's process runner and MSVC support), 18 (Sub0Perf), and listing `FileLog`'s batch append in
   Sub0Fabric's contract section 8.

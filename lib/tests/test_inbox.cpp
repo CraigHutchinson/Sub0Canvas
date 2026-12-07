@@ -481,5 +481,23 @@ int main()
         if (back) CHECK_EQ(subscriptionQueryJson(*back), text);
         CHECK(!parseSubscriptionQuery("[1]").has_value());
     }
+    {   // One actor's events: those of the writer it writes as, in any namespace. An absent set is not written, so older subscriptions keep their bytes.
+        Store s(options());
+        (void)s.putLayer("issues", "squad/gate", {mk("p1", "alpha", "src/a.cpp", "B1")});
+        CHECK(s.tag("p1", "area/canvas", "me").value());
+        Event tagged = s.events().back();
+        tagged.writer = {"team", "agent/other"};
+        tagged.lamport = s.head() + 1;
+        tagged.payload = R"({"tag":"area/other","actor":"agent/other"})";
+        CHECK(s.append(tagged));
+        SubscriptionQuery q;
+        CHECK(!subscriptionQueryJson(q).contains("writers"));
+        q.writers = {"agent/other"};
+        CHECK(subscriptionQueryJson(q).contains(R"("writers":["agent/other"])"));
+        CHECK_EQ(parseSubscriptionQuery(subscriptionQueryJson(q))->writers.size(), std::size_t{1});
+        CHECK(subscribe(s, "q", "tester", q).has_value());
+        const auto in = inbox(s, "q");
+        CHECK(in && in->events.size() == 1 && in->events.front().writer.writer == "agent/other");
+    }
     return finish();
 }
