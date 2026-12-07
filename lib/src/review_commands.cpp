@@ -123,28 +123,44 @@ std::string parentOf(const StoredItem& it)
     return {};
 }
 
-/// Where an item points, for a person: `path:line`, or empty.
-std::string placeOf(const StoredItem& it)
+/// Where an item's anchor is now, when the host can say.
+std::optional<Resolution> placementOf(const StoredItem& it, const AnchorPlacer& placer)
 {
+    if (!placer) return {};
+    const std::string anchor = anchorOf(it);
+    if (anchor.empty()) return {};
+    const auto source = parseSourceAnchor(anchor);
+    return source ? placer(*source) : std::nullopt;
+}
+
+/// Where an item points, for a person: `path:line`, or empty. `now` wins over the line the anchor was made at, unless the text is gone.
+std::string placeOf(const StoredItem& it, const std::optional<Resolution>& now)
+{
+    if (now && now->outcome != Outcome::orphaned) return std::format("{}:{}", now->path, now->line);
     if (it.item.anchors.empty() || it.item.anchors.front().path.empty()) return {};
     const Anchor& a = it.item.anchors.front();
     return a.line > 0 ? std::format("{}:{}", a.path, a.line) : a.path;
 }
 
-std::string summaryLine(const StoredItem& it)
+std::string summaryLine(const StoredItem& it, const AnchorPlacer& placer)
 {
     std::string line = std::format("{} {} {} by {}", it.item.key, stateName(it.state), it.item.kind, it.created.writer.writer);
-    if (const std::string place = placeOf(it); !place.empty()) line += " at " + place;
+    const auto now = placementOf(it, placer);
+    if (const std::string place = placeOf(it, now); !place.empty()) line += " at " + place;
+    if (now && now->outcome == Outcome::orphaned) line += " (text gone)";
     return line + ": " + it.item.title;
 }
 
-void writeItem(json::Writer& w, const Store& store, const StoredItem& it, bool detail)
+void writeItem(json::Writer& w, const Store& store, const StoredItem& it, bool detail, const AnchorPlacer& placer)
 {
     w.beginObject().kv("key", it.item.key).kv("kind", it.item.kind).kv("state", stateName(it.state)).kv("author", it.created.writer.writer).kv("title", it.item.title);
     if (detail) w.kv("body", it.item.detail);
-    if (const std::string place = placeOf(it); !place.empty()) w.kv("at", place);
-    if (detail)
+    const auto now = placementOf(it, placer);
+    if (const std::string place = placeOf(it, now); !place.empty()) w.kv("at", place);
+    if (detail) {
         if (const std::string anchor = anchorOf(it); !anchor.empty()) w.kvRaw("anchor", anchor);
+        if (now) w.kvRaw("placement", resolutionJson(*now));
+    }
     if (const std::string parent = parentOf(it); !parent.empty()) w.kv("repliesTo", parent);
     if (it.lastTransition && !it.lastTransition->reason.empty())
         w.kv("stateReason", it.lastTransition->reason).kv("stateBy", it.lastTransition->actor);
@@ -167,6 +183,7 @@ struct Ctx
     const std::string& actor;
     const ReviewPolicy& policy;
     const Request& req;
+    const AnchorPlacer& placer;
     json::Writer w;
 };
 
@@ -195,11 +212,11 @@ bool writePage(Ctx& c, const std::vector<const StoredItem*>& items)
     const std::size_t start = c.req.cursor && !c.req.cursor->empty() ? envelope::pageOffset(*c.req.cursor, cut) : 0;
     const std::size_t limit = envelope::pageLimit(c.w, c.req.limit, c.policy.defaultItems, c.policy.maxItems);
     c.w.key("summary").beginArray();
-    for (std::size_t i = 0; i < items.size() && i < c.policy.maxSummaryLines; ++i) c.w.str(summaryLine(*items[i]));
+    for (std::size_t i = 0; i < items.size() && i < c.policy.maxSummaryLines; ++i) c.w.str(summaryLine(*items[i], c.placer));
     c.w.endArray();
     c.w.key("items").beginArray();
     std::size_t end = std::min(start, items.size());
-    for (std::size_t sent = 0; end < items.size() && sent < limit; ++end, ++sent) writeItem(c.w, c.store, *items[end], c.req.detail.value_or(true));
+    for (std::size_t sent = 0; end < items.size() && sent < limit; ++end, ++sent) writeItem(c.w, c.store, *items[end], c.req.detail.value_or(true), c.placer);
     c.w.endArray();
     const bool last = end >= items.size();
     envelope::next(c.w, last ? std::nullopt : std::optional<std::string>{envelope::pageToken(end, cut)});
@@ -439,7 +456,7 @@ std::string ReviewCommands::handle(std::string_view requestText)
     if (!req.unknown.empty())
         return refuse(req.op, req.idJson, {"unknown-field", req.unknown.front(), std::format("{} takes:{}", req.op, members)});
 
-    Ctx c{store_, reader_, actor_, policy_, req, {}};
+    Ctx c{store_, reader_, actor_, policy_, req, placer_, {}};
     try {
         if (req.op == "inbox") opInbox(c);
         else if (req.op == "list") opList(c);

@@ -67,8 +67,11 @@ The handler is built with the **actor** it acts as (`person/<name>`, `agent/<nam
 **As built:** `Store::putItem`; keys are `rv-` and the first 12 hex digits of that content id (short enough to retype; a clash within one document is not
 expected, and a request's `key` overrides it). The command line takes the anchor's block id from a revision index of the file at `HEAD`, so a `blocks`
 subscription matches; that replay took about 0.15 s on this repository's files with up to 57 commits (2026-12-07, Linux, GCC 15). A round on a clone of
-this repository (comment, inbox, edit and commit, reply, state, acknowledge) worked. Its one finding: `inbox` and `list` report the line the anchor was
-made at, not where that text is at `HEAD`.
+this repository (comment, inbox, edit and commit, reply, state, acknowledge) worked. Its one finding, that `inbox` and `list` reported the line the anchor was
+made at, is fixed: on the command line both place each anchor at `HEAD` through the shared resolver (`ReviewCommands::placeWith`). `at` and the summary
+line move with the text (`(text gone)` when nothing of it is left, with the made line), a detailed item adds the resolution as `placement`
+([resolver.hpp](../lib/include/sub0canvas/resolver.hpp)), and `anchor` stays as made. Placement replays each anchored file once per command, so a page
+that spans many files costs that much per file; it reads commits only, not the working tree.
 
 ## 4. Writers
 

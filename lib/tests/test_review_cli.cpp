@@ -207,5 +207,19 @@ int main(int argc, char** argv)
             CHECK(contains(cli("inbox --as agent/k --sub k").out, R"("counts":{"items":1,)"));
         }
     }
+    {   // inbox and list report an anchored line where it is at HEAD now, and say when its text is gone
+        put(fs::path(repo.path()) / "calc.cpp", "// sums\n// and differences\nint add(int a, int b)\n{\n    return a + b;\n}\n\nint sub(int a, int b)\n{\n    return a - b;\n}\n");
+        CHECK(repo.git("add calc.cpp"));
+        CHECK(repo.git("-c user.name=t -c user.email=t@example.test commit --quiet -m three"));
+        const std::string moved = cli("inbox --as agent/k --sub k").out;
+        CHECK(contains(moved, R"("at":"calc.cpp:10")"));
+        CHECK(contains(moved, R"("outcome":"resolved")") && contains(moved, R"("reason":"shifted")"));
+        CHECK(contains(moved, "at calc.cpp:10: here"));
+        CHECK(repo.git("rm --quiet calc.cpp"));
+        CHECK(repo.git("-c user.name=t -c user.email=t@example.test commit --quiet -m gone"));
+        const std::string gone = cli("list --as agent/k").out;
+        CHECK(contains(gone, "at calc.cpp:8 (text gone): here"));
+        CHECK(contains(gone, R"("reason":"fileGone")"));
+    }
     return finish();
 }
