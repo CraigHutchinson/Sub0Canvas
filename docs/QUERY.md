@@ -98,9 +98,8 @@ case has 10,000 touches and caps each query at 256 inspected events. The viewer'
 
 ### Verified archive provider
 
-Set `SUB0CANVAS_ARCHIVE` to a verified directory archive, run `npm run serve`, and open the local viewer with `?archive=1`.
-The development loopback endpoint starts one `sub0canvas scope provider ARCHIVE` worker. It verifies the archive, folds its events into a native Store once,
-and reads one request and writes one reply per line. The browser sends `manifest` and `changes` over the shared envelope. `changes` uses the same
+Run `npm run serve -- --archive DIR` over a verified directory archive and open the local viewer with `?archive=1`.
+[The server](#the-server-and-its-sessions) verifies the archive and folds its events into a native Store at its first request. The browser sends `manifest` and `changes` over the shared envelope. `changes` uses the same
 event page tokens and visibility rules as `query-1`. The transport carries the final `frontier-1` JSON as a string to preserve 64-bit Lamport values.
 The configured archive is pinned for the server lifetime. Restart the server to open another archive.
 
@@ -164,25 +163,14 @@ Layer ownership across multiple documents belongs to FD11. Windowed large layer 
 
 ### Live scoped event provider
 
-For a live managed directory root, set `SUB0CANVAS_SCOPE_ROOT` to that root and open the local viewer with `?live=1`. The same binding starts
-`sub0canvas scope provider --live ROOT` for the configured root. Each completed cut uses two matching segment inventories and their byte lengths.
+For a live managed directory root, run `npm run serve -- --live ROOT` and open the local viewer with `?live=1`. Each completed cut uses two matching segment inventories and their byte lengths.
 The admission lease covers byte capture, so sealing and removal cannot replace those files during capture. Active writers can continue appending.
 Parsing happens after releasing admission. Only complete log records are folded. Idle polls reuse the previous cut without a lease, and changed
-cuts reparse only changed segments. The worker currently rebuilds its native Store when the inventory changes.
+cuts reparse only changed segments. The server currently rebuilds its native Store when the inventory changes.
 
 The viewer lists visible event changes. A live cursor is revalidated against the current cut on every page, including after a tag changes visibility.
 The viewer drops its previous event list when a completed cut advances and has no visible changes. Use receipts with the same configured provider.
-For source in the live viewer, also set `SUB0CANVAS_LIVE_SNAPSHOT` to a bundle file, or run
-`sub0canvas scope provider --live ROOT --snapshot FILE`. Publish the bundle by writing a sibling temporary file and renaming it over `FILE`.
-The provider reads this operator-selected file from a trusted directory. It accepts one bundle of up to 32 MiB, validates the referenced texts and
-uses the same source projection as archives. Publish source before recording activity that refers to it. The source and the managed event root have
-independent lifetimes and publication is coordinated by the producer.
-
-The manifest and final changes page advertise the projected content ID. A same-turn rewrite with changed source gets a new version even if no
-event was written. A document request names one exact version. The worker retains the two most recently observed versions, returns `gone` once an
-older version is evicted, and clears both when the configured file is removed. A malformed replacement fails the read so the browser can retry
-from its last committed frontier. The development provider rereads the bounded file and reuses its projection when the input bytes match.
-For retained source history, set `SUB0CANVAS_LIVE_SOURCE_SCOPE` to the scope to serve, or pass `--source-scope SCOPE` to the native provider.
+For source in the live viewer, give `--source-scope SCOPE`, the scope whose source is served.
 Publish each ordinary snapshot bundle with `sub0canvas scope publish-source ROOT SCOPE SNAPSHOT`. It prints the projected content ID. The
 provisional directory binding writes the source-only body before appending a `source.snapshot@1` reference to the scope's reserved writer segment.
 A repeat of the current projection keeps the same head and writes no duplicate record. The live provider indexes the selected scope from each
@@ -190,14 +178,13 @@ changed event cut. Manifest and completed changes advertise its head, while exac
 The `source/SCOPE` control subject governs visibility for the entire index.
 
 Sealing and archiving copy the source bodies named by the scope's publications and verify their source projections. The archive serves its own
-scope's indexed head and retained sequences. The legacy single bundle can also be archived explicitly with `--snapshot`. The indexed head
+scope's indexed head and retained sequences. One bundle can also be archived explicitly with `scope archive --snapshot`. The indexed head
 takes precedence when both are present. The one-shot publishing command scans its reserved segment when it opens it. A persistent producer writer and publication references for resolving older live follow targets remain follow-up work. The body and log writers flush to the operating system. Archive
 installation is the durable capture path described in [capture and lifetime](sessions/capture-and-lifetime.md).
 
 ### Live text channels
 
-Set `SUB0CANVAS_LIVE_FEEDS` to a trusted directory outside the served checkout and managed event root, or pass `--feeds DIRECTORY` to
-`sub0canvas scope provider --live ROOT`. The provisional local development binding uses one `feeds.json` index. Publish the index by atomic replacement.
+Give `--feeds DIRECTORY` with `--live`: a trusted directory outside the served checkout and the managed event root. The provisional local development binding uses one `feeds.json` index. Publish the index by atomic replacement.
 A missing index means no live calls. An example entry in the index array is:
 
 ```json
@@ -333,7 +320,27 @@ A path the commit does not have is `not-found`; an object this clone does not ho
 every other operation is `not-available`. The worker keeps a few parsed files by `textId`, so `file` then `blocks` reads once. A client may cache a text by
 `textId` and blocks by path and `textId`. `textId` is the repository's own blob id, which for a SHA-1 repository is what `contentId` computes.
 
-Over standard input the worker reads one request per line (at most `maxRequestBytes`) and first writes its `info` answer; when the session cannot open it
-writes a `not-available` error and exits. Over HTTP (`tools/browse.mjs`) the transport opens and
-closes sessions (`POST /browse/session?repo&rev&backend` answers `{ok,id,info}`, `DELETE /browse/session?id`), takes each request as the body of
-`POST /browse/read?id` and passes it and the reply through unread; its own refusals are `{ok:false,error:<message>}`.
+### The server and its sessions
+
+`sub0canvas serve --repo NAME=DIR...` is the one process behind the viewer. It reads one request object per line on standard input and writes one
+response per line, routing by `schema`: `session-1`, `query-1` and `canvas-event-provider-1`, all in the envelope of section 1. It reaches only the repositories it was started
+with, and a client names one, never a path. The local server passes it the repositories it knows and the event sources of its own command line. A client holds a session; the session holds its views; a `query-1` request names both.
+
+| `session-1` | request | answer |
+|---|---|---|
+| `open` | | `session`, `repos` (the names) |
+| `view.open` | `session`, `repo`, `pin` (a revision, default `HEAD`), `backend` (`cli`, the default, or `libgit2`) | `at`, `view`, `info` (the view's `info` answer). `not-found` for an unknown repository, `not-available` when it cannot be read at that pin |
+| `view.close` | `session`, `view` | |
+| `close` | `session` | its views close with it |
+| `fold` | `request`: one folding request ([FOLDING.md](FOLDING.md)) | `result`. Reads and writes no files; needs no session |
+
+The event sources are the ones it was started with: `--archive DIR` (a verified scope archive) and `--live ROOT` (a managed scope root, with
+`--source-scope` and `--feeds`). A `canvas-event-provider-1` request needs no session; `source` (`archive` or `live`) names which, and
+may be left out when there is only one. An archive is pinned for the process's lifetime.
+
+The process holds at most 16 sessions and 8 views and closes the one used least recently to make room. A request that names a session or view it does
+not hold is `not-found` with `field` `session` or `view`: the client opens another, at the commit its `info` named. A view of another session is not
+found either. Requests are answered one at a time, in order.
+
+Over HTTP the local server (`tools/serve.mjs`) forwards: the body of `POST /rpc` is one request and the response body is the answer, with status 200
+for every answer of the protocol, refusals included. The bridge reads neither and holds no state of its own.

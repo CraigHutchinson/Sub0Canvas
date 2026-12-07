@@ -1216,13 +1216,13 @@ test('Canvas front door follows, holds, pins and replays one native two-lane run
     const directory = fs.mkdtempSync(path.join(tmpdir(), 'canvas-front-door-'));
     t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
     const fixture = createFrontDoorFixture(exe, directory);
-    const base = await startCanvasServer(t, exe, fixture.environment);
+    const base = await startCanvasServer(t, exe, fixture.serverArgs);
     const browser = loadViewer();
     const { host, part } = makeHost(browser);
     const route = {
         hash: '', read() { return this.hash; }, replace(hash) { this.hash = hash; }, subscribe() {},
     };
-    const native = createHttpProvider(base + '/event-provider/live', { schema: 'canvas-event-provider-1' });
+    const native = createHttpProvider(base + '/rpc', { schema: 'canvas-event-provider-1', members: { source: 'live' } });
     let sourceReads = 0;
     const extension = {
         ...native, async document(options) {
@@ -1320,7 +1320,7 @@ test('Canvas front door follows, holds, pins and replays one native two-lane run
     await part('streams').querySelector('[data-action="open-record"]').onclick();
     assert.match(part('streams').querySelector('.saved-transcript').textContent, /original order/);
 
-    const savedProvider = createHttpProvider(base + '/event-provider/archive', { schema: 'canvas-event-provider-1' });
+    const savedProvider = createHttpProvider(base + '/rpc', { schema: 'canvas-event-provider-1', members: { source: 'archive' } });
     const archived = makeHost(browser);
     const savedRoute = { ...route, hash: '' };
     const saved = browser.S0CanvasViewer.mount(archived.host, { provider: savedProvider, activity: true, providerPollMs: 0, route: savedRoute });
@@ -1669,26 +1669,35 @@ test('a shared link opens a file in a folder that was never expanded', async () 
     viewer.destroy();
 });
 
-test('the browse provider opens one pinned session and reopens it after it idles out', async () => {
+test('the browse provider holds one session and view at a pinned commit, and opens them again when the server closed them', async () => {
     const { createBrowseProvider } = require('../src/provider.js');
     const calls = [];
-    let session = 0;
+    let sessions = 0, gone;
     const provider = createBrowseProvider({
         repo: 'self', rev: 'HEAD',
         fetch: async (url, { method, body }) => {
-            calls.push(method + ' ' + url + (body ? ' ' + JSON.parse(body).op : ''));
-            const reply = (status, data) => ({ ok: status < 300, status, text: async () => JSON.stringify(data) });
-            if (url.startsWith('/browse/session?repo')) return reply(201, { ok: true, id: 's' + ++session, info: { revisionId: 'abc' } });
-            if (url.endsWith('id=s1') && calls.length > 2) return reply(404, { ok: false, error: 'Git session not found' });
-            return reply(200, { ok: true, entries: [], next: null });
+            const { op, session, view, pin } = JSON.parse(body);
+            calls.push([method, url, op, session, view, pin].filter(Boolean).join(' '));
+            const reply = (data) => ({ ok: true, status: 200, text: async () => JSON.stringify(data) });
+            if (op === 'open') return reply({ ok: true, session: 's' + ++sessions });
+            if (op === 'view.open') return reply({ ok: true, view: 'v' + sessions, info: { revisionId: 'abc' } });
+            if (op === 'tree' && view === gone) return reply({ ok: false, error: { code: 'not-found', field: 'view', message: 'no such view' } });
+            if (op === 'file') return reply({ ok: false, error: { code: 'not-found', field: 'path', message: 'no file' } });
+            return reply({ ok: true, entries: [], next: null, result: { rows: [] } });
         },
     });
     assert.equal((await provider.open()).revisionId, 'abc');
     await provider.tree({ path: '' });
+    gone = 'v1';
     await provider.tree({ path: 'src' });
+    await assert.rejects(provider.file({ path: 'none' }), { code: 'not-found', field: 'path' });
+    assert.deepEqual(await provider.fold({ path: 'a.cpp', text: '', level: 'full' }), { rows: [] });
+    provider.close();
+    await new Promise((resolve) => setImmediate(resolve));
     assert.deepEqual(calls, [
-        'POST /browse/session?repo=self&rev=HEAD&backend=cli', 'POST /browse/read?id=s1 tree',
-        'POST /browse/read?id=s1 tree', 'POST /browse/session?repo=self&rev=abc&backend=cli', 'POST /browse/read?id=s2 tree',
+        'POST /rpc open', 'POST /rpc view.open s1 HEAD', 'POST /rpc tree s1 v1',
+        'POST /rpc tree s1 v1', 'POST /rpc close s1', 'POST /rpc open', 'POST /rpc view.open s2 abc', 'POST /rpc tree s2 v2',
+        'POST /rpc file s2 v2', 'POST /rpc fold', 'POST /rpc close s2',
     ]);
 });
 

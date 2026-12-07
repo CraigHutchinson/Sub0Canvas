@@ -19,7 +19,7 @@ Released: **v0.5.0**. Sub0Squad builds from `main` while both are in development
 | views and sessions: pinned and tip workers, four refresh forms, containment | [VIEWS.md](VIEWS.md) section 8 |
 | Web layer viewer and interactive demo | [README.md](../README.md#web-viewer-for-layered-documents), [K0.md](K0.md) |
 | versioned extension views with bounded list, table and compound graph renderers | [EXTENSIONS.md](EXTENSIONS.md) |
-| a local repository in the Web viewer, and C++ Qt and Python Qt viewers, each for a pinned Git revision | [GIT_SOURCE.md](GIT_SOURCE.md#pinned-browse-sessions), [desktop walkthrough](../README.md#optional-native-desktop-viewer) |
+| a local repository in the Web viewer, and C++ Qt and Python Qt viewers, each for a pinned Git revision | [GIT_SOURCE.md](GIT_SOURCE.md#views-pinned-at-a-commit), [desktop walkthrough](../README.md#optional-native-desktop-viewer) |
 | the native block-table protocol (`sub0canvas_protocol`), the Wasm reader proof, the opt-in C++26 verifier | [NATIVE_PROTOCOL.md](NATIVE_PROTOCOL.md) |
 | the mock squad: a consumer project over the public API, 22 scenarios, the consumer contract | [MOCK_SQUAD.md](MOCK_SQUAD.md) |
 | the library as modules the build enforces, with area test and timing gates | [MODULES.md](MODULES.md), [TESTING.md](TESTING.md) "Area gates" |
@@ -47,7 +47,7 @@ and layers shown inline (section 13). Requirements: R-FOLD in [REQUIREMENTS.md](
 * **Keep a clean ship:** a slice that brings a better mechanism removes what it replaces.
 
 **Backlog session of 2026-12-07 (pull requests #30 to #49).** Open review findings are gathered in one
-[table](BACKLOG.md#open-review-findings); those left there wait for a decision, a measurement or the squad. V0's code parts are built. The Git browse session speaks
+[table](BACKLOG.md#open-review-findings); those left there wait for a decision, a measurement or the squad. V0's code parts are built. The pinned Git source speaks
 `query-1` (VC4 and VC5); the shell reads a repository on demand and the Git browser page is gone (VC6 to VC8) and folds a file at each level (VC9). Sub0Squad adoption is parked (owner, 2026-12-07). [Cleanup rounds still wanted](BACKLOG.md#cleanup-rounds-still-wanted).
 Since then: the unreviewed code was reviewed except the outline providers, with faults fixed in turn control, review subscriptions, the Python
 bindings, stored item data and Markdown headings; Markdown renders in the shell; a subscription can select one writer.

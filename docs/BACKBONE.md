@@ -405,7 +405,7 @@ public:
 ### Git replay and frontends
 
 The static Web viewer loads `layered-doc-1` JSON bundles from disk or the local server. JSON is the interchange format for layered documents,
-tools and external clients. The [Web and native Git viewers](GIT_SOURCE.md#pinned-browse-sessions) browse committed trees, files and blocks
+tools and external clients. The [Web and native Git viewers](GIT_SOURCE.md#views-pinned-at-a-commit) browse committed trees, files and blocks
 at one pinned revision. The native Qt viewer calls the typed `BrowseSession` API in `sub0canvas::io` from a worker outside the UI thread.
 
 Native hosts can build with `SUB0CANVAS_BUILD_IO=ON` and link `sub0canvas::io` for `GitSource` and `BrowseSession`. For cross-revision

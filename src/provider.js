@@ -390,7 +390,8 @@ function createProviderReader(provider, { commit, updateFeeds = () => {}, pin })
 
 // A host supplies the endpoint and schema. Operations share Fabric's request envelope.
 // A frontier crosses this binding as serialized JSON so 64-bit Lamport values stay exact.
-function createHttpProvider(url, { schema, fetch: request = globalThis.fetch } = {}) {
+// `members` go in every request: what a server needs to find the source (`{source: 'live'}` for the local server's `/rpc`).
+function createHttpProvider(url, { schema, members, fetch: request = globalThis.fetch } = {}) {
     if (typeof schema !== 'string' || !schema) throw new Error('The HTTP provider needs a protocol schema.');
     let nextId = 0;
     async function call(op, { signal, ...params } = {}) {
@@ -401,7 +402,7 @@ function createHttpProvider(url, { schema, fetch: request = globalThis.fetch } =
             credentials: 'same-origin',
             redirect: 'error',
             headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ ...params, schema, op, id }),
+            body: JSON.stringify({ ...params, ...members, schema, op, id }),
             signal,
         });
         let reply;
@@ -479,55 +480,68 @@ function createRepositoryReader(source, { signal } = {}) {
     };
 }
 
-// The repository source over the local server's pinned browse session (tools/browse.mjs). The server closes an idle session, so a request that finds
-// none opens another at the same commit.
+// The repository source over the local server (`POST /rpc`, docs/QUERY.md section 10): a session of its own holding one view pinned at a commit. The
+// server closes what is used least when many are open, so a request that finds its session or view gone opens them again at the same commit.
 // `onExchange` hears each exchange's times and size, for the walk benchmark (tools/k0/git-walk.mjs).
 function createBrowseProvider({ repo = 'self', rev = 'HEAD', backend = 'cli', fetch: request = (...args) => globalThis.fetch(...args), onExchange } = {}) {
-    let session, info;
-    async function exchange(kind, url, method, body, signal, headers) {
+    let connected, info;
+    const post = (body, options) => request('/rpc', { method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json' },
+        mode: 'same-origin', credentials: 'same-origin', redirect: 'error', ...options });
+    async function exchange(body, signal) {
         const started = Date.now(), clock = globalThis.performance;
         const from = clock?.now() ?? started;
-        const response = await request(url, { method, body, signal, headers, mode: 'same-origin', credentials: 'same-origin', redirect: 'error' });
+        const response = await post(body, { signal });
         let reply, payload, received;
         try {
             payload = await response.text();
             received = clock?.now() ?? Date.now();
             reply = JSON.parse(payload);
-        } catch { throw Object.assign(new Error(`Browse HTTP ${response.status} returned no JSON response.`), { status: response.status }); }
-        onExchange?.({ kind, elapsedMs: received - from, parseMs: (clock?.now() ?? Date.now()) - received,
+        } catch { throw Object.assign(new Error(`Server HTTP ${response.status} returned no JSON response.`), { status: response.status }); }
+        onExchange?.({ kind: body.op, elapsedMs: received - from, parseMs: (clock?.now() ?? Date.now()) - received,
             bytes: Number(response.headers?.get('content-length') ?? 0),
             serverMs: Number(response.headers?.get('server-timing')?.split('dur=')[1] ?? 0) });
         if (!response.ok || reply?.ok === false) {
-            throw Object.assign(new Error(reply?.error?.message ?? reply?.error ?? `Browse HTTP ${response.status}.`),
-                { status: response.status, code: reply?.error?.code });
+            throw Object.assign(new Error(reply?.error?.message ?? `Server HTTP ${response.status}.`),
+                { status: response.status, code: reply?.error?.code, field: reply?.error?.field });
         }
         return reply;
     }
+    const control = (op, members) => exchange({ schema: 'session-1', op, ...members });
+    const end = (session) => post({ schema: 'session-1', op: 'close', session }, { keepalive: true }).catch(() => {});
     function connect() {
-        session ??= exchange('session', '/browse/session?' + new URLSearchParams({ repo, rev: info?.revisionId ?? rev, backend }), 'POST').then(
-            (reply) => { info = reply.info; return reply.id; },
-            (error) => { session = undefined; throw error; });
-        return session;
+        connected ??= control('open').then(async ({ session }) => {
+            try {
+                const reply = await control('view.open', { session, repo, pin: info?.revisionId ?? rev, backend });
+                info = reply.info;
+                return { session, view: reply.view };
+            } catch (error) {
+                end(session);
+                throw error;
+            }
+        }).catch((error) => { connected = undefined; throw error; });
+        return connected;
     }
     const operation = (op) => async ({ signal, ...params } = {}) => {
-        const body = JSON.stringify({ schema: 'query-1', op, ...params });
         for (let attempt = 0; ; ++attempt) {
-            const opened = connect();
-            const id = await opened;
-            try { return await exchange(op, '/browse/read?' + new URLSearchParams({ id }), 'POST', body, signal); }
+            const current = connect();
+            const at = await current;
+            try { return await exchange({ schema: 'query-1', op, ...at, ...params }, signal); }
             catch (error) {
-                if (attempt || error.status !== 404) throw error;
-                if (session === opened) session = undefined;
+                if (attempt || error.code !== 'not-found' || (error.field !== 'view' && error.field !== 'session')) throw error;
+                if (connected === current) {
+                    connected = undefined;
+                    if (error.field === 'view') end(at.session);
+                }
             }
         }
     };
     return {
         open: async () => { await connect(); return info; },
         info: operation('info'), tree: operation('tree'), file: operation('file'), blocks: operation('blocks'),
-        fold: ({ signal, ...params }) => exchange('fold', '/fold', 'POST', JSON.stringify(params), signal, { 'content-type': 'application/json' }),
+        fold: async ({ signal, ...params }) => (await exchange({ schema: 'session-1', op: 'fold', request: params }, signal)).result,
         close() {
-            session?.then((id) => request('/browse/session?' + new URLSearchParams({ id }), { method: 'DELETE', keepalive: true }))?.catch(() => {});
-            session = undefined;
+            connected?.then(({ session }) => end(session), () => {});
+            connected = undefined;
         },
     };
 }

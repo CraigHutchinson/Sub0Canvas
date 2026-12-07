@@ -27,7 +27,7 @@ hold up on codebases of billions of lines.
 | [docs/VIEWS.md](docs/VIEWS.md) | pinned and unpinned views, refresh forms, R-PIN-1..13 |
 | [docs/AUTHORING.md](docs/AUTHORING.md) | the viewer becoming an authoring tool: the server, comments, inboxes, scenarios, slices V0-V5 |
 | [docs/AGENT_REVIEW.md](docs/AGENT_REVIEW.md) | the agent's `review-1` commands and the git-ref log |
-| [docs/GIT_SOURCE.md](docs/GIT_SOURCE.md) | the local git source: live outlines, browse sessions, the Web and Qt viewers |
+| [docs/GIT_SOURCE.md](docs/GIT_SOURCE.md) | the local git source: live outlines, views pinned at a commit, the Web and Qt viewers |
 | [docs/NATIVE_PROTOCOL.md](docs/NATIVE_PROTOCOL.md) | the native block-table protocol, its Wasm proving ground and the C++26 verifier |
 | [docs/CHANGE_VIEWS.md](docs/CHANGE_VIEWS.md) | pull requests, spikes and local branches as layers, slices P0-P5 |
 | [docs/ADAPTERS.md](docs/ADAPTERS.md) | git, forge and tracker adapters out of the box, with no side pipeline |
@@ -52,12 +52,11 @@ hold up on codebases of billions of lines.
 * `lib/tests/`: C++ tests, one executable per area, those of `app/` included. Requirement tests go through `doc_driver.hpp` so they survive architectural change
   (TESTING.md). The helper is Sub0Platform's `sub0platform/testing/check.hpp`, fetched for the tests only.
 * `app/`: the code that does the I/O, never under `src/` (the viewer's). The static library `sub0canvas_io`: `git_source` (the git `DocumentSource` and process
-  runner, the optional libgit2 adapter), `file_log` (the file `Log`), `browse_session`. The executable `sub0canvas` (`snapshot`, `history`, `browse`, `fold`, `view`, `review`, `scope`;
-  `serve` is designed, not built). The optional Qt viewer `sub0canvas-desktop` (`SUB0CANVAS_BUILD_DESKTOP`).
+  runner, the optional libgit2 adapter), `file_log` (the file `Log`), `browse_session`. The executable `sub0canvas` (`snapshot`, `history`, `serve`, `fold`, `view`, `review`, `scope`). The optional Qt viewer `sub0canvas-desktop` (`SUB0CANVAS_BUILD_DESKTOP`).
 * `index.html`, `src/`: **the** Web viewer, the Canvas shell (no build step, no dependencies). `index.html?repo=NAME` reads a local
   repository on demand through the server. Other pages are not products: `fold-lab.html` (the folding lab), `wasm/outline.html` (the opt-in Wasm experiment).
   `test/*.test.js`: the node tests of the viewer and the tools (ctest `test_viewer`).
-* `tools/`: the viewer's tools (`gen-fixtures`, `serve` and its routes `browse`, `event-provider`, `fold-lab`, `saved-views` with `view-catalog`; `vscode-fold`, `screenshots`, `scale-check`); `git-fixture.mjs` (the invented 200-commit repository, captured in
+* `tools/`: the viewer's tools (`gen-fixtures`, `serve` and its routes `rpc`, `fold-lab`, `saved-views` with `view-catalog`; `vscode-fold`, `screenshots`, `scale-check`); `git-fixture.mjs` (the invented 200-commit repository, captured in
   `fixtures/git`); `check_modules.cmake` and `area_gate.cmake` (module boundaries and area gates, [docs/TESTING.md](docs/TESTING.md)); `mirror/` ([docs/MIRROR.md](docs/MIRROR.md), `npm run mirror -- <mode>`); `k0/` ([docs/K0.md](docs/K0.md), label `timing`, budgets and baselines in
   `perf/k0/`); `gold/` (the local-only extraction, output under `out/gold/`); `format/` (the format's content ids); `check_*.cmake` (the quick-tier rule checks).
 * `wasm/`: the opt-in Wasm reader experiment, built when `SUB0CANVAS_WASM_COMPILER` is set (NATIVE_PROTOCOL.md).

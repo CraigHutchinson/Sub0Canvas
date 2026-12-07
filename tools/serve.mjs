@@ -12,9 +12,7 @@
 //   /outline?repo=NAME&paths=a,b[&rev=REV][&history=N][&format=json|native]
 //                                   the same pinned Git outline projected to JSON or a native block frame.
 //   /snapshot/repos                 the repository names a snapshot may read
-//   /browse/session, /browse/read   a revision-pinned, read-only Git browse session (tools/browse.mjs); index.html?repo=NAME reads one
-//   /fold                           POST one file's text, folded by `sub0canvas fold --request`: reads and writes no files
-//   /event-provider/archive, /live  the native event provider, over SUB0CANVAS_ARCHIVE or SUB0CANVAS_SCOPE_ROOT (tools/event-provider.mjs)
+//   /rpc                            POST one request to `sub0canvas serve` (tools/rpc.mjs): browsing a repository at a commit (index.html?repo=NAME), folding, and the events of the sources named on the command line (index.html?live=1, ?archive=1)
 //   /fold-lab/...                   the folding lab and its saved views (tools/fold-lab.mjs, tools/saved-views.mjs)
 //
 // Repositories are named, never given by path in a request: `self` is this one; others come from SUB0CANVAS_REPOS ("name=path;name=path") or from
@@ -28,13 +26,20 @@ import { fileURLToPath } from 'node:url';
 import { json, invoke, ownOrigin, readBody, repositoryPath, run, scopedPaths, validRevision } from './local-json.mjs';
 import { savedViewRoutes } from './saved-views.mjs';
 import { foldLabRoutes } from './fold-lab.mjs';
-import { browseRoutes } from './browse.mjs';
-import { eventProviderRoute } from './event-provider.mjs';
+import { rpcRoute } from './rpc.mjs';
 import { repositories } from './repos.mjs';
 import { createGuard, dataRoute, fileOf } from './guard.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const port = Number(process.env.PORT ?? process.argv[2] ?? 8765);
+// `serve.mjs [PORT] [--archive DIR] [--live ROOT [--source-scope SCOPE] [--feeds DIR]]`: the options are `sub0canvas serve`'s event sources.
+const first = process.argv[2];
+const portGiven = first !== undefined && !first.startsWith('--');
+const port = Number(process.env.PORT ?? (portGiven ? first : 8765));
+const events = process.argv.slice(portGiven ? 3 : 2);
+if (events.length % 2 || events.some((value, i) => i % 2 === 0 && !['--archive', '--live', '--source-scope', '--feeds'].includes(value))) {
+    console.error('usage: node tools/serve.mjs [PORT] [--archive DIR] [--live ROOT [--source-scope SCOPE] [--feeds DIR]]');
+    process.exit(2);
+}
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.wasm': 'application/wasm', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml' };
 
 function executable() {
@@ -99,31 +104,9 @@ async function outline(req, url, res) {
         'server-timing': 'git-outline;dur=' + (performance.now() - started).toFixed(2) }).end(result.stdout);
 }
 
-async function fold(req, res) {
-    if (req.method !== 'POST') return sendText(res, 405, 'fold requires POST');
-    const exe = executable();
-    if (!exe) return json(res, 503, { error: 'sub0canvas is not built' });
-    let request;
-    try {
-        request = JSON.parse(await readBody(req, 1024 * 1024));
-    } catch (error) { return json(res, 400, { error: error.message }); }
-    try {
-        json(res, 200, await invoke(exe, ['fold', '--request'], request, res));
-    } catch (error) { if (!res.destroyed) json(res, 422, { error: error.message }); }
-}
-
-const browse = browseRoutes(executable);
+const rpc = rpcRoute(executable, events);
 const foldLab = foldLabRoutes(root, executable);
 const savedViews = savedViewRoutes(root, executable);
-const archiveProvider = eventProviderRoute(process.env.SUB0CANVAS_ARCHIVE ? [process.env.SUB0CANVAS_ARCHIVE] : null, executable);
-const liveSnapshot = process.env.SUB0CANVAS_LIVE_SNAPSHOT;
-const liveFeeds = process.env.SUB0CANVAS_LIVE_FEEDS;
-const liveSourceScope = process.env.SUB0CANVAS_LIVE_SOURCE_SCOPE;
-const liveProvider = eventProviderRoute(process.env.SUB0CANVAS_SCOPE_ROOT
-    ? ['--live', process.env.SUB0CANVAS_SCOPE_ROOT, ...(liveSnapshot ? ['--snapshot', liveSnapshot] : []),
-        ...(liveFeeds ? ['--feeds', liveFeeds] : []),
-        ...(liveSourceScope ? ['--source-scope', liveSourceScope] : [])] : null, executable);
-
 const guard = createGuard();
 
 function refuse(res, status, code, message) {
@@ -133,10 +116,7 @@ function refuse(res, status, code, message) {
 async function route(req, url, res) {
     if (url.pathname === '/fold-lab/views' || url.pathname === '/fold-lab/views/events') { await savedViews(req, url, res); return; }
     if (url.pathname.startsWith('/fold-lab/')) { await foldLab(req, url, res); return; }
-    if (url.pathname === '/event-provider/archive') { await archiveProvider(req, res); return; }
-    if (url.pathname === '/event-provider/live') { await liveProvider(req, res); return; }
-    if (url.pathname.startsWith('/browse/')) { await browse(req, url, res); return; }
-    if (url.pathname === '/fold') { await fold(req, res); return; }
+    if (url.pathname === '/rpc') { await rpc(req, res); return; }
     if (url.pathname === '/outline') { await outline(req, url, res); return; }
     if (url.pathname === '/snapshot' || url.pathname === '/snapshot/repos') { await snapshot(url, res); return; }
     sendText(res, 404, 'not found');

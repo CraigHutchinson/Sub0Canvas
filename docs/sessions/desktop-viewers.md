@@ -8,7 +8,7 @@ Give people a read-only desktop viewer for a local Git revision and give Python 
 
 ## Left
 
-Both viewers build on the [shared C++ browse session](../GIT_SOURCE.md#pinned-browse-sessions).
+Both viewers build on the [shared C++ browse session](../GIT_SOURCE.md#views-pinned-at-a-commit).
 
 The [native Qt viewer](../GIT_SOURCE.md#native-desktop-viewer) provides the interaction model for the Python desktop app.
 

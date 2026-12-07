@@ -101,7 +101,7 @@ export async function measureWalk({ go, waitFor, asyncScript, browser, root }) {
         measured.summary = { mode, files: expected.length, folders: folderTruth.length, blocks,
             elapsedMs: measured.elapsedMs, paintedBlocks: measured.blockPaint.length, requests: measured.requests.filter((item) => item.kind !== 'rootPaint').length,
             bytes: measured.requests.reduce((sum, item) => sum + item.bytes, 0),
-            initialSession: stage('session', 'elapsedMs'), rootPaint: stage('rootPaint', 'elapsedMs'), backendFile: stage('file', 'serverMs'), fetchFile: stage('file', 'elapsedMs'),
+            initialSession: stage('view.open', 'elapsedMs'), rootPaint: stage('rootPaint', 'elapsedMs'), backendFile: stage('file', 'serverMs'), fetchFile: stage('file', 'elapsedMs'),
             fileJson: stage('file', 'parseMs'), folderPaint: stats(measured.folderPaint), filePaint: stats(measured.filePaint),
             blockLayout: stats(measured.blockLayout), blockPaint: stats(measured.blockPaint), gitCommands: measured.backend.gitCommands,
             oidReads: measured.backend.oidReads, pathReads: measured.backend.pathReads, entriesListed: measured.backend.entriesListed };

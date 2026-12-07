@@ -178,7 +178,7 @@ Scenarios are the L2 rung of TESTING.md for this track: deterministic (a passed 
 with two people and an agent is how C1 (multi-user review) is tested long before two real people use it.
 
 The [Web viewer](../README.md#web-viewer-for-layered-documents) opens JSON bundles and provides the layer, anchor and history workflows.
-A separate [Web Git browser](GIT_SOURCE.md#pinned-browse-sessions) opens pinned Git revisions for read-only file and block navigation; it is a spike that the Canvas viewer absorbs ([one viewer](sessions/viewer-consolidation.md)).
+A separate [Web Git browser](GIT_SOURCE.md#views-pinned-at-a-commit) opens pinned Git revisions for read-only file and block navigation; it is a spike that the Canvas viewer absorbs ([one viewer](sessions/viewer-consolidation.md)).
 The [native Qt viewer](GIT_SOURCE.md#native-desktop-viewer) also browses pinned revisions through the typed C++ session API. These Git viewers
 provide the browse workflow that precedes the authoring slices below. The binary block table is a scoped read projection for exchange across
 a process or file boundary. See [Git replay and frontends](BACKBONE.md#git-replay-and-frontends).

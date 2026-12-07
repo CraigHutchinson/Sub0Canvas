@@ -8,7 +8,7 @@ function openCanvas(extensions) {
     route: window.S0CanvasViewer.browserRoute(window),
     bundle: canvasParams.get('bundle'),
     fetch: window.S0Session.fetch,
-    provider: eventMode ? window.S0CanvasProviders.createHttpProvider('/event-provider/' + eventMode, { schema: 'canvas-event-provider-1', fetch: window.S0Session.fetch }) : undefined,
+    provider: eventMode ? window.S0CanvasProviders.createHttpProvider('/rpc', { schema: 'canvas-event-provider-1', members: { source: eventMode }, fetch: window.S0Session.fetch }) : undefined,
     activity: Boolean(eventMode),
     providerPollMs: eventMode === 'archive' ? 0 : undefined,
     extensions,
