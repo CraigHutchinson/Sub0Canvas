@@ -3,6 +3,8 @@
 // never-pushed one), read as one consistent cut (Sub0Fabric contract C3), the clone's id, and the one lock per document and writer that covers both (W1, W2).
 #include "git_ref_log.hpp"
 
+#include <sub0canvas/body_store.hpp>
+
 #include "sub0canvas/store.hpp"
 
 #include <sub0platform/file.hpp>
@@ -20,6 +22,19 @@ namespace sub0canvas::app {
 /// The git common directory of `repo` (shared by its linked worktrees).
 [[nodiscard]] std::expected<std::string, std::string> gitCommonDir(const std::string& repo);
 
+/// The texts of a repository as git blobs: a body's id is the blob's (`contentId`, so the repository uses SHA-1). A blob is kept by git's collector once a
+/// log batch refers to it.
+class GitBodyStore final : public BodyStore
+{
+public:
+    explicit GitBodyStore(std::string repo) : repo_(std::move(repo)) {}
+    [[nodiscard]] std::expected<std::string, std::string> put(std::string_view body) override;
+    [[nodiscard]] std::optional<std::string> get(std::string_view id) const override;
+
+private:
+    std::string repo_;
+};
+
 class GitRefDocument
 {
 public:
@@ -29,6 +44,8 @@ public:
     [[nodiscard]] const std::string& name() const { return name_; }
     [[nodiscard]] const GitRefLog& shared() const { return shared_; }
     [[nodiscard]] const GitRefLog& local() const { return local_; }
+    /// Where the texts that `canvas.edit` events name are kept.
+    [[nodiscard]] BodyStore& bodies() { return bodies_; }
 
     /// The writer `actor` of this clone: `{cloneId, actor}`. The id is made once and kept in the clone's configuration (`sub0canvas.cloneId`); with
     /// `create` false (a read) nothing is written, and a clone that has no id yet answers with an empty namespace.
@@ -43,19 +60,24 @@ public:
     /// seam for the test that moves a ref in between.
     [[nodiscard]] std::expected<std::vector<Event>, std::string> replay(const std::function<void()>& betweenReadings = {});
 
-    /// Appends a command's events, at most one commit a store. `sub.*` events (a reader's own state) always go to the private store, as does everything when
-    /// `keepLocal`, and anything about an item the private store holds (so a reply to a private comment is not published). Call it holding the lock, after
-    /// `replay`.
+    /// The events that arrived since the last `replay` or `refresh`, this process's own appends included, merged. Call `replay` first.
+    [[nodiscard]] std::expected<std::vector<Event>, std::string> refresh();
+
+    /// Appends a command's events, at most one commit a store. `sub.*` events (a reader's own state) and `canvas.*` events (source text) always go to the private store, as does everything when
+    /// `keepLocal`, and anything about an item the private store holds (so a reply to a private comment is not published). A `canvas.edit` keeps the
+    /// texts it names (`bodies()`) with it; one whose text is not held is refused. Call it holding the lock, after `replay`.
     [[nodiscard]] std::expected<void, std::string> append(const WriterId& writer, const std::vector<Event>& batch, bool keepLocal);
 
 private:
     GitRefDocument(std::string repo, std::string commonDir, std::string name, GitRefLog shared, GitRefLog local)
-        : repo_(std::move(repo)), commonDir_(std::move(commonDir)), name_(std::move(name)), shared_(std::move(shared)), local_(std::move(local))
+        : repo_(std::move(repo)), commonDir_(std::move(commonDir)), name_(std::move(name)), shared_(std::move(shared)), local_(std::move(local)), bodies_(repo_)
     {
     }
 
     std::string repo_, commonDir_, name_;
     GitRefLog shared_, local_;
+    GitBodyStore bodies_;
+    RefTips sharedRead_, localRead_;   ///< the tips of the last cut
     std::set<std::string, std::less<>> privateSubjects_;
 };
 

@@ -8,6 +8,7 @@
 #include <expected>
 #include <functional>
 #include <map>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -40,15 +41,19 @@ public:
     /// for the domain (empty: none).
     GitRefLog(std::string repo, std::string prefix, std::string meta = {}) : repo_(std::move(repo)), prefix_(std::move(prefix)), meta_(std::move(meta)) {}
 
-    /// One batch on `writer`'s stream: one commit, or nothing. A refusal (another writer's event, a line that cannot be framed, a ref that moved since it was
+    /// One batch on `writer`'s stream: one commit, or nothing. `blobs` are object ids the batch refers to: the commit's tree holds them under `bodies/`, so
+    /// git keeps them as long as the stream; an id the repository does not hold refuses the batch. A refusal (another writer's event, a line that cannot be framed, a ref that moved since it was
     /// read) writes none of the batch, then or later; read again and stamp again before retrying (L7). An empty batch changes nothing (L1).
-    [[nodiscard]] std::expected<void, std::string> append(const WriterId& writer, std::span<const Event> batch);
+    [[nodiscard]] std::expected<void, std::string> append(const WriterId& writer, std::span<const Event> batch,
+                                                          const std::set<std::string>& blobs = {});
 
     /// The store's tips now.
     [[nodiscard]] std::expected<RefTips, std::string> tips() const;
     /// Every record up to `tips` that `cursor` has not consumed, merged by `(lamport, writer)`. A cursor ahead of the store is an error (L8); so is damage.
     [[nodiscard]] std::expected<std::vector<StreamRecord>, std::string> readAt(const RefTips& tips, const StreamCursor& cursor = {}) const;
     [[nodiscard]] std::expected<std::vector<StreamRecord>, std::string> read(const StreamCursor& cursor = {}) const;
+    /// The records of `tips` that the commits of `before` (an earlier reading of this store) do not reach, merged. Only the new commits are read.
+    [[nodiscard]] std::expected<std::vector<StreamRecord>, std::string> readSince(const RefTips& tips, const RefTips& before) const;
 
     [[nodiscard]] const std::string& prefix() const { return prefix_; }
     [[nodiscard]] std::string refOf(const WriterId& writer) const;
