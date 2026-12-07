@@ -9,6 +9,7 @@
 //
 // A model run is: setup, give prompt.txt to the agent, check. The repository is <dir>/repo and has no remote; what the checker expects is in <dir>/expected.json,
 // which the prompt does not name.
+import '../git-env.mjs';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -80,10 +81,7 @@ function fail(message) {
   process.exit(2);
 }
 
-// No inherited git repository: a hook's GIT_DIR would send the scratch repository's writes into this one.
-const gitFree = () => Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^GIT_(DIR|WORK_TREE|INDEX_FILE|PREFIX|COMMON_DIR|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES)$/.test(k)));
-
-const git = (repo, ...args) => execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8', env: gitFree(), stdio: ['ignore', 'pipe', 'pipe'] });
+const git = (repo, ...args) => execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 
 function paths(o) {
   if (!o.exe || !existsSync(o.exe)) fail('--exe must name the built sub0canvas executable');
@@ -96,7 +94,7 @@ function paths(o) {
 function review({ exe, repo }, as, args) {
   let text;
   try {
-    text = execFileSync(exe, ['review', ...args, '--repo', repo, '--as', as], { encoding: 'utf8', env: gitFree(), stdio: ['ignore', 'pipe', 'pipe'] });
+    text = execFileSync(exe, ['review', ...args, '--repo', repo, '--as', as], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   } catch (error) {
     throw new Error(`review ${args.join(' ')}: exit ${error.status}: ${error.stdout}${error.stderr}`);
   }

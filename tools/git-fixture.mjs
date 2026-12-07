@@ -9,6 +9,7 @@
 // The truth is NOT produced here: fixtures/scenarios/g1-tinycalc/truth.json is written by hand from the plan in `STEPS` below (and checked against
 // `git log -L` and the diffs), and the tests compare the library's answers with it. Commit ids are deterministic (fixed identity, dates and contents), so a
 // regeneration is byte-identical (test/git_fixture.test.js).
+import './git-env.mjs';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';

@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import '../tools/git-env.mjs';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
