@@ -151,6 +151,12 @@ No function, type or behaviour is removed, and output is byte for byte the same.
 * Additive: `foldScopes`, `blockTarget`, `blockReference` (`outline.hpp`) and `io::BrowseBlock::reference`.
 * A name holding `@` is no longer matched by the text before it.
 
+## Next release: CMake control blocks (2026-12-07)
+
+* `treesitter-cmake@3`: `if`, `foreach`, `while` and `block` of three lines or more are fold targets of kind `control`, named by their opening command.
+  They are never identity blocks, and open no scope: a command inside keeps its own address.
+* In a fold view, the lines between a container's blocks are labelled with the container alone, without the names it holds.
+
 ## Next release breaking: viewer declarations
 
 * Entries in `extension-1.views` use `schema: "view-spec-1"`. Move the former display `title` to `label`. The optional `title` now

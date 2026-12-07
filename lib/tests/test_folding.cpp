@@ -548,6 +548,25 @@ int main(int argc, char** argv)
         const std::string py = "class C:\n    def m(self):\n        a = 1\n        return a\n";
         for (const char* name : {"C/m", "C.m", "a.py#C/m", "m"}) CHECK(foldTargetCost({"worktree", "a.py"}, py, name, FoldLevel::full).has_value());
     }
+    // CMake's control blocks are view targets: each folds whole at context detail, opens no scope, and is never an identity block.
+    {
+        const std::string cmake = "set(A 1)\nif(MSVC)\n  foreach(x a b)\n    CPMAddPackage(\n      NAME dep\n      GIT_TAG v1)\n  endforeach()\nendif()\n"
+                                  "if(MSVC)\n  set(B 1)\n  set(C 1)\nendif()\n";
+        const auto scopes = foldScopes(defaultLanguages().outline("a.cmake", cmake, OutlineDetail::foldTargets), cmake);
+        std::vector<std::string> targets;
+        for (const auto& scope : scopes) targets.push_back(scope.target);
+        CHECK(targets == (std::vector<std::string>{"if(MSVC)@2", "foreach(x a b)", "CPMAddPackage(dep)", "if(MSVC)@9"}));
+        CHECK(defaultLanguages().outline("a.cmake", cmake).nodes.empty());
+        const MemorySource::Files texts{{"a.cmake", cmake}};
+        const MemorySource source(texts);
+        FoldSpec spec;
+        spec.level = FoldLevel::signatures;
+        const std::vector<FileRef> files{{"worktree", "a.cmake"}};
+        const auto shown = renderFoldView(foldView(source, files, spec)[0].view);
+        CHECK(shown.contains("control") == false);
+        CHECK(shown.contains("2-8; if(MSVC): CPMAddPackage(dep))"));
+        CHECK(shown.contains("9-12; if(MSVC))"));
+    }
     // A block reference (FOLDING.md 14.5): the text the viewer's tests expect too, and a target that names one block.
     {
         CHECK(argc > 1);
