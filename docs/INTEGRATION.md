@@ -142,6 +142,9 @@ No function, type or behaviour is removed, and output is byte for byte the same.
   `BrowseSession` API only gained members (`BrowseEntry::oid`, `entries`, `fileAt`, `kMaxFileBytes`).
 * Breaking for a page link: `git-browser.html` is gone; use `index.html?repo=NAME[&rev=REV]`. `mount()` gains a `repository` option and a `settled()`
   method, and `S0CanvasProviders` gains `createBrowseProvider`. The local server adds `POST /fold`.
+* `treesitter-markdown@2`: a heading inside a quote or a list item no longer opens a section. A file that has one loses that block.
+* Behaviour: `completeCutFileFor` takes a function of a class or namespace the cut never reached together with that holder, and `endsInsideBlock`
+  and the cut-back read digit separators, lifetimes, block comments and an unfinished last line as code does.
 * Breaking for a page that imported them: `src/fold-lab-rows.mjs` and `src/fold-lab-actions.mjs` are one classic script, `src/fold-model.js`
   (`window.S0Fold`, or `require`). A page that mounts the shell over a repository source with `fold` loads it before `src/view.js`; `fold` is now
   asked for `structure` and the reader's `requests`, and answers as `sub0canvas fold --request` does.

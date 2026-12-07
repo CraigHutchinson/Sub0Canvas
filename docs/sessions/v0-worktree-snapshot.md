@@ -8,9 +8,8 @@ Open this repository's own docs in the viewer as a layered document. `sub0canvas
 
 ## Left
 
-1. **A Markdown provider** behind the D0 seam: ATX and Setext headings as nested `heading` nodes named by the heading path, fenced code blocks as children tagged with their language; R-BLK-1, 3, 4 checks on a small hand-checked corpus (`fixtures/languages/markdown/`).
-2. **The viewer renders `.md`** (a small renderer in `src/`, no dependency) with sections as blocks (select, fold, history); code unchanged; `npm test` cases for the renderer and for a Markdown snapshot.
-3. A screenshot of the docs in the viewer under `docs/screenshots/`; AUTHORING.md and REQUIREMENTS.md say what is built.
+1. **A hand-checked Markdown corpus** (`fixtures/languages/markdown/`) with the R-BLK-1, 3, 4 checks. The provider is built (`treesitter-markdown@2`): ATX and Setext headings as nested sections, fenced code blocks as fold targets whose content is read in their own language, quoted and listed headings left as text.
+2. **A screenshot** of the docs read as documents, under `docs/screenshots/`. The viewer renders a Markdown file on request (`src/markdown.js`): a click on a block of text selects its section.
 
 ## Done means
 

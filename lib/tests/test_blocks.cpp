@@ -90,9 +90,9 @@ int main()
         CHECK_EQ(l.detect("ui/example.ts"), std::string("typescript"));
         CHECK_EQ(l.detect("cmd/example.go"), std::string("go"));
         const auto prose = l.outline("guide.md", "# Start ###\nbody\n~~~markdown\n# Example\n~~~\n## Next\nbody\n");
-        CHECK(prose.language == "markdown" && prose.provider == "treesitter-markdown@1" && prose.nodes.size() == 2);
+        CHECK(prose.language == "markdown" && prose.provider == "treesitter-markdown@2" && prose.nodes.size() == 2);
         const auto nested = defaultLanguages().outline("a.md", "# Guide\nIntro.\n## Details\nContent.\n", OutlineDetail::foldTargets);
-        CHECK_EQ(nested.provider, std::string("treesitter-markdown@1"));
+        CHECK_EQ(nested.provider, std::string("treesitter-markdown@2"));
         CHECK_EQ(nested.nodes.size(), std::size_t{1});
         if (!nested.nodes.empty()) {
             CHECK_EQ(nested.nodes.front().last, 4);
@@ -219,7 +219,7 @@ int main()
                                 "};\n"                  // 11
                                 "```\n";                // 12
         const auto blocks = l.outline("a.md", doc);
-        CHECK(blocks.nodes.size() == 1 && blocks.nodes[0].children.empty() && blocks.provider == "treesitter-markdown@1");
+        CHECK(blocks.nodes.size() == 1 && blocks.nodes[0].children.empty() && blocks.provider == "treesitter-markdown@2");
         const auto folds = l.outline("a.md", doc, OutlineDetail::foldTargets);
         CHECK(wellFormed(folds, doc) && folds.embedded.size() == 2);
         if (folds.embedded.size() == 2) CHECK(folds.embedded[0].language == "python" && folds.embedded[1].language == "cpp");

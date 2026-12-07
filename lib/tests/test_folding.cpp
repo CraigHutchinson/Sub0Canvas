@@ -606,6 +606,11 @@ int main(int argc, char** argv)
         const std::string keys = "{\n  \"v@2\": {\n    \"a\": 1\n  }\n}\n";
         CHECK(!foldTargetCost({"worktree", "k.json"}, keys, "v", FoldLevel::full).has_value());
         CHECK(foldTargetCost({"worktree", "k.json"}, keys, "v@2", FoldLevel::full).has_value());
+        // A heading quoted or listed is text of its section, however deep: it opens none and ends none.
+        const std::string prose = "Title\n=====\n\n> # Quoted\n> x\n\n- item\n\n  ## Listed\n\n  y\n\n## Real\n\nz\n";
+        const auto sections = scopesOf("a.md", prose);
+        CHECK_EQ(sections.size(), std::size_t{2});
+        if (sections.size() == 2) CHECK(sections[0].name == "Title" && sections[0].last == 15 && sections[1].name == "Real" && sections[1].first == 13);
     }
     return finish();
 }

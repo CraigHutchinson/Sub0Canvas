@@ -212,8 +212,9 @@ void projectMarkdown(TSParser*, const Tree& tree, std::string_view text, Outline
         }
         const bool atx = kind == "atx_heading";
         if (!atx && kind != "setext_heading") return;
-        const auto owner = kindOf(ts_node_parent(node));
-        if (owner != "section" && owner != "document") return;   // a heading quoted or listed does not open a section of the file
+        // A heading quoted or listed does not open a section of the file. The grammar nests sections inside a quote or an item, so every holder is asked.
+        for (auto owner = ts_node_parent(node); !ts_node_is_null(owner); owner = ts_node_parent(owner))
+            if (kindOf(owner) != "section" && kindOf(owner) != "document") return;
         const int line = lineOf(ts_node_start_point(node));
         const auto source = trimmed(lines[static_cast<std::size_t>(line - 1)]);
         int level = 0;
@@ -270,7 +271,7 @@ const OutlineProvider& detail::treeSitterJsonProvider()
 
 const OutlineProvider& detail::treeSitterMarkdownProvider()
 {
-    static const syntax::Provider provider({"treesitter-markdown@1", tree_sitter_markdown, projectMarkdown});
+    static const syntax::Provider provider({"treesitter-markdown@2", tree_sitter_markdown, projectMarkdown});
     return provider;
 }
 
