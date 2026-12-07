@@ -194,7 +194,12 @@ std::expected<void, std::string> GitRefDocument::append(const WriterId& writer, 
 {
     std::vector<Event> toShared, toLocal;
     std::set<std::string> texts;
+    std::vector<Event> receipts;
     for (const Event& e : batch) {
+        if (e.kind.starts_with("command.")) {
+            receipts.push_back(e);
+            continue;
+        }
         const bool source = e.kind.starts_with("canvas.");
         if (e.kind == kCanvasEditKind) {
             const auto edit = parseCanvasEdit(e.payload);
@@ -204,6 +209,9 @@ std::expected<void, std::string> GitRefDocument::append(const WriterId& writer, 
         }
         (keepLocal || source || e.kind.starts_with("sub.") || privateSubjects_.contains(e.subject) ? toLocal : toShared).push_back(e);
     }
+    // A receipt shares the commit of what it records: in the shared store only when everything it records is there.
+    auto& withReceipts = keepLocal || !toLocal.empty() || toShared.empty() ? toLocal : toShared;
+    withReceipts.insert(withReceipts.end(), receipts.begin(), receipts.end());
     if (auto done = local_.append(writer, toLocal, texts); !done) return done;   // first: it is the one that can refuse a text
     return shared_.append(writer, toShared);
 }

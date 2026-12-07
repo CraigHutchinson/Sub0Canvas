@@ -175,7 +175,8 @@ Files: `lib/include/sub0canvas/view.hpp` and `session.hpp`, `lib/src/view.cpp` a
   late stays outside a pinned view. An unpinned view keeps the texts its last refresh left it at, so its first refresh after `unpin` is the delta since
   the old pin. `Position.generation` is the sum of the canvas's file revisions, for people to read: nothing decides by it.
 * **The canvas is events** (`canvas_events.hpp`). An accepted edit is recorded as `canvas.edit@1`: the content ids of the text edited and the text made,
-  the line operations (none when only the whole new text reproduces the bytes), who, and the command that asked. `recordEdit` keeps the texts a
+  the line operations (none when only the whole new text reproduces the bytes) and who. The command that asked is recorded beside it, as its receipt
+  ([AUTHORING.md](AUTHORING.md) section 3). `recordEdit` keeps the texts a
   replay can need in a `BodyStore`; `replayEdits` rebuilds the canvas and its history, restarting from an edit's own base where the file was changed
   outside the canvas. The host replays first and loads the current texts after.
 * **Editing** is `stage` then `land`. `stage` applies a reply to the view's `ScratchLayer` (`FileScratch`: pending text per file, in the view's own numbering) and tells at once where it meets

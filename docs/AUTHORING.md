@@ -49,6 +49,10 @@ short view. The rule (R-AUTH-1): **a view is bounded by attention, not by the da
                                                                                                            the worktree as document source
 ```
 
+* **Commands go through one gate** (`command_gate.hpp`). A command declares its class: `answer` adds to a conversation, `steer` changes what the document
+  or a worker does, `spend` uses money or a metered resource. Steering and spending take a confirmation first, bound to the session, what would be
+  changed, the request's name and its digest (`envelope::requestDigest`). Doing it appends a `command.receipt@1` event with the command's own events, so
+  the same name and digest answers the first result, after a restart too; another digest under that name is refused. Actors are rate limited.
 * **One process owns the document** (BACKBONE.md section 4, rule 1): `sub0canvas serve`, a new executable in this repository linking the library.
   It speaks **JSON lines over stdio**, LSP-like: each request is a command (an event to append, R-BB-8) or a query (an inbox, a view, a range of
   history). The library stays pure; the executable does the I/O (files, the clock, running checks).
