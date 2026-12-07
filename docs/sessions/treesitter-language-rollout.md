@@ -16,21 +16,20 @@ not left on a second mechanism.
 
 0. **Use the identity migration gate** (R-BLK-10, [BLOCK_DISCOVERY.md](../BLOCK_DISCOVERY.md) 4.6). Read the per-file reconciliation report
    for each provider switch and account for the carried, added and unplaced identities before adopting it.
-1. **The engine.** Split `python_provider.cpp` into the shared walk, damage recovery and fold targets, and a language description. Decide there:
-   * **one naming rule.** Preserve language-qualified names such as Python's `Engine.start` and C++'s `Engine::start`. Map both to the shared address grammar.
-   * **a recovery hook per language family.** Recovery is Python-shaped (indent cuts, `def` and `class` prefixes, quote counting); C-like text needs cuts by
-     brace depth. A small cutter per family, used only on damaged text, is allowed.
-   * **what else is language data:** leading targets (`outline_targets.hpp`), marker comments (`markers.cpp`), where `SYMBOL` inserts in C++ (`canvas.cpp`),
-     the skeleton's default language, shebang detection, and `closer`, which the Python provider never sets (`outline.cpp` then points one line past the body).
-   * **cost:** measure the existing per-thread parser reuse and the worst case for damaged text. `BlockIndex` already skips parsing unchanged indexed content.
-     Measure repeated folds and viewer reopens before adding a content-keyed cache. Include cold, warm and edited content and keep the memory cost visible.
-2. **C and C++**, where the risk is: valid files with `#if` branches or macros can parse with errors, and `partial` refuses `SYMBOL` creation and holds
-   identities. Treat preprocessor nodes as transparent, keep "has an error node" apart from "partial", and cover a function defined in both branches. Then
-   conformance cases, the damage measurement of 7.10, and a comparison with `braces@5` over this family's repositories.
-   Use the [corpus and Sub0Perf results](../BLOCK_DISCOVERY.md#45-tree-sitter-for-every-language) to make fixtures for the three remaining grammar cases
-   and macro-decorated declarations. Verify bounded damage recovery, classify all unplaced identities and check attached items.
-   The registered-provider trial requires the real golden re-capture in [backlog item 2](../BACKLOG.md), with the candidate in that
-   producer build. Check cold discovery and indexing, edited content, and repeated views before changing the registry.
+1. **The engine.** The shared walk, parser reuse and retained parse are in `treesitter_engine.hpp`; each language is a projection with its recovery, and its
+   leading comment and import runs are a `LeadingSyntax` value. Still to make language data:
+   * **one naming rule.** Python writes `Engine.start`, C++ `io::Reader::start`; map both to the shared address grammar.
+   * marker comments (`markers.cpp`), where `SYMBOL` inserts in C++ (`canvas.cpp`), the skeleton's default language, shebang detection, and `closer`,
+     which the Python provider never sets (`outline.cpp` then points one line past the body).
+   * **cost:** measure repeated folds and viewer reopens before adding a content-keyed cache; incremental reparsing after an edit is not built.
+2. **C and C++.** The provider, its conformance cases, the damage measurement and the identity migration gate are in
+   [BLOCK_DISCOVERY.md](../BLOCK_DISCOVERY.md) 4.5. Left: the registered-provider trial needs the real golden re-capture in
+   [backlog item 2](../BACKLOG.md) with the provider in that producer build. Then switch the registry in one change: `c` and `cpp` to
+   `treeSitterCProvider` and `treeSitterCppProvider` in `builtinProvider` (`blocks.cpp`), `.h` to `cpp`, and move the expectations written for `braces@5`
+   in `test_blocks`, `test_folding`, `test_edits`, `test_doc_layers` and the `C++ outliner` metrics. Run Sub0Squad's tests at the switch. Watch the
+   cold cost (BLOCK_DISCOVERY.md 4.5, "Cost") on large histories; reuse parses where a budget is missed.
+   Smaller: `qualifiedName` in `c_family_provider.cpp` asks each node for its parent repeatedly, quadratic in nesting depth per block; several
+   `TEST(Suite, Name)` blocks in one file are all named `TEST`, as under `braces@5`, so the address needs ordinals or the macro's arguments.
 3. **The other languages**, in this order:
    * the brace languages in the registry: JavaScript, TypeScript (with TSX and JSX), C#, Java, Go, Rust; then Objective-C, Swift, Kotlin;
    * the project's own files: Markdown, JSON, YAML, Bash, PowerShell, TOML;
@@ -44,7 +43,9 @@ not left on a second mechanism.
    Consolidate symbol selection for reads, edits and Squad section ownership on the same exact-or-unique address resolver. Today they share
    the outline but still resolve names separately. Use qualified duplicate methods to prove that a reply stays with its intended section.
 5. **Remove** `braces@5`, `markdown@1`, `trackMultiline`, `nameBefore` and the `bool python` overloads (the rest of `scan.hpp` is general and stays); add each
-   removed name to `check_one_account` and [INTEGRATION.md](../INTEGRATION.md).
+   removed name to `check_one_account` and [INTEGRATION.md](../INTEGRATION.md). Besides C and C++, `braces@5` serves every other extension in the
+   built-in table (`.cs`, `.java`, `.js`, `.mjs`, `.ts`, `.go`, `.rs`, `.m`, `.mm`, `.swift`, `.kt`), is the registry's fallback for unknown extensions, its fold
+   targets (`braceTargets`) serve the same files, and the `C++ outliner` benchmark rows compare against it.
 
 Each language is one change: grammar, mapping, conformance cases, identity fixtures and its numbers.
 

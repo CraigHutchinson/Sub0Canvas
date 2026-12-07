@@ -3,8 +3,8 @@
 #include "bench_support.hpp"
 #include "bench_runner.hpp"
 
-#include "c_family_provider.hpp"
 #include "fold_plan.hpp"
+#include "treesitter_engine.hpp"
 #include "sub0canvas/block_index.hpp"
 #include "sub0canvas/markers.hpp"
 #include "sub0canvas/outline.hpp"
