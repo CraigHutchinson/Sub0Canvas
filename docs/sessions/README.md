@@ -47,6 +47,7 @@ Backlog: <item>. Design: <BACKBONE.md section and slice>.
 | [agent-review/](agent-review/README.md) | The agent takes part in a review round: review commands, git-ref log, `sub0canvas review` (four packages left) |
 | [folding/](folding/README.md) | Remaining folding work: provider promotion, shared budgets and levels, volatile regions, scratch files and workspace edit bounds |
 | [treesitter-language-rollout.md](treesitter-language-rollout.md) | **Next for outlining:** tree-sitter as the one outliner for every language, C++ first; the hand-written readers go |
+| [outline-coverage-and-names.md](outline-coverage-and-names.md) | **Next for outlining (designed, owner 2026-12-07):** the C/C++ extension table, `tree`/`legacy`/`none` coverage flags and a gap report, a well-formed qualified-name conformance suite, the heap row and the consumer rung's Sub0Platform source; four independent tasks |
 | [dependency-license-registry.md](dependency-license-registry.md) | Generate the dependency license registry, release notices and SPDX SBOM from CMake builds |
 | [desktop-viewers.md](desktop-viewers.md) | Share the Git browse API and deliver native and scriptable Python viewers |
 | [cpp-coverage-follow-up.md](cpp-coverage-follow-up.md) | Close current C++ review gaps and prove the planned backend contracts |

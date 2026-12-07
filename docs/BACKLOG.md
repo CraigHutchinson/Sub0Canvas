@@ -46,6 +46,8 @@ link health, and provider identity. Two failures were reproduced on `2c3d2c5`. T
 
 ## Robust outlining: one outliner
 
+**Designed and ready to build (owner decisions, 2026-12-07):** [outline coverage, the C/C++ extension table and well-formed qualified names](sessions/outline-coverage-and-names.md) (tasks T1 to T4: `.h` and `.hpp` are C++, every file without a tree-sitter provider is flagged `legacy` or `none` with a gap report, the `braces@5` fallback for unknown extensions goes, the qualified-name defects D1 to D8 are fixed under one conformance table, the heap-per-block row is re-targeted to 332.6 B, and the consumer rung's Sub0Platform source is fixed). Golden fixtures are retired: a future reference fixture is a generator and harness in this repository (AGENTS.md); the next outliner languages follow the [rollout brief](sessions/treesitter-language-rollout.md).
+
 Python and CMake use pinned Tree-sitter providers by default ([DECISIONS.md](DECISIONS.md) 12). The recovery measurements and remaining limits are in
 [BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 7.10. **Next (owner, 2026-12-03):** tree-sitter for every language, C++ first, then the
 hand-written readers go; the [rollout brief](sessions/treesitter-language-rollout.md). Its engine and C++ steps come before the later folding slices, so those
@@ -144,6 +146,8 @@ The Canvas shell (`index.html`) is the one Web viewer, but it loads only whole d
   speaks it -> VC6 a lazy document and `createBrowseProvider` in the shell -> VC7 `index.html?repo=&rev=` with folding and the Git walks retargeted
   -> VC8 `git-browser.html` removed, in the same series as VC7.
 * **After VC7:** the VC9 shell folding mode (the lab becomes a sample host); VC10 a typed edit bound to its pinned base, with FD6.
+
+* **Copy a block reference (owner, 2026-12-07):** right-click a block in every viewer (the Web shell, Qt and Python) and copy its reference, built from Canvas's confirmed naming semantics (the qualified name and `path#address` grammar, [FOLDING.md](FOLDING.md) 14.4, the exact-link form of [QUERY.md](QUERY.md#shareable-viewer-context-links)), so a pasted reference opens the same block through the shared resolver. Needs the address fixes D1 to D3 of the [outline names brief](sessions/outline-coverage-and-names.md) (Python addresses do not split today; operator names contain the separator) so the copied string round-trips. One shared formatter in the library, not three. Not started.
 
 Item 1's remaining FD work (FD4's durable pins, FD6, FD10) builds on VC6's provider contract, so it follows VC6. V1a's tree and file on demand (item 7)
 is VC6 and VC7.
