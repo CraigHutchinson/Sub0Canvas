@@ -204,6 +204,9 @@ assistant's local memory, a chat, a session card). When the owner gives a new st
   releases and version bumps; the one exception is a change that only another platform can prove (a Windows runner's behaviour): batch such
   changes and dispatch once. **Timing is measured locally only; deterministic metrics gate in every tier; the improve loop is Sub0Perf docs/PERF_LOOP.md** (one verdict
   line per step; the family's performance tooling, fetched for its tooling only).
+* **Pull requests may auto-merge** (owner, 2026-12-07): a ruleset on `main` requires the `merge-gate` check, which passes when smoke passed on the head commit; admins
+  bypass it, so direct pushes still work. A departure from the family standard, which requires `ci/policy`: that waits for the full tier or a local attestation, and
+  this repository verifies the full tier locally.
 * **Follow-up work** that belongs in its own session is a brief in [docs/sessions/](docs/sessions/README.md) (its workflow is there), listed there and pointed at from
   the backlog; never left in a chat or a session card, which other devices cannot open.
 * **The name**: the project is **Sub0Canvas** in prose, docs, commit messages and URLs (`https://github.com/CraigHutchinson/Sub0Canvas.git`). Code and
