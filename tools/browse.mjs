@@ -1,8 +1,9 @@
 // HTTP façade over a revision-pinned, read-only local Git worker.
 import { randomUUID } from 'node:crypto';
 import { createLineWorker } from './line-worker.mjs';
+import { repositoryPath, validRevision } from './local-json.mjs';
 
-export function browseRoutes(repositories, executable) {
+export function browseRoutes(executable) {
     const sessions = new Map();
     const send = (res, status, body, elapsed) => {
         if (res.destroyed || res.writableEnded) return;
@@ -18,16 +19,14 @@ export function browseRoutes(repositories, executable) {
     return async (req, url, res) => {
         const q = url.searchParams;
         if (url.pathname === '/browse/session' && req.method === 'POST') {
-            const repos = repositories(), alias = q.get('repo') ?? 'self';
+            const repo = repositoryPath(q.get('repo') ?? 'self');
             const revision = q.get('rev') ?? 'HEAD', backend = q.get('backend') ?? 'cli';
             const exe = executable();
             if (!exe) return failure(res, 503, 'sub0canvas is not built');
-            if (!Object.hasOwn(repos, alias) || typeof repos[alias] !== 'string' || repos[alias].includes('\0')
-                || !revision || revision.length > 1024 || /[\u0000-\u001f]/.test(revision) || !['cli', 'libgit2'].includes(backend))
-                return failure(res, 400, 'invalid repository, revision or backend');
+            if (!repo || !validRevision(revision) || !['cli', 'libgit2'].includes(backend)) return failure(res, 400, 'invalid repository, revision or backend');
             if (sessions.size >= 8) return failure(res, 429, 'too many Git sessions');
             const id = randomUUID(), now = performance.now();
-            const session = createLineWorker(exe, ['browse', repos[alias], revision, backend], {
+            const session = createLineWorker(exe, ['browse', repo, revision, backend], {
                 name: 'Git', banner: true,
                 onClose() { clearTimeout(session.timer); sessions.delete(id); },
             });

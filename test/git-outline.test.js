@@ -79,3 +79,17 @@ test('Git browsing pins a revision and returns identical folder and file pages a
         assert.equal((await read(id, 'tree', '')).ok, false);
     }
 });
+
+test('the routes that start a process refuse another origin and unscoped repository requests', {
+    skip: !exe && 'build the native CLI',
+}, async (t) => {
+    const origin = await startCanvasServer(t, exe);
+    const cross = { origin: 'https://elsewhere.example' };
+    for (const [url, method] of [['/browse/session', 'POST'], ['/outline?paths=app', 'GET'], ['/snapshot?paths=app', 'GET'], ['/fold-lab/run', 'POST']])
+        assert.equal((await fetch(origin + url, { method, headers: cross })).status, 403, url);
+    const own = await fetch(origin + '/browse/session', { method: 'POST', headers: { origin } });
+    assert.equal(own.status, 201);
+    await fetch(origin + '/browse/session?id=' + (await own.json()).id, { method: 'DELETE' });
+    for (const query of ['paths=app&repo=constructor', 'paths=/app', 'paths=app/../..', 'paths=app&rev=%00', 'paths=', ''])
+        assert.equal((await fetch(origin + '/snapshot?' + query)).status, 400, query);
+});
