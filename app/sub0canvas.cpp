@@ -16,6 +16,7 @@
 
 #include "cli_util.hpp"
 #include "git_source.hpp"
+#include "temp_file.hpp"
 #include "json_util.hpp"
 #include "scan.hpp"
 
@@ -28,7 +29,6 @@
 #include <map>
 #include <optional>
 #include <format>
-#include <random>
 #include <ranges>
 #include <set>
 #include <sstream>
@@ -76,49 +76,38 @@ bool isSupportedPath(std::string_view path)
     return language != "json" && defaultLanguages().provider(language) != nullptr;
 }
 
-/// Blob texts for `rev:path` names, read through one `git cat-file --batch` (its input from a temporary file: popen is one-directional).
+/// Blob texts of `paths` at `rev`: sizes are asked first, so a large blob never enters the snapshot buffer.
 std::map<std::string, std::string> readBlobs(const Options& o, const std::string& rev, const std::vector<std::string>& paths)
 {
     std::map<std::string, std::string> out;
-    if (paths.empty()) return out;
-    std::random_device rd;
-    const auto list = std::filesystem::temp_directory_path() / std::format("sub0canvas-{:08x}.txt", rd());
     std::vector<std::string> queried;
-    {
-        std::ofstream f(list, std::ios::binary);
-        if (!f) fail("cannot write snapshot blob requests");
-        for (const auto& path : paths) {
-            if (path.find_first_of("\r\n") != std::string::npos) continue;
-            queried.push_back(path);
-            f << rev << ':' << path << '\n';
-        }
+    std::string requests;
+    for (const auto& path : paths) {
+        if (path.find_first_of("\r\n") != std::string::npos) continue;
+        queried.push_back(path);
+        requests += rev + ':' + path + '\n';
     }
-    // Check sizes before requesting bodies so large blobs never enter the snapshot buffer.
-    const auto info = lines(git(o, "cat-file --batch-check", list.string()));
-    std::vector<std::string> selected;
-    {
-        std::ofstream f(list, std::ios::binary | std::ios::trunc);
-        if (!f) fail("cannot write snapshot blob requests");
-        for (std::size_t i = 0; i < std::min(info.size(), queried.size()); ++i) {
-            if (info[i].ends_with(" missing")) continue;
-            std::istringstream row(info[i]);
-            std::string id, type;
-            std::size_t size = 0;
-            if (!(row >> id >> type >> size) || type != "blob" || size > o.maxFileBytes) continue;
-            selected.push_back(queried[i]);
-            f << id << '\n';
-        }
+    if (queried.empty()) return out;
+    const app::TempFile list(requests);
+    if (!list.ok()) fail("cannot write snapshot blob requests");
+    const auto info = lines(git(o, "cat-file --batch-check", list.path()));
+    std::vector<std::string> selected, ids;
+    for (std::size_t i = 0; i < std::min(info.size(), queried.size()); ++i) {
+        if (info[i].ends_with(" missing")) continue;
+        std::istringstream row(info[i]);
+        std::string id, type;
+        std::size_t size = 0;
+        if (!(row >> id >> type >> size) || type != "blob" || size > o.maxFileBytes) continue;
+        selected.push_back(queried[i]);
+        ids.push_back(std::move(id));
     }
-    if (!selected.empty()) {
-        const std::string raw = git(o, "cat-file --batch", list.string());
-        if (auto texts = gitplumbing::parseCatFileBatch(raw, selected.size())) {
-            for (std::size_t i = 0; i < selected.size(); ++i) {
-                auto& text = (*texts)[i];
-                if (text.presence == Presence::present && !text.text.contains('\0')) out.emplace(selected[i], std::move(text.text));
-            }
-        }
+    if (selected.empty()) return out;
+    auto texts = app::catFileBatch(o.repo, ids);
+    if (!texts) fail(texts.error());
+    for (std::size_t i = 0; i < selected.size(); ++i) {
+        auto& text = (*texts)[i];
+        if (text.presence == Presence::present && !text.text.contains('\0')) out.emplace(selected[i], std::move(text.text));
     }
-    std::filesystem::remove(list);
     return out;
 }
 

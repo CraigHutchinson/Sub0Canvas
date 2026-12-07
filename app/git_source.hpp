@@ -10,6 +10,7 @@
 #include <sub0canvas/source.hpp>
 
 #include <cstddef>
+#include <expected>
 #include <map>
 #include <memory>
 #include <optional>
@@ -82,6 +83,9 @@ using GitEnvironment = std::vector<std::pair<std::string, std::string>>;
 /// the output, or nullopt when git could not run or exited non-zero. `args` must already be shell-safe (`pathspecArgs`).
 [[nodiscard]] std::optional<std::string> runGit(const std::string& repo, const std::string& args, const std::string& stdinFile = {},
                                                 const GitEnvironment& environment = {});
+
+/// The objects `names` (ids or `revision:path`, one answer each, in order) through one `git cat-file --batch`, or why they could not be asked.
+[[nodiscard]] std::expected<std::vector<FileText>, std::string> catFileBatch(const std::string& repo, const std::vector<std::string>& names);
 
 /// The pathspec arguments of a scope: ` -- "a" "b"`; empty for the whole tree. nullopt when an entry holds a character the shell cannot be trusted with.
 [[nodiscard]] std::optional<std::string> pathspecArgs(const Scope& scope);

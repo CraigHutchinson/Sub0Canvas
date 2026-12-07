@@ -1,10 +1,11 @@
 # The authoring tool: the viewer becomes where people and agents work on a document
 
-Status: **design** (2026-11-18); what is built is in [RESUME.md](RESUME.md). Not built: the `sub0canvas serve` process, the page's windowing and everything from V1 on. The transport arrangement below is provisional ([DECISIONS.md](DECISIONS.md) section 9, "Which process serves the viewer"). It answers the owner's direction of 2026-11-18 ([DIRECTION.md](DIRECTION.md)
-section 4): the interactive viewer is the **first use case to invest in**, extended into a Markdown, code and GitHub-like authoring tool in which a
-person can test, validate, push and respond on a document that later becomes multi-user, with scripted scenarios as its tests; and **Sub0Canvas's own
-design work is its first document**. Use case U7 ([USE_CASES.md](USE_CASES.md)); requirements R-AUTH ([REQUIREMENTS.md](REQUIREMENTS.md)); the
-mechanisms it uses are [BACKBONE.md](BACKBONE.md) section 3, with the amendments of section 14.
+Status: design (2026-11-18). The transport arrangement below is provisional ([DECISIONS.md](DECISIONS.md) section 9, "Which process serves the viewer").
+It answers the owner's direction of 2026-11-18 ([DIRECTION.md](DIRECTION.md) section 4): the interactive viewer is the **first use case to invest in**,
+extended into a Markdown, code and GitHub-like authoring tool in which a person can test, validate, push and respond on a document that later becomes
+multi-user, with scripted scenarios as its tests; and **Sub0Canvas's own design work is its first document**. Use case U7 ([USE_CASES.md](USE_CASES.md));
+requirements R-AUTH ([REQUIREMENTS.md](REQUIREMENTS.md)); the mechanisms it uses are [BACKBONE.md](BACKBONE.md) section 3, with the amendments of
+section 14.
 
 ## 1. The loop it must make work first
 

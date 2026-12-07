@@ -25,6 +25,7 @@ Every finding a review left open, in one place; a fixed one leaves this list. Fi
 | Sub0Squad has two copies of `leaf()` | review of 2026-12-04 | during adoption (item 2), use the provider's local names and the shared outline kind predicates |
 | A 100-deep containment chain draws a 3468 x 6200 px graph: the budget bounds nodes, not pixels | [view review](reviews/2026-12-05-view-specs-and-graph.md) 3, plan P3 | **owner decision**: a cap in `view-spec-1`, or the author's choice |
 | One item identity has two names (`id`, `key`) across projections; five writers repeat the item's members | [layer item plan](clean/layer-item/plan.md) P1, P2 | **owner decision** on the name, then consolidate |
+| The no-lost-commit check cannot be written as worded for whole-text revisions (`replaceText`, `revertTo`, SEARCH edits): the log says they touched every line, so a stale overwrite passes | [folding and K4](#folding-a-core-feature-to-make-solid-a-no-lost-commit-check-needed-now-volatile-regions-later-owner-2026-12-02) | **owner decision**: require the shown revision on every whole-text write (refuses the overwrite at its source), or report a whole-text revision that removes another author's lines |
 | The store accepts any `detailFormat` | [layer item plan](clean/layer-item/plan.md) P9 | **owner decision**: refuse, or declare the value open |
 
 **Not yet reviewed:** `joinContinuation`, `completeCutFile` and `endsInsideBlock`; the outline providers in depth; store and event replay; the review commands; the
@@ -192,14 +193,11 @@ is VC6 and VC7.
     through `github --execute`, [MIRROR.md](MIRROR.md)); E1 an editor served by the same `serve`; C1 collaborative review; a SARIF export of the issues layer (R-EXP-1); the policy registry and loader (BACKBONE.md 14.4) when the first policy needs a second arm.
 16. **One unbounded extraction and its anonymised mirror (low priority)** ([sessions/scale-extraction.md](sessions/scale-extraction.md)): a month of one active area of the private monorepo with its pull requests, comments and reviews, as the scale stress for the history and the viewer (a block's commits, the changed sub-ranges, compacted unchanged turns, a scope that reaches back in time); a seeded anonymiser that keeps the organisation of the work and replaces its content with placeholder text, so a representative mirror can be stored. S3-private's measurement, numbers only. Adapters design: [ADAPTERS.md](ADAPTERS.md).
 17. **Consolidation, from the 2026-11-30 review** (each its own change, in this order):
-    a. The tools' JavaScript git runners clear the inherited `GIT_*` variables for the child, as `app::runGit` does and `tools/agent-smoke` does for its own.
     c. `browse` answers in the shared envelope: moved to VC4 and VC5 of [one viewer](#one-viewer-the-critical-path-of-item-1). What stays here: `app/` stops including the private `lib/src` headers.
     d. The process runner moves to Sub0Platform's argv-based one (standard input by pipe, standard error kept), which removes the shell-character refusal.
     e. Retire `cmake/platform_msvc.cmake`: raise the Sub0Platform issue (item 3 names the `strerror` half), bump the pin, delete the adapter.
     f. The tests of `app/` leave the requirement-test loop in `CMakeLists.txt`.
-    g. Design documents' opening status paragraphs shrink to one word and a date; their built-lists duplicate RESUME (BACKBONE section 2 included).
-18. **Modules, what is left** ([MODULES.md](MODULES.md); the targets, boundary checks and area gates are built; each step its own change): (a) one batch blob
-    reader in `app/`, before 17d; (b) public headers that still include more of the library than they use, found by reading them against their module's
+18. **Modules, what is left** ([MODULES.md](MODULES.md); the targets, boundary checks and area gates are built; each step its own change): (b) public headers that still include more of the library than they use, found by reading them against their module's
     `DEPENDS`; (c) raise in Sub0Perf a way to give its gate the rows it must measure, then decide the push-time area timing ([DECISIONS.md](DECISIONS.md) section 9).
 19. **macOS** (desired, postponed by the owner 2026-11-30; v0.5.0 was tagged without it): port Sub0Platform's POSIX sources, which are Linux-only, replace `std::views::enumerate` where Apple's libc++ lacks it, then turn the hosted
     leg on with a runner label that is still served. What failed is in [TESTING.md](TESTING.md#legs-outside-the-full-tier).

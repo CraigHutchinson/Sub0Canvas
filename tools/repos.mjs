@@ -1,4 +1,5 @@
 // The repository aliases the local tools accept, so a private location is named only outside the tree.
+import './git-env.mjs';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';

@@ -1,4 +1,5 @@
 // Local K0-style experiment using an installed Firefox and geckodriver. No optional npm packages.
+import '../tools/git-env.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { writeFileSync } from 'node:fs';

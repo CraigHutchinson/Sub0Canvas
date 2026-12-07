@@ -1,8 +1,7 @@
 # Agent review: the review commands and the git-ref log
 
-Status: **built through the command line** (design 2026-11-30, built 2026-12-01). Not yet done: a review round on this repository, the round across two clones, and
-what the [remaining work packages](sessions/agent-review/README.md) list. This is the one home of the contracts they share. Each built section has an "As built"
-paragraph, which is current where it differs from the design above it.
+Status: built through the command line (2026-12-07). This is the one home of the contracts the [work packages](sessions/agent-review/README.md) share.
+Each built section has an "As built" paragraph, which is current where it differs from the design above it.
 
 The log, the cursors, the stream names, the git ref store and the request envelope are **shared contracts that Sub0Fabric owns**
 ([CONTRACTS.md](https://github.com/CraigHutchinson/Sub0Fabric/blob/main/docs/CONTRACTS.md); clause ids below are its). This page says what is Sub0Canvas's own and how the contracts are used here. It is the agent half of the V2 slice ([AUTHORING.md](AUTHORING.md) section 7); requirements R-AUTH-1 to R-AUTH-5

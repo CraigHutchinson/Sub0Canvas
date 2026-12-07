@@ -6,6 +6,7 @@
 // Usage: node tools/k0/run.mjs [--scope mirror|large|all] [--reps 20] [--warmup 2] [--force] [--browser PATH] [--record] [--out DIR] [--strict]
 //   --force    measure on battery or a busy machine anyway (the record says so; never to be recorded as a baseline)
 //   --record   write the result as this host's baseline, perf/k0/<host>.json (a full run on mains power only)
+import '../git-env.mjs';
 import { spawn, execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync, existsSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';

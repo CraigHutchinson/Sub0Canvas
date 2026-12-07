@@ -1,9 +1,8 @@
 # The layered document: one canvas, many views, bound by stable block identities
 
-Status: **built** in this library (slices 1 and 2, then the compact index of S1) (`lib/include/sub0canvas/doc_layers.hpp`; the sources by module, [MODULES.md](MODULES.md), `test_doc_layers`): the block index,
-the issues layer, its summary, detail, inline detail and the `layered-doc-1` writer. The review and prose layers, and everything in
-[BACKBONE.md](BACKBONE.md), are design. This document moved here from Sub0Squad's `docs/LAYERED_DOCUMENT.md` on 2026-11-18; Sub0Squad keeps only the
-squad's integration and its tier 0 measurements (summarised at the end and linked).
+Status: built (2026-11-18): `lib/include/sub0canvas/doc_layers.hpp`, `test_doc_layers`; the sources by module are in [MODULES.md](MODULES.md). The review
+and prose layers, and everything in [BACKBONE.md](BACKBONE.md), are design. This document moved here from Sub0Squad's `docs/LAYERED_DOCUMENT.md`;
+Sub0Squad keeps only the squad's integration and its tier 0 measurements (summarised at the end and linked).
 
 How it fits with the rest: [CANVAS.md](CANVAS.md) is the revisioned document and its edits underneath; this document is the identity and the layers on
 top; [BACKBONE.md](BACKBONE.md) is where both are going (state, events, subscriptions, sources, history, scale); [USE_CASES.md](USE_CASES.md) says who
