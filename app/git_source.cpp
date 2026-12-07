@@ -144,19 +144,29 @@ struct GitSource::NativeGit {
                 continue;
             }
             const auto* at = root(ref.revision);
-            git_tree_entry* rawEntry = nullptr;
-            if (at == nullptr || git_tree_entry_bypath(&rawEntry, at, ref.path.c_str()) != 0) {
-                out.push_back(FileText::unknown());
-                continue;
-            }
-            const GitPtr<git_tree_entry, git_tree_entry_free> entry(rawEntry, git_tree_entry_free);
-            if (git_tree_entry_type(entry.get()) != GIT_OBJECT_BLOB) {
-                out.push_back(FileText::missing());
-                continue;
-            }
-            out.push_back(blob(*git_tree_entry_id(entry.get())));
+            out.push_back(at == nullptr ? FileText::unknown() : file(at, ref.path));
         }
         return out;
+    }
+
+    /// Walks the trees one name at a time: a name a tree lacks is absent, while a tree or blob object that cannot be read is unknown.
+    FileText file(const git_tree* at, std::string_view path) const
+    {
+        GitPtr<git_tree, git_tree_free> held(nullptr, git_tree_free);
+        for (;;) {
+            const auto slash = path.find('/');
+            const std::string name(path.substr(0, slash));
+            const git_tree_entry* entry = git_tree_entry_byname(at, name.c_str());
+            if (entry == nullptr) return FileText::missing();
+            const auto type = git_tree_entry_type(entry);
+            if (slash == std::string_view::npos) return type == GIT_OBJECT_BLOB ? blob(*git_tree_entry_id(entry)) : FileText::missing();
+            if (type != GIT_OBJECT_TREE) return FileText::missing();
+            git_tree* below = nullptr;
+            if (git_tree_lookup(&below, repo.get(), git_tree_entry_id(entry)) != 0) return FileText::unknown();
+            held.reset(below);
+            at = below;
+            path.remove_prefix(slash + 1);
+        }
     }
 
     FileText blob(const git_oid& oid) const
@@ -319,6 +329,16 @@ std::optional<std::vector<PathChange>> GitSource::changes(const std::string& par
     return std::move(*parsed);
 }
 
+bool GitSource::lacks(const FileRef& ref) const
+{
+    const auto spec = pathspecArgs({ref.path});
+    if (!shellSafe(ref.revision) || ref.path.empty() || !spec) return false;
+    const auto raw = run(std::format("ls-tree -z {}{}", ref.revision, *spec));
+    if (!raw) return false;   // the revision's tree is not here: unknown
+    const auto entries = gp::parseTree(*raw);
+    return entries && (entries->empty() || entries->front().type == "commit");   // a submodule holds no document
+}
+
 std::vector<FileText> GitSource::read(const std::vector<FileRef>& refs) const
 {
 #ifdef SUB0CANVAS_HAS_LIBGIT2
@@ -346,7 +366,12 @@ std::vector<FileText> GitSource::read(const std::vector<FileRef>& refs) const
         if (!raw) continue;
         auto texts = gp::parseCatFileBatch(*raw, sent.size());
         if (!texts) continue;
-        for (std::size_t k = 0; k < sent.size(); ++k) out[at[k]] = std::move((*texts)[k]);
+        for (std::size_t k = 0; k < sent.size(); ++k) {
+            // `cat-file` says "missing" both for a path the revision lacks and for an object this clone does not hold; the tree tells them apart.
+            auto& text = (*texts)[k];
+            if (text.presence == Presence::unknown && lacks(sent[k])) text = FileText::missing();
+            out[at[k]] = std::move(text);
+        }
     }
     return out;
 }

@@ -22,7 +22,6 @@ Every finding a review left open, in one place; a fixed one leaves this list. Fi
 |---|---|---|
 | The streaming guard recounts the file's lines for every SEARCH line on every network piece (`turn_control.cpp`; bench `bench-stream-guard-large-file`) | edit-path review | measure in the [performance milestone](#backbone-performance-acceptance) |
 | `applyReply`, `applyWithinClaims` and the squad copy the whole canvas history on each reply, so long sessions slow down | edit-path review | the same milestone |
-| `GitSource::read` answers `unknown`, not `absent`, for a path its revision does not have, against the source contract (`review` works round it with a tree listing) | anchor placement, 2026-12-07 | answer `absent` when the tree is there and lacks the path, in both Git readers |
 | Sub0Squad has two copies of `leaf()` | review of 2026-12-04 | during adoption (item 2), use the provider's local names and the shared outline kind predicates |
 | A 100-deep containment chain draws a 3468 x 6200 px graph: the budget bounds nodes, not pixels | [view review](reviews/2026-12-05-view-specs-and-graph.md) 3, plan P3 | **owner decision**: a cap in `view-spec-1`, or the author's choice |
 | One item identity has two names (`id`, `key`) across projections; five writers repeat the item's members | [layer item plan](clean/layer-item/plan.md) P1, P2 | **owner decision** on the name, then consolidate |

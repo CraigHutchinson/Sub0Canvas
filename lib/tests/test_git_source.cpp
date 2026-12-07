@@ -67,6 +67,9 @@ int main(int argc, char** argv)
         CHECK(texts[2].presence == Presence::unknown);
         CHECK(texts[3].presence == Presence::present && texts[3].text == raw);
     }
+    // A path the revision lacks is a known fact, also below a file or a folder that is not there.
+    for (const auto& text : source.read({{*first, "nope.cpp"}, {*first, "assets/nope.cpp"}, {*first, "a.cpp/below"}, {*first, "nowhere/at/all"}}))
+        CHECK(text.presence == Presence::absent);
     const MemorySource::Files foldTexts{{"assets/fold.cpp", foldText}};
     const MemorySource memory(foldTexts, *first);
     const app::FileSystemSource worktree(repo);
@@ -170,6 +173,8 @@ int main(int argc, char** argv)
         CHECK(directReads[2].presence == Presence::unknown);
         CHECK(directReads[3].presence == Presence::present && directReads[3].text.contains("return 2"));
     }
+    for (const auto& text : direct.read({{*first, "nope.cpp"}, {*first, "assets/nope.cpp"}, {*first, "a.cpp/below"}, {*first, "nowhere/at/all"}}))
+        CHECK(text.presence == Presence::absent);
     checkFold(direct);
     CHECK(direct.commands().empty());
     auto nativeBrowse = io::BrowseSession::open(repo.string(), *first, app::GitAccess::libgit2);
@@ -185,6 +190,16 @@ int main(int argc, char** argv)
     CHECK(pinned.text("b.cpp").text && pinned.text("b.cpp").text->contains("return 1"));
     HistoryDocument tip(index, source, scope, "HEAD");
     CHECK(tip.text("b.cpp").text && tip.text("b.cpp").text->contains("return 2"));
+    // An object this clone does not hold is unknown, not absent.
+    const auto held = app::runGit(repo.string(), "rev-parse " + *first + ":assets/fold.cpp");
+    CHECK(held && held->size() >= 40);
+    if (held && held->size() >= 40) {
+        const auto object = repo / ".git" / "objects" / held->substr(0, 2) / held->substr(2, 38);
+        fs::permissions(object, fs::perms::owner_write, fs::perm_options::add);
+        CHECK(fs::remove(object));
+        const auto gone = source.read({{*first, "assets/fold.cpp"}});
+        CHECK(gone.size() == 1 && gone.front().presence == Presence::unknown);
+    }
     ::removeTree(repo);
     CHECK(!fs::exists(repo));
     return finish();

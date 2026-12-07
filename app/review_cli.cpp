@@ -186,13 +186,7 @@ public:
         auto& file = files_[anchor.path];
         if (!file) file = std::make_unique<File>(*index_, *source_, anchor.path);
         Resolution now = file->resolver.resolve(anchor);
-        if (now.reason == Reason::textUnavailable) {
-            // `GitSource::read` cannot tell a removed path from a missing object; the tree listing can.
-            const Listing listed = source_->list(file->document.revision(), {anchor.path});
-            if (!listed.known || !listed.paths.empty()) return {};
-            now.reason = Reason::fileGone;
-            now.detail = std::format("{} does not exist at revision {}", anchor.path, file->document.revision());
-        }
+        if (now.reason == Reason::textUnavailable) return {};
         return now;
     }
 
