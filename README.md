@@ -107,6 +107,10 @@ node tools/screenshots.mjs   # regenerate the Web demo screenshots with headless
 token, so the other `127.0.0.1:8765` addresses on this page then work in it. The token is new on every start. Without it the server sends only the
 viewer's own files: reading a repository or a store, running a command and reading built output under `out/` all need it, from this server's own pages.
 
+A request names a repository, never a path: `self` is this one, and others are registered locally in `.git/sub0canvas/repos.json`
+(`{"name": "path"}`) or `SUB0CANVAS_REPOS`, so a private repository's location never enters this tree. `npm run serve -- --live ROOT` or
+`--archive DIR` adds an [event source](docs/QUERY.md#live-scoped-event-provider).
+
 | Path | What it is |
 |---|---|
 | `src/model.js` | Pure model: loading, validation, a per-turn index (live and retired blocks, anchors keyed by the block they *resolve* to through merges), and the queries (`attachedTo`, `fanOut`, `blockHistory`, `itemTrace`, `duplicateGroups`, `unify`, `previewFix`). It is a classic script and a CommonJS module, so the page and the tests load the same file. |
@@ -199,18 +203,15 @@ The project extension reads the live worktree and checks the file sizes against 
 `sub0canvas snapshot` (built with the library, `app/`) turns the recent history of part of a local repository into a bundle the viewer opens:
 one turn per commit that touched the pathspec, the library's block identities carried across them, and a `commits` layer anchoring each commit to
 the blocks it changed. A merge commit is titled by the change it merges. A pathspec is required (a view is scoped, never the whole repository), and
-`--max-files` and `--history` bound the size. `--worktree` (`&worktree=1` on the server) adds the uncommitted state of the pathspec as a last turn,
+`--max-files` and `--history` bound the size. `--worktree` adds the uncommitted state of the pathspec as a last turn,
 untracked files included and ignored ones left out.
 
 ```bash
 build/default/sub0canvas snapshot --repo ../SomeRepo --history 8 -- src/parser > out/parser.bundle.json
 ```
 
-`npm run serve` also serves snapshots straight from git, so no copy of the code is written:
-`http://127.0.0.1:8765/?bundle=%2Fsnapshot%3Frepo%3Dself%26paths%3Dlib%2Fsrc`. This is an export of a small scope's history, not a way to
-browse a repository: a snapshot reads every file and turn in its scope before the page paints, so the server stops one after 120 s or past 256 MiB. Repositories are named, never given by path in a request: `self`
-is this one, and others are registered locally in `.git/sub0canvas/repos.json` (`{"name": "path"}`) or `SUB0CANVAS_REPOS`, so a private
-repository's location never enters this tree.
+Open the bundle with the viewer's **Open files**. It is an export of a small scope's history, not a way to browse a repository
+(`index.html?repo=` does that).
 
 ### Native block table from Git
 

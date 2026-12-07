@@ -24,7 +24,7 @@ sub0canvas_module(content
 sub0canvas_module(envelope
   SOURCES envelope.cpp
   HEADERS envelope.hpp
-  DEPENDS support
+  DEPENDS support content
   EXTERNAL simdjson::simdjson
   TESTS test_envelope)
 

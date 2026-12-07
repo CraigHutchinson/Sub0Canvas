@@ -17,18 +17,21 @@ The bridge only forwards (stdio is the worker's contract; HTTP is the bridge unt
 `query-1`, `review-1`, `session-1`, `canvas-event-provider-1`, `saved-view-1`, all in the shared envelope. A lock keeps one owner per document;
 `sub0canvas review` forwards to a running server, which it finds in a mode-0600 file in the user's state directory ([DECISIONS.md](../DECISIONS.md) section 2).
 
-The session layer is already in the library and unhosted (`session.hpp`, `view.hpp`: stage and land against a base revision, quotas, `view.put@1`,
-`PresenceProvider`). Build the final shape: do not extend the per-route workers, and delete what each step replaces. A step may break the viewer on its
+`serve` answers `session-1`, `query-1` and `canvas-event-provider-1` today ([the server](../QUERY.md#the-server-and-its-sessions)); its sessions hold
+commit-pinned views only. The library's session layer is not hosted yet (`session.hpp`, `view.hpp`: stage and land against a base revision, quotas,
+`view.put@1`, `PresenceProvider`): S5b puts a `Workspace` behind the same `session-1` sessions, and `serve` then takes `--as person/<name>`, who the
+transport vouches for. Build the final shape, and delete what each step replaces. A step may break the viewer on its
 branch; what merges is whole.
 
 ## Left
 
-In this order. Pins name texts and the canvas is events (`canvas_events.hpp`, [VIEWS.md](../VIEWS.md) section 8); The git log keeps edit texts and reads incrementally (`app/git_ref_document`), so `serve` is next.
+In this order. Pins name texts, the canvas is events (`canvas_events.hpp`, [VIEWS.md](../VIEWS.md) section 8), the git log keeps edit texts and
+reads incrementally (`app/git_ref_document`), and the one process is in place. `/outline` stays while the [Wasm delivery comparison](../NATIVE_PROTOCOL.md)
+is open.
 
 | # | step | the check that proves it |
 |---|---|---|
 | S0 | **Idempotent commands** in the envelope (`lib/src/envelope.*`): `requestId` of 16 to 64 `[A-Za-z0-9_-]`; the same actor, id and digest returns the first result with `replayed: true`; another digest is `request-id-reused`; a refusal records nothing. The digest is the content id of the canonical request without `id` and `requestId`. The clause is owed to Fabric's `CONTRACTS.md` | `test_envelope` |
-| S2 | **`serve`** (`app/serve.cpp`, `app/serve_host.*`), modes `--repo NAME --as person/<name>`, `--root DIR --scope S`, `--archive DIR`. Browsing is `session-1 open` and `view.open {paths, pin}` (`pin` names the source: a commit or the worktree), then `query-1` with `view`. The page's providers merge into one over `/rpc`. The provider's command handling moves from `app/scope_cli.cpp` into a pure `lib/src/provider_commands.cpp`. **Delete** `tools/browse.mjs`, `event-provider.mjs`, `line-worker.mjs`, their routes and `/fold`, `/outline`, `/snapshot`, the `browse` stdin loop, the `SUB0CANVAS_*` server variables (they become arguments) and the `--snapshot` live mode | `test_serve` over stdio; the shell tests run against `serve --root` |
 | S4 | **Commands (FD6)**: the manifest lists `{id, schema, op, class: answer, steer or spend, input, confirm: {title, show}, available}`. Steer and spend take `prepare` first, which returns `{confirmation, summary, expires}` bound to the session, request id, command and digest. A pure `lib/src/command_gate.cpp` holds class, confirmation, receipt and rate limit. Codes: `confirmation-required`, `confirmation-stale`, `request-id-reused`, `not-offered`, `capability`, `rate-limited`. The shell draws them (`src/commands.js`); a fixture spend command proves the path | `test_command_gate` (a restart still deduplicates), `test/commands.test.js` |
 | S5a | **The worktree as a source**: `view.open {pin: "worktree"}` is the commit's tree overlaid with the worktree (`app/worktree_tip.cpp`); review anchors are placed against it, not `HEAD` | `test_browse_query` |
 | S5b | **A typed edit (VC10)**: stage and land, store the blob, append `canvas.edit@1` to the actor's local, never-pushed store (the commit point), then write the file atomically only if it still holds the base; on start, finish or leave an interrupted write. `session-1 edit {requestId, confirmation, view, path, base: {textId}, ops: replaceLines or replaceText}` returns `{at, path, textId, rebased, event}`; non-overlapping edits rebase. Refusals: `stale-base`, `conflict`, `not-editable`, `ambiguous-address`, `not-found`, `out-of-scope`, `quota` | the [`comment-survives-edit` scenario](../AUTHORING.md#6-scripted-scenarios-the-tests-and-the-way-to-multi-user) over `serve --stdio` with a fixed clock and seed, from a generated fixture |

@@ -90,16 +90,14 @@ test('the routes that start a process refuse another origin and unscoped reposit
 }, async (t) => {
     const origin = await startCanvasServer(t, exe);
     const cross = { origin: 'https://elsewhere.example' };
-    for (const [url, method] of [['/rpc', 'POST'], ['/outline?paths=app', 'GET'], ['/snapshot?paths=app', 'GET'], ['/fold-lab/run', 'POST']])
+    for (const [url, method] of [['/rpc', 'POST'], ['/outline?paths=app', 'GET'], ['/fold-lab/run', 'POST']])
         assert.equal((await fetch(origin + url, { method, headers: cross })).status, 403, url);
     // A browser sends no Origin on a plain cross-site GET (an image, a link), but it says where the request comes from.
     for (const site of ['cross-site', 'same-site'])
-        assert.equal((await fetch(origin + '/snapshot?paths=app', { headers: { 'sec-fetch-site': site } })).status, 403, site);
-    assert.equal((await fetch(origin + '/snapshot?paths=', { headers: { 'sec-fetch-site': 'same-origin' } })).status, 400);
+        assert.equal((await fetch(origin + '/outline?paths=app', { headers: { 'sec-fetch-site': site } })).status, 403, site);
+    assert.equal((await fetch(origin + '/outline?paths=', { headers: { 'sec-fetch-site': 'same-origin' } })).status, 400);
     const own = await fetch(origin + '/rpc', { method: 'POST', headers: { origin }, body: '{"schema":"session-1","op":"open"}' });
     assert.equal((await own.json()).ok, true);
-    for (const query of ['paths=app&repo=constructor', 'paths=/app', 'paths=app/../..', 'paths=app&rev=%00', 'paths=', ''])
-        assert.equal((await fetch(origin + '/snapshot?' + query)).status, 400, query);
 });
 
 test('the server folds one posted file', { skip: !exe && 'build the native CLI' }, async (t) => {

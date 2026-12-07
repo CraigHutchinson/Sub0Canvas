@@ -23,7 +23,7 @@ merges the workers below.
 ### Remove, merge, keep, build
 
 * **Remove**:
-  * README no longer points at `?bundle=/snapshot` for viewing a repository. `/snapshot` stays as the offline export.
+  * README no longer points at `?bundle=/snapshot` for viewing a repository, and the route is gone: `sub0canvas snapshot` is the offline export.
   * Later, the `/outline` route. Remove it once [NATIVE_PROTOCOL.md](../NATIVE_PROTOCOL.md)'s live-delivery comparison has run or been closed. Until then, its only clients are `wasm/browser.mjs` and its test.
 * **Merge**:
   * The native workers behind `tools/serve.mjs` (`browse`, `scope provider`, `fold --request`, `view`, `snapshot`, `history`) into one worker speaking the shared envelope. This is the first cut of `sub0canvas serve` (AUTHORING.md section 3).

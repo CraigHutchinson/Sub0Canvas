@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -53,6 +54,12 @@ void close(json::Writer& w, const Common& request, bool echo);
 void next(json::Writer& w, const std::optional<std::string>& token);
 /// A page token that is a number this server issued; throws `bad-cursor` otherwise (E6).
 [[nodiscard]] std::size_t tokenNumber(std::string_view token);
+/// The name a client gives a command so that asking again does it once: 16 to 64 of `[A-Za-z0-9_-]`.
+[[nodiscard]] bool validRequestId(std::string_view id);
+/// What a command asks, as one id: the content id of the request's canonical form (members sorted by name at every depth, no space, strings escaped one
+/// way, numbers as written) without the top-level members in `without`, those that name the asking and not the command. Throws `bad-request` for text
+/// that is not a JSON object, a member given twice or nesting past 32.
+[[nodiscard]] std::string requestDigest(std::string_view request, std::span<const std::string_view> without);
 /// A page offset is valid only for the cut that issued it. The cut is opaque to the envelope.
 [[nodiscard]] std::size_t pageOffset(std::string_view token, std::string_view cut);
 [[nodiscard]] std::string pageToken(std::size_t offset, std::string_view cut);
