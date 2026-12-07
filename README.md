@@ -96,8 +96,8 @@ The library's producer (`layeredJson`, `sub0canvas snapshot`) writes the rows ma
 ```bash
 npm test             # node:test, no dependencies (Node 20+)
 npm run fixtures     # regenerate every generated fixture (fixtures:demo, fixtures:mirror; fixtures/README.md)
-npm run serve        # http://127.0.0.1:8765 (only needed where a browser refuses scripts from file://, or for ?bundle=<url>: a JSON
-                     # array of {path, text} the page loads at start, as `npm run mirror -- canvas` writes)
+npm run serve        # http://127.0.0.1:8765: needed for ?bundle=<url> (a JSON array of {path, text}, as `npm run mirror -- canvas` writes),
+                     # the live and archive providers, the Git browser, the folding lab, and browsers that refuse scripts from file://
 node tools/screenshots.mjs   # regenerate the Web demo screenshots with headless Edge or Chrome
 ```
 
@@ -113,6 +113,8 @@ node tools/screenshots.mjs   # regenerate the Web demo screenshots with headless
 The page uses classic scripts, not ES modules, so it runs when opened straight from disk. (The Git browser page, `git-browser.html`, is served and uses an ES module.) The demo is bundled into `fixtures/demo.js` for the same reason.
 
 ### Interactive folding lab
+
+A lab for the folding model and saved views, not a product page; its folding mode moves into the Canvas viewer ([one viewer](docs/sessions/viewer-consolidation.md) VC9).
 
 Build the CLI, run `npm run serve`, and open the [folding lab](http://127.0.0.1:8765/fold-lab.html).
 It opens a small route-planning project with Python, CMake and Markdown files. Choose a folder and file on the left, change
@@ -162,7 +164,8 @@ See the [saved-view contract](docs/VIEWS.md#9-saved-definitions-composition-and-
 ## Viewing a local Git repository
 
 Build the C++ targets and run `npm run serve`, then open [the Git browser](http://127.0.0.1:8765/git-browser.html?repo=self&rev=HEAD).
-It pins one commit, loads folders and files on demand, and can expand individual source blocks. Add `&backend=libgit2` if that backend
+It pins one commit, loads folders and files on demand, and can expand individual source blocks. It is a spike: the Canvas viewer takes over this
+lazy workflow and the page is removed ([one viewer](docs/sessions/viewer-consolidation.md)). Add `&backend=libgit2` if that backend
 is enabled in the build. `self` is the repository serving this checkout.
 
 ### Fold a local source file
@@ -192,7 +195,9 @@ build/default/sub0canvas snapshot --repo ../SomeRepo --history 8 -- src/parser >
 ```
 
 `npm run serve` also serves snapshots straight from git, so no copy of the code is written:
-`http://127.0.0.1:8765/?bundle=%2Fsnapshot%3Frepo%3Dself%26paths%3Dlib%2Fsrc`. Repositories are named, never given by path in a request: `self`
+`http://127.0.0.1:8765/?bundle=%2Fsnapshot%3Frepo%3Dself%26paths%3Dlib%2Fsrc`. This is an export of a small scope's history, not a way to
+browse a repository: a snapshot reads every file and turn in its scope before the page paints, and `/snapshot` has no server timeout or size cap
+(only `--max-files`, `--max-file-bytes` and `--history`). Repositories are named, never given by path in a request: `self`
 is this one, and others are registered locally in `.git/sub0canvas/repos.json` (`{"name": "path"}`) or `SUB0CANVAS_REPOS`, so a private
 repository's location never enters this tree.
 

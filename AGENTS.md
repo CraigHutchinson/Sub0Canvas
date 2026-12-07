@@ -52,11 +52,12 @@ hold up on codebases of billions of lines.
 * `lib/tests/`: C++ tests, one executable per area, those of `app/` included. Requirement tests go through `doc_driver.hpp` so they survive architectural change
   (TESTING.md). The helper is Sub0Platform's `sub0platform/testing/check.hpp`, fetched for the tests only.
 * `app/`: the code that does the I/O, never under `src/` (the viewer's). The static library `sub0canvas_io`: `git_source` (the git `DocumentSource` and process
-  runner, the optional libgit2 adapter), `file_log` (the file `Log`), `browse_session`. The executable `sub0canvas` (`snapshot`, `history`, `browse`; `serve` and the
-  review commands are designed, not built). The optional Qt viewer `sub0canvas-desktop` (`SUB0CANVAS_BUILD_DESKTOP`).
-* `index.html`, `git-browser.html`, `src/`: the static viewer (no build step, no dependencies) and the Git browser page (served by `npm run serve`). `test/*.test.js`:
-  the node tests of the viewer and the tools (ctest `test_viewer`).
-* `tools/`: the viewer's tools (`gen-fixtures`, `serve`, `browse`, `screenshots`, `scale-check`); `git-fixture.mjs` (the invented 200-commit repository, captured in
+  runner, the optional libgit2 adapter), `file_log` (the file `Log`), `browse_session`. The executable `sub0canvas` (`snapshot`, `history`, `browse`, `fold`, `view`, `review`, `scope`;
+  `serve` is designed, not built). The optional Qt viewer `sub0canvas-desktop` (`SUB0CANVAS_BUILD_DESKTOP`).
+* `index.html`, `src/`: **the** Web viewer, the Canvas shell (no build step, no dependencies). Other pages are not products: `git-browser.html` (a spike,
+  removed by [one viewer](docs/sessions/viewer-consolidation.md) VC8), `fold-lab.html` (the folding lab), `wasm/outline.html` (the opt-in Wasm experiment),
+  `vscode-canvas-proof.html` (a fold-input sample, moving to `fixtures/` in VC3). `test/*.test.js`: the node tests of the viewer and the tools (ctest `test_viewer`).
+* `tools/`: the viewer's tools (`gen-fixtures`, `serve` and its routes `browse`, `event-provider`, `fold-lab`, `saved-views` with `view-catalog`; `vscode-fold`, `screenshots`, `scale-check`); `git-fixture.mjs` (the invented 200-commit repository, captured in
   `fixtures/git`); `check_modules.cmake` and `area_gate.cmake` (module boundaries and area gates, [docs/TESTING.md](docs/TESTING.md)); `mirror/` ([docs/MIRROR.md](docs/MIRROR.md), `npm run mirror -- <mode>`); `k0/` ([docs/K0.md](docs/K0.md), label `timing`, budgets and baselines in
   `perf/k0/`); `gold/` (the local-only extraction, output under `out/gold/`); `format/` (the format's content ids); `check_*.cmake` (the quick-tier rule checks).
 * `wasm/`: the opt-in Wasm reader experiment, built when `SUB0CANVAS_WASM_COMPILER` is set (NATIVE_PROTOCOL.md).

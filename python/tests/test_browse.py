@@ -11,7 +11,7 @@ from sub0canvas.walk import walk
 
 def git(repo, *args):
     return subprocess.check_output(
-        ["git", "-C", str(repo), "-c", "user.name=Test", "-c", "user.email=test@example.test", *args],
+        ["git", "-C", str(repo), "-c", "user.name=Test", "-c", "user.email=test@example.test", "-c", "core.autocrlf=false", *args],
         text=True,
     ).strip()
 

@@ -4,7 +4,7 @@ Backlog: [Desktop viewers](../BACKLOG.md#desktop-viewers). Design: [Git replay a
 
 ## Goal
 
-Give people a read-only desktop viewer for a local Git revision and give Python users a reusable API for scripts, notebooks and viewer extensions. The Web viewer is the current frontend. Develop the desktop viewers alongside Web V1a, using the same C++ browse and language-provider code.
+Give people a read-only desktop viewer for a local Git revision and give Python users a reusable API for scripts, notebooks and viewer extensions. The Web front end is the Canvas shell (`index.html`), which takes over the lazy Git browse workflow from the `git-browser.html` spike ([one viewer](viewer-consolidation.md)). Develop the desktop viewers alongside Web V1a, using the same C++ browse and language-provider code.
 
 ## Left
 
