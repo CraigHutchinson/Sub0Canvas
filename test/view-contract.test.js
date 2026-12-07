@@ -127,3 +127,9 @@ test('S25: a malformed link entry is skipped, not fatal', () => {
     }
     assert.equal(layout([{ id: 'a', links: 'nope' }]).nodes.length, 1);
 });
+
+test('P9: a graph ends one padding past its rightmost node, and an empty one is only padding', () => {
+    assert.equal(layout([]).width, 32);
+    const chain = layout([{ id: 'a' }, { id: 'b', links: [link('after', 'a')] }]);
+    assert.equal(chain.width, Math.max(...chain.nodes.map((n) => n.x + n.width)) + 16);
+});
