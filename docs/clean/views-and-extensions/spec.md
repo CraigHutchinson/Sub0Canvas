@@ -41,14 +41,14 @@ Test key: **T1** a data extension contributes a scoped page and panel only to it
 
 ## 5. Renderers and fallback
 
-* **S15** `list@1` and `table@1` are always registered. `graph@1` is registered only where the graph layout is loaded. [built: T4 for list; graph registration only where loaded built, no test]
+* **S15** `list@1` and `table@1` are always registered. `graph@1` is registered only where the graph layout is loaded. [built: T4 for list; `view-shell` S15 for graph registration only where loaded]
 * **S16** A view whose renderer is not registered is drawn as a list and says: `Renderer "<name>" unavailable. Showing a list.` [built: T4]
 
 ## 6. Graph (`graph@1`)
 
 * **S17** `contain` is `{link}`: an item's link of that kind names its parent among the shown rows. `edges` is up to 12 `{link, direction}`, `direction` of `source-first` (the stating item is placed before the target) or
   `target-first`; a link kind appears once and is not also the `contain` kind. [built: T7, T12]
-* **S18** `badges` are `{field, tone, when, label?}`, `tone` of `neutral`, `warn`, `ok`; `when` of `present` (non-empty scalar) or `nonzero` (finite, non-zero number). `live` is `{key, label?}`; its label defaults to `Live`. [built: T7, T10 for a nonzero badge and live; T12 for tones and declaration checks; rendering of `present` built, no test]
+* **S18** `badges` are `{field, tone, when, label?}`, `tone` of `neutral`, `warn`, `ok`; `when` of `present` (non-empty scalar) or `nonzero` (finite, non-zero number). `live` is `{key, label?}`; its label defaults to `Live`. [built: T7, T10 for a nonzero badge and live; T12 for tones and declaration checks; `view-shell` S18 for rendering of `present`]
 * **S19** Geometry depends only on item keys and links. Text, badges, status and live marks never move a node. [built: T7]
 * **S20** A group is sized from its members. A dependency between descendants orders their nearest sibling ancestors. A dependency cycle is placed in one column. [built: T7, T8]
 * **S21** At most `budget.rows` nodes and `budget.edges` link records (counted across the shown nodes in order) are examined. Links beyond that are counted as *outside the scan budget*. [built: T9]
@@ -60,7 +60,7 @@ Test key: **T1** a data extension contributes a scoped page and panel only to it
 
 ## 7. Pages, panels and routing
 
-* **S26** A page is addressed `<extension-id>/<page-id>`. The route carries `page=<that key>` beside the document and turn. A route naming an unavailable page shows the heading *Extension page unavailable*. [built: T1 for the route; the unavailable-page heading built, no test]
+* **S26** A page is addressed `<extension-id>/<page-id>`. The route carries `page=<that key>` beside the document and turn. A route naming an unavailable page shows the heading *Extension page unavailable*. [built: T1 for the route; `view-shell` S26 for the unavailable-page heading]
 * **S27** A page draws its views in the order named. A panel draws its view in the `nav` or `inspector` dock beside the shell's own controls. [built: T1]
 * **S28** The shell code names no consumer. [built: T11]
 
@@ -70,7 +70,7 @@ Test key: **T1** a data extension contributes a scoped page and panel only to it
 * **S30** A provider advertises manifests as `manifest.extensions`, and may replace or clear them on the **final** page of `changes`. On a normal change cut, omission keeps the current registry and an empty array removes all
   contributions. After recovery from an expired frontier the fresh manifest is authoritative. [built: T2, T3]
 * **S31** An incomplete page of a cut never changes the registry. An invalid declaration from a provider reports a connection error and keeps the prior registry. [built: T3]
-* **S32** An in-session pin keeps its displayed contributions until unpin. Opening local entries detaches the provider and restores the host's own registry. [built: T2 for local open; the pin holding its contributions built, no test]
+* **S32** An in-session pin keeps its displayed contributions until unpin. Opening local entries detaches the provider and restores the host's own registry. [built: T2 for local open; `view-shell` S32 for the pin holding its contributions]
 
 ## 9. Not provided
 

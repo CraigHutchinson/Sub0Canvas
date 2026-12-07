@@ -22,10 +22,7 @@ Every finding a review left open, in one place; a fixed one leaves this list. Fi
 |---|---|---|
 | The streaming guard recounts the file's lines for every SEARCH line on every network piece (`turn_control.cpp`; bench `bench-stream-guard-large-file`) | edit-path review | measure in the [performance milestone](#backbone-performance-acceptance) |
 | `applyReply`, `applyWithinClaims` and the squad copy the whole canvas history on each reply, so long sessions slow down | edit-path review | the same milestone |
-| `GitSource` used from several threads: its const `read` changes a cache (an inferred race, not reproduced) | edit-path review | review with a concurrent read case |
 | Sub0Squad has two copies of `leaf()` | review of 2026-12-04 | during adoption (item 2), use the provider's local names and the shared outline kind predicates |
-| Viewer rules S15, S18 (`present`), S26 and S32 have no viewer-level test | [clean-room plan](clean/views-and-extensions/plan.md) P10 | no decision needed |
-| The empty graph and the right edge of a graph carry one extra column gap | [view review](reviews/2026-12-05-view-specs-and-graph.md) 4, plan P9 | no decision needed |
 | A 100-deep containment chain draws a 3468 x 6200 px graph: the budget bounds nodes, not pixels | [view review](reviews/2026-12-05-view-specs-and-graph.md) 3, plan P3 | **owner decision**: a cap in `view-spec-1`, or the author's choice |
 | One item identity has two names (`id`, `key`) across projections; five writers repeat the item's members | [layer item plan](clean/layer-item/plan.md) P1, P2 | **owner decision** on the name, then consolidate |
 | The store accepts any `detailFormat` | [layer item plan](clean/layer-item/plan.md) P9 | **owner decision**: refuse, or declare the value open |

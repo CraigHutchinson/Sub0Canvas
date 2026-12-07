@@ -62,7 +62,7 @@ the front door's FD6.
 * **Committed-only source.** `GitSource` reads commits, and edits live in the worktree. `FilesystemSource` serves only `fold`. The worktree as a last
   turn is [V0](v0-worktree-snapshot.md) (backlog item 8).
 * **No single writer.** Up to 8 browse workers, one provider worker and per-request `fold`, `view` and `snapshot` processes each open the repository.
-  The backlog records an inferred race in `GitSource`'s cached const `read`.
+  A `GitSource` answers one thread at a time, so a worker that serves requests concurrently opens one per thread.
 * **Whole-document refresh.** `createProviderReader` refetches a document's whole entries when its sequence changes, so one edit costs a full snapshot.
 * **Polling.** The shell polls every second; the 50 ms budget for another actor's event needs the event channel (R-PIN-8, Fabric W4).
 * **Contracts outside Fabric.** `canvas-event-provider-1`, the browse JSONL and `saved-view-1` are defined here. Each is a migration owed to Sub0Fabric.

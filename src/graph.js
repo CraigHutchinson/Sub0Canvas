@@ -135,7 +135,7 @@ function layoutGraph(items, spec, budget, headerHeight) {
     place(layout, graphPadding, graphPadding);
     const edges = edgesBySource.flatMap((targets, from) => [...targets].map(([to, count]) => ({ from, to, count })));
     return {
-        nodes, edges, width: Math.max(0, layout.width) + 2 * graphPadding + columnGap,
+        nodes, edges, width: Math.max(0, layout.width) + 2 * graphPadding,
         height: layout.height + 2 * graphPadding,
         outside, limited, invalid, cyclic,
     };
