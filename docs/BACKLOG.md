@@ -28,7 +28,7 @@ Every finding a review left open, in one place; a fixed one leaves this list. Fi
 | The no-lost-commit check cannot be written as worded for whole-text revisions (`replaceText`, `revertTo`, SEARCH edits): the log says they touched every line, so a stale overwrite passes | [folding and K4](#folding-a-core-feature-to-make-solid-a-no-lost-commit-check-needed-now-volatile-regions-later-owner-2026-12-02) | **owner decision**: require the shown revision on every whole-text write (refuses the overwrite at its source), or report a whole-text revision that removes another author's lines |
 | The store accepts any `detailFormat` | [layer item plan](clean/layer-item/plan.md) P9 | **owner decision**: refuse, or declare the value open |
 
-**Not yet reviewed:** `joinContinuation`, `completeCutFile` and `endsInsideBlock`; the outline providers in depth; store and event replay; the review commands; the
+**Not yet reviewed:** the outline providers in depth; store and event replay; the review commands; the
 Wasm and Python bindings.
 
 The remaining folding and outlining work is one package, in order: [sessions/folding/](sessions/folding/README.md).

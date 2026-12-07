@@ -267,6 +267,34 @@ bool lostSpace(const std::string& fragment, const std::string& piece)
     return std::any_of(std::begin(kOperators), std::end(kOperators), [&](const char* op) { return piece.starts_with(op); });
 }
 
+/// Whether the `'` at `at` begins a character or string literal: not a digit separator (`1'000`) nor a lifetime (`<'a>`), which would hide the braces after it.
+bool opensLiteral(std::string_view line, std::size_t at)
+{
+    std::size_t token = at;
+    while (token > 0 && (isWordChar(line[token - 1]) || line[token - 1] == '\'')) --token;
+    if (token < at && std::isdigit(static_cast<unsigned char>(line[token]))) return false;
+    return line.find('\'', at + 1) != std::string_view::npos;
+}
+
+/// How much one line of C-like code changes the brace depth: braces in literals and comments do not count. `comment` carries an open block comment on.
+int braceChange(std::string_view line, bool& comment)
+{
+    int change = 0;
+    char quote = 0;
+    for (std::size_t k = 0; k < line.size(); ++k) {
+        const char ch = line[k];
+        const char next = k + 1 < line.size() ? line[k + 1] : '\0';
+        if (comment) { if (ch == '*' && next == '/') { comment = false; ++k; } continue; }
+        if (quote) { if (ch == '\\') ++k; else if (ch == quote) quote = 0; continue; }
+        if (ch == '"' || (ch == '\'' && opensLiteral(line, k))) quote = ch;
+        else if (ch == '/' && next == '/') break;
+        else if (ch == '/' && next == '*') { comment = true; ++k; }
+        else if (ch == '{') ++change;
+        else if (ch == '}') --change;
+    }
+    return change;
+}
+
 }  // namespace
 
 std::string joinContinuation(std::string_view partialView, const std::string& reply)
@@ -418,7 +446,7 @@ std::string completeCutFileFor(std::string_view path, std::string_view cutView, 
     const bool python = defaultLanguages().detect(path, cutView) == "python";
     const auto lines = completeLines(cutView);
     // 1. Back to the end of its last complete top-level definition: braces back at depth 0 on a closing line, or a declaration or directive at depth 0
-    //    (C-like); before the last definition at the left margin, which may be unfinished (Python).
+    //    (C-like); before the last definition, at any indentation, which may be unfinished (Python).
     std::size_t keepLines = 0;
     if (python) {
         keepLines = lines.size();
@@ -429,17 +457,10 @@ std::string completeCutFileFor(std::string_view path, std::string_view cutView, 
         while (keepLines > 0 && trimmed(lines[keepLines - 1]).starts_with("@")) --keepLines;
     } else {
         int depth = 0;
+        bool comment = false;
         for (std::size_t i = 0; i < lines.size(); ++i) {
             const int before = depth;
-            char quote = 0;
-            for (std::size_t k = 0; k < lines[i].size(); ++k) {   // braces in strings, characters and line comments do not count
-                const char ch = lines[i][k];
-                if (quote) { if (ch == '\\') ++k; else if (ch == quote) quote = 0; continue; }
-                if (ch == '"' || ch == '\'') quote = ch;
-                else if (ch == '/' && k + 1 < lines[i].size() && lines[i][k + 1] == '/') break;
-                else if (ch == '{') ++depth;
-                else if (ch == '}') --depth;
-            }
+            depth += braceChange(lines[i], comment);
             const std::string t = trimmed(lines[i]);
             if (depth == 0 && ((before > 0 && !t.empty()) || (before == 0 && (t.ends_with(";") || t.starts_with("#"))))) keepLines = i + 1;
         }
@@ -454,9 +475,23 @@ std::string completeCutFileFor(std::string_view path, std::string_view cutView, 
     const auto regions = foldRegionsFor(path, previous, true);
     std::size_t from = 0;
     for (std::size_t i = 0; i < regions.size(); ++i) if (std::ranges::find(have, regions[i].name) != have.end()) from = i + 1;
+    // A function of a class or namespace the kept text does not have is taken with the outermost such holder, so it does not land outside it.
+    const auto kept = foldScopes(defaultLanguages().outline(path, out, OutlineDetail::foldTargets), out);
+    const auto holders = foldScopes(defaultLanguages().outline(path, previous, OutlineDetail::foldTargets), previous);
+    int takenTo = 0;   // the last line taken with a holder
     for (std::size_t i = from; i < regions.size(); ++i) {
         const auto& r = regions[i];
-        if (r.name.empty() || r.first < 1 || static_cast<std::size_t>(r.bodyTo) > prev.size()) continue;
+        if (r.name.empty() || r.first < 1 || static_cast<std::size_t>(r.bodyTo) > prev.size() || r.first <= takenTo) continue;
+        const auto holder = std::ranges::find_if(holders, [&](const FoldScope& s) {   // preorder: the first found is the outermost
+            return s.kind != "function" && s.first < r.first && s.last >= r.bodyTo && static_cast<std::size_t>(s.last) <= prev.size() &&
+                   std::ranges::none_of(kept, [&](const FoldScope& k) { return k.name == s.name; });
+        });
+        if (holder != holders.end()) {
+            out += "\n";
+            for (int line = holder->first; line <= holder->last; ++line) out += prev[static_cast<std::size_t>(line) - 1] + "\n";
+            takenTo = holder->last;
+            continue;
+        }
         const std::string& sig = prev[static_cast<std::size_t>(r.first) - 1];
         if (sig.empty() || (!python && std::isspace(static_cast<unsigned char>(sig[0]))) || std::ranges::find(have, r.name) != have.end()) continue;
         out += "\n";
@@ -476,22 +511,11 @@ bool cutOffInsideEdit(std::string_view reply)
 bool endsInsideBlock(std::string_view text)
 {
     int depth = 0;
-    bool block = false;   // inside a /* */ comment
-    for (const auto& line : completeLines(text)) {
-        char quote = 0;
-        for (std::size_t k = 0; k < line.size(); ++k) {
-            const char ch = line[k];
-            if (block) { if (ch == '*' && k + 1 < line.size() && line[k + 1] == '/') { block = false; ++k; } continue; }
-            if (quote) { if (ch == '\\') ++k; else if (ch == quote) quote = 0; continue; }
-            if (ch == '"' || ch == '\'') quote = ch;
-            else if (ch == '/' && k + 1 < line.size() && line[k + 1] == '/') break;
-            else if (ch == '/' && k + 1 < line.size() && line[k + 1] == '*') { block = true; ++k; }
-            else if (ch == '{') ++depth;
-            else if (ch == '}') --depth;
-        }
-    }
-    if (const auto nl = text.rfind('\n'); nl + 1 < text.size()) {   // an unfinished last line counts too
-        for (char ch : text.substr(nl == std::string_view::npos ? 0 : nl + 1)) depth += ch == '{' ? 1 : ch == '}' ? -1 : 0;
+    bool comment = false;
+    for (std::size_t at = 0; at < text.size();) {   // an unfinished last line counts too
+        const auto end = std::min(text.find('\n', at), text.size());
+        depth += braceChange(text.substr(at, end - at), comment);
+        at = end + 1;
     }
     return depth > 0;
 }

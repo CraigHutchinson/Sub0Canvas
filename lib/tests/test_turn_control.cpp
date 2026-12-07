@@ -111,6 +111,29 @@ int main()
             CHECK_EQ(completeCutFileFor("main.py", "class E:\n    def a(self):\n        return 10\n\n    def b(self):\n        # rethink\n", py),
                      std::string("class E:\n    def a(self):\n        return 10\n\n\n    def b(self):\n        return 2\n\n    def c(self):\n        return 3\n"));
         }
+        {
+            // A digit separator does not hide the brace after it: the definitions written before the cut are all kept.
+            const std::string prev = "int a() {\n    return 1;\n}\n\nint b() {\n    return 2;\n}\n";
+            const std::string cut = "int a() {\n    if (n > 1'000) {\n        return 0;\n    }\n    return 10;\n}\n\nint b() {\n    // rethink\n";
+            CHECK_EQ(completeCutFileFor("main.cpp", cut, prev),
+                     std::string("int a() {\n    if (n > 1'000) {\n        return 0;\n    }\n    return 10;\n}\n\nint b() {\n    return 2;\n}\n"));
+            // A function inside a taken-over one is taken with it, once.
+            CHECK_EQ(completeCutFileFor("main.py", "def a():\n    return 10\n\ndef z():\n",
+                                        "def a():\n    return 1\n\ndef b():\n    def inner():\n        return 2\n    return inner\n"),
+                     std::string("def a():\n    return 10\n\n\ndef b():\n    def inner():\n        return 2\n    return inner\n"));
+        }
+        {
+            // A function of a class or namespace the cut never reached comes with what holds it, once.
+            CHECK_EQ(completeCutFileFor("main.py", "def a():\n    return 10\n\ndef z():\n",
+                                        "def a():\n    return 1\n\nclass E:\n    def b(self):\n        return 2\n\n    def c(self):\n        return 3\n"),
+                     std::string("def a():\n    return 10\n\n\nclass E:\n    def b(self):\n        return 2\n\n    def c(self):\n        return 3\n"));
+            CHECK_EQ(completeCutFileFor("main.cpp", "int a() {\n    return 10;\n}\nint z() {\n",
+                                        "int a() {\n    return 1;\n}\nnamespace n {\nint b() {\n    return 2;\n}\nint c() {\n    return 3;\n}\n}\n"),
+                     std::string("int a() {\n    return 10;\n}\n\nnamespace n {\nint b() {\n    return 2;\n}\nint c() {\n    return 3;\n}\n}\n"));
+            CHECK_EQ(completeCutFileFor("main.cpp", "int a() {\n    return 10;\n}\nint z() {\n",
+                                        "int a() {\n    return 1;\n}\nstruct S {\n    int b() {\n        return 2;\n    }\n};\n"),
+                     std::string("int a() {\n    return 10;\n}\n\nstruct S {\n    int b() {\n        return 2;\n    }\n};\n"));
+        }
         // An EDIT of another part of the file after a cut FILE is a block of its own, not the FILE's tail (its SEARCH does not match the cut's last lines).
         CHECK_EQ(joinContinuation("=== FILE: a.cpp ===\nint a() {\n    return 1;\n}\nint b() {\n", "=== EDIT: a.cpp ===\n<<<<<<< SEARCH\nint a() {\n=======\nint a(int) {\n>>>>>>> REPLACE\n=== END EDIT ===\n"),
                  std::string("=== FILE: a.cpp ===\nint a() {\n    return 1;\n}\nint b() {\n=== END FILE ===\n=== EDIT: a.cpp ===\n<<<<<<< SEARCH\nint a() {\n=======\nint a(int) {\n>>>>>>> REPLACE\n=== END EDIT ===\n"));
@@ -166,6 +189,12 @@ int main()
         CHECK(endsInsideBlock("int a() {"));
         CHECK(!endsInsideBlock("int a() { return 1; }"));
         CHECK(!endsInsideBlock(""));
+        CHECK(!endsInsideBlock("int a;\n// {"));                              // the unfinished line is read as the others: its comments and strings too
+        CHECK(!endsInsideBlock("/* open\n   { still the comment"));
+        CHECK(!endsInsideBlock("auto s = \"{"));
+        CHECK(endsInsideBlock("if (n > 1'000) {\n    go();\n"));              // a digit separator opens no character literal
+        CHECK(endsInsideBlock("struct S<'a> {\n    x: u8,\n"));               // nor does a lifetime
+        CHECK(!endsInsideBlock("auto c = u8'{';\n"));
     }
     return finish();
 }
