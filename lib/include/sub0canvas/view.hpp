@@ -214,6 +214,8 @@ struct LineHunk
 [[nodiscard]] std::vector<LineHunk> diffLines(const std::string& oldText, const std::string& newText);
 /// `oldText` with only the hunks `chosen` applied (each must come from `diffLines(oldText, ...)`); lines end with a newline.
 [[nodiscard]] std::string applyHunks(const std::string& oldText, const std::vector<LineHunk>& chosen);
+/// The canvas operation that makes one hunk, in the old text's line numbers.
+[[nodiscard]] CanvasOp opFor(const LineHunk& hunk);
 
 // ---- scratch ----------------------------------------------------------------------------------------------------------------------------------------------
 

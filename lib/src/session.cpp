@@ -439,11 +439,7 @@ LandReport Session::landImpl(const ViewRecord& rec, Runtime& rt, bool atomic)
             tx.by = by;
             for (std::size_t i = 0; i < w->hunks.size(); ++i) {
                 const LineHunk& h = w->hunks[i];
-                CanvasOp op;
-                if (h.baseTo >= h.baseFrom) { op.kind = CanvasOp::Kind::replaceLines; op.from = h.baseFrom; op.to = h.baseTo; }
-                else { op.kind = CanvasOp::Kind::insertAfter; op.from = h.baseFrom - 1; }
-                op.text = joinLines(h.after);
-                tx.ops.push_back(std::move(op));
+                tx.ops.push_back(opFor(h));
                 expectedSkips += w->conflicts[i] ? 1 : 0;
             }
             reply.transactions.push_back(std::move(tx));

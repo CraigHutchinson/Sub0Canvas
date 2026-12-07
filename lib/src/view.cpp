@@ -440,6 +440,15 @@ std::string applyHunks(const std::string& oldText, const std::vector<LineHunk>& 
     return joinLines(out);
 }
 
+CanvasOp opFor(const LineHunk& hunk)
+{
+    CanvasOp op;
+    if (hunk.baseTo >= hunk.baseFrom) { op.kind = CanvasOp::Kind::replaceLines; op.from = hunk.baseFrom; op.to = hunk.baseTo; }
+    else { op.kind = CanvasOp::Kind::insertAfter; op.from = hunk.baseFrom - 1; }
+    op.text = scan::joinLines(hunk.after);
+    return op;
+}
+
 // ---- scratch ----------------------------------------------------------------------------------------------------------------------------------------------
 
 std::expected<ReplyApplied, std::string> FileScratch::stage(const CanvasReply& reply, const ApplyOptions& options, const BaseText& base)
