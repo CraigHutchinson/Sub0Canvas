@@ -8,7 +8,6 @@
 /// Pure data and pure functions, no I/O.
 
 #include "sub0canvas/block_index.hpp"
-#include "sub0canvas/layer.hpp"
 #include "sub0canvas/source_anchor.hpp"
 
 #include <string>

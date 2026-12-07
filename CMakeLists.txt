@@ -283,29 +283,19 @@ if(SUB0CANVAS_BUILD_TESTING)
     endif()
     set_property(GLOBAL APPEND PROPERTY SUB0CANVAS_AREA_TESTS "${name}=${area}")
   endfunction()
-  # Requirement tests (docs/REQUIREMENTS.md): each names the requirements it checks; doc_driver.hpp keeps them independent of the library's internals.
-  foreach(name test_blocks test_treesitter test_review_commands test_envelope test_edits test_doc_layers test_views test_folding test_canvas_model test_attempt_replay test_replies test_turn_control test_revision_index test_store test_claims test_inbox test_file_log test_query test_views_sessions test_hunks test_block_table test_native_block_table test_git_source test_browse_query test_workspace_browse test_cli_util test_filesystem_source test_body_store test_scope_removal test_scope_dir test_scope_archive)
+  # One C++ test executable; the arguments after the name are the ones ctest passes it.
+  function(sub0canvas_add_cpp_test name)
     add_executable(${name} lib/tests/${name}.cpp)
     target_compile_options(${name} PRIVATE ${SUB0CANVAS_STRICT} ${SUB0CANVAS_TEST_DEBUG})
     target_include_directories(${name} PRIVATE lib/tests)
     target_link_libraries(${name} PRIVATE simdjson::simdjson Sub0Platform::sub0platform)
     sub0canvas_link_test_area(${name})
-    if(name STREQUAL "test_canvas_model" OR name STREQUAL "test_envelope")
-      target_include_directories(${name} PRIVATE lib/src)   # scan.hpp: its line helpers are checked against the tests' independent ones
-    endif()
-    if(name STREQUAL "test_canvas_model" OR name STREQUAL "test_inbox")
-      target_link_libraries(${name} PRIVATE sub0canvas_rng)   # the shared deterministic generator (bench/rng.hpp), not <random>
-    endif()
+    add_test(NAME ${name} COMMAND ${name} ${ARGN})
+  endfunction()
+  # Requirement tests (docs/REQUIREMENTS.md): each names the requirements it checks; doc_driver.hpp keeps them independent of the library's internals.
+  foreach(name test_blocks test_treesitter test_review_commands test_envelope test_edits test_doc_layers test_views test_folding test_canvas_model test_attempt_replay test_replies test_turn_control test_revision_index test_store test_claims test_inbox test_query test_views_sessions test_hunks test_block_table test_native_block_table test_scope_removal)
     set(args "")
-    if(name STREQUAL "test_git_source")
-      set(args ${CMAKE_CURRENT_BINARY_DIR}/test-git-source-repo)
-    elseif(name STREQUAL "test_browse_query")
-      set(args ${CMAKE_CURRENT_BINARY_DIR}/test-browse-query-repo)
-    elseif(name STREQUAL "test_workspace_browse")
-      set(args ${CMAKE_CURRENT_BINARY_DIR}/test-workspace-repos)
-    elseif(name STREQUAL "test_filesystem_source")
-      set(args ${CMAKE_CURRENT_BINARY_DIR}/test-filesystem-source-root)
-    elseif(name STREQUAL "test_folding")
+    if(name STREQUAL "test_folding")
       set(args ${CMAKE_CURRENT_SOURCE_DIR}/fixtures)           # the block reference vectors (fixtures/block-reference), shared with the viewer's tests
     elseif(name STREQUAL "test_attempt_replay")
       set(args ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/mock)      # the mock squad's generated attempts
@@ -316,10 +306,23 @@ if(SUB0CANVAS_BUILD_TESTING)
     elseif(name STREQUAL "test_revision_index")
       set(args ${CMAKE_CURRENT_SOURCE_DIR}/fixtures)           # captured git plumbing (fixtures/git) and its hand-checked truth (fixtures/scenarios/g1-tinycalc)
     endif()
-    add_test(NAME ${name} COMMAND ${name} ${args})
+    sub0canvas_add_cpp_test(${name} ${args})
+  endforeach()
+  target_include_directories(test_canvas_model PRIVATE lib/src)   # scan.hpp: its line helpers are checked against the tests' independent ones
+  target_include_directories(test_envelope PRIVATE lib/src)
+  foreach(name test_canvas_model test_inbox)
+    target_link_libraries(${name} PRIVATE sub0canvas_rng)   # the shared deterministic generator (bench/rng.hpp), not <random>
   endforeach()
   target_include_directories(test_treesitter PRIVATE ${PROJECT_SOURCE_DIR}/lib/src)
   target_link_libraries(test_treesitter PRIVATE sub0canvas_treesitter_c)   # it parses with the pinned grammars directly
+  # Tests of app/. One that takes a directory creates and deletes it: never pass it a directory that holds anything.
+  foreach(name test_file_log test_body_store test_scope_dir test_scope_archive test_cli_util)
+    sub0canvas_add_cpp_test(${name})
+  endforeach()
+  sub0canvas_add_cpp_test(test_git_source ${CMAKE_CURRENT_BINARY_DIR}/test-git-source-repo)
+  sub0canvas_add_cpp_test(test_browse_query ${CMAKE_CURRENT_BINARY_DIR}/test-browse-query-repo)
+  sub0canvas_add_cpp_test(test_workspace_browse ${CMAKE_CURRENT_BINARY_DIR}/test-workspace-repos)
+  sub0canvas_add_cpp_test(test_filesystem_source ${CMAKE_CURRENT_BINARY_DIR}/test-filesystem-source-root)
   if(TARGET sub0canvas_app)
     add_test(NAME test_fold_cli COMMAND ${CMAKE_COMMAND}
       -DFOLD_EXE=$<TARGET_FILE:sub0canvas_app> -DFOLD_TEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/test-fold-cli

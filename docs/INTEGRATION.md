@@ -142,6 +142,8 @@ No function, type or behaviour is removed, and output is byte for byte the same.
   `BrowseSession` API only gained members (`BrowseEntry::oid`, `entries`, `fileAt`, `kMaxFileBytes`).
 * Breaking for a page link: `git-browser.html` is gone; use `index.html?repo=NAME[&rev=REV]`. `mount()` gains a `repository` option and a `settled()`
   method, and `S0CanvasProviders` gains `createBrowseProvider`. The local server adds `POST /fold`.
+* Breaking for a build that relied on them: `anchor.hpp` no longer includes `layer.hpp`, `view.hpp` no longer includes `anchor.hpp` and
+  `session.hpp` no longer includes `resolver.hpp`. Include what you use.
 
 ## Next release breaking: content-derived languages (2026-12-07)
 

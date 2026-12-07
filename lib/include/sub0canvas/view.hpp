@@ -9,7 +9,6 @@
 /// Seams (each an interface with one implementation, VIEWS.md section 7): `ViewStore` (where records persist; `LogViewStore` writes events), `ScratchLayer` (a
 /// view's pending edits; `FileScratch`), `Compactor` (how `compacted` merges; `BlockCompactor`), and, declared and empty, `PresenceProvider` and `ConflictView`.
 
-#include "sub0canvas/anchor.hpp"
 #include "sub0canvas/canvas.hpp"
 #include "sub0canvas/claims.hpp"
 #include "sub0canvas/block_index.hpp"

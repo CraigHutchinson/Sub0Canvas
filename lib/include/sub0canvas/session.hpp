@@ -11,7 +11,6 @@
 /// `ConflictView` in view.hpp, whose defaults report no peers and no overlaps) and the live channel (`openChannel` refuses a pinned view naming the pin, and an
 /// unpinned one as `not-supported`). Not thread-safe: the process that owns the workspace serialises requests.
 
-#include "sub0canvas/resolver.hpp"
 #include "sub0canvas/view.hpp"
 
 #include <expected>
