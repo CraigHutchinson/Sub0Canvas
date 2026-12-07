@@ -127,11 +127,11 @@ void materialize(FoldFileView& file, const FileCuts& plan)
         const auto applyCut = [](auto& scope, const Span& cut, int first, int last) {
             const bool whole = cut.first <= first && last <= cut.last;
             if (whole) scope.level = FoldLevel::line;
-            if (scope.levelResult && scope.levelResult->outcome == FoldLevelOutcome::applied &&
-                scope.levelResult->requested > FoldLevel::line) {
-                scope.levelResult->outcome = FoldLevelOutcome::budgetReduced;
-                scope.levelResult->effective = whole ? std::optional{FoldLevel::line} : std::nullopt;
-            }
+            auto& result = scope.levelResult;
+            if (!result || result->requested <= FoldLevel::line || result->outcome == FoldLevelOutcome::hiddenByAncestor) return;
+            // A refusal stays a refusal, but its effective grade must still describe the rows this cut leaves.
+            if (result->outcome == FoldLevelOutcome::applied) result->outcome = FoldLevelOutcome::budgetReduced;
+            result->effective = whole ? std::optional{FoldLevel::line} : std::nullopt;
         };
         auto it = plan.cuts.begin();
         for (auto& scope : file.structure->scopes) {

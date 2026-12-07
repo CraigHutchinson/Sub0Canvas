@@ -1,6 +1,6 @@
 # Follow-up session: one Canvas viewer over one lazy backend contract
 
-Backlog: [One viewer](../BACKLOG.md#one-viewer-the-critical-path-of-item-1) (steps VC2 to VC10), part of item 1. Design: [AUTHORING.md](../AUTHORING.md) sections 3 and 3.1, [QUERY.md](../QUERY.md),
+Backlog: [One viewer](../BACKLOG.md#one-viewer-the-critical-path-of-item-1) (steps VC4 to VC10), part of item 1. Design: [AUTHORING.md](../AUTHORING.md) sections 3 and 3.1, [QUERY.md](../QUERY.md),
 [DECISIONS.md](../DECISIONS.md) section 5 and the transport row of section 9, the [front-door brief](canvas-front-door.md).
 
 ## Goal
@@ -20,13 +20,11 @@ allows at most about three serial ops before the first view. Whether the cost is
 ## Left
 
 Sizes: small (Haiku-class), medium (Sonnet-class). Each step is one session and one change. Write each behavioural test and see it fail before
-the change. VC2, VC3 and the decision half of VC9 are independent. **VC4 to VC8 are the critical path, in order.** VC10 needs VC7 and
+the change. The decision half of VC9 is independent. **VC4 to VC8 are the critical path, in order.** VC10 needs VC7 and
 the front door's FD6.
 
 | # | step | size | the check that proves it |
 |---|---|---|---|
-| VC2 | **Server hygiene** in `tools/`: remove `createHttpProvider().command`, which has no caller and no server op (`app/scope_cli.cpp` lists six ops). Use one validator for repo, rev and paths: `snapshot()` checks only `..` and indexes the alias table without `Object.hasOwn`. Use one spawn-and-collect helper with explicit limits; `outline()` and `local-json.mjs` `invoke()` are two copies with different limits. Add an `Origin` check to `/browse/session`. Correct the route list in `tools/serve.mjs`'s header | small | new `test/git-outline.test.js` cases: a cross-origin `POST /browse/session` is refused; `/snapshot` refuses `repo=constructor` and absolute paths; `npm test` |
-| VC3 | **Move the fold sample** `vscode-canvas-proof.html` to `fixtures/samples/` (a fold input, not a page) | small | `test/vscode-fold.test.js` passes; no reference at the root; [rollout brief](treesitter-language-rollout.md) D4 updated |
 | VC4 | **Decide the one contract** (Opus-reviewed DECISIONS row). Browse speaks the `query-1` `tree`, `file` and `blocks` operations, with name cursors and `textId`, under the Fabric request envelope. Settle how `canvas-event-provider-1` and `saved-view-1` converge on it | medium | DECISIONS.md section 5 row; a QUERY.md section for the Git-backed source; backlog item 17c rewritten to point at it |
 | VC5 | **Browse in that contract** (`app/browse.cpp`, `tools/browse.mjs`). The desktop viewers keep the typed C++ API | medium | golden request and reply vectors; `test_browse`, `test/git-outline.test.js`, `python/tests/test_browse.py` |
 | VC6 | **A lazy document in the shell**: paged `tree`, `file` and `blocks` ops in the provider contract; `createBrowseProvider` in `src/provider.js`; a `model.js` document whose texts load on demand by content id ([AUTHORING.md](../AUTHORING.md) 3.1, "Content is sent once") | medium | `test/view-shell.test.js`: a fixture lazy provider paints the tree with zero file reads, opening a file costs one read, and reopening the same `textId` costs none. Can start on the fixture after VC4 |
@@ -39,13 +37,11 @@ the front door's FD6.
 
 * **Remove**:
   * `git-browser.html`, `src/git-browser.mjs` and `window.S0GitBrowser` (VC8), after VC7 moves the walks and hooks.
-  * `createHttpProvider().command` (VC2). FD6 adds a command op when it exists.
   * README no longer points at `?bundle=/snapshot` for viewing a repository. `/snapshot` stays as the offline export.
   * Later, the `/outline` route. Remove it once [NATIVE_PROTOCOL.md](../NATIVE_PROTOCOL.md)'s live-delivery comparison has run or been closed. Until then, its only clients are `wasm/browser.mjs` and its test.
 * **Merge**:
   * The browse JSONL into `query-1` (VC4 and VC5). The ops are the same; the cursor (numeric offset against last name) and the envelope differ.
   * The native workers behind `tools/serve.mjs` (`browse`, `scope provider`, `fold --request`, `view`, `snapshot`, `history`) into one worker speaking the shared envelope. This is the first cut of `sub0canvas serve` (AUTHORING.md section 3).
-  * The server's duplicate reply, spawn and validation helpers (VC2).
   * The lab's folding UI into the shell (VC9).
   * The saved-view catalog into the C++ and Fabric store (decision in VC9).
 * **Keep as sample, lab or test**:
@@ -66,7 +62,7 @@ the front door's FD6.
 * **Committed-only source.** `GitSource` reads commits, and edits live in the worktree. `FilesystemSource` serves only `fold`. The worktree as a last
   turn is [V0](v0-worktree-snapshot.md) (backlog item 8).
 * **No single writer.** Up to 8 browse workers, one provider worker and per-request `fold`, `view` and `snapshot` processes each open the repository.
-  The backlog records an inferred race in `GitSource`'s cached const `read`.
+  A `GitSource` answers one thread at a time, so a worker that serves requests concurrently opens one per thread.
 * **Whole-document refresh.** `createProviderReader` refetches a document's whole entries when its sequence changes, so one edit costs a full snapshot.
 * **Polling.** The shell polls every second; the 50 ms budget for another actor's event needs the event channel (R-PIN-8, Fabric W4).
 * **Contracts outside Fabric.** `canvas-event-provider-1`, the browse JSONL and `saved-view-1` are defined here. Each is a migration owed to Sub0Fabric.

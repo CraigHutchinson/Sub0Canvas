@@ -12,10 +12,10 @@ std::expected<std::string, std::string> eventLine(const Event& e)
     return line;
 }
 
-std::expected<std::vector<Event>, std::string> parseEventLines(std::string_view text)
+std::expected<std::vector<Event>, std::string> parseEventLines(std::string_view text, std::size_t firstLine)
 {
     std::vector<Event> out;
-    for (std::size_t pos = 0, number = 1; pos < text.size(); ++number) {
+    for (std::size_t pos = 0, number = firstLine; pos < text.size(); ++number) {
         const std::size_t nl = text.find('\n', pos);
         if (nl == std::string_view::npos) return std::unexpected(std::format("line {} has no newline", number));
         auto e = parseEvent(text.substr(pos, nl - pos));

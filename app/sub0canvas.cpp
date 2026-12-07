@@ -2,10 +2,11 @@
 #include "sub0canvas/view_definition.hpp"
 // sub0canvas: the library's command line. It does the I/O the pure library may not (running git, reading files, writing stdout).
 //
-//   sub0canvas snapshot --repo DIR [--rev REV] [--history N] [--max-files N] [--max-file-bytes N] [--] PATHSPEC...
+//   sub0canvas snapshot --repo DIR [--rev REV] [--history N] [--worktree] [--max-files N] [--max-file-bytes N] [--] PATHSPEC...
 //
 // Writes a viewer bundle to stdout: a JSON array of {path, text} holding layers/turn-N.json (layered-doc-1) and canvas.json. One turn per commit
-// that touched the pathspec, oldest first: the last N on REV's first-parent line. Block identities are the library's (BlockIndex), carried across
+// that touched the pathspec, oldest first: the last N on REV's first-parent line, a merge titled by the change it merges. With --worktree (REV is then
+// HEAD) the uncommitted state of the pathspec, untracked files included and ignored ones not, is one more turn. Block identities are the library's (BlockIndex), carried across
 // the commits, and a `commits` layer anchors each commit to the blocks it changed. Each turn carries only the events since the one before (`eventsFrom`) and each
 // text once under its content id (`texts`). Nothing is written to disk or copied out of the
 // repository beyond the bundle on stdout, whose size the limits bound (docs/AUTHORING.md section 2: a view is bounded by attention, not data).
@@ -21,6 +22,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <expected>
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -45,6 +47,7 @@ struct Options
     std::string repo, rev = "HEAD";
     int history = 8;
     std::size_t maxFiles = 150, maxFileBytes = 200000;
+    bool worktree = false;
     std::vector<std::string> pathspecs;
 };
 
@@ -123,6 +126,46 @@ struct Commit { std::string sha, author, date, subject; };
 
 std::string pathspecArgs(const Options& o) { return app::pathspecArgs(o.pathspecs).value(); }   // every pathspec passed requireSafe at parse
 
+/// What the worktree holds for `paths`, under the same bounds as a blob. A symbolic link is not followed: it could name a file outside the repository.
+std::map<std::string, std::string> readWorktree(const Options& o, const std::filesystem::path& top, const std::vector<std::string>& paths)
+{
+    std::map<std::string, std::string> out;
+    for (const auto& path : paths) {
+        const auto file = top / std::filesystem::path(std::u8string(path.begin(), path.end()));
+        std::error_code error;
+        if (!std::filesystem::is_regular_file(std::filesystem::symlink_status(file, error))) continue;
+        const auto size = std::filesystem::file_size(file, error);
+        if (error || size > o.maxFileBytes) continue;
+        std::ifstream in(file, std::ios::binary);
+        std::string text(static_cast<std::size_t>(size), '\0');
+        if (!in.read(text.data(), static_cast<std::streamsize>(text.size())) || text.contains('\0')) continue;
+        out.emplace(path, std::move(text));
+    }
+    return out;
+}
+
+/// The paths the worktree changes against HEAD, untracked files as additions, narrowed to those a snapshot can show.
+std::vector<PathChange> worktreeChanges(const Options& o)
+{
+    auto changes = gitplumbing::parseNameStatus(git(o, std::format("diff --name-status -z --no-renames HEAD{}", pathspecArgs(o))));
+    if (!changes) fail(changes.error());
+    const std::string untracked = git(o, std::format("ls-files --others --exclude-standard --full-name -z{}", pathspecArgs(o)));
+    for (const auto part : std::views::split(untracked, '\0'))
+        if (!part.empty()) changes->push_back({ChangeKind::added, std::string(part.begin(), part.end()), {}});
+    std::erase_if(*changes, [](const auto& change) { return !isSupportedPath(change.path); });
+    return std::move(*changes);
+}
+
+/// What a merge brought in: the title its message carries (a forge puts the pull request's there), else the subject of the commit it merged.
+std::string mergeTitle(const Options& o, const Commit& merge, const std::string& mergedParent)
+{
+    const auto body = lines(git(o, "show -s --format=%b " + merge.sha));
+    if (!body.empty()) return body.front();
+    const auto subject = lines(git(o, "show -s --format=%s " + mergedParent));
+    return subject.empty() ? merge.subject : subject.front();
+}
+
+
 int snapshot(const Options& o)
 {
     auto revs = lines(git(o, std::format("rev-list --first-parent --max-count={} {}{}", o.history, o.rev, pathspecArgs(o))));
@@ -131,17 +174,35 @@ int snapshot(const Options& o)
 
     std::vector<Commit> commits;
     {
-        std::string args = "show -s --format=%H%x1f%an%x1f%aI%x1f%s";
+        std::string args = "show -s --format=%H%x1f%an%x1f%aI%x1f%P%x1f%s";
         for (const auto& r : revs) args += " " + r;
         for (const auto& l : lines(git(o, args))) {
             std::vector<std::string> f;
             std::size_t a = 0;
             for (std::size_t b; (b = l.find('\x1f', a)) != std::string::npos; a = b + 1) f.push_back(l.substr(a, b - a));
             f.push_back(l.substr(a));
-            if (f.size() == 4) commits.push_back({f[0], f[1], f[2], f[3]});
+            if (f.size() != 5) continue;
+            Commit commit{f[0], f[1], f[2], f[4]};
+            if (const auto second = f[3].find(' '); second != std::string::npos)
+                commit.subject = mergeTitle(o, commit, f[3].substr(second + 1, f[3].find(' ', second + 1) - second - 1));
+            commits.push_back(std::move(commit));
         }
     }
     if (commits.size() != revs.size()) fail("could not read the commits' headers");
+
+    std::vector<PathChange> uncommitted;
+    std::filesystem::path top;
+    if (o.worktree) {
+        uncommitted = worktreeChanges(o);
+        const auto toplevel = lines(git(o, "rev-parse --show-toplevel"));
+        if (toplevel.empty()) fail("--worktree needs a repository with a worktree");
+        top = std::u8string(toplevel.front().begin(), toplevel.front().end());
+    }
+    const std::size_t committed = revs.size();
+    if (!uncommitted.empty()) {
+        revs.push_back("worktree");
+        commits.push_back({"worktree", {}, {}, "Uncommitted changes"});
+    }
 
     BlockIndex index;
     std::map<std::string, std::string> files;
@@ -165,8 +226,9 @@ int snapshot(const Options& o)
             if (!listing.known) fail("could not list the snapshot scope");
             for (const auto& path : listing.paths) if (isSupportedPath(path)) pending.insert(path);
         } else {
-            const auto changes = gitplumbing::parseNameStatus(git(o, std::format("diff --name-status -z --no-renames {} {}{}",
-                                                                               revs[t - 1], revs[t], pathspecArgs(o))));
+            std::expected<std::vector<PathChange>, std::string> changes = uncommitted;
+            if (t < committed)
+                changes = gitplumbing::parseNameStatus(git(o, std::format("diff --name-status -z --no-renames {} {}{}", revs[t - 1], revs[t], pathspecArgs(o))));
             if (!changes) fail(changes.error());
             for (const auto& change : *changes) {
                 const auto& path = change.path;
@@ -180,7 +242,10 @@ int snapshot(const Options& o)
         // The hunks of this turn: ONE `git diff -U0` between the two commits for the whole pathspec, mapped per file from the spans the blocks had before
         // the update and have after it. Only files the view holds count, so the totals reconcile with what the view shows.
         std::map<std::string, std::vector<DiffHunk>> hunks;
-        if (t > 0) hunks = parseHunks(git(o, std::format("-c core.quotepath=off diff -U0 --no-renames --no-color --no-ext-diff {} {}{}", revs[t - 1], revs[t], pathspecArgs(o))));
+        const bool inWorktree = t >= committed;
+        const auto read = [&](const std::vector<std::string>& paths) { return inWorktree ? readWorktree(o, top, paths) : readBlobs(o, revs[t], paths); };
+        const std::string range = inWorktree ? std::string("HEAD") : t > 0 ? revs[t - 1] + " " + revs[t] : std::string{};
+        if (t > 0) hunks = parseHunks(git(o, std::format("-c core.quotepath=off diff -U0 --no-renames --no-color --no-ext-diff {}{}", range, pathspecArgs(o))));
         std::map<std::string, std::vector<BlockSpan>> spansBefore;
         auto spansOf = [&](const std::string& p) {
             std::vector<BlockSpan> spans;
@@ -204,7 +269,7 @@ int snapshot(const Options& o)
             files[p] = std::move(text);
         };
         for (const auto& path : removed) remove(path);
-        auto changed = readBlobs(o, revs[t], fetch);
+        auto changed = read(fetch);
         for (const auto& path : fetch) {
             const auto found = changed.find(path);
             if (found == changed.end()) {
@@ -220,7 +285,7 @@ int snapshot(const Options& o)
                 candidates.push_back(*pending.begin());
                 pending.erase(pending.begin());
             }
-            auto admitted = readBlobs(o, revs[t], candidates);
+            auto admitted = read(candidates);
             unavailable += candidates.size() - admitted.size();
             for (auto& [path, text] : admitted) publish(path, std::move(text));
         }
@@ -243,8 +308,9 @@ int snapshot(const Options& o)
                 if (const auto b = live.find(e.id); b != live.end()) item.anchors.push_back({b->second->id, std::string{b->second->path}, b->second->first, Anchor::Confidence::exact});
             }
         }
-        item.detail = std::format("{} by {} on {}\n{}\n{} blocks added or changed", commits[t].sha, commits[t].author, commits[t].date, commits[t].subject,
-                                  t == 0 ? std::string("(the base: every block)") : std::to_string(item.anchors.size()));
+        item.detail = inWorktree ? std::format("{}\n{} blocks added or changed", commits[t].subject, item.anchors.size())
+            : std::format("{} by {} on {}\n{}\n{} blocks added or changed", commits[t].sha, commits[t].author, commits[t].date, commits[t].subject,
+                          t == 0 ? std::string("(the base: every block)") : std::to_string(item.anchors.size()));
         commitItems.push_back(item);
         std::vector<LayerItem> shown(commitItems.rbegin(), commitItems.rend());
         for (auto [i, item] : std::views::enumerate(shown)) item.number = static_cast<int>(i) + 1;
@@ -301,6 +367,7 @@ Options parse(int argc, char** argv)
         else if (a == "--repo") o.repo = next();
         else if (a == "--rev") o.rev = next();
         else if (a == "--history") o.history = std::stoi(next());
+        else if (a == "--worktree") o.worktree = true;
         else if (a == "--max-files") o.maxFiles = std::stoul(next());
         else if (a == "--max-file-bytes") o.maxFileBytes = std::stoul(next());
         else fail("unknown option " + a);
@@ -308,6 +375,7 @@ Options parse(int argc, char** argv)
     if (o.repo.empty()) fail("snapshot needs --repo DIR");
     if (o.pathspecs.empty()) fail("snapshot needs at least one pathspec: a view is scoped, never the whole repository");
     if (o.history < 1 || o.history > 200) fail("--history is 1..200");
+    if (o.worktree && o.rev != "HEAD") fail("--worktree shows what HEAD's checkout holds: it takes no --rev");
     app::orFail(app::requireSafe("--repo", o.repo));
     app::orFail(app::requireSafe("--rev", o.rev));
     for (const auto& p : o.pathspecs) app::orFail(app::requireSafe("a pathspec", p));
@@ -344,7 +412,7 @@ int main(int argc, char** argv)
         return 0;
     }
     if (command != "snapshot" && command != "history" && command != "browse" && command != "coverage" && command != "fold" && command != "review" && command != "scope") {
-        eprintln("usage: sub0canvas snapshot --repo DIR [--rev REV] [--history N] [--max-files N] [--max-file-bytes N] [--] PATHSPEC...");
+        eprintln("usage: sub0canvas snapshot --repo DIR [--rev REV] [--history N] [--worktree] [--max-files N] [--max-file-bytes N] [--] PATHSPEC...");
         eprintln("       sub0canvas history --repo DIR [--rev REV] [--max N] [--checkpoint N] [--no-follow] [--name NAME]... [--blocks | --blocks-binary | --blocks-native | --blocks-json] [--] PATH...");
         eprintln("       sub0canvas browse REPO REV cli|libgit2");
         eprintln("       sub0canvas coverage [--repo DIR] [--rev REV] [--json] [--] [PATHSPEC...]");

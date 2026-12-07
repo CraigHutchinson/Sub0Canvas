@@ -9,12 +9,9 @@ Start one with: "Read `docs/sessions/agent-review/<file>.md` and do it." Each pa
 
 | package | needs | model |
 |---|---|---|
-| [03-log-contract.md](03-log-contract.md): `FileLog` on the shared codec and the atomic batch | none | Sonnet |
-| [05-review-commands.md](05-review-commands.md): the review cost metrics | none | Sonnet |
-| [06-review-cli.md](06-review-cli.md): block ids in anchors, and a real round on this repository | none | Sonnet |
-| [08-cross-device-round.md](08-cross-device-round.md): the round across two clones | 06 | Sonnet, with the owner |
+| [08-cross-device-round.md](08-cross-device-round.md): the round across two clones | none | Sonnet, with the owner |
 
-The numbers are names, not the order; 01, 02, 04 and 07 are done. The contracts are Sub0Fabric's, and its [adoption plan](https://github.com/CraigHutchinson/Sub0Fabric/blob/main/docs/BACKLOG.md) holds the
+The numbers are names, not the order; 01 to 07 are done. The contracts are Sub0Fabric's, and its [adoption plan](https://github.com/CraigHutchinson/Sub0Fabric/blob/main/docs/BACKLOG.md) holds the
 packages of the whole family, with their owners: 01, 03, 04, 05 and 07 here are its A1, A2, A3, A4 and A5. The contract suite did not need its P1 (one Sub0Platform
 tag across the family): the tests compile Fabric's pure sources and link nothing else of it. P1 is still needed before Sub0Canvas links Fabric. Haiku does the
 gathering inside any package (finding call sites, listing tests).

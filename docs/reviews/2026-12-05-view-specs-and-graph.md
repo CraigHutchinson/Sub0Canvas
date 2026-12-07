@@ -21,7 +21,7 @@ Sound. Containment cycles, duplicate keys, self-containment, edges to ancestors,
 
 ## Status
 
-Findings 1 and 2 are closed: `layoutGraph` skips malformed link entries, and `test/view-contract.test.js` pins the layout guarantees. Findings 3 and 4 remain open as plan items P3 and P9 of [the clean-room block](../clean/views-and-extensions/plan.md); 5 and 6 are environmental.
+Findings 1 and 2 are closed: `layoutGraph` skips malformed link entries, and `test/view-contract.test.js` pins the layout guarantees. Finding 4 is closed by a layout width test. Finding 3 remains open as plan item P3 of [the clean-room block](../clean/views-and-extensions/plan.md); 5 and 6 are environmental.
 
 ## Not reviewed
 

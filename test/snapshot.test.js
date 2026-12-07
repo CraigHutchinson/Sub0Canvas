@@ -149,3 +149,52 @@ test('bounded snapshots evict unavailable revisions and admit replacements', { s
         fs.rmSync(dir, { recursive: true, force: true });
     }
 });
+
+test('a snapshot titles a merge by the change it merges and can end with the uncommitted worktree', { skip: !exe && 'sub0canvas is not built' }, () => {
+    const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'sub0canvas-worktree-'));
+    const git = (...args) => {
+        const result = spawnSync('git', ['-C', dir, '-c', 'user.name=Snapshot test', '-c', 'user.email=test@example.test', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' });
+        assert.equal(result.status, 0, result.stderr);
+    };
+    const write = (name, text) => fs.writeFileSync(path.join(dir, name), text);
+    const snapshot = (...flags) => {
+        const result = spawnSync(exe, ['snapshot', '--repo', dir, ...flags, '--', '.'], { encoding: 'utf8' });
+        assert.equal(result.status, 0, result.stderr);
+        const { docs, problems } = M.loadEntries(JSON.parse(result.stdout));
+        assert.deepEqual(problems, []);
+        return docs[0].turns;
+    };
+    const titles = (turns) => turns.at(-1).layers.commits.map((item) => item.title.replace(/^\S+ /, ''));
+    try {
+        git('init', '-q', '-b', 'main');
+        write('a.cpp', 'int base() { return 1; }\n');
+        git('add', '-A'); git('commit', '-qm', 'base');
+        git('checkout', '-qb', 'topic');
+        write('b.cpp', 'int topic() { return 2; }\n');
+        git('add', '-A'); git('commit', '-qm', 'add the topic function');
+        git('checkout', '-q', 'main');
+        git('merge', '-q', '--no-ff', '-m', 'Merge pull request #7 from someone/topic', '-m', 'Add the topic feature', 'topic');
+        git('checkout', '-qb', 'second');
+        write('c.cpp', 'int second() { return 3; }\n');
+        git('add', '-A'); git('commit', '-qm', 'add the second function');
+        git('checkout', '-q', 'main');
+        git('merge', '-q', '--no-ff', '-m', "Merge branch 'second'", 'second');
+        assert.deepEqual(titles(snapshot()), ['add the second function', 'Add the topic feature', 'base']);
+
+        assert.equal(snapshot('--worktree').length, 3, 'a clean worktree adds no turn');
+        write('a.cpp', 'int base() { return 10; }\n');
+        write('d.cpp', 'int untracked() { return 4; }\n');
+        fs.unlinkSync(path.join(dir, 'c.cpp'));
+        const turns = snapshot('--worktree');
+        assert.equal(turns.length, 4);
+        assert.deepEqual(Object.keys(turns.at(-1).files).sort(), ['a.cpp', 'b.cpp', 'd.cpp']);
+        assert.equal(titles(turns)[0], 'Uncommitted changes');
+        const changed = new Set(turns.at(-1).layers.commits[0].anchors.map((anchor) => anchor.path));
+        assert.deepEqual([...changed].sort(), ['a.cpp', 'd.cpp']);
+        assert.equal(turns.at(-2).files['a.cpp'].text, 'int base() { return 1; }\n');
+        assert.equal(turns.at(-1).files['a.cpp'].text, 'int base() { return 10; }\n');
+        assert.equal(spawnSync(exe, ['snapshot', '--repo', dir, '--worktree', '--rev', 'topic', '--', '.']).status, 2);
+    } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
+});

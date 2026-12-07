@@ -2,6 +2,8 @@
 // how many commits, what a read leaves alone, the held lock and the anchor rule. What the operations answer is test_review_commands' to check.
 #include "sub0platform/testing/check.hpp"
 #include "git_ref_document.hpp"
+#include "git_source.hpp"
+#include "sub0canvas/revision_index.hpp"
 #include "temp_repo.hpp"
 #include "test_support.hpp"
 
@@ -185,6 +187,39 @@ int main(int argc, char** argv)
         CHECK_EQ(cli("inbox --as agent/w --sub none --wait --timeout 60").code, 2);   // a bad request does not wait
         CHECK_EQ(cli("list --as agent/w --wait").code, 2);
         CHECK_EQ(cli("inbox --as agent/w --sub w --timeout 1").code, 2);
+    }
+    {   // a command-line anchor carries the block the revision index gives that line at HEAD, so a `blocks` subscription is delivered the comment
+        put(fs::path(repo.path()) / "calc.cpp", "int add(int a, int b)\n{\n    return a + b;\n}\n\nint sub(int a, int b)\n{\n    return a - b;\n}\n");
+        CHECK(repo.git("add calc.cpp"));
+        CHECK(repo.git("-c user.name=t -c user.email=t@example.test commit --quiet -m two"));
+        const app::GitSource source(repo.path());
+        RevisionIndex index(source);
+        const auto head = source.resolve("HEAD");
+        CHECK(head.has_value());
+        const auto sub = head ? index.named({"calc.cpp"}, *head, "sub") : decltype(index.named({}, "", ""))({});
+        CHECK(sub && sub->size() == 1);
+        if (sub && sub->size() == 1) {
+            const std::string subscribe = R"({"op":"subscribe","sub":"k","from":"now","query":{"blocks":[")" + sub->front() + R"("]}})";
+            CHECK_EQ(cli("--stdin --as agent/k", subscribe + "\n").code, 0);
+            CHECK_EQ(cli("comment --as person/owner --body elsewhere --anchor calc.cpp:3").code, 0);
+            CHECK(contains(cli("inbox --as agent/k --sub k").out, R"("counts":{"items":0,)"));
+            CHECK_EQ(cli("comment --as person/owner --body here --anchor calc.cpp:8").code, 0);
+            CHECK(contains(cli("inbox --as agent/k --sub k").out, R"("counts":{"items":1,)"));
+        }
+    }
+    {   // inbox and list report an anchored line where it is at HEAD now, and say when its text is gone
+        put(fs::path(repo.path()) / "calc.cpp", "// sums\n// and differences\nint add(int a, int b)\n{\n    return a + b;\n}\n\nint sub(int a, int b)\n{\n    return a - b;\n}\n");
+        CHECK(repo.git("add calc.cpp"));
+        CHECK(repo.git("-c user.name=t -c user.email=t@example.test commit --quiet -m three"));
+        const std::string moved = cli("inbox --as agent/k --sub k").out;
+        CHECK(contains(moved, R"("at":"calc.cpp:10")"));
+        CHECK(contains(moved, R"("outcome":"resolved")") && contains(moved, R"("reason":"shifted")"));
+        CHECK(contains(moved, "at calc.cpp:10: here"));
+        CHECK(repo.git("rm --quiet calc.cpp"));
+        CHECK(repo.git("-c user.name=t -c user.email=t@example.test commit --quiet -m gone"));
+        const std::string gone = cli("list --as agent/k").out;
+        CHECK(contains(gone, "at calc.cpp:8 (text gone): here"));
+        CHECK(contains(gone, R"("reason":"fileGone")"));
     }
     return finish();
 }

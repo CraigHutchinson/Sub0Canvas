@@ -610,6 +610,32 @@ test('shared context opens the exact document, turn, block and item', () => {
     viewer.destroy();
 });
 
+test('a shared link to an item id used twice in its layer stays closed as ambiguous', () => {
+    const browser = loadViewer();
+    const { host, part } = makeHost(browser);
+    const entries = readEntries(path.join(__dirname, '..', 'fixtures', 'demo'));
+    const turn2 = entries.find((entry) => entry.path.endsWith('layers/turn-2.json'));
+    const document = turn2.path.split('/layers/')[0];
+    const content = JSON.parse(turn2.text);
+    const [layer, items] = Object.entries(content.layers).find(([, includes]) => includes.length);
+    const id = items[0].id;
+    content.layers[layer].push({ ...items[0], title: 'second of the same id' });
+    content.layers.other = [{ ...items[0], title: 'the same id in another layer' }];
+    turn2.text = JSON.stringify(content);
+    const open = (item) => '#' + new URLSearchParams({ document, turn: '2', item });
+    browser.location = new URL('https://canvas.example/' + open(layer + '#' + id));
+    browser.history = { replaceState(_state, _title, url) { browser.location = new URL(url, browser.location); } };
+    const viewer = browser.S0CanvasViewer.mount(host, { route: browser.S0CanvasViewer.browserRoute(browser), demo: entries });
+    assert.equal(viewer.state.doc, null);
+    assert.match(part('centre').textContent, /Item ambiguous/);
+
+    browser.location.hash = open('other#' + id);
+    browser.dispatchEvent(new Event('hashchange'));
+    assert.equal(viewer.state.item, 'other#' + id);
+    assert.equal(viewer.state.centre, 'other');
+    viewer.destroy();
+});
+
 test('a shared live context closes when its selected item leaves the authorized cut', async (t) => {
     const browser = loadViewer();
     const { host, part } = makeHost(browser);
@@ -1493,4 +1519,73 @@ test('an archive pin link reopens the same document and an unavailable pin fails
     assert.equal(reopened.state.doc, null);
     assert.match(other.part('provider').textContent, /Pinned archive unavailable/);
     assert.equal(requested.at(-1), 'missing');
+});
+
+const planRoute = () => ({ read: () => '#turn=1&page=review-plan%2Fplan', replace() {}, subscribe() {} });
+
+test('S15: a host without the graph layout draws a graph view as a list and says so', () => {
+    const browser = loadViewer();
+    delete browser.S0CanvasGraph;
+    vm.runInContext(fs.readFileSync(require.resolve('../src/view.js'), 'utf8'), browser);
+    const { host, part } = makeHost(browser);
+    const viewer = browser.S0CanvasViewer.mount(host, { demo: graphEntries(), extensions: [graphFixture.extension], route: planRoute() });
+    assert.match(part('centre').textContent, /Renderer "graph@1" unavailable\. Showing a list\./);
+    assert.equal(part('centre').querySelector('[data-graph-node="code"]'), null);
+    viewer.destroy();
+});
+
+test('S18: a present badge shows a non-empty value and is hidden for an empty one', () => {
+    const browser = loadViewer();
+    const { host, part } = makeHost(browser);
+    const extension = structuredClone(graphFixture.extension);
+    for (const view of extension.views)
+        if (view.renderer === 'graph@1') view.badges = [{ field: 'data.owner', tone: 'neutral', when: 'present', label: 'Owner' }];
+    const entries = graphEntries().map((entry) => {
+        const turn = JSON.parse(entry.text);
+        for (const items of Object.values(turn.layers))
+            for (const item of items) {
+                if (item.id === 'code') item.data = { ...item.data, owner: 'kim' };
+                if (item.id === 'test') item.data = { ...item.data, owner: '' };
+            }
+        return { ...entry, text: JSON.stringify(turn) };
+    });
+    const viewer = browser.S0CanvasViewer.mount(host, { demo: entries, extensions: [extension], route: planRoute() });
+    const node = (id) => part('centre').querySelector('[data-graph-node="' + id + '"]');
+    assert.match(node('code').textContent, /Owner kim/);
+    assert.doesNotMatch(node('test').textContent, /Owner/);
+    viewer.destroy();
+});
+
+test('S26: a route naming a page no extension contributes says the page is unavailable', () => {
+    const browser = loadViewer();
+    const { host, part } = makeHost(browser);
+    const viewer = browser.S0CanvasViewer.mount(host, { demo: graphEntries(), extensions: [graphFixture.extension],
+        route: { read: () => '#turn=1&page=review-plan%2Fmissing', replace() {}, subscribe() {} } });
+    assert.equal(part('centre').querySelector('h1').textContent, 'Extension page unavailable');
+    viewer.destroy();
+});
+
+test('S32: a session pin keeps the displayed contributions until it is released', async () => {
+    const browser = loadViewer();
+    const { host, part } = makeHost(browser);
+    const frontier = JSON.stringify({ format: 'frontier-1', writers: [] });
+    let extensions = [graphFixture.extension];
+    const viewer = browser.S0CanvasViewer.mount(host, {
+        route: planRoute(), activity: true, providerPollMs: 0,
+        provider: {
+            manifest: async () => ({ documents: [{ id: 'plan', sequence: 1 }], frontier, extensions }),
+            changes: async () => ({ entries: [], next: null, frontier, extensions }),
+            document: async () => graphEntries(),
+            state: async () => ({ entries: [], touchIds: [] }),
+        },
+    });
+    await viewer.refreshProvider();
+    part('activity').querySelector('[data-action="pin-focus"]').click();
+    extensions = [];
+    await viewer.refreshProvider();
+    assert.ok(part('centre').querySelector('[data-graph-node="code"]'), 'the pinned view still shows the page');
+    part('activity').querySelector('[data-action="unpin-focus"]').click();
+    await viewer.refreshProvider();
+    assert.equal(part('centre').querySelector('h1').textContent, 'Extension page unavailable');
+    viewer.destroy();
 });

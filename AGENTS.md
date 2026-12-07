@@ -55,8 +55,8 @@ hold up on codebases of billions of lines.
   runner, the optional libgit2 adapter), `file_log` (the file `Log`), `browse_session`. The executable `sub0canvas` (`snapshot`, `history`, `browse`, `fold`, `view`, `review`, `scope`;
   `serve` is designed, not built). The optional Qt viewer `sub0canvas-desktop` (`SUB0CANVAS_BUILD_DESKTOP`).
 * `index.html`, `src/`: **the** Web viewer, the Canvas shell (no build step, no dependencies). Other pages are not products: `git-browser.html` (a spike,
-  removed by [one viewer](docs/sessions/viewer-consolidation.md) VC8), `fold-lab.html` (the folding lab), `wasm/outline.html` (the opt-in Wasm experiment),
-  `vscode-canvas-proof.html` (a fold-input sample, moving to `fixtures/` in VC3). `test/*.test.js`: the node tests of the viewer and the tools (ctest `test_viewer`).
+  removed by [one viewer](docs/sessions/viewer-consolidation.md) VC8), `fold-lab.html` (the folding lab), `wasm/outline.html` (the opt-in Wasm experiment).
+  `test/*.test.js`: the node tests of the viewer and the tools (ctest `test_viewer`).
 * `tools/`: the viewer's tools (`gen-fixtures`, `serve` and its routes `browse`, `event-provider`, `fold-lab`, `saved-views` with `view-catalog`; `vscode-fold`, `screenshots`, `scale-check`); `git-fixture.mjs` (the invented 200-commit repository, captured in
   `fixtures/git`); `check_modules.cmake` and `area_gate.cmake` (module boundaries and area gates, [docs/TESTING.md](docs/TESTING.md)); `mirror/` ([docs/MIRROR.md](docs/MIRROR.md), `npm run mirror -- <mode>`); `k0/` ([docs/K0.md](docs/K0.md), label `timing`, budgets and baselines in
   `perf/k0/`); `gold/` (the local-only extraction, output under `out/gold/`); `format/` (the format's content ids); `check_*.cmake` (the quick-tier rule checks).
@@ -213,5 +213,7 @@ assistant's local memory, a chat, a session card). When the owner gives a new st
   build identifiers stay lower-case: namespace `sub0canvas`, target `sub0canvas::sub0canvas`, headers `sub0canvas/*.hpp`, the CMake project name
   `sub0canvas`, `SUB0CANVAS_*` options, the npm package name. Do not rename those without the owner.
 * **Changes the squad consumes** go here first, are tagged, then reach Sub0Squad through a pull request there ([docs/INTEGRATION.md](docs/INTEGRATION.md)).
+* **Sub0Squad integration is parked** (owner, 2026-12-07) until the major Sub0Canvas work is in place, so that neither side reworks or churns: "we prefer full and
+  proper implementation". Do not open adoption work there. Sub0Squad builds from `main`, so list every breaking public change in INTEGRATION.md as it lands.
 * **Docs**: each fact has one home, and a brief links to it rather than copying it. Status lives only in RESUME and BACKLOG, never in a brief or in the
   document table above. Retire a document once its content is integrated; git keeps it.

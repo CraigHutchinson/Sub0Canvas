@@ -430,7 +430,6 @@ function createHttpProvider(url, { schema, fetch: request = globalThis.fetch } =
         state: (options) => call('state', options),
         live: (options) => call('live', options),
         transcript: (options) => call('transcript', options),
-        command: (options) => call('command', options),
     };
 }
 

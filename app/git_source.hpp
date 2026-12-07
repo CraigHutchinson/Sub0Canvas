@@ -28,6 +28,8 @@ struct GitEntry {
     bool folder = false;
 };
 
+/// Not thread-safe: its const questions record commands and cache answers, so call one instance from one thread at a time. Threads that must ask at the same
+/// time each open their own.
 class GitSource final : public DocumentSource
 {
 public:

@@ -1,4 +1,5 @@
 #include "file_log.hpp"
+#include "event_log_codec.hpp"
 #include "scope_dir.hpp"
 
 #include "json_util.hpp"   // the library's one JSON writer and reader (CMake gives the app lib/src on its include path)
@@ -86,30 +87,22 @@ struct Scanned
 std::expected<Scanned, std::string> scanText(std::string_view text, std::vector<Event>* records = nullptr)
 {
     Scanned out;
-    std::size_t pos = 0;
-    std::size_t lineNumber = 1;
-    bool first = true;
-    while (pos < text.size()) {
-        const std::size_t nl = text.find('\n', pos);
-        if (nl == std::string::npos) break;   // no newline: a torn write, whatever it holds
-        const std::string_view line{text.data() + pos, nl - pos};
-        if (first) {
-            auto h = parseHeader(line);
-            if (!h) return std::unexpected(h.error());
-            out.header = std::move(*h);
-            first = false;
-        } else {
-            auto event = parseEvent(line);
-            if (!event) return std::unexpected(std::format("line {}: {}", lineNumber, event.error()));
-            if (records) records->push_back(std::move(*event));
-            else out.offsets.push_back(pos);
-        }
-        pos = nl + 1;
-        ++lineNumber;
+    const std::size_t lastNewline = text.rfind('\n');
+    out.whole = lastNewline == std::string_view::npos ? 0 : lastNewline + 1;   // what follows is a torn write, whatever it holds
+    out.torn = text.size() - out.whole;
+    if (out.whole == 0) {
+        if (out.torn != 0) return std::unexpected("the header line is torn: not a log");   // a file that never got a whole header line
+        return out;
     }
-    out.whole = pos;
-    out.torn = text.size() - pos;
-    if (first && out.torn != 0) return std::unexpected("the header line is torn: not a log");   // a file that never got a whole header line
+    const std::size_t headerEnd = text.find('\n') + 1;
+    auto header = parseHeader(text.substr(0, headerEnd - 1));
+    if (!header) return std::unexpected(header.error());
+    out.header = std::move(*header);
+    auto events = parseEventLines(text.substr(headerEnd, out.whole - headerEnd), 2);
+    if (!events) return std::unexpected(events.error());
+    if (records) *records = std::move(*events);
+    else
+        for (std::size_t pos = headerEnd; pos < out.whole; pos = text.find('\n', pos) + 1) out.offsets.push_back(pos);
     return out;
 }
 
@@ -200,27 +193,42 @@ std::expected<FileLog, std::string> FileLog::openImpl(const std::filesystem::pat
 
 void FileLog::append(const Event& e)
 {
-    if (!error_.empty()) return;
-    if (!out_.is_open()) { error_ = "the log was opened for reading only"; return; }
-    const std::string line = eventJson(e) + "\n";
-    out_.write(line.data(), static_cast<std::streamsize>(line.size()));
+    // The seam returns nothing, so a refusal is kept too: a log that skipped one event and went on would hold a silent gap.
+    if (const auto written = appendBatch({&e, 1}); !written && error_.empty()) error_ = written.error();
+}
+
+std::expected<void, std::string> FileLog::appendBatch(std::span<const Event> events)
+{
+    if (!error_.empty()) return std::unexpected(error_);
+    if (!out_.is_open()) return std::unexpected("the log was opened for reading only");
+    std::string bytes;
+    std::vector<std::uint64_t> starts;
+    for (const Event& e : events) {
+        auto line = eventLine(e);
+        if (!line) return std::unexpected(line.error());
+        starts.push_back(end_ + bytes.size());
+        bytes += *line;
+    }
+    out_.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
     out_.flush();
-    if (!out_) { error_ = std::format("cannot append to {}", path_.string()); return; }
-    offsets_.push_back(end_);
-    end_ += line.size();
+    if (!out_) {
+        error_ = std::format("cannot append to {}", path_.string());
+        return std::unexpected(error_);
+    }
+    offsets_.insert(offsets_.end(), starts.begin(), starts.end());
+    end_ += bytes.size();
+    return {};
 }
 
 std::vector<Event> FileLog::since(std::uint64_t from) const
 {
-    std::vector<Event> events;
-    if (from >= offsets_.size()) return events;
+    if (from >= offsets_.size()) return {};
     std::ifstream in(path_, std::ios::binary);
-    if (!in) return events;
+    if (!in) return {};
+    std::string tail(end_ - offsets_[from], '\0');
     in.seekg(static_cast<std::streamoff>(offsets_[from]));
-    std::string line;
-    for (std::uint64_t i = from; i < offsets_.size() && std::getline(in, line); ++i)
-        if (auto e = parseEvent(line)) events.push_back(std::move(*e));   // every line was parsed when the file was scanned or appended
-    return events;
+    if (!in.read(tail.data(), static_cast<std::streamsize>(tail.size()))) return {};
+    return parseEventLines(tail).value_or(std::vector<Event>{});   // every line was parsed when the file was scanned or appended
 }
 
 }  // namespace sub0canvas::app

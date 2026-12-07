@@ -65,8 +65,13 @@ The handler is built with the **actor** it acts as (`person/<name>`, `agent/<nam
   worktree revision is not built yet, V0).
 
 **As built:** `Store::putItem`; keys are `rv-` and the first 12 hex digits of that content id (short enough to retype; a clash within one document is not
-expected, and a request's `key` overrides it). The command line leaves the anchor's **block id empty**: it does not build a revision index yet, so a `blocks`
-subscription does not match a comment made from the command line, while a `paths` one does.
+expected, and a request's `key` overrides it). The command line takes the anchor's block id from a revision index of the file at `HEAD`, so a `blocks`
+subscription matches; that replay took about 0.15 s on this repository's files with up to 57 commits (2026-12-07, Linux, GCC 15). A round on a clone of
+this repository (comment, inbox, edit and commit, reply, state, acknowledge) worked. Its one finding, that `inbox` and `list` reported the line the anchor was
+made at, is fixed: on the command line both place each anchor at `HEAD` through the shared resolver (`ReviewCommands::placeWith`). `at` and the summary
+line move with the text (`(text gone)` when nothing of it is left, with the made line), a detailed item adds the resolution as `placement`
+([resolver.hpp](../lib/include/sub0canvas/resolver.hpp)), and `anchor` stays as made. Placement replays each anchored file once per command, so a page
+that spans many files costs that much per file; it reads commits only, not the working tree.
 
 ## 4. Writers
 
@@ -98,7 +103,8 @@ and the fixed commit identity are the contract's. Sub0Canvas's own part:
 **As built** (`app/git_ref_log`, `app/git_ref_document`; `test_git_ref_log`, and `test_fabric_contract`, which runs Sub0Fabric's own contract suite, event
 and frontier vectors and name rules against this code): the commit identity `sub0fabric <tool@sub0fabric.invalid>` is passed in the environment. A reply or
 state change on an item that the private store holds goes to the private store too, so nothing public refers to a private item. A segment's events are read and
-written by `app/event_log_codec`; `FileLog` does not use it yet ([package 03](sessions/agent-review/03-log-contract.md)). `sub0canvas_io` links Sub0Platform
+written by `app/event_log_codec`, which `FileLog` uses too; `FileLog::appendBatch` is the contract's atomic batch (crash atomicity `prefix`). Sub0Fabric's
+table of implementations (contract section 8) does not list `FileLog`'s batch yet. `sub0canvas_io` links Sub0Platform
 for `FileLock`; the library does not.
 
 ## 6. Acknowledgement with several writers

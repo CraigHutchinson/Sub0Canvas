@@ -118,7 +118,7 @@ using Scope = std::vector<std::string>;
 }
 
 /// A source of revisioned documents. Contract: pure reads, deterministic for a given repository state, safe to call repeatedly; no method throws for a
-/// missing object (that is `unknown`).
+/// missing object (that is `unknown`). An implementation may cache behind its const methods, so call one instance from one thread at a time.
 class DocumentSource
 {
 public:

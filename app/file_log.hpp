@@ -13,6 +13,7 @@
 #include <expected>
 #include <filesystem>
 #include <fstream>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -33,7 +34,8 @@ struct FileLogHeader
 
 /// An append-only event log in a file. Opening an existing file reads it (discarding a torn tail); opening a missing or empty one writes the header. `append`
 /// writes one line and flushes it to the operating system (not to disk: durability beyond that is the caller's policy). A failed write is not thrown from
-/// `append` (the seam returns void): it sets `error()`, and nothing more is written after it.
+/// `append` (the seam returns void): it sets `error()`, and nothing more is written after it. Crash atomicity (Fabric L11): `prefix` - a crash can keep
+/// the first events of a batch, each whole, and the torn-tail rule drops the one cut short.
 class FileLog final : public Log
 {
 public:
@@ -53,6 +55,9 @@ public:
     FileLog& operator=(FileLog&&) noexcept = default;
 
     void append(const Event& e) override;
+    /// Writes the events as one write, or none of them: the error says why (a read-only log, an earlier failure, an event whose JSON holds a newline, or a
+    /// failed write). Only a failed write stops the log (`error()`); a refused batch leaves it usable (Fabric L7, L10).
+    [[nodiscard]] std::expected<void, std::string> appendBatch(std::span<const Event> events);
     [[nodiscard]] std::vector<Event> since(std::uint64_t from) const override;
     [[nodiscard]] std::uint64_t size() const override { return offsets_.size(); }
 

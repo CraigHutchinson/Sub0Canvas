@@ -209,6 +209,9 @@ function mountCanvasViewer(host, options = {}) {
             state.file = resolved.block.path;
         }
         if (p.has('item')) {
+            // Two items of one layer with the same id share a key: opening either would be a guess.
+            if (Object.keys(turn().layers).some((layer) => layerItems(layer).filter((it) => M.itemKey(layer, it) === state.item).length > 1))
+                return 'Item ambiguous';
             const selected = findItem(state.item);
             if (!selected || selected.virtual || (p.has('centre') && state.centre !== 'code' && state.centre !== selected.layer))
                 return 'Item unavailable';
@@ -541,8 +544,8 @@ function mountCanvasViewer(host, options = {}) {
                 const turn = doc.turns[i];
                 if (target.item) {
                     for (const [layer, items] of Object.entries(turn.layers)) {
-                        const found = items.find((item) => item.id === target.item || M.itemKey(layer, item) === target.item);
-                        if (found) matches.push({ ...documentView(), docIdx, turn: turn.turn, centre: layer, item: M.itemKey(layer, found) });
+                        for (const found of items.filter((item) => item.id === target.item || M.itemKey(layer, item) === target.item))
+                            matches.push({ ...documentView(), docIdx, turn: turn.turn, centre: layer, item: M.itemKey(layer, found) });
                     }
                     if (matches.some((match) => match.docIdx === docIdx)) break;
                     continue;
