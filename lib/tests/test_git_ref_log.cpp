@@ -3,6 +3,8 @@
 #include "sub0platform/testing/check.hpp"
 #include "git_ref_document.hpp"
 #include "temp_repo.hpp"
+#include "sub0canvas/canvas_events.hpp"
+#include "sub0canvas/content_id.hpp"
 
 #include <filesystem>
 #include <string>
@@ -123,6 +125,39 @@ int main(int argc, char** argv)
         // A later batch pushes the same way: the ref only moves forward.
         CHECK(log.append(a, std::vector<Event>{event(a, 9, "nine")}).has_value());
         CHECK(repo.git("push --quiet \"" + remote + "\" " + spec));
+    }
+    {   // canvas edits and their texts stay in the private store, the texts survive git's garbage collection, and a refresh reads only what is new
+        auto document = app::GitRefDocument::open(repo.path(), "edits");
+        CHECK(document.has_value());
+        const auto writer = document->writer("person/p");
+        BodyStore& bodies = document->bodies();
+        const std::string before = "one\ntwo\n", after = "one\n2\n";
+        const auto edit = recordEdit("a.txt", before, after, "person/p", bodies);
+        CHECK(edit.has_value() && edit->base == contentId(before) && !edit->ops.empty());
+        const auto made = recordEdit("b.txt", std::nullopt, std::string("no end"), "person/p", bodies);
+        CHECK(made.has_value() && made->ops.empty());
+        Event first = event(*writer, 1, "a.txt", std::string{kCanvasEditKind}), second = event(*writer, 2, "b.txt", std::string{kCanvasEditKind});
+        first.payload = canvasEditJson(*edit);
+        second.payload = canvasEditJson(*made);
+        CHECK(document->replay().has_value());
+        CHECK(document->append(*writer, {first}, false).has_value());
+        const auto one = document->refresh();
+        CHECK(one.has_value() && one->size() == 1 && one->front() == first);
+        CHECK(document->append(*writer, {second, event(*writer, 3, "shared")}, false).has_value());
+        const auto two = document->refresh();
+        CHECK(two.has_value() && two->size() == 2);
+        CHECK(document->refresh()->empty());
+        CHECK_EQ(subjects(*app::GitRefLog(repo.path(), document->shared().prefix()).read()), (Strings{"shared"}));   // never pushed
+        CHECK(repo.git("gc --prune=now --quiet"));
+        CHECK(bodies.get(edit->base) == before);
+        CHECK(bodies.get(made->result) == std::string("no end"));
+        CHECK(!bodies.get(edit->result).has_value());                        // the operations make it; it was never kept
+        CHECK(!bodies.get("HEAD").has_value());                              // a content id, not a revision
+        Event unheld = event(*writer, 4, "c.txt", std::string{kCanvasEditKind});
+        CanvasEdit lost = *edit;
+        lost.base = contentId("never kept");
+        unheld.payload = canvasEditJson(lost);
+        CHECK(!document->append(*writer, {unheld}, false).has_value());       // an edit whose text is not held is refused
     }
     return finish();
 }

@@ -16,12 +16,6 @@ namespace sub0canvas {
 
 // ---- the pin and positions --------------------------------------------------------------------------------------------------------------------------------
 
-int Pin::revisionOf(std::string_view path) const
-{
-    if (const auto it = overrides.find(path); it != overrides.end()) return it->second;
-    return sealed ? 0 : base;
-}
-
 bool inScope(const std::set<std::string, std::less<>>& prefixes, std::string_view path)
 {
     if (prefixes.empty()) return true;
@@ -31,20 +25,24 @@ bool inScope(const std::set<std::string, std::less<>>& prefixes, std::string_vie
 Pin pinAtTip(const Canvas& canvas, const std::set<std::string, std::less<>>& prefixes)
 {
     Pin pin;
-    pin.sealed = true;
     for (const std::string& path : canvas.paths()) {
         if (!inScope(prefixes, path)) continue;
         const int rev = canvas.revision(path);
-        pin.overrides[path] = rev;
-        pin.base = std::max(pin.base, rev);
+        pin.texts[path] = {canvas.textId(path, rev), rev};
     }
     return pin;
 }
 
+int revisionAtPin(const Canvas& canvas, const Pin& pin, const std::string& path)
+{
+    const auto it = pin.texts.find(path);
+    return it == pin.texts.end() ? 0 : canvas.revisionWith(path, it->second.textId, it->second.revision);
+}
+
 std::optional<std::string> textAtPin(const Canvas& canvas, const Pin& pin, const std::string& path)
 {
-    const int rev = pin.revisionOf(path);
-    if (rev < 1 || !canvas.has(path) || rev > canvas.revision(path)) return std::nullopt;
+    const int rev = revisionAtPin(canvas, pin, path);
+    if (rev < 1) return std::nullopt;
     return canvas.textAt(path, rev);
 }
 
@@ -55,6 +53,7 @@ Position currentPosition(const Canvas& canvas, const Store& store, const BlockIn
     p.indexEvents = index != nullptr ? index->events().size() : 0;
     p.storeHead = store.head();
     p.storeEvents = store.eventCount();
+    p.seen = store.frontier();
     return p;
 }
 
@@ -159,6 +158,10 @@ void readPosition(simdjson::ondemand::value v, Position& p)
         else if (k == "indexEvents") p.indexEvents = fv.get_uint64();
         else if (k == "storeHead") p.storeHead = fv.get_uint64();
         else if (k == "storeEvents") p.storeEvents = fv.get_uint64();
+        else if (k == "frontier") {
+            auto seen = Frontier::fromJson(std::string_view(fv.raw_json()));
+            if (seen) p.seen = std::move(*seen);
+        }
     }
 }
 
@@ -171,10 +174,12 @@ std::string viewJson(const ViewRecord& v)
     w.key("owner");
     writeWriter(w, v.owner);
     w.kv("label", v.label).kv("state", toString(v.state));
-    w.key("pin").beginObject().kv("base", v.pin.base).kvBool("sealed", v.pin.sealed).key("overrides").beginObject();
-    for (const auto& [path, rev] : v.pin.overrides) w.kv(path, rev);
-    w.endObject().endObject();
-    w.kvRaw("position", positionJson(v.position));
+    w.key("pin").beginObject();
+    for (const auto& [path, pinned] : v.pin.texts) w.key(path).beginObject().kv("id", pinned.textId).kv("revision", pinned.revision).endObject();
+    w.endObject();
+    std::string position = positionJson(v.position);   // the record keeps the cut that the answers leave out
+    position.pop_back();
+    w.kvRaw("position", position + ",\"frontier\":" + v.position.seen.toJson() + "}");
     w.key("scope");
     writeScope(w, v.scope);
     w.kv("detail", toString(v.detail));
@@ -212,15 +217,13 @@ std::expected<ViewRecord, std::string> parseViewRecord(std::string_view text)
                 else if (k == "state") v.state = json::toString(fv) == "unpinned" ? PinState::unpinned : PinState::pinned;
                 else if (k == "pin") {
                     for (auto pf : fv.get_object()) {
-                        const std::string_view pk = json::keyOf(pf);
-                        auto pv = pf.value();
-                        if (pk == "base") v.pin.base = static_cast<int>(pv.get_int64());
-                        else if (pk == "sealed") v.pin.sealed = pv.get_bool();
-                        else if (pk == "overrides")
-                            for (auto of : pv.get_object()) {
-                                const std::string path{json::keyOf(of)};
-                                v.pin.overrides[path] = static_cast<int>(of.value().get_int64());
-                            }
+                        PinnedText& pinned = v.pin.texts[std::string{json::keyOf(pf)}];
+                        for (auto of : pf.value().get_object()) {
+                            const std::string_view ok = json::keyOf(of);
+                            auto ov = of.value();
+                            if (ok == "id") pinned.textId = json::toString(ov);
+                            else if (ok == "revision") pinned.revision = static_cast<int>(ov.get_int64());
+                        }
                     }
                 } else if (k == "position") readPosition(fv.value(), v.position);
                 else if (k == "scope") readScope(fv.value(), v.scope);
@@ -437,6 +440,15 @@ std::string applyHunks(const std::string& oldText, const std::vector<LineHunk>& 
     return joinLines(out);
 }
 
+CanvasOp opFor(const LineHunk& hunk)
+{
+    CanvasOp op;
+    if (hunk.baseTo >= hunk.baseFrom) { op.kind = CanvasOp::Kind::replaceLines; op.from = hunk.baseFrom; op.to = hunk.baseTo; }
+    else { op.kind = CanvasOp::Kind::insertAfter; op.from = hunk.baseFrom - 1; }
+    op.text = scan::joinLines(hunk.after);
+    return op;
+}
+
 // ---- scratch ----------------------------------------------------------------------------------------------------------------------------------------------
 
 std::expected<ReplyApplied, std::string> FileScratch::stage(const CanvasReply& reply, const ApplyOptions& options, const BaseText& base)
@@ -499,7 +511,7 @@ std::string pinFingerprint(const Canvas& canvas, const Pin& pin, const std::set<
         if (!inScope(prefixes, path)) continue;
         const auto text = textAtPin(canvas, pin, path);
         if (!text) continue;
-        manifest += std::format("{}\x01{}\x01{}\n", path, pin.revisionOf(path), contentId(*text));
+        manifest += std::format("{}\x01{}\n", path, contentId(*text));
     }
     return contentId(manifest);
 }
@@ -513,14 +525,15 @@ Delta makeDelta(const DeltaSources& src, const Pin& since, const Position& from,
     Delta d;
     d.from = from;
     if (src.canvas != nullptr && src.store != nullptr) d.to = currentPosition(*src.canvas, *src.store, src.index);
-    if (src.canvas != nullptr && d.to.generation != from.generation) {
+    if (src.canvas != nullptr) {
         const Canvas& canvas = *src.canvas;
         std::unordered_map<std::string, std::vector<const CanvasLogEntry*>> logged;
         for (const CanvasLogEntry& e : canvas.log()) logged[e.path].push_back(&e);
         for (const std::string& path : canvas.paths()) {
             if (!inScope(scope, path)) continue;
-            const int cur = canvas.revision(path), fr = since.revisionOf(path);
+            const int cur = canvas.revision(path), fr = revisionAtPin(canvas, since, path);
             if (fr == cur) continue;
+            if (const auto was = since.texts.find(path); was != since.texts.end() && was->second.textId == canvas.textId(path, cur)) continue;
             FileDelta fd;
             fd.path = path;
             fd.fromRevision = fr;
@@ -544,6 +557,13 @@ Delta makeDelta(const DeltaSources& src, const Pin& since, const Position& from,
                     if (steps) s.hunks = diffLines(e->revision > 1 ? canvas.textAt(path, e->revision - 1) : std::string{}, canvas.textAt(path, e->revision));
                     fd.steps.push_back(std::move(s));
                 }
+            d.files.push_back(std::move(fd));
+        }
+        for (const auto& [path, pinned] : since.texts) {
+            if (!inScope(scope, path) || canvas.has(path)) continue;
+            FileDelta fd;   // the canvas no longer has it
+            fd.path = path;
+            fd.fromRevision = pinned.revision;
             d.files.push_back(std::move(fd));
         }
     }

@@ -1,4 +1,5 @@
 #include "sub0canvas/canvas.hpp"
+#include "sub0canvas/content_id.hpp"
 
 #include "json_util.hpp"
 #include "reply_rows.hpp"
@@ -47,7 +48,7 @@ std::optional<CanvasChangeSpan> CanvasLogEntry::rebase(int& first, int& last) co
 
 void Canvas::addFile(const std::string& path, std::string text)
 {
-    files_[path].revisions = {std::move(text)};
+    files_[path] = File{{std::move(text)}, {}};
     log_.erase(std::remove_if(log_.begin(), log_.end(), [&](const CanvasLogEntry& e) { return e.path == path; }), log_.end());
 }
 
@@ -58,6 +59,26 @@ std::string Canvas::textAt(const std::string& path, int rev) const
 {
     const auto it = files_.find(path);
     return it == files_.end() || rev < 1 || rev > static_cast<int>(it->second.revisions.size()) ? std::string{} : it->second.revisions[static_cast<std::size_t>(rev) - 1];
+}
+
+std::string Canvas::textId(const std::string& path, int revision) const
+{
+    const auto it = files_.find(path);
+    if (it == files_.end() || revision < 1 || revision > static_cast<int>(it->second.revisions.size())) return {};
+    const File& file = it->second;
+    if (file.ids.size() < file.revisions.size()) file.ids.resize(file.revisions.size());
+    std::string& id = file.ids[static_cast<std::size_t>(revision) - 1];
+    if (id.empty()) id = contentId(file.revisions[static_cast<std::size_t>(revision) - 1]);
+    return id;
+}
+
+int Canvas::revisionWith(const std::string& path, std::string_view wanted, int hint) const
+{
+    if (wanted.empty()) return 0;
+    if (textId(path, hint) == wanted) return hint;
+    for (int at = has(path) ? revision(path) : 0; at > 0; --at)
+        if (textId(path, at) == wanted) return at;
+    return 0;
 }
 
 TxResult Canvas::apply(const Transaction& tx)

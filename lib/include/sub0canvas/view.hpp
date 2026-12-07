@@ -31,33 +31,41 @@ namespace sub0canvas {
 
 // ---- the pin ----------------------------------------------------------------------------------------------------------------------------------------------
 
-/// The revision set a view reads at (VIEWS.md section 6, decision 1): `base` is the revision every path is read at, `overrides` names a path's own revision.
-/// A canvas keeps a revision per file, so `pinAtTip` records one override per file in scope and a `sealed` pin: a path with no entry is then ABSENT (a file
-/// born after the pin). A single-file document is simply `{base: r}`.
+/// One file as a pin holds it: the text by its content id, which another process can find again, and the revision it had in the canvas that was pinned,
+/// which says where its history starts when that canvas still numbers it so.
+struct PinnedText
+{
+    std::string textId;
+    int revision = 0;
+    bool operator==(const PinnedText&) const = default;
+};
+
+/// The texts a view reads at (VIEWS.md section 6, decision 1). A path with no entry is ABSENT at the pin (a file born after it).
 struct Pin
 {
-    int base = 0;
-    std::map<std::string, int, std::less<>> overrides;
-    bool sealed = false;   ///< true: a path with no override does not exist at this pin
-    /// The revision `path` is read at; 0: absent at this pin.
-    [[nodiscard]] int revisionOf(std::string_view path) const;
+    std::map<std::string, PinnedText, std::less<>> texts;
     bool operator==(const Pin&) const = default;
 };
 
-/// The pin at the tip: every file of the canvas whose path starts with one of `prefixes` (any file when empty) at its current revision; `base` is the highest.
+/// The pin at the tip: every file of the canvas whose path starts with one of `prefixes` (any file when empty), at its current text.
 [[nodiscard]] Pin pinAtTip(const Canvas& canvas, const std::set<std::string, std::less<>>& prefixes = {});
 
-/// The text of `path` at the pin, or nullopt when the file is absent at it.
+/// The revision of `path` in this canvas that holds the pinned text; 0 when the pin has no such file, or this canvas no longer holds that text.
+[[nodiscard]] int revisionAtPin(const Canvas& canvas, const Pin& pin, const std::string& path);
+
+/// The text of `path` at the pin; nullopt when the file is absent at it, or the pinned text is no longer held (`pin.texts` says which).
 [[nodiscard]] std::optional<std::string> textAtPin(const Canvas& canvas, const Pin& pin, const std::string& path);
 
 /// True when `path` starts with one of `prefixes` (or `prefixes` is empty).
 [[nodiscard]] bool inScope(const std::set<std::string, std::less<>>& prefixes, std::string_view path);
 
 /// Where a view stood when it last answered: the query layer's `at` (docs/QUERY.md section 1). For a canvas, `generation` is the sum of its files' revisions
-/// (it grows by one for every accepted transaction and every new file).
+/// (it grows by one for every accepted transaction and every new file). `seen` is the cut of the store's events: unlike `storeHead`, it stays the same set
+/// when another writer's event arrives late. `positionJson` leaves it out, so an answer's size does not follow the number of writers.
 struct Position
 {
     std::uint64_t generation = 0, indexEvents = 0, storeHead = 0, storeEvents = 0;
+    Frontier seen{};
     bool operator==(const Position&) const = default;
 };
 /// The position of a document now. `index` may be null.
@@ -206,6 +214,8 @@ struct LineHunk
 [[nodiscard]] std::vector<LineHunk> diffLines(const std::string& oldText, const std::string& newText);
 /// `oldText` with only the hunks `chosen` applied (each must come from `diffLines(oldText, ...)`); lines end with a newline.
 [[nodiscard]] std::string applyHunks(const std::string& oldText, const std::vector<LineHunk>& chosen);
+/// The canvas operation that makes one hunk, in the old text's line numbers.
+[[nodiscard]] CanvasOp opFor(const LineHunk& hunk);
 
 // ---- scratch ----------------------------------------------------------------------------------------------------------------------------------------------
 
@@ -362,7 +372,7 @@ struct RenderedDelta
 /// Renders `delta` in `form` (nested: elided, compacted and full each carry the brief), degrading towards `brief` while it exceeds `budget.maxChars`.
 [[nodiscard]] RenderedDelta renderDelta(const Delta& delta, DeltaForm form, const DeltaBudget& budget, const Compactor& compactor, const CompactPolicy& policy);
 
-/// The content id of a pin's manifest over `paths` (each path, its revision and its text id): what a fork records, so a checkpoint that no longer matches is reported.
+/// The content id of a pin's manifest over `paths` (each path and the id of the text read there): what a fork records, so a checkpoint that no longer matches is reported.
 [[nodiscard]] std::string pinFingerprint(const Canvas& canvas, const Pin& pin, const std::set<std::string, std::less<>>& prefixes);
 
 /// The first change since `baseRevision` of `path` that overlaps lines `from..to` of that revision, by the canvas's own rule (a span wholly before shifts, wholly after

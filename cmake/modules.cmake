@@ -62,7 +62,7 @@ sub0canvas_module(view_definition
 sub0canvas_module(replies
   SOURCES skeleton.cpp edits.cpp canvas.cpp turn_control.cpp
   HEADERS skeleton.hpp edits.hpp canvas.hpp turn_control.hpp reply_rows.hpp
-  DEPENDS folding blocks support
+  DEPENDS folding blocks support content
   TESTS test_edits test_canvas_model test_replies test_turn_control test_views
   TEST_DEPENDS identity
   BENCH "applyReply")
@@ -122,8 +122,8 @@ sub0canvas_module(query
   BENCH "query ")
 
 sub0canvas_module(review
-  SOURCES anchor.cpp resolver.cpp claims.cpp view.cpp session.cpp scope_removal.cpp
-  HEADERS anchor.hpp resolver.hpp claims.hpp view.hpp session.hpp scope_removal.hpp
+  SOURCES anchor.cpp resolver.cpp claims.cpp view.cpp session.cpp canvas_events.cpp scope_removal.cpp
+  HEADERS anchor.hpp resolver.hpp claims.hpp view.hpp session.hpp canvas_events.hpp scope_removal.hpp
   DEPENDS identity layers log store history git replies folding support
   TESTS test_claims test_resolver test_views_sessions test_scope_removal
   BENCH "claims " "resolver " "session ")

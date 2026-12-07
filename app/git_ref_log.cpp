@@ -159,7 +159,7 @@ std::expected<RefTips, std::string> GitRefLog::tips() const
     return tips;
 }
 
-std::expected<void, std::string> GitRefLog::append(const WriterId& writer, std::span<const Event> batch)
+std::expected<void, std::string> GitRefLog::append(const WriterId& writer, std::span<const Event> batch, const std::set<std::string>& blobs)
 {
     if (batch.empty()) return {};
     std::string records;
@@ -195,8 +195,18 @@ std::expected<void, std::string> GitRefLog::append(const WriterId& writer, std::
     if (!recordsBlob) return std::unexpected(recordsBlob.error());
     const auto headerBlob = writeObject(repo_, "hash-object -w --stdin --no-filters", w.take());
     if (!headerBlob) return std::unexpected(headerBlob.error());
+    std::string entries;
+    if (!blobs.empty()) {
+        for (const std::string& id : blobs) {
+            if (!isOid(id)) return std::unexpected("refused: a body is not an object id");
+            entries += std::format("100644 blob {0}\t{0}\n", id);
+        }
+        const auto bodies = writeObject(repo_, "mktree", entries);   // refuses an object the repository does not hold
+        if (!bodies) return std::unexpected("refused: a body of this batch is not held");
+        entries = std::format("040000 tree {}\tbodies\n", *bodies);
+    }
     const auto tree = writeObject(repo_, "mktree",
-                                  std::format("100644 blob {}\trecords.ndjson\n100644 blob {}\tsegment.json\n", *recordsBlob, *headerBlob));
+                                  entries + std::format("100644 blob {}\trecords.ndjson\n100644 blob {}\tsegment.json\n", *recordsBlob, *headerBlob));
     if (!tree) return std::unexpected(tree.error());
     std::string commitArgs = "commit-tree " + *tree + " -m \"log batch\"";
     if (!parent.empty()) commitArgs += " -p " + parent;
@@ -259,6 +269,42 @@ std::expected<std::vector<StreamRecord>, std::string> GitRefLog::readAt(const Re
         const auto it = held.find(writer);
         if (consumed != 0 && (it == held.end() || consumed > it->second)) return std::unexpected("the cursor is ahead of the store");
     }
+    std::ranges::stable_sort(out, [](const StreamRecord& a, const StreamRecord& b) { return eventOrder(a.event, b.event) < 0; });
+    return out;
+}
+
+std::expected<std::vector<StreamRecord>, std::string> GitRefLog::readSince(const RefTips& tips, const RefTips& before) const
+{
+    std::vector<StreamRecord> out;
+    for (const auto& [ref, tip] : tips) {
+        const auto was = before.find(ref);
+        if (was != before.end() && was->second == tip) continue;
+        const std::string from = was == before.end() ? std::string{} : was->second;
+        if (!from.empty() && !runGit(repo_, "merge-base --is-ancestor " + from + " " + tip))
+            return std::unexpected(std::format("damaged: {} no longer continues what was read", ref));
+        const auto chain = runGit(repo_, "rev-list --reverse " + tip + (from.empty() ? "" : " ^" + from));
+        if (!chain) return std::unexpected(std::format("damaged: {}: its history cannot be read", ref));
+        std::vector<std::string> requests;
+        const auto commits = lines(*chain);
+        for (const std::string_view c : commits) {
+            requests.push_back(std::string{c} + ":segment.json");
+            requests.push_back(std::string{c} + ":records.ndjson");
+        }
+        const auto files = catFiles(repo_, requests);
+        if (!files) return std::unexpected(files.error());
+        std::optional<std::uint64_t> next;
+        for (std::size_t i = 0; i < commits.size(); ++i) {
+            auto segment = parseSegment((*files)[2 * i], (*files)[2 * i + 1], std::string{commits[i]});
+            if (!segment) return std::unexpected(segment.error());
+            if (refOf(segment->writer) != ref) return std::unexpected(std::format("damaged: {} holds another writer's records", ref));
+            if (next && segment->first != *next) return std::unexpected(std::format("damaged: {}: commit {} does not continue the stream", ref, commits[i]));
+            std::uint64_t position = segment->first;
+            for (Event& e : segment->events) out.push_back({std::move(e), ++position});
+            next = position;
+        }
+    }
+    for (const auto& [ref, tip] : before)
+        if (!tips.contains(ref)) return std::unexpected(std::format("damaged: {} is gone", ref));
     std::ranges::stable_sort(out, [](const StreamRecord& a, const StreamRecord& b) { return eventOrder(a.event, b.event) < 0; });
     return out;
 }
