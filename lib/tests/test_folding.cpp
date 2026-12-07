@@ -206,6 +206,21 @@ int main()
             CHECK(renderFoldView(files[2].view).contains("outside.cpp"));
         }
     }
+    {   // A refused full-file request keeps its outcome and reports the grade the final budget pass left (folding/09, review of 2026-12-06).
+        const MemorySource::Files texts{{"a.py", "def f():\n    first = 1\n    return first\n"}};
+        const MemorySource source(texts);
+        for (const bool shared : {false, true}) {
+            FoldSpec spec{FoldLevel::signatures, {{"a.py", "f", FoldRequestKind::expand, {}}, {"a.py", "", FoldRequestKind::expand, {}}}};
+            spec.budget = 1;
+            if (shared) spec.workspaceBudget = 1;   // the file refuses the request; a workspace pass over it must keep that
+            spec.includeStructure = true;
+            const auto file = foldView(source, {{"worktree", "a.py"}}, spec).front();
+            CHECK(file.structure && file.structure->level == FoldLevel::line);
+            const auto result = file.structure ? file.structure->levelResult : std::nullopt;
+            CHECK(result && result->requested == FoldLevel::full && result->outcome == FoldLevelOutcome::budgetRefused &&
+                  result->effective == FoldLevel::line);
+        }
+    }
     {   // F3: one pinned source view, five levels, and scoped expand/detail requests.
         const std::string text = "int before;\n// #region core\nint compute() {\n"
                                  "    int value = 1;\n    value += 2;\n    return value;\n}\n// #endregion\nint after;\n";

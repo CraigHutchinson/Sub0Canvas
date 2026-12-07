@@ -14,35 +14,26 @@ Status: living. One ordered list of what is left; an item that is done leaves th
 
 Phase 2 is sequential (each slice is used before the next is built). The rest of phase 1 runs in parallel.
 
-## Edit-path performance and review follow-ups
+## Open review findings
 
-The remaining folding and outlining work is one package, in order: [sessions/folding/](sessions/folding/README.md).
+Every finding a review left open, in one place; a fixed one leaves this list. Fix the ones that need no decision before the next release.
 
-**Cost, to measure in the performance milestone:** the streaming guard recounts the file's lines for every SEARCH line on every network piece (`turn_control.cpp`;
-bench `bench-stream-guard-large-file`); `applyReply`, `applyWithinClaims` and the squad copy the whole canvas history on each reply, so long sessions slow down.
+| finding | source | next |
+|---|---|---|
+| The streaming guard recounts the file's lines for every SEARCH line on every network piece (`turn_control.cpp`; bench `bench-stream-guard-large-file`) | edit-path review | measure in the [performance milestone](#backbone-performance-acceptance) |
+| `applyReply`, `applyWithinClaims` and the squad copy the whole canvas history on each reply, so long sessions slow down | edit-path review | the same milestone |
+| `GitSource` used from several threads: its const `read` changes a cache (an inferred race, not reproduced) | edit-path review | review with a concurrent read case |
+| Sub0Squad has two copies of `leaf()` | review of 2026-12-04 | during adoption (item 2), use the provider's local names and the shared outline kind predicates |
+| Viewer rules S15, S18 (`present`), S26 and S32 have no viewer-level test | [clean-room plan](clean/views-and-extensions/plan.md) P10 | no decision needed |
+| The empty graph and the right edge of a graph carry one extra column gap | [view review](reviews/2026-12-05-view-specs-and-graph.md) 4, plan P9 | no decision needed |
+| A 100-deep containment chain draws a 3468 x 6200 px graph: the budget bounds nodes, not pixels | [view review](reviews/2026-12-05-view-specs-and-graph.md) 3, plan P3 | **owner decision**: a cap in `view-spec-1`, or the author's choice |
+| One item identity has two names (`id`, `key`) across projections; five writers repeat the item's members | [layer item plan](clean/layer-item/plan.md) P1, P2 | **owner decision** on the name, then consolidate |
+| The store accepts any `detailFormat` | [layer item plan](clean/layer-item/plan.md) P9 | **owner decision**: refuse, or declare the value open |
 
 **Not yet reviewed:** `joinContinuation`, `completeCutFile` and `endsInsideBlock`; the outline providers in depth; store and event replay; the review commands; the
-Wasm and Python bindings; `GitSource` used from several threads (its const `read` changes a cache: inferred race).
+Wasm and Python bindings.
 
-**Consumer rung, to check:** `test_consumer_mock_squad` (`CMakeLists.txt`) passes `CPM_Sub0Platform_SOURCE=${Sub0Platform_SOURCE_DIR}`. Configured by
-hand in a fresh directory with that value (the `cpp` subdirectory) the mock squad has no `Sub0Platform::sub0platform` target; the checkout's root works.
-Not yet run through ctest's full tier to see whether that path fails the same way.
-
-**Consumer follow-up from the 2026-12-04 review:** Sub0Squad has two copies of `leaf()`. During adoption, use the Canvas provider's local names
-and the shared outline kind predicates where the consumer handles the same Canvas nodes.
-
-## Backbone review, 2026-12-06
-
-Reviewed the recent Canvas rollout from `24c708a` through `2c3d2c5`. The review focused on fold results, exact viewer links, scoped anchor placement,
-link health, and provider identity. Two failures were reproduced on `2c3d2c5`. The 11 focused test groups passed, including the deterministic Sub0Perf gate. The two reproductions exercise cases outside those assertions.
-
-* **P2 — Fold level can describe the view before the final budget pass.** A one-byte budget, an explicit full expansion of a child and a subsequent refused full-file
-  request return a whole-file `line` row. The file's `levelResult.effective` still says `signatures` because budget materialization only updates results
-  with the `applied` outcome. Keep the `budgetRefused` outcome and recompute the effective grade from the final view.
-  [Folding follow-up](sessions/folding/09-summary-levels.md#review-follow-up-2026-12-06)
-* **P2 — Exact links accept duplicate item IDs within one layer.** A local bundle with two `review` items both named `finding` passes model validation.
-  Following a shared link for `review#finding` opens the first item. Require a unique match for the layer-and-item key and leave the requested target closed
-  when the key is ambiguous. [Front-door follow-up](sessions/canvas-front-door.md#review-follow-up-2026-12-06)
+The remaining folding and outlining work is one package, in order: [sessions/folding/](sessions/folding/README.md).
 
 ## Robust outlining: one outliner
 
@@ -156,7 +147,7 @@ is VC6 and VC7.
    and the Git browser page goes; FD4's durable pins, FD6 and FD10 follow VC6. F1, following a worker, is proved here on a fixture with no consumer. Forward only. [Deep links for sharing context](QUERY.md#shareable-viewer-context-links)
    name exact targets and carry verified archive pins. Durable live pins remain open. The mountable shell, keyed pane updates, and the E7/FD12 store query are built. The viewer receives snapshots, completed event cuts and growing text from fixtures. The native archive and live scope providers deliver filtered events and exact source snapshots. The native text feed is served from append-only channels. Captured transcript bodies can be opened from live and archived stores. Reuse integrity verification across pages of an immutable body while keeping authorization per request. Offline replay opens verified source and visible activity. Scoped source publications preserve same-turn versions in live, archived and offline reads. Recorded source receipts resolve older live follow targets directly. The Canvas-only F1a fixture exercises one native two-lane run from a waiting stream to offline replay. A persistent producer writer remains open. Offline replay includes archived bodies from visible saved transcripts. **Before F1 writes much data** (owner, 2026-12-02): capture every step and model call by default, and give recorded data a lifetime so scopes can be cleaned up ([brief](sessions/capture-and-lifetime.md): CL1 and CL2 first). **Owner (2026-12-02): keep it lean; the canvas store comes before other work; add post-run archiving** (CL5; the order is CL1, CL2, CL3, CL5). Of the items below it draws on 6
    (Fabric W4 and W7), 7 (V1a's page work, in part pulled forward) and 20 (E7).
-2. **The squad's adoption, what is owed** (its [canvas-backbone-adoption brief](https://github.com/CraigHutchinson/Sub0Squad/blob/main/docs/sessions/canvas-backbone-adoption.md); track both plans). Start consumer integration once the Sub0Canvas backbone backlog is near complete. On the squad's side, needing a real model: the short T0 comparison
+2. **Parked (owner, 2026-12-07) until the major Sub0Canvas work is in place. The squad's adoption, what is owed** (its [canvas-backbone-adoption brief](https://github.com/CraigHutchinson/Sub0Squad/blob/main/docs/sessions/canvas-backbone-adoption.md); track both plans). On the squad's side, needing a real model: the short T0 comparison
    (`half-written`, `undeclared-member`); [MOCK_SQUAD.md](MOCK_SQUAD.md) section 7 is the feed-back list.
    Done means: a real attempt's `layers/` opens in the viewer with *Trace across turns* following an issue by `id`, and README's table of fields beyond the basics says which fields the producer writes.
    Open on the squad side: its portal reading the `orchestration` layer, per-section write claims in the fork executor (B3); here, the viewer's F1.

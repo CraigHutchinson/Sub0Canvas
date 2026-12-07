@@ -610,6 +610,32 @@ test('shared context opens the exact document, turn, block and item', () => {
     viewer.destroy();
 });
 
+test('a shared link to an item id used twice in its layer stays closed as ambiguous', () => {
+    const browser = loadViewer();
+    const { host, part } = makeHost(browser);
+    const entries = readEntries(path.join(__dirname, '..', 'fixtures', 'demo'));
+    const turn2 = entries.find((entry) => entry.path.endsWith('layers/turn-2.json'));
+    const document = turn2.path.split('/layers/')[0];
+    const content = JSON.parse(turn2.text);
+    const [layer, items] = Object.entries(content.layers).find(([, includes]) => includes.length);
+    const id = items[0].id;
+    content.layers[layer].push({ ...items[0], title: 'second of the same id' });
+    content.layers.other = [{ ...items[0], title: 'the same id in another layer' }];
+    turn2.text = JSON.stringify(content);
+    const open = (item) => '#' + new URLSearchParams({ document, turn: '2', item });
+    browser.location = new URL('https://canvas.example/' + open(layer + '#' + id));
+    browser.history = { replaceState(_state, _title, url) { browser.location = new URL(url, browser.location); } };
+    const viewer = browser.S0CanvasViewer.mount(host, { route: browser.S0CanvasViewer.browserRoute(browser), demo: entries });
+    assert.equal(viewer.state.doc, null);
+    assert.match(part('centre').textContent, /Item ambiguous/);
+
+    browser.location.hash = open('other#' + id);
+    browser.dispatchEvent(new Event('hashchange'));
+    assert.equal(viewer.state.item, 'other#' + id);
+    assert.equal(viewer.state.centre, 'other');
+    viewer.destroy();
+});
+
 test('a shared live context closes when its selected item leaves the authorized cut', async (t) => {
     const browser = loadViewer();
     const { host, part } = makeHost(browser);

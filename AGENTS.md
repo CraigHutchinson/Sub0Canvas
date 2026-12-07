@@ -213,5 +213,7 @@ assistant's local memory, a chat, a session card). When the owner gives a new st
   build identifiers stay lower-case: namespace `sub0canvas`, target `sub0canvas::sub0canvas`, headers `sub0canvas/*.hpp`, the CMake project name
   `sub0canvas`, `SUB0CANVAS_*` options, the npm package name. Do not rename those without the owner.
 * **Changes the squad consumes** go here first, are tagged, then reach Sub0Squad through a pull request there ([docs/INTEGRATION.md](docs/INTEGRATION.md)).
+* **Sub0Squad integration is parked** (owner, 2026-12-07) until the major Sub0Canvas work is in place, so that neither side reworks or churns: "we prefer full and
+  proper implementation". Do not open adoption work there. Sub0Squad builds from `main`, so list every breaking public change in INTEGRATION.md as it lands.
 * **Docs**: each fact has one home, and a brief links to it rather than copying it. Status lives only in RESUME and BACKLOG, never in a brief or in the
   document table above. Retire a document once its content is integrated; git keeps it.
