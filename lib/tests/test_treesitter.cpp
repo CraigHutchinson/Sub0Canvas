@@ -529,5 +529,27 @@ def route(path):
         CHECK_EQ(defaultLanguages().detectRegion("shell", "ls\n"), std::string("bash"));
         CHECK_EQ(defaultLanguages().detectRegion("yml", "a: 1\n"), std::string("yaml"));
     }
+    {   // Deep nesting is read or reported, never a crash: the YAML grammar's own saved state once overran its buffer.
+        std::string items, keys;
+        for (int i = 0; i < 400; ++i) items += "- ";
+        for (int i = 0; i < 400; ++i) keys += std::string(static_cast<std::size_t>(i), ' ') + "k:\n";
+        for (const std::string& yaml : {items + "x\n", keys}) {
+            (void)defaultLanguages().outline("a.yaml", yaml, OutlineDetail::foldTargets);
+            (void)defaultLanguages().outline("a.md", "---\n" + yaml + "---\n\n```yaml\n" + yaml + "```\n", OutlineDetail::foldTargets);
+        }
+    }
+    {   // From review: where a body starts, two blocks on a line, comments between sections, and names written with quotes, breaks or prefixes.
+        const auto at = [](const char* path, const char* text, OutlineDetail detail = OutlineDetail::blocks) {
+            return shape(defaultLanguages().outline(path, text, detail).nodes);
+        };
+        CHECK_EQ(at("a.ps1", "function F(\n  $a,\n  $b\n) {\n  1\n}\nfunction global:G\n{\n  1\n}\n"), std::string("F 1-1-5-6;G 7-7-9-10;"));
+        CHECK_EQ(at("a.sh", "a() { echo; }; b() {\n  echo\n}\n"), std::string("a 1-1-1-1;"));
+        CHECK_EQ(at("a.ps1", "function A { 1 }; function B {\n  2\n}\n"), std::string("A 1-1-1-1;"));
+        CHECK_EQ(at("a.go", "func a() {}; func b() {\n}\n"), std::string("a 1-1-1-1;"));
+        CHECK_EQ(at("a.toml", "[a]\nx = 1\n\n# about b\n[ \"b\" . c ]\nz = 1\n", OutlineDetail::foldTargets), std::string("a 1-1-2-2;b.c 5-5-6-6;"));
+        CHECK_EQ(at("a.yaml", "a:\n  x: 1\n\n# about b\nb:\n  - name: &n first\n      continued\n    run: y\n", OutlineDetail::foldTargets),
+                 std::string("a 1-1-2-2;b 5-5-6-8 {first continued 6-6-7-8;};"));
+        CHECK_EQ(at("a.xml", "<r>\n  <e id=\"\">\n  </e>\n</r>\n", OutlineDetail::foldTargets), std::string("e 2-2-3-3;"));
+    }
     return finish();
 }

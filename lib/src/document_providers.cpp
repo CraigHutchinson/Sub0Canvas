@@ -182,18 +182,52 @@ void projectJson(TSParser*, const Tree& tree, std::string_view text, OutlineDeta
 
 // Data, as JSON: no identity blocks, and what spans more than one line under a name is something to fold.
 
-/// The last line of `node` that holds something: these grammars end a section after the blank lines that follow it.
+/// The last line of `node` that is its own: these grammars end a section after the blank lines that follow it, and after the comments that introduce
+/// the next one (those indented no further than the section itself).
 int writtenEnd(TSNode node, const std::vector<std::string_view>& lines)
 {
     int last = std::min(endLine(node), static_cast<int>(lines.size()));
-    while (last > lineOf(ts_node_start_point(node)) && trimmedLine(lines[static_cast<std::size_t>(last - 1)]).empty()) --last;
+    const auto column = ts_node_start_point(node).column;
+    while (last > lineOf(ts_node_start_point(node))) {
+        const auto line = lines[static_cast<std::size_t>(last - 1)];
+        const auto text = trimmedLine(line);
+        if (!text.empty() && !(text.starts_with('#') && line.size() - text.size() <= column)) break;
+        --last;
+    }
     return last;
 }
 
-std::string unquotedScalar(std::string_view text)
+/// A name written as a value: without its quotes, and on one line.
+std::string dataName(std::string_view text)
 {
     if (text.size() >= 2 && (text.front() == '"' || text.front() == '\'') && text.back() == text.front()) text = text.substr(1, text.size() - 2);
-    return std::string(text);
+    std::string out;
+    for (const char c : text) {
+        const bool blank = c == ' ' || c == '\t' || c == '\r' || c == '\n';
+        if (!blank) out += c;
+        else if (!out.empty() && out.back() != ' ') out += ' ';
+    }
+    if (!out.empty() && out.back() == ' ') out.pop_back();
+    return out;
+}
+
+/// A YAML scalar without the anchor or tag written before it.
+std::string yamlName(TSNode node, std::string_view text)
+{
+    const auto count = kindOf(node) == "flow_node" ? ts_node_named_child_count(node) : 0;
+    return dataName(sourceOf(count > 0 ? ts_node_named_child(node, count - 1) : node, text));
+}
+
+/// A TOML key as one dotted path, however its parts are quoted or spaced.
+std::string tomlName(TSNode key, std::string_view text)
+{
+    if (kindOf(key) != "dotted_key") return dataName(sourceOf(key, text));
+    std::string out;
+    for (auto part = ts_node_named_child(key, 0); !ts_node_is_null(part); part = ts_node_next_named_sibling(part)) {
+        if (!out.empty()) out += '.';
+        out += tomlName(part, text);
+    }
+    return out;
 }
 
 void dataTarget(std::vector<OutlineNode>& nodes, std::string_view kind, std::string name, TSNode node, const std::vector<std::string_view>& lines)
@@ -213,7 +247,7 @@ std::string itemName(TSNode item, std::string_view text)
     for (auto pair = ts_node_named_child(mapping, 0); !ts_node_is_null(pair); pair = ts_node_next_named_sibling(pair)) {
         const auto key = sourceOf(field(pair, "key"), text);
         const auto value = field(pair, "value");
-        if ((key == "name" || key == "id") && kindOf(value) == "flow_node") return unquotedScalar(sourceOf(value, text));
+        if ((key == "name" || key == "id") && kindOf(value) == "flow_node") return yamlName(value, text);
     }
     return {};
 }
@@ -227,7 +261,7 @@ void projectYaml(TSParser*, const Tree& tree, std::string_view text, OutlineDeta
     walk(tree, [&](TSNode node) {
         const auto kind = kindOf(node);
         if (kind == "block_mapping_pair" && kindOf(field(node, "value")) == "block_node")
-            dataTarget(nodes, "property", unquotedScalar(sourceOf(field(node, "key"), text)), node, lines);
+            dataTarget(nodes, "property", yamlName(field(node, "key"), text), node, lines);
         else if (kind == "block_sequence_item")
             dataTarget(nodes, "property", itemName(node, text), node, lines);
     });
@@ -244,7 +278,7 @@ void projectToml(TSParser*, const Tree& tree, std::string_view text, OutlineDeta
         const auto kind = kindOf(node);
         if (kind != "table" && kind != "table_array_element" && kind != "pair") return;
         // The key is the first named child: bare, quoted or dotted.
-        dataTarget(nodes, "property", std::string(sourceOf(ts_node_named_child(node, 0), text)), node, lines);
+        dataTarget(nodes, "property", tomlName(ts_node_named_child(node, 0), text), node, lines);
     });
     finish(out, std::move(nodes));
 }
@@ -267,7 +301,9 @@ void projectXml(TSParser*, const Tree& tree, std::string_view text, OutlineDetai
             if (kindOf(child) != "Attribute") continue;
             const auto attribute = sourceOf(namedChild(child, "Name"), text);
             if (attribute != "id" && attribute != "name") continue;
-            name = unquotedScalar(sourceOf(namedChild(child, "AttValue"), text));
+            auto value = dataName(sourceOf(namedChild(child, "AttValue"), text));
+            if (value.empty()) continue;   // `id=""` names nothing: the tag does
+            name = std::move(value);
             break;
         }
         dataTarget(nodes, "element", std::move(name), node, lines);

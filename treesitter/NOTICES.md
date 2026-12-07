@@ -410,6 +410,8 @@ SOFTWARE.
 
 ## tree-sitter-yaml
 
+The build compiles a copy of `src/scanner.c` with its buffer bound check corrected (`treesitter/CMakeLists.txt`).
+
 Copyright (c) 2024 tree-sitter-grammars contributors
 Copyright (c) 2019-2021 Ika
 

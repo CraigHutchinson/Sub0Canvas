@@ -94,6 +94,21 @@ CPMAddPackage(NAME tree_sitter_xml
   GIT_TAG v0.7.0
   DOWNLOAD_ONLY YES)
 
+# tree-sitter-yaml 0.7.2 checks for room before writing two bytes of its saved state and then writes four, which overruns the runtime's buffer at about
+# 250 levels of nesting and crashes the parse. Build a copy with the check corrected; a new version of the grammar must be read again.
+file(READ ${tree_sitter_yaml_SOURCE_DIR}/src/scanner.c yaml_scanner)
+set(yaml_unchecked "typ_itr != typ_end && size < TREE_SITTER_SERIALIZATION_BUFFER_SIZE")
+set(yaml_checked "typ_itr != typ_end && size + 2 * sizeof(int16_t) <= TREE_SITTER_SERIALIZATION_BUFFER_SIZE")
+string(FIND "${yaml_scanner}" "${yaml_unchecked}" yaml_found)
+if(yaml_found EQUAL -1)
+  message(FATAL_ERROR "tree-sitter-yaml's scanner changed: check whether it still overruns its serialisation buffer")
+endif()
+string(REPLACE "${yaml_unchecked}" "${yaml_checked}" yaml_scanner "${yaml_scanner}")
+set(yaml_scanner_copy ${CMAKE_CURRENT_BINARY_DIR}/yaml_scanner.c)
+file(WRITE ${yaml_scanner_copy}.new "${yaml_scanner}")
+file(COPY_FILE ${yaml_scanner_copy}.new ${yaml_scanner_copy} ONLY_IF_DIFFERENT)
+set_source_files_properties(${yaml_scanner_copy} PROPERTIES INCLUDE_DIRECTORIES ${tree_sitter_yaml_SOURCE_DIR}/src)
+
 add_library(sub0canvas_treesitter_c STATIC ${tree_sitter_SOURCE_DIR}/lib/src/lib.c ${tree_sitter_python_SOURCE_DIR}/src/parser.c
             ${tree_sitter_python_SOURCE_DIR}/src/scanner.c
             ${tree_sitter_c_SOURCE_DIR}/src/parser.c
@@ -113,7 +128,7 @@ add_library(sub0canvas_treesitter_c STATIC ${tree_sitter_SOURCE_DIR}/lib/src/lib
             ${tree_sitter_objc_SOURCE_DIR}/src/parser.c
             ${tree_sitter_kotlin_SOURCE_DIR}/src/parser.c ${tree_sitter_kotlin_SOURCE_DIR}/src/scanner.c
             ${tree_sitter_swift_SOURCE_DIR}/src/parser.c ${tree_sitter_swift_SOURCE_DIR}/src/scanner.c
-            ${tree_sitter_yaml_SOURCE_DIR}/src/parser.c ${tree_sitter_yaml_SOURCE_DIR}/src/scanner.c
+            ${tree_sitter_yaml_SOURCE_DIR}/src/parser.c ${yaml_scanner_copy}
             ${tree_sitter_bash_SOURCE_DIR}/src/parser.c ${tree_sitter_bash_SOURCE_DIR}/src/scanner.c
             ${tree_sitter_powershell_SOURCE_DIR}/src/parser.c ${tree_sitter_powershell_SOURCE_DIR}/src/scanner.c
             ${tree_sitter_toml_SOURCE_DIR}/src/parser.c ${tree_sitter_toml_SOURCE_DIR}/src/scanner.c

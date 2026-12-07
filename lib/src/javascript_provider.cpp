@@ -162,6 +162,7 @@ void projectJavaScript(TSParser*, const Tree& tree, std::string_view text, Outli
                          .signature = scan::collapse(lines[static_cast<std::size_t>(nameLine - 1)]), .children = {}, .closer = closer, .separator = "."});
     });
     const auto order = [](const OutlineNode& a, const OutlineNode& b) { return a.first != b.first ? a.first < b.first : a.last > b.last; };
+    detail::keepFirstOfSharedLines(out.nodes);
     std::ranges::stable_sort(out.nodes, order);
     std::ranges::stable_sort(extras, order);
     detail::keepBlocksWhole(extras, out.nodes);
