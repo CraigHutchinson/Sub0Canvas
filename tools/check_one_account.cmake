@@ -58,7 +58,7 @@ list(SORT codeFiles)
 # 1: removed symbols. `public` entries must also be named in the breaking list consumers read.
 set(removedPublic textsById setAnalysisCacheLimit analysisHits briefJson liveSessions LineRange outlinersOf indexedTextId eventLogNdjson jsonFrom
     SUB0CANVAS_BUILD_APP SUB0CANVAS_PERF_GATE SUB0CANVAS_BUILD_CONSUMER_TESTS)
-set(removedPrivate inlineSpecs stripCumulativeEvents numberRevisions perTurnEvents)
+set(removedPrivate inlineSpecs stripCumulativeEvents numberRevisions perTurnEvents sub0canvas_treesitter_c_family)
 list(JOIN removedPublic "|" publicPattern)
 list(JOIN removedPrivate "|" privatePattern)
 set(removedPattern "(^|[^A-Za-z0-9_])(${publicPattern}|${privatePattern})([^A-Za-z0-9_]|$)")
@@ -69,6 +69,8 @@ set(homes
   "fail@noreturn<RB><RB> void fail[ ]*[(]@app/cli_util.hpp,app/cli_util.cpp"
   "carryName@(string|string_view|char[ ]*[*])[ ]+(projection::)?carryName[ ]*[(]@lib/src/block_index.cpp,lib/src/block_json.hpp,lib/tests/test_support.hpp"
   "confidenceName@(string|string_view|char[ ]*[*])[ ]+(projection::)?confidenceName[ ]*[(]@lib/src/layer.cpp,lib/src/layer_json.hpp,lib/tests/test_support.hpp"
+  "namedChild@TSNode namedChild[ ]*[(]@lib/src/treesitter_engine.hpp"
+  "leadingTargets@void leadingTargets[ ]*[(]@lib/src/outline_targets.hpp"
   "splitViews@(vector<[A-Za-z:_]+>|Strings)[ ]+splitViews[ ]*[(]@lib/src/scan.hpp"
   "splitLines@(vector<[A-Za-z:_]+>|Strings)[ ]+splitLines[ ]*[(]@lib/src/scan.hpp,lib/tests/test_support.hpp"
   "joinLines@string[ ]+joinLines[ ]*[(]@lib/src/scan.hpp,lib/tests/test_support.hpp"

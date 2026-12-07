@@ -29,7 +29,7 @@ sub0canvas_module(envelope
   TESTS test_envelope)
 
 sub0canvas_module(blocks
-  SOURCES blocks.cpp markers.cpp python_provider.cpp cmake_provider.cpp
+  SOURCES blocks.cpp markers.cpp python_provider.cpp cmake_provider.cpp c_family_provider.cpp
   HEADERS blocks.hpp cmake_syntax.hpp markers.hpp outline_targets.hpp treesitter_engine.hpp
   DEPENDS support
   EXTERNAL sub0canvas_treesitter_c

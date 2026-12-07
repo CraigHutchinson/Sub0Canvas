@@ -47,7 +47,7 @@ hold up on codebases of billions of lines.
 * `lib/include/sub0canvas/*.hpp`, `lib/src/*.cpp`: the C++23 library, namespace `sub0canvas`. Pure: no I/O, no threads, no clock reads, no environment.
   `lib/src/*.hpp` are private. It is a set of modules, one target each ([docs/MODULES.md](docs/MODULES.md); the list is `cmake/modules.cmake`);
   `sub0canvas::sub0canvas`, what a consumer links, is all of them.
-* `treesitter/`: pinned private C sources for the Python outliner in the blocks module, with their MIT notices.
+* `treesitter/`: pinned private C sources for the tree-sitter outliners (Python, CMake, C and C++) in the blocks module, with their MIT notices.
 * `protocol/`: `sub0canvas_protocol`, the transport-independent record and frame codec ([docs/NATIVE_PROTOCOL.md](docs/NATIVE_PROTOCOL.md); its own MIT `LICENSE`).
 * `lib/tests/`: C++ tests, one executable per area, those of `app/` included. Requirement tests go through `doc_driver.hpp` so they survive architectural change
   (TESTING.md). The helper is Sub0Platform's `sub0platform/testing/check.hpp`, fetched for the tests only.

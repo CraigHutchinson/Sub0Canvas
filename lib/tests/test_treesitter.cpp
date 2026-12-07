@@ -1,8 +1,8 @@
-// The default Python provider (docs/BLOCK_DISCOVERY.md section 7): spans on valid Python, and recovery from half-written text.
+// The tree-sitter providers (docs/BLOCK_DISCOVERY.md 4.5 and 7.10): Python spans and recovery from half-written text, CMake commands, and the C-family
+// conformance cases the registry switch for C and C++ is judged by.
 #include "sub0platform/testing/check.hpp"
 #include "sub0canvas/blocks.hpp"
 #include "sub0canvas/markers.hpp"
-#include "c_family_provider.hpp"
 #include "treesitter_engine.hpp"
 
 #include <string>
@@ -219,8 +219,12 @@ def route(path):
                                             "void* allocate(unsigned n) { return operator new(n, std::nothrow); }\n");
         CHECK(!anonymous.partial);
         CHECK_EQ(shape(anonymous.nodes), std::string("visit 2-2-2-2;allocate 3-3-3-3;"));
-        CHECK(cpp.outline("struct Flags { unsigned : ; };\n").partial);
-        CHECK(cpp.outline("int syntax() { return scope identifier(); }\n").partial);
+        // An error inside a body or a field list leaves every block bounded by its own braces: the outline is complete, not partial.
+        CHECK(!cpp.outline("struct Flags { unsigned : ; };\n").partial);
+        const auto inBody = cpp.outline("int syntax() { return scope identifier(); }\nint next() { return 1; }\n");
+        CHECK(!inBody.partial);
+        CHECK_EQ(shape(inBody.nodes), std::string("syntax 1-1-1-1;next 2-2-2-2;"));
+        CHECK(cpp.outline("int header(int a b) { return a; }\n").partial);
 
         const auto recovered = cpp.outline("int first() {\n  ready();\n\nint second() { return 2; }\nint third() { return 3; }\n");
         CHECK(recovered.partial);
@@ -232,6 +236,132 @@ def route(path):
         const auto unnamedView = cpp.outline(unnamed, OutlineDetail::foldTargets);
         CHECK_EQ(shape(unnamedView.nodes), std::string(" 2-2-3-6;"));
 
+    }
+    {   // Constructors with member initialiser lists are named by their declaration, in every layout, and start at the declaration line.
+        constexpr std::string_view constructors =
+            "namespace io {\n"
+            "class Reader\n"
+            "{\n"
+            "public:\n"
+            "    Reader()\n"
+            "        : m_data(nullptr)\n"
+            "        , m_pos(0)\n"
+            "    {\n"
+            "        reset();\n"
+            "    }\n"
+            "    Reader(int size) :\n"
+            "        m_data(nullptr),\n"
+            "        m_pos(size)\n"
+            "    {\n"
+            "        reset();\n"
+            "    }\n"
+            "    Reader(int size, int pos) : m_data(nullptr),\n"
+            "        m_pos(pos)\n"
+            "    {\n"
+            "        reset();\n"
+            "    }\n"
+            "    Reader(const Reader& other) : m_data(other.m_data), m_pos(other.m_pos) {}\n"
+            "    class Cursor\n"
+            "    {\n"
+            "    public:\n"
+            "        Cursor()\n"
+            "            : m_at(0)\n"
+            "        {\n"
+            "        }\n"
+            "    private:\n"
+            "        int m_at;\n"
+            "    };\n"
+            "private:\n"
+            "    const char* m_data;\n"
+            "    int m_pos;\n"
+            "};\n"
+            "Reader::Reader(long size)\n"
+            "    : m_data(nullptr)\n"
+            "#if CHECKED\n"
+            "    , m_pos(static_cast<int>(size))\n"
+            "#else\n"
+            "    , m_pos(0)\n"
+            "#endif\n"
+            "{\n"
+            "    reset();\n"
+            "}\n"
+            "}\n";
+        const std::string expected = "io::Reader::Reader 5-5-9-10;io::Reader::Reader 11-11-15-16;io::Reader::Reader 17-17-20-21;io::Reader::Reader 22-22-22-22;"
+                                     "io::Reader::Cursor::Cursor 26-26-29-29;io::Reader::Reader 37-37-45-46;";
+        const auto& cpp = detail::treeSitterCppProvider();
+        const auto outline = cpp.outline(constructors);
+        CHECK(!outline.partial);
+        CHECK_EQ(shape(outline.nodes), expected);
+        for (const auto& node : outline.nodes) CHECK_EQ(node.name, std::string(node.qualifiedName.ends_with("Cursor") ? "Cursor" : "Reader"));
+        std::string crlf;
+        for (const char c : constructors) crlf += c == '\n' ? std::string("\r\n") : std::string(1, c);
+        CHECK_EQ(shape(cpp.outline(crlf).nodes), expected);
+        const auto outOfLine = cpp.outline("Request::Request(int v) : m_x(1) {\n    go();\n}\n");
+        CHECK_EQ(shape(outOfLine.nodes), std::string("Request::Request 1-1-2-3;"));
+        CHECK_EQ(outOfLine.nodes.at(0).name, std::string("Request"));
+    }
+    {   // Declaration macros, conversion operators, destructors, template scopes and macro definitions.
+        constexpr std::string_view decorated =
+            "#define CLAMP(v, lo, hi) ((v) < (lo) ? (lo) : (v) > (hi) ? (hi) : (v))\n"
+            "#define DEFINE_GETTER(name) \\\n"
+            "    int get_##name() const  \\\n"
+            "    {                       \\\n"
+            "        return m_##name;    \\\n"
+            "    }\n"
+            "class EXPORT_API Widget : public Base\n"
+            "{\n"
+            "public:\n"
+            "    Widget()\n"
+            "        : m_size(0)\n"
+            "    {\n"
+            "        reset();\n"
+            "    }\n"
+            "    NODISCARD const Config& config() const\n"
+            "    {\n"
+            "        return m_config;\n"
+            "    }\n"
+            "    DECLARE_SERIALIZE(Widget)\n"
+            "    void run() {\n"
+            "        PROFILE_SCOPE(run)\n"
+            "        work();\n"
+            "    }\n"
+            "    ~Widget() {\n"
+            "        release();\n"
+            "    }\n"
+            "    explicit operator bool() const {\n"
+            "        return true;\n"
+            "    }\n"
+            "    Widget& operator=(const Widget& other) {\n"
+            "        return *this;\n"
+            "    }\n"
+            "    bool operator==(const Widget&) const = default;\n"
+            "};\n"
+            "EXPORT_API void exported(int v)\n"
+            "{\n"
+            "    use(v);\n"
+            "}\n"
+            "static FORCE_INLINE int fast(int v) {\n"
+            "    return v;\n"
+            "}\n"
+            "void STDCALL callback() {\n"
+            "    notify();\n"
+            "}\n"
+            "template <typename T>\n"
+            "T store::Box<T>::get() const {\n"
+            "    return T{};\n"
+            "}\n"
+            "TEST(Widget, Runs) {\n"
+            "    check();\n"
+            "}\n";
+        const auto& cpp = detail::treeSitterCppProvider();
+        const auto outline = cpp.outline(decorated);
+        CHECK(!outline.partial);
+        CHECK_EQ(shape(outline.nodes), std::string("Widget::Widget 10-10-13-14;Widget::config 15-15-17-18;Widget::run 20-20-21-23;Widget::~Widget 24-24-25-26;"
+                                                   "Widget::operator bool 27-27-28-29;Widget::operator= 30-30-31-32;exported 35-35-37-38;fast 39-39-40-41;"
+                                                   "callback 42-42-43-44;store::Box::get 45-46-47-48;TEST 49-49-50-51;"));
+        const auto targets = cpp.outline(decorated, OutlineDetail::foldTargets);
+        CHECK(!targets.partial);
+        CHECK(shape(targets.nodes).starts_with("Widget 7-7-0-34 {Widget/public 9-9-0-33 {Widget::Widget 10-10-13-14;"));
     }
     {   // CMake commands are view targets. Definitions alone get identities.
         constexpr std::string_view cmake =

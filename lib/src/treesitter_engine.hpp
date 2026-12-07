@@ -176,5 +176,7 @@ namespace sub0canvas::detail {
 /// The languages built on this engine, one provider each, shared by every registry.
 const OutlineProvider& treeSitterPythonProvider();
 const OutlineProvider& treeSitterCMakeProvider();
+const OutlineProvider& treeSitterCProvider();
+const OutlineProvider& treeSitterCppProvider();
 
 }  // namespace sub0canvas::detail
