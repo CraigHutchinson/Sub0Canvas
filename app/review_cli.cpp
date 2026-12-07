@@ -8,6 +8,7 @@
 #include "json_util.hpp"
 
 #include <sub0canvas/anchor.hpp>
+#include <sub0canvas/resolver.hpp>
 #include <sub0canvas/revision_index.hpp>
 #include <sub0canvas/review_commands.hpp>
 
@@ -20,6 +21,7 @@
 #include <iostream>
 #include <iterator>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <thread>
@@ -167,6 +169,46 @@ void print(const std::string& response)
     std::fflush(stdout);
 }
 
+/// Places anchors at `HEAD`: one replay of each anchored file's history, shared by the anchors in it. Nothing is read until an anchor is asked about.
+class HeadPlacer
+{
+public:
+    explicit HeadPlacer(std::string repo) : repo_(std::move(repo)) {}
+
+    std::optional<Resolution> operator()(const SourceAnchor& anchor)
+    {
+        if (!source_) {
+            // Anchor paths are from the root; a bare repository has no working tree to find it from, and needs none.
+            const auto top = runGit(repo_, "rev-parse --show-toplevel");
+            source_.emplace(top ? trimmedRight(*top) : repo_);
+            index_.emplace(*source_);
+        }
+        auto& file = files_[anchor.path];
+        if (!file) file = std::make_unique<File>(*index_, *source_, anchor.path);
+        Resolution now = file->resolver.resolve(anchor);
+        if (now.reason == Reason::textUnavailable) {
+            // `GitSource::read` cannot tell a removed path from a missing object; the tree listing can.
+            const Listing listed = source_->list(file->document.revision(), {anchor.path});
+            if (!listed.known || !listed.paths.empty()) return {};
+            now.reason = Reason::fileGone;
+            now.detail = std::format("{} does not exist at revision {}", anchor.path, file->document.revision());
+        }
+        return now;
+    }
+
+private:
+    struct File
+    {
+        File(RevisionIndex& index, const GitSource& source, const std::string& path) : document(index, source, {path}, "HEAD"), resolver(document) {}
+        HistoryDocument document;
+        AnchorResolver resolver;
+    };
+    std::string repo_;
+    std::optional<GitSource> source_;
+    std::optional<RevisionIndex> index_;
+    std::map<std::string, std::unique_ptr<File>> files_;
+};
+
 /// One request against the log; the process's exit code for it.
 int run(const std::string& request, const Common& common, std::string* answer = nullptr)
 {
@@ -194,6 +236,8 @@ int run(const std::string& request, const Common& common, std::string* answer = 
     Store store(std::move(options));
     store.merge(std::move(*events));
     ReviewCommands commands(store, common.actor);
+    HeadPlacer placer(common.repo);
+    commands.placeWith(std::ref(placer));
     const std::string response = commands.handle(request);
     if (!batch.events().empty()) {
         if (!mayWrite) fail("a reading command made events", kOperationalError);
