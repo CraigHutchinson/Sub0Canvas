@@ -752,6 +752,13 @@ test('indexed source publications retain every exact same-turn version in live a
     assert.deepEqual(final.documents, [{ id: 'source', sequence: published[3] }]);
     const finalPlacements = placements(final.layerCut);
     assert.equal(finalPlacements[0].outcome, 'orphaned');
+    // A link to an item this scope owns goes when another scope tags the target private: only the visibility authority knows that.
+    const sibling = 'deficiencies/sibling';
+    append('p/attempt', 'review', 3, 'item.put@1', sibling, { layer: 'deficiencies', title: 'Sibling finding' });
+    append('p/attempt', 'review', 4, 'item.link@1', gap, { kind: 'discusses', key: sibling });
+    assert.deepEqual((await live.manifest()).layerCut.layers.deficiencies[0].links.map(({ key }) => key), [sibling]);
+    append('p/unrelated', 'review', 5, 'item.tag@1', sibling, { tag: 'private/review' });
+    assert.equal((await live.manifest()).layerCut.layers.deficiencies[0].links, undefined);
     run('seal', root, 'p/attempt');
     run('archive', root, 'p/attempt', archive);
     const publications = run('events', archive).split('\n').map(JSON.parse).filter((item) => item.kind === 'source.snapshot@1');
