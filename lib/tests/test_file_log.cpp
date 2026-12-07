@@ -85,6 +85,29 @@ int main()
         CHECK_EQ(std::ranges::count(text, '\n'), 3);
     }
     {
+        // The whole file, byte for byte, and the atomic batch (Fabric CONTRACTS.md section 6): a refused batch writes nothing (L7) and leaves the log usable;
+        // an event whose JSON holds a newline would break the line framing, so it is never written, and through `append` the refusal is kept in `error()`.
+        const std::string line2 = R"({"kind":"item.tag@1","writer":{"namespace":"proj","writer":"w-1"},"lamport":2,"subject":"k","time":"2026-11-24T10:00:00Z","payload":{"tag":"y"}})";
+        CHECK_EQ(slurp(file), headerLine + "\n" + line1 + "\n" + line2 + "\n");
+        auto log = FileLog::open(dir / "batch.ndjson", FileLogHeader{"calc", {{"sub0canvas", "0.3.0"}, {"mock", "1"}}, {}});
+        CHECK(log.has_value());
+        if (!log) return finish();
+        const std::vector<Event> broken{first, ev(2, "item.tag@1", "k", "{\"tag\":\n\"y\"}")};
+        const auto refused = log->appendBatch(broken);
+        CHECK(!refused && refused.error().contains("newline"));
+        CHECK_EQ(slurp(dir / "batch.ndjson"), headerLine + "\n");
+        CHECK(log->size() == 0 && log->error().empty());
+        CHECK(log->appendBatch({}).has_value());
+        CHECK(log->appendBatch(std::vector<Event>{first, second}).has_value());
+        CHECK_EQ(slurp(dir / "batch.ndjson"), headerLine + "\n" + line1 + "\n" + line2 + "\n");
+        CHECK(log->size() == 2 && log->since(1).size() == 1 && log->since(1).front() == second);
+        log->append(broken.back());
+        CHECK(log->error().contains("newline") && log->size() == 2);
+        CHECK(!log->appendBatch(std::vector<Event>{first}).has_value());   // L10: after a failure through `append`, nothing more
+        auto readOnly = FileLog::read(dir / "batch.ndjson");
+        CHECK(readOnly && !readOnly->appendBatch(std::vector<Event>{first}).has_value());
+    }
+    {
         // Reopened: the file's own header wins over the one passed, positions are dense, `since` resumes without a rescan.
         auto log = FileLog::open(file, FileLogHeader{"other", {}, {}});
         CHECK(log.has_value());

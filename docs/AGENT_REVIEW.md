@@ -98,7 +98,8 @@ and the fixed commit identity are the contract's. Sub0Canvas's own part:
 **As built** (`app/git_ref_log`, `app/git_ref_document`; `test_git_ref_log`, and `test_fabric_contract`, which runs Sub0Fabric's own contract suite, event
 and frontier vectors and name rules against this code): the commit identity `sub0fabric <tool@sub0fabric.invalid>` is passed in the environment. A reply or
 state change on an item that the private store holds goes to the private store too, so nothing public refers to a private item. A segment's events are read and
-written by `app/event_log_codec`; `FileLog` does not use it yet ([package 03](sessions/agent-review/03-log-contract.md)). `sub0canvas_io` links Sub0Platform
+written by `app/event_log_codec`, which `FileLog` uses too; `FileLog::appendBatch` is the contract's atomic batch (crash atomicity `prefix`). Sub0Fabric's
+table of implementations (contract section 8) does not list `FileLog`'s batch yet. `sub0canvas_io` links Sub0Platform
 for `FileLock`; the library does not.
 
 ## 6. Acknowledgement with several writers
