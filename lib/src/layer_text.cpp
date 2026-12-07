@@ -41,7 +41,7 @@ std::string numbered(const std::string& text, int from, int to, int maxLines = 8
 /// How an anchor reads in a summary: "term() (lines 40-52)", "src/a.cpp:12", or that its block is gone.
 std::string place(const Anchor& a, const BlockIndex& index)
 {
-    if (!a.blockId.empty()) {
+    if (!a.blockId.empty() && !index.unplaced(a.blockId)) {
         if (const Block* b = index.resolve(a.blockId)) return std::string(index.leafName(b->id)) + "() (lines " + std::to_string(b->first) + "-" + std::to_string(b->last) + ")";
         return "a function that no longer exists";
     }
@@ -265,7 +265,7 @@ std::string detailOf(const LayerItem& item, const BlockIndex& index, const std::
     std::set<std::string> mine;   // this item's blocks, each once
     for (const auto& a : item.anchors) {
         const auto file = files.find(a.path);
-        if (!a.blockId.empty()) {
+        if (!a.blockId.empty() && !index.unplaced(a.blockId)) {
             const Block* b = index.resolve(a.blockId);
             if (!b) { s += "(it was found in a function that no longer exists: the issue may be stale)\n"; continue; }
             if (!mine.insert(b->id).second) continue;
@@ -281,7 +281,7 @@ std::string detailOf(const LayerItem& item, const BlockIndex& index, const std::
                  (f == files.end() ? std::string{} : numbered(f->second, b->first, b->last));
         } else if (a.line > 0 && file != files.end()) {
             if (shown++ >= 3) { s += "... and at " + a.path + ":" + std::to_string(a.line) + "\n"; continue; }
-            s += "At " + a.path + ":" + std::to_string(a.line) + " (outside any function):\n" + numbered(file->second, a.line - 3, a.line + 3);
+            s += "At " + a.path + ":" + std::to_string(a.line) + (a.blockId.empty() ? " (outside any function):\n" : ":\n") + numbered(file->second, a.line - 3, a.line + 3);
         }
     }
     return s;
@@ -324,7 +324,7 @@ std::string layerFocus(const std::vector<LayerItem>& items, const BlockIndex& in
     std::string s;
     for (const auto& it : items)
         for (const auto& a : it.anchors) {
-            if (!a.blockId.empty()) { if (const Block* b = index.resolve(a.blockId)) s += std::string{b->path} + ":" + std::to_string(b->first) + "\n"; }
+            if (!a.blockId.empty() && !index.unplaced(a.blockId)) { if (const Block* b = index.resolve(a.blockId)) s += std::string{b->path} + ":" + std::to_string(b->first) + "\n"; }
             else if (a.line > 0) s += a.path + ":" + std::to_string(a.line) + "\n";
         }
     return s;

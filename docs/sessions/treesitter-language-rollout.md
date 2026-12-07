@@ -43,9 +43,6 @@ Make the engine's language description able to carry the queries for them from s
 
 ## Limits met by content detection and embedded regions
 
-* An edit that moves a file to another language is reconciled by the ordinary edit rules, so a block the new grammar does not see is retired rather than
-  held unplaced (`block_index.cpp`, the line pairing runs only on unchanged text). Running the provider migration on the old text first would compose
-  the two tested paths.
 * Only the outer provider's language is recorded per file; a region's language is in the provider name only.
 * Markdown code examples are fold targets, not identity blocks. HTML inline `style=` and `on*=` attributes, template literals tagged with a language and
   Vue or Svelte files are not read as regions.

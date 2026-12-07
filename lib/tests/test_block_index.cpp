@@ -114,6 +114,18 @@ int main()
             return e.id == removed && e.carry == Carry::retired && e.turn == 2;
         }));
     }
+    {   // A reader changing with an edit: a declaration still written is held for its items, and one the edit removed is retired.
+        const std::string path = "sample.fixture";
+        BlockIndex index(testRegistry(false));
+        index.update(path, "first()\nsecond()\n");
+        const std::string second = index.blocks(path).at(1)->id;
+        index.setLanguages(testRegistry(true));
+        index.setTurn(2);
+        index.update(path, "first()\n    second()\nthird()\n");
+        CHECK(index.outlinerReconciliations().back().unplaced == std::vector<std::string>{second});
+        CHECK(index.unplaced(second) && !index.resolve(second));
+        CHECK(!index.unplaced(index.blocks(path).at(0)->id));
+    }
     CorpusSpec spec;
     spec.seed = 5;
     spec.targetLines = 8'000;

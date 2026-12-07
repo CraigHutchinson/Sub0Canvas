@@ -230,3 +230,6 @@ No function, type or behaviour is removed, and output is byte for byte the same.
 * A skeleton for a language it has no placeholder for (Go, Rust, C and others) is refused; it used to write C++.
 * A region marker is text when the grammar reads it as part of a string or comment. `Outline` gained `quoted`.
 
+
+* When an edit also changes a file's language or reader, a block whose declaration line is still written is held unplaced instead of retired, and layer
+  summaries place its items by path and line. New public `BlockIndex::unplaced(id)`.

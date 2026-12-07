@@ -755,6 +755,16 @@ void BlockIndex::update(const std::string& path, const std::string& text)
                     break;
                 }
     }
+    // Across a change of reader with an edit, a declaration line that is one block's on each side is that block, however the new reader qualifies it.
+    if (changedProvider && !sameText) {
+        for (std::size_t n = 0; n < fresh.size(); ++n) {
+            int oldCount = 0, newCount = 0;
+            std::size_t at = 0;
+            for (std::size_t o = 0; o < old.size(); ++o) if (same(old[o].signature, fresh[n].signature)) { ++oldCount; at = o; }
+            for (const auto& other : fresh) newCount += same(other.signature, fresh[n].signature);
+            if (oldCount == 1 && newCount == 1) take(n, at, Carry::kept);
+        }
+    }
     // 1. the same signature and name
     for (std::size_t n = 0; n < fresh.size(); ++n) {
         if (match[n] >= 0) continue;
@@ -857,9 +867,20 @@ void BlockIndex::update(const std::string& path, const std::string& text)
     // Old blocks left over are retired; one whose body now mostly lives in a single live block was merged into it.
     if (anyLeft(used)) {
         ensureOldTokens();
+        // Across a change of reader, a block whose declaration is still written and that no new block has was lost by the reader, not removed by the
+        // edit: held, not retired.
+        std::set<std::string, std::less<>> written;
+        if (migration && !sameText) {
+            for (int k = 1; k <= static_cast<int>(lines.size()); ++k) {
+                collapseLines(lines, k, k, scratch);
+                written.insert(scratch);
+            }
+            for (const auto& b : blocks)
+                if (const auto seen = written.find(b.signature); seen != written.end()) written.erase(seen);
+        }
         for (std::size_t o = 0; o < old.size(); ++o) {
             if (used[o]) continue;
-            if (migration && sameText) {
+            if (migration && (sameText || written.contains(old[o].signature))) {
                 migration->unplaced.push_back(old[o].id);
                 S.addRetired(idKey(old[o].id), Retired{old[o].path, old[o].name, old[o].signature, 0, true, std::move(oldTokens[o])});
                 continue;
@@ -916,6 +937,12 @@ const Block* BlockIndex::resolve(const std::string& id) const
         at = r->second.mergedInto;
     }
     return nullptr;
+}
+
+bool BlockIndex::unplaced(const std::string& id) const
+{
+    const auto r = s_->retired.find(idKey(id));
+    return r != s_->retired.end() && r->second.unplaced;
 }
 
 const Block* BlockIndex::at(const std::string& path, int line) const
