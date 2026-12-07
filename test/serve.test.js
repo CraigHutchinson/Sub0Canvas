@@ -72,7 +72,7 @@ test('built output the viewer reads needs the token', async (t) => {
 
 test('every route that reads or runs something needs the token, this server\'s own address and its own pages', async (t) => {
     const server = await serve(t);
-    const routes = ['/snapshot/repos', '/snapshot?repo=self&paths=src', '/outline?repo=self&paths=src', '/rpc',
+    const routes = ['/outline?repo=self&paths=src', '/rpc',
         '/fold-lab/capabilities', '/fold-lab/run', '/fold-lab/views', '/fold-lab/views/events'];
     for (const route of routes) {
         for (const headers of [{}, token('x'.repeat(43)), token(server.token.slice(1)), { authorization: 'Bearer ' + server.token }]) {
@@ -82,7 +82,7 @@ test('every route that reads or runs something needs the token, this server\'s o
         }
         assert.equal((await get(server.port, route + (route.includes('?') ? '&' : '?') + 'token=' + server.token)).status, 401, 'no token in a query');
     }
-    const ok = (headers) => get(server.port, '/snapshot/repos', { ...token(server.token), ...headers });
+    const ok = (headers) => get(server.port, '/fold-lab/capabilities', { ...token(server.token), ...headers });
     assert.equal((await ok({})).status, 200);
     assert.equal((await ok({ host: 'localhost:' + server.port })).status, 200);
     assert.equal((await ok({ origin: 'http://127.0.0.1:' + server.port, 'sec-fetch-site': 'same-origin' })).status, 200);
@@ -97,7 +97,7 @@ test('every route that reads or runs something needs the token, this server\'s o
 
 test('replies say a page may run only this server\'s scripts, and none carries the token', async (t) => {
     const server = await serve(t);
-    for (const target of ['/index.html', '/snapshot/repos', '/nothing', '/wasm/outline.html']) {
+    for (const target of ['/index.html', '/fold-lab/capabilities', '/nothing', '/wasm/outline.html']) {
         const reply = await get(server.port, target, token(server.token));
         const policy = reply.headers['content-security-policy'];
         assert.match(policy, /default-src 'self'; script-src 'self'/, target);
@@ -126,9 +126,9 @@ test('a page takes the token out of its address, keeps it, and sends it to its o
     };
     const session = makeSession(page);
     assert.equal(page.location.href, 'http://127.0.0.1:1/index.html?repo=self#turn=2');
-    session.fetch('/snapshot/repos');
+    session.fetch('/fold-lab/capabilities');
     session.fetch('https://other.example/x');
     // A reload has no token in the address; the tab still holds it.
     makeSession(page).fetch('fixtures/demo.js');
-    assert.deepEqual(sent, [['/snapshot/repos', 'abc'], ['https://other.example/x', null], ['fixtures/demo.js', 'abc']]);
+    assert.deepEqual(sent, [['/fold-lab/capabilities', 'abc'], ['https://other.example/x', null], ['fixtures/demo.js', 'abc']]);
 });

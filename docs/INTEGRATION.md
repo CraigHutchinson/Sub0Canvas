@@ -145,6 +145,7 @@ No function, type or behaviour is removed, and output is byte for byte the same.
   `/event-provider/archive` and `/live` are `POST /rpc` with `source` in the request (`createHttpProvider` gains `members` for it). The server's
   `SUB0CANVAS_ARCHIVE`, `SUB0CANVAS_SCOPE_ROOT` and `SUB0CANVAS_LIVE_*` variables are arguments: `npm run serve -- --live ROOT`. The single
   `--snapshot` bundle of the live provider is gone: publish with `scope publish-source` and serve with `--source-scope`.
+* Breaking for a tool: the local server's `/snapshot` and `/snapshot/repos` are gone. `sub0canvas snapshot` writes the same bundle.
   `sub0canvas_io`
   gains `event_provider.hpp` and `serve_host.hpp`.
 * Additive: `ReviewCommands::placeWith` and `AnchorPlacer`. With a placer, `review-1` `inbox` and `list` report `at` where the anchored text is now and add

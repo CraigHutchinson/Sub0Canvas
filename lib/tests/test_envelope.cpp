@@ -2,6 +2,7 @@
 // Expected texts are written by hand from the contract.
 #include "sub0platform/testing/check.hpp"
 #include "envelope.hpp"
+#include "sub0canvas/content_id.hpp"
 
 #include <optional>
 #include <string>
@@ -72,6 +73,24 @@ int main()
         bool refused = false;
         try { (void)envelope::tokenNumber("12x"); } catch (const envelope::Failure& f) { refused = f.code == "bad-cursor"; }
         CHECK(refused);
+    }
+    {   // idempotent commands: the digest is of what is asked, whatever the spelling and whatever names the asking
+        constexpr std::string_view without[] = {"id", "requestId"};
+        const auto digest = [&](std::string_view text) { return envelope::requestDigest(text, without); };
+        const std::string one = digest(R"({"op":"edit","path":"a b","ops":[{"from":1,"text":"x\n"}],"id":1,"requestId":"aaaaaaaaaaaaaaaa"})");
+        CHECK_EQ(one, contentId(R"({"op":"edit","ops":[{"from":1,"text":"x\n"}],"path":"a b"})"));
+        CHECK_EQ(digest("{ \"requestId\":\"bbbbbbbbbbbbbbbb\", \"ops\" : [ { \"text\":\"x\\u000a\", \"from\": 1 } ], \"path\":\"a\\u0020b\", \"op\":\"edit\" }"), one);
+        CHECK(digest(R"({"op":"edit","path":"a b","ops":[{"from":2,"text":"x\n"}]})") != one);
+        CHECK(digest(R"({"op":"edit","in":{"id":1}})") != digest(R"({"op":"edit","in":{"id":2}})"));   // only the top level names the asking
+        for (const std::string_view bad : {std::string_view(R"({"a":1,"a":2})"), std::string_view("[1]"), std::string_view(R"({"a":tru})")}) {
+            bool refused = false;
+            try { (void)digest(bad); } catch (const envelope::Failure& f) { refused = f.code == "bad-request"; }
+            CHECK(refused);
+        }
+        CHECK(envelope::validRequestId("abcdefgh-IJKL_12"));
+        CHECK(!envelope::validRequestId("abcdefgh-IJKL_1"));
+        CHECK(!envelope::validRequestId("abcdefgh IJKL_12"));
+        CHECK(!envelope::validRequestId(std::string(65, 'a')));
     }
     return finish();
 }
