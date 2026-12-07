@@ -1,5 +1,6 @@
 // The git DocumentSource (git_source.hpp): process runner, one git command per question, output parsed by the library.
 #include "git_source.hpp"
+#include "temp_file.hpp"
 
 #include <algorithm>
 #include <cstdio>
@@ -7,7 +8,6 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
-#include <random>
 #include <sstream>
 
 #ifdef SUB0CANVAS_HAS_LIBGIT2
@@ -37,6 +37,19 @@ constexpr const char* kRepositoryVariables[] = {"GIT_DIR",        "GIT_WORK_TREE
 }  // namespace
 
 bool shellSafe(const std::string& s) { return !s.empty() && s.find_first_of("\"'`$;&|<>^%!\r\n") == std::string::npos; }
+
+std::expected<std::vector<FileText>, std::string> catFileBatch(const std::string& repo, const std::vector<std::string>& names)
+{
+    std::string requests;
+    for (const auto& name : names) requests += name + "\n";
+    const TempFile list(requests);
+    if (!list.ok()) return std::unexpected("cannot write a temporary file");
+    const auto raw = runGit(repo, "cat-file --batch", list.path());
+    if (!raw) return std::unexpected("git cat-file failed");
+    auto parsed = gp::parseCatFileBatch(*raw, names.size());
+    if (!parsed) return std::unexpected("git cat-file: " + parsed.error());
+    return std::move(*parsed);
+}
 
 std::optional<std::string> pathspecArgs(const Scope& scope)
 {
@@ -355,14 +368,9 @@ std::vector<FileText> GitSource::read(const std::vector<FileRef>& refs) const
             at.push_back(i);
         }
         if (sent.empty()) continue;
-        std::random_device rd;
-        const auto list = std::filesystem::temp_directory_path() / std::format("sub0canvas-{:08x}.txt", rd());
-        {
-            std::ofstream f(list, std::ios::binary);
-            f << gp::catFileRequests(sent);
-        }
-        const auto raw = run("cat-file --batch", list.string());
-        std::filesystem::remove(list);
+        const TempFile list(gp::catFileRequests(sent));
+        if (!list.ok()) continue;
+        const auto raw = run("cat-file --batch", list.path());
         if (!raw) continue;
         auto texts = gp::parseCatFileBatch(*raw, sent.size());
         if (!texts) continue;

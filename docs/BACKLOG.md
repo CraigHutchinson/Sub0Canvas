@@ -197,8 +197,7 @@ is VC6 and VC7.
     d. The process runner moves to Sub0Platform's argv-based one (standard input by pipe, standard error kept), which removes the shell-character refusal.
     e. Retire `cmake/platform_msvc.cmake`: raise the Sub0Platform issue (item 3 names the `strerror` half), bump the pin, delete the adapter.
     f. The tests of `app/` leave the requirement-test loop in `CMakeLists.txt`.
-18. **Modules, what is left** ([MODULES.md](MODULES.md); the targets, boundary checks and area gates are built; each step its own change): (a) one batch blob
-    reader in `app/`, before 17d; (b) public headers that still include more of the library than they use, found by reading them against their module's
+18. **Modules, what is left** ([MODULES.md](MODULES.md); the targets, boundary checks and area gates are built; each step its own change): (b) public headers that still include more of the library than they use, found by reading them against their module's
     `DEPENDS`; (c) raise in Sub0Perf a way to give its gate the rows it must measure, then decide the push-time area timing ([DECISIONS.md](DECISIONS.md) section 9).
 19. **macOS** (desired, postponed by the owner 2026-11-30; v0.5.0 was tagged without it): port Sub0Platform's POSIX sources, which are Linux-only, replace `std::views::enumerate` where Apple's libc++ lacks it, then turn the hosted
     leg on with a runner label that is still served. What failed is in [TESTING.md](TESTING.md#legs-outside-the-full-tier).

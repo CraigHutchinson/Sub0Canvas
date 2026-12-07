@@ -86,22 +86,16 @@ std::expected<Segment, std::string> parseSegment(std::string_view header, std::s
     return out;
 }
 
-/// `git cat-file --batch` for `<commit>:<name>` requests; every one must be a blob.
+/// The blobs of `<commit>:<name>` requests; every one must be there.
 std::expected<std::vector<std::string>, std::string> catFiles(const std::string& repo, const std::vector<std::string>& requests)
 {
-    std::string in;
-    for (const std::string& r : requests) in += r + "\n";
-    const TempFile file(in);
-    if (!file.ok()) return std::unexpected("cannot write a temporary file");
-    const auto raw = runGit(repo, "cat-file --batch", file.path());
-    if (!raw) return std::unexpected("git cat-file failed");
-    const auto parsed = gitplumbing::parseCatFileBatch(*raw, requests.size());
-    if (!parsed) return std::unexpected("git cat-file: " + parsed.error());
+    auto texts = catFileBatch(repo, requests);
+    if (!texts) return std::unexpected(texts.error());
     std::vector<std::string> out;
-    for (std::size_t i = 0; i < parsed->size(); ++i) {
-        const FileText& t = (*parsed)[i];
+    for (std::size_t i = 0; i < texts->size(); ++i) {
+        FileText& t = (*texts)[i];
         if (t.presence != Presence::present) return std::unexpected(std::format("damaged: {} is missing", requests[i]));
-        out.push_back(t.text);
+        out.push_back(std::move(t.text));
     }
     return out;
 }
