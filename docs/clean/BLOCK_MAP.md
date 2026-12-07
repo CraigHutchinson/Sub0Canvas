@@ -35,7 +35,7 @@ Written bottom-up, so a block cites only blocks above it. `Docs today` names the
 | # | block | code it owns | docs today | size | state |
 |---|---|---|---|---|---|
 | B1 | **foundations**: hashing, JSON helpers, scanning, reply framing; the request/response envelope | `support`, `envelope` | [../BACKBONE.md](../BACKBONE.md) (envelope), `AGENTS.md` | small | not started |
-| B2 | [**layer item**](layer-item/README.md): the item (identity, number, anchors, state, tags, links, data), its JSON forms and the viewer's reading | `layers`; item types in `store`; item writers in `snapshot.cpp`; item reading in `src/model.js` | [../LAYERED_DOCUMENT.md](../LAYERED_DOCUMENT.md) | small | **captured** (C++ rules read, not run) |
+| B2 | [**layer item**](layer-item/README.md): the item (identity, number, anchors, state, tags, links, data), its JSON forms and the viewer's reading | `layers`; item types in `store`; item writers in `snapshot.cpp`; item reading in `src/model.js` | [../LAYERED_DOCUMENT.md](../LAYERED_DOCUMENT.md) | small | **captured** |
 | B3 | **block discovery**: finding the blocks of a file behind the provider seam, region markers, outline targets | `blocks`, `treesitter/` | [../BLOCK_DISCOVERY.md](../BLOCK_DISCOVERY.md) (602 lines) | medium | not started |
 | B4 | **block identity**: stable ids across revisions, hunks, content ids, body store | `identity` | [../LAYERED_DOCUMENT.md](../LAYERED_DOCUMENT.md), [../SCALE.md](../SCALE.md) | medium | not started |
 | B5 | **canvas and replies**: the revisioned document, transactions, edits, skeletons, turn control | `replies` | [../CANVAS.md](../CANVAS.md), [../AGENT_REVIEW.md](../AGENT_REVIEW.md) | medium | not started |

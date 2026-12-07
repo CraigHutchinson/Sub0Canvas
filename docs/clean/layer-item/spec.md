@@ -1,6 +1,7 @@
 # Specification: layer item
 
-Marks: `[built: T13]` is shown by `test/layer-item.test.js` (run in this session). `[built (C++): <file:line>]` is enforced by C++ and the cited C++ test is read, **not run** (the toolchain here lacks C++23).
+Marks: `[built: <test>]` names a test that passes and was seen failing with the rule's code broken. A test is named by its file and the opening words of its block comment, or by what the block sets up:
+`T13` is `test/layer-item.test.js`; `store`, `query` and `doc` are `lib/tests/test_store.cpp`, `test_query.cpp` and `test_doc_layers.cpp`.
 `[built, no test]` is built (read in the code) and no test seen fails without it. `[planned]` is not built.
 
 ## 1. Vocabulary
@@ -12,32 +13,32 @@ Marks: `[built: T13]` is shown by `test/layer-item.test.js` (run in this session
 
 ## 2. Identity and numbering
 
-* **L1** An item's identity is its key, a non-empty string. The member is named `key` in the C++ types, `store-snapshot-1`, `review-1` item output and view sessions, and **`id`** in the `layers` of a layered-doc snapshot, a snapshot with a store and the `query-1` layer projection. [built (C++): test_store.cpp:316, 649; test_query.cpp:400]
-* **L2** The store refuses an item offered with an empty key or with `data` that is not a JSON object, and counts it as `rejected`. [built, no test]
-* **L3** `number` is the item's 1-based place in its layer. For a store layer it is derived and a producer's value is ignored; for a flat layer it is the producer's value. [built (C++): test_store.cpp:147]
-* **L4** A store layer numbers the **whole** layer, including items a scoped projection leaves out: an item keeps its number when its neighbours are filtered. [built (C++): test_store.cpp:397]
+* **L1** An item's identity is its key, a non-empty string. The member is named `key` in the C++ types, `store-snapshot-1`, `review-1` item output and view sessions, and **`id`** in the `layers` of a layered-doc snapshot, a snapshot with a store and the `query-1` layer projection. [built: store "A layered document carries the store" and "The bytes of a one-item snapshot"; `test_agent_smoke` (`review-1` output) and `test_views_sessions` (view sessions)]
+* **L2** The store refuses an item offered with an empty key or with `data` that is not a JSON object, and counts it as `rejected`. [built: store "R-EXP-2" (empty key, unparseable data) and the `putItem` block (`[1]` as data)]
+* **L3** `number` is the item's 1-based place in its layer. For a store layer it is derived and a producer's value is ignored; for a flat layer it is the producer's value. [built: store "A flat item keeps the number" and "A layered document carries the store"]
+* **L4** A store layer numbers the **whole** layer, including items a scoped projection leaves out: an item keeps its number when its neighbours are filtered. [built: store "A layered document carries the store"]
 * **L5** A key is stable across turns while the number changes. Producers choose keys to make it so (the issues layer uses `issues/test/<name>` for a failing test and `issues/<kind>/<hash of the message without numbers>` for a diagnostic). [planned: no producer in this repository enforces it; the convention is recorded in LAYERED_DOCUMENT]
 
 ## 3. Members
 
-* **L6** A **flat** item projects as `id`, `number`, `kind`, `title`, `detail`, `anchors` (an array, possibly empty). [built (C++): test_store.cpp:649]
+* **L6** A **flat** item projects as `id`, `number`, `kind`, `title`, `detail`, `anchors` (an array, possibly empty). [built: doc "R-FMT-3"; query "R-AUTH-17"]
 * **L7** A **store** item projects the L6 members and adds, in this order: `sourceAnchors` (only when the item has any; L12a), `source` (the adapter that produced it), `state`, `tags` (always an array, possibly empty), `links` (**only** when at least one link is visible),
-  `detailFormat` (only when not empty) and `data` (only when not empty; a raw JSON object, kind-specific). [built (C++): test_query.cpp:400, 495, 497; the `sourceAnchors` member read from `snapshot.cpp`, no test seen]
-* **L8** `state` is one of `open`, `held`, `done`, `verified`, `dropped`. A further state, *orphaned*, is derived from whether the anchors resolve and is never stored or projected as a stored value. [built, no test]
+  `detailFormat` (only when not empty) and `data` (only when not empty; a raw JSON object, kind-specific). [built: store "The order of a stored item's members"; query, the `deficiencies` layer and "R-AUTH-17" (absent optional members)]
+* **L8** `state` is one of `open`, `held`, `done`, `verified`, `dropped`. A further state, *orphaned*, is derived from whether the anchors resolve and is never stored or projected as a stored value. [built: store "R-BB-3"]
 * **L9** A link is stated by the item about the item named by `key`, which may be in another layer or another source. `kind` is an open string; the conventions are `duplicates`, `causes`, `fixes`, `implements`, `discusses`, `blocks`, `partOf`, `repliesTo`, `supersedes`, `tests`, `documents`. The core treats none specially.
   In a store projection a link is `{kind, key, health}` and, when the link has a receipt and `health` is not `elsewhere`, also `seen`. `health` is one of `ok`, `stale`, `retired`, `missing`, `elsewhere`, `unversioned`; how it is derived is the link-policy contract, not this block.
-  [built (C++): test_store.cpp:202 for the links; test_query.cpp:495 for the member shape as it stood before `health` (that line is now stale, see provenance); `health` and `seen` members read from `snapshot.cpp`, no test seen]
-* **L10** A projection omits a link whose target the hidden-tag policy hides; where a separate visibility authority is given it also omits a link whose target is absent from the store or hidden by the authority. [built, no test]
-* **L11** `detailFormat` is `text` (the default) or `markdown`. [built (C++): test_store.cpp:222; test_query.cpp:497]
+  [built: query, the `deficiencies` layer (`kind`, `key`, `health`, `seen`); store "The order of a stored item's members" (no `seen` when `elsewhere`)]
+* **L10** A projection omits a link whose target the hidden-tag policy hides; where a separate visibility authority is given it also omits a link whose target is absent from the store or hidden by the authority. [built: query, the `deficiencies` layer (hidden target); `test/provider.test.js` "indexed source publications retain every exact same-turn version" (visibility authority: target absent, and target tagged from another scope)]
+* **L11** `detailFormat` is `text` (the default, written as no member) or `markdown`. [built: query, the `deficiencies` layer (`markdown` carried; absent when empty). Only a producer holds the two values: the store accepts any string (provenance C6)]
 
 ## 4. Anchors and layer meta
 
-* **L12** An anchor projects `blockId`, `path`, `line` and `confidence` (`exact`, `suspect` or `none`), plus `column` only when positive and `endLine` with `endColumn` only when `endColumn` is positive (the end column is just past the last character). `blockId` names the block when the place lies in one; otherwise `path` and `line` are of the revision the item was found in. [built, no test]
+* **L12** An anchor projects `blockId`, `path`, `line` and `confidence` (`exact`, `suspect` or `none`), plus `column` only when positive and `endLine` with `endColumn` only when `endColumn` is positive (the end column is just past the last character). `blockId` names the block when the place lies in one; otherwise `path` and `line` are of the revision the item was found in. [built: doc "R-FMT-3"; query, the first `issues` page (no `column` of 0)]
 * **L12a** A **document anchor** is `{document, source}`: a source address (`path`, `revision`, quoted text with context, line, column, range, optional `blockId` and `textId`) qualified by the identity space (`document`) in which it was made. It must have a non-empty `document`, `source.path` and `source.revision`, or the store refuses it.
-  Its members and their resolution belong to the anchors block. [built, no test]
-* **L13** An item has any number of anchors (one item at twenty call sites is one item with twenty anchors). The first is the primary. No anchors means nowhere known. [built (C++): test_store.cpp:317 for an empty array; many-anchor items by test/model.test.js "1-N"]
-* **L14** Layer meta is `{label, description, producer}` per layer and is written only for layers in the snapshot that were given one. [built, no test]
-* **L15** A store layer owns its name in a snapshot: a flat layer of the same name is not used. A scoped-out store layer never falls back to unfiltered flat items. [built, no test]
+  Its members and their resolution belong to the anchors block. [built: store, the `DocumentAnchor` block that opens `main`]
+* **L13** An item has any number of anchors (one item at twenty call sites is one item with twenty anchors). The first is the primary. No anchors means nowhere known. [built: store "A flat item keeps the number" (every anchor, in order); query "R-AUTH-17" (an empty array); `test/model.test.js` "1-N" (the viewer)]
+* **L14** Layer meta is `{label, description, producer}` per layer and is written only for layers in the snapshot that were given one. [built: doc "R-FMT-3"]
+* **L15** A store layer owns its name in a snapshot: a flat layer of the same name is not used. A scoped-out store layer never falls back to unfiltered flat items. [built: store "A layered document carries the store"; query, the scoped `deficiencies` projection]
 
 ## 5. Reading in the viewer
 

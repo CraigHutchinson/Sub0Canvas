@@ -9,7 +9,7 @@
 | `lib/src/snapshot.cpp` (layers section, `writeStoredLayerItemMembers`), `link_policy.hpp`, `source_anchor.hpp` (member shapes only) | L6, L7, L10, L14, L15 | yes |
 | `lib/src/review_commands.cpp`, `lib/src/view.cpp` item writers | design table | read at the writer lines only |
 | `src/model.js` (`validateTurn`, `normaliseLayers`, `normaliseTurn`) | L16 to L18 | yes |
-| `lib/tests/test_store.cpp`, `test_query.cpp`; `test/model.test.js`; `test/layer-item.test.js` | marks | cited; C++ not run |
+| `lib/tests/test_store.cpp`, `test_query.cpp`, `test_doc_layers.cpp`; `test/model.test.js`, `provider.test.js`, `layer-item.test.js` | marks | run, each cited rule's code broken to see its test fail |
 | `docs/LAYERED_DOCUMENT.md` ("Layers", "Relations", "Formats") | D1, D5, D6, L5 | yes |
 | fixtures `fixtures/demo/attempt-1/layers/turn-2.json` | consumer example | yes |
 
@@ -23,13 +23,13 @@ Not read: the remainder of `store.cpp` (events, reducers), `claims`, `resolver`,
 | C2 | LAYERED_DOCUMENT "Formats" | shows the item as `id, number, kind, title, detail, anchors` only; stored items add six more members and links are conditional | the code; L6, L7 |
 | C3 | writers | five hand-written item writers with `id` in one and `key` in four | recorded, not changed (plan P1, P2) |
 
-| C4 | `lib/tests/test_query.cpp:495` | asserts a link projects as `[{"kind":"discusses","key":"decision"}]`, but the current writer adds `health` (and `seen`); the test as read looks stale against `snapshot.cpp` | recorded; to settle when C++ tests run (plan P3). Not changed: not run here |
+| C4 | `lib/tests/test_query.cpp`, the `deficiencies` layer | the draft read an assertion of a link as `{kind, key}` only, from a tree older than link health; the test asserts `health` and `seen` and passes | settled: no disagreement; L9 stands |
 | C5 | this block's first draft | written against the tree before FD9 and FD11 landed (links without `health`, no document anchors); caught at merge | spec L7, L9, L12a updated |
+| C6 | `lib/src/store.cpp` (`item.put` reducer) | `store.hpp` and L11 give `detailFormat` two values; the store keeps and projects any string, and only `review-1` filters to `markdown` | recorded, not changed (plan P9) |
 
 ## 3. Gaps
 
 * No requirement identifiers for the item as a whole were checked (R-BB-3 covers lifecycle; the rest unread).
-* C++ marks rest on reading the code and tests; they were never run here (P3).
 * The key stability convention (L5) is only documented, not enforced.
 
 ## 4. Removal ledger
