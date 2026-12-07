@@ -19,7 +19,7 @@ Released: **v0.5.0**. Sub0Squad builds from `main` while both are in development
 | views and sessions: pinned and tip workers, four refresh forms, containment | [VIEWS.md](VIEWS.md) section 8 |
 | Web layer viewer and interactive demo | [README.md](../README.md#web-viewer-for-layered-documents), [K0.md](K0.md) |
 | versioned extension views with bounded list, table and compound graph renderers | [EXTENSIONS.md](EXTENSIONS.md) |
-| C++ Qt and Python Qt viewers for pinned Git revisions, and the Web `git-browser.html` spike the Canvas viewer replaces | [GIT_SOURCE.md](GIT_SOURCE.md#pinned-browse-sessions), [desktop walkthrough](../README.md#optional-native-desktop-viewer) |
+| a local repository in the Web viewer, and C++ Qt and Python Qt viewers, each for a pinned Git revision | [GIT_SOURCE.md](GIT_SOURCE.md#pinned-browse-sessions), [desktop walkthrough](../README.md#optional-native-desktop-viewer) |
 | the native block-table protocol (`sub0canvas_protocol`), the Wasm reader proof, the opt-in C++26 verifier | [NATIVE_PROTOCOL.md](NATIVE_PROTOCOL.md) |
 | the mock squad: a consumer project over the public API, 22 scenarios, the consumer contract | [MOCK_SQUAD.md](MOCK_SQUAD.md) |
 | the library as modules the build enforces, with area test and timing gates | [MODULES.md](MODULES.md), [TESTING.md](TESTING.md) "Area gates" |
@@ -39,7 +39,7 @@ and layers shown inline (section 13). Requirements: R-FOLD in [REQUIREMENTS.md](
   4.5) on large histories. Move the consumer from legacy string presets, then continue with O2 and F5 to F8 in the [folding work packages](sessions/folding/README.md). F8 still needs to enforce the edit boundaries of folder, file and run rows in the project view.
 * **Built:** the path hints at a language and the content decides, for files and for regions inside HTML and Markdown (BLOCK_DISCOVERY.md 4.2); unknown formats get no code blocks. CMake command targets reach the shared Git browse API. The CLI and structured folding API share the same target tree and renderer. Reply framing and file
   bounds are covered across all edit forms. [F6](sessions/folding/06-volatile-regions.md) owns the provisional virtual-region rule.
-* **Where the 2026-12-07 session stopped:** the plan is in [BACKLOG.md](BACKLOG.md): one viewer first ([viewer-consolidation.md](sessions/viewer-consolidation.md), steps VC4 to VC10), then the other brace languages one change each ([rollout brief](sessions/treesitter-language-rollout.md)). Golden fixtures are gone: a future reference fixture is a generator and harness here, never a consumer's run. Not verified: layer items attached to identities the C/C++ switch left unplaced (191 on this tree, uncategorised), the Qt viewer beyond `test_desktop` and a launch, and Sub0Squad's tests against the new provider (its pin is its own pull request). The Windows toolchain needs `C:/msys64/ucrt64/bin` on PATH in Git Bash or compiles and executables fail silently; `test_review_cli` can time out under load and passes alone.
+* **Where the 2026-12-07 session stopped:** the plan is in [BACKLOG.md](BACKLOG.md): one viewer first ([viewer-consolidation.md](sessions/viewer-consolidation.md), VC9 and VC10 left), then the other brace languages one change each ([rollout brief](sessions/treesitter-language-rollout.md)). Golden fixtures are gone: a future reference fixture is a generator and harness here, never a consumer's run. Not verified: layer items attached to identities the C/C++ switch left unplaced (191 on this tree, uncategorised), the Qt viewer beyond `test_desktop` and a launch, and Sub0Squad's tests against the new provider (its pin is its own pull request). The Windows toolchain needs `C:/msys64/ucrt64/bin` on PATH in Git Bash or compiles and executables fail silently; `test_review_cli` can time out under load and passes alone.
 * **Consumer plan:** Sub0Squad's [many writers on one file](https://github.com/CraigHutchinson/Sub0Squad/blob/main/docs/sessions/many-writers-after-backbone.md)
   waits for backbone steps K1 to K4; K0 (region folds) is done.
 * **Provider follow-ups:** simultaneous text edits and provider changes emit normal retirement or merge events. Name lookup uses the provider's
@@ -48,7 +48,7 @@ and layers shown inline (section 13). Requirements: R-FOLD in [REQUIREMENTS.md](
 
 **Backlog session of 2026-12-07 (merged pull requests #30 to #37 and after).** Open review findings are gathered in one
 [table](BACKLOG.md#open-review-findings); those left there wait for a decision, a measurement or the squad. V0's code parts are built. The Git browse session speaks
-`query-1` (VC4 and VC5); next on the critical path is VC6. Sub0Squad adoption is parked (owner, 2026-12-07). [Cleanup rounds still wanted](BACKLOG.md#cleanup-rounds-still-wanted).
+`query-1` (VC4 and VC5); the shell reads a repository on demand and the Git browser page is gone (VC6 to VC8). Sub0Squad adoption is parked (owner, 2026-12-07). [Cleanup rounds still wanted](BACKLOG.md#cleanup-rounds-still-wanted).
 Checks ran on Linux with GCC 15 and Node; CI's GCC 14 smoke gates each merge. The private-name check does not run on that machine, so those pushes were
 not checked by it.
 
@@ -59,11 +59,9 @@ that the timing gate did not run). Say so when reporting the push. Once the core
 on this machine. Verify the baseline with the optimized build and use interleaved optimization benchmarks as milestone evidence.
 [Backbone performance acceptance](BACKLOG.md#backbone-performance-acceptance) records the workloads and pass conditions.
 
-**One viewer first (review, 2026-12-07).** The Canvas shell loads only whole documents: its provider returns full snapshots, and `/snapshot` took 34 s
-for six turns of one folder of about 120 files on the private monorepo (467k files). The lazy pinned browse session costs about 250 ms per op there,
-and it serves only the `git-browser.html` spike and the desktop viewers. The [one-viewer brief](sessions/viewer-consolidation.md) orders the work. Its
-critical path is one `query-1` contract for browse, then a lazy document in the shell, then `index.html?repo=&rev=`, then removing the Git browser
-page. It comes before the front door's remaining FD items. The transport conflict between AUTHORING.md section 3 and DECISIONS.md section 5 is recorded
+**One viewer.** The Canvas shell reads a repository on demand (`index.html?repo=`) and the separate Git browser page is gone. Left: the shell's
+folding mode (VC9), a typed edit (VC10) and the private monorepo's timings, in the [one-viewer brief](sessions/viewer-consolidation.md). The
+transport conflict between AUTHORING.md section 3 and DECISIONS.md section 5 is recorded
 as provisional in [DECISIONS.md](DECISIONS.md) section 9.
 
 **The next milestone is the Canvas backbone, which includes the Canvas viewer as the backbone of the portal view (owner, 2026-12-01).** The squad's side is its
@@ -87,7 +85,7 @@ Also open: the [agent review](sessions/agent-review/README.md) has one package l
 
 | Area | Remaining work and owner |
 | --- | --- |
-| Front door | [One viewer](sessions/viewer-consolidation.md) VC6 to VC10 first (VC6 to VC8 the critical path); then FD4 durable live pins and frontier replay, FD6 commands and confirmations, FD7 windowing, FD10 presence, and FD11 binding across multiple receiving documents. FD13 already reopens verified archive frontiers. [Front-door brief](sessions/canvas-front-door.md) |
+| Front door | [One viewer](sessions/viewer-consolidation.md) VC9 and VC10 first; then FD4 durable live pins and frontier replay, FD6 commands and confirmations, FD7 windowing, FD10 presence, and FD11 binding across multiple receiving documents. FD13 already reopens verified archive frontiers. [Front-door brief](sessions/canvas-front-door.md) |
 | Folding and outlining | Shared budget accounting, level projection, preset migration, and F5 to F8. The folding index also tracks the requirement-to-test audit. [Folding packages](sessions/folding/README.md) |
 | Authoring and tooling | Virtual drafts and materialization, directional editing, last-put reads, guarded continuation, atomic batches, and the narrow Unix-style command set. [Write-tooling brief](sessions/write-tooling.md) |
 | Evidence and release | Producer capture, general body reachability and Windows durability. The real review round and two-clone proof are tracked separately. Capture the host timing baseline after the core Canvas backlog. [Capture and lifetime](sessions/capture-and-lifetime.md) · [Agent review](sessions/agent-review/README.md) · [Performance acceptance](BACKLOG.md#backbone-performance-acceptance) |

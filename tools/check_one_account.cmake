@@ -58,7 +58,7 @@ list(SORT codeFiles)
 # 1: removed symbols. `public` entries must also be named in the breaking list consumers read.
 set(removedPublic setFallback textsById setAnalysisCacheLimit analysisHits briefJson liveSessions LineRange outlinersOf indexedTextId eventLogNdjson jsonFrom
     SUB0CANVAS_BUILD_APP SUB0CANVAS_PERF_GATE SUB0CANVAS_BUILD_CONSUMER_TESTS)
-set(removedPrivate inlineSpecs stripCumulativeEvents numberRevisions perTurnEvents sub0canvas_treesitter_c_family test_golden_replay)
+set(removedPrivate S0GitBrowser inlineSpecs stripCumulativeEvents numberRevisions perTurnEvents sub0canvas_treesitter_c_family test_golden_replay)
 list(JOIN removedPublic "|" publicPattern)
 list(JOIN removedPrivate "|" privatePattern)
 set(removedPattern "(^|[^A-Za-z0-9_])(${publicPattern}|${privatePattern})([^A-Za-z0-9_]|$)")

@@ -90,11 +90,22 @@ test('the routes that start a process refuse another origin and unscoped reposit
 }, async (t) => {
     const origin = await startCanvasServer(t, exe);
     const cross = { origin: 'https://elsewhere.example' };
-    for (const [url, method] of [['/browse/session', 'POST'], ['/outline?paths=app', 'GET'], ['/snapshot?paths=app', 'GET'], ['/fold-lab/run', 'POST']])
+    for (const [url, method] of [['/browse/session', 'POST'], ['/fold', 'POST'], ['/outline?paths=app', 'GET'], ['/snapshot?paths=app', 'GET'], ['/fold-lab/run', 'POST']])
         assert.equal((await fetch(origin + url, { method, headers: cross })).status, 403, url);
     const own = await fetch(origin + '/browse/session', { method: 'POST', headers: { origin } });
     assert.equal(own.status, 201);
     await fetch(origin + '/browse/session?id=' + (await own.json()).id, { method: 'DELETE' });
     for (const query of ['paths=app&repo=constructor', 'paths=/app', 'paths=app/../..', 'paths=app&rev=%00', 'paths=', ''])
         assert.equal((await fetch(origin + '/snapshot?' + query)).status, 400, query);
+});
+
+test('the server folds one posted file', { skip: !exe && 'build the native CLI' }, async (t) => {
+    const origin = await startCanvasServer(t, exe);
+    const post = (body) => fetch(origin + '/fold', { method: 'POST', headers: { 'content-type': 'application/json' }, body });
+    const folded = await post(JSON.stringify({ path: 'a.cpp', text: 'int add(int a)\n{\n  int b = a;\n  b += 1;\n  return b;\n}\n', level: 'declarations' }));
+    assert.equal(folded.status, 200);
+    assert.ok((await folded.json()).rows.some((row) => row.kind === 'fold' && row.target === 'add'));
+    assert.equal((await post('{')).status, 400);
+    assert.equal((await post('{"path":"a.cpp"}')).status, 422);
+    assert.equal((await fetch(origin + '/fold')).status, 405);
 });

@@ -1,4 +1,4 @@
-// Exhaustive local Git viewer walk. All inputs go through the same DOM controls as the reader.
+// Exhaustive walk of a local repository in the viewer (index.html?repo=). All inputs go through the same DOM controls as the reader.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -9,7 +9,7 @@ import { median, percentile } from './judge.mjs';
 const walkPage = String.raw`
     const done = arguments[arguments.length - 1];
     (async () => {
-        const app = window.S0GitBrowser;
+        const app = window.S0Walk;
         const control = arguments[0];
         if (control.replay) await app.replay();
         const firstRequest = app.metrics.length;
@@ -17,44 +17,44 @@ const walkPage = String.raw`
         const folderPaint = [], filePaint = [], blockLayout = [], blockPaint = [];
         const files = [], folders = [];
         const started = performance.now();
-        async function visit(list) {
-            for (const row of list.children) {
-                const button = row.firstElementChild;
-                const t = performance.now();
-                button.click();
-                await app.pending();
-                await frame();
-                const elapsed = performance.now() - t;
-                if (button.dataset.kind === 'folder') {
-                    if (button.getAttribute('aria-expanded') !== 'true') throw new Error('folder did not expand');
-                    folderPaint.push(elapsed);
-                    folders.push(button.dataset.path);
-                    await visit(row.lastElementChild);
-                } else {
-                    if (app.file() !== button.dataset.path) throw new Error('wrong file opened');
-                    filePaint.push(elapsed);
-                    files.push(button.dataset.path);
-                    for (const block of document.querySelectorAll('#browse-file [data-block]')) {
-                        const blockAt = performance.now();
-                        block.click();
-                        const preview = block.parentElement.querySelector('pre');
-                        if (block.getAttribute('aria-expanded') !== 'true' || !preview) throw new Error('block did not expand');
-                        preview.getBoundingClientRect();
-                        blockLayout.push(performance.now() - blockAt);
-                        if (blockLayout.length % control.paintEvery === 0) {
-                            await frame();
-                            blockPaint.push(performance.now() - blockAt);
-                        }
-                        block.click();
-                        if (block.getAttribute('aria-expanded') !== 'false') throw new Error('block did not fold');
+        const row = (kind, path) => document.querySelector('.filetree button.' + kind + '[title="' + CSS.escape(path) + '"]');
+        async function open(kind, path) {
+            const t = performance.now();
+            row(kind, path).click();
+            await window.S0View.settled();
+            await frame();
+            return performance.now() - t;
+        }
+        async function visit(folder) {
+            const listing = window.S0View.state.doc.lazy.folders.get(folder);
+            for (const path of listing.dirs) {
+                folderPaint.push(await open('dir', path));
+                if (row('dir', path).getAttribute('aria-expanded') !== 'true') throw new Error('folder did not expand');
+                folders.push(path);
+                await visit(path);
+            }
+            for (const path of listing.files) {
+                filePaint.push(await open('file', path));
+                if (document.querySelector('.code').dataset.file !== path) throw new Error('wrong file opened');
+                files.push(path);
+                const count = document.querySelectorAll('.blocklist .blockrow').length;
+                for (let i = 0; i < count; ++i) {
+                    const blockAt = performance.now();
+                    document.querySelectorAll('.blocklist .blockrow')[i].click();
+                    if (!document.querySelectorAll('.blocklist .blockrow')[i].classList.contains('on')) throw new Error('block was not selected');
+                    document.querySelector('.code').getBoundingClientRect();
+                    blockLayout.push(performance.now() - blockAt);
+                    if (blockLayout.length % control.paintEvery === 0) {
+                        await frame();
+                        blockPaint.push(performance.now() - blockAt);
                     }
                 }
             }
         }
-        await visit(document.getElementById('browse-tree'));
+        await visit('');
         const elapsedMs = performance.now() - started;
         const backend = control.replay ? { gitCommands: 0, oidReads: 0, pathReads: 0, entriesListed: 0 } : await app.stats();
-        if (!control.keep) await app.close();
+        if (!control.keep) app.close();
         return { elapsedMs, files, folders, folderPaint, filePaint, blockLayout, blockPaint, backend, requests: control.replay ? app.metrics.slice(firstRequest) : app.metrics };
     })().then(done, error => done({ error: error.message }));
 `;
@@ -86,8 +86,8 @@ export async function measureWalk({ go, waitFor, asyncScript, browser, root }) {
         if (!control) {
             const params = new URLSearchParams({ repo: repository, rev: revision, backend: mode === 'cli' ? 'cli' : 'libgit2',
                 prefetch: mode === 'prefetch' ? '1' : '0', trace: '1', replay: keep ? '1' : '0' });
-            await go('/git-browser.html?' + params);
-            await waitFor("return !!document.querySelector('#browse-tree[data-loaded]')");
+            await go('/index.html?' + params);
+            await waitFor("return !!document.body.dataset.opened");
             canReplay = keep;
         } else if (!canReplay) throw new Error('the replay control requires a preceding live walk');
         const measured = await asyncScript(walkPage, [{ replay: control, keep, paintEvery }]);

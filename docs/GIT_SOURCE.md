@@ -35,13 +35,14 @@ and an adapter comparison that can distinguish Git walking, object reads, and re
 
 ## Pinned browse sessions
 
-With the C++ app built and `npm run serve` running, open [the Web Git browser](http://127.0.0.1:8765/git-browser.html?repo=self&rev=HEAD).
-`git-browser.html` opens a local, read-only worker pinned to one resolved commit. The URL accepts `repo`, `rev` and `backend=libgit2`. The root and each expanded folder are requested as
-immediate-child pages. Opening a file requests its committed text, then its block ranges. Expanding a block uses the text already in
-the page. The browser closes its worker when it leaves. Each worker retains up to 32 recently used folder listings and reads blobs by
-object ID when it already has the listing. When a folder ages out, a file can still be read from its path at the pinned revision. Text files
-above the current 256 KiB reply budget and binary files get a status instead of a text preview. These view ranges are for the pinned file
-projection. History identity remains with `RevisionIndex`.
+With the C++ app built and `npm run serve` running, open [the viewer on this repository](http://127.0.0.1:8765/index.html?repo=self&rev=HEAD).
+`index.html?repo=NAME[&rev=REV][&backend=libgit2]` opens a local, read-only worker pinned to one resolved commit. The root and each expanded folder
+are requested as immediate-child pages. Opening a file requests its committed text, then its block ranges, and each text is read once by its content
+id. A folding level other than `full` posts the open file to `/fold`. The page closes its worker when it leaves, and opens another at the same
+commit if the server closed an idle one. Each worker retains up to 32 recently used folder listings and reads blobs by object ID when it already has
+the listing. When a folder ages out, a file can still be read from its path at the pinned revision. Text files above the current 256 KiB reply
+budget and binary files get a note instead of text. These view ranges are for the pinned file projection. History identity remains with
+`RevisionIndex`.
 
 Native hosts can include `browse_session.hpp` and link `sub0canvas::io` for the same operations. A `sub0canvas::io::BrowseSession`
 owns its Git reader, resolves the revision on open, and returns owned tree pages, file text and block ranges. Call it from a session worker.
@@ -55,11 +56,14 @@ cmake --build --preset default
 SUB0CANVAS_WALK_REV=ea86888 SUB0CANVAS_WALK_MODES=cli,libgit2,prefetch,control GECKODRIVER=/path/to/geckodriver FIREFOX=/path/to/firefox node wasm/browser.mjs --walk
 ```
 
-The benchmark opens a session, checks that the root has painted, and drives the displayed folder, file and block buttons. It expands every
-folder and clicks every committed regular file once. It opens and folds every exposed block, forces layout for each expansion, and samples a
+The benchmark opens `index.html?repo=`, checks that the root has painted, and drives the displayed folder, file and block-list buttons. It expands every
+folder and clicks every committed regular file once. It selects every exposed block, forces layout after each, and samples a
 paint every 64 blocks. Folder and file actions each wait for the next painted frame. An independent Git tree listing checks the exact set of
 paths. The control repeats the same interactions with captured responses already in browser memory. It issues no browse requests during
 the walk. Reports are written to `out/wasm/git-walk.json` with the pinned revision, raw samples, response sizes and subprocess counts.
+
+A walk of this repository on 2026-12-07 (Linux, headless Firefox, CLI backend, shell viewer) covered 898 files, 161 folders and 4,636 blocks in
+67 s: root painted at 81 ms, a file at 25 ms p50 and 52 ms p95, a block selection laid out at 7 ms p50 and 24 ms p95.
 
 ## Squad dogfood and workspace probe
 

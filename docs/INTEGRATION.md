@@ -140,6 +140,8 @@ No function, type or behaviour is removed, and output is byte for byte the same.
 * Breaking for a browse client: `sub0canvas browse` and `/browse` speak [`query-1`](QUERY.md#10-the-git-backed-source). The worker's `tree`/`file`/`stats`
   lines and `GET /browse/read?op=` are gone; a request is a `POST /browse/read` body and an entry says `kind`, not `folder`. The typed
   `BrowseSession` API only gained members (`BrowseEntry::oid`, `entries`, `fileAt`, `kMaxFileBytes`).
+* Breaking for a page link: `git-browser.html` is gone; use `index.html?repo=NAME[&rev=REV]`. `mount()` gains a `repository` option and a `settled()`
+  method, and `S0CanvasProviders` gains `createBrowseProvider`. The local server adds `POST /fold`.
 
 ## Next release breaking: content-derived languages (2026-12-07)
 

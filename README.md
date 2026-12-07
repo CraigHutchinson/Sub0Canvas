@@ -110,7 +110,7 @@ node tools/screenshots.mjs   # regenerate the Web demo screenshots with headless
 | `tools/mirror/` | The synthetic mirror: a seeded, invented project with real-world repository shape, a topic of pull requests and its exact truth, as a git repository, a canvas, a data source or a forge plan ([docs/MIRROR.md](docs/MIRROR.md)). `npm run mirror -- <mode>`. |
 | `test/` | Model tests against the demo, plus a check that the committed fixtures match the generator. |
 
-The page uses classic scripts, not ES modules, so it runs when opened straight from disk. (The Git browser page, `git-browser.html`, is served and uses an ES module.) The demo is bundled into `fixtures/demo.js` for the same reason.
+The page uses classic scripts, not ES modules, so it runs when opened straight from disk. The demo is bundled into `fixtures/demo.js` for the same reason.
 
 ### Interactive folding lab
 
@@ -163,10 +163,10 @@ See the [saved-view contract](docs/VIEWS.md#9-saved-definitions-composition-and-
 
 ## Viewing a local Git repository
 
-Build the C++ targets and run `npm run serve`, then open [the Git browser](http://127.0.0.1:8765/git-browser.html?repo=self&rev=HEAD).
-It pins one commit, loads folders and files on demand, and can expand individual source blocks. It is a spike: the Canvas viewer takes over this
-lazy workflow and the page is removed ([one viewer](docs/sessions/viewer-consolidation.md)). Add `&backend=libgit2` if that backend
-is enabled in the build. `self` is the repository serving this checkout.
+Build the C++ targets and run `npm run serve`, then open [the viewer on this repository](http://127.0.0.1:8765/index.html?repo=self&rev=HEAD).
+It pins one commit, lists folders and reads files as they are opened, outlines each file into blocks and can fold it to declarations, context or
+names. The address then names the commit, so a copied link stays on it. Add `&backend=libgit2` if that backend is enabled in the build. `self` is
+the repository serving this checkout.
 
 ### Fold a local source file
 
