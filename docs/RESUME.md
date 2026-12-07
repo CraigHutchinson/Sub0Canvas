@@ -39,7 +39,7 @@ and layers shown inline (section 13). Requirements: R-FOLD in [REQUIREMENTS.md](
   4.5) on large histories. Move the consumer from legacy string presets, then continue with O2 and F5 to F8 in the [folding work packages](sessions/folding/README.md). F8 still needs to enforce the edit boundaries of folder, file and run rows in the project view.
 * **Built:** the path hints at a language and the content decides, for files and for regions inside HTML and Markdown (BLOCK_DISCOVERY.md 4.2); unknown formats get no code blocks. CMake command targets reach the shared Git browse API. The CLI and structured folding API share the same target tree and renderer. Reply framing and file
   bounds are covered across all edit forms. [F6](sessions/folding/06-volatile-regions.md) owns the provisional virtual-region rule.
-* **Where the 2026-12-07 session stopped:** the plan is in [BACKLOG.md](BACKLOG.md): one viewer first ([viewer-consolidation.md](sessions/viewer-consolidation.md), steps VC4 to VC10, none built), then the other brace languages one change each ([rollout brief](sessions/treesitter-language-rollout.md)). Golden fixtures are gone: a future reference fixture is a generator and harness here, never a consumer's run. Not verified: layer items attached to identities the C/C++ switch left unplaced (191 on this tree, uncategorised), the Qt viewer beyond `test_desktop` and a launch, and Sub0Squad's tests against the new provider (its pin is its own pull request). The Windows toolchain needs `C:/msys64/ucrt64/bin` on PATH in Git Bash or compiles and executables fail silently; `test_review_cli` can time out under load and passes alone.
+* **Where the 2026-12-07 session stopped:** the plan is in [BACKLOG.md](BACKLOG.md): one viewer first ([viewer-consolidation.md](sessions/viewer-consolidation.md), steps VC4 to VC10), then the other brace languages one change each ([rollout brief](sessions/treesitter-language-rollout.md)). Golden fixtures are gone: a future reference fixture is a generator and harness here, never a consumer's run. Not verified: layer items attached to identities the C/C++ switch left unplaced (191 on this tree, uncategorised), the Qt viewer beyond `test_desktop` and a launch, and Sub0Squad's tests against the new provider (its pin is its own pull request). The Windows toolchain needs `C:/msys64/ucrt64/bin` on PATH in Git Bash or compiles and executables fail silently; `test_review_cli` can time out under load and passes alone.
 * **Consumer plan:** Sub0Squad's [many writers on one file](https://github.com/CraigHutchinson/Sub0Squad/blob/main/docs/sessions/many-writers-after-backbone.md)
   waits for backbone steps K1 to K4; K0 (region folds) is done.
 * **Provider follow-ups:** simultaneous text edits and provider changes emit normal retirement or merge events. Name lookup uses the provider's
@@ -47,9 +47,8 @@ and layers shown inline (section 13). Requirements: R-FOLD in [REQUIREMENTS.md](
 * **Keep a clean ship:** a slice that brings a better mechanism removes what it replaces.
 
 **Backlog session of 2026-12-07 (merged pull requests #30 to #37 and after).** Open review findings are gathered in one
-[table](BACKLOG.md#open-review-findings); those left there wait for a decision, a measurement or the squad. V0's code parts are built. The browse contract
-(VC4) is written as **proposed** and wants its review. VC5 to VC8 wait for [pull request 31](https://github.com/CraigHutchinson/Sub0Canvas/pull/31), which
-changes the browse session and the viewer they rebuild. Sub0Squad adoption is parked (owner, 2026-12-07). [Cleanup rounds still wanted](BACKLOG.md#cleanup-rounds-still-wanted).
+[table](BACKLOG.md#open-review-findings); those left there wait for a decision, a measurement or the squad. V0's code parts are built. The Git browse session speaks
+`query-1` (VC4 and VC5); next on the critical path is VC6. Sub0Squad adoption is parked (owner, 2026-12-07). [Cleanup rounds still wanted](BACKLOG.md#cleanup-rounds-still-wanted).
 Checks ran on Linux with GCC 15 and Node; CI's GCC 14 smoke gates each merge. The private-name check does not run on that machine, so those pushes were
 not checked by it.
 
@@ -88,7 +87,7 @@ Also open: the [agent review](sessions/agent-review/README.md) has one package l
 
 | Area | Remaining work and owner |
 | --- | --- |
-| Front door | [One viewer](sessions/viewer-consolidation.md) VC4 to VC10 first (VC4 to VC8 the critical path); then FD4 durable live pins and frontier replay, FD6 commands and confirmations, FD7 windowing, FD10 presence, and FD11 binding across multiple receiving documents. FD13 already reopens verified archive frontiers. [Front-door brief](sessions/canvas-front-door.md) |
+| Front door | [One viewer](sessions/viewer-consolidation.md) VC6 to VC10 first (VC6 to VC8 the critical path); then FD4 durable live pins and frontier replay, FD6 commands and confirmations, FD7 windowing, FD10 presence, and FD11 binding across multiple receiving documents. FD13 already reopens verified archive frontiers. [Front-door brief](sessions/canvas-front-door.md) |
 | Folding and outlining | Shared budget accounting, level projection, preset migration, and F5 to F8. The folding index also tracks the requirement-to-test audit. [Folding packages](sessions/folding/README.md) |
 | Authoring and tooling | Virtual drafts and materialization, directional editing, last-put reads, guarded continuation, atomic batches, and the narrow Unix-style command set. [Write-tooling brief](sessions/write-tooling.md) |
 | Evidence and release | Producer capture, general body reachability and Windows durability. The real review round and two-clone proof are tracked separately. Capture the host timing baseline after the core Canvas backlog. [Capture and lifetime](sessions/capture-and-lifetime.md) · [Agent review](sessions/agent-review/README.md) · [Performance acceptance](BACKLOG.md#backbone-performance-acceptance) |

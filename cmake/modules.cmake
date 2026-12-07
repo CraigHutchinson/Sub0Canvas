@@ -116,7 +116,7 @@ sub0canvas_module(history
 
 sub0canvas_module(query
   SOURCES query.cpp
-  HEADERS query.hpp
+  HEADERS query.hpp text_chunk.hpp
   DEPENDS document store envelope support
   TESTS test_query
   BENCH "query ")

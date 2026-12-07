@@ -137,6 +137,9 @@ No function, type or behaviour is removed, and output is byte for byte the same.
 * `sub0canvas_io`'s Git readers answer `absent`, not `unknown`, for a path the revision does not have. `layoutGraph`'s width lost one trailing column gap.
 * Breaking for a viewer host: the HTTP provider's `command` operation is removed, and the local server's `/fold-lab`, `/browse`, `/outline` and
   `/snapshot` routes refuse a request from another origin.
+* Breaking for a browse client: `sub0canvas browse` and `/browse` speak [`query-1`](QUERY.md#10-the-git-backed-source). The worker's `tree`/`file`/`stats`
+  lines and `GET /browse/read?op=` are gone; a request is a `POST /browse/read` body and an entry says `kind`, not `folder`. The typed
+  `BrowseSession` API only gained members (`BrowseEntry::oid`, `entries`, `fileAt`, `kMaxFileBytes`).
 
 ## Next release breaking: content-derived languages (2026-12-07)
 

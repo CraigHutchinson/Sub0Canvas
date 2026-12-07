@@ -7,6 +7,7 @@
 #include <expected>
 #include <list>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -24,6 +25,7 @@ enum class BrowseOrder { name, foldersFirst };
 struct BrowseEntry {
     std::string name;
     bool folder;
+    std::string oid{};   ///< the Git object id; for a file, its content id
 };
 
 /// A page of children. The continuation cursor uses the same folder, revision and order.
@@ -70,6 +72,12 @@ public:
     [[nodiscard]] std::string_view revision() const { return revision_; }
     /// Check repository-relative path syntax. The empty path denotes the root folder.
     [[nodiscard]] static bool validPath(std::string_view path);
+    /// The largest file whose text and outline are returned.
+    static constexpr std::size_t kMaxFileBytes = std::size_t{256} << 10;
+    /// Every child of a folder, by name. The view is valid until the next call on this session.
+    [[nodiscard]] std::expected<std::span<const app::GitEntry>, BrowseError> entries(std::string_view path);
+    /// `file`, for a caller that already holds the path's blob id from `entries`.
+    [[nodiscard]] BrowseFile fileAt(std::string_view path, const std::string& oid);
     /// Return up to 128 children. Use zero to start, and keep the same order for later pages.
     [[nodiscard]] std::expected<BrowsePage, BrowseError> tree(std::string_view path, std::uint64_t cursor = 0,
                                                              BrowseOrder order = BrowseOrder::name);
@@ -88,6 +96,7 @@ private:
 
     BrowseSession(app::GitSource source, std::string revision);
     [[nodiscard]] Folder* cachedFolder(std::string_view path);
+    [[nodiscard]] BrowseFile outlined(std::string_view path, FileText text) const;
 
     app::GitSource source_;
     std::string revision_;

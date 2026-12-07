@@ -13,7 +13,6 @@ namespace sub0canvas::io {
 namespace {
 
 constexpr std::size_t kPage = 128;
-constexpr std::size_t kMaxText = 256 * 1024;
 constexpr std::size_t kFolderCache = 32;
 
 }  // namespace
@@ -54,7 +53,7 @@ BrowseSession::Folder* BrowseSession::cachedFolder(std::string_view path)
     return &folders_.front();
 }
 
-std::expected<BrowsePage, BrowseError> BrowseSession::tree(std::string_view path, std::uint64_t cursor, BrowseOrder order)
+std::expected<std::span<const app::GitEntry>, BrowseError> BrowseSession::entries(std::string_view path)
 {
     if (!validPath(path)) return std::unexpected(BrowseError::invalidPath);
     auto* folder = cachedFolder(path);
@@ -66,6 +65,13 @@ std::expected<BrowsePage, BrowseError> BrowseSession::tree(std::string_view path
         if (folders_.size() > kFolderCache) folders_.pop_back();
         folder = &folders_.front();
     }
+    return std::span<const app::GitEntry>(folder->entries);
+}
+
+std::expected<BrowsePage, BrowseError> BrowseSession::tree(std::string_view path, std::uint64_t cursor, BrowseOrder order)
+{
+    if (const auto listed = this->entries(path); !listed) return std::unexpected(listed.error());
+    auto* folder = cachedFolder(path);
     const auto& entries = folder->entries;
     if (cursor > entries.size()) return std::unexpected(BrowseError::cursorPastFolder);
     if (order == BrowseOrder::foldersFirst && !folder->folderOrder) {
@@ -86,7 +92,7 @@ std::expected<BrowsePage, BrowseError> BrowseSession::tree(std::string_view path
     page.entries.reserve(end - start);
     for (std::size_t i = start; i < end; ++i) {
         const auto& entry = entries[indexed ? (*folder->folderOrder)[i] : i];
-        page.entries.push_back({entry.name, entry.folder});
+        page.entries.push_back({entry.name, entry.folder, entry.oid});
     }
     if (end < entries.size()) page.next = end;
     return page;
@@ -98,8 +104,6 @@ std::expected<BrowseFile, BrowseError> BrowseSession::file(std::string_view path
     const auto slash = path.rfind('/');
     const auto folder = slash == path.npos ? std::string_view{} : path.substr(0, slash);
     const auto name = slash == path.npos ? path : path.substr(slash + 1);
-    BrowseFile result;
-    result.path = path;
     FileText text;
     if (const auto* cached = cachedFolder(folder)) {
         const auto& entries = cached->entries;
@@ -110,12 +114,25 @@ std::expected<BrowseFile, BrowseError> BrowseSession::file(std::string_view path
         }
     } else {
         ++pathReads_;
-        auto batch = source_.read({{revision_, result.path}});
+        auto batch = source_.read({{revision_, std::string(path)}});
         text = std::move(batch.front());
     }
+    return outlined(path, std::move(text));
+}
+
+BrowseFile BrowseSession::fileAt(std::string_view path, const std::string& oid)
+{
+    ++oidReads_;
+    return outlined(path, source_.blob(oid));
+}
+
+BrowseFile BrowseSession::outlined(std::string_view path, FileText text) const
+{
+    BrowseFile result;
+    result.path = path;
     result.bytes = text.text.size();
     if (text.presence != Presence::present) return result;
-    if (result.bytes > kMaxText) {
+    if (result.bytes > kMaxFileBytes) {
         result.status = BrowseFileStatus::oversized;
     } else if (text.text.contains('\0') || !simdjson::validate_utf8(text.text)) {
         result.status = BrowseFileStatus::binary;
