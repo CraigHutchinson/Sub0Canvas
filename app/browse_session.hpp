@@ -36,6 +36,7 @@ struct BrowsePage {
 struct BrowseBlock {
     std::string id, name, signature;
     int first, last;
+    std::string reference{};   ///< what to paste into a chat to point at this block, at the session's revision (`blockReference`)
 };
 
 /// A pinned file result. Text and blocks are populated only for supported text files.

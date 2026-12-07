@@ -1,5 +1,7 @@
 #include "browse_session.hpp"
 
+#include "sub0canvas/outline.hpp"
+
 #include "sub0canvas/blocks.hpp"
 #include "sub0canvas/content_id.hpp"
 #include "sub0canvas/doc_layers.hpp"
@@ -128,21 +130,27 @@ std::expected<BrowseFile, BrowseError> BrowseSession::file(std::string_view path
             result.support = supportName(outliner->support);
         }
         result.blocks.reserve(blocks.size());
+        const auto targets = defaultLanguages().outline(result.path, result.text, OutlineDetail::foldTargets);
+        const auto scopes = foldScopes(targets, result.text);
+        const auto referenceTo = [&](std::string_view name, int first, int last) {
+            return blockReference(result.path, blockTarget(scopes, name, first, last), first, last, revision_);
+        };
         for (const Block* block : blocks)
-            result.blocks.push_back({block->id, std::string(block->name), std::string(block->signature), block->first, block->last});
+            result.blocks.push_back({block->id, std::string(block->name), std::string(block->signature), block->first, block->last,
+                                     referenceTo(index.leafName(block->id), block->first, block->last)});
         if (defaultLanguages().detect(result.path) == "cmake") {
-            const auto outline = defaultLanguages().outline(result.path, result.text, OutlineDetail::foldTargets);
             const auto appendCommands = [&](const auto& self, const std::vector<OutlineNode>& nodes) -> void {
                 for (const auto& node : nodes) {
                     if (node.kind == "command") {
                         const auto address = result.path + '\0' + node.qualifiedName + '\0' +
                             std::to_string(node.first) + ':' + std::to_string(node.last);
-                        result.blocks.push_back({"fold:" + contentId(address), node.name, node.signature, node.first, node.last});
+                        result.blocks.push_back({"fold:" + contentId(address), node.name, node.signature, node.first, node.last,
+                                                 referenceTo(node.name, node.first, node.last)});
                     }
                     self(self, node.children);
                 }
             };
-            appendCommands(appendCommands, outline.nodes);
+            appendCommands(appendCommands, targets.nodes);
             std::ranges::stable_sort(result.blocks, {}, &BrowseBlock::first);
         }
     }

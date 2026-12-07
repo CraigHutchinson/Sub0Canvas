@@ -154,6 +154,11 @@ No function, type or behaviour is removed, and output is byte for byte the same.
 * Additive: `BlockIndex::outlinerOf`, `Coverage`, `countCoverage`, `coverageJson`, `FoldStructure::support`, the `coverage` query and command, and `support` and `index.coverage` in
   documents ([LAYERED_DOCUMENT.md](LAYERED_DOCUMENT.md)). A fold view below `full` of a file no grammar reads ends with one notice line.
 
+## Next release: block references (2026-12-07)
+
+* Additive: `foldScopes`, `blockTarget`, `blockReference` (`outline.hpp`) and `io::BrowseBlock::reference`.
+* A name holding `@` is no longer matched by the text before it.
+
 ## Next release breaking: viewer declarations
 
 * Entries in `extension-1.views` use `schema: "view-spec-1"`. Move the former display `title` to `label`. The optional `title` now

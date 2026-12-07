@@ -148,6 +148,7 @@ PYBIND11_MODULE(_browse, module)
         .def_readonly("id", &io::BrowseBlock::id)
         .def_readonly("name", &io::BrowseBlock::name)
         .def_readonly("signature", &io::BrowseBlock::signature)
+        .def_readonly("reference", &io::BrowseBlock::reference)
         .def_readonly("first", &io::BrowseBlock::first)
         .def_readonly("last", &io::BrowseBlock::last);
     py::class_<io::BrowseFile>(module, "File")

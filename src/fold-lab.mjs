@@ -1,3 +1,4 @@
+import './block-reference.js';
 import { compactFoldRequests, foldActionInput, foldBackActions, foldBackFileActions, foldTerminalCommand, isFileAction, levelDrag } from './fold-lab-actions.mjs';
 import { combineSignatureRows, compactBlankRows } from './fold-lab-rows.mjs';
 import { setupSavedViews } from './saved-views.mjs';
@@ -111,6 +112,7 @@ function showStructure(result) {
             selectTarget(scope.target, scope.first, scope.last, scope.nameLine, scope.level);
         });
         target.title = scope.kind + ' · ' + scope.target;
+        target.oncontextmenu = (event) => referenceMenu(event, result.path, scope);
         const children = element('ul');
         item.append(target, children);
         (branches[scope.parent] ?? list).append(item);
@@ -119,6 +121,13 @@ function showStructure(result) {
 }
 
 const rangePattern = /^\d+-\d+$/;
+
+/** The context menu of a block or line range of the open file; the lab reads working files, so a reference names no revision. */
+function referenceMenu(event, path, { target, first, last }) {
+    if (String(window.getSelection())) return;
+    const { reference, menu, copy } = globalThis.S0BlockRef;
+    menu(event, [{ label: 'Copy block reference', run: () => copy(reference(path, target, first, last)) }]);
+}
 
 function addAction(action) {
     if (applied.length >= 64) { status('Remove an applied action before adding another.'); return; }
@@ -261,6 +270,9 @@ function show(result, invocation) {
         }
         const text = row.signature ?? (row.role === 'file-content' ? 'File content' : row.text);
         line.append(gutter, element('code', text), actions);
+        // The scope the row names, else the innermost one that holds it, else its own lines.
+        const holder = scope ?? scopes.findLast((candidate) => candidate.first <= first && candidate.last >= last) ?? { target: rangeTarget, first, last };
+        line.oncontextmenu = (event) => referenceMenu(event, result.path, holder);
         return line;
     });
     byId('rows').replaceChildren(...rows);

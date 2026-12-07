@@ -194,6 +194,13 @@ struct FoldStructure
     OutlineSupport support = OutlineSupport::none;   ///< how well the file's structure is read
 };
 
+/// The scopes of a file's fold targets, with the address each prints (`FoldStructure::scopes`).
+[[nodiscard]] std::vector<FoldScope> foldScopes(const Outline& foldTargets, std::string_view text);
+/// The address that names only the block called `name` at lines `first` to `last`; the line range when no address does.
+[[nodiscard]] std::string blockTarget(std::span<const FoldScope> scopes, std::string_view name, int first, int last);
+/// What a person pastes into a chat to point at a block (FOLDING.md 14.5): `path#target` in code ticks, its lines and, when given, the revision.
+[[nodiscard]] std::string blockReference(std::string_view path, std::string_view target, int first, int last, std::string_view revision = {});
+
 /// The initial detail level and ordered requests applied to the pinned files.
 struct FoldSpec
 {
