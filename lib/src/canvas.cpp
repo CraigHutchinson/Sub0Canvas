@@ -6,6 +6,7 @@
 #include "reply_framing.hpp"
 #include "scan.hpp"
 #include "sub0canvas/edits.hpp"
+#include "sub0canvas/markers.hpp"
 #include "sub0canvas/outline.hpp"
 
 #include <algorithm>
@@ -100,19 +101,18 @@ TxResult Canvas::apply(const Transaction& tx)
     for (const auto& op : tx.ops) {
         Span s;
         if (op.kind == CanvasOp::Kind::replaceSymbol) {
-            const auto regions = foldRegionsFor(tx.path, baseText, true);
-            const auto matches = matchingFoldRegions(regions, op.symbol);
+            const auto outline = nestInMarkerRegions(defaultLanguages().outline(tx.path, baseText, OutlineDetail::foldTargets), baseText, tx.path);
+            const auto matches = symbolTargets(outline, tx.path, op.symbol);
             if (matches.size() > 1) {
                 r.error = "ambiguous SYMBOL '" + op.symbol + "':";
-                for (const auto* candidate : matches)
-                    r.error += " " + candidate->name + " (line " + std::to_string(candidate->first) + ")";
+                for (const auto& candidate : matches)
+                    r.error += " " + candidate.node->qualifiedName + " (line " + std::to_string(candidate.node->nameLine) + ")";
                 return r;
             }
             if (matches.size() == 1) {
-                s.from = matches.front()->first;
-                s.to = matches.front()->bodyTo;
+                s.from = matches.front().node->nameLine;
+                s.to = matches.front().node->bodyTo;
             } else {
-                const auto outline = defaultLanguages().outline(tx.path, baseText, OutlineDetail::foldTargets);
                 const auto declares = [&](const auto& self, const std::vector<OutlineNode>& nodes) -> bool {
                     return std::ranges::any_of(nodes, [&](const OutlineNode& node) {
                         const bool named = node.kind == "declaration" || hasFoldableBody(node.kind);
@@ -127,11 +127,15 @@ TxResult Canvas::apply(const Transaction& tx)
                 // in C++, else at the end of the file, after a blank line. Refused, a worker that needed a helper had no simple way to write it (10
                 // refusals in the 35B runs of 2026-11-17).
                 int at = baseCount + 1;
-                if (!isPythonPath(tx.path))
-                    for (int i = baseCount; i >= 1; --i) {
-                        const std::string& l = baseLines[static_cast<std::size_t>(i) - 1];
-                        if (l.starts_with('}') && l.contains("namespace")) { at = i; break; }
-                    }
+                if (outline.language == "cpp") {
+                    const auto lastNamespace = [&](const auto& self, const std::vector<OutlineNode>& nodes) -> void {
+                        for (const auto& node : nodes) {
+                            if (node.kind == "namespace" && node.closer > 0) at = node.closer;
+                            else if (node.kind == "region" || node.kind == "control") self(self, node.children);
+                        }
+                    };
+                    lastNamespace(lastNamespace, outline.nodes);
+                }
                 s.from = at; s.to = at - 1; s.insert = true;
                 s.repl = splitLines(op.text);
                 const bool blankBefore = at > 1 && trimmedEmpty(baseLines[static_cast<std::size_t>(at) - 2]);

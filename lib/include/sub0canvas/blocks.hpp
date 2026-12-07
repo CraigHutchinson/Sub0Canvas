@@ -71,6 +71,9 @@ struct Outline
     bool markerPartial = false;          ///< source region markers are incomplete or inconsistent
     OutlineSupport support = OutlineSupport::none;   ///< set by `Languages` from the providers that served the file; the weakest of them
     std::vector<EmbeddedRegion> embedded{};   ///< the stretches written in other languages
+    /// The lines (first and last of each stretch) that begin inside a string or comment, where a marker is only text. Listed only for a text that holds
+    /// the word `region`.
+    std::vector<std::pair<int, int>> quoted{};
 };
 
 /// Select the base blocks used by identity, or add targets for a richer folded view.

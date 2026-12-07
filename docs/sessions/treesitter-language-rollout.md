@@ -16,9 +16,7 @@ The owner decided **whether**. Measurements decide **the order, and what has to 
 0. **Use the identity migration gate** (R-BLK-10, [BLOCK_DISCOVERY.md](../BLOCK_DISCOVERY.md) 4.6). Read the per-file reconciliation report
    for each provider switch and account for the carried, added and unplaced identities before adopting it.
 1. **The engine.** The shared walk, parser reuse and retained parse are in `treesitter_engine.hpp`; each language is a projection with its recovery, and its
-   leading comment and import runs are a `LeadingSyntax` value. Still to make language data:
-   * marker comments (`markers.cpp`), where `SYMBOL` inserts in C++ (`canvas.cpp`), the skeleton's default language, shebang detection, and `closer`,
-     which the Python provider never sets (`outline.cpp` then points one line past the body).
+   leading comment and import runs are a `LeadingSyntax` value.
    * **cost:** measure repeated folds and viewer reopens before adding a content-keyed cache; incremental reparsing after an edit is not built.
 2. **C and C++.** Registered by default on 2026-12-07, `.h` read as C++; the provider, its conformance cases, the damage measurement, the identity
    migration gate and what the switch moved are in [BLOCK_DISCOVERY.md](../BLOCK_DISCOVERY.md) 4.5. Left: watch the
@@ -32,13 +30,11 @@ The owner decided **whether**. Measurements decide **the order, and what has to 
    is the case for running that query through the C query API (BLOCK_DISCOVERY.md 4.2, "What tree-sitter gives").
 
    Data and markup need their own block kinds (keys, objects, elements) and a rule for which are worth showing, so a large JSON file is not thousands of blocks.
-4. **The readers beside the providers, and their consumers:** marker regions (comments from the tree), skeleton expansion, symbol edits, cut-reply checks.
-   `isPythonPath` and `endsInsideBlock` are public and used by Sub0Squad (`contract.cpp`, `fork.cpp`, `canvas_agent.cpp`) and the mock squad: give them a
-   replacement and move both consumers first.
-   Consolidate symbol selection for reads, edits and Squad section ownership on the same exact-or-unique address resolver. Today they share
-   the outline but still resolve names separately. Use qualified duplicate methods to prove that a reply stays with its intended section.
-5. **Remove** `trackMultiline`, `nameBefore` and the `bool python` overloads once step 4 has moved their users; add each removed name to
-   `check_one_account` and [INTEGRATION.md](../INTEGRATION.md).
+4. **The consumers of the old readers.** `isPythonPath` and `endsInsideBlock` are public and used by Sub0Squad (`contract.cpp`, `fork.cpp`,
+   `canvas_agent.cpp`) and the mock squad: give them a replacement and move both consumers first. Squad's section ownership still picks symbols with
+   `matchingFoldRegions`; move it to `symbolTargets`, which reads and edits use.
+5. **Remove** `trackMultiline` (now only for files no grammar reads and the Python damage cutter), `nameBefore`, `matchingFoldRegions` and the
+   `bool python` overloads once step 4 has moved their users; add each removed name to `check_one_account` and [INTEGRATION.md](../INTEGRATION.md).
 
 Each language is one change: grammar, mapping, conformance cases, identity fixtures and its numbers.
 

@@ -37,7 +37,17 @@ struct FoldRegion
 /// The regions of a file, using the language selected by its path.
 [[nodiscard]] std::vector<FoldRegion> foldRegionsFor(std::string_view path, const std::string& text, bool all = false);
 
-/// Candidate definitions for a symbol. Exact names take precedence over qualified suffixes.
+/// A function a symbol names, under the address a view prints for it (`Parser/term`, `term@12`).
+struct SymbolTarget
+{
+    std::string address;
+    const OutlineNode* node = nullptr;   ///< into the outline given
+};
+/// The functions of `outline` that `symbol` names, by the rule a READ uses: its address or its whole name before a name that only ends it. One result is
+/// the target; several are ambiguous; none means the file has no such function.
+[[nodiscard]] std::vector<SymbolTarget> symbolTargets(const Outline& outline, std::string_view path, std::string_view symbol);
+
+/// Candidate definitions for a symbol among regions, which carry no address: `symbolTargets` is what an edit uses. Exact names take precedence.
 [[nodiscard]] std::vector<const FoldRegion*> matchingFoldRegions(std::span<const FoldRegion> regions, std::string_view symbol);
 
 /// Amount of detail a fold keeps available in the view.

@@ -551,5 +551,28 @@ def route(path):
                  std::string("a 1-1-2-2;b 5-5-6-8 {first continued 6-6-7-8;};"));
         CHECK_EQ(at("a.xml", "<r>\n  <e id=\"\">\n  </e>\n</r>\n", OutlineDetail::foldTargets), std::string("e 2-2-3-3;"));
     }
+    {   // A marker written inside a string or comment that the grammar reads is text, in any language.
+        struct Case { const char *path, *text; };
+        const Case cases[] = {
+            {"a.go", "package a\nvar s = `\n//#region no\n`\n//#region yes\nfunc f() {}\n//#endregion\n"},
+            {"a.rs", "const S: &str = r#\"\n//#region no\n\"#;\n//#region yes\nfn f() {}\n//#endregion\n"},
+            {"a.sh", "cat <<X\n#region no\nX\n#region yes\nf() { :; }\n#endregion\n"},
+            {"a.tsx", "const s = `\n//#region no\n`;\n//#region yes\nfunction f() {}\n//#endregion\n"},
+            {"a.md", "Sources are in src/*.cpp.\n\n<!-- #region yes -->\n\ntext\n\n<!-- #endregion -->\n"},
+        };
+        for (const auto& c : cases) {
+            const auto outline = nestInMarkerRegions(defaultLanguages().outline(c.path, c.text), c.text, c.path);
+            std::string regions;
+            const auto list = [&](const auto& self, const std::vector<OutlineNode>& nodes) -> void {
+                for (const auto& node : nodes) {
+                    if (node.kind == "region") regions += node.name + ";";
+                    self(self, node.children);
+                }
+            };
+            list(list, outline.nodes);
+            CHECK_EQ(regions, std::string("yes;"));
+            CHECK(!outline.markerPartial);
+        }
+    }
     return finish();
 }

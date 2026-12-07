@@ -59,7 +59,6 @@ Outline nestInMarkerRegions(Outline outline, std::string_view text, std::string_
         return false;
     };
     const bool python = outline.language == "python" || path.ends_with(".py");
-    const bool script = outline.language == "javascript" || outline.language == "typescript";
     std::vector<OutlineNode> open, closed;   // closed regions arrive innermost first
     std::set<std::string> names;
     std::string inside;
@@ -71,8 +70,12 @@ Outline nestInMarkerRegions(Outline outline, std::string_view text, std::string_
         ++line;
         while (!s.empty() && (s.front() == ' ' || s.front() == '\t')) s.remove_prefix(1);
         while (!s.empty() && (s.back() == '\r' || s.back() == ' ' || s.back() == '\t')) s.remove_suffix(1);
-        const bool code = inside.empty();
-        scan::trackMultiline(s, script, python, inside);
+        // The tree says what is a string or comment; a file no grammar reads is scanned for them.
+        bool code = inside.empty();
+        if (outline.support == OutlineSupport::tree)
+            code = std::ranges::none_of(outline.quoted, [line](const auto& range) { return line >= range.first && line <= range.second; });
+        else
+            scan::trackMultiline(s, false, python, inside);
         if (!code) continue;
         const auto marker = markerOf(s, python);
         if (!marker || insideBlock(insideBlock, outline.nodes, line)) continue;

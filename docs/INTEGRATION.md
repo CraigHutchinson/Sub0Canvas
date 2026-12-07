@@ -214,3 +214,12 @@ No function, type or behaviour is removed, and output is byte for byte the same.
   by `treesitter-yaml@1`, `-toml@1` and `-xml@1` (fold targets only) ([BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 4.10). An index gains blocks for shell files
   on its next update. A `#!/bin/sh` or `bash` file with no extension is Bash. Five more grammars link, about 2.5 MB of code.
 
+## Next release: one reading of names and markers (2026-12-07)
+
+* A `SYMBOL` edit finds its function as a `READ` does: the address a view prints (`Parser/term`, `term@12`) and any end of a qualified name work, where
+  an address used to add a second copy of the function. New public `symbolTargets(outline, path, symbol)`; use it in place of `foldRegionsFor` with
+  `matchingFoldRegions`.
+* A new C++ `SYMBOL` goes inside the file's last namespace whether or not its closing line carries a comment.
+* A skeleton for a language it has no placeholder for (Go, Rust, C and others) is refused; it used to write C++.
+* A region marker is text when the grammar reads it as part of a string or comment. `Outline` gained `quoted`.
+
