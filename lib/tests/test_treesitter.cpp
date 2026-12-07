@@ -494,5 +494,62 @@ def route(path):
         const auto objc = defaultLanguages().outline("a.m", "@implementation Foo\n- (void)a:(int)x :(int)y {\n}\n@end\nint (*get(void))(int) {\n  return 0;\n}\n");
         CHECK_EQ(shape(objc.nodes), std::string("Foo.a:: 2-2-3-3;get 5-5-6-7;"));
     }
+    {   // Shells have identity blocks; data files only fold, as JSON does.
+        struct Case { const char *path, *provider, *text, *blocks, *targets; };
+        const Case cases[] = {
+            {"a.sh", "treesitter-bash@1",
+             "#!/bin/bash\ngreet() {\n  if [ -n \"$1\" ]; then\n    echo hi\n  fi\n}\nfunction run {\n  while true; do break; done\n}\ncat <<X\nnot() { }\nX\n",
+             "greet 2-2-3-6;run 7-7-8-9;",
+             "greet 2-2-3-6 {if [ -n \"$1\" ]; then 3-3-4-5;};run 7-7-8-9;"},
+            {"a.ps1", "treesitter-powershell@1",
+             "function Get-Thing {\n    if ($a) {\n        1\n    }\n}\nclass Box {\n    [void] Open() {\n    }\n}\n",
+             "Get-Thing 1-1-2-5;Box.Open 7-7-8-8;",
+             "Get-Thing 1-1-2-5 {if ($a) 2-2-3-4;};Box 6-6-7-9 {Box.Open 7-7-8-8;};"},
+            {"a.yaml", "treesitter-yaml@1",
+             "name: CI\njobs:\n  build:\n    steps:\n      - name: one\n        run: |\n          echo a\n\n      - uses: x\n        with: y\n\nlast: 1\n",
+             "",
+             "jobs 2-2-3-10 {build 3-3-4-10 {steps 4-4-5-10 {one 5-5-6-7 {run 6-6-7-7;};};};};"},
+            {"a.toml", "treesitter-toml@1", "title = \"x\"\n[package]\nname = \"a\"\nlist = [\n  1,\n]\n\n[[bin]]\nname = \"b\"\n",
+             "", "package 2-2-3-6 {list 4-4-5-6;};bin 8-8-9-9;"},
+            {"a.xml", "treesitter-xml@1", "<?xml version=\"1.0\"?>\n<Project>\n  <Group id=\"one\">\n    <A>1</A>\n  </Group>\n  <Item\n    name=\"two\"/>\n</Project>\n",
+             "", "one 3-3-4-5;two 6-6-7-7;"},
+        };
+        for (const auto& c : cases) {
+            const auto base = defaultLanguages().outline(c.path, c.text);
+            const auto targets = defaultLanguages().outline(c.path, c.text, OutlineDetail::foldTargets);
+            CHECK_EQ(base.provider, std::string(c.provider));
+            CHECK(base.support == OutlineSupport::tree && !base.partial);
+            CHECK_EQ(shape(base.nodes), std::string(c.blocks));
+            CHECK_EQ(shape(targets.nodes), std::string(c.targets));
+        }
+        // The interpreter names a script with no extension, and a Markdown fence is read by its word.
+        CHECK_EQ(defaultLanguages().detect("tool", "#!/usr/bin/env bash\n"), std::string("bash"));
+        CHECK_EQ(defaultLanguages().detect("tool", "#!/bin/sh\n"), std::string("bash"));
+        CHECK_EQ(defaultLanguages().detect("tool", "#!/usr/bin/env pwsh\n"), std::string("powershell"));
+        CHECK_EQ(defaultLanguages().detectRegion("shell", "ls\n"), std::string("bash"));
+        CHECK_EQ(defaultLanguages().detectRegion("yml", "a: 1\n"), std::string("yaml"));
+    }
+    {   // Deep nesting is read or reported, never a crash: the YAML grammar's own saved state once overran its buffer.
+        std::string items, keys;
+        for (int i = 0; i < 400; ++i) items += "- ";
+        for (int i = 0; i < 400; ++i) keys += std::string(static_cast<std::size_t>(i), ' ') + "k:\n";
+        for (const std::string& yaml : {items + "x\n", keys}) {
+            (void)defaultLanguages().outline("a.yaml", yaml, OutlineDetail::foldTargets);
+            (void)defaultLanguages().outline("a.md", "---\n" + yaml + "---\n\n```yaml\n" + yaml + "```\n", OutlineDetail::foldTargets);
+        }
+    }
+    {   // From review: where a body starts, two blocks on a line, comments between sections, and names written with quotes, breaks or prefixes.
+        const auto at = [](const char* path, const char* text, OutlineDetail detail = OutlineDetail::blocks) {
+            return shape(defaultLanguages().outline(path, text, detail).nodes);
+        };
+        CHECK_EQ(at("a.ps1", "function F(\n  $a,\n  $b\n) {\n  1\n}\nfunction global:G\n{\n  1\n}\n"), std::string("F 1-1-5-6;G 7-7-9-10;"));
+        CHECK_EQ(at("a.sh", "a() { echo; }; b() {\n  echo\n}\n"), std::string("a 1-1-1-1;"));
+        CHECK_EQ(at("a.ps1", "function A { 1 }; function B {\n  2\n}\n"), std::string("A 1-1-1-1;"));
+        CHECK_EQ(at("a.go", "func a() {}; func b() {\n}\n"), std::string("a 1-1-1-1;"));
+        CHECK_EQ(at("a.toml", "[a]\nx = 1\n\n# about b\n[ \"b\" . c ]\nz = 1\n", OutlineDetail::foldTargets), std::string("a 1-1-2-2;b.c 5-5-6-6;"));
+        CHECK_EQ(at("a.yaml", "a:\n  x: 1\n\n# about b\nb:\n  - name: &n first\n      continued\n    run: y\n", OutlineDetail::foldTargets),
+                 std::string("a 1-1-2-2;b 5-5-6-8 {first continued 6-6-7-8;};"));
+        CHECK_EQ(at("a.xml", "<r>\n  <e id=\"\">\n  </e>\n</r>\n", OutlineDetail::foldTargets), std::string("e 2-2-3-3;"));
+    }
     return finish();
 }

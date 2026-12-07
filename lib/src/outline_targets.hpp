@@ -68,6 +68,19 @@ inline void flattenOutline(std::vector<OutlineNode> nested, std::vector<OutlineN
     }
 }
 
+/// Blocks are whole lines. Of two written so that the second starts on a line of the first and ends after it, only the first is a block: nesting one in
+/// the other would let an edit of the second remove the first. `blocks` are in source order, a holder before what it holds.
+inline void keepFirstOfSharedLines(std::vector<OutlineNode>& blocks)
+{
+    std::vector<int> open;   // the last lines of the blocks that still reach the one being read
+    std::erase_if(blocks, [&](const OutlineNode& block) {
+        while (!open.empty() && open.back() < block.first) open.pop_back();
+        if (!open.empty() && block.last > open.back()) return true;
+        open.push_back(block.last);
+        return false;
+    });
+}
+
 /// Drop each target that shares lines with a block where neither holds the other: damage, or two things on one line, can leave such a pair, and the
 /// merge would then lose the block. `blocks` are flat and in source order. A view must never change which blocks exist.
 inline void keepBlocksWhole(std::vector<OutlineNode>& targets, const std::vector<OutlineNode>& blocks)

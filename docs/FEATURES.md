@@ -39,7 +39,7 @@ without overwriting each other, and attach what they know to the code it is abou
 
 | feature | status |
 |---|---|
-| Block outlines by tree-sitter: Python, CMake, C, C++, JavaScript, TypeScript, Go, Rust, Java, C#, Kotlin, Swift, Objective-C, HTML, CSS, JSON and Markdown | built |
+| Block outlines by tree-sitter: Python, CMake, C, C++, JavaScript, TypeScript, Go, Rust, Java, C#, Kotlin, Swift, Objective-C, Bash, PowerShell, HTML, CSS, JSON, YAML, TOML, XML and Markdown | built |
 | One folding model over files, regions, classes and functions, with five levels and requests for more | built (library and `sub0canvas fold`); some older string views remain |
 | Records shown inline below their lines, and counted on fold lines | partly: placement built; policy and consumer use not |
 | Skeletons expanded into files; READ requests by lines or symbol | built |
@@ -73,7 +73,7 @@ Roughly in order; the order that counts is [BACKLOG.md](BACKLOG.md).
 
 | feature | what it is for | design |
 |---|---|---|
-| **More languages:** tree-sitter grammars for YAML, XML, Bash, PowerShell and TOML | one general, dependable way to find blocks | [brief](sessions/treesitter-language-rollout.md) |
+| **More languages:** tree-sitter grammars as a use appears (PHP, Ruby, Lua, SQL, Dockerfile, diff) | one general, dependable way to find blocks | [brief](sessions/treesitter-language-rollout.md) |
 | **Declared and used names:** what a block declares, and where a call of a name occurs (not which definition) | summaries, API audits, integration checks | [BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 4.5 |
 | **Folding finished:** a budget picker, fold policy and annotations | a view that always fits, chosen the same way every time | [FOLDING.md](FOLDING.md) 9 |
 | **Volatile regions:** temporary named ranges, also inside a function | handing out areas of existing code | [FOLDING.md](FOLDING.md) 4.6, 15 |
