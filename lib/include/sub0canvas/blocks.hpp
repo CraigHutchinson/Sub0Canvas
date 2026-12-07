@@ -26,6 +26,7 @@ struct OutlineNode
     std::string signature;       ///< the signature line, whitespace collapsed
     std::vector<OutlineNode> children;
     int closer = 0;              ///< the line of a closing delimiter, or zero when there is none
+    std::string_view separator{"::"};   ///< what its language writes between the scopes of `qualifiedName`, "" when it has none; a static literal
 };
 
 /// Outline kinds with editable function spans.

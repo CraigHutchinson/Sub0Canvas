@@ -108,7 +108,7 @@ void projectHtml(TSParser*, const Tree& tree, std::string_view text, OutlineDeta
         if (name.empty()) return;
         nodes.push_back({.kind = "element", .name = name, .qualifiedName = name, .first = first, .last = last, .nameLine = first,
                          .bodyFrom = bodyFrom, .bodyTo = bodyFrom ? closer : 0,
-                         .signature = scan::collapse(lines[static_cast<std::size_t>(first - 1)]), .children = {}, .closer = closer});
+                         .signature = scan::collapse(lines[static_cast<std::size_t>(first - 1)]), .children = {}, .closer = closer, .separator = ""});
     });
     finish(out, std::move(nodes));
 }
@@ -141,7 +141,7 @@ void projectCss(TSParser*, const Tree& tree, std::string_view text, OutlineDetai
         const int bodyFrom = std::min(lineOf(ts_node_start_point(body)) + 1, closer);
         nodes.push_back({.kind = rule ? "rule" : "namespace", .name = name, .qualifiedName = name, .first = first, .last = last, .nameLine = first,
                          .bodyFrom = bodyFrom, .bodyTo = closer,
-                         .signature = scan::collapse(lines[static_cast<std::size_t>(first - 1)]), .children = {}, .closer = closer});
+                         .signature = scan::collapse(lines[static_cast<std::size_t>(first - 1)]), .children = {}, .closer = closer, .separator = ""});
     });
     finish(out, std::move(nodes));
 }
@@ -164,7 +164,7 @@ void projectJson(TSParser*, const Tree& tree, std::string_view text, OutlineDeta
         if (last == first || name.empty()) return;
         nodes.push_back({.kind = "property", .name = name, .qualifiedName = name, .first = first, .last = last, .nameLine = first,
                          .bodyFrom = std::min(first + 1, last), .bodyTo = last,
-                         .signature = scan::collapse(lines[static_cast<std::size_t>(first - 1)]), .children = {}, .closer = last});
+                         .signature = scan::collapse(lines[static_cast<std::size_t>(first - 1)]), .children = {}, .closer = last, .separator = ""});
     });
     finish(out, std::move(nodes));
 }
@@ -207,7 +207,7 @@ void projectMarkdown(TSParser*, const Tree& tree, std::string_view text, Outline
             if (nested && last > first + 1)
                 code.push_back({.kind = "code", .name = "code", .qualifiedName = "code", .first = first, .last = last, .nameLine = first,
                                 .bodyFrom = first + 1, .bodyTo = last, .signature = scan::collapse(lines[static_cast<std::size_t>(first - 1)]),
-                                .children = {}, .closer = closed ? last : 0});
+                                .children = {}, .closer = closed ? last : 0, .separator = ""});
             return;
         }
         const bool atx = kind == "atx_heading";
@@ -241,7 +241,7 @@ void projectMarkdown(TSParser*, const Tree& tree, std::string_view text, Outline
                 break;
             }
         sections.push_back({.kind = "heading", .name = h.title, .qualifiedName = h.title, .first = h.line, .last = last, .nameLine = h.line,
-                            .bodyFrom = nested ? 0 : h.line, .bodyTo = last, .signature = h.signature, .children = {}});
+                            .bodyFrom = nested ? 0 : h.line, .bodyTo = last, .signature = h.signature, .children = {}, .separator = ""});
     }
     std::vector<OutlineNode> all;
     std::ranges::merge(sections, code, std::back_inserter(all), {}, &OutlineNode::first, &OutlineNode::first);

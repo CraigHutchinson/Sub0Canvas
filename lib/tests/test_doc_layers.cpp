@@ -98,7 +98,7 @@ int main()
         simdjson::dom::parser parser;
         simdjson::dom::element snapshot;
         CHECK(!parser.parse(d.snapshot({})).get(snapshot));
-        CHECK(std::string_view{snapshot["index"]["outliners"]["cpp"].at(0)} == "treesitter-cpp@1");
+        CHECK(std::string_view{snapshot["index"]["outliners"]["cpp"].at(0)} == "treesitter-cpp@2");
         CHECK(snapshot["index"]["reconciliations"].get_array().size() == 0);
     }
     {   // R-ID-2: a SYMBOL replace through the canvas keeps the identity, and a block it pushed down keeps its own and resolves to its new lines.

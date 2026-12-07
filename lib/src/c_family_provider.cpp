@@ -2,6 +2,7 @@
 #include "treesitter_engine.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cstdint>
 #include <string>
 #include <utility>
@@ -49,11 +50,45 @@ std::string_view scopeText(TSNode scope, std::string_view text)
 }
 
 /// The declared leaf as written, without a conversion operator's parameter list: `operator bool`, `operator const char*`.
-std::string_view leafText(TSNode leaf, std::string_view text)
+std::string leafText(TSNode leaf, std::string_view text)
 {
+    const auto kind = kindOf(leaf);
+    if (kind == "template_function" || kind == "template_method") return leafText(field(leaf, "name"), text);   // as a specialised class is named
     auto source = sourceOf(leaf, text);
-    if (kindOf(leaf) == "operator_cast") source = source.substr(0, source.find('('));
-    return source.substr(0, source.find_last_not_of(" \t\r\n") + 1);
+    if (kind == "operator_cast") source = source.substr(0, source.find('('));
+    source = source.substr(0, source.find_last_not_of(" \t\r\n") + 1);
+    if (kind != "operator_cast" && kind != "operator_name") return std::string(source);
+    // One spelling of an operator: a space only between two words (`operator new[]`, `operator const char*`, `operator()`).
+    const auto word = [](char c) { return c == '_' || std::isalnum(static_cast<unsigned char>(c)); };
+    std::string out;
+    bool blank = false;
+    for (const char c : source) {
+        if (std::isspace(static_cast<unsigned char>(c))) {
+            blank = true;
+            continue;
+        }
+        if (blank && !out.empty() && word(out.back()) && word(c)) out += ' ';
+        blank = false;
+        out += c;
+    }
+    return out;
+}
+
+/// `TEST(Suite, Name) { }` reads as a function with no return type whose parameters are bare names: a macro, named by its whole call so that each
+/// one in a file has its own name. A constructor stands inside its class or is qualified by it.
+std::string macroCall(TSNode function, TSNode name, std::string_view text)
+{
+    if (kindOf(function) != "function_definition" || !ts_node_is_null(field(function, "type")) || kindOf(name) != "identifier") return {};
+    if (kindOf(ts_node_parent(function)) == "field_declaration_list") return {};
+    const auto declarator = field(function, "declarator");
+    const auto parameters = field(declarator, "parameters");
+    if (kindOf(declarator) != "function_declarator" || ts_node_is_null(parameters) || ts_node_named_child_count(parameters) == 0) return {};
+    for (auto p = ts_node_named_child(parameters, 0); !ts_node_is_null(p); p = ts_node_next_named_sibling(p))
+        if (kindOf(p) != "parameter_declaration" || !ts_node_is_null(field(p, "declarator")) || kindOf(field(p, "type")) != "type_identifier") return {};
+    std::string call(sourceOf(name, text));
+    for (const char c : sourceOf(parameters, text))
+        if (!std::isspace(static_cast<unsigned char>(c))) call += c;
+    return call;
 }
 
 /// A declarator's name with each scope written by `scopeText`: `ns::Box<T>::get` reads `ns::Box::get`.
@@ -297,11 +332,18 @@ void projectC(TSParser* parser, const Tree& parsed, std::string_view original, O
         auto nameNode = node;
         if ((function && !anonymousLambda) || declaration) nameNode = declaredName(declarator);
         else if (!access && !anonymousLambda) nameNode = field(node, "name");
-        const std::string name = anonymousLambda ? std::string() : container.empty() ? declaredPath(nameNode, text) : std::string(scopeText(nameNode, text));
+        const std::string macro = macroCall(node, nameNode, text);
+        const std::string name = anonymousLambda ? std::string()
+                                 : !macro.empty()   ? macro
+                                 : container.empty() ? declaredPath(nameNode, text)
+                                                     : std::string(scopeText(nameNode, text));
         if (!anonymousLambda && (name.empty() || ts_node_has_error(nameNode))) return;
         auto leafNode = nameNode;
         while (kindOf(leafNode) == "qualified_identifier") leafNode = field(leafNode, "name");
-        const auto leaf = anonymousLambda ? std::string_view{} : container.empty() ? leafText(leafNode, text) : scopeText(leafNode, text);
+        const std::string leaf = anonymousLambda ? std::string()
+                                 : !macro.empty()   ? macro
+                                 : container.empty() ? leafText(leafNode, text)
+                                                     : std::string(scopeText(leafNode, text));
         if (!anonymousLambda && leaf.empty()) return;
 
         auto header = node;
@@ -316,8 +358,7 @@ void projectC(TSParser* parser, const Tree& parsed, std::string_view original, O
         std::string qualified;
         if (!anonymousLambda)
             qualified = enclosing == nullptr ? qualifiedName(node, name, text) : enclosing->qualifiedName + "::" + name;
-        if (access && qualified.size() > name.size()) qualified.replace(qualified.size() - name.size() - 2, 2, "/");
-        OutlineNode result{.kind = std::string(kind), .name = std::string(leaf), .qualifiedName = std::move(qualified),
+        OutlineNode result{.kind = std::string(kind), .name = leaf, .qualifiedName = std::move(qualified),
                            .first = lineOf(ts_node_start_point(header)), .last = last, .nameLine = nameLine,
                            .bodyFrom = function ? std::min(bodyStart + 1, closer) : 0, .bodyTo = function ? closer : 0,
                            .signature = scan::collapse(lines[static_cast<std::size_t>(nameLine - 1)]), .children = {}, .closer = closer};
@@ -336,13 +377,13 @@ void projectC(TSParser* parser, const Tree& parsed, std::string_view original, O
 
 const OutlineProvider& detail::treeSitterCProvider()
 {
-    static const syntax::Provider provider({"treesitter-c@1", tree_sitter_c, projectC});
+    static const syntax::Provider provider({"treesitter-c@2", tree_sitter_c, projectC});
     return provider;
 }
 
 const OutlineProvider& detail::treeSitterCppProvider()
 {
-    static const syntax::Provider provider({"treesitter-cpp@1", tree_sitter_cpp, projectC});
+    static const syntax::Provider provider({"treesitter-cpp@2", tree_sitter_cpp, projectC});
     return provider;
 }
 

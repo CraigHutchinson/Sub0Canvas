@@ -65,7 +65,7 @@ int main()
     const auto outline = [](std::string_view text, OutlineDetail detail = OutlineDetail::blocks) {
         return defaultLanguages().outline("fixture.py", text, detail);
     };
-    CHECK_EQ(outline("").provider, std::string("treesitter-python@3"));
+    CHECK_EQ(outline("").provider, std::string("treesitter-python@4"));
 
     {   // valid text: decorators, a signature over two lines, a nested function inside its owner, a def inside a string
         const Outline o = outline(kModule);
@@ -193,7 +193,7 @@ def route(path):
         CHECK_EQ(shape(blocks.nodes), std::string("api::Engine::start 5-5-6-7;"));
         const auto targets = cpp.outline(scoped, OutlineDetail::foldTargets);
         CHECK(!targets.partial);
-        CHECK_EQ(shape(targets.nodes), std::string("api 1-1-0-11 {api::Engine 3-3-0-10 {api::Engine/public 4-4-0-7 {api::Engine::start 5-5-6-7;};api::Engine/private 8-8-0-9 {api::Engine::state 9-9-0-9;};};};"));
+        CHECK_EQ(shape(targets.nodes), std::string("api 1-1-0-11 {api::Engine 3-3-0-10 {api::Engine::public 4-4-0-7 {api::Engine::start 5-5-6-7;};api::Engine::private 8-8-0-9 {api::Engine::state 9-9-0-9;};};};"));
         const auto definitions = cpp.outline("template<class T>\nT Engine::convert(T input) { return input; }\n");
         CHECK(!definitions.partial);
         CHECK_EQ(shape(definitions.nodes), std::string("Engine::convert 1-2-2-2;"));
@@ -358,10 +358,10 @@ def route(path):
         CHECK(!outline.partial);
         CHECK_EQ(shape(outline.nodes), std::string("Widget::Widget 10-10-13-14;Widget::config 15-15-17-18;Widget::run 20-20-21-23;Widget::~Widget 24-24-25-26;"
                                                    "Widget::operator bool 27-27-28-29;Widget::operator= 30-30-31-32;exported 35-35-37-38;fast 39-39-40-41;"
-                                                   "callback 42-42-43-44;store::Box::get 45-46-47-48;TEST 49-49-50-51;"));
+                                                   "callback 42-42-43-44;store::Box::get 45-46-47-48;TEST(Widget,Runs) 49-49-50-51;"));
         const auto targets = cpp.outline(decorated, OutlineDetail::foldTargets);
         CHECK(!targets.partial);
-        CHECK(shape(targets.nodes).starts_with("Widget 7-7-0-34 {Widget/public 9-9-0-33 {Widget::Widget 10-10-13-14;"));
+        CHECK(shape(targets.nodes).starts_with("Widget 7-7-0-34 {Widget::public 9-9-0-33 {Widget::Widget 10-10-13-14;"));
     }
     {   // CMake commands are view targets. Definitions alone get identities.
         constexpr std::string_view cmake =
@@ -384,7 +384,7 @@ def route(path):
         custom.detects("explicit", {}, {"CMakeLists.txt"});
         CHECK_EQ(custom.detect("dir/CMakeLists.txt"), std::string("explicit"));
         const auto base = languages.outline("CMakeLists.txt", cmake);
-        CHECK_EQ(base.provider, std::string("treesitter-cmake@1"));
+        CHECK_EQ(base.provider, std::string("treesitter-cmake@2"));
         CHECK(!base.partial);
         CHECK_EQ(shape(base.nodes), std::string("configure 3-3-4-9;setup 10-10-11-11;"));
         const auto targets = languages.outline("dir/dependencies.cmake", cmake, OutlineDetail::foldTargets);

@@ -28,11 +28,16 @@ TSNode arguments(TSNode node)
     return namedChild(node, "argument_list");
 }
 
-bool cpmCall(std::string_view name)
+/// Commands whose first argument is what they declare, so `add_library(core)` names the block.
+constexpr std::string_view kNamedByFirstArgument[] = {"add_library", "add_executable", "add_custom_target", "add_test"};
+
+/// CMake commands are spelled in any case.
+bool sameCommand(std::string_view name, std::string_view lower)
 {
-    constexpr std::string_view cpm = "cpmaddpackage";
-    return std::ranges::equal(name, cpm, [](unsigned char value, char lower) { return std::tolower(value) == lower; });
+    return std::ranges::equal(name, lower, [](unsigned char value, char want) { return std::tolower(value) == want; });
 }
+
+bool cpmCall(std::string_view name) { return sameCommand(name, "cpmaddpackage"); }
 
 struct CpmArguments { std::string_view name, ref; };
 
@@ -72,6 +77,14 @@ std::string commandName(TSNode node, std::string_view text)
         const auto package = cpmArguments(node, text).name;
         if (!package.empty()) name += "(" + std::string(package) + ")";
     }
+    for (const std::string_view command : kNamedByFirstArgument) {
+        if (!sameCommand(name, command)) continue;
+        const auto args = arguments(node);
+        auto arg = ts_node_is_null(args) ? TSNode{} : namedChild(args, "argument");
+        if (!ts_node_is_null(arg) && sourceOf(arg, text) == "NAME") arg = ts_node_next_named_sibling(arg);   // add_test(NAME x ...)
+        const auto target = ts_node_is_null(arg) ? std::string_view{} : literalArgument(arg, text);
+        if (!target.empty()) name += "(" + std::string(target) + ")";
+    }
     return name;
 }
 
@@ -104,7 +117,7 @@ void projectCMake(TSParser*, const Tree& tree, std::string_view text, OutlineDet
         }
         if (name.empty()) return;
         OutlineNode target{command ? "command" : "function", name, name, first, last, first, bodyFrom, last,
-                           scan::collapse(lines[static_cast<std::size_t>(first - 1)]), {}, last};
+                           scan::collapse(lines[static_cast<std::size_t>(first - 1)]), {}, last, ""};
         auto& nodes = command ? commands : out.nodes;
         if (!nodes.empty() && nodes.back().last >= first) return;
         nodes.push_back(std::move(target));
@@ -132,7 +145,7 @@ std::vector<CpmDeclaration> cmakeCpmDeclarations(std::string_view text)
 
 const OutlineProvider& detail::treeSitterCMakeProvider()
 {
-    static const syntax::Provider provider({"treesitter-cmake@1", tree_sitter_cmake, projectCMake});
+    static const syntax::Provider provider({"treesitter-cmake@2", tree_sitter_cmake, projectCMake});
     return provider;
 }
 
