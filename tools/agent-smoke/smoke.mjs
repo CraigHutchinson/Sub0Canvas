@@ -136,8 +136,9 @@ function setup(o) {
   mkdirSync(p.repo);
   git(p.repo, 'init', '--quiet', '--initial-branch=main');
   // Before anything is written: the scratch repository's git directory is its own, never an enclosing checkout's.
-  const gitDir = realpathSync(git(p.repo, 'rev-parse', '--absolute-git-dir').trim());
-  if (!gitDir.startsWith(realpathSync(p.repo) + sep)) fail(`the scratch repository's git directory is ${gitDir}, outside ${p.repo}`);
+  // The native form expands Windows 8.3 short names, which git's reported path never uses.
+  const gitDir = realpathSync.native(git(p.repo, 'rev-parse', '--absolute-git-dir').trim());
+  if (!gitDir.startsWith(realpathSync.native(p.repo) + sep)) fail(`the scratch repository's git directory is ${gitDir}, outside ${p.repo}`);
   for (const [name, value] of [['user.name', 'Agent Smoke'], ['user.email', 'smoke@example.test'], ['core.autocrlf', 'false'], ['commit.gpgsign', 'false']]) {
     git(p.repo, 'config', name, value);
   }
