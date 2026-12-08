@@ -43,7 +43,6 @@ Nothing is removed by this change. Once the block is **accepted** (clean-room RE
 | `docs/EXTENSIONS.md` (whole file) | delete | this block; fix inbound links (`RESUME.md`, `MODULES.md`, `fixtures/README.md`, front-door brief, INTEGRATION) |
 | `docs/MODULES.md` lines 72–74 (extensions, view and graph responsibility prose) | replace with one line and a link to [design.md](design.md) | design.md "Parts" |
 | `docs/INTEGRATION.md` "Next release breaking: viewer declarations" | keep until the release that carries it is cut, then delete | consumer.md section 8 (until release, both) |
-| `docs/sessions/canvas-front-door.md` rows FD5, FD8a, FD8b | collapse to a one-line pointer once P4 and P5 close | spec.md |
 | `docs/RESUME.md` rows for "versioned extension views..." | replace with a link | README.md |
 | `fixtures/README.md` rows 9–10 "hand-written from ..." | retarget to spec.md | spec.md |
 | `docs/DECISIONS.md` section 9 W7 row | **keep** until D1 settles with Fabric (P8); then move the outcome to design D1 | design.md D1 |

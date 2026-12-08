@@ -5,14 +5,11 @@ Status: living. One ordered list of what is left; an item that is done leaves th
 [REQUIREMENTS.md](REQUIREMENTS.md). Why each choice was made: [DECISIONS.md](DECISIONS.md).
 
 ```
- next milestone: the Canvas backbone, its viewer the backbone of the portal view (item 1: F1 ─▶ F5; with the squad's migration, item 2)
- now: folding (M3 onward)                                        phase 2: agent review rest first      phase 3: history and scale        phase 4: widening
- gate and test audit (parallel)                                  V1a page ─▶ V1 comments ─▶ V2         S2 ─▶ P0 ─▶ P1, P2                V3-V5, G2-G5, P3-P5
- Fabric W3 ─▶ W4 ─▶ W5, W6 ─▶ W7  (other repositories)           inbox and sync = acceptance round     S3 real repositories, S4 shards   D2, D3, E1, C1
- mock-squad and views leftovers (parallel)                       D1 conformance corpus
+ now      backbone performance acceptance, then folding (F4 onward)
+ next     the viewer's front door (item 1), the agent review round with the owner
+ parked   the squad's adoption (item 2)
+ later    history and scale, widening
 ```
-
-Phase 2 is sequential (each slice is used before the next is built). The rest of phase 1 runs in parallel.
 
 ## Open review findings
 
@@ -109,35 +106,33 @@ and the end-to-end local Git viewer walk from opening a session through folding 
 measurements along the actual viewer path where both modes apply. Verify that the optimized build preserves results, and record latency, bytes,
 allocations and work counters where measured. Withhold milestone sign-off until the resulting baseline and optimization evidence are checked.
 
-## One viewer: what is left of item 1's viewer work
+## The viewer and its server: what is left
 
-The Canvas shell (`index.html`) is the one Web viewer: it loads whole documents, or reads a repository on demand over [`query-1`](QUERY.md#10-the-git-backed-source)
-(`?repo=`). The steps left, their checks and the remove and keep lists are in the [viewer consolidation brief](sessions/viewer-consolidation.md):
-
-* **Not measured:** first paint and per-action p95 on the private monorepo, CLI and libgit2 arms (item 11). Owner's machine only.
-
-### The server behind the viewer: what it does not do yet
-
-Each is its own piece of work; none waits for the owner unless it says so.
+The Canvas shell is the one Web viewer ([VIEWER.md](VIEWER.md)) and one `sub0canvas serve` answers browsing, folding, events, commands, presence and saved
+views ([QUERY.md](QUERY.md#the-server-and-its-sessions)). The shell's own list is the [front-door brief](sessions/canvas-front-door.md). The server's, each its
+own piece of work, none waiting for the owner unless it says so:
 
 * Presence and commands speak for the server's one `--as` actor. Several actors on one server need a transport that authenticates each (Fabric W4).
-* `serve` answers one request at a time; concurrent Git readers need a reader per thread.
+* `serve` answers one request at a time, and a `GitSource` one thread at a time; answering concurrently takes a reader per thread. The lab's view
+  evaluation and the snapshot are still a process per request.
 * `sub0canvas review` opens the log itself rather than forwarding to a running server; the log's lock keeps the two consistent.
 * The library's session layer (`session.hpp`, `view.hpp`: pinned views with pending edits, quotas, `view.put@1`) is not hosted.
-* Commands create, delete and rename no file; no host offers a `spend` command (Sub0Squad's, parked).
+* Commands create, delete and rename no file; no host offers a `spend` command (the squad's, parked).
 * A comment cannot be anchored on uncommitted lines. `comment-survives-edit` is a C++ test, not a scenario file.
+* The worktree view runs `git status` on each request and follows an uncommitted rename only when the bytes are the same.
+* The lab's change feed is woken only by publications made through the same lab server.
 * The idempotency clause (`requestId`, digest, `replayed`) and the contracts `session-1`, `canvas-event-provider-1` and `saved-view-1` are owed to Sub0Fabric.
-* `/outline` stays while the [Wasm delivery comparison](NATIVE_PROTOCOL.md) is open.
+* `/outline` stays while the [Wasm delivery comparison](NATIVE_PROTOCOL.md) is open; its only clients are `wasm/browser.mjs` and its test.
+* **Not measured** (owner's machine only): first paint and per-action p95 on the private monorepo, CLI and libgit2 arms (item 11). Each browse operation
+  took about 250 ms there and opening a file is two.
 
 ## Ordered list
 
-1. **The next milestone is the Canvas backbone, which includes the Canvas viewer as the backbone of the portal view** (owner, 2026-12-01). The milestone is
-   wider than this item: the squad's move onto the canvas is its [backbone plan](https://github.com/CraigHutchinson/Sub0Squad/blob/main/docs/sessions/canvas-backbone-adoption.md) (item 2). This item is the viewer part, the front door ([brief](sessions/canvas-front-door.md), which
-   holds the work items FD1a to FD13 and E7; the [design across repositories](https://github.com/CraigHutchinson/Sub0Squad/blob/main/docs/sessions/canvas-front-door.md)).
-   The viewer becomes a shell that a consumer extends with data and serves through a provider: following a chosen worker, layer views (the task graph among
-   them), link health, then commands. What is left of the viewer: [one viewer](#one-viewer-what-is-left-of-item-1s-viewer-work). F1, following a worker, is proved here on a fixture with no consumer. Forward only. [Deep links for sharing context](QUERY.md#shareable-viewer-context-links)
-   name exact targets and carry [pins](QUERY.md#pins). The mountable shell, keyed pane updates, and the E7/FD12 store query are built. The viewer receives snapshots, completed event cuts and growing text from fixtures. The native archive and live scope providers deliver filtered events and exact source snapshots. The native text feed is served from append-only channels. Captured transcript bodies can be opened from live and archived stores. Reuse integrity verification across pages of an immutable body while keeping authorization per request. Offline replay opens verified source and visible activity. Scoped source publications preserve same-turn versions in live, archived and offline reads. Recorded source receipts resolve older live follow targets directly. The Canvas-only F1a fixture exercises one native two-lane run from a waiting stream to offline replay. Offline replay includes archived bodies from visible saved transcripts. **Before F1 writes much data** (owner, 2026-12-02): capture every step and model call by default, and give recorded data a lifetime so scopes can be cleaned up ([brief](sessions/capture-and-lifetime.md): CL1 and CL2 first). **Owner (2026-12-02): keep it lean; the canvas store comes before other work; add post-run archiving** (CL5; the order is CL1, CL2, CL3, CL5). Of the items below it draws on 6
-   (Fabric W4 and W7), 7 (V1a's page work, in part pulled forward) and 20 (E7).
+1. **The Canvas backbone's viewer, the front door of the portal view** (owner, 2026-12-01). The shell, its providers and the server are built
+   ([VIEWER.md](VIEWER.md), [QUERY.md](QUERY.md)). Left: the [front-door brief](sessions/canvas-front-door.md), windowing and K0 first, and
+   [the server's list](#the-viewer-and-its-server-what-is-left). **Before a producer writes much data** (owner, 2026-12-02): capture every step and model call
+   by default and give recorded data a lifetime ([brief](sessions/capture-and-lifetime.md)). **Keep it lean; the canvas store comes before other work**
+   (owner, 2026-12-02). It draws on item 6 (Fabric W4 and W7) and item 7 (V1a's page work).
 2. **Parked (owner, 2026-12-07) until the major Sub0Canvas work is in place. The squad's adoption, what is owed** (its [canvas-backbone-adoption brief](https://github.com/CraigHutchinson/Sub0Squad/blob/main/docs/sessions/canvas-backbone-adoption.md); track both plans). On the squad's side, needing a real model: the short T0 comparison
    (`half-written`, `undeclared-member`); [MOCK_SQUAD.md](MOCK_SQUAD.md) section 7 is the feed-back list.
    Done means: a real attempt's `layers/` opens in the viewer with *Trace across turns* following an issue by `id`, and README's table of fields beyond the basics says which fields the producer writes.
@@ -157,8 +152,7 @@ Each is its own piece of work; none waits for the owner unless it says so.
    **W4** the transports: the `IHttpFront` / `IHttpClient` seam, implementation A (Sub0Squad's HTTP/1.1 lifted onto Platform `net`, plus SSE), implementation B (Boost.Beast), the HTTP/2 route ([DECISIONS.md](DECISIONS.md) section 9); Canvas itself stays free of I/O (R-BB-7);
    **W5** Sub0Squad's journal onto Fabric behind an option off by default (frames against lines: `lines` is the journal-1 file unchanged, `frames` is checksummed), the work overview reading through the merged reader, a deep link from a portal row to its canvas view;
    **W6** Canvas events on Fabric, the git-ref store (lifted from the one built in `app/`) and the git-notes and SQLite proofs of concept beside the directory store (one store contract suite for all); **W7** the viewer shell integration (view definitions as data, work items as items, the optional Node viewer from the shared projection). Item 1 draws on W4 (the provider's transport) and W7 (the home of the shell's contracts, settled before FD5).
-7. **V1a, the live views** (the mounting and keyed pane patches landed with item 1; [AUTHORING.md](AUTHORING.md) section 3.1; K0 shows 8 of 10 interactions breach their budget on 1,590 files): the `serve` process and its transports over the built query layer; the page's JS windowing and event-scoped updates (the file tree and file content
-   on demand come from the lazy browse source through the shell's repository source ([one viewer](#one-viewer-what-is-left-of-item-1s-viewer-work)), not from the snapshot executable; the block list in its chosen shape, scoped and windowed), until `node tools/k0/run.mjs` reports PASS and its baseline is re-recorded; a store-side index so a selective layer filter costs its matches; a text backing from git. The [Wasm outline experiment](NATIVE_PROTOCOL.md#webassembly-viewer-proving-ground) proved native/Wasm reader parity and stays opt-in after the browser comparison. Then **V1 comments** (comment, reply and resolve from the page, over the review command handler) and the rest of **V2**; acceptance is a real review round on this repository's docs, recorded as a scenario (the scenario runner of [AUTHORING.md](AUTHORING.md) section 6 is part of it).
+7. **V1a, the live views** (the mounting and keyed pane patches landed with item 1; [AUTHORING.md](AUTHORING.md) section 3.1; K0 shows 8 of 10 interactions breach their budget on 1,590 files): the page's windowing and event-scoped updates (the block list in its chosen shape, scoped and windowed), until `node tools/k0/run.mjs` reports PASS and its baseline is re-recorded; a store-side index so a selective layer filter costs its matches; a text backing from git. The [Wasm outline experiment](NATIVE_PROTOCOL.md#webassembly-viewer-proving-ground) proved native/Wasm reader parity and stays opt-in after the browser comparison. Then **V1 comments** (comment, reply and resolve from the page, over the review command handler) and the rest of **V2**; acceptance is a real review round on this repository's docs, recorded as a scenario (the scenario runner of [AUTHORING.md](AUTHORING.md) section 6 is part of it).
    **First, and alongside V1a: the rest of the [agent review work](sessions/agent-review/README.md)** ([AGENT_REVIEW.md](AGENT_REVIEW.md); `sub0canvas review` is built): the round across two clones (with the owner).
 8. **V0 completion** ([sessions/v0-worktree-snapshot.md](sessions/v0-worktree-snapshot.md)): a hand-checked Markdown corpus and a screenshot of the docs in the viewer. Markdown renders on request, sections as blocks.
 9. **Block discovery, what is left** ([BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 4.7): identity granularity as a recorded per-document policy
@@ -211,7 +205,7 @@ Each is its own piece of work; none waits for the owner unless it says so.
     tags, a person's live position, which is never sent to a remote viewer). Until then the viewer and its commands stay on loopback. Installing or signing in to either service
     is the owner's step.
 23. **A waiting inbox for agents** (owner, 2026-12-02: agent tooling that reports a consumer's progress at a low rate; after item 12). An agent follows a consumer's run
-    without a polling script, and item 22's remote transcript can use the same feed. Related command-line work still open: `inbox`, `reply`, `state` and `serve`
+    without a polling script, and item 22's remote transcript can use the same feed. Related command-line work still open: `inbox`, `reply` and `state`
     ([AUTHORING.md](AUTHORING.md) section 3), `events` paged by frontier (item 20), and the persistent CLI control (item 11).
     `review inbox --wait` ([AGENT_REVIEW.md](AGENT_REVIEW.md) section 2) polls once a second and sees only the local refs; fetching is open.
 24. **Generate the third-party license registry** ([brief](sessions/dependency-license-registry.md)). Use the dependencies resolved by CMake to generate
@@ -227,14 +221,14 @@ Each is its own piece of work; none waits for the owner unless it says so.
 
 ## Cleanup rounds still wanted
 
-Not done, and each its own change. Findings with a reviewer's name are in [Open review findings](#open-review-findings).
+Not done, and each its own change.
 
-* **Review what has not been:** the list under that table, and the 2026-12-07 sessions' changes by a second reader (they were checked by their own tests
-  and by hand; only the VC4 change had one).
+* **A second reader** for what only its own tests and use have checked: the single server and its sessions, the worktree view, and presence in the viewer.
+  Reviewed and fixed: the Git-backed source, the edit path, pins, presence on the server, the saved-view catalog and the outline providers.
+* **`src/view.js`** is over 2,000 lines; split it by pane ([block map](clean/BLOCK_MAP.md) D12).
+* **The event provider** lives in the I/O library (`app/event_provider.cpp`); its projection of a cut is pure and belongs beside `query-1`.
 * **Needs a design:** item 17c (`app/` and the private `lib/src` headers).
 * **Needs another repository:** 17d and 17e (Sub0Platform's process runner and MSVC support), 18 (Sub0Perf), and listing `FileLog`'s batch append in
   Sub0Fabric's contract section 8.
-* **Needs the owner:** the decisions in the findings table (graph pixel bound, item identity name, `detailFormat`, the no-lost-commit rule), the
-  two-clone review round ([package 08](sessions/agent-review/README.md)), and a timing baseline after the backbone.
-* **Local server (owner):** the per-session token, which changes how the page is opened.
-
+* **Needs the owner:** the decisions in the [findings table](#open-review-findings) (graph pixel bound, item identity name, `detailFormat`, the
+  no-lost-commit rule) and the two-clone review round ([package 08](sessions/agent-review/README.md)).

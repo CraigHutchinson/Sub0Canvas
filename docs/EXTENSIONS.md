@@ -51,7 +51,7 @@ The [plan fixture](../fixtures/front-door/graph.json) draws a single layer as a 
 The node window uses the row budget. Text truncation, badges and live marks leave geometry alone. Containment groups are sized from their contents.
 A dependency between descendants orders their nearest sibling groups. Dependency cycles share a column. Conflicting parents and containment loops
 are flattened and reported. The graph also reports links outside the visible window, links beyond its scan budget and relationships that cannot be
-placed. Cross-document ownership and link health remain with FD11 and FD9.
+placed. A view spec expresses neither ownership across documents nor link health.
 
 ## Hosts and providers
 
