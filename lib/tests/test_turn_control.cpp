@@ -195,6 +195,8 @@ int main()
         CHECK(endsInsideBlock("if (n > 1'000) {\n    go();\n"));              // a digit separator opens no character literal
         CHECK(endsInsideBlock("struct S<'a> {\n    x: u8,\n"));               // nor does a lifetime
         CHECK(!endsInsideBlock("auto c = u8'{';\n"));
+        CHECK(endsInsideBlock("a.cpp", "int a() {\n") && !endsInsideBlock("a.py", "x = {\n"));   // Python is never judged
+        CHECK(!endsInsideBlock("tool", "#!/usr/bin/env python3\nx = {\n"));
     }
     return finish();
 }
