@@ -1,6 +1,7 @@
 // The git DocumentSource (git_source.hpp): process runner, one git command per question, output parsed by the library.
 #include "git_source.hpp"
 
+#include <sub0platform/process.hpp>
 #include <charconv>
 #include <algorithm>
 #include <cstdio>
@@ -96,14 +97,19 @@ std::optional<std::string> runGit(const std::string& repo, const std::vector<std
     // The rename limit is git's maximum: above git's default of 1000 files a large commit silently skips rename detection and every moved file looks
     // like a delete plus an add, which breaks block identity across the move.
     if (repo.empty()) return std::nullopt;   // `-C ""` would work on whatever holds this process's directory
-    ProcessSpec spec{.arguments = {"git", "-C", repo, "-c", "diff.renameLimit=32767"}, .input = input, .set = {}, .unset = {}};
-    spec.arguments.insert(spec.arguments.end(), args.begin(), args.end());
+    sub0platform::ProcessSpec spec;
+    spec.argv = {"git", "-C", repo, "-c", "diff.renameLimit=32767"};
+    spec.argv.insert(spec.argv.end(), args.begin(), args.end());
+    spec.stdinFrom = std::string{input};             // an empty one when there is none, never this process's
+    spec.stderrTo = sub0platform::Inherit{};         // what git says of a failure is the user's to read
     // `repo` alone says which repository: a git hook, or a tool run from one, exports GIT_DIR and friends, which would win over `-C` and send a ref write
     // into another repository. They are taken from the child alone: a native host may have its own Git subprocesses.
-    spec.unset.assign(std::begin(kRepositoryVariables), std::end(kRepositoryVariables));
-    spec.set = {{"GIT_NO_LAZY_FETCH", "1"}, {"GIT_TERMINAL_PROMPT", "0"}, {"GIT_OPTIONAL_LOCKS", "0"}};
-    spec.set.insert(spec.set.end(), environment.begin(), environment.end());
-    return runProcess(spec);
+    spec.environment.unset.assign(std::begin(kRepositoryVariables), std::end(kRepositoryVariables));
+    spec.environment.set = {{"GIT_NO_LAZY_FETCH", "1"}, {"GIT_TERMINAL_PROMPT", "0"}, {"GIT_OPTIONAL_LOCKS", "0"}};
+    spec.environment.set.insert(spec.environment.set.end(), environment.begin(), environment.end());
+    auto ran = sub0platform::runCaptured(spec, {.maxBytes = sub0platform::CaptureOptions::unlimited});
+    if (!ran || !ran->status.exited() || ran->status.code != 0) return std::nullopt;
+    return std::move(ran->output);
 }
 
 #ifdef SUB0CANVAS_HAS_LIBGIT2
