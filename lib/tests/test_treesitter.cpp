@@ -663,5 +663,11 @@ def route(path):
         }
         CHECK_EQ(nameless, 0);
     }
+    {   // The Swift grammar is cubic in unclosed comment openers that end a text with no newline: 3,000 of them took minutes before the line was closed.
+        std::string openers = "func f() {}\n";
+        for (int i = 0; i < 3000; ++i) openers += "/*";
+        const auto outline = defaultLanguages().outline("a.swift", openers);
+        CHECK(outline.nodes.size() == 1 && outline.nodes.front().name == "f" && outline.nodes.front().last == 1);
+    }
     return finish();
 }
