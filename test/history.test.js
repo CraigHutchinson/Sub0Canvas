@@ -84,8 +84,8 @@ test('git history asks git for the scope, never the tree (R-SCALE-9, A21)', { sk
     const out = run(r.full, 'main', ['src/numeric.cpp'], ['clamp']);
     const log = out.commands.filter((c) => c.startsWith('log '));
     assert.equal(log.length, 2, 'the log of the path, then of the old name after the rename chase (and the one-commit probe is cached)');
-    const paths = (c) => c.split(' -- ')[1]?.match(/"[^"]*"/g) ?? [];
-    const allowed = new Set(['"src/numeric.cpp"', '"src/mathx.cpp"', '".sub0canvas/config.json"']);
+    const paths = (c) => c.split(' -- ')[1]?.split(' ') ?? [];
+    const allowed = new Set(['src/numeric.cpp', 'src/mathx.cpp', '.sub0canvas/config.json']);
     assert.ok(log.every((c) => paths(c).length && paths(c).every((p) => allowed.has(p))), 'every log is limited to the scope and the policy file');
     assert.ok(!out.commands.some((c) => c.startsWith('rev-list') || c.startsWith('ls-tree')), 'no whole-history or whole-tree walk');
     assert.equal(out.stats.commitsReplayed, 5, 'five of the 200 revisions touched the path or its old name');
@@ -108,7 +108,7 @@ test('git history of a partial clone: missing texts are unknown, the view render
 
 test('git history refuses what it must not pass to git, and an unscoped request', { skip }, async () => {
     const r = await repositories();
-    for (const args of [['history', '--repo', r.full], ['history', '--repo', r.full, 'src;x'], ['history', '--repo', r.full, '--rev', 'HEAD&x', 'src'], ['history', '--repo', r.full, '--bogus', 'src']]) {
+    for (const args of [['history', '--repo', r.full], ['history', '--repo', r.full, 'src\nx'], ['history', '--repo', r.full, '--rev', '--all', 'src'], ['history', '--repo', r.full, '--rev', 'HEAD&x', 'src'], ['history', '--repo', r.full, '--bogus', 'src']]) {
         const res = spawnSync(exe, args, { encoding: 'utf8' });
         assert.notEqual(res.status, 0, args.join(' '));
     }

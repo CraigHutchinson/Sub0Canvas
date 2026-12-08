@@ -18,7 +18,6 @@
 #include "cli_util.hpp"
 #include "git_source.hpp"
 #include "worktree_tip.hpp"
-#include "temp_file.hpp"
 #include "json_util.hpp"
 #include "scan.hpp"
 
@@ -53,11 +52,23 @@ struct Options
     std::vector<std::string> pathspecs;
 };
 
-std::string git(const Options& o, const std::string& args, const std::string& stdinFile = {})
+std::string git(const Options& o, const std::vector<std::string>& args, std::string_view input = {})
 {
-    auto out = app::runGit(o.repo, args, stdinFile);
-    if (!out) fail("git failed: " + args);
+    auto out = app::runGit(o.repo, args, input);
+    if (!out) {
+        std::string asked;
+        for (const auto& arg : args) asked += " " + arg;
+        fail("git failed:" + asked);
+    }
     return std::move(*out);
+}
+
+/// `args`, narrowed to the snapshot's pathspecs.
+std::vector<std::string> scoped(const Options& o, std::vector<std::string> args)
+{
+    const auto spec = app::pathspecArgs(o.pathspecs);
+    args.insert(args.end(), spec.begin(), spec.end());
+    return args;
 }
 
 /// The non-empty lines of git's output, without CRs.
@@ -92,9 +103,7 @@ std::map<std::string, std::string> readBlobs(const Options& o, const std::string
         requests += rev + ':' + path + '\n';
     }
     if (queried.empty()) return out;
-    const app::TempFile list(requests);
-    if (!list.ok()) fail("cannot write snapshot blob requests");
-    const auto info = lines(git(o, "cat-file --batch-check", list.path()));
+    const auto info = lines(git(o, {"cat-file", "--batch-check"}, requests));
     std::vector<std::string> selected, ids;
     for (std::size_t i = 0; i < std::min(info.size(), queried.size()); ++i) {
         if (info[i].ends_with(" missing")) continue;
@@ -117,8 +126,6 @@ std::map<std::string, std::string> readBlobs(const Options& o, const std::string
 
 struct Commit { std::string sha, author, date, subject; };
 
-std::string pathspecArgs(const Options& o) { return app::pathspecArgs(o.pathspecs).value(); }   // every pathspec passed requireSafe at parse
-
 /// What the worktree holds for `paths`, under the same bounds as a blob. A symbolic link is not followed: it could name a file outside the repository.
 std::map<std::string, std::string> readWorktree(const Options& o, const std::filesystem::path& top, const std::vector<std::string>& paths)
 {
@@ -140,7 +147,7 @@ std::map<std::string, std::string> readWorktree(const Options& o, const std::fil
 /// The worktree's changes under the pathspec, narrowed to those a snapshot can show.
 std::vector<PathChange> uncommittedChanges(const Options& o, const std::string& top, const IdentityPolicy& identity)
 {
-    const auto changed = app::worktreeChanges(o.repo, top, pathspecArgs(o));
+    const auto changed = app::worktreeChanges(o.repo, top, app::pathspecArgs(o.pathspecs));
     if (!changed) fail("git status failed");
     std::vector<PathChange> out;
     for (const auto& [path, kind] : *changed)
@@ -151,9 +158,9 @@ std::vector<PathChange> uncommittedChanges(const Options& o, const std::string& 
 /// What a merge brought in: the title its message carries (a forge puts the pull request's there), else the subject of the commit it merged.
 std::string mergeTitle(const Options& o, const Commit& merge, const std::string& mergedParent)
 {
-    const auto body = lines(git(o, "show -s --format=%b " + merge.sha));
+    const auto body = lines(git(o, {"show", "-s", "--format=%b", merge.sha}));
     if (!body.empty()) return body.front();
-    const auto subject = lines(git(o, "show -s --format=%s " + mergedParent));
+    const auto subject = lines(git(o, {"show", "-s", "--format=%s", mergedParent}));
     return subject.empty() ? merge.subject : subject.front();
 }
 
@@ -161,19 +168,19 @@ std::string mergeTitle(const Options& o, const Commit& merge, const std::string&
 int snapshot(const Options& o)
 {
     // One more than asked for says whether the window cuts the pathspec's history or starts it.
-    auto revs = lines(git(o, std::format("rev-list --first-parent --max-count={} {}{}", o.history + 1, o.rev, pathspecArgs(o))));
+    auto revs = lines(git(o, scoped(o, {"rev-list", "--first-parent", std::format("--max-count={}", o.history + 1), o.rev})));
     if (revs.empty()) fail("no commit on " + o.rev + " touches the pathspec");
     const bool cut = revs.size() > static_cast<std::size_t>(o.history);
     if (cut) revs.pop_back();
     // What the first turn finds was there already when the window cuts the history, or the commit has no parent; else that commit adds it.
-    const auto firstParents = lines(git(o, "show -s --format=%P " + revs.back()));
+    const auto firstParents = lines(git(o, {"show", "-s", "--format=%P", revs.back()}));
     const bool startsMidway = cut || firstParents.empty() || firstParents.front().empty();
     std::ranges::reverse(revs);
 
     std::vector<Commit> commits;
     {
-        std::string args = "show -s --format=%H%x1f%an%x1f%aI%x1f%P%x1f%s";
-        for (const auto& r : revs) args += " " + r;
+        std::vector<std::string> args{"show", "-s", "--format=%H%x1f%an%x1f%aI%x1f%P%x1f%s"};
+        args.insert(args.end(), revs.begin(), revs.end());
         for (const auto& l : lines(git(o, args))) {
             std::vector<std::string> f;
             std::size_t a = 0;
@@ -197,7 +204,7 @@ int snapshot(const Options& o)
     std::filesystem::path top;
     bool worktreeRegrains = false;
     if (o.worktree) {
-        const auto toplevel = lines(git(o, "rev-parse --show-toplevel"));
+        const auto toplevel = lines(git(o, {"rev-parse", "--show-toplevel"}));
         if (toplevel.empty()) fail("--worktree needs a repository with a worktree");
         top = std::u8string(toplevel.front().begin(), toplevel.front().end());
         const std::string configPath{app::kDocumentConfigPath};
@@ -249,7 +256,7 @@ int snapshot(const Options& o)
         if (t > 0) {
             std::expected<std::vector<PathChange>, std::string> changes = uncommitted;
             if (t < committed)
-                changes = gitplumbing::parseNameStatus(git(o, std::format("diff --name-status -z --no-renames {} {}{}", revs[t - 1], revs[t], pathspecArgs(o))));
+                changes = gitplumbing::parseNameStatus(git(o, scoped(o, {"diff", "--name-status", "-z", "--no-renames", revs[t - 1], revs[t]})));
             if (!changes) fail(changes.error());
             for (const auto& change : *changes) {
                 const auto& path = change.path;
@@ -265,8 +272,12 @@ int snapshot(const Options& o)
         std::map<std::string, std::vector<DiffHunk>> hunks;
         const bool inWorktree = t >= committed;
         const auto read = [&](const std::vector<std::string>& paths) { return inWorktree ? readWorktree(o, top, paths) : readBlobs(o, revs[t], paths); };
-        const std::string range = inWorktree ? std::string("HEAD") : t > 0 ? revs[t - 1] + " " + revs[t] : std::string{};
-        if (t > 0) hunks = parseHunks(git(o, std::format("-c core.quotepath=off diff -U0 --no-renames --no-color --no-ext-diff {}{}", range, pathspecArgs(o))));
+        if (t > 0) {
+            std::vector<std::string> diff{"-c", "core.quotepath=off", "diff", "-U0", "--no-renames", "--no-color", "--no-ext-diff"};
+            if (inWorktree) diff.push_back("HEAD");
+            else diff.insert(diff.end(), {revs[t - 1], revs[t]});
+            hunks = parseHunks(git(o, scoped(o, std::move(diff))));
+        }
         std::map<std::string, std::vector<BlockSpan>> spansBefore;
         auto spansOf = [&](const std::string& p) {
             std::vector<BlockSpan> spans;
@@ -408,9 +419,9 @@ Options parse(int argc, char** argv)
     if (o.pathspecs.empty()) fail("snapshot needs at least one pathspec: a view is scoped, never the whole repository");
     if (o.history < 1 || o.history > 200) fail("--history is 1..200");
     if (o.worktree && o.rev != "HEAD") fail("--worktree shows what HEAD's checkout holds: it takes no --rev");
-    app::orFail(app::requireSafe("--repo", o.repo));
-    app::orFail(app::requireSafe("--rev", o.rev));
-    for (const auto& p : o.pathspecs) app::orFail(app::requireSafe("a pathspec", p));
+    app::orFail(app::requireValue("--repo", o.repo));
+    app::orFail(app::requireRevision("--rev", o.rev));
+    for (const auto& p : o.pathspecs) app::orFail(app::requireValue("a pathspec", p));
     return o;
 }
 

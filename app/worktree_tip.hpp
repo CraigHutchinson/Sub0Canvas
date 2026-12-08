@@ -20,7 +20,7 @@ namespace sub0canvas::app {
 using WorktreeChanges = std::map<std::string, ChangeKind, std::less<>>;
 
 /// The changes of the working tree whose top directory is `root`, asked of git in `repo` (a directory in it) and narrowed by `pathspec` (`pathspecArgs`).
-[[nodiscard]] std::optional<WorktreeChanges> worktreeChanges(const std::string& repo, const std::string& root, const std::string& pathspec = {});
+[[nodiscard]] std::optional<WorktreeChanges> worktreeChanges(const std::string& repo, const std::string& root, const std::vector<std::string>& pathspec = {});
 
 /// Call it from one thread at a time. A question reads the status of the file or folder it names, with `HEAD`, and keeps it until `refresh`: one about a
 /// file costs the same however large the tree is.

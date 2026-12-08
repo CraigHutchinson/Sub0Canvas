@@ -308,7 +308,7 @@ std::string ServeHost::commandRequest(Request& r, std::string_view line)
     const std::string digest = envelope::requestDigest(line, kAsking);
     const auto done = editing.edit(gate_, editing.bound(r.session, r.requestId, digest), r.confirmation, r.edit);
     if (!done) throw refused(done.error());
-    const auto head = app::runGit(view->repo, "rev-parse --verify HEAD");
+    const auto head = app::runGit(view->repo, {"rev-parse", "--verify", "HEAD"});
     envelope::open(w, kSessionSchema, r);
     if (head) w.key("at").beginObject().kv("revisionId", head->substr(0, head->find_first_of("\r\n"))).kvBool("worktree", true).endObject();
     json::withObject(done->result, [&](simdjson::ondemand::object& object) {

@@ -294,3 +294,12 @@ No function, type or behaviour is removed, and output is byte for byte the same.
 
 * `app/review_host.hpp`: `liveClaimsOf` is gone. Keep a `ClaimReader` and ask it; it replays only what the review log gained since.
 * `Canvas::apply`: a line an edit adds takes the ending of the file's text at that place, so a CRLF file stays CRLF. It used to get LF.
+
+## Next release breaking: git is started without a shell (2026-12-08)
+
+* `app/git_source.hpp`: `runGit` takes the arguments as a list and the input as bytes, not a command string and a file. `pathspecArgs` returns a list.
+  `shellSafe` is gone; `revisionName` says whether git can be given a revision. `app/temp_file.hpp` is gone.
+* `app/cli_util.hpp`: `requireSafe` is now `requireValue` and `requireRevision`. `app/worktree_tip.hpp`: `worktreeChanges` takes the pathspec as a list.
+* Behaviour: names and revisions holding `$`, quotes, `;`, `&` and the like are no longer refused. A revision starting with `-` is.
+* `GitSource::commands()` joins arguments with spaces, without quotes.
+

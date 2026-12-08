@@ -32,10 +32,16 @@ std::expected<std::string, CliError> Args::value(const std::string& option)
     return std::string{argv_[next_++]};
 }
 
-std::expected<void, CliError> requireSafe(const std::string& what, const std::string& value)
+std::expected<void, CliError> requireValue(const std::string& what, const std::string& value)
 {
-    if (shellSafe(value)) return {};
-    return std::unexpected(CliError{kUsageError, std::format("{} contains a character this tool does not pass to git: {}", what, value)});
+    if (!value.empty() && value.find_first_of("\r\n") == std::string::npos) return {};
+    return std::unexpected(CliError{kUsageError, std::format("{} needs a value on one line", what)});
+}
+
+std::expected<void, CliError> requireRevision(const std::string& what, const std::string& value)
+{
+    if (revisionName(value)) return {};
+    return std::unexpected(CliError{kUsageError, std::format("{} is not a revision: {}", what, value)});
 }
 
 bool setBinaryStdout()

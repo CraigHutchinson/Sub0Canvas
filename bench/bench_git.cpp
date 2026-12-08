@@ -6,7 +6,6 @@
 #include "treesitter_engine.hpp"
 #include "git_ref_log.hpp"
 #include "git_source.hpp"
-#include "temp_file.hpp"
 #include "worktree_tip.hpp"
 
 #include "bench_runner.hpp"
@@ -54,7 +53,7 @@ struct Repository
     {
         root = fs::temp_directory_path() / std::format("sub0canvas-bench-git-{}", std::chrono::steady_clock::now().time_since_epoch().count());
         fs::create_directories(root);
-        require(app::runGit(root.string(), "init --quiet").has_value(), "git init");
+        require(app::runGit(root.string(), {"init", "--quiet"}).has_value(), "git init");
 
         const auto corpus = bench::generateCorpus({.seed = 3, .targetLines = 20'000});
         require(corpus.has_value(), "the corpus");
@@ -87,10 +86,9 @@ struct Repository
         }
         for (const char* writer : {"person_2fa", "person_2fb", "agent_2fc"})
             stream += std::format("reset refs/sub0canvas/main/c-bench/{}\nfrom refs/heads/bench\n\n", writer);
-        const app::TempFile input(stream);
-        require(input.ok() && app::runGit(root.string(), "fast-import --quiet", input.path()).has_value(), "fast-import");
-        require(app::runGit(root.string(), "symbolic-ref HEAD refs/heads/bench").has_value()
-                    && app::runGit(root.string(), "reset --hard --quiet").has_value(),
+        require(app::runGit(root.string(), {"fast-import", "--quiet"}, stream).has_value(), "fast-import");
+        require(app::runGit(root.string(), {"symbolic-ref", "HEAD", "refs/heads/bench"}).has_value()
+                    && app::runGit(root.string(), {"reset", "--hard", "--quiet"}).has_value(),
                 "the working tree");
 
         const app::GitSource git(root.string());

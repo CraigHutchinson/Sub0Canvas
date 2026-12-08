@@ -57,7 +57,7 @@ list(SORT codeFiles)
 
 # 1: removed symbols. `public` entries must also be named in the breaking list consumers read.
 set(removedPublic bracesProvider setFallback textsById setAnalysisCacheLimit analysisHits briefJson liveSessions LineRange outlinersOf indexedTextId eventLogNdjson jsonFrom
-    isPythonPath matchingFoldRegions
+    isPythonPath matchingFoldRegions shellSafe requireSafe
     SUB0CANVAS_BUILD_APP SUB0CANVAS_PERF_GATE SUB0CANVAS_BUILD_CONSUMER_TESTS)
 set(removedPrivate S0GitBrowser inlineSpecs stripCumulativeEvents numberRevisions perTurnEvents sub0canvas_treesitter_c_family test_golden_replay)
 list(JOIN removedPublic "|" publicPattern)
@@ -109,12 +109,6 @@ foreach(file IN LISTS codeFiles)
       endforeach()
     endif()
   endforeach()
-  # The characters the command line refuses to pass to a shell: one list, in git_source.cpp.
-  file(READ "${REPO}/${file}" raw)
-  string(FIND "${raw}" "find_first_of(\"\\\"'`$" shellList)
-  if(NOT shellList EQUAL -1 AND NOT file STREQUAL "app/git_source.cpp")
-    report("${file}" "a second list of the characters not passed to a shell (use shellSafe, git_source.hpp)")
-  endif()
 endforeach()
 
 file(READ "${REPO}/docs/INTEGRATION.md" integration)

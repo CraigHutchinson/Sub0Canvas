@@ -246,7 +246,8 @@ own piece of work, none waiting for the owner unless it says so:
 17. **Consolidation, from the 2026-11-30 review** (each its own change, in this order):
     c. `app/` stops including the private `lib/src` headers. **Needs a design first:** it shares the JSON writer and reader, the request envelope and the
     projections, and the library links simdjson privately, so publishing those headers would change what a consumer builds against.
-    d. The process runner moves to Sub0Platform's argv-based one (standard input by pipe, standard error kept), which removes the shell-character refusal.
+    d. The process runner (`app/process.cpp`) moves to Sub0Platform's, once that one can give a child its standard input from memory and change single
+    variables of its environment, with standard error left inherited. Raise it there first.
     e. Retire `cmake/platform_msvc.cmake`: raise the Sub0Platform issue (item 3 names the `strerror` half), bump the pin, delete the adapter.
 18. **Modules, what is left** ([MODULES.md](MODULES.md); the targets, boundary checks and area gates are built): raise in Sub0Perf a way to give its gate the rows it must measure, then decide the push-time area timing ([DECISIONS.md](DECISIONS.md) section 9).
 19. **macOS** (desired, postponed by the owner 2026-11-30; v0.5.0 was tagged without it): port Sub0Platform's POSIX sources, which are Linux-only, replace `std::views::enumerate` where Apple's libc++ lacks it, then turn the hosted
@@ -284,8 +285,6 @@ own piece of work, none waiting for the owner unless it says so:
 
 ## Git access: what is left
 
-* **Start git without a shell** (`app/git_source.cpp` `runGit`): `popen` costs a shell per call and forces `shellSafe`, which refuses a file name holding
-  `$`, a quote or `;` (a route file such as `$id.tsx` cannot be read). Needs an argument-vector spawn on POSIX and Windows, tested on both.
 * **libgit2 for the working tree and review streams**: about ten and forty times faster for one file's status and for ref tips
   ([measurements](GIT_SOURCE.md#both-backends-stay-2026-12-08)). It needs the fallback for repositories libgit2 cannot read, and status parity tests.
 

@@ -56,5 +56,13 @@ Level: system. Journey: a viewer opens a file it has not shown. Reference: one t
 |---|---|---:|---:|
 | 0 | as found: the index's outline and the fold targets each parse the file | 39.2 ms | 2.84 |
 | 1 | the targets are read first and keep their tree; the index's outline takes it and keeps none | 23.4 ms | 1.72 |
+| 2 | git is started without a shell (one blob read 1.52 ms to 1.11 ms) | 22.1 ms | 1.63 |
+| 3 | a committed blob is not hashed again for its content id | 21.9 ms | 1.61 |
+
+Rounds 2 and 3 were read pinned to one core (`taskset`), where round 1 is 22.5 ms. Unpinned, round 2 reads 2 ms slower on this row alone: without a shell
+the scheduler more often moves the parse to a cold core. Every other `git ... cli` row is faster unpinned too, mostly by 0.3 to 0.45 ms.
 
 Round 1 first let the index's outline keep its tree too; the metric `index cold 1e5: live heap bytes` caught the retained file.
+
+Left for pass 2: the two outlines walk the tree twice (1.8 ms each, 1.1 ms of it the bare walk of 26,000 nodes), so one walk answering both would save
+about 5% and changes every provider's interface. The rest above the parse is the git process, which libgit2 avoids.
