@@ -1,12 +1,15 @@
 #pragma once
 /// @file blocks.hpp
-/// Block discovery behind one seam (docs/BLOCK_DISCOVERY.md sections 4.1, 4.2 and 4.7): every language's provider turns a text into the same result, an
+/// Block discovery behind one seam (docs/clean/block-discovery/): every language's provider turns a text into the same result, an
 /// `Outline` (a tree of nodes with kind, name, qualified name and spans), and `Languages` chooses the provider from what the file holds, with its path as the hint. Structure is DERIVED here, a pure
 /// function of (text, language, provider version): what carries an identity and what a view folds are policies applied to the outline (`foldRegionsOf`,
 /// outline.hpp), never a caller's reason to change what a block is (R-BLK-11, R-BLK-12).
 
 #include <cstddef>
 #include <memory>
+#include <span>
+#include <map>
+#include <expected>
 #include <utility>
 #include <string>
 #include <string_view>
@@ -17,7 +20,7 @@ namespace sub0canvas {
 /// One block of a file. Lines are 1-based and inclusive.
 struct OutlineNode
 {
-    std::string kind;            ///< the LSP symbol-kind vocabulary, lower-case ("function", "method", "class", "namespace", ...); the heuristic providers emit "function"
+    std::string kind;            ///< the LSP symbol-kind vocabulary, lower-case ("function", "method", "class", "namespace", ...)
     std::string name;            ///< the leaf name (`term` of `Parser::term`); empty when the provider could not name it, which never carries an identity (R-BLK-4)
     std::string qualifiedName;   ///< the path to it as the source writes it (`Parser::term`); equals `name` when unqualified
     int first = 0, last = 0;     ///< the whole span: signature (decorators and doc comments included, R-BLK-6) to the closing line
@@ -97,6 +100,25 @@ struct SyntaxNames
 /// Select the base blocks used by identity, or add targets for a richer folded view.
 enum class OutlineDetail { blocks, foldTargets };
 
+/// The outline kinds of one provider that can carry identity (R-BLK-12).
+struct IdentityKinds
+{
+    std::span<const std::string_view> defaults;   ///< the kinds its `OutlineDetail::blocks` outline holds, carried when a document names none for the language
+    std::span<const std::string_view> optional;   ///< kinds of its fold targets a document may add (named containers, data nodes)
+};
+
+/// Which kinds of block carry identity, per language, as one document sets it. A language it does not name keeps its provider's defaults; naming no
+/// kind for a language gives its files no identities.
+struct IdentityPolicy
+{
+    std::map<std::string, std::vector<std::string>, std::less<>> kinds;
+    /// How deep a language's identities go, at least 1; a language not here has no limit. A block's level is one more than the blocks around it whose
+    /// kinds its provider offers, carried or not, so the choice of kinds does not move it.
+    std::map<std::string, std::uint32_t, std::less<>> depth{};
+    [[nodiscard]] bool empty() const { return kinds.empty() && depth.empty(); }
+    bool operator==(const IdentityPolicy&) const = default;
+};
+
 /// Finds the blocks of one language. Contract (R-BLK-1, R-BLK-2): pure, total (any text, never throws), deterministic, linear in the text.
 class OutlineProvider
 {
@@ -110,6 +132,8 @@ public:
     [[nodiscard]] virtual Outline outline(std::string_view text, OutlineDetail) const { return outline(text); }
     /// Fills `out` for `text`; with an empty `name`, only the comments and docstrings. False when this provider has no grammar to say with.
     [[nodiscard]] virtual bool names(std::string_view, std::string_view, SyntaxNames&) const { return false; }
+    /// What a document's identity policy may name. A provider that declares nothing cannot be configured: all its blocks carry identity.
+    [[nodiscard]] virtual IdentityKinds identityKinds() const { return {}; }
     /// Whether this is a hand-written reader that a grammar is to replace.
     [[nodiscard]] virtual bool legacy() const { return false; }
 };
@@ -132,7 +156,7 @@ public:
     void alias(std::string hint, std::string extension);
 
     /// The language of a file. The path is the hint (whole file name, then extension, then the `#!` interpreter) and the content decides: a sign of the
-    /// extension may name another language, and with no hint the head of the text is read (docs/BLOCK_DISCOVERY.md 4.2). "" when unknown.
+    /// extension may name another language, and with no hint the head of the text is read (docs/clean/block-discovery/spec.md section 3). "" when unknown.
     /// Case-sensitive, and an extension needs a non-empty stem (`.py` alone is a hidden file, not Python).
     [[nodiscard]] std::string detect(std::string_view path, std::string_view text = {}) const;
     /// The provider that serves `language`; null when none does.
@@ -140,11 +164,19 @@ public:
     /// The outline of a file: detects its language, then asks that provider. A file no provider serves has no nodes and `support` `none`.
     [[nodiscard]] Outline outline(std::string_view path, std::string_view text,
                                   OutlineDetail detail = OutlineDetail::blocks) const;
+    /// The kinds that carry identity in `language` under `policy`, sorted: the policy's, else the provider's defaults.
+    [[nodiscard]] std::vector<std::string> identityKinds(std::string_view language, const IdentityPolicy& policy) const;
+    /// Refuses a language no provider declares kinds for, and a kind its provider does not offer, naming it.
+    [[nodiscard]] std::expected<void, std::string> validate(const IdentityPolicy& policy) const;
+    /// The blocks of a file that carry identity under `policy`: with an empty policy, `outline(path, text)`. A data node is named by its path
+    /// (`jobs/build/steps`), since one key repeats within a file.
+    [[nodiscard]] Outline identityOutline(std::string_view path, std::string_view text, const IdentityPolicy& policy) const;
     /// The language of an embedded region from its hint and its content: the same rule as for a file.
     [[nodiscard]] std::string detectRegion(std::string_view hint, std::string_view body) const;
 
 private:
-    void readEmbedded(Outline& outline, std::string_view text, OutlineDetail detail, int depth) const;
+    void readEmbedded(Outline& outline, std::string_view text, OutlineDetail detail, int depth, const IdentityPolicy* policy) const;
+    [[nodiscard]] Outline read(std::string_view path, std::string_view text, OutlineDetail detail, const IdentityPolicy* policy) const;
     friend const Languages& defaultLanguages();
     bool builtins_ = false;
     struct Entry { std::string language; std::shared_ptr<const OutlineProvider> provider; int priority; };

@@ -231,7 +231,7 @@ bool inHeader(TSNode node)
 }
 
 /// Whether an error can change which blocks exist or where they end: a missing or stray brace, or damage in a definition's header. An error
-/// inside a body, such as a macro statement with no `;`, leaves every block's span bounded by its own braces (BLOCK_DISCOVERY.md 4.5).
+/// inside a body, such as a macro statement with no `;`, leaves every block's span bounded by its own braces (docs/clean/block-discovery/spec.md S29).
 bool structural(TSNode node, std::string_view text)
 {
     if (ts_node_is_missing(node)) {
@@ -377,13 +377,13 @@ void projectC(TSParser* parser, const Tree& parsed, std::string_view original, O
 
 const OutlineProvider& detail::treeSitterCProvider()
 {
-    static const syntax::Provider provider({"treesitter-c@2", tree_sitter_c, projectC});
+    static const syntax::Provider provider({"treesitter-c@2", tree_sitter_c, projectC, false, {syntax::kinds::kFunction, syntax::kinds::kContainers}});
     return provider;
 }
 
 const OutlineProvider& detail::treeSitterCppProvider()
 {
-    static const syntax::Provider provider({"treesitter-cpp@2", tree_sitter_cpp, projectC});
+    static const syntax::Provider provider({"treesitter-cpp@2", tree_sitter_cpp, projectC, false, {syntax::kinds::kFunction, syntax::kinds::kContainers}});
     return provider;
 }
 

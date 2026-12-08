@@ -70,8 +70,7 @@ short view. The rule (R-AUTH-1): **a view is bounded by attention, not by the da
 library's `Canvas` transaction model is present, but it is pure and has no current CLI or extension adapter to create a file, apply a transaction
 to the live worktree, and persist the resulting revision. Built-in editor write tools therefore bypass Canvas and cannot prove that an agent authored
 a new file through it. The exact missing acceptance path is tracked in
-[the write-tooling receiving proof](sessions/write-tooling.md#editor-tool-receiving-proof). HTML semantic outline discovery is also not built; a small HTML page can
-be read with source ranges, but its markup is not yet a structured Canvas outline ([BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 4.8).
+[the write-tooling receiving proof](sessions/write-tooling.md#editor-tool-receiving-proof).
 
 ### 3.1 Live views: scoped queries in, events out, patches on the page
 
@@ -141,7 +140,7 @@ describes the first small-context consumer.
 | part | in the authoring tool |
 |---|---|
 | document source | the working tree (`DocumentSource` "local/worktree"): a revision per save through the tool, and per change found on disk (by content hash); git history joins through G1 |
-| blocks | Markdown sections by heading, fenced code by its own language, code by function (BLOCK_DISCOVERY.md: the Markdown provider is pulled forward) |
+| blocks | Markdown sections by heading, fenced code by its own language, code by function |
 | `review` | comments: anchored to a block plus the selected text (a quote with prefix and suffix, BACKBONE.md 3.2) and its range; threads are items linked `repliesTo` (amendment A5); state `open`, `done` (addressed), `verified` (accepted), `dropped` |
 | suggestions | a review item with a `fix` of kind `replaceText`: accepting it applies a canvas transaction against the revision it was made on, rebased or refused by R-CAN-4 |
 | `checks` | the result of each allowlisted local command (`ctest --preset quick`, `npm test`): an item per failing test, anchored to the test's block; state follows the latest run |

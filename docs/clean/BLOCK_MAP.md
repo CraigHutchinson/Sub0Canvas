@@ -36,8 +36,8 @@ Written bottom-up, so a block cites only blocks above it. `Docs today` names the
 |---|---|---|---|---|---|
 | B1 | **foundations**: hashing, JSON helpers, scanning, reply framing; the request/response envelope | `support`, `envelope` | [../BACKBONE.md](../BACKBONE.md) (envelope), `AGENTS.md` | small | not started |
 | B2 | [**layer item**](layer-item/README.md): the item (identity, number, anchors, state, tags, links, data), its JSON forms and the viewer's reading | `layers`; item types in `store`; item writers in `snapshot.cpp`; item reading in `src/model.js` | [../LAYERED_DOCUMENT.md](../LAYERED_DOCUMENT.md) | small | **captured** |
-| B3 | **block discovery**: finding the blocks of a file behind the provider seam, region markers, outline targets | `blocks`, `treesitter/` | [../BLOCK_DISCOVERY.md](../BLOCK_DISCOVERY.md) (602 lines) | medium | not started |
-| B4 | **block identity**: stable ids across revisions, hunks, content ids, body store | `identity` | [../LAYERED_DOCUMENT.md](../LAYERED_DOCUMENT.md), [../SCALE.md](../SCALE.md) | medium | not started |
+| B3 | **block discovery**: finding the blocks of a file behind the provider seam, region markers, outline targets, declared and used names, and the identity setting (which blocks carry identity) | `blocks`, `treesitter/`, `app/document_config`, `app/names` | [block-discovery/](block-discovery/README.md) | medium | accepted |
+| B4 | **block identity**: stable ids across revisions, hunks, content ids, body store | `identity` | [../LAYERED_DOCUMENT.md](../LAYERED_DOCUMENT.md), [../SCALE.md](../SCALE.md), [../BLOCK_DISCOVERY.md](../BLOCK_DISCOVERY.md) | medium | not started |
 | B5 | **canvas and replies**: the revisioned document, transactions, edits, skeletons, turn control | `replies` | [../CANVAS.md](../CANVAS.md), [../AGENT_REVIEW.md](../AGENT_REVIEW.md) | medium | not started |
 | B6 | **folding**: targets, detail levels, budget, annotations, region views; saved views | `folding`, `view_definition`, `src/saved-views.mjs`, `src/fold-lab*` | [../FOLDING.md](../FOLDING.md) (924 lines), [../VIEWS.md](../VIEWS.md) | large | not started |
 | B7 | **log and store**: the event envelope, the log seam, the store folded from events, inboxes, activity | `log`, `store` | [../BACKBONE.md](../BACKBONE.md) (756 lines) | large | not started |
@@ -71,8 +71,8 @@ Each is a proposal. The block map already treats the proposed shape; the code st
 | M5 | `doc_layers.hpp` still re-exports everything that moved out of it | read: MODULES section 1 says so; it includes 14 headers | legacy debt: list in B8's removal ledger, remove when callers include precise headers | small | B8 |
 | M6 | `layers` is 81 lines with five dependents and no tests of its own | measured | document as the foundation block B2 and give it its own tests as part of capturing it | small | B2 |
 | M7 | `view_definition` (saved views) is 454 lines with no dependents and no module-level tests; its JavaScript and tool halves live in `src/` and `tools/` | measured; read from `cmake/modules.cmake` | keep as a part of B6, not its own block; give it tests with B6 | small | B6 |
-| M8 | existing docs are organised by feature, code by module | measured: `FOLDING.md` 924 lines, `BACKBONE.md` 756, `BLOCK_DISCOVERY.md` 602 each cross several modules | the block map is the join: each block lists the documents it draws from; confirm the mapping of each long document's sections when its first block is written | none | process |
-| M9 | `blocks` carries both discovery (providers, Tree-sitter) and the region markers laid over blocks | read from `cmake/modules.cmake` (`markers.cpp`) | document markers as a part of B3; split only if the spec shows a separate contract | low | B3 |
+| M8 | existing docs are organised by feature, code by module | measured: `FOLDING.md` 924 lines and `BACKBONE.md` 756 each cross several modules | the block map is the join: each block lists the documents it draws from; confirm the mapping of each long document's sections when its first block is written | none | process |
+| M9 | `blocks` carries both discovery (providers, Tree-sitter) and the region markers laid over blocks | read from `cmake/modules.cmake` (`markers.cpp`) | settled: markers are a part of B3 ([spec](block-discovery/spec.md) section 6); no separate contract showed | low | B3 |
 | M11 | the layer item is one idea written five ways, so the block is the item, not the `layers` module | read: `layer.hpp`, `store.hpp`, `snapshot.cpp`, `store.cpp` near 458 and 959, `review_commands.cpp` near 143, `view.cpp` near 729, `src/model.js`; identity is `id` in one writer and `key` in four | captured as B2; consolidate the writers ([layer-item plan](layer-item/plan.md) P1, P2) | medium | owner for the name |
 | M10 | reply framing is the contract for model replies but lives in `support` (shared by `folding`'s `outline.cpp` and `replies`) | read: four files include `reply_framing.hpp` | document in B5 as its owner, noting the physical home; no move | none | B5 |
 
@@ -84,7 +84,7 @@ Principle: **bottom-up so blocks cite blocks, small ones first to prove the temp
 |---|---|---|
 | 1 | B2 layer item | smallest; every later block uses items; the pilot (B18) already assumed its vocabulary. **Done** |
 | 2 | B17 viewer shell and provider seam | the pilot depends on it; the front-door milestone is live; M3 benefits from the spec first |
-| 3 | B3 block discovery | feeds identity, folding and Sub0Squad's main use; its provider-gate work is active |
+| 3 | B3 block discovery | feeds identity, folding and Sub0Squad's main use. **Done** |
 | 4 | B4 block identity | next layer up; the 319 B per block gap and the open migration fault are already known |
 | 5 | B5 canvas and replies | Sub0Squad's other main use |
 | 6 | B7 log and store, then B11 to B14 | the backbone; written after M1 is decided so they are not redone |
@@ -105,7 +105,7 @@ Marks as in section 1.
 | N3 | **view** | five meanings: `lib/src/view.cpp` (saved and pinned views, sessions), module `view_definition` (saved selections), `src/view.js` (the viewer shell), `view-spec-1` (a drawn view), `test_views.cpp` (a replies-module test) | one word per meaning: *session* or *pin* for `view.cpp`, *saved selection* for `view_definition`, *shell* for `view.js`, *view spec* kept |
 | N4 | `replies` module | holds the revisioned canvas, edits, skeletons and turn control; the name covers one part (read) | `canvas`, with reply handling as a part |
 | N5 | `document` module | is the snapshot writer, the projection and layer text; the document model itself is the canvas (read) | `snapshot` or `projection` |
-| N6 | outline / fold / blocks | `outline.cpp` (the largest file, 1,190 lines) lives in module `folding`; `blocks` has `outline_targets.hpp` (measured, read) | decide whether outline belongs to blocks or folding; name the module for the decision |
+| N6 | outline / fold / blocks | `outline.cpp` (the largest file, 1,190 lines) lives in module `folding`; `blocks` has `outline_targets.hpp` (measured, read) | B3's capture found `outline_targets.hpp` private to the providers, so it stays in `blocks`; where `outline.cpp` belongs is B6's to decide |
 | N7 | `log` and `store` | the family has Sub0Log and Sub0Fabric's own log and store; the same words mean different packages (DECISIONS section 5) | qualify in docs; rename only if consumers confuse them |
 | N8 | `identity` module | means *block* identity; items also have identity (the key) | `block_identity` |
 | N9 | `layers` module | holds only the flat item types (81 lines) while "layer" also names store layers | `layer_item` |
@@ -126,7 +126,7 @@ A register for **follow-up reviews**, not instructions. Each needs its own revie
 | D5 | `scan::leafName` splits on `.` for every provider, which cuts Markdown headings and dotted CMake labels | `lib/src/layer_text.cpp`, `revision_index.cpp`, `scan.hpp` | read in BACKLOG; uses seen by grep | split only where a provider's names are qualified (a behaviour fix, then a refactor) |
 | D6 | `doc_layers.hpp` re-exports everything that moved out of it | `lib/include/sub0canvas/doc_layers.hpp`, 14 includes | measured; MODULES section 1 | remove when callers include precise headers |
 | D7 | `app/` includes private library headers | `app/` (6,356 lines) | read in BACKLOG 17c | make the needed headers public, or move the code into the library |
-| D8 | hand-written outliners to go once Tree-sitter covers every language; legacy string presets in the folding consumer | `lib/src/blocks.cpp` (brace outliner, inferred), the folding consumer | read in RESUME and BACKLOG | remove after the rollout gates pass |
+| D8 | no hand-written outliner is left; `OutlineSupport::legacy` and `OutlineProvider::legacy()` have no built-in user; legacy string presets stay in the folding consumer | `blocks.hpp`, the folding consumer | read in B3's capture | keep `legacy` for a consumer's own provider or remove it with a breaking release; the presets go with B6 |
 | D9 | item scratch field on the public type | `StoredItem::touchedBy` in `store.hpp` | read | side table inside `putLayer` ([layer-item plan](layer-item/plan.md) P5) |
 | D10 | same file name, two roles: `src/saved-views.mjs` (215 lines, the client) and `tools/saved-views.mjs` (661 lines, a local server) | `src/`, `tools/` | measured | rename by role; check for shared logic |
 | D11 | the native block table is read by C++ (`table_reader`), three Wasm decoders and JavaScript | `lib/src/read_native_block_table.cpp`, `wasm/` | read in MODULES section 3 and NATIVE_PROTOCOL | **parity by design**: keep, and keep the parity check; not debt |

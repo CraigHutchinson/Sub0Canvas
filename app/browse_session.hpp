@@ -1,5 +1,6 @@
 #pragma once
 
+#include "sub0canvas/block_index.hpp"
 #include "git_source.hpp"
 #include "worktree_tip.hpp"
 
@@ -110,9 +111,12 @@ private:
     [[nodiscard]] Folder* cachedFolder(std::string_view path);
     [[nodiscard]] BrowseFile outlined(std::string_view path, FileText text) const;
 
+    void readIdentity();
+
     app::GitSource source_;
     std::unique_ptr<app::WorktreeTip> tip_;
     std::string revision_;
+    IdentityPolicy identity_;   ///< committed at the revision shown (of a working tree: the file there)
     std::list<Folder> folders_;
     std::size_t oidReads_ = 0, pathReads_ = 0, entriesListed_ = 0;
 };

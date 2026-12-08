@@ -224,6 +224,8 @@
         for (const t of doc.turns) {
             const live = new Map(t.blocks.map((b) => [b.id, b]));
             const retired = new Map(t.retired.map((r) => [r.id, r]));
+            // Ids whose block still stands but whose kind the document's identity policy no longer carries (R-BLK-12).
+            const held = new Set((t.index?.reconciliations ?? []).flatMap((m) => m.unplaced ?? []));
             const byPath = new Map();
             for (const b of t.blocks) {
                 note(b.id, b.name, b.path);
@@ -233,7 +235,7 @@
             for (const list of byPath.values()) list.sort((a, b) => a.first - b.first || b.last - a.last);
             for (const r of t.retired) note(r.id, r.name, r.path);
             for (const e of t.events) note(e.id, e.name, e.path);
-            const entry = { turn: t, live, retired, byPath, itemsById: new Map(), attached: new Map(), mergedInto: new Map() };
+            const entry = { turn: t, live, retired, held, byPath, itemsById: new Map(), attached: new Map(), mergedInto: new Map() };
             for (const r of t.retired) if (r.mergedInto) {
                 if (!entry.mergedInto.has(r.mergedInto)) entry.mergedInto.set(r.mergedInto, []);
                 entry.mergedInto.get(r.mergedInto).push(r.id);
@@ -363,6 +365,9 @@
         }
         if (anchor.blockId) {
             const r = resolveIdIn(entry, anchor.blockId);
+            if (!r.block && !r.retired && entry.held?.has(r.orphanId))
+                return { block: null, via: r.via, status: 'line', held: true, path: anchor.path, first: anchor.line, last: anchor.line, line: anchor.line,
+                    within: blockAtIn(entry, anchor.path, anchor.line) };
             if (r.block) {
                 const b = r.block;
                 const line = r.status === 'live' && anchor.line >= b.first && anchor.line <= b.last ? anchor.line : b.first;

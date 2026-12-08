@@ -49,13 +49,13 @@ From profile A (stated in U4 since 2026-11-17):
 | **Per-path history.** Replay follows one path's revisions with rename detection and checkpoints, never every commit of the tree. | replaying 10^7 commits for one anchor is impossible | built (G1): `RevisionIndex` replays per scope along first parents, with checkpoints (section 6.2) |
 | **Sharded store and log.** Items, events and indexes are partitioned by path prefix; queries read only the shards of their area. | one log of a monorepo's events is too large to replay | the store core is built (B1, one log); sharding by path prefix is not (S4) |
 | **Bounded output.** Snapshots and views are scoped by a query, never "everything". | `layeredJson` writes every file and block | fine for U1; scoped writers for U3, U4, U12 |
-| **Linear, correct parsing.** O(n) per file in every language. | the brace and indent heuristic is fast but language-blind | `foldRegions`; providers and tree-sitter ([BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md)) |
+| **Linear, correct parsing.** O(n) per file in every language. | the brace and indent heuristic is fast but language-blind | `foldRegions`; providers and tree-sitter ([block discovery](clean/block-discovery/README.md)) |
 
 Added from profile B (2026-11-18):
 
 | requirement | why | design |
 |---|---|---|
-| **Kinds before blocks.** Every path is classified cheaply (by path and name, then the first bytes) before any parse: code, document, data, sidecar, binary. Binary files get no blocks; sidecars and serialised assets are data formats, indexed only when a document policy asks. | two thirds of profile B's files are not code; parsing them as code makes wrong blocks and wastes the budget | the provider registry's detection (BLOCK_DISCOVERY.md 4.2) runs first and is total; `kinds@1` is a document policy |
+| **Kinds before blocks.** Every path is classified cheaply (by path and name, then the first bytes) before any parse: code, document, data, sidecar, binary. Binary files get no blocks; sidecars and serialised assets are data formats, indexed only when a document policy asks. | two thirds of profile B's files are not code; parsing them as code makes wrong blocks and wastes the budget | the provider registry's detection (block discovery spec, section 3) runs first and is total; `kinds@1` is a document policy |
 | **One cache per user, shared across clones.** Per-blob tables (blocks, sketches) are keyed by object id and shared by every clone and worktree of the same repository on the machine; per-clone state is small. | several 430 GB clones per developer: per-clone caches multiply cost by the number of clones | amendment A19 |
 | **History may be incomplete.** Partial clones (missing blobs), shallow clones (missing history) and objects fetched on demand are normal. An anchor or replay that needs a missing object reports it as unknown and asks the source; it never fails the view. | profile B's history is too large to require in full; developers trim it | amendment A20 |
 | **Wide history.** Replays go along one branch's first parents, per path; release branches are replayed separately from their branch points; ports are links (CHANGE_VIEWS.md), not merges. | 12,400 branches; release lines live for years | `RevisionIndex` per (branch, path) |
@@ -68,7 +68,7 @@ Added from profile B (2026-11-18):
 | part | today | at scale |
 |---|---|---|
 | classification | by suffix inside `foldRegions` | a total classifier first (section 3), its result cached per path and policy version |
-| block discovery | `foldRegions` heuristic per file | a provider per language behind one outline result, measured by a conformance corpus ([BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md)); O(n) per file whichever provider |
+| block discovery | `foldRegions` heuristic per file | a provider per language behind one outline result, measured by a conformance corpus ([block discovery](clean/block-discovery/README.md)); O(n) per file whichever provider |
 | block storage | `Block` holds `std::set<std::string>` of tokens and of literals; `BlockIndex::texts_` holds every indexed file's text | a compact block: id, path id (interned), span, signature hash, name (interned), a fixed-size **MinHash sketch** of its tokens (64 x 32 bits); texts fetched from the `DocumentSource` when needed, never held |
 | reuse | a path is re-scanned when its text changes | blocks computed **once per blob** and cached by object id in the per-user cache (A19), so a file identical across 10^4 revisions, branches and clones is scanned once |
 | reconciliation within a file | signature, then unique name, then Jaccard over token sets | the same order; similarity estimated from sketches; exact comparison only for the few candidates the sketch keeps |

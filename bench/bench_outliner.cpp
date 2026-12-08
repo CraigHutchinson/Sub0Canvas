@@ -1,4 +1,4 @@
-// C-family registry switch gate (docs/BLOCK_DISCOVERY.md 4.5). Compare both providers
+// C-family registry switch gate (docs/clean/block-discovery/design.md, costs). Compare both providers
 // over identical source bytes, including repeated outlines and an index of distinct files.
 #include "bench_support.hpp"
 #include "bench_runner.hpp"

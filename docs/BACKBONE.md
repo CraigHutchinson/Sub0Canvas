@@ -2,7 +2,7 @@
 
 Status: partly built (2026-11-25). Built parts are marked "As built", and sections 9 and 10 list each slice. Section 14 checks the design against the later
 use cases, lists the amendments that found, and keeps the register of open decisions; the authoring tool ([AUTHORING.md](AUTHORING.md)) is the first use
-case to invest in, and block discovery has its own design ([BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md)). Written 2026-11-17 from the owner's direction
+case to invest in, and block discovery has its own design ([block discovery](clean/block-discovery/README.md)). Written 2026-11-17 from the owner's direction
 ([DIRECTION.md](DIRECTION.md), originally Sub0Squad's `docs/LAYERED_DOCUMENT.md`; the sections "Direction: Sub0Canvas as the squad's backbone" and
 "Sources"), the slice 1 and slice 2 code in `lib/`, the viewer in `src/`, and the viewer's schema requests in
 [the README](../README.md#the-fields-beyond-the-basics).
@@ -548,7 +548,7 @@ with B0**: its numbers decide the data structures B1 (the store) and G1 (the rev
 before more code depends on them. Every slice climbs the proving ladder of [TESTING.md](TESTING.md) (unit, golden, use case, scale) before it is
 integrated into Sub0Squad through a pull request there ([INTEGRATION.md](INTEGRATION.md)).
 
-**Two further tracks (2026-11-18).** **D0-D3**, block discovery ([BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) section 5): D0 (the provider seam, today's
+**Two further tracks (2026-11-18).** **D0-D3**, block discovery ([block discovery](clean/block-discovery/README.md)): D0 (the provider seam, today's
 heuristics behind it, byte-identical) lands before S1 and G1 replay more files through `foldRegions`. **V0-V5**, the authoring tool
 ([AUTHORING.md](AUTHORING.md) section 7), the first use case to invest in: V0-V2 pull forward the parts of B1, B2, B4, D2 and E1 they need (a store
 with a file log, inboxes, quote re-anchoring, a Markdown provider, a process that owns the store), proved on the owner's own design work before
@@ -583,15 +583,14 @@ See LAYERED_DOCUMENT.md's "Prior art". The additions specific to the backbone: *
 reproducibility); **Linear and GitHub Projects** (a small state lifecycle with free-form labels, status as a field); **LSP** (one process owns the
 model, editors are views); **Backstage / Grafana data sources** (capability-declared adapters, credentials at the edge); **W3C Web Annotation** (the
 text-quote selector of source anchors); **GitHub and Gerrit comment porting** (outdated, never silently moved). For block discovery: **Notepad++
-(Scintilla, Lexilla, user-defined languages), KSyntaxHighlighting, tree-sitter, LSP, Universal Ctags, GitHub Linguist** (BLOCK_DISCOVERY.md section
-3). For policies: **Sub0Squad's processes as data** (14.4).
+(Scintilla, Lexilla, user-defined languages), KSyntaxHighlighting, tree-sitter, LSP, Universal Ctags, GitHub Linguist**. For policies: **Sub0Squad's processes as data** (14.4).
 
 ## 14. The later use cases against the groundwork (2026-11-18)
 
 Written after the owner asked that the groundwork be checked against the later use cases, so that it is solid and extensible for them and for others
 not yet named ([DIRECTION.md](DIRECTION.md) sections 3 and 4). It walks each use case over the mechanisms of section 3 (14.1), lists the amendments
 that walk found, which are cheap now and expensive once B1 and G1 are built (14.2), and keeps a register of the decisions that are deliberately left
-open for real use to resolve (14.3). Requirements are in [REQUIREMENTS.md](REQUIREMENTS.md), block discovery in [BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md),
+open for real use to resolve (14.3). Requirements are in [REQUIREMENTS.md](REQUIREMENTS.md), block discovery in [its block](clean/block-discovery/README.md),
 the authoring tool (now the first use case to invest in) in [AUTHORING.md](AUTHORING.md).
 
 ### 14.1 The walk
@@ -633,7 +632,7 @@ Each is folded into the section it names when its slice is built; until then thi
 | A5 | **Link kinds are open strings** with registered conventions (`duplicates`, `causes`, `fixes`, `implements`, `discusses`, `blocks`, `partOf`, and `repliesTo` for threads, `supersedes`, `tests`, `documents`). The core treats none specially except where a rule says so. | `Link::Kind` → string | B1 |
 | A6 | **Authorship and time of an item are derived from the log** (its first and latest `item.put`), exposed by the store, never written by producers as fields. One truth. | the store's API | B1 |
 | A7 | **The log evolves additively**: unknown event kinds and fields are kept and skipped by replay; the log's header records producer versions. | `Event`, `FileLog` | B1 |
-| A8 | **Block discovery behind a provider seam**, with nested blocks, kinds and non-code formats; structure derived, identity granularity per document, folding per caller ([BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 4.7). | `outline.hpp`, `BlockIndex`, the canvas's SYMBOL | D0 |
+| A8 | **Block discovery behind a provider seam**, with nested blocks, kinds and non-code formats; structure derived, identity granularity per document, folding per caller ([spec](clean/block-discovery/spec.md) section 7). | `outline.hpp`, `BlockIndex`, the canvas's SYMBOL | D0 |
 | A9 | **One store per document; references across documents are links with document-qualified keys** (`<document>:<key>`), never anchors into another store. A workspace view composes stores. | keys, views | G2, later |
 | A10 | **The store's surface is a message protocol**: every mutation is an event and every read a query or view spec, both serialisable, so one process owns a store and pages, editors, agents and scenarios talk to it alike (AUTHORING.md section 3). | the store's API, a `serve` executable | V1 |
 | A11 | **Exports take a query**: snapshots, SARIF and write-back include only what the query selects, so a private item (by tag convention, `private/<actor>`) never leaves by default. Visibility is policy; the query is the mechanism. | writers, `WriteSink` callers | B1, G5 |
@@ -663,8 +662,8 @@ cheap. The pattern for each:
 | decision | arms | default now | resolved by | where it is kept open |
 |---|---|---|---|---|
 | fold policy: which bodies a view folds | worth folding (bodies of three lines or more) / by depth / by budget only / focus first | worth folding, focus open | Sub0Squad A/B on what the worker sees; the owner's use of the authoring tool (V2) | the view's fold policy (`ViewSpec`) |
-| identity granularity per language | functions only / functions and methods / classes too; YAML depth; Markdown heading depth | functions and methods; Markdown headings to `###` | attempt replay and G1 history under each arm: fewer orphans and fewer false merges win | the document's identity policy |
-| block discovery per language | heuristic / declarative / tree-sitter / LSP | tree-sitter for every language (DECISIONS.md section 12) | the conformance corpus (D1) and S3's repositories | the provider registry (BLOCK_DISCOVERY.md 4.2) |
+| identity granularity per language | by kind and by depth (both built; what depth to set is open) | what is function-like; every Markdown heading; nothing in data | attempt replay and G1 history under each arm: fewer orphans and fewer false merges win | the document's identity policy |
+| block discovery per language | heuristic / declarative / tree-sitter / LSP | tree-sitter for every language (DECISIONS.md section 12) | the conformance corpus (D1) and S3's repositories | the provider registry (block discovery spec, section 9) |
 | reconciliation thresholds | Jaccard 0.5 and containment 0.6 / other values / sketch-estimated | today's | S0's corpus truth and G1's hand-checked history | an identity-rules policy |
 | issue localisation | name, then literals / plus the call graph / none | name, then literals | Sub0Squad tier 0: a wrong pointer costs more than none | the issues producer's policy |
 | verdict rendering | off / adaptive (threshold 6) / always; inline count | adaptive 6, inline 3 | measured in Sub0Squad (slice 2); continuing | Sub0Squad's switches, recorded in `agent.json` |
@@ -692,14 +691,15 @@ constant equal to the default file, a few parameterised executors in code; "exte
 the old by A/B) and **client-provided** where an integration needs its own (Sub0Squad supplies its fold policy for its worker's prompt; the authoring
 tool supplies another for a person's screen).
 
+* **A persisted checkpoint's key** (not built) must include the provider versions and the effective identity kinds: both change what an index holds.
 * **A policy is a versioned JSON object** with a name (`fold@1`, `identity-granularity@1`, `outline-cpp@1`, `reconcile@1`, `localise@1`,
   `render-verdict@1`), validated on load, with a refusal that names the field. The library ships each default **twice, identical**: as a constant in
   code (so the pure core needs no file) and as `registry/policies/<name>@<n>.json` (so it can be read, diffed and copied). A test proves the two are
   equal.
-* **Code holds the executors, data holds the choices.** The fold executor takes a fold policy; the reconciler takes thresholds and the rule order; a
-  declarative outline provider takes a language definition (BLOCK_DISCOVERY.md 4.3). No policy contains code, and there is no plugin ABI: a
+* **Code holds the executors, data holds the choices.** The fold executor takes a fold policy; the reconciler takes thresholds and the rule order; the
+  language registry takes extensions, content signs and aliases. No policy contains code, and there is no plugin ABI: a
   capability that needs code (a tree-sitter grammar) is compiled in and selected by data.
-* **Who may supply which policy** follows from 4.7 of BLOCK_DISCOVERY.md: presentation policies (fold, render, budgets) are the caller's on every
+* **Who may supply which policy** follows from the identity rule (block discovery design, D6): presentation policies (fold, render, budgets) are the caller's on every
   request; document policies (identity granularity, outline providers, reconciliation) are fixed per document, so a client supplies them when it
   creates the document, and changing them later is a reported migration. A client never changes a document policy per request.
 * **Recorded in every output** (A13): a snapshot's `policies` names each policy and version that produced it, so two arms are told apart by data.
@@ -712,7 +712,7 @@ tool supplies another for a person's screen).
 Grounded comparisons to guide each decision; the evidence that will settle each is in 14.3's "resolved by". Each recommendation is a default, not a
 closing of the question.
 
-**Who decides folding** (BLOCK_DISCOVERY.md 4.7)
+**Who decides folding** (block discovery design, D6)
 
 | option | for | against |
 |---|---|---|
@@ -728,7 +728,7 @@ closing of the question.
 | **data files with built-in defaults, client supply when needed** (recommended) | Sub0Squad's proven pattern; A/B by swapping a file; recorded in outputs; no code in data | a loader and validation to maintain; versioning discipline (a changed file is a new version) |
 | plugins (code supplied by the client) | anything is possible | an ABI to keep stable; untestable combinations; the core is no longer pure; Sub0Squad rejected it for the same reasons |
 
-**Block discovery backend** (BLOCK_DISCOVERY.md)
+**Block discovery backend** (decided: block discovery design, D1)
 
 | option | for | against |
 |---|---|---|

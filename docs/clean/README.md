@@ -39,6 +39,7 @@ The full list of 21 blocks, their code, sources and order is [BLOCK_MAP.md](BLOC
 | block | state | notes |
 |---|---|---|
 | [layer-item](layer-item/README.md) (B2) | captured | the item and its JSON forms; found five writers and two names for identity |
+| [block-discovery](block-discovery/README.md) (B3) | accepted; old text retired | Tree-sitter reading, detection, and the identity setting |
 | [views-and-extensions](views-and-extensions/README.md) (B18) | captured, merged; awaiting acceptance | the pilot of this structure |
 
 Next in order: B17 viewer shell and provider seam ([BLOCK_MAP.md](BLOCK_MAP.md) section 4).

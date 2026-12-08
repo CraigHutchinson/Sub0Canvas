@@ -552,6 +552,15 @@ int main(int argc, char** argv)
                    {"r0|added|src/calc.cpp|area|", "r2|resigned|src/calc.cpp|area|double area(double r)", "r4|kept|src/calc.cpp|area|edited"});
         expectSame("g4 square", events("square"),
                    {"r0|added|src/calc.cpp|square|", "r3|retired|src/calc.cpp|square|", "r3|revived|src/geometry.cpp|square|src/calc.cpp"});
+        // R-BLK-12: a replay under a policy holds to it at the head and at an earlier revision.
+        RevisionIndex::Options classesOnly;
+        classesOnly.identity.kinds = {{"cpp", {"class"}}};
+        classesOnly.checkpointEvery = 1;
+        RevisionIndex narrowed(source, classesOnly);
+        for (const auto* revision : {"HEAD", "r1"}) {
+            const auto state = narrowed.at(scope, revision);
+            CHECK(state.has_value() && (*state)->index.blocks("src/calc.cpp").empty());
+        }
         // The same questions work through the same interface: carry, an earlier revision, the merge-free line.
         const auto square = index.named(scope, "HEAD", "square");
         CHECK(square.has_value() && square->size() == 1);

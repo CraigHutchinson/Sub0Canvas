@@ -198,3 +198,79 @@ test('a snapshot titles a merge by the change it merges and can end with the unc
         fs.rmSync(dir, { recursive: true, force: true });
     }
 });
+
+test('a snapshot follows the identity policy each commit holds', { skip: !exe && 'sub0canvas is not built' }, () => {
+    const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'sub0canvas-identity-'));
+    const git = (...args) => {
+        const result = spawnSync('git', ['-C', dir, '-c', 'user.name=Snapshot test', '-c', 'user.email=test@example.test', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' });
+        assert.equal(result.status, 0, result.stderr);
+    };
+    const write = (name, text) => {
+        fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
+        fs.writeFileSync(path.join(dir, name), text);
+    };
+    const config = (identity) => write('.sub0canvas/config.json', JSON.stringify({ identity }));
+    const commit = (message) => { git('add', '-A'); git('commit', '-qm', message); };
+    const run = (...flags) => spawnSync(exe, ['snapshot', '--repo', dir, ...flags, '--', '.'], { encoding: 'utf8' });
+    const snapshot = (...flags) => {
+        const result = run(...flags);
+        assert.equal(result.status, 0, result.stderr);
+        const { docs, problems } = M.loadEntries(JSON.parse(result.stdout));
+        assert.deepEqual(problems, []);
+        return { doc: docs[0], stderr: result.stderr };
+    };
+    const names = (turn, file) => turn.blocks.filter((b) => b.path === file).map((b) => b.name).sort();
+    try {
+        git('init', '-q', '-b', 'main');
+        write('a.py', 'class C:\n    def m(self):\n        return 1\n\ndef f():\n    return 2\n');
+        write('w.yaml', 'jobs:\n  build:\n    runs-on: linux\n');
+        commit('base');
+        config({ python: ['class'], yaml: ['property'] });
+        commit('classes and yaml properties');
+
+        const { doc } = snapshot();
+        const [before, after] = doc.turns;
+        assert.deepEqual(names(before, 'a.py'), ['C.m', 'f']);
+        assert.equal(before.files['w.yaml'], undefined, 'data is no candidate without a policy');
+        assert.deepEqual(names(after, 'a.py'), ['C']);
+        assert.ok(names(after, 'w.yaml').length > 0, 'the policy takes the yaml in');
+        const f = before.blocks.find((b) => b.name === 'f');
+        assert.ok(!after.retired.some((r) => r.id === f.id), 'a dropped kind is held, not retired');
+        const migration = after.index.reconciliations.find((m) => m.path === 'a.py');
+        assert.ok(migration.unplaced.includes(f.id));
+        assert.ok(migration.added.includes(after.blocks.find((b) => b.name === 'C').id));
+        assert.deepEqual(migration.identityTo.python, ['class']);
+
+        // A viewer shows an anchor on a held block as its line.
+        const held = M.fanOut(doc, after.turn, { anchors: [{ blockId: f.id, path: 'a.py', line: f.first }] }).anchors[0].resolved;
+        assert.equal(held.status, 'line');
+        assert.equal(held.held, true);
+
+        // An uncommitted change of the policy alone is a turn of its own, and the ids come back.
+        config({ yaml: ['property'] });
+        const worktree = snapshot('--worktree').doc.turns;
+        assert.equal(worktree.length, 3);
+        assert.equal(worktree.at(-1).blocks.find((b) => b.name === 'f').id, f.id);
+
+        // A policy that cannot be used fails at the tip and is passed over further back.
+        config({ python: ['method'] });
+        const broken = run('--worktree');
+        assert.equal(broken.status, 2);
+        assert.match(broken.stderr, /config\.json/);
+        commit('an unusable policy');
+        assert.equal(run().status, 2);
+        config({ python: ['class'] });
+        commit('usable again');
+        const passed = snapshot();
+        assert.match(passed.stderr, /the policy before it stays/);
+        assert.deepEqual(names(passed.doc.turns.at(-2), 'a.py'), ['C']);
+
+        // A file that is not a JSON object is unusable too, never taken as no policy.
+        write('.sub0canvas/config.json', '{"identity":{"python":["class"]},}');
+        const garbled = run('--worktree');
+        assert.equal(garbled.status, 2);
+        assert.match(garbled.stderr, /not a JSON object/);
+    } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
+});

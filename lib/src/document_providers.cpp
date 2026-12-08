@@ -1,5 +1,5 @@
 /// Markup, style, data and prose: HTML, CSS, JSON, YAML, TOML, XML and Markdown. A format that carries other languages only says where each stretch is and what the
-/// source calls it (`EmbeddedRegion`); `Languages` decides what it really is and reads it (docs/BLOCK_DISCOVERY.md 4.2 and 4.8).
+/// source calls it (`EmbeddedRegion`); `Languages` decides what it really is and reads it (docs/clean/block-discovery/spec.md section 4).
 #include "outline_targets.hpp"
 #include "treesitter_engine.hpp"
 
@@ -395,43 +395,43 @@ void projectMarkdown(TSParser*, const Tree& tree, std::string_view text, Outline
 
 const OutlineProvider& detail::treeSitterHtmlProvider()
 {
-    static const syntax::Provider provider({"treesitter-html@1", tree_sitter_html, projectHtml});
+    static const syntax::Provider provider({"treesitter-html@1", tree_sitter_html, projectHtml, false, {syntax::kinds::kElement, {}}});
     return provider;
 }
 
 const OutlineProvider& detail::treeSitterCssProvider()
 {
-    static const syntax::Provider provider({"treesitter-css@1", tree_sitter_css, projectCss});
+    static const syntax::Provider provider({"treesitter-css@1", tree_sitter_css, projectCss, false, {syntax::kinds::kStyle, {}}});
     return provider;
 }
 
 const OutlineProvider& detail::treeSitterJsonProvider()
 {
-    static const syntax::Provider provider({"treesitter-json@1", tree_sitter_json, projectJson});
+    static const syntax::Provider provider({"treesitter-json@1", tree_sitter_json, projectJson, false, {{}, syntax::kinds::kProperty}});
     return provider;
 }
 
 const OutlineProvider& detail::treeSitterYamlProvider()
 {
-    static const syntax::Provider provider({"treesitter-yaml@1", tree_sitter_yaml, projectYaml});
+    static const syntax::Provider provider({"treesitter-yaml@1", tree_sitter_yaml, projectYaml, false, {{}, syntax::kinds::kProperty}});
     return provider;
 }
 
 const OutlineProvider& detail::treeSitterTomlProvider()
 {
-    static const syntax::Provider provider({"treesitter-toml@1", tree_sitter_toml, projectToml});
+    static const syntax::Provider provider({"treesitter-toml@1", tree_sitter_toml, projectToml, false, {{}, syntax::kinds::kProperty}});
     return provider;
 }
 
 const OutlineProvider& detail::treeSitterXmlProvider()
 {
-    static const syntax::Provider provider({"treesitter-xml@1", tree_sitter_xml, projectXml});
+    static const syntax::Provider provider({"treesitter-xml@1", tree_sitter_xml, projectXml, false, {{}, syntax::kinds::kElement}});
     return provider;
 }
 
 const OutlineProvider& detail::treeSitterMarkdownProvider()
 {
-    static const syntax::Provider provider({"treesitter-markdown@2", tree_sitter_markdown, projectMarkdown});
+    static const syntax::Provider provider({"treesitter-markdown@2", tree_sitter_markdown, projectMarkdown, false, {syntax::kinds::kHeading, {}}});
     return provider;
 }
 

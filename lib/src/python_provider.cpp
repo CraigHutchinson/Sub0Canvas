@@ -323,7 +323,7 @@ void projectPython(TSParser* parser, const Tree& tree, std::string_view text, Ou
 
 const OutlineProvider& detail::treeSitterPythonProvider()
 {
-    static const syntax::Provider provider({"treesitter-python@4", tree_sitter_python, projectPython});
+    static const syntax::Provider provider({"treesitter-python@4", tree_sitter_python, projectPython, false, {syntax::kinds::kFunction, syntax::kinds::kClass}});
     return provider;
 }
 

@@ -84,7 +84,9 @@ test('git history asks git for the scope, never the tree (R-SCALE-9, A21)', { sk
     const out = run(r.full, 'main', ['src/numeric.cpp'], ['clamp']);
     const log = out.commands.filter((c) => c.startsWith('log '));
     assert.equal(log.length, 2, 'the log of the path, then of the old name after the rename chase (and the one-commit probe is cached)');
-    assert.ok(log.every((c) => c.includes(' -- "src/numeric.cpp"') || c.includes('"src/mathx.cpp"')), 'every log is limited to the scope');
+    const paths = (c) => c.split(' -- ')[1]?.match(/"[^"]*"/g) ?? [];
+    const allowed = new Set(['"src/numeric.cpp"', '"src/mathx.cpp"', '".sub0canvas/config.json"']);
+    assert.ok(log.every((c) => paths(c).length && paths(c).every((p) => allowed.has(p))), 'every log is limited to the scope and the policy file');
     assert.ok(!out.commands.some((c) => c.startsWith('rev-list') || c.startsWith('ls-tree')), 'no whole-history or whole-tree walk');
     assert.equal(out.stats.commitsReplayed, 5, 'five of the 200 revisions touched the path or its old name');
     assert.equal(out.stats.filesRead, 5);

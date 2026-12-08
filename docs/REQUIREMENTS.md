@@ -1,7 +1,7 @@
 # Requirements: what consumers rely on, independent of how it is built
 
 Status: living (2026-11-18). The catalogue the tests check. Use cases are in [USE_CASES.md](USE_CASES.md), the design that answers them in
-[BACKBONE.md](BACKBONE.md) and [BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md), the testing method in [TESTING.md](TESTING.md).
+[BACKBONE.md](BACKBONE.md) and [block discovery](clean/block-discovery/README.md), the testing method in [TESTING.md](TESTING.md).
 
 ## How to read and change this
 
@@ -186,27 +186,27 @@ links only its public target.
 Stated now so that B0-B4, G1-G5, S0-S4, D0-D3, E1 and C1 are built to them, and so that nothing built for U1 forecloses them. Each becomes a test when
 its slice is built.
 
-### Block discovery (R-BLK; BLOCK_DISCOVERY.md)
+### Block discovery (R-BLK; the S rules are in the [block discovery spec](clean/block-discovery/spec.md))
 
 | id | requirement | serves | slice | status | check |
 |---|---|---|---|---|---|
-| R-BLK-1 | Discovery is deterministic and total: any text, never a throw; syntax errors give a partial outline, marked so. | all | D0 | built (the heuristic providers) | `test_outline`: every prefix of every sample and 300 noise texts, never a throw, same outline twice; `partial` marked when a block never closes |
-| R-BLK-2 | Linear in the size of the file. | U4 | D0, S0 | by construction (one pass per provider) | `Sub0Canvas_Bench` foldRegions rows (S0); no per-provider linearity test yet |
-| R-BLK-3 | Nodes nest: a child within its parent, siblings disjoint, spans within the file. | all | D0 | built: providers are flat; `nestInMarkerRegions` nests marker regions and the blocks inside them (asked for, not the default) | `test_outline`: spans inside the file and the name line inside the span, over prefixes and noise; `region-markers-nest` |
-| R-BLK-4 | A node that carries an identity has a non-empty name; one that cannot be named never carries an identity. | U1, U3 | D0 | partly: names for generics, arrow functions, Go receivers and operators; an anonymous function still carries an identity | `test_outline` (R-BLK-4 cases); the identity policy that skips unnamed nodes is not done |
-| R-BLK-5 | A brace, keyword or marker inside a string or comment never opens or closes a block. | all | D0 | built: every built-in reader of code is a grammar | `test_outline` (R-BLK-5 cases) |
-| R-BLK-6 | Decorators, attributes and doc comments are inside their block's span. | U1, U5 | D0 | built for Python decorators (`treesitter-python@1`); attributes and doc comments of C-like text are not yet | `test_outline` (R-BLK-6 case: span, name line, fold views unchanged, block index) |
-| R-BLK-7 | Each supported language has a hand-checked conformance corpus, and a provider replaces another for a language only when it scores at least as well. | all | D1 | open | D1 |
-| R-BLK-8 | The language is detected from the content, with the file name, extension and `#!` line as the hint: C++ in a `.c` file is read as C++, and a region of one language inside a file of another is read as its own. | all | D0 | built | `test_blocks` (R-BLK-8 cases, the embedded-region and client-format cases) |
-| R-BLK-9 | Data formats and documents have blocks named by their standard paths (JSON Pointer, element paths, heading paths). | U3, U9 | D2 | partly: Markdown ATX headings produce blocks named by heading text | `test_outline`, `test/snapshot.test.js`; standard heading paths and data formats remain open |
+| R-BLK-1 | Discovery is deterministic and total: any text, never a throw; syntax errors give a partial outline, marked so. | all | D0 | built | S1, S2, S7: `test_blocks`, `test_treesitter` |
+| R-BLK-2 | Linear in the size of the file. | U4 | D0, S0 | by construction (one pass per provider) | `Sub0Canvas_Bench` rows; no per-provider linearity test (block discovery plan P3) |
+| R-BLK-3 | Nodes nest: a child within its parent, siblings disjoint, spans within the file. | all | D0 | built | S3, S39: `test_blocks` |
+| R-BLK-4 | A node that carries an identity has a non-empty name; one that cannot be named never carries an identity. | U1, U3 | D0 | built: no built-in provider makes a nameless block | S4: `test_treesitter` |
+| R-BLK-5 | A brace, keyword or marker inside a string or comment never opens or closes a block. | all | D0 | built; a damaged Python file may read a declaration inside a later string | S5, S40: `test_blocks`, `test_treesitter` |
+| R-BLK-6 | Decorators, attributes and doc comments are inside their block's span. | U1, U5 | D0 | partly: Python decorators, Rust and TypeScript attributes | S26: `test_treesitter`; the rest is block discovery plan P4 |
+| R-BLK-7 | Each supported language has a hand-checked conformance corpus, and a provider replaces another for a language only when it scores at least as well. | all | D1 | open | block discovery plan P1 |
+| R-BLK-8 | The language is detected from the content, with the file name, extension and `#!` line as the hint: C++ in a `.c` file is read as C++, and a region of one language inside a file of another is read as its own. | all | D0 | built | S11 to S24: `test_blocks` |
+| R-BLK-9 | Data formats and documents have blocks named by their standard paths (JSON Pointer, element paths, heading paths). | U3, U9 | D2 | partly: Markdown headings are named by their text, data nodes by path under a policy | S48: `test_blocks`; standard paths are block discovery plan P10 |
 | R-BLK-10 | A change of provider for a language keeps identities by the usual rules and reports, never silently retires, blocks the new provider does not see. | U3, U4 | D0, D3 | covered for live reindexing | `test_block_index` checks carried, added, held and restored identities; `test_doc_layers` checks provider versions in snapshots |
-| R-BLK-11 | Structure is derived: the same text, language and provider give the same outline and the same identities, whatever view or caller asks. | all | D0 | built | `test_outline`: foldRegions over the providers equals the regions of the outline for the path; a view never moves a block |
-| R-BLK-12 | Folding is the caller's: a view chooses what is open, to what depth, within what budget; no view request changes the document, its identities or its history. Identity granularity is a per-document policy, recorded in the snapshot, changed only as a reported migration. | U1, U5, U7 | D0 | partly: the fold policy is `foldRegionsOf`, a view of its own; identity granularity is not yet a recorded per-document policy | `test_outline`; `index.identity` is not done |
-| R-BLK-13 | For any block, file or scope, the declared functions and types are listed with their scoped names, signatures and doc summaries, without their bodies. | U1, U2 | after the one engine | built for a file and a scope (library, `sub0canvas declared`); no query for one block | `test_treesitter` (R-BLK-13 cases) |
-| R-BLK-14 | Whether a use of name X (a call, another reference, a type mention, an import or alias) occurs in a block, file or scope can be asked, answering with each site, its kind and its enclosing block or file. It errs towards reporting: it never says which definition is meant, and says when part of what was searched could not be read reliably. | U2, U3, U12 | after the one engine | built (library, `sub0canvas uses`); a block is asked about by its enclosing name on each site | `test_treesitter` (R-BLK-14 cases) |
-| R-BLK-15 | Each outline says whether a grammar (`tree`), a hand-written reader (`legacy`) or nothing (`none`) read it, apart from `partial` and from an empty outline. | all | D3 | built | `test_blocks` (R-BLK-15 cases) |
+| R-BLK-11 | Structure is derived: the same text, language and provider give the same outline and the same identities, whatever view or caller asks. | all | D0 | built | S1, S6: `test_treesitter` |
+| R-BLK-12 | Folding is the caller's: a view chooses what is open, to what depth, within what budget; no view request changes the document, its identities or its history. Identity granularity is a per-document policy, recorded in the snapshot, changed only as a reported migration. | U1, U5, U7 | D0 | built | S43 to S59: `test_blocks`, `test_block_index`, `test_git_source`, `test_revision_index`, `test/snapshot.test.js` |
+| R-BLK-13 | For any block, file or scope, the declared functions and types are listed with their scoped names, signatures and doc summaries, without their bodies. | U1, U2 | after the one engine | built for a file and a scope; no query for one block | S60: `test_treesitter`, `test/names-cli.test.js`; plan P5 |
+| R-BLK-14 | Whether a use of name X (a call, another reference, a type mention, an import or alias) occurs in a block, file or scope can be asked, answering with each site, its kind and its enclosing block or file. It errs towards reporting: it never says which definition is meant, and says when part of what was searched could not be read reliably. | U2, U3, U12 | after the one engine | built; a block is asked about by its enclosing name on each site | S61 to S63: `test_treesitter`, `test/names-cli.test.js`; plan P5 |
+| R-BLK-15 | Each outline says whether a grammar (`tree`), a hand-written reader (`legacy`) or nothing (`none`) read it, apart from `partial` and from an empty outline. | all | D3 | built | S8: `test_blocks` |
 | R-BLK-16 | A gap report gives deterministic file counts per language and support level for a scope: in a snapshot, a query, the command line and the viewers. | all | D3 | built | `test_query` (R-BLK-16 case), `test/coverage-cli.test.js`, `test/model.test.js` |
-| R-BLK-17 | A qualified name is written the way its language writes it, and its address splits it into the same scopes. | all | D0 | built | `test_folding` (R-BLK-17 conformance table) |
+| R-BLK-17 | A qualified name is written the way its language writes it, and its address splits it into the same scopes. | all | D0 | built | S10: `test_folding` (conformance table) |
 
 ### Folding (R-FOLD; FOLDING.md)
 

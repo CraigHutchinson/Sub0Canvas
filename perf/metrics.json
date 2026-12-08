@@ -75,8 +75,8 @@
     "index cold 1e5: blocks found": {"kind": "exact", "expected": 4800, "unit": "blocks"},
     "index cold 1e5: events": {"kind": "exact", "expected": 4800, "unit": "n"},
     "index cold 1e5: allocations": {"kind": "max", "limit": 18323, "unit": "n"},
-    "index cold 1e5: live heap bytes": {"kind": "max", "limit": 1596464, "unit": "B"},
-    "index cold 1e5: live heap bytes per block": {"kind": "max", "limit": 332.6, "unit": "B/block"},
+    "index cold 1e5: live heap bytes": {"kind": "max", "limit": 1596544, "unit": "B"},
+    "index cold 1e5: live heap bytes per block": {"kind": "max", "limit": 332.62, "unit": "B/block"},
     "incremental 100 commits: files changed": {"kind": "exact", "expected": 259, "unit": "files"},
     "incremental 100 commits: events": {"kind": "exact", "expected": 626, "unit": "n"},
     "incremental 100 commits: live blocks after": {"kind": "exact", "expected": 5167, "unit": "blocks"},
@@ -1005,6 +1005,23 @@
           "from": null,
           "to": 7335,
           "kind": "exact"
+        }
+      }
+    },
+    {
+      "date": "2026-12-08",
+      "commit": "1e441688a84031a8eda72e44bc71a316c64c3ae3",
+      "reason": "R-BLK-12 identity policy (built at the owner's request): 80 bytes once per index for the policies set and the region languages; nothing per file or per block",
+      "metrics": {
+        "index cold 1e5: live heap bytes": {
+          "from": 1596464,
+          "to": 1596544,
+          "kind": "max"
+        },
+        "index cold 1e5: live heap bytes per block": {
+          "from": 332.6,
+          "to": 332.62,
+          "kind": "max"
         }
       }
     }

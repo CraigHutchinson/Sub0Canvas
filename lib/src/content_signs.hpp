@@ -1,6 +1,6 @@
 #pragma once
 /// @file content_signs.hpp
-/// What a file's own code says about its language (docs/BLOCK_DISCOVERY.md 4.2). A sign is a short token pattern; the scan reads C-family lexical syntax,
+/// What a file's own code says about its language (docs/clean/block-discovery/spec.md section 3). A sign is a short token pattern; the scan reads C-family lexical syntax,
 /// so nothing inside a comment, a string or a character literal can match. One pass, a fixed window of tokens: linear in the text (R-BLK-2).
 
 #include <algorithm>

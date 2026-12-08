@@ -10,7 +10,7 @@ Released: **v0.5.0**. Sub0Squad builds from `main` while both are in development
 |---|---|
 | canvas: revisions, transactions, rebase, revert, tolerant edits, atomic `applyReply`, turn control, folded views | [CANVAS.md](CANVAS.md) |
 | block index (compact and lazy, deterministic birth ids), identity rules, the issues layer, `layered-doc-1` | [LAYERED_DOCUMENT.md](LAYERED_DOCUMENT.md), [SCALE.md](SCALE.md) 6.3 |
-| block discovery behind a provider seam (Tree-sitter for every language read: Python, CMake, C, C++, JavaScript, TypeScript, Go, Rust, Java, C#, Kotlin, Swift, Objective-C, Bash, PowerShell, HTML, CSS, JSON, YAML, TOML, XML and Markdown), the language decided by content, embedded languages included | [BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 2.1 |
+| block discovery behind a provider seam (Tree-sitter for every language read: Python, CMake, C, C++, JavaScript, TypeScript, Go, Rust, Java, C#, Kotlin, Swift, Objective-C, Bash, PowerShell, HTML, CSS, JSON, YAML, TOML, XML and Markdown), the language decided by content, embedded languages included; which kinds carry identity set per document | [block discovery](clean/block-discovery/README.md) |
 | store core, event log (`FileLog`), inboxes, claims and notes, source anchors and the resolver | [BACKBONE.md](BACKBONE.md) (the "As built" paragraphs of sections 3 to 5) |
 | git document source, per-scope `RevisionIndex`, `sub0canvas history`, `sub0canvas snapshot` | [BACKBONE.md](BACKBONE.md) section 6, [SCALE.md](SCALE.md) 6.2 |
 | the query layer `query-1` (pure, no transport) | [QUERY.md](QUERY.md) |
@@ -40,7 +40,7 @@ Designed, not built: the authoring tool beyond the snapshot ([AUTHORING.md](AUTH
    (move `build/default/sub0perf_tooling_dir.txt` aside for the push, put it back, and say so).
 2. **Folding**, a core feature being made solid (owner, 2026-12-02): [FOLDING.md](FOLDING.md), requirements R-FOLD. F4's shared budget picker, then the
    consumer's move off the string presets, O2 and F5 to F8 ([work packages](sessions/folding/README.md)). Watch the C and C++ cold parse on large histories
-   ([BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 4.5).
+   ([block discovery](clean/block-discovery/README.md), costs).
 3. **The viewer's front door** ([brief](sessions/canvas-front-door.md)) and [the server's list](BACKLOG.md#the-viewer-and-its-server-what-is-left).
 
 Sub0Squad's adoption is parked (owner, 2026-12-07) until the major Sub0Canvas work is in place; it builds from `main`, and
@@ -56,13 +56,13 @@ Sub0Squad's adoption is parked (owner, 2026-12-07) until the major Sub0Canvas wo
 
 * Not run on the 2026-12-07 and 2026-12-08 changes: any timing; the private-name check (absent on the Linux machine, so those pushes were not checked by
   it); the Wasm page, K0, the screenshot tools and the walk benchmark; a rebuild of the Qt and Python viewers; the shell walk's libgit2, prefetch and control
-  arms in Firefox; the folding lab in a browser since its catalog moved. Sub0Squad's tests have not run against the new outline providers.
+  arms in Firefox; the folding lab in a browser since its catalog moved. Sub0Squad's full tier has not passed against the new outline providers (what still fails is in its own backlog).
 * The Windows toolchain needs `C:/msys64/ucrt64/bin` on PATH in Git Bash or compiles and executables fail silently; `test_review_cli` can time out under
   load and passes alone.
 * Agent review is proved on temporary repositories locally on one Windows machine and by the Linux CI smoke, whose first run (2026-12-01, `7ec88b3`) failed only `check_deps_policy`, which scanned the dependencies fetched inside the checkout (since fixed in the check); one round on a clone of this repository ran (2026-12-07); none with the owner or across two clones.
 * Timing of that work (2026-12-01, Clang, interleaved A/B against `7dfa4de`): the 2 inbox and 18 query rows are unchanged within tolerance (the cold inbox read, which now also indexes by writer, +4.7%). The store area gate failed one row, `store emit 1e4 tags in order`, at +21.7% over the committed baseline; the A/B puts the two builds 0.2% apart (20 rounds), so the work did not cause it. The baseline names no compiler and was not accepted anew; why it differs is not established, and the pre-push gate's GCC build has not been timed.
 * Heap per block is 319 B against the 200 B target (an expected failure in `perf/metrics.json`); `BlockIndex` has no reader, so checkpoints are not persisted.
-* Block discovery: what is open is in [BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 2.1; grammars for further languages come with the [tree-sitter rollout](sessions/treesitter-language-rollout.md).
+* Block discovery: what is open is in the [block discovery plan](clean/block-discovery/plan.md).
 * The VS Code Copilot SDK proof exposes a read-only fold tool for existing files. It cannot create or persist a Canvas transaction to the worktree, so an agent cannot yet author a new file through Canvas; see [the write-tooling receiving proof](sessions/write-tooling.md#editor-tool-receiving-proof).
 * The gate cannot judge four timing rows, and many older baseline values are far above today's times ([TESTING.md](TESTING.md#baseline-coverage-2026-11-30)); a confirmed regression makes a push slow ([TESTING.md](TESTING.md), "What a push waits for").
 * The hosted full tier has no MSVC, sanitizer or macOS leg. Run once for v0.5.0 (2026-11-30): MSVC passed; ASan and UBSan passed after two fixes (a test and the benchmark allocator); **macOS does not build** ([TESTING.md](TESTING.md), "Legs outside the full tier"). `cmake/platform_msvc.cmake` patches the pinned Sub0Platform until its pin supports MSVC.

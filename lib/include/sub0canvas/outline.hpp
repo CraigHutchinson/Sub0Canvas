@@ -26,7 +26,7 @@ struct FoldRegion
 {
     int first = 0, bodyFrom = 0, bodyTo = 0;
     std::string name;   ///< the function's name as its signature line writes it ("" when none): qualified (`Parser::term`) where the source qualifies it
-    int spanFirst = 0;  ///< the first line of the whole block, decorators included (BLOCK_DISCOVERY.md, R-BLK-6); equals `first` when there is none. A view and a SYMBOL edit start at `first`, the block index at `spanFirst`
+    int spanFirst = 0;  ///< the first line of the whole block, decorators included (R-BLK-6); equals `first` when there is none. A view and a SYMBOL edit start at `first`, the block index at `spanFirst`
     int closer = 0;
     std::string leaf{};  ///< local name supplied by the outliner when it differs from name
     [[nodiscard]] const std::string& localName() const { return leaf.empty() ? name : leaf; }

@@ -1,5 +1,5 @@
 // The languages whose blocks are declarations (Go, Rust, Java, C#, Kotlin, Swift, Objective-C): one projection, each language a table of the syntax
-// nodes that matter and how it writes a name (docs/BLOCK_DISCOVERY.md 4.9). Functions with a body are identity blocks; types, namespaces, members and
+// nodes that matter and how it writes a name (docs/clean/block-discovery/spec.md S31). Functions with a body are identity blocks; types, namespaces, members and
 // declarations without a body are fold targets only.
 #include "outline_targets.hpp"
 #include "treesitter_engine.hpp"
@@ -353,43 +353,43 @@ void projectDeclarations(TSParser*, const Tree& tree, std::string_view text, Out
 
 const OutlineProvider& detail::treeSitterGoProvider()
 {
-    static const syntax::Provider provider({"treesitter-go@1", tree_sitter_go, projectDeclarations<kGoDeclarations>});
+    static const syntax::Provider provider({"treesitter-go@1", tree_sitter_go, projectDeclarations<kGoDeclarations>, false, {syntax::kinds::kCallable, syntax::kinds::kContainers}});
     return provider;
 }
 
 const OutlineProvider& detail::treeSitterRustProvider()
 {
-    static const syntax::Provider provider({"treesitter-rust@1", tree_sitter_rust, projectDeclarations<kRustDeclarations>});
+    static const syntax::Provider provider({"treesitter-rust@1", tree_sitter_rust, projectDeclarations<kRustDeclarations>, false, {syntax::kinds::kCallable, syntax::kinds::kContainers}});
     return provider;
 }
 
 const OutlineProvider& detail::treeSitterJavaProvider()
 {
-    static const syntax::Provider provider({"treesitter-java@1", tree_sitter_java, projectDeclarations<kJavaDeclarations>});
+    static const syntax::Provider provider({"treesitter-java@1", tree_sitter_java, projectDeclarations<kJavaDeclarations>, false, {syntax::kinds::kCallable, syntax::kinds::kContainers}});
     return provider;
 }
 
 const OutlineProvider& detail::treeSitterCSharpProvider()
 {
-    static const syntax::Provider provider({"treesitter-csharp@1", tree_sitter_c_sharp, projectDeclarations<kCSharpDeclarations>});
+    static const syntax::Provider provider({"treesitter-csharp@1", tree_sitter_c_sharp, projectDeclarations<kCSharpDeclarations>, false, {syntax::kinds::kCallable, syntax::kinds::kContainers}});
     return provider;
 }
 
 const OutlineProvider& detail::treeSitterKotlinProvider()
 {
-    static const syntax::Provider provider({"treesitter-kotlin@1", tree_sitter_kotlin, projectDeclarations<kKotlinDeclarations>});
+    static const syntax::Provider provider({"treesitter-kotlin@1", tree_sitter_kotlin, projectDeclarations<kKotlinDeclarations>, false, {syntax::kinds::kCallable, syntax::kinds::kContainers}});
     return provider;
 }
 
 const OutlineProvider& detail::treeSitterSwiftProvider()
 {
-    static const syntax::Provider provider({"treesitter-swift@1", tree_sitter_swift, projectDeclarations<kSwiftDeclarations>, true});
+    static const syntax::Provider provider({"treesitter-swift@1", tree_sitter_swift, projectDeclarations<kSwiftDeclarations>, true, {syntax::kinds::kCallable, syntax::kinds::kContainers}});
     return provider;
 }
 
 const OutlineProvider& detail::treeSitterObjCProvider()
 {
-    static const syntax::Provider provider({"treesitter-objc@1", tree_sitter_objc, projectDeclarations<kObjCDeclarations>});
+    static const syntax::Provider provider({"treesitter-objc@1", tree_sitter_objc, projectDeclarations<kObjCDeclarations>, false, {syntax::kinds::kCallable, syntax::kinds::kContainers}});
     return provider;
 }
 

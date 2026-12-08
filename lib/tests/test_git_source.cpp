@@ -200,6 +200,46 @@ int main(int argc, char** argv)
         const auto gone = source.read({{*first, "assets/fold.cpp"}});
         CHECK(gone.size() == 1 && gone.front().presence == Presence::unknown);
     }
+    // R-BLK-12: a session follows the identity policy of the revision it shows, and of a working tree the file there.
+    fs::create_directories(repo / ".sub0canvas");
+    const auto policy = [&](std::string_view identity) {
+        std::ofstream(repo / ".sub0canvas" / "config.json", std::ios::binary | std::ios::trunc) << "{\"identity\": " << identity << "}\n";
+    };
+    policy(R"({"cpp": ["class"]})");
+    CHECK(git("add .sub0canvas/config.json"));
+    CHECK(git("-c user.name=Test -c user.email=test@example.test commit --quiet -m policy"));
+    const auto blocksOf = [](io::BrowseSession& session) {
+        const auto file = session.file("a.cpp");
+        return file ? file->blocks.size() : std::size_t{99};
+    };
+    auto narrowed = io::BrowseSession::open(repo.string(), "HEAD");
+    auto working = io::BrowseSession::open(repo.string(), kWorktreeRevision);
+    CHECK(narrowed && working);
+    if (narrowed && working) {
+        CHECK_EQ(blocksOf(*narrowed), std::size_t{0});
+        CHECK_EQ(blocksOf(*working), std::size_t{0});
+        policy(R"({"cpp": ["function"]})");
+        CHECK(working->refresh());
+        CHECK_EQ(blocksOf(*working), std::size_t{1});
+    }
+    // A replay follows the policy each commit wrote, though no commit of the scope changed with it, and holds what the policy dropped.
+    RevisionIndex::Options following;
+    following.policyPath = ".sub0canvas/config.json";
+    following.readPolicy = [](std::string_view text) -> std::optional<IdentityPolicy> {
+        IdentityPolicy read;
+        read.kinds["cpp"] = {text.contains("\"class\"") ? "class" : "function"};
+        return read;
+    };
+    RevisionIndex replay(source, following);
+    const auto before = replay.at({"a.cpp"}, *second);
+    const auto after = replay.at({"a.cpp"}, "HEAD");
+    CHECK(before.has_value() && after.has_value());
+    if (before && after) {
+        const auto blocks = (*before)->index.blocks("a.cpp");
+        CHECK_EQ(blocks.size(), std::size_t{1});
+        CHECK((*after)->index.blocks("a.cpp").empty());
+        if (blocks.size() == 1) CHECK((*after)->index.unplaced(std::string{blocks.front()->id}));
+    }
     ::removeTree(repo);
     CHECK(!fs::exists(repo));
     return finish();

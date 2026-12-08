@@ -1,7 +1,7 @@
 # Backlog
 
 Status: living. One ordered list of what is left; an item that is done leaves the list (`git log` is the record of the work done; [RESUME.md](RESUME.md) says what exists). Each item names its slice
-([BACKBONE.md](BACKBONE.md) section 10, [AUTHORING.md](AUTHORING.md) section 7, [BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) section 5, [CHANGE_VIEWS.md](CHANGE_VIEWS.md) section 8) and the requirements it must meet are in
+([BACKBONE.md](BACKBONE.md) section 10, [AUTHORING.md](AUTHORING.md) section 7, [CHANGE_VIEWS.md](CHANGE_VIEWS.md) section 8) and the requirements it must meet are in
 [REQUIREMENTS.md](REQUIREMENTS.md). Why each choice was made: [DECISIONS.md](DECISIONS.md).
 
 ```
@@ -29,10 +29,7 @@ The remaining folding and outlining work is one package, in order: [sessions/fol
 
 ## Robust outlining: one outliner
 
-Tree-sitter reads every language Canvas outlines (BLOCK_DISCOVERY.md 2.1 and 4.9), and the content of a file or region decides which
-([BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 4.2). **Left:** further
-languages as a use appears: the [rollout brief](sessions/treesitter-language-rollout.md). Golden fixtures are retired: a future reference fixture is a
-generator and harness in this repository (AGENTS.md).
+Open work is in the [block discovery plan](clean/block-discovery/plan.md).
 
 ## Approximate block and text discovery
 
@@ -205,8 +202,6 @@ own piece of work, none waiting for the owner unless it says so:
 7. **V1a, the live views** (the mounting and keyed pane patches landed with item 1; [AUTHORING.md](AUTHORING.md) section 3.1; K0 shows 8 of 10 interactions breach their budget on 1,590 files): the page's windowing and event-scoped updates (the block list in its chosen shape, scoped and windowed), until `node tools/k0/run.mjs` reports PASS and its baseline is re-recorded; a store-side index so a selective layer filter costs its matches; a text backing from git. The [Wasm outline experiment](NATIVE_PROTOCOL.md#webassembly-viewer-proving-ground) proved native/Wasm reader parity and stays opt-in after the browser comparison. Then **V1 comments** (comment, reply and resolve from the page, over the review command handler) and the rest of **V2**; acceptance is a real review round on this repository's docs, recorded as a scenario (the scenario runner of [AUTHORING.md](AUTHORING.md) section 6 is part of it).
    **First, and alongside V1a: the rest of the [agent review work](sessions/agent-review/README.md)** ([AGENT_REVIEW.md](AGENT_REVIEW.md); `sub0canvas review` is built): the round across two clones (with the owner).
 8. **V0 completion** ([sessions/v0-worktree-snapshot.md](sessions/v0-worktree-snapshot.md)): a hand-checked Markdown corpus and a screenshot of the docs in the viewer. Markdown renders on request, sections as blocks.
-9. **Block discovery, what is left** ([BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 4.7): identity granularity as a recorded per-document policy
-   (`index.identity`, R-BLK-12), which also settles whether any data node carries identity; one reviewed batch with the format change.
 10. **S1's last 120 bytes and S2** ([SCALE.md](SCALE.md) 6.3): 319 B per block against the 200 B target (an expected failure in `perf/metrics.json`): the event log behind a cursor, the public `Block`'s id and signature strings; the merge pass over live blocks; sketches and per-path checkpoints; the per-user
     cache shared across clones (A19); expiry of retired blocks; `layeredJson` and the query `events` page are a few percent slower since the id width grew. **S0's rest** ([sessions/s0-scale-harness.md](sessions/s0-scale-harness.md)): 10^7 and streamed 10^9 lines, profile B in the benchmarks, change sets with known lineage, the index's identities against the truth.
     B1's rest: compact the item itself (interned writers, sources and layers; an out-of-line transition; ~200 B needs a columnar layout), extension-state checkpoints for the B2/B3 reducers, a lamport-keyed tail for a merged multi-writer log.

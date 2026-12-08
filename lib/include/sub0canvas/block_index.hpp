@@ -8,6 +8,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <iterator>
 #include <map>
 #include <memory>
@@ -120,7 +121,15 @@ struct OutlinerReconciliation
     std::string path, language, from, to;
     int turn = 0;
     std::vector<std::string> carried, added, unplaced;
+    /// The identity kinds of the languages whose kinds changed (empty when only the reader did).
+    std::map<std::string, std::vector<std::string>> identityFrom{}, identityTo{};
+    std::map<std::string, std::uint32_t> depthFrom{}, depthTo{};   ///< the depth limits of those languages, where they had or have one
 };
+
+/// The `identity` member of a document's configuration, `{"python":["class","function"]}`; a refusal names what is wrong. `Languages::validate` checks the
+/// names against a registry.
+[[nodiscard]] std::expected<IdentityPolicy, std::string> parseIdentityPolicy(std::string_view json);
+[[nodiscard]] std::string identityPolicyJson(const IdentityPolicy& policy);
 
 /// The outliner that read a file's current text.
 struct OutlinerInfo
@@ -180,6 +189,11 @@ public:
     /// Select providers for subsequent updates. The first update of a path rechecks its provider even when its bytes are unchanged.
     void setLanguages(std::shared_ptr<const Languages> languages);
     [[nodiscard]] const std::vector<OutlinerReconciliation>& outlinerReconciliations() const;
+    /// Which kinds of block carry identity (R-BLK-12), refused when the registry does not offer them. Files whose kinds change are reconciled on their
+    /// current text and reported with the other reconciliations: a block of a kind still carried keeps its id, a kind added is born or comes back, and a
+    /// kind dropped is held unplaced, not retired. A file whose text cannot be had is reconciled at its next update.
+    [[nodiscard]] std::expected<void, std::string> setIdentityPolicy(const IdentityPolicy& policy);
+    [[nodiscard]] const IdentityPolicy& identityPolicy() const;
     /// What read `path` at its last update; nullopt for a path the index was never given. The views live as long as the index.
     [[nodiscard]] std::optional<OutlinerInfo> outlinerOf(std::string_view path) const;
     /// The turn later events are stamped with.

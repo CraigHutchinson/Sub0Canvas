@@ -766,8 +766,8 @@ function generateMirror({ seed = 1 } = {}) {
     const commitBy = (msg) => commits.find((c) => c.branch === 'main' && c.message.startsWith(msg))?.sha ?? null;
     const st = (k) => changeState.get(k);
     edge('overloads', 'two blocks share one name in one file; a spike hunk edits the second', { path: selW.path, blocks: [overB.id, ...selW.blocks.filter((b) => b.name === overB.name && b.id !== overB.id).map((b) => b.id)], lineage: OV.id },
-        'designed', 'LAYERED_DOCUMENT.md identity rules (signature first); BLOCK_DISCOVERY.md 4.1');
-    edge('guarded-block', 'a block inside #if/#endif; a spike hunk edits it', { path: selW.path, block: guardB.id, lineage: GU.id }, 'gap', 'BLOCK_DISCOVERY.md does not say whether the guard belongs to the span');
+        'designed', 'LAYERED_DOCUMENT.md identity rules (signature first); block discovery spec section 2');
+    edge('guarded-block', 'a block inside #if/#endif; a spike hunk edits it', { path: selW.path, block: guardB.id, lineage: GU.id }, 'gap', 'the block discovery spec does not say whether the guard belongs to the span');
     edge('generated-file', 'a 400-block generated file, regenerated wholesale on trunk (every block changes at once)', { path: 'core/generated/schema_tables.cpp', commit: commitBy('Regenerate schema tables') },
         'designed', 'SCALE.md section 3, kinds before blocks (kinds@1); identity under wholesale regeneration is not designed');
     edge('line-endings-and-bom', 'a file with CRLF line endings and a UTF-8 BOM', { path: 'plugins/legacy_import.py' }, 'gap', 'line and column semantics for CRLF and BOM are unspecified');

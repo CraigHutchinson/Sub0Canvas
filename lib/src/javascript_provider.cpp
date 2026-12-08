@@ -176,19 +176,19 @@ void projectJavaScript(TSParser*, const Tree& tree, std::string_view text, Outli
 
 const OutlineProvider& detail::treeSitterJavaScriptProvider()
 {
-    static const syntax::Provider provider({"treesitter-javascript@2", tree_sitter_javascript, projectJavaScript});
+    static const syntax::Provider provider({"treesitter-javascript@2", tree_sitter_javascript, projectJavaScript, false, {syntax::kinds::kCallable, syntax::kinds::kContainers}});
     return provider;
 }
 
 const OutlineProvider& detail::treeSitterTypeScriptProvider()
 {
-    static const syntax::Provider provider({"treesitter-typescript@1", tree_sitter_typescript, projectJavaScript});
+    static const syntax::Provider provider({"treesitter-typescript@1", tree_sitter_typescript, projectJavaScript, false, {syntax::kinds::kCallable, syntax::kinds::kContainers}});
     return provider;
 }
 
 const OutlineProvider& detail::treeSitterTsxProvider()
 {
-    static const syntax::Provider provider({"treesitter-tsx@1", tree_sitter_tsx, projectJavaScript});
+    static const syntax::Provider provider({"treesitter-tsx@1", tree_sitter_tsx, projectJavaScript, false, {syntax::kinds::kCallable, syntax::kinds::kContainers}});
     return provider;
 }
 
