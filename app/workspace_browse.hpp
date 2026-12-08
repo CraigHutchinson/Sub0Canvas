@@ -3,6 +3,7 @@
 #include "browse_session.hpp"
 
 #include <compare>
+#include <cstdint>
 #include <map>
 #include <set>
 #include <span>

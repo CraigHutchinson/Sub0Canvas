@@ -1,5 +1,6 @@
 #include "sub0canvas/blocks.hpp"
 
+#include <cstdint>
 #include <limits>
 #include <algorithm>
 #include <iterator>

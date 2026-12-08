@@ -6,6 +6,7 @@
 #include "sub0canvas/blocks.hpp"
 #include "sub0canvas/content_id.hpp"
 #include "sub0canvas/doc_layers.hpp"
+#include <cstdint>
 #include <simdjson.h>
 
 #include <algorithm>

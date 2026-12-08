@@ -6,6 +6,7 @@
 #include "sub0canvas/scope_removal.hpp"
 #include "sub0platform/file.hpp"
 
+#include <cstdint>
 #include <expected>
 #include <filesystem>
 #include <map>

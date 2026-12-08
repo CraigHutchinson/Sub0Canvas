@@ -10,6 +10,7 @@
 #include "cli_util.hpp"
 #include "git_source.hpp"
 
+#include <cstdint>
 #include <print>
 #include <sub0canvas/block_table.hpp>
 #include <sub0canvas/native_block_table.hpp>

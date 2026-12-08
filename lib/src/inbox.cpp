@@ -4,6 +4,7 @@
 #include "tag_visibility.hpp"
 
 #include <algorithm>
+#include <cstdint>
 #include <format>
 #include <limits>
 #include <unordered_map>

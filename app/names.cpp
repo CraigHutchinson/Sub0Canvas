@@ -2,6 +2,7 @@
 //
 //   sub0canvas declared [--repo DIR] [--rev REV] [--json] [--] [PATHSPEC...]
 //   sub0canvas uses NAME [--repo DIR] [--rev REV] [--json] [--] [PATHSPEC...]
+#include <cstdint>
 #include <sub0canvas/names.hpp>
 
 #include "cli_util.hpp"

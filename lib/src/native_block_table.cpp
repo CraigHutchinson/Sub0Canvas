@@ -1,6 +1,8 @@
 #include "sub0canvas/native_block_table.hpp"
 #include "native_block_records.hpp"
 
+#include <cstdint>
+
 namespace sub0canvas {
 namespace {
 

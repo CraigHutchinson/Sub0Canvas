@@ -7,6 +7,7 @@
 #include "tag_visibility.hpp"
 
 #include <algorithm>
+#include <cstdint>
 #include <limits>
 #include <array>
 #include <format>

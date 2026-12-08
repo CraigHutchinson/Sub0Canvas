@@ -10,6 +10,7 @@
 #include "sub0canvas/query.hpp"
 
 #include <algorithm>
+#include <cstdint>
 
 namespace sub0canvas::io {
 namespace {

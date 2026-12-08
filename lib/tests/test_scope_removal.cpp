@@ -5,6 +5,7 @@
 #include "sub0canvas/scope_removal.hpp"
 #include "sub0canvas/store.hpp"
 
+#include <cstdint>
 #include <string>
 #include <vector>
 

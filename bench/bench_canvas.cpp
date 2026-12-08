@@ -22,6 +22,7 @@
 #include "sub0canvas/view_definition.hpp"
 
 #include <algorithm>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>

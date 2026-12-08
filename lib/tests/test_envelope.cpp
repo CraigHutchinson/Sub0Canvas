@@ -4,6 +4,7 @@
 #include "envelope.hpp"
 #include "sub0canvas/content_id.hpp"
 
+#include <cstdint>
 #include <optional>
 #include <string>
 

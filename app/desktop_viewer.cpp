@@ -24,6 +24,7 @@
 #include <QTreeWidget>
 #include <QTreeWidgetItemIterator>
 #include <QVBoxLayout>
+#include <cstdint>
 
 #include <algorithm>
 #include <memory>

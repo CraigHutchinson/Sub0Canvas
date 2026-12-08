@@ -6,6 +6,7 @@
 #include "json_util.hpp"
 #include "sub0canvas/content_id.hpp"
 
+#include <cstdint>
 #include <sub0platform/file.hpp>
 
 #include <simdjson.h>

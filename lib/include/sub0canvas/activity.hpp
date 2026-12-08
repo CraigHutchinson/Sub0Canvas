@@ -3,6 +3,7 @@
 #include "sub0canvas/event.hpp"
 
 #include <cstddef>
+#include <cstdint>
 #include <expected>
 #include <functional>
 #include <optional>

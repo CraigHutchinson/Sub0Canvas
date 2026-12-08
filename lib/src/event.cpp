@@ -3,6 +3,7 @@
 #include "json_util.hpp"
 
 #include <algorithm>
+#include <cstdint>
 #include <format>
 
 namespace sub0canvas {

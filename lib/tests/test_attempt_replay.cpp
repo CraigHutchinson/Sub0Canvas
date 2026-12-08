@@ -14,6 +14,7 @@
 #include "doc_driver.hpp"
 #include "test_support.hpp"
 
+#include <cstdint>
 #include <simdjson.h>
 
 #include <algorithm>

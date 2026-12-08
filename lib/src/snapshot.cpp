@@ -8,6 +8,7 @@
 #include "tag_visibility.hpp"
 
 #include <algorithm>
+#include <cstdint>
 
 namespace sub0canvas {
 

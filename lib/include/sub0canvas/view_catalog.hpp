@@ -5,6 +5,7 @@
 #include "sub0canvas/frontier.hpp"
 #include "sub0canvas/store.hpp"
 
+#include <cstdint>
 #include <expected>
 #include <map>
 #include <optional>

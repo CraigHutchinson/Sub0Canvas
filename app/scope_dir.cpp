@@ -4,6 +4,7 @@
 #include "file_log.hpp"
 
 #include <algorithm>
+#include <cstdint>
 #include <format>
 #include <fstream>
 #include <limits>

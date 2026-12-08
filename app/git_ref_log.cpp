@@ -5,6 +5,7 @@
 
 #include "json_util.hpp"
 
+#include <cstdint>
 #include <sub0canvas/git_plumbing.hpp>
 
 #include <algorithm>
