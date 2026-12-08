@@ -9,6 +9,8 @@ agree across replays, and what brings back or moves an id. Design and review fir
 ## Left
 * **Agreement across replays.** Today replays agree on what both see. Full agreement ("the same id however deep a replay starts") serves several use cases
   (the owner, 2026-12-08); it needs a replay to reach each block's birth, so look at saving the index ([plan](../clean/block-identity/plan.md) P2).
+* **Uncommitted blocks** take another id when committed; a mode should say whether that holds.
+* **File renames** are an emptied path and a new one, so a heavy rewrite with a rename is a new block, though the replay knows the old path.
 * **Revival.** Today another file needs a similar body; the same file needs only name and signature.
 * **Explicit move and break:** a way for a person or tool to state that a block moved, or that a new one is not the old.
 * **A config setting** in `.sub0canvas/config.json` for the mechanism, read per revision as the identity setting is, so every clone derives the same ids.

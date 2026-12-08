@@ -296,6 +296,15 @@ int main()
         CHECK(!idAfter("b.cpp", other));
         CHECK(idAfter("b.cpp", moved));
         CHECK(idAfter("a.cpp", other));   // written again in its own file: as before
+        // A body that could not be read is unknown, not equal to an empty one.
+        History none;
+        BlockIndex blind;
+        blind.setTextSource(&none);
+        blind.update("a.cpp", first);
+        const std::string lost = blind.blocks("a.cpp").at(0)->id;
+        blind.update("a.cpp", "");
+        blind.update("b.cpp", "int main()\n{\n}\n");
+        CHECK(blind.blocks("b.cpp").at(0)->id != lost);
     }
 
     // Literals are read back from the text, per block, in file order.

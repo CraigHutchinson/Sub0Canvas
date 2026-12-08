@@ -15,8 +15,10 @@ Gives each block of a document an id that follows it through edits, renames and 
 
 ## Known issues
 
-* **Replays of different depth can give a block different ids:** one added before a short replay starts gets another id than in the whole history, and so does one in a file `--max-files` admits late ([plan](plan.md) P1).
-* **Ids stored before this seeding differ.** A review anchor is found again by its revision and line; other stored ids are not (P1).
+* **Replays of different depth can give a block different ids:** one added before a short replay starts and after a longer one's, one whose file or signature changed between the two starts, and one in a file `--max-files` admits late ([plan](plan.md) P1).
+* **Committing changes the id** of a block first seen uncommitted, so what was attached to it there is orphaned (P1).
+* **A function rewritten by more than half while its file is renamed** is a new block (P5).
+* **Ids stored before this seeding differ.** The history's anchor resolver finds a review anchor again by its revision and line; published snapshots, activity targets, subscriptions and claims do not (P1).
 * **Ids do not outlive the process.** An index cannot be saved and loaded (P2).
 * **A move can be lost** when the destination file is updated first, or grows less than the one the block left (P5).
 * **A new function in the same file can take a deleted one's id**, and its items, by name and signature alone; across files a move whose body changed more than half is a new block. Neither can be told otherwise (P10).

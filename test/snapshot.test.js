@@ -326,6 +326,17 @@ test('a commit gives the same block ids however the replay reaches it', { skip: 
         // Present at both starts or born after both: the same. `two` is born before the shorter window starts, so there it is a starting block.
         assert.equal(part.one, replay.one);
         assert.equal(part.three, replay.three);
+        // A path that first appears after the root: its first commit is not a window's start, in either command.
+        fs.mkdirSync(path.join(dir, 'src'));
+        fs.writeFileSync(path.join(dir, 'src', 'b.cpp'), fn('late'));
+        git('add', '-A');
+        git('commit', '-qm', 'late');
+        const scoped = (...args) => {
+            const r = spawnSync(exe, [...args, '--', 'src'], { encoding: 'utf8' });
+            assert.equal(r.status, 0, r.stderr);
+            return JSON.parse(r.stdout);
+        };
+        assert.deepEqual(tip(scoped('snapshot', '--repo', dir, '--history', '8')), ids(scoped('history', '--repo', dir, '--blocks-json').blocks));
     } finally {
         fs.rmSync(dir, { recursive: true, force: true });
     }

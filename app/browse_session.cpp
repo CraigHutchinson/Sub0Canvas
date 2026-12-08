@@ -196,6 +196,7 @@ BrowseFile BrowseSession::outlined(std::string_view path, FileText text) const
         result.status = BrowseFileStatus::text;
         result.text = std::move(text.text);
         BlockIndex index;
+        index.setBirthRevision(kStartRevision);   // one revision, seen on its own: the ids a replay starting here gives
         static_cast<void>(index.setIdentityPolicy(identity_));
         index.update(result.path, result.text);
         const auto blocks = index.blocks(result.path);

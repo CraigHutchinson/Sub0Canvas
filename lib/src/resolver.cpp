@@ -4,6 +4,7 @@
 
 #include "json_util.hpp"
 
+#include <optional>
 #include <algorithm>
 #include <cstdint>
 #include <utility>
@@ -215,29 +216,30 @@ AnchorDocument::Identity HistoryDocument::identity(const SourceAnchor& anchor) c
     id.madeId = anchor.blockId;
     const Replayed* now = target();
     if (!now) return id;
+    // The revision the anchor was made at, replayed only when something needs it.
+    std::optional<decltype(index_.at(scope_, anchor.revision))> replayed;
+    const auto made = [&]() -> const auto& {
+        if (!replayed) replayed = index_.at(scope_, anchor.revision);
+        return *replayed;
+    };
     const auto fromLine = [&]() -> std::string {
-        if (anchor.line <= 0) return {};
-        auto made = index_.at(scope_, anchor.revision);
-        if (!made) return {};
-        const Block* b = (*made)->index.at(anchor.path, anchor.line);
+        if (anchor.line <= 0 || !made()) return {};
+        const Block* b = (*made())->index.at(anchor.path, anchor.line);
         return b ? b->id : std::string{};
     };
-    const auto carriedFrom = [&](const std::string& made) -> const Block* {
-        if (made.empty()) return nullptr;
-        auto carried = index_.carry(scope_, anchor.revision, made, revision_);
+    const auto carriedFrom = [&](const std::string& from) -> const Block* {
+        if (from.empty()) return nullptr;
+        auto carried = index_.carry(scope_, anchor.revision, from, revision_);
         return carried && *carried ? now->index.resolve(**carried) : nullptr;
     };
     if (id.madeId.empty()) id.madeId = fromLine();
     id.block = carriedFrom(id.madeId);
     // An id this replay never gave (stored before ids were seeded by commit) names nothing: the anchor's revision and line still do.
-    if (!id.block && !anchor.blockId.empty()) {
-        auto made = index_.at(scope_, anchor.revision);
-        if (made && !(*made)->index.resolve(anchor.blockId) && !(*made)->index.unplaced(anchor.blockId))
-            if (const std::string again = fromLine(); !again.empty()) {
-                id.madeId = again;
-                id.block = carriedFrom(again);
-            }
-    }
+    if (!id.block && !anchor.blockId.empty() && made() && !(*made())->index.resolve(anchor.blockId) && !(*made())->index.unplaced(anchor.blockId))
+        if (const std::string again = fromLine(); !again.empty()) {
+            id.madeId = again;
+            id.block = carriedFrom(again);
+        }
     return id;
 }
 

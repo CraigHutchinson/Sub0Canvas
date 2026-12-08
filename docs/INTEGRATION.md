@@ -42,7 +42,7 @@ New module `catalog` (`view_catalog.hpp`); `serve --views DIR [--vouched yes]` a
 ## Block ids (2026-12-08)
 
 **Breaking for stored ids:** `snapshot` and `history` seed new block ids with the commit (`kStartRevision` where a replay starts), so their ids differ from
-those given before; a review anchor is re-found by its revision and line. A retired id now returns to another file only with a similar body.
+those given before; the history's anchor resolver re-finds a review anchor by its revision and line, and nothing else stored by id is re-found. A retired id now returns to another file only with a similar body.
 
 ## Event provider pins
 

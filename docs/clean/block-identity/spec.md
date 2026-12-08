@@ -25,8 +25,8 @@ by their content. Rules are marked `[built: T]` (code and a test), `[built, no t
 
 * **S1** An id is `b` and 12 hex digits. It is opaque: compare it, never read it. [built: T2]
 * **S2** A new block's id is a hash of the birth revision, the path, the signature and the place among identical births in that update. The same inputs give the same id on every machine. [built: T2]
-* **S3** `sub0canvas snapshot` and the history replay give `kStartRevision` for the state they start from (a commit with no parent included) and then each commit's id. With no birth revision at all, the turn number stands in. [built: T6]
-* **S50** Two such replays give a block the same id when it is present where both start, or born in a commit both replay. A block born before one replay's start and after the other's gets two ids, and `--max-files` can admit a file late (plan P1). [built: T6]
+* **S3** `sub0canvas snapshot` and the history replay give `kStartRevision` for what is there where they start (a window that cuts the path's history, or a commit with no parent) and each other commit's id. One revision read on its own gives `kStartRevision`. With no birth revision at all, the turn number stands in. [built: T6; the single revision: built, no test]
+* **S50** Two such replays give a block the same id when both replay the commit that adds it, or both start after it was added and its file path and signature did not change between the two starts. Otherwise its ids may differ (plan P1). A block not yet committed gets another id once committed. [built: T6; the path, signature and uncommitted cases: built, no test]
 * **S4** Identical declarations born together get different ids. [built: T2]
 * **S5** An id, live or retired, is never given to another block. [built, no test]
 
@@ -43,7 +43,7 @@ A block of the new text takes, in this order:
 | **S7** | an old block of the file with the same name and signature | `kept`, detail `edited`, only when its text changed | [built: T1] |
 | **S8** | the old block of the same name, when that name is on one unmatched block on each side | `resigned`, detail the old signature | [built: T1; detail: built, no test] |
 | **S9** | the old block of the file with the most similar body, 0.5 or more; the best pairs first | `renamed`, detail the old name | [built: T1, T2; detail: built, no test] |
-| **S10** | a retired id with the same signature and name (this file's held ids first): from its own file with any body, from another only with a body 0.5 or more similar, or the same tokens; else a body 0.8 or more similar. An unplaced id comes back only in its own file, one held by a setting never by similarity, and a change of reader or setting looks only in the same file | `revived`, detail the file it left | [built: T1, T2; the restrictions: built, no test] |
+| **S10** | a retired id with the same signature and name (this file's held ids first): from its own file with any body, from another only with a body 0.5 or more similar, or the same few tokens, never an empty or unread body; else a body 0.8 or more similar. An unplaced id comes back only in its own file, one held by a setting never by similarity alone (moved to another file, it also needs the body it was held with), and a change of reader or setting looks only in the same file | `revived`, detail the file it left | [built: T1, T2; the restrictions: built, no test] |
 | **S11** | none: a new id | `added` | [new id: T1; the event: built, no test] |
 
 An old block no new block took is:
@@ -80,7 +80,7 @@ An old block no new block took is:
 * **S32** `events()` is every event in order. `blockHistory(index, id)` adds the events of ids merged into it. [built: T1]
 * **S33** `literals(path)` is the string literals of each live block, read from the text; empty when the text cannot be had. [the literals: T2; the empty case: built, no test]
 
-* **S51** A stored anchor whose block id the replay never gave is found again from its revision and line. [built: T7]
+* **S51** The history's anchor resolver finds a stored anchor whose block id the replay never gave from its revision and line. The published-snapshot resolver does not; it falls back to the quote. [built: T7]
 
 ## 6. Text the index reads back
 

@@ -23,7 +23,7 @@ last because two short functions look alike. Rejected: similarity alone, which m
 grows.
 
 **D4. Birth ids, no counter.** Two replays of the same history agree without coordinating, and shards need none. Rejected: a counter (depends on the order of
-everything before it) and random ids (differ between clones). What is there at a replay's start takes one shared seed, so replays of different depth agree on it; a full agreement
+everything before it) and random ids (differ between clones). What is there at a replay's start takes one shared seed, so replays of different depth agree on what neither moved nor re-signed between; a full agreement
 needs the replay to reach each block's birth (spec S50, [brief](../../sessions/identity-modes.md)).
 
 **D5. Hold, do not retire, when the reader changes.** The code is still there; retiring would orphan comments on an upgrade. Rejected: retiring, which gives one
