@@ -264,6 +264,12 @@ test('a snapshot follows the identity policy each commit holds', { skip: !exe &&
         const passed = snapshot();
         assert.match(passed.stderr, /the policy before it stays/);
         assert.deepEqual(names(passed.doc.turns.at(-2), 'a.py'), ['C']);
+
+        // A file that is not a JSON object is unusable too, never taken as no policy.
+        write('.sub0canvas/config.json', '{"identity":{"python":["class"]},}');
+        const garbled = run('--worktree');
+        assert.equal(garbled.status, 2);
+        assert.match(garbled.stderr, /not a JSON object/);
     } finally {
         fs.rmSync(dir, { recursive: true, force: true });
     }

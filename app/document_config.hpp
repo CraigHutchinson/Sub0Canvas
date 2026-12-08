@@ -19,7 +19,7 @@ struct DocumentConfig
     std::string error;         ///< why `identity` cannot be used, "" when it can
 };
 
-/// The configuration a file's text holds. Text that is not a JSON object names nothing.
+/// The configuration a file's text holds. A blank text holds none; other text that is not a JSON object is an error.
 [[nodiscard]] DocumentConfig parseDocumentConfig(std::string_view text);
 
 /// The configuration at each of `revisions` of the repository at `repo`; one with no file has none.

@@ -30,6 +30,10 @@ Additive: `IdentityPolicy`, `OutlineProvider::identityKinds` (empty by default, 
 and `identityOutline`, `BlockIndex::setIdentityPolicy`, `parseIdentityPolicy`, `identityPolicyJson`, `RevisionIndex::Options::identity`, `policyPath` and `readPolicy`, and
 `identityFrom`, `identityTo`, `depthFrom` and `depthTo` on `OutlinerReconciliation`, and `IdentityPolicy::depth`. Nothing changes for a document that sets no policy.
 
+## A configuration file that does not parse
+
+`.sub0canvas/config.json` that is not a JSON object is now an unusable setting (`snapshot` and `history` fail on it) where it was read as no setting.
+
 ## The saved-view catalog
 
 New module `catalog` (`view_catalog.hpp`); `serve --views DIR [--vouched yes]` answers `saved-view-1`. **Breaking for the Folding Lab only:**
