@@ -242,7 +242,8 @@
     "review inbox, one page of 100 comments: bytes": {"kind": "exact", "expected": 23383, "unit": "bytes"},
     "frontier of 1 writer: bytes": {"kind": "exact", "expected": 108, "unit": "bytes"},
     "frontier of 10 writers: bytes": {"kind": "exact", "expected": 765, "unit": "bytes"},
-    "frontier of 100 writers: bytes": {"kind": "exact", "expected": 7335, "unit": "bytes"}
+    "frontier of 100 writers: bytes": {"kind": "exact", "expected": 7335, "unit": "bytes"},
+    "query viewer store poll, one new event: bytes of the event itself": {"kind": "exact", "expected": 382, "unit": "B"}
   },
   "accepted": [
     {
@@ -1022,6 +1023,18 @@
           "from": 332.6,
           "to": 332.62,
           "kind": "max"
+        }
+      }
+    },
+    {
+      "date": "2026-12-08",
+      "commit": "7f3152acbecb4ece8e008d9a65b9562d906daa7d",
+      "reason": "pass 1's reference for an update: the bytes of the new event, beside the poll's response bytes",
+      "metrics": {
+        "query viewer store poll, one new event: bytes of the event itself": {
+          "from": null,
+          "to": 382,
+          "kind": "exact"
         }
       }
     }

@@ -219,6 +219,7 @@ int main(int argc, char** argv)
         as(true);
         CHECK_HAS(owner.ask("session-1", R"("op":"peers")"), R"("peers":[])");
         CHECK_HAS(owner.ask("session-1", R"("op":"presence","path":"../x")"), R"("code":"bad-request","field":"path")");
+        CHECK_HAS(owner.ask("session-1", R"("op":"presence","path":"docs/X.md","from":0,"to":5)"), R"("code":"bad-request","field":"from")");
         CHECK_HAS(nobody.ask("session-1", R"("op":"peers")"), R"("code":"not-offered")");
 
         auto document = app::GitRefDocument::open(repo.path(), {});
@@ -236,7 +237,21 @@ int main(int argc, char** argv)
         Store store(std::move(options));
         store.merge(std::move(*events));
         const auto taken = takeClaim(store, ClaimPolicy::standard(), *writer, ClaimRequest{TargetKind::file, "docs/X.md", {}, "write", 60}, clock);
+        // beside it, a claim on an item everyone may see and one on an item the query hides
+        for (const char* key : {"plain-item", "secret-item"}) {
+            LayerItem item;
+            item.key = key;
+            item.kind = "note";
+            item.title = key;
+            CHECK(store.putItem("review", "agent/b", {item, {}, {}}).has_value());
+        }
+        CHECK(store.tag("secret-item", "private/b", "agent/b").has_value());
+        for (const char* key : {"plain-item", "secret-item"})
+            CHECK(takeClaim(store, ClaimPolicy::standard(), *writer, ClaimRequest{TargetKind::item, key, {}, "write", 60}, clock).has_value());
         CHECK(taken.has_value() && document->append(*writer, batch.events(), false).has_value());
+        const std::string all = owner.ask("session-1", R"("op":"peers")");
+        CHECK_HAS(all, "plain-item");
+        CHECK(!all.contains("secret-item"));
         CHECK_HAS(owner.ask("session-1", R"("op":"peers","path":"docs/X.md")"),
                   std::format(R"({{"actor":"agent/b","source":"claim","kind":"file","target":"docs/X.md","path":"docs/X.md","mode":"write","expires":{}}})", clock + 60));
         // the server keeps what it has read: a log removed under it is read afresh, and what it held is gone with it
@@ -246,6 +261,18 @@ int main(int argc, char** argv)
         CHECK(!kept.empty());
         for (const auto& [ref, tip] : kept) CHECK(repo.git("update-ref -d " + ref));
         CHECK_HAS(owner.ask("session-1", R"("op":"peers","path":"docs/X.md")"), R"("peers":[])");
+        // a log that cannot be read hides no session: they are listed, with why the claims are not
+        const std::string blob = repo.out("hash-object -w docs/X.md");
+        for (const auto& [ref, tip] : kept) CHECK(repo.git("update-ref " + ref + " " + blob));
+        as(false);
+        (void)owner.ask("session-1", R"("op":"presence","path":"docs/X.md")");
+        as(true);
+        const std::string partial = owner.ask("session-1", R"("op":"peers")");
+        CHECK_HAS(partial, R"("claimsProblem":)");
+        CHECK_HAS(partial, R"("source":"presence")");
+        as(false);
+        (void)owner.ask("session-1", R"("op":"presence")");
+        as(true);
         for (const auto& [ref, tip] : kept) CHECK(repo.git("update-ref " + ref + " " + tip));
         CHECK_HAS(owner.ask("session-1", R"("op":"peers","path":"docs/X.md")"), R"("actor":"agent/b")");
         (void)owner.ask("session-1", R"("op":"presence","path":"docs/X.md")");

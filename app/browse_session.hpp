@@ -87,7 +87,7 @@ public:
     /// Check repository-relative path syntax. The empty path denotes the root folder.
     [[nodiscard]] static bool validPath(std::string_view path);
     /// The largest file whose text and outline are returned.
-    static constexpr std::size_t kMaxFileBytes = std::size_t{256} << 10;
+    static constexpr std::size_t kMaxFileBytes = app::kMaxShownBytes;
     /// Every child of a folder, by name. The view is valid until the next call on this session.
     [[nodiscard]] std::expected<std::span<const app::GitEntry>, BrowseError> entries(std::string_view path);
     /// The file or folder at `path`, nullopt when there is none. Of a working tree it asks about this path alone.

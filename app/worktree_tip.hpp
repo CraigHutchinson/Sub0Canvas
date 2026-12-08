@@ -5,6 +5,7 @@
 #include "filesystem_source.hpp"
 #include "git_source.hpp"
 
+#include <cstddef>
 #include <map>
 #include <memory>
 #include <optional>
@@ -18,6 +19,9 @@ namespace sub0canvas::app {
 /// What a working tree holds that `HEAD` does not: by path from its top directory, `added`, `modified` or `deleted` (a rename is a deletion and an
 /// addition).
 using WorktreeChanges = std::map<std::string, ChangeKind, std::less<>>;
+
+/// The largest file whose text is shown. Browsing reads nothing larger from a working tree, which may hold anything.
+inline constexpr std::size_t kMaxShownBytes = std::size_t{256} << 10;
 
 /// The changes of the working tree whose top directory is `root`, asked of git in `repo` (a directory in it) and narrowed by `pathspec` (`pathspecArgs`).
 [[nodiscard]] std::optional<WorktreeChanges> worktreeChanges(const std::string& repo, const std::string& root, const std::vector<std::string>& pathspec = {});
@@ -39,10 +43,14 @@ public:
     [[nodiscard]] const std::string& root() const { return root_; }
     /// Whether the text at `path` is not `HEAD`'s.
     [[nodiscard]] bool changed(std::string_view path) const;
-    /// The immediate children of one directory as they are now, by name; a file's `oid` is the content id of its bytes, a folder's is empty or `HEAD`'s.
+    /// The immediate children of one directory as they are now, by name; a changed file's `oid` is its `idOf`, a folder's is empty or `HEAD`'s.
     [[nodiscard]] std::optional<std::vector<GitEntry>> children(const std::string& folder) const;
     /// The one child `path` names, as `children` of its directory would give it; nullopt when it is not there.
     [[nodiscard]] std::optional<GitEntry> entry(std::string_view path) const;
+    /// What names the file's bytes as they are now: their content id, or, past `kMaxShownBytes`, `unread-<size>-<time>`. Empty when there is no file.
+    [[nodiscard]] std::string idOf(std::string_view path) const;
+    /// The size and presence of a file that `children` or `entry` gave, without its bytes.
+    [[nodiscard]] FileStat stat(std::string_view path) const { return files_.stat(path); }
     /// The bytes on disk of a file that `children` or `entry` gave.
     [[nodiscard]] FileText text(std::string_view path) const;
     /// Git subprocesses so far, for the session's counters.

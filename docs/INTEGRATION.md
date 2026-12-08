@@ -55,6 +55,9 @@ its cut. `ScopedLayerProjection` is unchanged. JavaScript: `pinnedProvider(provi
 Additive: `presence.hpp` (`PresenceTable`), `liveClaims`, `kPresenceKind` and `isEphemeral`. **Behaviour change:** `Store::append` and `merge` drop an
 ephemeral event (`presence@1`) without counting it.
 
+**Breaking, the viewer's repository source:** `peers()` answers `{peers, problem}` (it answered the array), `problem` being why the review log's claims
+could not be read.
+
 ## Sessions: pins name texts
 
 `Pin` is now `{texts: path -> {textId, revision}}`: `base`, `overrides`, `sealed` and `revisionOf` are gone (`revisionAtPin`, `pin.texts`). `Position`
@@ -294,6 +297,11 @@ No function, type or behaviour is removed, and output is byte for byte the same.
 
 * `app/review_host.hpp`: `liveClaimsOf` is gone. Keep a `ClaimReader` and ask it; it replays only what the review log gained since.
 * `Canvas::apply`: a line an edit adds takes the ending of the file's text at that place, so a CRLF file stays CRLF. It used to get LF.
+
+## Next release: stream guards that keep their place (2026-12-08)
+
+`RunawayGuard` and `EditOverrunGuard` (`turn_control.hpp`) take each streamed piece once and answer what `detectRunaway` and `detectEditOverrun` answer for
+everything taken. A caller that runs those functions on the growing reply pays the square of its length; the functions stay, for a whole reply.
 
 ## Next release breaking: git is started without a shell (2026-12-08)
 

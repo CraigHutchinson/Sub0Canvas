@@ -17,6 +17,7 @@
 #include <functional>
 #include <list>
 #include <map>
+#include <istream>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -44,6 +45,10 @@ struct ServeOptions
     /// their bytes unchecked; never for a bridge that passes a browser's requests through.
     bool actorsVouched = false;
 };
+
+/// The next line of `input` without its newline, or false at its end. Of a line longer than `maxBytes` only `maxBytes + 1` are kept, which
+/// `ServeHost::handle` refuses: a client cannot make the server hold what it will not read.
+[[nodiscard]] bool readRequestLine(std::istream& input, std::string& line, std::size_t maxBytes);
 
 /// Call it from one thread at a time. Every failure is a structured error in the schema of the request; a client that finds its session or view gone
 /// (`not-found` naming `session` or `view`) opens another.
