@@ -19,6 +19,10 @@ std::unexpected<CatalogRefusal> refuse(std::string code, std::string message)
 std::unexpected<CatalogRefusal> bad(std::string message) { return refuse("bad-request", std::move(message)); }
 std::unexpected<CatalogRefusal> unavailable() { return refuse("not-found", "the resource is unavailable"); }
 
+/// By value: a range-for over `get_object().value()` would walk a reference into a temporary that is already gone (GCC 14).
+simdjson::dom::object objectOf(Element value) { return value.get_object().value(); }
+simdjson::dom::array arrayOf(Element value) { return value.get_array().value(); }
+
 /// `value` with every object's keys sorted: equal definitions give equal bytes.
 void writeCanonical(json::Writer& w, Element value, int depth = 0)
 {
@@ -26,7 +30,7 @@ void writeCanonical(json::Writer& w, Element value, int depth = 0)
     switch (value.type()) {
     case simdjson::dom::element_type::OBJECT: {
         std::map<std::string_view, Element> members;
-        for (const auto field : value.get_object().value()) members.insert_or_assign(field.key, field.value);
+        for (const auto field : objectOf(value)) members.insert_or_assign(field.key, field.value);
         w.beginObject();
         for (const auto& [key, member] : members) {
             w.key(key);
@@ -37,7 +41,7 @@ void writeCanonical(json::Writer& w, Element value, int depth = 0)
     }
     case simdjson::dom::element_type::ARRAY:
         w.beginArray();
-        for (const Element item : value.get_array().value()) writeCanonical(w, item, depth + 1);
+        for (const Element item : arrayOf(value)) writeCanonical(w, item, depth + 1);
         w.endArray();
         break;
     case simdjson::dom::element_type::STRING: w.str(value.get_string().value()); break;
@@ -79,7 +83,7 @@ bool validModel(Element model)
     const auto entries = member(model, "entries");
     if (!entries || !entries->is_object()) return false;
     std::size_t count = 0;
-    for (const auto field : entries->get_object().value()) {
+    for (const auto field : objectOf(*entries)) {
         std::string_view value;
         if (++count > 128 || !validCatalogId(field.key) || field.value.get_string().get(value) || value.size() > 256) return false;
     }
@@ -125,7 +129,7 @@ struct Closure
             }
         }
         if (const auto layers = member(node, "layers"); layers && layers->is_array()) {
-            for (const Element layer : layers->get_array().value()) {
+            for (const Element layer : arrayOf(*layers)) {
                 for (const std::string_view side : {"expression", "exclude"}) {
                     if (const auto child = member(layer, side)) {
                         if (auto walked = walk(*child, depth + 1); !walked) return walked;
@@ -192,7 +196,7 @@ std::expected<CatalogDefinition, CatalogRefusal> catalogDefinition(std::string_v
         const auto tags = member(input, "tags");
         if (!tags || !tags->is_array()) return bad("invalid tags");
         std::set<std::string> wanted;
-        for (const Element tag : tags->get_array().value()) {
+        for (const Element tag : arrayOf(*tags)) {
             std::string_view value;
             if (tag.get_string().get(value) || !validCatalogId(value) || wanted.size() >= 32) return bad("invalid tags");
             wanted.insert(std::string(value));
@@ -257,7 +261,7 @@ bool registerViewCatalogReducers(ReducerRegistry& registry)
 
         std::map<std::string, CatalogDefinition, std::less<>> given;   // by revision, as computed here
         if (const auto definitions = member(payload, "definitions"); definitions && definitions->is_array()) {
-            for (const Element item : definitions->get_array().value()) {
+            for (const Element item : arrayOf(*definitions)) {
                 auto read = catalogDefinition(canonical(item));
                 if (read) given.insert_or_assign(read->revision, std::move(*read));
             }
@@ -268,7 +272,7 @@ bool registerViewCatalogReducers(ReducerRegistry& registry)
         std::optional<std::vector<std::string>> readers;
         if (const auto listed = member(payload, "readers"); listed && listed->is_array()) {
             readers.emplace();
-            for (const Element reader : listed->get_array().value()) {
+            for (const Element reader : arrayOf(*listed)) {
                 std::string_view value;
                 if (!reader.get_string().get(value)) readers->push_back(std::string(value));
             }
@@ -285,7 +289,7 @@ bool registerViewCatalogReducers(ReducerRegistry& registry)
         head(e.subject, revision, previous);
         // Dependencies installed with it, under ids never published before.
         if (const auto linked = member(payload, "linked"); linked && linked->is_array()) {
-            for (const Element item : linked->get_array().value()) {
+            for (const Element item : arrayOf(*linked)) {
                 std::string_view id;
                 if (item.get_string().get(id)) continue;
                 for (const auto& [now, definition] : given) {
