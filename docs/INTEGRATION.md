@@ -30,6 +30,11 @@ custom provider can implement the one-argument `outline` and opt into the richer
 archive offered before no longer opens. `changes`, `state`, `document` and `transcript` take `pin`, and the last page of `changes` carries the pin of
 its cut. `ScopedLayerProjection` is unchanged. JavaScript: `pinnedProvider(provider, pin)`.
 
+## Presence
+
+Additive: `presence.hpp` (`PresenceTable`), `liveClaims`, `kPresenceKind` and `isEphemeral`. **Behaviour change:** `Store::append` and `merge` drop an
+ephemeral event (`presence@1`) without counting it.
+
 ## Sessions: pins name texts
 
 `Pin` is now `{texts: path -> {textId, revision}}`: `base`, `overrides`, `sealed` and `revisionOf` are gone (`revisionAtPin`, `pin.texts`). `Position`

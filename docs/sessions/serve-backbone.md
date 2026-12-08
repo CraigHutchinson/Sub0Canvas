@@ -19,7 +19,7 @@ The bridge only forwards (stdio is the worker's contract; HTTP is the bridge unt
 
 `serve` answers `session-1`, `query-1`, `review-1` and `canvas-event-provider-1` (with durable [pins](../QUERY.md#pins)) ([the server](../QUERY.md#the-server-and-its-sessions)); its views are
 of a commit or of the [worktree](../GIT_SOURCE.md#the-worktree-view), and `--as` names who may change things. The library's session layer is not hosted
-(`session.hpp`, `view.hpp`: pinned views with pending edits, quotas, `view.put@1`, `PresenceProvider`): S7 needs its presence half. `sub0canvas review`
+(`session.hpp`, `view.hpp`: pinned views with pending edits, quotas, `view.put@1`). `sub0canvas review`
 still opens the log itself rather than forwarding to a running server; the log's lock keeps the two consistent. Build the final shape, and delete what
 each step replaces. A step may break the viewer on its branch; what merges is whole.
 
@@ -31,7 +31,6 @@ is open.
 
 | # | step | the check that proves it |
 |---|---|---|
-| S7 | **Presence (FD10)**: a pure `lib/src/presence.cpp` table implementing `PresenceProvider`, entries with a time to live of at most 30 s, withdrawn with their session; peers are presence and live claims. `presence@1` is ephemeral: `Store::append` and `merge` refuse it. `session-1 presence` and `peers` | `test_views_sessions`, `test_store`, `test_serve` |
 | S8 | **The saved-view catalog moves (VC9)**: `view.catalog@1` store events with a C++ reducer (`lib/src/view_catalog.cpp`), served with the envelope's `at` and `field` and `frontier-1` cursors; published heads in the shared store, drafts in the local one. **Delete** `tools/view-catalog.mjs` and the catalog half of `tools/saved-views.mjs` | `test_view_catalog`; the lab's node test over `/rpc` |
 
 Each step updates the design page it changes, and lists a breaking public change in [INTEGRATION.md](../INTEGRATION.md).
@@ -45,4 +44,4 @@ files listed for deletion are gone; the BACKLOG's item 1 and [viewer consolidati
 
 The owner's standing rules (AGENTS.md). The library does no I/O: `serve` does. Spending commands exist only in Sub0Squad, whose adoption is parked: the gate's
 spend class is proved by `test_command_gate`, and no host offers one. The idempotency clause (`requestId`, digest, `replayed`) is owed to Fabric's
-`CONTRACTS.md`. Presence needs no Fabric W4; delivery faster than polling does.
+`CONTRACTS.md`. Delivery faster than polling needs Fabric W4.

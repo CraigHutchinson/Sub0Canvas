@@ -744,6 +744,7 @@ void Store::countIfConflicting(const Event& e)
 
 bool Store::append(const Event& e)
 {
+    if (isEphemeral(e.kind)) return false;
     if (seen_.contains(e.writer, e.lamport)) { countIfConflicting(e); return false; }
     if (afterHead(e)) {
         accept(e);
@@ -761,6 +762,7 @@ bool Store::append(const Event& e)
 void Store::merge(std::vector<Event> batch)
 {
     const auto before = [](const Event& a, const Event& b) { return eventOrder(a, b) < 0; };
+    std::erase_if(batch, [](const Event& e) { return isEphemeral(e.kind); });
     std::stable_sort(batch.begin(), batch.end(), before);
     // The first delivery of a writer and lamport wins (the sort is stable); a later one that differs is counted, never folded.
     batch.erase(std::unique(batch.begin(), batch.end(), [&](const Event& a, const Event& b) {

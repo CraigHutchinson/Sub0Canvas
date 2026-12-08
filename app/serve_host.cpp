@@ -7,6 +7,7 @@
 #include "sub0canvas/review_commands.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <format>
 #include <random>
 
@@ -15,7 +16,7 @@ namespace {
 
 using envelope::Failure;
 
-constexpr std::string_view kSessionOps = "open, close, view.open, view.close, fold, commands, prepare, edit";
+constexpr std::string_view kSessionOps = "open, close, view.open, view.close, fold, commands, prepare, edit, presence, peers";
 /// The members of a command request that name the asking, not what is asked: they are left out of its digest.
 constexpr std::string_view kAsking[] = {"id", "requestId", "confirmation", "session", "view"};
 constexpr std::size_t kMaxChanges = 256;
@@ -77,6 +78,7 @@ struct ServeHost::Request : envelope::Common
 {
     std::string session, view, repo, pin, backend, request, source, command, requestId, confirmation;
     app::EditAsked edit;
+    std::int64_t from = 0, to = 0, ttl = PresenceTable::kMaxTtl;   ///< of `presence`
 };
 
 ServeHost::ServeHost(ServeOptions options)
@@ -119,6 +121,9 @@ std::string ServeHost::handle(std::string_view line)
             else if (key == "path") r.edit.path = envelope::stringValue(v, key);
             else if (key == "base") r.edit.base = textIdOf(v);
             else if (key == "ops") r.edit.changes = changesOf(v);
+            else if (key == "from") r.from = envelope::wholeValue(v, key);
+            else if (key == "to") r.to = envelope::wholeValue(v, key);
+            else if (key == "ttl") r.ttl = envelope::wholeValue(v, key);
             else return false;
             return true;
         });
@@ -151,6 +156,7 @@ std::list<ServeHost::View>::iterator ServeHost::useView(const Request& request)
 void ServeHost::closeSession(const std::string& id)
 {
     views_.remove_if([&](const View& v) { return v.session == id; });
+    for (auto& [repo, table] : presence_) table.withdraw(id);
     sessions_.remove(id);
 }
 
@@ -185,6 +191,52 @@ std::string ServeHost::reviewRequest(const Request& r, std::string_view line)
     const auto response = app::reviewRequest({view->repo, options_.document, options_.actor, false, options_.clock}, line);
     if (!response) throw Failure{"not-available", "", response.error()};
     return *response;
+}
+
+Instant ServeHost::now() const
+{
+    if (options_.clock) return options_.clock();
+    return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+}
+
+std::string ServeHost::presenceRequest(const Request& r)
+{
+    const auto view = useView(r);
+    if (options_.actor.empty()) throw Failure{"not-offered", "op", "this server was started for nobody: serve --as person/<name>"};
+    const std::string& path = r.edit.path;
+    if (!path.empty() && !BrowseSession::validPath(path)) throw Failure{"bad-request", "path", "a file path from the repository's root"};
+    PresenceTable& table = presence_[view->repo];
+    const Instant at = now();
+    json::Writer w;
+    envelope::open(w, kSessionSchema, r);
+    if (r.op == "presence") {
+        constexpr std::int64_t kLast = 1 << 30;
+        if (r.from < 0 || r.from > kLast || r.to < 0 || r.to > kLast || (r.to != 0 && r.to < r.from))
+            throw Failure{"bad-request", "from", "lines from 1, or neither for the whole file"};
+        if (path.empty()) table.withdraw(r.session);
+        else w.kv("expires", static_cast<std::int64_t>(table.put(r.session, {{{}, options_.actor}, path, static_cast<int>(r.from), static_cast<int>(r.to)}, r.ttl, at)));
+    } else {
+        const auto claims = app::liveClaimsOf({view->repo, options_.document, options_.actor, false, options_.clock}, at);
+        if (!claims) throw Failure{"not-available", "", claims.error()};
+        w.key("peers").beginArray();
+        for (const PresenceEntry& entry : table.others(r.session, at)) {
+            if (!path.empty() && entry.path != path) continue;
+            w.beginObject().kv("actor", entry.actor.writer).kv("source", "presence").kv("path", entry.path);
+            if (entry.from != 0) w.kv("from", entry.from).kv("to", entry.to == 0 ? entry.from : entry.to);
+            w.kv("expires", static_cast<std::int64_t>(entry.expires)).endObject();
+        }
+        for (const Claim& claim : *claims) {
+            const std::string in = claim.kind == TargetKind::file ? claim.target : claim.kind == TargetKind::region
+                ? claim.target.substr(0, claim.target.find('#')) : claim.path;
+            if (claim.holder.writer == options_.actor || (!path.empty() && in != path)) continue;
+            w.beginObject().kv("actor", claim.holder.writer).kv("source", "claim").kv("kind", targetKindName(claim.kind)).kv("target", claim.target);
+            if (!in.empty()) w.kv("path", in);
+            w.kv("mode", claim.mode).kv("expires", static_cast<std::int64_t>(claim.expires)).endObject();
+        }
+        w.endArray();
+    }
+    envelope::close(w, r, true);
+    return w.take();
 }
 
 std::string ServeHost::commandRequest(Request& r, std::string_view line)
@@ -302,6 +354,7 @@ std::string ServeHost::sessionRequest(Request& r, std::string_view line)
         return finish();
     }
     if (r.op == "commands" || r.op == "prepare" || r.op == "edit") return commandRequest(r, line);
+    if (r.op == "presence" || r.op == "peers") return presenceRequest(r);
     if (r.op == "fold") {
         if (r.request.empty()) throw Failure{"bad-request", "request", "required: the folding request"};
         auto folded = foldToolJson(r.request);

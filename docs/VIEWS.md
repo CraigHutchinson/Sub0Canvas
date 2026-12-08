@@ -1,6 +1,6 @@
 # Canvas view definitions and sessions
 
-Status: partly built (2026-11-24); section 8's channel and presence are not. This is the one home for the idea; the mechanisms it rests on are described
+Status: partly built (2026-12-07); section 8's channel and section 7's peer patches are not. This is the one home for the idea; the mechanisms it rests on are described
 where they are built and are linked, not copied.
 
 The owner's idea (2026-11-24, verbatim): "a canvas view/observer could be pinned or unpinned. A pinned view is at a base revision for consistent editing
@@ -154,8 +154,10 @@ without changing it.
   time-to-live) carried on the unpinned channel only; two overlapping pending patches are shown as a conflict view before either commits, and a soft claim (presence) can be promoted to a hard
   claim (B3) by a policy. Pinned views see peers only when they opt in, because peers change what the view means.
 * **First version**: sessions with their views, isolation and quotas, durable view state, per-session cursors, and `since`; no presence, no peer patches.
+* **Presence is built** (`presence.hpp`: `PresenceTable`, a `PresenceProvider` over lines of a file, at most 30 s) and `serve` answers it with live claims
+  ([QUERY.md](QUERY.md#the-server-and-its-sessions)). Pending patches in presence, the conflict view and promoting presence to a claim are not.
 * **Extension points** (each an interface with one implementation first): `ViewStore` (where views persist), `ScratchLayer` (the overlay), `SessionPolicy` (quotas, expiry, capabilities; data),
-  `PresenceProvider` (peers; none at first), `ConflictView` (how overlapping patches render; none at first), `Compactor` (how `compacted` merges; by block at first).
+  `PresenceProvider` (peers; `PresenceTable`), `ConflictView` (how overlapping patches render; none at first), `Compactor` (how `compacted` merges; by block at first).
 
 Requirements this adds (to be numbered with R-PIN-1..9 when promoted into REQUIREMENTS.md): a session is the only holder of views; one session cannot read another's pending edits; a resumed
 session has the same views and positions it had; quotas refuse with a structured error naming the limit; presence never reaches the durable log.
@@ -190,8 +192,8 @@ Files: `lib/include/sub0canvas/view.hpp` and `session.hpp`, `lib/src/view.cpp` a
   required capabilities, touch granularity as JSON); expiry compares numbers (`idleTtl`, `sweep(now)`, `attach(.., now)`).
 * **Costs and limits to know.** `currentPosition` and `makeDelta` scan the canvas's paths, so a whole-canvas scope should be narrowed by path prefixes at scale; `Canvas::textAt`
   returns copies; an atomic `land` over several base revisions copies the canvas (so does `applyReply`'s all-or-nothing); the caller keeps its `BlockIndex` fed, and `advance` resolves held anchors against
-  the index as it stands (the session's own landed lines are not yet in it). The channel (R-PIN-8) and presence (R-PIN-13) are not built; `openChannel` refuses a pinned view naming the pin.
-* **Limits left.** Need design: the canvas-path scan in `currentPosition` and `makeDelta` (a per-scope change index), `Canvas::textAt` copies, the canvas copy on atomic land (a canvas undo), the workspace feeding the `BlockIndex`, paging inside a form, the channel (R-PIN-8, with Fabric W4), presence and peer patches (R-PIN-13).
+  the index as it stands (the session's own landed lines are not yet in it). The channel (R-PIN-8) and peer patches (R-PIN-13) are not built; `openChannel` refuses a pinned view naming the pin.
+* **Limits left.** Need design: the canvas-path scan in `currentPosition` and `makeDelta` (a per-scope change index), `Canvas::textAt` copies, the canvas copy on atomic land (a canvas undo), the workspace feeding the `BlockIndex`, paging inside a form, the channel (R-PIN-8, with Fabric W4), peer patches (R-PIN-13).
 
 ## 9. Saved definitions, composition, and catalog review
 

@@ -141,4 +141,17 @@ std::expected<std::string, std::string> lineAnchor(const std::string& repo, cons
     return sourceAnchorJson(anchor);
 }
 
+std::expected<std::vector<Claim>, std::string> liveClaimsOf(const ReviewHost& host, Instant now)
+{
+    auto document = GitRefDocument::open(host.repo, host.document);
+    if (!document) return std::unexpected(document.error());
+    auto events = document->replay();
+    if (!events) return std::unexpected(events.error());
+    StoreOptions options;
+    (void)registerClaimReducers(options.registry);
+    Store store(std::move(options));
+    store.merge(std::move(*events));
+    return liveClaims(store, now);
+}
+
 }  // namespace sub0canvas::app

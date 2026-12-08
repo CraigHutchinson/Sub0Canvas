@@ -194,6 +194,61 @@ int main(int argc, char** argv)
     CHECK_HAS(nobody.edit("scenario-edit-0012", replacing("docs/X.md", now, "Prose.", "0")), R"("code":"not-offered")");
     CHECK_HAS(nobody.ask("review-1", R"("op":"list")"), R"("code":"not-offered")");
 
+    // presence: who else is looking, by session; claims in the log count too; both end
+    {
+        // two sessions of one server: this one, and another
+        const std::string mine = owner.session, myView = owner.view;
+        owner.session = member(owner.host.handle(R"({"schema":"session-1","op":"open"})"), "session");
+        owner.view = owner.open("worktree");
+        const std::string theirs = owner.session, theirView = owner.view;
+        const auto as = [&](bool other) {
+            owner.session = other ? theirs : mine;
+            owner.view = other ? theirView : myView;
+        };
+        as(false);
+        CHECK_HAS(owner.ask("session-1", R"("op":"presence","path":"docs/X.md","from":3,"to":5,"ttl":600)"),
+                  std::format(R"("expires":{})", clock + 30));
+        CHECK_HAS(owner.ask("session-1", R"("op":"peers")"), R"("peers":[])");   // not oneself
+        as(true);
+        CHECK_HAS(owner.ask("session-1", R"("op":"peers","path":"docs/X.md")"),
+                  std::format(R"("peers":[{{"actor":"person/owner","source":"presence","path":"docs/X.md","from":3,"to":5,"expires":{}}}])", clock + 30));
+        CHECK_HAS(owner.ask("session-1", R"("op":"peers","path":"other.md")"), R"("peers":[])");
+        as(false);
+        CHECK_HAS(owner.ask("session-1", R"("op":"presence")"), R"("ok":true)");
+        as(true);
+        CHECK_HAS(owner.ask("session-1", R"("op":"peers")"), R"("peers":[])");
+        CHECK_HAS(owner.ask("session-1", R"("op":"presence","path":"../x")"), R"("code":"bad-request","field":"path")");
+        CHECK_HAS(nobody.ask("session-1", R"("op":"peers")"), R"("code":"not-offered")");
+
+        auto document = app::GitRefDocument::open(repo.path(), {});
+        CHECK(document.has_value());
+        if (!document) return finish();
+        const auto writer = document->writer("agent/b");
+        auto events = document->replay();
+        CHECK(writer.has_value() && events.has_value());
+        if (!writer || !events) return finish();
+        MemoryLog batch;
+        StoreOptions options;
+        options.writer = *writer;
+        options.sink = &batch;
+        (void)registerClaimReducers(options.registry);
+        Store store(std::move(options));
+        store.merge(std::move(*events));
+        const auto taken = takeClaim(store, ClaimPolicy::standard(), *writer, ClaimRequest{TargetKind::file, "docs/X.md", {}, "write", 60}, clock);
+        CHECK(taken.has_value() && document->append(*writer, batch.events(), false).has_value());
+        CHECK_HAS(owner.ask("session-1", R"("op":"peers","path":"docs/X.md")"),
+                  std::format(R"({{"actor":"agent/b","source":"claim","kind":"file","target":"docs/X.md","path":"docs/X.md","mode":"write","expires":{}}})", clock + 60));
+        (void)owner.ask("session-1", R"("op":"presence","path":"docs/X.md")");
+        clock += 61;
+        as(false);
+        CHECK_HAS(owner.ask("session-1", R"("op":"peers")"), R"("peers":[])");   // both have ended
+        as(true);
+        (void)owner.ask("session-1", R"("op":"presence","path":"docs/X.md")");
+        CHECK_HAS(owner.ask("session-1", R"("op":"close")"), R"("ok":true)");
+        as(false);
+        CHECK_HAS(owner.ask("session-1", R"("op":"peers")"), R"("peers":[])");   // gone with its session
+    }
+
     // under the editor: the file changes between the record and the write, or the process ends there
     {
         int names = 0;

@@ -2,8 +2,11 @@
 // `review-1` against a repository's git-ref log (docs/AGENT_REVIEW.md): what the command line and `serve` both do with one request.
 #include "sub0canvas/claims.hpp"   // Instant
 
+#include "sub0canvas/claims.hpp"
+
 #include <expected>
 #include <functional>
+#include <vector>
 #include <string>
 #include <string_view>
 
@@ -24,5 +27,8 @@ struct ReviewHost
 
 /// Line `line` of the committed, unchanged file `path` as the `anchor` object of a request, or why it cannot be one: an anchor names a commit.
 [[nodiscard]] std::expected<std::string, std::string> lineAnchor(const std::string& repo, const std::string& path, int line);
+
+/// The claims of the review log that are live at `now`.
+[[nodiscard]] std::expected<std::vector<Claim>, std::string> liveClaimsOf(const ReviewHost& host, Instant now);
 
 }  // namespace sub0canvas::app

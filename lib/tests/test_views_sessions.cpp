@@ -2,6 +2,7 @@
 // The expected values are written by hand from the requirements: the text of each revision, which lines each actor changed, which edit lands and which is refused
 // and naming whom, the exact bytes of every refresh form on a hand-built delta, never read back from the code under test.
 #include "sub0platform/testing/check.hpp"
+#include "sub0canvas/presence.hpp"
 #include "sub0canvas/anchor.hpp"
 #include "sub0canvas/body_store.hpp"
 #include "sub0canvas/canvas_events.hpp"
@@ -864,6 +865,34 @@ int main()
         MemoryBodyStore empty;
         Canvas lost;
         CHECK(replayEdits(lost, broken, empty).error().find(contentId(kT2)) != std::string::npos);
+    }
+
+    {   // presence: each session's last word, for at most 30 s, gone with the session, and never in a store
+        Instant clock = 100;
+        PresenceTable table([&] { return clock; });
+        const WriterId bob{"t", "bob"}, carol{"t", "carol"};
+        CHECK_EQ(table.put("s1", {bob, "a.cpp", 2, 4}, 600, clock), Instant{130});
+        (void)table.put("s2", {carol, "docs/b.md"}, 5, clock);
+        (void)table.put("s2", {carol, "docs/c.md"}, 5, clock);
+        CHECK_EQ(table.others("s1", clock).size(), std::size_t{1});
+        ViewRecord view;
+        view.session = "s3";
+        CHECK_EQ(table.peers(view).size(), std::size_t{2});
+        view.scope.paths = {"docs/"};
+        const auto inDocs = table.peers(view);
+        CHECK(inDocs.size() == 1 && inDocs.front().actor == carol && inDocs.front().path == "docs/c.md");
+        clock = 105;
+        CHECK(table.peers(view).empty());
+        CHECK(table.others("s1", clock).empty());
+        table.withdraw("s1");
+        CHECK(table.others("s2", clock).empty());
+
+        Event presence{std::string(kPresenceKind), bob, 1, "a.cpp", {}, "{}", {}};
+        Store store;
+        CHECK(!store.append(presence));
+        store.merge({presence});
+        CHECK(store.events().empty());
+        CHECK_EQ(store.conflicts(), std::size_t{0});
     }
 
     return finish();

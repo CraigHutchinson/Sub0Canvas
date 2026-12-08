@@ -354,9 +354,14 @@ server reads and changes nothing, and answers a command and a review `not-offere
 | `view.close` | `session`, `view` | |
 | `close` | `session` | its views close with it |
 | `fold` | `request`: one folding request ([FOLDING.md](FOLDING.md)) | `result`. Reads and writes no files; needs no session |
+| `presence` | `session`, `view`, and where this session is: `path`, optionally `from`, `to` (lines) and `ttl` (seconds, at most 30). No `path`: nowhere | `expires` |
+| `peers` | `session`, `view`, optionally `path` | `peers`: each `{actor, source, path, expires}`; `source` `presence` (another session of this server, with `from` and `to` when it gave lines) or `claim` (a live [claim](BACKBONE.md) in the review log by another actor, with `kind`, `target`, `mode`) |
 | `commands` | `session` | `commands`: each `{id, schema, op, class, confirm: {title, show}, available}` |
 | `prepare` | `session`, `view`, `command`, `requestId`, `request` (the request about to be made) | `confirmation`, `expires`, `summary: {title, show}` ([AUTHORING.md](AUTHORING.md) section 3) |
 | `edit` | `session`, `view` (of the worktree), `requestId`, `confirmation`, `path`, `base: {textId}`, `ops` | `at`, `path`, `textId`, `rebased`, `event: {writer, lamport}` |
+
+Presence is what each session last said, held in the server's memory: it ends after its time to live or with its session, and is never an event of a log
+(a store takes no `presence@1`). It reaches the sessions of one server; claims are how an actor elsewhere is seen. Both need a server started `--as`.
 
 `edit` changes one file of the worktree. `base` is the `textId` the client read. `ops` are all of one kind: `{op: "replaceLines", from, to, with}`
 (lines of the base text; `to` one below `from` inserts) or `{op: "replaceText", quote, with}` (a text that occurs once). When the file has changed since
