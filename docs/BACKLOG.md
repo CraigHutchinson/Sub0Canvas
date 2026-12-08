@@ -118,7 +118,8 @@ exact lookup path and defer it until similarity results show where it would help
 **The backbone is not complete until a timing baseline is recorded and three performance and optimization passes are done** (owner, 2026-12-08). The passes run
 one after another, each over what the one before left.
 
-Pass 1 is closed ([SCALE.md](SCALE.md) section 6.6). Pass 2 is under way: [sessions/perf-pass-2-notes.md](sessions/perf-pass-2-notes.md).
+Pass 1 is closed ([SCALE.md](SCALE.md) section 6.6). The work of passes 2 and 3 is done, and what each left is in
+[sessions/perf-pass-2-notes.md](sessions/perf-pass-2-notes.md) and [sessions/perf-pass-3-notes.md](sessions/perf-pass-3-notes.md) for the owner.
 
 ### The baseline
 
