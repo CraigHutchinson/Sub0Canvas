@@ -1,7 +1,7 @@
 #pragma once
 /// @file loop.hpp
 /// The mock squad's reference loop (docs/MOCK_SQUAD.md section 1): the squad's canvas loop reduced to what touches the library, on the PUBLIC API only, in
-/// the order the squad uses it. A scripted model sends replies; each reply goes through the stream guard (`detectRunaway`, `detectEditOverrun`), the
+/// the order the squad uses it. A scripted model sends replies; each reply goes through the stream guard (`RunawayGuard`, `EditOverrunGuard`), the
 /// continuation rules (`cutOffInsideEdit`, `continuationPrompt`, `joinContinuation`, `completeCutFile`), the reads (`answerRead`, `layerDetail`), the parse
 /// and application of the transaction (`parseCanvasReply`, `applyReply`, with `ApplyOptions::baseRevision` for an author holding a stale revision), the compile check, the
 /// commit, the gate, `revertTo` when a revision is worse, and the verdict through `BlockIndex`, `parseIssues`, `layerSummary`, `layerInline`, `layerFocus`.

@@ -298,6 +298,11 @@ No function, type or behaviour is removed, and output is byte for byte the same.
 * `app/review_host.hpp`: `liveClaimsOf` is gone. Keep a `ClaimReader` and ask it; it replays only what the review log gained since.
 * `Canvas::apply`: a line an edit adds takes the ending of the file's text at that place, so a CRLF file stays CRLF. It used to get LF.
 
+## Next release: stream guards that keep their place (2026-12-08)
+
+`RunawayGuard` and `EditOverrunGuard` (`turn_control.hpp`) take each streamed piece once and answer what `detectRunaway` and `detectEditOverrun` answer for
+everything taken. A caller that runs those functions on the growing reply pays the square of its length; the functions stay, for a whole reply.
+
 ## Next release breaking: git is started without a shell (2026-12-08)
 
 * `app/git_source.hpp`: `runGit` takes the arguments as a list and the input as bytes, not a command string and a file. `pathspecArgs` returns a list.
