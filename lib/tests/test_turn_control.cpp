@@ -179,22 +179,22 @@ int main()
         CHECK(!looping.detail.empty());
         CHECK(detectRunaway(echo, {}).detail.empty());
         // R-TURN-7: endsInsideBlock: a half-written function is open, a closed one is not; braces in strings, characters and comments are ignored.
-        CHECK(endsInsideBlock("int a() {\n    if (x) {\n        return 1;\n"));
-        CHECK(!endsInsideBlock("int a() {\n    return 1;\n}\n"));
-        CHECK(!endsInsideBlock("int a() {\n    return 1;   // {{{\n}\n"));
-        CHECK(!endsInsideBlock("const char* s = \"{\";\nchar c = '{';\nchar q = '\'';\n"));
-        CHECK(!endsInsideBlock("/* { open\n   still { in the comment */\nint a;\n"));
-        CHECK(endsInsideBlock("int a() { /* } */\n    return 1;\n"));
-        CHECK(endsInsideBlock("int a() {\n    return 1;"));                 // an unfinished last line counts
-        CHECK(endsInsideBlock("int a() {"));
-        CHECK(!endsInsideBlock("int a() { return 1; }"));
-        CHECK(!endsInsideBlock(""));
-        CHECK(!endsInsideBlock("int a;\n// {"));                              // the unfinished line is read as the others: its comments and strings too
-        CHECK(!endsInsideBlock("/* open\n   { still the comment"));
-        CHECK(!endsInsideBlock("auto s = \"{"));
-        CHECK(endsInsideBlock("if (n > 1'000) {\n    go();\n"));              // a digit separator opens no character literal
-        CHECK(endsInsideBlock("struct S<'a> {\n    x: u8,\n"));               // nor does a lifetime
-        CHECK(!endsInsideBlock("auto c = u8'{';\n"));
+        CHECK(endsInsideBlock("a.cpp", "int a() {\n    if (x) {\n        return 1;\n"));
+        CHECK(!endsInsideBlock("a.cpp", "int a() {\n    return 1;\n}\n"));
+        CHECK(!endsInsideBlock("a.cpp", "int a() {\n    return 1;   // {{{\n}\n"));
+        CHECK(!endsInsideBlock("a.cpp", "const char* s = \"{\";\nchar c = '{';\nchar q = '\'';\n"));
+        CHECK(!endsInsideBlock("a.cpp", "/* { open\n   still { in the comment */\nint a;\n"));
+        CHECK(endsInsideBlock("a.cpp", "int a() { /* } */\n    return 1;\n"));
+        CHECK(endsInsideBlock("a.cpp", "int a() {\n    return 1;"));                 // an unfinished last line counts
+        CHECK(endsInsideBlock("a.cpp", "int a() {"));
+        CHECK(!endsInsideBlock("a.cpp", "int a() { return 1; }"));
+        CHECK(!endsInsideBlock("a.cpp", ""));
+        CHECK(!endsInsideBlock("a.cpp", "int a;\n// {"));                              // the unfinished line is read as the others: its comments and strings too
+        CHECK(!endsInsideBlock("a.cpp", "/* open\n   { still the comment"));
+        CHECK(!endsInsideBlock("a.cpp", "auto s = \"{"));
+        CHECK(endsInsideBlock("a.cpp", "if (n > 1'000) {\n    go();\n"));              // a digit separator opens no character literal
+        CHECK(endsInsideBlock("a.cpp", "struct S<'a> {\n    x: u8,\n"));               // nor does a lifetime
+        CHECK(!endsInsideBlock("a.cpp", "auto c = u8'{';\n"));
         CHECK(endsInsideBlock("a.cpp", "int a() {\n") && !endsInsideBlock("a.py", "x = {\n"));   // Python is never judged
         CHECK(!endsInsideBlock("tool", "#!/usr/bin/env python3\nx = {\n"));
     }

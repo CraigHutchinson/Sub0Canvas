@@ -233,8 +233,6 @@ FoldEchoes FoldEchoWindow::forPath(std::string_view path) const
     return out;
 }
 
-bool isPythonPath(const std::string& path) { return path.size() > 3 && path.compare(path.size() - 3, 3, ".py") == 0; }
-
 namespace {
 
 void extractRegions(const std::vector<OutlineNode>& nodes, bool all, std::vector<FoldRegion>& out)
@@ -262,22 +260,6 @@ std::vector<FoldRegion> foldRegionsOf(const Outline& outline, bool all)
 std::vector<FoldRegion> foldRegionsFor(std::string_view path, const std::string& text, bool all)
 {
     return foldRegionsOf(foldTargets(path, text), all);
-}
-
-std::vector<const FoldRegion*> matchingFoldRegions(std::span<const FoldRegion> regions, std::string_view symbol)
-{
-    if (symbol.empty()) return {};
-    std::vector<const FoldRegion*> exact, suffix;
-    for (const auto& region : regions) {
-        const std::string_view name(region.name);
-        if (name == symbol) exact.push_back(&region);
-        else if (region.leaf == symbol) suffix.push_back(&region);
-        else if (!region.leaf.empty() && symbol.ends_with(region.leaf) && name.size() > symbol.size() && name.ends_with(symbol)) {
-            const auto qualifier = name.substr(0, name.size() - symbol.size());
-            if (qualifier.ends_with("::") || qualifier.ends_with('.')) suffix.push_back(&region);
-        }
-    }
-    return exact.empty() ? std::move(suffix) : std::move(exact);
 }
 
 std::string foldedViewFor(std::string_view path, const std::string& text, const std::vector<int>& focus, std::size_t budget, FoldEchoes* echoes)

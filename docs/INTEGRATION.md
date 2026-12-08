@@ -268,3 +268,9 @@ No function, type or behaviour is removed, and output is byte for byte the same.
   object nested in another qualifies its methods (`api.nested.put`); two values of one `const` no longer share lines; and an outline's `signature` is the first
   512 bytes of its line, so a minified file reads in linear time.
 
+## Next release breaking: the old readers are removed (2026-12-08)
+
+* `isPythonPath(path)` is removed: use `defaultLanguages().detect(path, text) == "python"`.
+* `endsInsideBlock(text)` is `endsInsideBlock(path, text)`, which is false for Python.
+* `matchingFoldRegions` is removed: use `symbolTargets(outline, path, symbol)`, over the outline of `defaultLanguages().outline(path, text,
+  OutlineDetail::foldTargets)`, nested in its marker regions with `nestInMarkerRegions` to match the addresses a view prints.

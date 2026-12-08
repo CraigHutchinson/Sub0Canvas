@@ -508,8 +508,9 @@ bool cutOffInsideEdit(std::string_view reply)
     return reply.find("=== END EDIT", open) == std::string_view::npos;
 }
 
-bool endsInsideBlock(std::string_view text)
+bool endsInsideBlock(std::string_view path, std::string_view text)
 {
+    if (defaultLanguages().detect(path, text) == "python") return false;
     int depth = 0;
     bool comment = false;
     for (std::size_t at = 0; at < text.size();) {   // an unfinished last line counts too
@@ -518,11 +519,6 @@ bool endsInsideBlock(std::string_view text)
         at = end + 1;
     }
     return depth > 0;
-}
-
-bool endsInsideBlock(std::string_view path, std::string_view text)
-{
-    return defaultLanguages().detect(path, text) != "python" && endsInsideBlock(text);
 }
 
 std::string finishRolledBackFile(std::string_view kept, std::string_view next,

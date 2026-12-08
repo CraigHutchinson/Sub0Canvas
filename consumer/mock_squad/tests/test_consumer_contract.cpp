@@ -371,7 +371,7 @@ const std::vector<Row> kRows = {
      "continuationText belongs to llm_agent's prefill path, which the loop does not mirror (MOCK_SQUAD.md section 6)"},
     {"`expandSkeleton`", {}, "the fork and contract paths are not part of the canvas loop; MS4 built the claims of two actors, not the fork executor"},
     {"`foldedView`", {}, "the folded view the next message carries is not built by the MS0 loop (it would be asserted only by the writer's own bytes)"},
-    {"19 calls of `isPythonPath`", {"isPythonPath"}, ""},
+    {"the language of a file", {"Languages::detect"}, ""},
     {"the adaptive threshold", {}, "squad policy, not library behaviour: it is a field of LoopPolicy (issueMode, adaptiveIssues), not a row to cover"},
 };
 
