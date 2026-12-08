@@ -177,6 +177,27 @@ ModelCheck check(int cases, unsigned seed)
 
 int main()
 {
+    {   // rewind returns to a mark: later revisions, log entries and files are gone, marks nest, and the canvas goes on as before
+        Canvas canvas;
+        canvas.addFile("a.cpp", "a\nb\n");
+        CHECK(canvas.replaceText("a.cpp", "c\n", "one").ok);
+        const std::string logBefore = canvas.logJson();
+        const Canvas::Mark outer = canvas.mark();
+        CHECK(canvas.replaceText("new.cpp", "n\n", "two").ok);
+        const Canvas::Mark inner = canvas.mark();
+        CHECK(canvas.replaceText("new.cpp", "m\n", "two").ok);
+        const std::string kept = canvas.textId("new.cpp", 2);
+        CHECK(canvas.replaceText("a.cpp", "d\n", "two").ok);
+        canvas.rewind(inner);
+        CHECK(canvas.text("new.cpp") == "n\n" && canvas.revision("new.cpp") == 1 && canvas.text("a.cpp") == "c\n");
+        CHECK(canvas.replaceText("new.cpp", "o\n", "two").ok);
+        CHECK(canvas.textId("new.cpp", 2) != kept);   // the id of a dropped revision is not kept for the next one
+        canvas.rewind(outer);
+        CHECK(!canvas.has("new.cpp"));
+        CHECK_EQ(canvas.logJson(), logBefore);
+        CHECK(canvas.apply({"a.cpp", 2, "one", {{CanvasOp::Kind::insertAfter, 1, 1, {}, "x\n"}}}).ok);
+        CHECK_EQ(canvas.text("a.cpp"), std::string("c\nx\n"));
+    }
     {   // E8: a whole-file revert conflicts with a stale insertion at either edge.
         for (const int line : {0, 2}) {
             Canvas canvas;

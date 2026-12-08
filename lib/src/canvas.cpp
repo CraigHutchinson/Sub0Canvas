@@ -47,8 +47,23 @@ std::optional<CanvasChangeSpan> CanvasLogEntry::rebase(int& first, int& last) co
     return std::nullopt;
 }
 
+void Canvas::rewind(Mark mark)
+{
+    while (log_.size() > mark.log) {   // every logged entry made one revision
+        File& file = files_.at(log_.back().path);
+        file.revisions.pop_back();
+        if (file.ids.size() > file.revisions.size()) file.ids.resize(file.revisions.size());
+        log_.pop_back();
+    }
+    while (added_.size() > mark.added) {
+        files_.erase(added_.back());
+        added_.pop_back();
+    }
+}
+
 void Canvas::addFile(const std::string& path, std::string text)
 {
+    if (!files_.contains(path)) added_.push_back(path);
     files_[path] = File{{std::move(text)}, {}};
     log_.erase(std::remove_if(log_.begin(), log_.end(), [&](const CanvasLogEntry& e) { return e.path == path; }), log_.end());
 }
