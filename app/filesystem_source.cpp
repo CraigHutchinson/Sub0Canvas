@@ -1,5 +1,6 @@
 #include "filesystem_source.hpp"
 
+#include <cstdint>
 #include <fstream>
 #include <iterator>
 #include <set>
@@ -39,6 +40,21 @@ std::optional<fs::path> FileSystemSource::pathOf(std::string_view relative) cons
     const auto canonical = fs::weakly_canonical(candidate, error);
     if (error || canonical != candidate) return std::nullopt;
     return candidate;
+}
+
+FileStat FileSystemSource::stat(std::string_view relative) const
+{
+    const auto path = pathOf(relative);
+    if (!path) return {};
+    std::error_code error;
+    const auto status = fs::symlink_status(*path, error);
+    if (error) return {missing(error) ? Presence::absent : Presence::unknown};
+    if (!fs::is_regular_file(status)) return {Presence::absent};
+    const auto size = fs::file_size(*path, error);
+    if (error) return {};
+    const auto modified = fs::last_write_time(*path, error);
+    if (error) return {};
+    return {Presence::present, size, static_cast<std::int64_t>(modified.time_since_epoch().count())};
 }
 
 FileText FileSystemSource::readOne(const FileRef& ref) const

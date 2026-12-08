@@ -293,8 +293,7 @@ own piece of work, none waiting for the owner unless it says so:
 
 Not done, and each its own change.
 
-* **A second reader** for what only its own tests and use have checked: the single server and its sessions, the worktree view, and presence in the viewer.
-  Reviewed and fixed: the Git-backed source, the edit path, pins, presence on the server, the saved-view catalog and the outline providers.
+* **A committed file past what can be shown** is read whole from git before it is refused (a working tree's is not read).
 * **`src/view.js`** is over 2,000 lines; split it by pane ([block map](clean/BLOCK_MAP.md) D12).
 * **Needs another repository:** 17d and 17e (Sub0Platform's process runner and MSVC support), 18 (Sub0Perf), and listing `FileLog`'s batch append in
   Sub0Fabric's contract section 8.

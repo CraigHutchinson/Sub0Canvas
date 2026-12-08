@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <format>
 
 namespace sub0canvas::app {
 namespace {
@@ -59,7 +60,7 @@ std::optional<Status> statusOf(const std::string& repo, const std::string& root,
     if (out.head.empty() || out.head.starts_with('(')) return std::nullopt;   // `(initial)`
     const FileSystemSource files(fs::path(std::u8string(root.begin(), root.end())));
     for (const auto& [path, had] : inHead) {
-        const bool here = files.read({{kWorktreeRevision, path}}).front().presence != Presence::absent;
+        const bool here = files.stat(path).presence != Presence::absent;
         if (here) out.changed.emplace(path, had ? ChangeKind::modified : ChangeKind::added);
         else if (had) out.changed.emplace(path, ChangeKind::deleted);
     }
@@ -137,6 +138,15 @@ const WorktreeTip::State& WorktreeTip::state(std::string_view path) const
 
 bool WorktreeTip::changed(std::string_view path) const { return state(path).changed.contains(path); }
 
+std::string WorktreeTip::idOf(std::string_view path) const
+{
+    const FileStat now = files_.stat(path);
+    if (now.presence != Presence::present) return {};
+    if (now.size > kMaxShownBytes) return std::format("unread-{}-{}", now.size, now.modified);
+    const FileText read = text(path);
+    return read.presence == Presence::present ? contentId(read.text) : std::string{};
+}
+
 FileText WorktreeTip::text(std::string_view path) const { return files_.read({{kWorktreeRevision, std::string(path)}}).front(); }
 
 const std::optional<std::vector<GitEntry>>& WorktreeTip::committed(const std::string& head, const std::string& folder) const
@@ -191,10 +201,10 @@ std::optional<std::vector<GitEntry>> WorktreeTip::merged(const std::string& fold
             }
             continue;
         }
-        const FileText now = it->second == ChangeKind::deleted ? FileText::missing() : text(it->first);
-        if (now.presence == Presence::present) {
+        std::string id = it->second == ChangeKind::deleted ? std::string{} : idOf(it->first);
+        if (!id.empty()) {
             present = true;
-            entries.insert_or_assign(name, GitEntry{name, contentId(now.text), false});
+            entries.insert_or_assign(name, GitEntry{name, std::move(id), false});
         } else if (const auto at = entries.find(name); at != entries.end() && !at->second.folder) {
             entries.erase(at);
         }
@@ -219,7 +229,7 @@ std::vector<PathChange> WorktreeTip::changesIn(const Scope& scope) const
     std::map<std::string, bool, std::less<>> renamed;
     for (const auto& [path, kind] : s.changed) {
         if (kind == ChangeKind::deleted || !inScope(scope, path)) continue;
-        if (kind == ChangeKind::added && !gone.empty()) {
+        if (kind == ChangeKind::added && !gone.empty() && files_.stat(path).size <= kMaxShownBytes) {   // a larger file is not read to look for its old name
             const FileText now = text(path);
             if (const auto from = now.presence == Presence::present ? gone.find(contentId(now.text)) : gone.end(); from != gone.end()) {
                 out.push_back({ChangeKind::renamed, path, from->second, 100});

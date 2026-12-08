@@ -61,9 +61,7 @@ bool BrowseSession::refresh(std::string_view path)
 
 std::string BrowseSession::textIdOf(std::string_view path, const app::GitEntry& entry) const
 {
-    if (!tip_) return entry.oid;
-    const FileText now = tip_->text(path);
-    return now.presence == Presence::present ? contentId(now.text) : std::string{};
+    return tip_ ? tip_->idOf(path) : entry.oid;
 }
 
 bool BrowseSession::validPath(std::string_view path)
@@ -163,7 +161,7 @@ std::expected<BrowseFile, BrowseError> BrowseSession::file(std::string_view path
         // Only a listed file is read: the directory also holds ignored ones.
         if (const auto listed = entries(folder)) {
             const auto entry = std::ranges::lower_bound(*listed, name, {}, &app::GitEntry::name);
-            if (entry != listed->end() && entry->name == name && !entry->folder) text = tip_->text(path);
+            if (entry != listed->end() && entry->name == name && !entry->folder) return fileAt(path, entry->oid);
         }
     } else if (const auto* cached = cachedFolder(folder)) {
         const auto& entries = cached->entries;
@@ -183,7 +181,18 @@ std::expected<BrowseFile, BrowseError> BrowseSession::file(std::string_view path
 BrowseFile BrowseSession::fileAt(std::string_view path, const std::string& oid)
 {
     ++oidReads_;
-    if (tip_) return outlined(path, tip_->text(path));
+    if (tip_) {
+        const app::FileStat now = tip_->stat(path);
+        if (now.presence == Presence::present && now.size > kMaxFileBytes) {   // said without reading it
+            BrowseFile result;
+            result.path = path;
+            result.bytes = static_cast<std::size_t>(now.size);
+            result.textId = tip_->idOf(path);
+            result.status = BrowseFileStatus::oversized;
+            return result;
+        }
+        return outlined(path, tip_->text(path));
+    }
     return outlined(path, source_.blob(oid), oid);   // a committed blob's id is its content id: nothing to hash again
 }
 
