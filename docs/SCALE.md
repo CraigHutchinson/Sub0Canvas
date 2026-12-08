@@ -250,6 +250,15 @@ Linux, GCC 15, Release, one machine, medians of 41 requests to one `sub0canvas s
 | a `peers` request sent just after a 62 ms fold | 62 ms, 16 times the idle server's | 4.9 ms, 1.13 times ([`--workers`](QUERY.md#order-of-answers)) |
 | tree-sitter parses for the `file`, `blocks` and `fold` of one file | one an operation or more | 1 |
 
+Every folder and file of this repository through one `serve` (971 files in 167 listings: `tree`, `file`, `blocks`), on the same host: 1.6 s, 23 MiB peak
+resident, 9.3 MB received. `file` 0.40 ms at the median, 7.1 ms at the 95th percentile and 30 ms at worst; `tree` 0.40, 0.51 and 0.64 ms; `view.open`
+17 ms.
+
+| edit of one line of a 200-line file, against a copy of it (0.41 to 0.46 us) | as found | now |
+|---|---:|---:|
+| by line numbers | 5.9 us, 14 times | 0.67 us, 1.6 times |
+| by SEARCH and REPLACE | 9.4 us, 20 times | 3.3 us, 7 times |
+
 ### 6.6 Measured: the backbone's targets against their references (pass 1, 2026-12-08)
 
 Linux, GCC 15.2, Release, the host of `perf/baselines/linux-x64-amd-ryzen-9-8945hx-with-radeon-graphics-32t.json`. The rows are in `Sub0Canvas_Bench`;
