@@ -131,7 +131,7 @@ std::string ServeHost::handle(std::string_view line)
         });
         if (provider) return events(r.source).handle(line);
         if (review) return reviewRequest(r, line);
-        return query ? useView(r)->query->handle(line) : sessionRequest(r, line);
+        return query ? useView(r).query->handle(line) : sessionRequest(r, line);
     } catch (const Failure& f) {
         return refuse(f);
     } catch (const simdjson::simdjson_error& e) {
@@ -153,26 +153,50 @@ bool readRequestLine(std::istream& input, std::string& line, std::size_t maxByte
     }
 }
 
+std::string ServeHost::laneOf(std::string_view line) const
+{
+    if (line.size() > options_.maxRequestBytes) return {};   // refused unread
+    std::string schema, op, view;
+    try {
+        json::withObject(line, [&](simdjson::ondemand::object& object) {
+            for (auto field : object) {
+                const std::string_view key = json::keyOf(field);
+                std::string* into = key == "schema" ? &schema : key == "op" ? &op : key == "view" ? &view : nullptr;
+                std::string_view text;
+                if (into && !field.value().get_string().get(text)) *into = text;
+            }
+        });
+    } catch (const simdjson::simdjson_error&) {
+        return "host";   // `handle` refuses it; until then it is treated as what may change something
+    }
+    if (schema == kSessionSchema && op == "fold") return {};
+    if (schema == kQuerySchema && !view.empty()) return "view " + view;
+    return "host";
+}
+
 void ServeHost::useSession(const Request& request)
 {
+    const std::scoped_lock lock(tables_);
     const auto at = std::ranges::find(sessions_, request.session);
     if (at == sessions_.end()) throw Failure{"not-found", "session", "no such session: open one"};
     sessions_.splice(sessions_.begin(), sessions_, at);
 }
 
-std::list<ServeHost::View>::iterator ServeHost::useView(const Request& request)
+ServeHost::View ServeHost::useView(const Request& request)
 {
     useSession(request);
+    const std::scoped_lock lock(tables_);
     const auto at = std::ranges::find(views_, request.view, &View::id);
     if (at == views_.end() || at->session != request.session) throw Failure{"not-found", "view", "no such view in this session: open one"};
     views_.splice(views_.begin(), views_, at);
-    return views_.begin();
+    return views_.front();
 }
 
 void ServeHost::closeSession(const std::string& id)
 {
-    views_.remove_if([&](const View& v) { return v.session == id; });
     for (auto& [repo, table] : presence_) table.withdraw(id);
+    const std::scoped_lock lock(tables_);
+    views_.remove_if([&](const View& v) { return v.session == id; });
     sessions_.remove(id);
 }
 
@@ -224,7 +248,7 @@ std::string ServeHost::reviewRequest(const Request& r, std::string_view line)
 {
     const auto view = useView(r);
     if (options_.actor.empty()) throw Failure{"not-offered", "schema", "this server was started for nobody: serve --as person/<name>"};
-    const auto response = app::reviewRequest({view->repo, options_.document, options_.actor, false, options_.clock}, line);
+    const auto response = app::reviewRequest({view.repo, options_.document, options_.actor, false, options_.clock}, line);
     if (!response) throw Failure{"not-available", "", response.error()};
     return *response;
 }
@@ -241,7 +265,7 @@ std::string ServeHost::presenceRequest(const Request& r)
     if (options_.actor.empty()) throw Failure{"not-offered", "op", "this server was started for nobody: serve --as person/<name>"};
     const std::string& path = r.edit.path;
     if (!path.empty() && !BrowseSession::validPath(path)) throw Failure{"bad-request", "path", "a file path from the repository's root"};
-    PresenceTable& table = presence_[view->repo];
+    PresenceTable& table = presence_[view.repo];
     const Instant at = now();
     json::Writer w;
     envelope::open(w, kSessionSchema, r);
@@ -252,9 +276,9 @@ std::string ServeHost::presenceRequest(const Request& r)
         if (path.empty()) table.withdraw(r.session);
         else w.kv("expires", static_cast<std::int64_t>(table.put(r.session, {{{}, options_.actor}, path, static_cast<int>(r.from), static_cast<int>(r.to)}, r.ttl, at)));
     } else {
-        auto reader = claims_.find(view->repo);
+        auto reader = claims_.find(view.repo);
         if (reader == claims_.end())
-            reader = claims_.emplace(view->repo, app::ClaimReader({view->repo, options_.document, options_.actor, false, options_.clock})).first;
+            reader = claims_.emplace(view.repo, app::ClaimReader({view.repo, options_.document, options_.actor, false, options_.clock})).first;
         const auto claims = reader->second.live(at);
         if (!claims) w.kv("claimsProblem", claims.error());   // the sessions of this server are still known
         w.key("peers").beginArray();
@@ -297,8 +321,8 @@ std::string ServeHost::commandRequest(Request& r, std::string_view line)
     }
     const auto view = useView(r);
     if (options_.actor.empty()) throw Failure{"not-offered", "op", "this server was started for nobody: serve --as person/<name>"};
-    if (!view->worktree) throw Failure{"not-editable", "view", "a commit cannot be changed: open the worktree"};
-    app::DocumentEditor editing = editor(*view);
+    if (!view.worktree) throw Failure{"not-editable", "view", "a commit cannot be changed: open the worktree"};
+    app::DocumentEditor editing = editor(view);
     const auto refused = [](const CommandRefusal& refusal) { return Failure{refusal.code, refusal.field, refusal.message}; };
 
     if (r.op == "prepare") {
@@ -323,7 +347,7 @@ std::string ServeHost::commandRequest(Request& r, std::string_view line)
     const std::string digest = envelope::requestDigest(line, kAsking);
     const auto done = editing.edit(gate_, editing.bound(r.session, r.requestId, digest), r.confirmation, r.edit);
     if (!done) throw refused(done.error());
-    const auto head = app::runGit(view->repo, {"rev-parse", "--verify", "HEAD"});
+    const auto head = app::runGit(view.repo, {"rev-parse", "--verify", "HEAD"});
     envelope::open(w, kSessionSchema, r);
     if (head) w.key("at").beginObject().kv("revisionId", head->substr(0, head->find_first_of("\r\n"))).kvBool("worktree", true).endObject();
     json::withObject(done->result, [&](simdjson::ondemand::object& object) {
@@ -352,8 +376,19 @@ std::string ServeHost::sessionRequest(Request& r, std::string_view line)
 
     if (r.op == "open") {
         const std::string id = "s" + std::to_string(nextSession_++);
-        while (sessions_.size() >= std::max<std::size_t>(1, options_.maxSessions)) closeSession(std::string(sessions_.back()));
-        sessions_.push_front(id);
+        // Only the `host` lane opens and closes sessions, so what is least recently used is still there when it is closed.
+        for (;;) {
+            std::string oldest;
+            {
+                const std::scoped_lock lock(tables_);
+                if (sessions_.size() < std::max<std::size_t>(1, options_.maxSessions)) {
+                    sessions_.push_front(id);
+                    break;
+                }
+                oldest = sessions_.back();
+            }
+            closeSession(oldest);
+        }
         envelope::open(w, kSessionSchema, r);
         w.kv("session", id).key("repos").beginArray();
         for (const auto& [name, path] : options_.repos) w.str(name);
@@ -377,18 +412,26 @@ std::string ServeHost::sessionRequest(Request& r, std::string_view line)
         if (!opened) throw Failure{"not-available", "pin", "repository, revision or selected Git backend unavailable"};
         const std::string revision(opened->revision());
         View view{"v" + std::to_string(nextView_++), r.session, repo->second, r.pin == kWorktreeRevision,
-                  std::make_unique<BrowseQuery>(std::move(*opened), r.backend)};
-        while (views_.size() >= std::max<std::size_t>(1, options_.maxViews)) views_.pop_back();
-        views_.push_front(std::move(view));
+                  std::make_shared<BrowseQuery>(std::move(*opened), r.backend)};
+        const std::string id = view.id, hello = view.query->hello();   // before any other lane can reach it
+        {
+            const std::scoped_lock lock(tables_);
+            while (views_.size() >= std::max<std::size_t>(1, options_.maxViews)) views_.pop_back();
+            views_.push_front(std::move(view));
+        }
         envelope::open(w, kSessionSchema, r);
         w.key("at").beginObject().kv("revisionId", revision);
         if (r.pin == kWorktreeRevision) w.kvBool("worktree", true);
         w.endObject();
-        w.kv("view", views_.front().id).kvRaw("info", views_.front().query->hello());
+        w.kv("view", id).kvRaw("info", hello);
         return finish();
     }
     if (r.op == "view.close") {
-        views_.erase(useView(r));
+        const std::string closing = useView(r).id;
+        {
+            const std::scoped_lock lock(tables_);
+            views_.remove_if([&](const View& v) { return v.id == closing; });
+        }
         envelope::open(w, kSessionSchema, r);
         return finish();
     }
