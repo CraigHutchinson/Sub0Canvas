@@ -422,6 +422,8 @@ if(SUB0CANVAS_BUILD_TESTING)
   # One current account (tools/check_one_account.cmake; AGENTS.md Code style): removed symbols stay removed, a shared helper has one home, committed fixtures are in
   # the one layered-doc-1 shape, no option is unused. Quick tier.
   add_test(NAME check_one_account COMMAND ${CMAKE_COMMAND} -DREPO=${CMAKE_CURRENT_SOURCE_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_one_account.cmake)
+  # What may be tracked (tools/check_tracked_files.cmake): no stray binary or large file. Quick tier, so the pre-push hook and CI both refuse one.
+  add_test(NAME check_tracked_files COMMAND ${CMAKE_COMMAND} -DREPO=${CMAKE_CURRENT_SOURCE_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_tracked_files.cmake)
   # Module boundaries (cmake/modules.cmake, docs/MODULES.md): every file under lib/ is in one module, a module includes only what it declares, the dependencies
   # have no cycle. The link half is the sub0canvas_closure_<module> programs the build makes.
   add_test(NAME check_modules COMMAND ${CMAKE_COMMAND} -DREPO=${CMAKE_CURRENT_SOURCE_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_modules.cmake)
