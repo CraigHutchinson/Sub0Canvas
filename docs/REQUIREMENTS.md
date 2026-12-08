@@ -360,4 +360,4 @@ Checked by `test_views_sessions` (hand-written truth) unless the status says oth
 | R-PIN-10 | A session is the only holder of views; one session cannot read another's pending edits or overlays, only published state. | built | two-session isolation test |
 | R-PIN-11 | A resumed session has the same views and positions it had (pending edits are not durable). | built | resume over a replayed log |
 | R-PIN-12 | Quotas (views, pending bytes, subscriptions) refuse with a structured error naming the limit; expiry follows an injected number; identity and capabilities come from the caller. | built | quota, capability and expiry tests |
-| R-PIN-13 | Presence never reaches the durable log. | open: presence is not built (`PresenceProvider` is declared and empty) | |
+| R-PIN-13 | Presence never reaches the durable log. | built (`PresenceTable`; a store takes no `presence@1`) | the presence case of `test_views_sessions` |

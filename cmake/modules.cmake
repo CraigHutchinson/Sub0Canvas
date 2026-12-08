@@ -80,6 +80,12 @@ sub0canvas_module(store
   TEST_DEPENDS document
   BENCH "store replay" "store emit" "store putLayer" "store snapshotJson" "inbox ")
 
+sub0canvas_module(catalog
+  SOURCES view_catalog.cpp
+  HEADERS view_catalog.hpp
+  DEPENDS store content support
+  TESTS test_view_catalog)
+
 sub0canvas_module(identity
   SOURCES block_index.cpp hunks.cpp body_store.cpp
   HEADERS block_index.hpp hunks.hpp body_store.hpp block_json.hpp

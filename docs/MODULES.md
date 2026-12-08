@@ -22,6 +22,7 @@ In dependency order: a module uses only modules above it.
 | `replies` | edits, skeletons, the revisioned canvas, turn control: what a model writes | `folding`, `blocks` |
 | `log` | the event envelope, the log seam (amendment A18) and the acknowledgement frontier | `support` |
 | `store` | the state folded from events, inboxes and durable activity projections | `log`, `layers` |
+| `catalog` | the saved-view catalog: publications, access, references and changes ([VIEWS.md](VIEWS.md) section 9) | `store`, `content`, `support` |
 | `identity` | block identity over revisions (`BlockIndex`), diff hunks, content ids | `blocks` |
 | `document` | the layers as a document: the snapshot writer, the diagnostic parser, layers rendered for a model | `identity`, `layers`, `store`, `replies` |
 | `git` | parsing git's output | `source`, `support` |

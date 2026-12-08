@@ -207,7 +207,7 @@ no access to source, catalog records, or edit addresses.
 
 The Folding Lab implements this contract against its pinned worked project. `canvas-view-1` documents carry `id`, `revision`, `parent`,
 `kind` (`view` or `model`), `name`, `tags`, and `expression`. A model names a registered type and content, currently `geometry-index`.
-Canonical JSON of these application fields determines the revision digest. A reference is `{"op":"ref","id":"…","revision":"…"}`.
+The revision is the content id of the canonical JSON of these application fields (keys sorted, tags sorted and unique). A reference is `{"op":"ref","id":"…","revision":"…"}`.
 `canvas-bookmark-1` binds the sample source fingerprint, imports, accepted model revisions, and local overrides.
 Export definitions with their dependency revisions and install those definitions before restoring a bookmark on another catalog.
 The file format carries logical mounts and pinned digests. Providers resolve their own mounts and enforce access.
@@ -257,15 +257,37 @@ authorization, and resolving conflicting or historical pins through the shared a
 
 ### Publication and delivery
 
-The loopback provider serves `saved-view-1` operations at `POST /fold-lab/views`. Open returns an actor credential, session token, feed key,
-and initial authorized heads plus cursor. The actor credential may be kept across provider restarts. Subsequent commands use the session bearer token.
-`publish` and `withdraw` check the expected head. A single durable `view.catalog@1` event is both commit and notification source.
-The local event segment has one writer. Its per-writer position is masked and signed in a cursor scoped to the session. The registry is stored
-outside the checkout. Supply a dedicated directory with `SUB0CANVAS_VIEW_CATALOG` to isolate a lab or integration test.
+**The catalog** is `view_catalog.hpp`, served by `sub0canvas serve --views DIR` as `saved-view-1` over the shared envelope: `DIR` is a bare git repository of
+its own, made at the first publication. One `view.catalog@1` event is both the commit and the notification of a publication. The event's writer owns what it
+publishes. A publication for everyone is in the repository's shared refs; one with named readers is in the never-pushed ones, and a publication carries only
+definitions that are new, so it never copies one that is restricted.
+
+* Readers belong to the id: who may read it now reads all its revisions.
+* Ids are one namespace, so publishing under a taken id is refused and says no more than that.
+* A replica never receives the restricted publications, and follows the owner's next public one over them. It does not follow a withdrawal it never saw.
+* The log may come from another clone: a publication changes only its writer's ids, and installs definitions only under ids that have no head.
+
+| `op` | takes | answers |
+| --- | --- | --- |
+| `list` | `tag`, `name` (both optional) | `entries`: the readable heads |
+| `get` | `resource`, optionally `revision` | `document` |
+| `publish` | `resource`, `expected` (the head seen, or null), `document` or `withdraw: true`, optionally `dependencies`, `readers`, `preserveParent`, `seed` | `document` (null after a withdrawal) |
+| `heads` | `ids`, optionally `known` | `heads` |
+| `closure` | `expressions`, optionally `bindings`, `additions` | `references`: what each stands for to this actor; `definitions` |
+| `changes` | `ids`, `since` (a `frontier-1` text), optionally `known` | `entries`, `coalesced` |
+
+Every answer has `at.frontier`, the cursor for a later `changes`; it covers only the publications that were the actor's to know of. Refusals: `bad-request`, `not-found` (also: not yours to read), `stale-head`, `too-large`,
+`bad-cursor`. The actor is the server's `--as`. A server started `--vouched yes` instead takes each request's `actor`: only for a caller that authenticates
+its own clients, as the lab's server does; a bridge that passes a browser's bytes through never starts one.
+
+**The lab** serves its sessions at `POST /fold-lab/views` over a vouched server. Open returns an actor credential, session token, feed key, and initial
+authorized heads plus cursor. The actor credential may be kept across provider restarts. Subsequent commands use the session bearer token. A session's
+cursor is a name for such a frontier. The catalog is kept outside the checkout; supply a dedicated directory with
+`SUB0CANVAS_VIEW_CATALOG` to isolate a lab or integration test.
 
 `attach` and `watch` establish explicit and transitive subscriptions. Read changes through `changes` or the SSE feed at
 `/fold-lab/views/events`, independently of source pins. The feed coalesces intermediate publications by resource under backlog and signals
-when it does so. A replay expired from the local window returns `gone`; `heads` obtains a new cursor and the current authorized heads.
+when it does so; it is woken by publications made through the same lab server. A cursor the session does not hold returns `gone`; `heads` obtains a new one.
 `ack` advances the delivered cursor independently of accepted revisions. Pull and SSE can include a small definition delta. The exact revision pair can also be requested through `definition-delta`. Access is checked again when resolving a reference, applying a catalog change, or serving the source projection.
 
 **Review by default.** `preview` describes definition changes (including changed geometry-index keys) and effective coverage changes

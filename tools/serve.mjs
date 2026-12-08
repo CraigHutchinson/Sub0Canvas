@@ -20,7 +20,7 @@ import { existsSync } from 'node:fs';
 import { join, extname, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { json, invoke, ownOrigin, readBody, repositoryPath, run, scopedPaths, validRevision } from './local-json.mjs';
-import { savedViewRoutes } from './saved-views.mjs';
+import { catalogDirectory, savedViewRoutes } from './saved-views.mjs';
 import { foldLabRoutes } from './fold-lab.mjs';
 import { rpcRoute } from './rpc.mjs';
 import { repositories } from './repos.mjs';
@@ -82,7 +82,7 @@ async function outline(req, url, res) {
         'server-timing': 'git-outline;dur=' + (performance.now() - started).toFixed(2) }).end(result.stdout);
 }
 
-const rpc = rpcRoute(executable, events);
+const rpc = rpcRoute(executable, [...events, '--views', catalogDirectory(root)]);
 const foldLab = foldLabRoutes(root, executable);
 const savedViews = savedViewRoutes(root, executable);
 const guard = createGuard();

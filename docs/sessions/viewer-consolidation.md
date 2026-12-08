@@ -17,35 +17,31 @@ first view. Whether the cost is Git CLI process start or session work is not yet
 
 ## Left
 
-VC9 (the saved-view catalog's store) is step S8 of the [owner-process brief](serve-backbone.md), which also merges the workers below. VC10 (a typed
-edit) is built: a worktree view offers it when the server acts for someone.
+The server behind the shell is one `sub0canvas serve` ([the server](../QUERY.md#the-server-and-its-sessions)); a worktree view offers a typed edit when it acts for someone.
 
-### Remove, merge, keep, build
+Left: the removals below, and the private monorepo timings under "Done means".
+
+### Remove and keep
 
 * **Remove**:
   * README no longer points at `?bundle=/snapshot` for viewing a repository, and the route is gone: `sub0canvas snapshot` is the offline export.
   * Later, the `/outline` route. Remove it once [NATIVE_PROTOCOL.md](../NATIVE_PROTOCOL.md)'s live-delivery comparison has run or been closed. Until then, its only clients are `wasm/browser.mjs` and its test.
-* **Merge**:
-  * The native workers behind `tools/serve.mjs` (`browse`, `scope provider`, `fold --request`, `view`, `snapshot`, `history`) into one worker speaking the shared envelope. This is the first cut of `sub0canvas serve` (AUTHORING.md section 3).
-  * The saved-view catalog into the C++ and Fabric store.
 * **Keep as sample, lab or test**:
   * `fold-lab.html` and `fixtures/fold-lab/` stay a lab: the shell has the folding, the lab keeps the saved views, targets, budget and raw commands.
   * `wasm/outline.html` stays an opt-in experiment.
   * `?extension=fixture`, `fixtures/front-door/`, `fixtures/demo.js`.
   * The K0 and walk harnesses.
   * The Qt and Python viewers, owner-wanted clients of the typed browse API that share its contract suite ([desktop brief](desktop-viewers.md)).
-* **Build**:
-  * One native worker.
 
 ### Risks to live editing
 
 * **Pinned source against tip events.** A browse session pins one commit. The event provider follows a frontier, and FD11 resolves anchors against the exact
   publication. Every lazy file read must carry its publication identity, or anchors from later writes are placed on the wrong text.
-* **No single writer yet.** Browsing, folding and events go through the one `serve` process; `view` and `snapshot` are still processes per request.
+* **No single writer yet.** Browsing, folding, events and the catalog go through `serve`; the lab's `view` evaluation and `snapshot` are still processes per request.
   A `GitSource` answers one thread at a time, and `serve` answers one request at a time; serving them concurrently takes a reader per thread.
 * **Whole-document refresh.** `createProviderReader` refetches a document's whole entries when its sequence changes, so one edit costs a full snapshot.
 * **Polling.** The shell polls every second; the 50 ms budget for another actor's event needs the event channel (R-PIN-8, Fabric W4).
-* **Contracts outside Fabric.** `canvas-event-provider-1` and `saved-view-1` are defined here. Each is a migration owed to Sub0Fabric.
+* **Contracts outside Fabric.** `canvas-event-provider-1`, `session-1` and `saved-view-1` are defined here. Each is a migration owed to Sub0Fabric.
 * **Browse cost at scale.** At about 250 ms per op, two serial ops breach a click budget, and opening a file is two (`file`, then `blocks`). Measure the
   CLI and libgit2 arms and prefetch on the private monorepo.
 

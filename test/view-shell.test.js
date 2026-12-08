@@ -1480,14 +1480,20 @@ test('an archive pin link reopens the same document and an unavailable pin fails
     const receipt = '{"format":"frontier-1","writers":[]}';
     const pin = '{"publication":"archive-1","frontier":' + receipt + '}';
     const requested = [];
+    let withdrawn = false;
+    const refusedNow = () => Object.assign(new Error('The pinned cut can no longer be shown'), { code: 'not-available', field: 'pin' });
     const protocol = {
         manifest: async (options) => {
             requested.push(options.pin);
+            if (options.pin && withdrawn) throw refusedNow();
             if (options.pin && options.pin !== pin) throw Object.assign(new Error('The pinned archive is unavailable'), { code: 'gone' });
             return { pin, documents: [{ id: 'demo', sequence: 'archived-v1' }] };
         },
         document: async () => readEntries(path.join(__dirname, '..', 'fixtures', 'demo')),
-        changes: async () => ({ frontier: receipt, entries: [], next: null }),
+        changes: async (options) => {
+            if (options.pin && withdrawn) throw refusedNow();
+            return { frontier: receipt, entries: [], next: null };
+        },
         state: async () => ({ entries: [], touchIds: [] }),
     };
     const mount = (element) => browser.S0CanvasViewer.mount(element, {
@@ -1512,6 +1518,14 @@ test('an archive pin link reopens the same document and an unavailable pin fails
     assert.equal(reopened.state.turn, 1);
     assert.match(other.part('activity').textContent, /Pinned/);
     assert.deepEqual(requested, [undefined, pin]);
+    withdrawn = true;
+    await reopened.refreshProvider();
+    assert.equal(reopened.state.doc, null, 'a cut the server now refuses leaves the page');
+    assert.match(other.part('provider').textContent, /Pinned cut unavailable/);
+    withdrawn = false;
+    await reopened.refreshProvider();
+    assert.equal(reopened.state.turn, 1, 'and returns when it can be shown again');
+    requested.length = 2;
     other.part('activity').querySelector('[data-action="unpin-focus"]').click();
     await reopened.refreshProvider();
     assert.deepEqual(requested, [undefined, pin, undefined], 'unpinning a reopened cut joins the source again');
@@ -1774,6 +1788,51 @@ test('a Markdown file shows rendered on request, and a click there selects its s
     part('centre').querySelector('h2').click();
     await viewer.settled();
     assert.match(part('centre').querySelector('h2').className, /sel/);
+    viewer.destroy();
+});
+
+test('a working tree says where the reader is and shows who else is here', async () => {
+    const browser = loadViewer();
+    const { host, part } = makeHost(browser);
+    const told = [];
+    let others = [{ actor: 'agent/b', source: 'presence', path: 'a.md', from: 2, to: 3, expires: 30 },
+        { actor: 'agent/c', source: 'claim', kind: 'file', target: 'a.md', path: 'a.md', mode: 'write', expires: 60 }];
+    const viewer = browser.S0CanvasViewer.mount(host, { presenceMs: 0, repository: {
+        open: async () => ({ revisionId: 'f'.repeat(40), at: { worktree: true } }),
+        tree: async () => ({ entries: [{ name: 'a.md', kind: 'file', textId: 't' }], next: null }),
+        file: async () => ({ textId: 't', text: 'one\ntwo\nthree\n', next: null }),
+        blocks: async () => ({ textId: 't', entries: [], next: null }),
+        presence: async (where) => { told.push(where); },
+        peers: async () => others,
+    } });
+    await viewer.settled();
+    assert.equal(JSON.stringify(told), '[{}]');
+    assert.match(part('centre').textContent, /agent\/b · a\.md:2-3/);
+    assert.match(part('centre').textContent, /agent\/c · a\.md · claimed to write/);
+    others = [];
+    part('centre').querySelector('button[title="a.md"]').click();
+    await viewer.settled();
+    assert.equal(JSON.stringify(told.at(-1)), '{"path":"a.md"}');
+    assert.doesNotMatch(part('centre').textContent, /Also here/);
+    viewer.destroy();
+});
+
+test('a server started for nobody is asked for presence once', async () => {
+    const browser = loadViewer();
+    const { host, part } = makeHost(browser);
+    let asked = 0;
+    const viewer = browser.S0CanvasViewer.mount(host, { repository: {
+        open: async () => ({ revisionId: 'f'.repeat(40), at: { worktree: true } }),
+        tree: async () => ({ entries: [{ name: 'a.md', kind: 'file', textId: 't' }], next: null }),
+        file: async () => ({ textId: 't', text: 'one\n', next: null }),
+        blocks: async () => ({ textId: 't', entries: [], next: null }),
+        presence: async () => { ++asked; throw Object.assign(new Error('nobody'), { code: 'not-offered' }); },
+        peers: async () => [],
+    } });
+    await viewer.settled();
+    part('centre').querySelector('button[title="a.md"]').click();
+    await viewer.settled();
+    assert.equal(asked, 1);
     viewer.destroy();
 });
 
