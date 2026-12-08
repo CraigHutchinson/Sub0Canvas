@@ -132,17 +132,31 @@ std::string endingsOf(const std::string& base, std::string_view text)
     return out;
 }
 
+/// Takes the line ending off the end of `text`: a text that ended without one keeps ending without one.
+void dropFinalEnding(std::string& text)
+{
+    if (!text.ends_with('\n')) return;
+    text.pop_back();
+    if (text.ends_with('\r')) text.pop_back();
+}
+
 std::expected<std::string, EditRefusal> replacedLines(const std::string& base, std::vector<TextChange> changes)
 {
     const auto lines = scan::splitViews(base);
     const int count = static_cast<int>(lines.size());
     std::ranges::stable_sort(changes, {}, &TextChange::from);
+    const std::string ending = endingsOf(base, "\n");
     std::string out;
+    // Adds `piece` as a line of its own: only the base's last line can lack an ending, and it gets one when something follows it.
+    const auto add = [&](std::string_view piece) {
+        if (!out.empty() && !out.ends_with('\n')) out += ending;
+        out += piece;
+    };
     int next = 1;   // the first line of the base not yet written or replaced
     const auto keep = [&](int until) {
-        for (; next < until; ++next) {
-            out += lines[static_cast<std::size_t>(next) - 1];
-            out += '\n';
+        for (; next < until; ++next) {   // as the base has it, ending and all
+            add(lines[static_cast<std::size_t>(next) - 1]);
+            if (next < count || base.ends_with('\n')) out += '\n';
         }
     };
     for (const TextChange& change : changes) {
@@ -151,13 +165,13 @@ std::expected<std::string, EditRefusal> replacedLines(const std::string& base, s
                                               std::format("lines {}-{}: not a range of the {} lines, or it overlaps another", change.from, change.to, count)});
         keep(change.from);
         if (!change.with.empty()) {
-            out += endingsOf(base, change.with);
-            if (!out.ends_with('\n')) out += endingsOf(base, "\n");
+            add(endingsOf(base, change.with));
+            if (!out.ends_with('\n')) out += ending;
         }
         next = change.to + 1;
     }
     keep(count + 1);
-    if (!base.empty() && !base.ends_with('\n') && out.ends_with('\n')) out.pop_back();
+    if (!base.empty() && !base.ends_with('\n')) dropFinalEnding(out);
     return out;
 }
 
@@ -206,7 +220,7 @@ std::expected<EditPlan, EditRefusal> planEdit(const Canvas& canvas, const std::s
     const TxResult applied = trial.apply({path, revision, by, ops});
     if (!applied.ok) return std::unexpected(EditRefusal{"conflict", "ops", applied.error});
     plan.after = trial.text(path);
-    if (!plan.before.empty() && !plan.before.ends_with('\n') && plan.after.ends_with('\n')) plan.after.pop_back();
+    if (!plan.before.empty() && !plan.before.ends_with('\n')) dropFinalEnding(plan.after);
     plan.rebased = true;
     return plan;
 }

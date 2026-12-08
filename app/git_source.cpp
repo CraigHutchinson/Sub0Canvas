@@ -36,7 +36,14 @@ constexpr const char* kRepositoryVariables[] = {"GIT_DIR",        "GIT_WORK_TREE
 
 }  // namespace
 
-bool shellSafe(const std::string& s) { return !s.empty() && s.find_first_of("\"'`$;&|<>^%!\r\n") == std::string::npos; }
+bool shellSafe(const std::string& s)
+{
+    // A backslash last would take the closing quote with it; `sh` also makes one of two.
+#ifndef _WIN32
+    if (s.contains("\\\\")) return false;
+#endif
+    return !s.empty() && !s.ends_with('\\') && s.find_first_of("\"'`$;&|<>^%!\r\n") == std::string::npos;
+}
 
 std::expected<std::vector<FileText>, std::string> catFileBatch(const std::string& repo, const std::vector<std::string>& names)
 {

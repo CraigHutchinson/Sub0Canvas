@@ -36,10 +36,14 @@ struct EditAnswer
 {
     std::string result;      ///< the members of the answer as a JSON object: `path`, `textId`, `rebased`, `event`
     bool replayed = false;   ///< done before under this request name: nothing was done now
-    bool written = true;     ///< false: recorded, but the file changed before it could be written, and was left as it is
+    /// false: recorded, but the file changed before it could be written, and was left as it is. Of a request done before: the file no longer holds
+    /// that text.
+    bool written = true;
+    std::vector<std::string> recovered{};   ///< files whose earlier recorded edit was written by this call
 };
 
-/// Call it from one thread at a time. Several processes may edit one repository: the log's lock orders them.
+/// Call it from one thread at a time. Several processes may edit one repository: one lock of the clone orders their writes. Another program saving the
+/// file in the instant between the last look at it and the rename that replaces it is not seen.
 class DocumentEditor
 {
 public:
@@ -57,8 +61,9 @@ public:
 
 private:
     [[nodiscard]] Instant now() const;
-    /// Makes the writes that were recorded and never made, of files that still hold the text they were made from.
-    void recover(const std::string& root, const std::string& journals, const CommandReceiptsState& done) const;
+    /// Makes the writes of this log and actor that were recorded and never made, of files nothing has touched since. Returns their paths.
+    [[nodiscard]] std::vector<std::string> recover(const std::string& root, const std::string& journals, const std::string& log,
+                                                   const CommandReceiptsState& done) const;
 
     EditorOptions options_;
     std::function<void()> beforeWrite_;

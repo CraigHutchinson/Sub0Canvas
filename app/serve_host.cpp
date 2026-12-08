@@ -243,6 +243,11 @@ std::string ServeHost::commandRequest(Request& r, std::string_view line)
     });
     if (done->replayed) w.kvBool("replayed", true);
     if (!done->written) w.kvBool("written", false);
+    if (!done->recovered.empty()) {
+        w.key("recovered").beginArray();
+        for (const std::string& path : done->recovered) w.str(path);
+        w.endArray();
+    }
     return finish();
 }
 

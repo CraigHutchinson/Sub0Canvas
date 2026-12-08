@@ -227,6 +227,7 @@ function mountCanvasViewer(host, options = {}) {
                 mine.folds.clear();
                 mine.editing = null;
                 mine.saved = answer.path;
+                for (const path of answer.recovered ?? []) M.forgetContent(doc, path);
             }
         } catch (error) {
             edit.message = error.message;

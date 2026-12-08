@@ -8,6 +8,7 @@
 #include "sub0platform/testing/check.hpp"
 #include "temp_repo.hpp"
 
+#include <chrono>
 #include <filesystem>
 #include <format>
 #include <fstream>
@@ -211,6 +212,10 @@ int main(int argc, char** argv)
         const auto beaten = run("under-edit-00000001", quote("Prose.", "Verse."));
         CHECK(beaten.has_value() && !beaten->written);
         CHECK_EQ(read(file), std::string("someone else's\n"));
+        // asked again, it still says that the file does not hold what it made
+        editor.beforeWrite({});
+        const auto retried = run("under-edit-00000001", quote("someone", "anyone"));
+        CHECK(!retried.has_value() || (retried->replayed && !retried->written));
 
         std::ofstream(file, std::ios::binary) << kept;
         struct Ended {};
@@ -224,11 +229,40 @@ int main(int argc, char** argv)
         CHECK(ended);
         CHECK_EQ(read(file), kept);   // recorded, not written
         editor.beforeWrite({});
+        // another log's call leaves that journal to the log that recorded it
+        app::DocumentEditor other({repo.path(), "agent/a", "other", [&] { return clock; }});
+        const CommandAsked elsewhere = other.bound("s", "other-edit-00000001", "digest-other");
+        const auto allowed = other.prepare(gate, elsewhere);
+        CHECK(allowed.has_value());
+        const auto refusedThere = other.edit(gate, elsewhere, allowed ? allowed->name : std::string{},
+                                             app::EditAsked{"docs/X.md", contentId(kept), {{TextChange::Kind::replaceText, 0, 0, "absent", "x"}}});
+        CHECK(!refusedThere.has_value());
+        CHECK_EQ(read(file), kept);
+        // what a process that ended mid-write leaves is removed; a file of someone's own with such a name stays
+        std::ofstream(root / "docs" / "X.md.sub0canvas-0.tmp", std::ios::binary) << "";
+        std::ofstream(root / "docs" / "X.md.sub0canvas-1.tmp", std::ios::binary) << "mine\n";
         const auto next = run("under-edit-00000003", app::EditAsked{"docs/X.md", contentId(kept), {{TextChange::Kind::replaceText, 0, 0, "Much more.", "Less."}}});
         CHECK(next.has_value());
         CHECK_HAS(read(file), "Verse.");   // the earlier write was made first
         CHECK_HAS(read(file), "Less.");
+        CHECK(next.has_value() && next->recovered == std::vector<std::string>{"docs/X.md"});
+        CHECK(!fs::exists(root / "docs" / "X.md.sub0canvas-0.tmp"));
+        CHECK_EQ(read(root / "docs" / "X.md.sub0canvas-1.tmp"), std::string("mine\n"));
         CHECK(fs::is_empty(root / ".git" / "sub0canvas" / "pending"));
+
+        // a file written since, even back to the old text, is not written over by a recorded edit
+        const std::string before = read(file);
+        editor.beforeWrite([] { throw Ended{}; });
+        try {
+            (void)run("under-edit-00000004", quote("Less.", "None."));
+        } catch (const Ended&) {
+        }
+        editor.beforeWrite({});
+        std::ofstream(file, std::ios::binary) << before;
+        fs::last_write_time(file, fs::last_write_time(file) + std::chrono::seconds{2});
+        const auto later = run("under-edit-00000005", app::EditAsked{"docs/X.md", contentId(before), {{TextChange::Kind::replaceText, 0, 0, "Verse.", "Ode."}}});
+        CHECK(later.has_value() && later->recovered.empty());
+        CHECK_HAS(read(file), "Less.");
     }
     return finish();
 }

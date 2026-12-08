@@ -346,7 +346,11 @@ server reads and changes nothing, and answers a command and a review `not-offere
 `edit` changes one file of the worktree. `base` is the `textId` the client read. `ops` are all of one kind: `{op: "replaceLines", from, to, with}`
 (lines of the base text; `to` one below `from` inserts) or `{op: "replaceText", quote, with}` (a text that occurs once). When the file has changed since
 the base, the changes are carried over what changed unless they meet it. The edit is recorded in the actor's private store before the file is written
-([VIEWS.md](VIEWS.md) section 8); `written: false` says the file changed in between and was left. `replayed: true` answers a request done before. Refusals
+([VIEWS.md](VIEWS.md) section 8); `written: false` says the file changed in between and was left. `replayed: true` answers a request done before, and its
+`written: false` says the file no longer holds that text. A write recorded by a process that ended before making it is made at the actor's next edit
+in the same log, if nothing has touched the file since; `recovered` names those files. One lock of the clone orders the writes of every server; another
+program saving the file in the instant between the last look at it and the replacement is not seen, and the replacement keeps a file's permissions but not
+its owner, extended attributes or hard links. Refusals
 change nothing: the gate's (`confirmation-required`, `confirmation-stale`, `request-id-reused`, `rate-limited`), `stale-base` (a text this document does
 not know), `conflict`, `not-found` (the file, or the quote), `ambiguous-address`, `not-editable` (a commit's view, a binary or large file), `quota`.
 Creating, deleting and renaming files are not commands yet.

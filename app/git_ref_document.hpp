@@ -51,6 +51,8 @@ public:
     /// `create` false (a read) nothing is written, and a clone that has no id yet answers with an empty namespace.
     [[nodiscard]] std::expected<WriterId, std::string> writer(const std::string& actor, bool create = true);
 
+    /// The one lock of this clone for writing the files of a working tree, whoever writes and into whichever log. Take it before `lock`.
+    [[nodiscard]] std::expected<sub0platform::FileLock, std::string> lockWorktree(std::chrono::milliseconds wait = std::chrono::seconds{10}) const;
     /// The one lock for `actor` on this document, held across both stores for a read, a stamp and an append. Waits up to `wait` for another holder; the error
     /// names the lock file. The operating system releases it if the process dies.
     [[nodiscard]] std::expected<sub0platform::FileLock, std::string> lock(const std::string& actor,
