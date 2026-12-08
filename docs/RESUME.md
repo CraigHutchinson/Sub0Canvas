@@ -49,7 +49,7 @@ and layers shown inline (section 13). Requirements: R-FOLD in [REQUIREMENTS.md](
 **Backlog session of 2026-12-07 (pull requests #30 to #49).** Open review findings are gathered in one
 [table](BACKLOG.md#open-review-findings); those left there wait for a decision, a measurement or the squad. V0's code parts are built. The pinned Git source speaks
 `query-1` (VC4 and VC5); the shell reads a repository on demand and the Git browser page is gone (VC6 to VC8) and folds a file at each level (VC9). Sub0Squad adoption is parked (owner, 2026-12-07). [Cleanup rounds still wanted](BACKLOG.md#cleanup-rounds-still-wanted).
-Since then: the unreviewed code was reviewed except the outline providers, with faults fixed in turn control, review subscriptions, the Python
+Since then: the unreviewed code was reviewed (the outline providers on 2026-12-08), with faults fixed in turn control, review subscriptions, the Python
 bindings, stored item data and Markdown headings; Markdown renders in the shell; a subscription can select one writer.
 One process, `sub0canvas serve`, answers browsing, folding and events behind the bridge ([QUERY.md](QUERY.md#the-server-and-its-sessions)).
 Not built from the backbone: VC10, VC9's move and front-door FD4, FD6 and FD10 (presence), all on that process; [their one brief](sessions/serve-backbone.md) has the order.

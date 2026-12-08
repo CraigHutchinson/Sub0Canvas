@@ -5,6 +5,7 @@
 #include <tree_sitter/api.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -141,8 +142,8 @@ private:
 /// What the grammars call their strings and comments.
 inline bool quotes(std::string_view kind)
 {
-    for (const std::string_view part : {"string", "comment", "Comment", "heredoc", "text_block", "scalar", "bracket_argument", "quoted_argument",
-                                        "quoted_attribute_value", "CData"})
+    if (kind == "quoted_argument") return true;   // by name: `unquoted_argument` holds it
+    for (const std::string_view part : {"string", "comment", "Comment", "heredoc", "text_block", "scalar", "bracket_argument", "quoted_attribute_value", "CData"})
         if (kind.contains(part)) return !kind.starts_with("concatenated");   // a comment between joined strings is a comment
     return false;
 }
@@ -227,9 +228,75 @@ inline NameUse useAt(const std::vector<Ancestor>& path, std::string_view text, b
     return use;
 }
 
-/// Walks the tree once for the comments, docstrings and places `name` is written. Strings are entered, for the code interpolated in them.
-inline void readNames(const Tree& tree, std::string_view text, std::string_view name, bool foldCase, SyntaxNames& out)
+/// The names a grammar leaves inside one node, found by their text: a macro's body, an event handler, a name interpolated into a string.
+inline void readTextUses(TSNode node, std::string_view text, std::string_view name, bool foldCase, std::string_view sigil, SyntaxNames& out,
+                         bool braced = true)
 {
+    const auto word = [](char c) { return c == '_' || std::isalnum(static_cast<unsigned char>(c)) || static_cast<unsigned char>(c) >= 0x80; };
+    const auto lower = [foldCase](char c) { return foldCase && c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; };
+    const std::size_t from = ts_node_start_byte(node), to = ts_node_end_byte(node);
+    int line = lineOf(ts_node_start_point(node));
+    std::size_t lineStart = from - ts_node_start_point(node).column, counted = from;
+    for (std::size_t at = from; at + name.size() <= to; ++at) {
+        if (!std::ranges::equal(text.substr(at, name.size()), name, [&](char a, char b) { return lower(a) == lower(b); })) continue;
+        const std::size_t end = at + name.size();
+        if ((at > from && word(text[at - 1]) && word(name.front())) || (end < to && word(text[end]) && word(name.back()))) continue;
+        if (!sigil.empty()) {
+            const auto before = text.substr(from, at - from);
+            if (!before.ends_with(sigil) && !(braced && before.ends_with(std::string(sigil) + "{"))) continue;
+        }
+        for (; counted < at; ++counted)
+            if (text[counted] == '\n') {
+                ++line;
+                lineStart = counted + 1;
+            }
+        NameUse use;
+        use.line = line;
+        use.column = static_cast<int>(at - lineStart) + 1;
+        use.kind = end < to && text[end] == '(' ? NameUse::Kind::call : NameUse::Kind::reference;
+        out.uses.push_back(std::move(use));
+    }
+}
+
+/// Reads `node` for uses that are not identifier nodes; true when it has taken the whole node.
+inline bool otherUses(TSNode node, std::string_view kind, std::string_view text, std::string_view name, std::string_view language, SyntaxNames& out)
+{
+    const bool powershell = language == "powershell";
+    if (kind == "preproc_arg") {
+        readTextUses(node, text, name, false, "", out);
+        return true;
+    }
+    if (kind == "attribute" && language == "html") {
+        if (sourceOf(node, text).starts_with("on")) readTextUses(node, text, name, false, "", out);
+        return false;
+    }
+    if (powershell && (kind == "variable" || kind.starts_with("expandable_"))) {
+        const bool code = kind != "variable" && sourceOf(node, text).contains("$(");   // a `$( )` inside holds any code
+        readTextUses(node, text, name, true, code || kind == "variable" ? "" : "$", out);
+        return true;
+    }
+    // `$name` in a Kotlin string; `` holds code, which the tree reads itself.
+    if (language == "kotlin" && (kind == "string_literal" || kind == "multiline_string_literal" || kind == "line_string_literal"))
+        readTextUses(node, text, name, false, "$", out, false);
+    return false;
+}
+
+/// Whether `written` is `name`, spaces apart: `operator +` and `~ A` are written either way.
+inline bool sameSpelling(std::string_view written, std::string_view name)
+{
+    std::size_t at = 0;
+    for (const char c : written) {
+        if (c == ' ') continue;
+        while (at < name.size() && name[at] == ' ') ++at;
+        if (at == name.size() || name[at++] != c) return false;
+    }
+    return at == name.size();
+}
+
+/// Walks the tree once for the comments, docstrings and places `name` is written. Strings are entered, for the code interpolated in them.
+inline void readNames(const Tree& tree, std::string_view text, std::string_view name, std::string_view language, SyntaxNames& out)
+{
+    const bool foldCase = language == "cmake" || language == "powershell";
     if (!tree) return;
     Cursor cursor(tree);
     std::vector<Ancestor> path;
@@ -258,9 +325,14 @@ inline void readNames(const Tree& tree, std::string_view text, std::string_view 
         if (kind == "string" && path.size() > 3 && kindOf(path[path.size() - 2].node) == "expression_statement" &&
             kindOf(path[path.size() - 3].node) == "block" && startsLine(node))
             out.docstrings.emplace_back(from, std::max(from, to));
-        if (!name.empty() && !comment && ts_node_is_named(node) && ts_node_child_count(node) == 0 && !quotes(kind) && !prose(kind) && same(sourceOf(node, text)))
-            out.uses.push_back(useAt(path, text, foldCase));
-        if (!comment && ts_tree_cursor_goto_first_child(&cursor.at)) continue;
+        bool taken = false;
+        if (!name.empty() && !comment && ts_node_is_named(node)) {
+            taken = otherUses(node, kind, text, name, language, out);
+            const bool spelled = (kind == "operator_name" || kind == "destructor_name") && sameSpelling(sourceOf(node, text), name);
+            if (!taken && (spelled || (ts_node_child_count(node) == 0 && !quotes(kind) && !prose(kind) && same(sourceOf(node, text)))))
+                out.uses.push_back(useAt(path, text, language == "powershell"));
+        }
+        if (!comment && !taken && ts_tree_cursor_goto_first_child(&cursor.at)) continue;
         path.pop_back();
         while (!ts_tree_cursor_goto_next_sibling(&cursor.at)) {
             if (!ts_tree_cursor_goto_parent(&cursor.at)) return;
@@ -285,8 +357,9 @@ public:
     {
         auto* parser = parserFor(language_.grammar());
         if (!parser || !fitsOffsets(text)) return false;
-        const bool foldCase = language_.version.starts_with("treesitter-cmake@") || language_.version.starts_with("treesitter-powershell@");
-        readNames(parse(parser, text), text, name, foldCase, out);
+        auto language = language_.version.substr(0, language_.version.find('@'));
+        language.remove_prefix(std::min(language.size(), std::string_view("treesitter-").size()));
+        readNames(parse(parser, text), text, name, language, out);
         return true;
     }
     std::string name() const override { return std::string(language_.version); }

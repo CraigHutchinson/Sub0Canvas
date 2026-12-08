@@ -71,6 +71,9 @@ inline std::string collapse(std::string_view s)
     return out;
 }
 
+/// A declaration's line, collapsed. Clipped, so that a minified file of many declarations on one line is not read once per declaration.
+inline std::string signatureOf(std::string_view line) { return collapse(line.substr(0, 512)); }
+
 /// The identifier (with `::`, `~`, `$`) just before the first '(' of a line; "" when there is none.
 inline std::string nameBefore(std::string_view line)
 {

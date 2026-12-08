@@ -351,5 +351,12 @@ int main()
                                         app + "}\nclass Later {};\n", std::string("int one() { return 1; }\n#if 0\nnamespace old {\nint y;\n}\n#endif\n")})
             CHECK_EQ(add(code), code + "\n" + added);
     }
+    {   // A function whose body is an expression is replaced, not repeated.
+        for (const auto& [path, code] : std::map<std::string, std::string>{
+                 {"a.js", "export const add = (a, b) => a + b;\n"}, {"a.kt", "fun add() = 1\n"}, {"a.cs", "class A {\n    int add() => 1;\n}\n"}}) {
+            const auto result = applyReplyText("=== EDIT: " + path + " SYMBOL add ===\nREPLACED\n=== END EDIT ===\n", {{path, code}}, {path}, "writer");
+            CHECK(result && result->at(path).contains("REPLACED") && !result->at(path).contains(" add"));
+        }
+    }
     return finish();
 }

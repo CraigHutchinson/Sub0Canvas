@@ -616,5 +616,29 @@ def route(path):
                  std::string("function run \"Runs.\";class C \"Holds things.\";function C.f;"));
         CHECK_EQ(list("a.md", "text\n\n```go\n// Go goes.\nfunc Go() {}\n```\n"), std::string("function Go \"Go goes.\";"));
     }
+    {   // From review: names that grammars do not give as identifiers, scopes with arguments, and types that are added to rather than declared.
+        const auto uses = [](const char* path, const char* text, const char* name) {
+            std::string out;
+            for (const auto& use : usesOf(path, text, name).sites) out += std::to_string(use.line) + ":" + std::to_string(use.column) + ";";
+            return out;
+        };
+        CHECK_EQ(uses("CMakeLists.txt", "set(foo 1)\nif(foo)\n  list(APPEND foo x)\nendif()\n", "foo"), std::string("1:5;2:4;3:15;"));
+        CHECK_EQ(uses("a.ps1", "$foo = 1\nWrite-Host \"$foo and ${foo} but not foo\"\n", "foo"), std::string("1:2;2:14;2:24;"));
+        CHECK_EQ(uses("a.kt", "val s = \"$foo and ${foo()}\"\n", "foo"), std::string("1:11;1:21;"));
+        CHECK_EQ(uses("a.c", "#define CALL(x) foo(x)\n#define USE do { foo(1); } while (0)\n", "foo"), std::string("1:17;2:18;"));
+        CHECK_EQ(uses("a.cpp", "void f() {\n  A<int>::foo();\n}\n", "A::foo"), std::string("2:11;"));
+        CHECK_EQ(uses("a.rs", "fn f() {\n    Vec::<u8>::new();\n}\n", "Vec::new"), std::string("2:16;"));
+        CHECK_EQ(uses("a.cpp", "void f(A a) {\n  a.operator+(a);\n  a.~A();\n}\n", "operator+"), std::string("2:5;"));
+        CHECK_EQ(uses("a.cpp", "void f(A a) {\n  a.~A();\n}\n", "~A"), std::string("2:5;"));
+        CHECK_EQ(uses("a.html", "<button onclick=\"foo()\">x</button>\n<p><script>foo();</script></p>\n", "foo"), std::string("1:18;2:12;"));
+        CHECK_EQ(uses("a.rs", "struct Foo;\nimpl Foo {\n}\n", "Foo"), std::string("2:6;"));
+        CHECK_EQ(uses("a.swift", "extension Foo {\n}\n", "Foo"), std::string("1:11;"));
+        CHECK_EQ(declarationsOf("a.rs", "struct Foo;\nimpl Foo {\n    fn f() {}\n}\n").size(), std::size_t{2});
+    }
+    {   // From review: JavaScript values that share a statement, and nested objects.
+        const auto names = [](const char* text) { return shape(defaultLanguages().outline("a.js", text).nodes); };
+        CHECK_EQ(names("const a = () => {\n  return 1;\n},\n  b = () => {\n  return 2;\n  };\n"), std::string("a 1-1-2-3;b 4-4-5-6;"));
+        CHECK_EQ(names("const api = { nested: { put() {\n} } };\n"), std::string("api.nested.put 1-1-2-2;"));
+    }
     return finish();
 }

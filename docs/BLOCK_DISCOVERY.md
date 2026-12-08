@@ -275,7 +275,8 @@ Resolving a name to its definition is not part of this; a compiler index could b
 **As built.** `names.hpp` (`declarationsOf`, `usesOf`) over `OutlineProvider::names`, a second walk of the tree in the engine that finds name nodes, comments
 and docstrings; embedded languages are read too. There is no cache: a file that does not hold the name is not parsed, so a query over a scope costs one
 parse (two walks) per file that does, linear in those files. A use's class is decided by the node kinds around it, so an unusual construct may be reported
-as a `reference` where it is a call or a type; it is still reported. Not done: a query for one block alone, and replacing the text scans that did this job
+as a `reference` where it is a call or a type; it is still reported. Where a grammar leaves a name inside one node (a C macro's body, a Kotlin or PowerShell
+string, an HTML event handler) it is found by its text. An operator applied as a symbol (`a + b`) is not a use of `operator+`. Not done: a query for one block alone, and replacing the text scans that did this job
 (`suspects` in `layer_text.cpp`, which also weighs string literals, and `callAt` in Sub0Squad's `contract.cpp`).
 
 ### 4.6 What a change of provider does to identity

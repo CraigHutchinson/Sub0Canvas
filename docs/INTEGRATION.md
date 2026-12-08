@@ -240,4 +240,7 @@ No function, type or behaviour is removed, and output is byte for byte the same.
 
 * Additive: `sub0canvas/names.hpp` with `declarationsOf(path, text)` and `usesOf(path, text, name)` (R-BLK-13 and 14), the commands `sub0canvas declared`
   and `sub0canvas uses`, and `OutlineProvider::names` (a provider that does not override it reports no names, and its files are listed as unread).
+* Fixed with it: a `SYMBOL` edit of a function whose body is an expression (`=> value`, `= value`) replaces it instead of adding a second copy; a JavaScript
+  object nested in another qualifies its methods (`api.nested.put`); two values of one `const` no longer share lines; and an outline's `signature` is the first
+  512 bytes of its line, so a minified file reads in linear time.
 
