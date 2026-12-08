@@ -137,6 +137,25 @@ private:
     Tree tree_;
 };
 
+/// What the grammars call their strings and comments.
+inline bool quotes(std::string_view kind)
+{
+    for (const std::string_view part : {"string", "comment", "Comment", "heredoc", "text_block", "scalar", "bracket_argument", "quoted_argument",
+                                        "quoted_attribute_value", "CData"})
+        if (kind.contains(part)) return !kind.starts_with("concatenated");   // a comment between joined strings is a comment
+    return false;
+}
+
+inline void listQuotedLines(const Tree& tree, Outline& out)
+{
+    walk(tree, [&](TSNode node) {
+        const auto start = ts_node_start_point(node), end = ts_node_end_point(node);
+        const int from = lineOf(start) + 1, to = end.column > 0 ? lineOf(end) : lineOf(end) - 1;
+        if (from > to || !ts_node_is_named(node) || !quotes(kindOf(node))) return;
+        if (out.quoted.empty() || to > out.quoted.back().second) out.quoted.emplace_back(from, to);   // one inside the last adds nothing
+    });
+}
+
 struct Language
 {
     std::string_view version;
@@ -169,8 +188,12 @@ public:
             uncached = parse(parser, text);
             tree = &uncached;
         }
-        if (*tree) language_.project(parser, *tree, text, detail, out);
-        else out.partial = true;
+        if (!*tree) {
+            out.partial = true;
+            return out;
+        }
+        language_.project(parser, *tree, text, detail, out);
+        if (text.contains("region")) listQuotedLines(*tree, out);
         return out;
     }
 

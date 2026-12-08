@@ -54,11 +54,11 @@ std::vector<std::string> parameterNames(const std::string& signature)
 Skeleton expandSkeleton(const std::string& declared, const std::string& path)
 {
     Skeleton out;
-    const bool python = isPythonPath(path);
-    const auto ext = path.rfind('.') == std::string::npos ? std::string{} : path.substr(path.rfind('.'));
+    const auto language = defaultLanguages().detect(path, declared);
+    const bool python = language == "python";
     // A page's inline script is script: the placeholder must not bring a C++ include above the doctype (Squad smoke rung S1).
-    const bool script = ext == ".js" || ext == ".mjs" || ext == ".ts" || ext == ".html" || ext == ".htm";
-    const bool cpp = !python && !script;
+    const bool script = language == "javascript" || language == "typescript" || language == "tsx" || language == "html";
+    const bool cpp = language == "cpp" || language == "cuda" || path.ends_with(".mm") || language.empty();
     const auto lines = splitLines(declared);
     struct Decl { std::size_t line; std::string indent, signature, name; };
     std::vector<Decl> decls;
@@ -77,6 +77,10 @@ Skeleton expandSkeleton(const std::string& declared, const std::string& path)
         if (d.name.empty()) { out.error = "line " + std::to_string(i + 1) + " is not a function signature (`@@ " + d.signature.substr(0, 60) + "`): write `@@` then the signature with its parameter list, on one line"; return out; }
         for (const auto& e : decls) if (e.name == d.name && e.indent == d.indent) { out.error = "the function `" + d.name + "` is declared twice (lines " + std::to_string(e.line + 1) + " and " + std::to_string(i + 1) + ")"; return out; }
         decls.push_back(std::move(d));
+    }
+    if (!decls.empty() && !python && !script && !cpp) {
+        out.error = "a skeleton has no placeholder for " + language + ": write the file with FILE, its functions complete";
+        return out;
     }
     // C++ file-scope functions get prototypes ahead of the first of them, so sections can call each other whatever their order.
     std::string prototypes;

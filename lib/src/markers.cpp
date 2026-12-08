@@ -4,6 +4,7 @@
 #include "scan.hpp"
 
 #include <algorithm>
+#include <initializer_list>
 #include <optional>
 #include <set>
 #include <string>
@@ -59,7 +60,10 @@ Outline nestInMarkerRegions(Outline outline, std::string_view text, std::string_
         return false;
     };
     const bool python = outline.language == "python" || path.ends_with(".py");
-    const bool script = outline.language == "javascript" || outline.language == "typescript";
+    const bool script = outline.language == "javascript" || outline.language == "typescript" || outline.language == "tsx";
+    // In these a `/*` is a path or a pattern, not the start of a comment.
+    const bool scanned = std::ranges::none_of(std::initializer_list<std::string_view>{"markdown", "bash", "powershell", "cmake", "yaml", "toml", "xml", "json"},
+                                              [&](std::string_view language) { return outline.language == language; });
     std::vector<OutlineNode> open, closed;   // closed regions arrive innermost first
     std::set<std::string> names;
     std::string inside;
@@ -71,8 +75,11 @@ Outline nestInMarkerRegions(Outline outline, std::string_view text, std::string_
         ++line;
         while (!s.empty() && (s.front() == ' ' || s.front() == '\t')) s.remove_prefix(1);
         while (!s.empty() && (s.back() == '\r' || s.back() == ' ' || s.back() == '\t')) s.remove_suffix(1);
-        const bool code = inside.empty();
-        scan::trackMultiline(s, script, python, inside);
+        // The tree says what is a string or comment. It has no node for one that is never closed, so the languages that write them as C or Python do are
+        // scanned as well, and a file no grammar reads is only scanned.
+        bool code = inside.empty();
+        if (scanned) scan::trackMultiline(s, script, python, inside);
+        if (std::ranges::any_of(outline.quoted, [line](const auto& range) { return line >= range.first && line <= range.second; })) code = false;
         if (!code) continue;
         const auto marker = markerOf(s, python);
         if (!marker || insideBlock(insideBlock, outline.nodes, line)) continue;
