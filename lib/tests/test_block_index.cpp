@@ -294,5 +294,91 @@ int main()
         CHECK(y.resolve(x.blocks("p.cpp")[0]->id) != nullptr);
         CHECK(x.resolve(y.blocks("q.cpp")[0]->id) == nullptr);
     }
+    {   // R-BLK-12: a change of the kinds that carry identity is a reported migration; ids of kinds still carried do not move.
+        const std::string py = "class C:\n    def m(self):\n        return 1\n\ndef f():\n    return 2\n";
+        const std::string cpp = "struct S { void f() { g(); }\n};\n";
+        const std::string page = "<main id=\"app\">\n<script>\nfunction run() { return 1; }\n</script>\n</main>\n";
+        const auto idOf = [](const BlockIndex& index, const std::string& path, std::string_view name) {
+            for (const auto* b : index.blocks(path))
+                if (b->name == name) return std::string(b->id);
+            return std::string();
+        };
+        BlockIndex index;
+        index.setBirthRevision("r1");
+        index.update("a.py", py);
+        index.update("s.cpp", cpp);
+        index.update("p.html", page);
+        const auto m = idOf(index, "a.py", "C.m"), f = idOf(index, "a.py", "f"), member = idOf(index, "s.cpp", "S::f");
+        const auto events = index.events().size();
+
+        // Naming the defaults is no change.
+        CHECK(index.setIdentityPolicy({{{"python", {"function"}}}}).has_value());
+        CHECK(index.outlinerReconciliations().empty());
+        CHECK_EQ(index.events().size(), events);
+        CHECK(!index.setIdentityPolicy({{{"python", {"method"}}}}).has_value());
+        CHECK_EQ(index.identityPolicy().kinds.size(), std::size_t{1});
+
+        const IdentityPolicy wide{{{"cpp", {"function", "struct"}}, {"python", {"class", "function"}}}};
+        CHECK(index.setIdentityPolicy(wide).has_value());
+        CHECK_EQ(idOf(index, "a.py", "C.m"), m);
+        CHECK_EQ(idOf(index, "a.py", "f"), f);
+        CHECK_EQ(idOf(index, "s.cpp", "S::f"), member);   // a struct declared on the same line takes no function's id
+        const auto c = idOf(index, "a.py", "C");
+        CHECK(!c.empty() && c != m);
+        CHECK(!idOf(index, "s.cpp", "S").empty());
+        CHECK_EQ(index.outlinerReconciliations().size(), std::size_t{2});
+        const auto record = index.outlinerReconciliations().front();   // a.py: paths in order
+        CHECK_EQ(record.path, std::string("a.py"));
+        CHECK_EQ(record.added.size(), std::size_t{1});
+        CHECK_EQ(record.carried.size(), std::size_t{2});
+        CHECK(record.identityFrom.at("python") == std::vector<std::string>{"function"});
+        CHECK((record.identityTo.at("python") == std::vector<std::string>{"class", "function"}));
+
+        // Narrowed away: held, not retired; widened again: the same id comes back.
+        const auto retired = index.retiredCount();
+        CHECK(index.setIdentityPolicy({}).has_value());
+        CHECK(index.unplaced(c));
+        CHECK(index.resolve(c) == nullptr);
+        CHECK_EQ(index.retiredCount(), retired);
+        CHECK(index.setIdentityPolicy(wide).has_value());
+        CHECK_EQ(idOf(index, "a.py", "C"), c);
+        CHECK(!index.unplaced(c));
+
+        // A region follows its own language, in a file of another.
+        const auto run = idOf(index, "p.html", "run");
+        CHECK(!run.empty());
+        const auto elements = index.blocks("p.html").size() - 1;
+        CHECK(index.setIdentityPolicy({{{"javascript", {}}}}).has_value());
+        CHECK(index.unplaced(run));
+        CHECK_EQ(index.blocks("p.html").size(), elements);
+
+        // A copy carries the policy, and an edit after a change of kinds keeps the ids of what stays.
+        BlockIndex copy = index;
+        CHECK(copy.identityPolicy() == index.identityPolicy());
+        copy.update("a.py", py + "\ndef g():\n    return 3\n");
+        CHECK_EQ(idOf(copy, "a.py", "f"), f);
+
+        CHECK_EQ(identityPolicyJson(wide), std::string(R"({"cpp":["function","struct"],"python":["class","function"]})"));
+        CHECK(parseIdentityPolicy(identityPolicyJson(wide)).value() == wide);
+        CHECK(!parseIdentityPolicy(R"({"python":"class"})").has_value());
+        CHECK(!parseIdentityPolicy("[]").has_value());
+    }
+    {   // A text the index cannot have is reconciled when it next sees it, and nothing is retired meanwhile.
+        struct Gone : TextSource
+        {
+            std::optional<std::string_view> text(std::string_view, std::uint64_t) const override { return std::nullopt; }
+        };
+        const std::string py = "class C:\n    def m(self):\n        return 1\n";
+        BlockIndex index;
+        index.update("a.py", py);
+        Gone gone;
+        index.setTextSource(&gone);
+        CHECK(index.setIdentityPolicy({{{"python", {"class"}}}}).has_value());
+        CHECK(index.outlinerReconciliations().empty());
+        index.update("a.py", py);
+        CHECK_EQ(index.outlinerReconciliations().size(), std::size_t{1});
+        CHECK_EQ(index.blocks("a.py").size(), std::size_t{1});
+        CHECK_EQ(index.retiredCount(), std::size_t{0});
+    }
     return finish();
 }

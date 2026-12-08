@@ -3,6 +3,7 @@
 
 #include "block_json.hpp"
 #include "hash.hpp"
+#include "json_util.hpp"
 #include "scan.hpp"
 
 #include <algorithm>
@@ -12,6 +13,7 @@
 #include <deque>
 #include <format>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <tuple>
@@ -391,6 +393,7 @@ struct FileState
     std::size_t textSize = 0;
     bool indexed = false;
     bool registryDirty = false;
+    std::uint16_t policy = 0;          ///< the one of `State::policies` its blocks were found under (0: none); here it fills padding
     OutlineSupport support = OutlineSupport::none;
     std::string retainedText;          ///< only when the index has no TextSource
     std::vector<LiveBlock> blocks;     ///< in file order
@@ -414,6 +417,9 @@ struct BlockIndex::State
 {
     std::shared_ptr<Pool> pool = std::make_shared<Pool>();
     std::shared_ptr<const Languages> languages;
+    std::vector<std::shared_ptr<const IdentityPolicy>> policies;   ///< each one set, shared so a checkpoint copy is cheap
+    std::uint16_t policy = 0;                                      ///< the one in force: its place in `policies` plus one, 0 for none
+    std::map<std::uint32_t, std::vector<std::string_view>> regions;   ///< by file: the languages of its embedded regions that carry identity
     const TextSource* source = nullptr;
     std::string birthRevision;
     std::vector<FileState> files;
@@ -429,6 +435,43 @@ struct BlockIndex::State
     std::vector<OutlinerReconciliation> reconciliations;
     std::deque<Ev> events;   // chunked: no doubling slack on a log that only grows
     BlockIndexStats stats;
+
+    [[nodiscard]] const Languages& registry() const { return languages ? *languages : defaultLanguages(); }
+    [[nodiscard]] const IdentityPolicy* policyAt(std::uint32_t id) const { return id == 0 ? nullptr : policies[id - 1].get(); }
+
+    /// The languages whose blocks a file holds: its own, then those of its regions that carry identity.
+    [[nodiscard]] std::vector<std::string_view> languagesOf(std::uint32_t f) const
+    {
+        const FileState& file = files[f];
+        std::vector<std::string_view> read;
+        if (file.outlinerId != 0 && !outlinerNames[file.outlinerId - 1].provider.empty()) read.push_back(outlinerNames[file.outlinerId - 1].language);
+        if (const auto found = regions.find(f); found != regions.end())
+            for (const auto language : found->second)
+                if (std::ranges::find(read, language) == read.end()) read.push_back(language);
+        return read;
+    }
+
+    /// The languages of `read` whose identity kinds differ between the two policies, with the kinds under each.
+    bool changedKinds(const std::vector<std::string_view>& read, const IdentityPolicy* before, const IdentityPolicy* after,
+                                    std::map<std::string, std::vector<std::string>>* from, std::map<std::string, std::vector<std::string>>* to) const
+    {
+        static const IdentityPolicy none;
+        bool changed = false;
+        for (const auto language : read) {
+            auto was = registry().identityKinds(language, before ? *before : none), is = registry().identityKinds(language, after ? *after : none);
+            if (was == is) continue;
+            changed = true;
+            if (from) from->insert_or_assign(std::string(language), std::move(was));
+            if (to) to->insert_or_assign(std::string(language), std::move(is));
+        }
+        return changed;
+    }
+
+    [[nodiscard]] bool regrains(std::uint32_t f) const
+    {
+        const FileState& file = files[f];
+        return file.indexed && file.policy != policy && changedKinds(languagesOf(f), policyAt(file.policy), policyAt(policy), nullptr, nullptr);
+    }
 
     [[nodiscard]] static Hash signatureKey(std::string_view signature, std::string_view name) { return hashView(name, hashView(signature, 0x516)); }
 
@@ -483,7 +526,7 @@ struct BlockIndex::State
     /// id first), else the retired block of the highest Jaccard of at least 0.8 (the highest id among equals). Only retired blocks that can reach 0.8 are compared:
     /// those sharing a token with the probe's revive prefix, within the size bound `5 min >= 4 max` that J >= 4/5 implies.
     template <class TokensOf>
-    [[nodiscard]] Hash reviveProbe(const LiveBlock& fresh, TokensOf&& tokensOf, bool samePathOnly)
+    [[nodiscard]] Hash reviveProbe(const LiveBlock& fresh, TokensOf&& tokensOf, bool samePathOnly, bool sameDeclarationOnly)
     {
         if (retired.empty()) return 0;
         Hash lowest = 0;
@@ -493,7 +536,7 @@ struct BlockIndex::State
             if ((samePathOnly || r.unplaced) && r.path != fresh.path) continue;
             if (r.signature == fresh.signature && r.name == fresh.name && (lowest == 0 || b->second < lowest)) lowest = b->second;
         }
-        if (lowest != 0) return lowest;
+        if (lowest != 0 || sameDeclarationOnly) return lowest;
         const Tokens& tokens = tokensOf();
         if (tokens.size() < kMinTokensToCompare) return 0;
         std::vector<Hash> candidates;
@@ -568,6 +611,39 @@ void BlockIndex::setLanguages(std::shared_ptr<const Languages> languages)
 const std::vector<OutlinerReconciliation>& BlockIndex::outlinerReconciliations() const
 {
     return s_->reconciliations;
+}
+
+std::expected<void, std::string> BlockIndex::setIdentityPolicy(const IdentityPolicy& policy)
+{
+    State& S = *s_;
+    if (auto valid = S.registry().validate(policy); !valid) return valid;
+    if (identityPolicy() == policy) return {};
+    if (policy.kinds.empty()) S.policy = 0;
+    else {
+        auto at = std::ranges::find_if(S.policies, [&](const auto& set) { return *set == policy; });
+        if (at == S.policies.end()) {
+            if (S.policies.size() == std::numeric_limits<std::uint16_t>::max()) return std::unexpected("identity: too many different policies");
+            at = S.policies.insert(S.policies.end(), std::make_shared<const IdentityPolicy>(policy));
+        }
+        S.policy = static_cast<std::uint16_t>(at - S.policies.begin() + 1);
+    }
+    std::vector<std::uint32_t> affected;
+    for (const auto& [path, f] : S.byPath)
+        if (S.regrains(f)) affected.push_back(f);
+    for (const std::uint32_t f : affected) {
+        const auto text = S.fetch(f, S.files[f].textId);
+        if (!text) continue;   // reconciled at its next update
+        const std::string path{S.files[f].path}, current{*text};
+        update(path, current);
+    }
+    return {};
+}
+
+const IdentityPolicy& BlockIndex::identityPolicy() const
+{
+    static const IdentityPolicy none;
+    const auto* set = s_->policyAt(s_->policy);
+    return set ? *set : none;
 }
 
 std::optional<OutlinerInfo> BlockIndex::outlinerOf(std::string_view path) const
@@ -648,6 +724,41 @@ private:
 
 }  // namespace
 
+std::expected<IdentityPolicy, std::string> parseIdentityPolicy(std::string_view json)
+{
+    simdjson::dom::parser parser;
+    simdjson::dom::object object;
+    if (parser.parse(json.data(), json.size()).get(object) != simdjson::SUCCESS) return std::unexpected("identity: expected an object of kind lists");
+    IdentityPolicy policy;
+    for (const auto field : object) {
+        const std::string language{field.key};
+        simdjson::dom::array list;
+        if (field.value.get(list) != simdjson::SUCCESS) return std::unexpected("identity." + language + ": expected an array of kinds");
+        auto& kinds = policy.kinds[language];
+        for (const auto item : list) {
+            std::string_view kind;
+            if (item.get(kind) != simdjson::SUCCESS) return std::unexpected("identity." + language + ": expected an array of kinds");
+            kinds.emplace_back(kind);
+        }
+        std::ranges::sort(kinds);
+        kinds.erase(std::ranges::unique(kinds).begin(), kinds.end());
+    }
+    return policy;
+}
+
+std::string identityPolicyJson(const IdentityPolicy& policy)
+{
+    json::Writer w;
+    w.beginObject();
+    for (const auto& [language, kinds] : policy.kinds) {
+        w.key(std::string_view(language)).beginArray();
+        for (const auto& kind : kinds) w.str(kind);
+        w.endArray();
+    }
+    w.endObject();
+    return w.take();
+}
+
 void BlockIndex::update(const std::string& path, const std::string& text)
 {
     State& S = *s_;
@@ -665,7 +776,8 @@ void BlockIndex::update(const std::string& path, const std::string& text)
         S.byPath.emplace(S.files.back().path, f);
     }
     const bool sameText = S.files[f].indexed && S.files[f].textId == tid && S.files[f].textSize == text.size();
-    if (sameText && !S.files[f].registryDirty) return;
+    const bool regrain = S.regrains(f);
+    if (sameText && !S.files[f].registryDirty && !regrain) return;
     const std::string_view pathView = S.files[f].path;
     const std::uint32_t pathId = S.files[f].pathId;
     const bool hadOld = S.files[f].indexed;
@@ -676,16 +788,19 @@ void BlockIndex::update(const std::string& path, const std::string& text)
     std::vector<LiveBlock> fresh;
     ++S.stats.parses;
     std::string scratch;
-    const auto& languages = S.languages ? *S.languages : defaultLanguages();
-    const auto outline = languages.outline(path, text);
+    const auto outline = S.registry().identityOutline(path, text, identityPolicy());
     auto& file = S.files[f];
     file.registryDirty = false;
     file.support = outline.support;
     const auto previous = file.outlinerId == 0 ? IndexedOutliner{} : S.outlinerNames[file.outlinerId - 1];
     const bool changedProvider = hadOld && (previous.provider != outline.provider || previous.language != outline.language);
-    if (sameText && !changedProvider) return;
+    if (sameText && !changedProvider && !regrain) return;
+    // Only the kinds that carry identity changed: the text and its reader did not, so nothing but the same declaration carries an id.
+    const bool kindsOnly = regrain && sameText && !changedProvider;
     OutlinerReconciliation* migration = nullptr;
-    if (changedProvider) {
+    std::vector<std::string_view> readBefore;
+    if (changedProvider || regrain) {
+        readBefore = S.languagesOf(f);
         S.reconciliations.push_back({path, outline.language, std::string(previous.provider), outline.provider, turn_, {}, {}, {}});
         migration = &S.reconciliations.back();
     }
@@ -739,6 +854,19 @@ void BlockIndex::update(const std::string& path, const std::string& text)
         for (const auto& child : node.children) self(self, child);
     };
     for (const auto& node : outline.nodes) add(add, node);
+    std::vector<std::string_view> regions;
+    for (const auto& region : outline.embedded)
+        if (region.identities && !region.provider.empty() && std::ranges::find(regions, std::string_view(region.language)) == regions.end())
+            regions.push_back(pool.internView(region.language));
+    if (!regions.empty()) S.regions.insert_or_assign(f, std::move(regions));
+    else S.regions.erase(f);
+    if (migration) {
+        auto read = S.languagesOf(f);
+        for (const auto language : readBefore)
+            if (std::ranges::find(read, language) == read.end()) read.push_back(language);
+        S.changedKinds(read, S.policyAt(file.policy), S.policyAt(S.policy), &migration->identityFrom, &migration->identityTo);
+    }
+    file.policy = S.policy;
 
     std::vector<LiveBlock> old = std::move(S.files[f].blocks);
     S.files[f].blocks.clear();
@@ -793,9 +921,11 @@ void BlockIndex::update(const std::string& path, const std::string& text)
             if (!used[o] && fits(o)) { take(n, o, Carry::kept); return; }
     };
     // The unchanged declaration line disambiguates identical signatures during a provider-only migration.
-    if (changedProvider && sameText) {
+    if ((changedProvider || kindsOnly) && sameText) {
         for (std::size_t n = 0; n < fresh.size(); ++n)
-            takeFirst(n, oldBySignature.of(fresh[n].signature), [&](std::size_t o) { return old[o].sigLine == fresh[n].sigLine; });
+            takeFirst(n, oldBySignature.of(fresh[n].signature), [&](std::size_t o) {
+                return old[o].sigLine == fresh[n].sigLine && (!kindsOnly || same(old[o].name, fresh[n].name));
+            });
     }
     // Across a change of reader with an edit, a declaration line that is one block's on each side is that block, however the new reader qualifies it.
     if (changedProvider && !sameText) {
@@ -805,13 +935,13 @@ void BlockIndex::update(const std::string& path, const std::string& text)
             if (candidates.size() == 1 && written.of(fresh[n].signature).size() == 1) take(n, candidates.front().position, Carry::kept);
         }
     }
-    // 1. the same signature and name
-    for (std::size_t n = 0; n < fresh.size(); ++n) {
+    // 1. the same signature and name (rules 1 to 3 pair blocks an edit changed, so a change of kinds alone uses none)
+    for (std::size_t n = 0; n < fresh.size() && !kindsOnly; ++n) {
         if (match[n] >= 0) continue;
         takeFirst(n, oldByName.of(fresh[n].name), [&](std::size_t o) { return comparable(n, o) && same(old[o].signature, fresh[n].signature); });
     }
     // 2. the same name, unique on both sides (a name taken here has no other unmatched block, so the count made before holds)
-    if (!old.empty()) {
+    if (!old.empty() && !kindsOnly) {
         const BlockKeys unmatched(fresh, &LiveBlock::name, [&](std::size_t n) { return match[n] < 0; });
         for (std::size_t n = 0; n < fresh.size(); ++n) {
             if (match[n] >= 0 || unmatched.of(fresh[n].name).size() != 1) continue;
@@ -824,7 +954,7 @@ void BlockIndex::update(const std::string& path, const std::string& text)
     }
     // 3. a similar body: the best pairs first (only when both sides have a block left: the old text is read only then)
     const auto anyLeft = [&](const std::vector<bool>& u) { return std::find(u.begin(), u.end(), false) != u.end(); };
-    if (anyLeft(used) && std::find(match.begin(), match.end(), -1) != match.end()) {
+    if (!kindsOnly && anyLeft(used) && std::find(match.begin(), match.end(), -1) != match.end()) {
         ensureOldTokens();
         while (true) {
             double best = kRenameJaccard;
@@ -861,7 +991,7 @@ void BlockIndex::update(const std::string& path, const std::string& text)
             continue;
         }
         // 4. a retired id comes back: the same signature, or a near-identical body (deleted and written again; moved from another file)
-        if (const Hash revive = S.reviveProbe(fresh[n], [&]() -> const Tokens& { return tokF(n); }, changedProvider); revive != 0) {
+        if (const Hash revive = S.reviveProbe(fresh[n], [&]() -> const Tokens& { return tokF(n); }, changedProvider || kindsOnly, kindsOnly); revive != 0) {
             const std::string_view from = S.retired.at(revive).path;
             keys[n] = revive;
             fresh[n].id = idText(revive);
@@ -977,8 +1107,15 @@ const Block* BlockIndex::resolve(const std::string& id) const
 
 bool BlockIndex::unplaced(const std::string& id) const
 {
-    const auto r = s_->retired.find(idKey(id));
-    return r != s_->retired.end() && r->second.unplaced;
+    // An id that was merged into a block is unplaced when that block is.
+    Hash at = idKey(id);
+    for (int hops = 0; hops < 16 && at != 0 && s_->live.find(at) == nullptr; ++hops) {
+        const auto r = s_->retired.find(at);
+        if (r == s_->retired.end()) return false;
+        if (r->second.unplaced) return true;
+        at = r->second.mergedInto;
+    }
+    return false;
 }
 
 const Block* BlockIndex::at(const std::string& path, int line) const
@@ -1111,7 +1248,25 @@ void BlockIndex::writeJsonMembers(json::Writer& w, std::size_t eventsFrom, const
         for (const auto& [version, count] : versions) w.str(version);
         w.endArray();
     }
-    w.endObject().key("reconciliations").beginArray();
+    w.endObject();
+    const auto writeKinds = [&](std::string_view key, const auto& kinds) {
+        w.key(key).beginObject();
+        for (const auto& [language, list] : kinds) {
+            w.key(std::string_view(language)).beginArray();
+            for (const auto& kind : list) w.str(kind);
+            w.endArray();
+        }
+        w.endObject();
+    };
+    // Written when the document sets a policy; without one, what carries identity is what the outliners above say.
+    if (const auto* set = s_->policyAt(s_->policy)) {
+        std::map<std::string_view, std::vector<std::string>> carried;
+        for (const auto& [path, f] : s_->byPath)
+            for (const auto language : s_->languagesOf(f))
+                if (!carried.contains(language)) carried.emplace(language, s_->registry().identityKinds(language, *set));
+        writeKinds("identity", carried);
+    }
+    w.key("reconciliations").beginArray();
     const auto writeIDs = [&](std::string_view key, const auto& ids) {
         w.key(key).beginArray();
         for (const auto& id : ids) w.str(id);
@@ -1123,6 +1278,10 @@ void BlockIndex::writeJsonMembers(json::Writer& w, std::size_t eventsFrom, const
         writeIDs("carried", migration.carried);
         writeIDs("added", migration.added);
         writeIDs("unplaced", migration.unplaced);
+        if (!migration.identityTo.empty()) {
+            writeKinds("identityFrom", migration.identityFrom);
+            writeKinds("identityTo", migration.identityTo);
+        }
         w.endObject();
     }
     w.endArray();
