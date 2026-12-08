@@ -96,6 +96,8 @@ async function route(req, url, res) {
     if (url.pathname.startsWith('/fold-lab/')) { await foldLab(req, url, res); return; }
     if (url.pathname === '/rpc') { await rpc(req, res); return; }
     if (url.pathname === '/outline') { await outline(req, url, res); return; }
+    // Names only: a repository's location never leaves the server (tools/repos.mjs).
+    if (url.pathname === '/repos') { json(res, 200, { ok: true, repos: Object.keys(repositories()).sort() }); return; }
     sendText(res, 404, 'not found');
 }
 

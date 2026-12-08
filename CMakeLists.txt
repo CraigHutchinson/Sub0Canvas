@@ -517,3 +517,7 @@ if(SUB0CANVAS_BUILD_TESTING)
   set_property(TEST ${sub0canvasAllTests} APPEND PROPERTY ENVIRONMENT_MODIFICATION
     "GIT_DIR=unset:;GIT_WORK_TREE=unset:;GIT_INDEX_FILE=unset:;GIT_PREFIX=unset:;GIT_COMMON_DIR=unset:;GIT_OBJECT_DIRECTORY=unset:;GIT_ALTERNATE_OBJECT_DIRECTORIES=unset:")
 endif()
+
+# Gates every target in the tree, so it runs after the last add_subdirectory(): a compiler that cannot start its back end fails the build with the fix named.
+include(${CMAKE_CURRENT_LIST_DIR}/cmake/toolchain_gate.cmake)
+sub0canvas_toolchain_gate()

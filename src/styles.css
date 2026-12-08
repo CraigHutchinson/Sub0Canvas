@@ -35,7 +35,14 @@ h3 { font-size: 13px; margin: 18px 0 6px; }
 .bar { display: flex; align-items: center; gap: 14px; padding: 8px 14px; border-bottom: 1px solid var(--line); background: var(--panel); flex-wrap: wrap; }
 .brand { font-weight: 700; }
 .brand .muted { font-weight: 400; margin-left: 6px; }
-.load { display: flex; gap: 6px; }
+.load { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+/* The repository picker wraps as one group, so a narrow window drops it onto its own row rather than splitting its controls. */
+.repo { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.repo select, .repo input { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; min-width: 0; }
+/* A full-width line of the header's wrapping row, so the note never sits between the buttons. */
+.repo-note { flex: 0 0 100%; margin: 0; font-size: 12.5px; line-height: 1.35; }
+/* The author rules above set display, which would otherwise override the hidden attribute. */
+.repo[hidden], .repo-note[hidden] { display: none; }
 .turns { display: flex; gap: 4px; margin-left: auto; align-items: center; flex-wrap: wrap; }
 .btn { border: 1px solid var(--line); background: var(--panel); border-radius: 6px; padding: 4px 10px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
 .btn:hover { background: var(--hover); }

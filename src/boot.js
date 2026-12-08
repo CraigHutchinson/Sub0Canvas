@@ -53,6 +53,42 @@ function openRepository(repo) {
   };
 }
 
+// The header's repository picker lists the names the local server registered (`/repos`, names only). It stays hidden when no server answers,
+// as on a page opened from disk. Opening a repository is a new address, so the viewer's own route state starts clean.
+function repositoryPicker() {
+  const box = document.getElementById('repo-open');
+  const select = document.getElementById('repo-pick');
+  const rev = document.getElementById('repo-rev');
+  // A 401 is a page opened without the server's link: the picker says so, rather than hiding.
+  window.S0Session.fetch('/repos')
+    .then((response) => {
+      if (response.status === 401) throw Object.assign(new Error('unauthorized'), { unauthorized: true });
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      return response.json();
+    })
+    .then(({ repos }) => {
+      const current = canvasParams.get('repo');
+      select.replaceChildren(...repos.map((name) => new Option(name, name)));
+      select.value = current && repos.includes(current) ? current : repos.includes('self') ? 'self' : repos[0] ?? '';
+      rev.value = canvasParams.get('rev') || 'HEAD';
+      document.getElementById('repo-backend').value = canvasParams.get('backend') === 'libgit2' ? 'libgit2' : 'cli';
+      box.hidden = repos.length === 0;
+    })
+    .catch((error) => {
+      box.hidden = true;
+      if (!error.unauthorized) return;
+      const note = document.getElementById('repo-note');
+      note.textContent = 'To list repositories, open the link the server printed at start (it carries the token).';
+      note.hidden = false;
+    });
+  document.getElementById('repo-go').addEventListener('click', () => {
+    const params = new URLSearchParams({ repo: select.value, rev: rev.value.trim() || 'HEAD' });
+    params.set('backend', document.getElementById('repo-backend').value);
+    window.location.href = window.location.pathname + '?' + params;
+  });
+}
+repositoryPicker();
+
 if (canvasParams.has('repo')) {
   openRepository(canvasParams.get('repo'));
 } else if (!eventMode && !canvasParams.has('bundle') && canvasParams.get('extension') === 'fixture') {
