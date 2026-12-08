@@ -31,7 +31,6 @@ is open.
 
 | # | step | the check that proves it |
 |---|---|---|
-| S4 | **Commands (FD6), the page's half.** `serve` lists its commands, confirms and does `document.edit` ([the server](../QUERY.md#the-server-and-its-sessions)). Left: the shell lists and confirms them (`src/commands.js`) and offers the edit on a worktree view. The idempotency clause is owed to Fabric's `CONTRACTS.md` | `test/commands.test.js` |
 | S6 | **Live pins that last (FD4)**: `serve` is the persistent producer writer (`scope publish-source` forwards to it or goes). A pin is the base64url of `{v, scope, document, sequence, version, frontier}`; reopening (`Store::cut(frontier)`) checks retention and the frontier, else `gone` or `not-available` | pin live, append, restart, byte-compare |
 | S7 | **Presence (FD10)**: a pure `lib/src/presence.cpp` table implementing `PresenceProvider`, entries with a time to live of at most 30 s, withdrawn with their session; peers are presence and live claims. `presence@1` is ephemeral: `Store::append` and `merge` refuse it. `session-1 presence` and `peers` | `test_views_sessions`, `test_store`, `test_serve` |
 | S8 | **The saved-view catalog moves (VC9)**: `view.catalog@1` store events with a C++ reducer (`lib/src/view_catalog.cpp`), served with the envelope's `at` and `field` and `frontier-1` cursors; published heads in the shared store, drafts in the local one. **Delete** `tools/view-catalog.mjs` and the catalog half of `tools/saved-views.mjs` | `test_view_catalog`; the lab's node test over `/rpc` |
@@ -45,5 +44,6 @@ files listed for deletion are gone; the BACKLOG's item 1 and [viewer consolidati
 
 ## Environment and constraints
 
-The owner's standing rules (AGENTS.md). The library does no I/O: `serve` does. Spending commands exist only in Sub0Squad, whose adoption is parked, so
-the gate is proved by a fixture. Presence needs no Fabric W4; delivery faster than polling does.
+The owner's standing rules (AGENTS.md). The library does no I/O: `serve` does. Spending commands exist only in Sub0Squad, whose adoption is parked: the gate's
+spend class is proved by `test_command_gate`, and no host offers one. The idempotency clause (`requestId`, digest, `replayed`) is owed to Fabric's
+`CONTRACTS.md`. Presence needs no Fabric W4; delivery faster than polling does.

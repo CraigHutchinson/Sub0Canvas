@@ -18,7 +18,7 @@ function loadViewer() {
     const browser = Object.assign(new EventTarget(), { AbortController, URLSearchParams, TextEncoder, TextDecoder, setTimeout, clearTimeout });
     browser.window = browser;
     const context = vm.createContext(browser);
-    for (const file of ['model.js', 'block-reference.js', 'fold-model.js', 'markdown.js', 'provider.js', 'extensions.js', 'graph.js', 'view.js']) {
+    for (const file of ['model.js', 'block-reference.js', 'fold-model.js', 'commands.js', 'markdown.js', 'provider.js', 'extensions.js', 'graph.js', 'view.js']) {
         const filename = require.resolve('../src/' + file);
         vm.runInContext(fs.readFileSync(filename, 'utf8'), context, { filename });
     }

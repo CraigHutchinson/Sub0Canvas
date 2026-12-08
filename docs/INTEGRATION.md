@@ -165,6 +165,7 @@ No function, type or behaviour is removed, and output is byte for byte the same.
   asked for `structure` and the reader's `requests`, and answers as `sub0canvas fold --request` does.
 * Additive: `serve --as ACTOR [--doc NAME]` takes `session-1` `commands`, `prepare` and `edit` and routes `review-1` through a view (`review_host.hpp`,
   `document_editor.hpp`; `canvas_events.hpp` gains `planEdit` and `adoptText`). `review-1` ignores the `session` and `view` members.
+  The browse provider gains `commands`, `prepare` and `run`; a page that offers editing loads `src/commands.js` before `src/view.js`.
 * Additive: `view.open` takes `pin: "worktree"` and `BrowseSession::open` the revision `worktree` (`app/worktree_tip.hpp`); `BrowseFile` gains
   `textId`. `review-1` `inbox` and `list` on the command line place anchors in the working tree, not at `HEAD`. `blockReference` names no revision when
   given `worktree`.
