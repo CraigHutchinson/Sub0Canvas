@@ -121,9 +121,9 @@ test('a page takes the token out of its address, keeps it, and sends it to its o
     const kept = new Map(), sent = [];
     const page = {
         location: new URL('http://127.0.0.1:1/index.html?repo=self#token=abc&turn=2'), Headers,
-        sessionStorage: { getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => kept.set(key, value) },
+        localStorage: { getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => kept.set(key, value), removeItem: (key) => kept.delete(key) },
         history: { state: null, replaceState: (state, title, url) => { page.location = new URL(url, page.location); } },
-        fetch: (input, init) => sent.push([String(input), init?.headers?.get?.('x-sub0canvas-token') ?? null]),
+        fetch: (input, init) => { sent.push([String(input), init?.headers?.get?.('x-sub0canvas-token') ?? null]); return Promise.resolve({ status: 200 }); },
     };
     const session = makeSession(page);
     assert.equal(page.location.href, 'http://127.0.0.1:1/index.html?repo=self#turn=2');
