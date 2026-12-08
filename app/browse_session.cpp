@@ -48,11 +48,11 @@ std::string_view BrowseSession::revisionOf(std::string_view path) const
     return revision_;
 }
 
-bool BrowseSession::refresh()
+bool BrowseSession::refresh(std::string_view path)
 {
     if (!tip_) return true;
     folders_.clear();
-    const bool read = tip_->refresh();
+    const bool read = tip_->refresh(path.empty() || validPath(path) ? path : app::kDocumentConfigPath);
     revision_ = tip_->head();
     readIdentity();
     return read;
@@ -100,6 +100,25 @@ std::expected<std::span<const app::GitEntry>, BrowseError> BrowseSession::entrie
         folder = &folders_.front();
     }
     return std::span<const app::GitEntry>(folder->entries);
+}
+
+std::expected<std::optional<app::GitEntry>, BrowseError> BrowseSession::entry(std::string_view path)
+{
+    if (path.empty() || !validPath(path)) return std::unexpected(BrowseError::invalidPath);
+    if (tip_) return tip_->entry(path);   // asks about this path alone, not every folder above it
+    const auto slash = path.rfind('/');
+    const auto folder = slash == path.npos ? std::string_view{} : path.substr(0, slash);
+    const auto name = path.substr(slash == path.npos ? 0 : slash + 1);
+    if (!folder.empty()) {
+        const auto parent = entry(folder);
+        if (!parent) return parent;
+        if (!*parent || !(*parent)->folder) return std::optional<app::GitEntry>{};
+    }
+    const auto listed = entries(folder);
+    if (!listed) return std::unexpected(listed.error());
+    const auto found = std::ranges::lower_bound(*listed, name, {}, &app::GitEntry::name);
+    if (found == listed->end() || found->name != name) return std::optional<app::GitEntry>{};
+    return std::optional<app::GitEntry>{*found};
 }
 
 std::expected<BrowsePage, BrowseError> BrowseSession::tree(std::string_view path, std::uint64_t cursor, BrowseOrder order)

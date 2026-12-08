@@ -1,6 +1,7 @@
 #include "worktree_tip.hpp"
 
 #include "sub0canvas/content_id.hpp"
+#include "document_config.hpp"
 
 #include <algorithm>
 #include <filesystem>
@@ -10,36 +11,72 @@ namespace {
 
 namespace fs = std::filesystem;
 
+constexpr std::size_t kKeptFolders = 256;
+
 std::string trimmedLine(std::string text)
 {
     while (!text.empty() && (text.back() == '\n' || text.back() == '\r')) text.pop_back();
     return text;
 }
 
+struct Status
+{
+    std::string head;
+    WorktreeChanges changed;
+};
+
+/// `HEAD` and the changes against it, from one `git status`. nullopt: git could not say, or there is no commit.
+std::optional<Status> statusOf(const std::string& repo, const std::string& root, const std::string& global, const std::string& pathspec)
+{
+    const auto raw = runGit(repo, global + "status --porcelain=v2 -z --branch --no-ahead-behind --untracked-files=all --no-renames" + pathspec);
+    if (!raw) return std::nullopt;
+    Status out;
+    std::map<std::string, bool, std::less<>> inHead;   // by path: whether `HEAD` has it
+    for (std::size_t at = 0; at < raw->size();) {
+        const std::size_t end = std::min(raw->find('\0', at), raw->size());
+        std::string_view record = std::string_view(*raw).substr(at, end - at);
+        at = end + 1;
+        constexpr std::string_view kOid = "# branch.oid ";
+        if (record.starts_with(kOid)) { out.head = record.substr(kOid.size()); continue; }
+        // `1 XY sub mH mI mW hH hI path`, `u XY sub m1 m2 m3 mW h1 h2 h3 path` (stage 2 is `HEAD`'s side), `? path`.
+        const std::size_t fields = record.starts_with("1 ") ? 8 : record.starts_with("u ") ? 10 : record.starts_with("? ") ? 1 : 0;
+        if (fields == 0) continue;
+        const std::size_t modeAt = fields == 8 ? 3 : 4;
+        std::string_view mode;
+        for (std::size_t field = 0; field < fields; ++field) {
+            const std::size_t space = record.find(' ');
+            if (space == std::string_view::npos) { record = {}; break; }
+            if (field == modeAt && fields > 1) mode = record.substr(0, space);
+            record.remove_prefix(space + 1);
+        }
+        if (record.empty() || record.ends_with('/')) continue;   // a nested repository is listed as a folder: it is not part of this one
+        // A path may have two records (deleted in the index, present untracked).
+        bool& had = inHead[std::string(record)];
+        had = had || (!mode.empty() && mode != "000000");
+    }
+    if (out.head.empty() || out.head.starts_with('(')) return std::nullopt;   // `(initial)`
+    const FileSystemSource files(fs::path(std::u8string(root.begin(), root.end())));
+    for (const auto& [path, had] : inHead) {
+        const bool here = files.read({{kWorktreeRevision, path}}).front().presence != Presence::absent;
+        if (here) out.changed.emplace(path, had ? ChangeKind::modified : ChangeKind::added);
+        else if (had) out.changed.emplace(path, ChangeKind::deleted);
+    }
+    return out;
+}
+
+/// Whether `path` is `scope` or inside it.
+bool within(std::string_view path, std::string_view scope)
+{
+    return scope.empty() || (path.starts_with(scope) && (path.size() == scope.size() || path[scope.size()] == '/'));
+}
+
 }  // namespace
 
 std::optional<WorktreeChanges> worktreeChanges(const std::string& repo, const std::string& root, const std::string& pathspec)
 {
-    const auto status = runGit(repo, "status --porcelain -z --untracked-files=all --no-renames" + pathspec);
+    auto status = statusOf(repo, root, {}, pathspec);
     if (!status) return std::nullopt;
-    std::map<std::string, bool, std::less<>> inHead;   // by path: whether `HEAD` has it
-    for (std::size_t at = 0; at < status->size();) {
-        const std::size_t end = std::min(status->find('\0', at), status->size());
-        const auto record = std::string_view(*status).substr(at, end - at);
-        at = end + 1;
-        if (record.size() < 4 || record.ends_with('/')) continue;   // a nested repository is listed as a folder: it is not part of this one
-        // The index column says it: `A` and `?` are paths `HEAD` lacks. A path may have two records (deleted in the index, present untracked).
-        bool& had = inHead[std::string(record.substr(3))];
-        had = had || (record[0] != 'A' && record[0] != '?');
-    }
-    const FileSystemSource files(fs::path(std::u8string(root.begin(), root.end())));
-    WorktreeChanges out;
-    for (const auto& [path, had] : inHead) {
-        const bool here = files.read({{kWorktreeRevision, path}}).front().presence != Presence::absent;
-        if (here) out.emplace(path, had ? ChangeKind::modified : ChangeKind::added);
-        else if (had) out.emplace(path, ChangeKind::deleted);
-    }
-    return out;
+    return std::move(status->changed);
 }
 
 WorktreeTip::WorktreeTip(std::string root, GitSource git)
@@ -55,50 +92,92 @@ std::unique_ptr<WorktreeTip> WorktreeTip::open(const std::string& repo, GitAcces
     GitSource git(root, access);
     if (access == GitAccess::libgit2 && !git.hasNativeAccess()) return nullptr;
     std::unique_ptr<WorktreeTip> tip(new WorktreeTip(root, std::move(git)));
-    if (!tip->refresh()) return nullptr;
+    if (!tip->refresh(kDocumentConfigPath)) return nullptr;   // whether there is a commit, without looking at the whole tree
     return tip;
 }
 
-bool WorktreeTip::refresh()
+bool WorktreeTip::refresh(std::string_view path)
 {
-    state_.reset();
-    return !state().head.empty();
+    state_ = {};
+    return !state(path).failed;
 }
 
-const std::string& WorktreeTip::head() const { return state().head; }
-
-const WorktreeTip::State& WorktreeTip::state() const
+const std::string& WorktreeTip::head() const
 {
-    if (state_) return *state_;
-    State& s = state_.emplace();
-    // `HEAD` itself, not the source's cached answer: it moves when someone commits.
-    const auto head = runGit(root_, "rev-parse --verify --quiet HEAD");
-    auto changed = head ? worktreeChanges(root_, root_) : std::nullopt;
-    statusReads_ += 2;
-    if (!changed) return s;
-    s.head = trimmedLine(*head);
-    s.changed = std::move(*changed);
-    return s;
+    return state_.read.empty() && !state_.failed ? state().head : state_.head;
 }
 
-bool WorktreeTip::changed(std::string_view path) const { return state().changed.contains(path); }
+const WorktreeTip::State& WorktreeTip::state(std::string_view path) const
+{
+    if (state_.failed) return state_;
+    for (const std::string& read : state_.read)
+        if (within(path, read)) return state_;
+    std::string scope(path);
+    std::optional<std::string> spec = scope.empty() ? std::optional<std::string>(std::string{}) : pathspecArgs({scope});
+    if (!spec) { scope.clear(); spec.emplace(); }   // a name the shell cannot be given: the whole tree says it too
+    auto status = statusOf(root_, root_, "--literal-pathspecs ", *spec);
+    ++statusReads_;
+    if (!status && !scope.empty()) {   // git refuses some names as a pathspec (one outside the tree): the whole tree says it too
+        scope.clear();
+        status = statusOf(root_, root_, {}, {});
+        ++statusReads_;
+    }
+    if (status && !state_.head.empty() && state_.head != status->head) state_ = {};   // someone committed in between: what was read is of the old tip
+    if (!status) {
+        state_ = {};
+        state_.failed = true;
+        return state_;
+    }
+    state_.head = std::move(status->head);
+    std::erase_if(state_.changed, [&](const auto& change) { return within(change.first, scope); });
+    state_.changed.merge(status->changed);
+    state_.read.insert(std::move(scope));
+    return state_;
+}
+
+bool WorktreeTip::changed(std::string_view path) const { return state(path).changed.contains(path); }
 
 FileText WorktreeTip::text(std::string_view path) const { return files_.read({{kWorktreeRevision, std::string(path)}}).front(); }
 
-std::optional<std::vector<GitEntry>> WorktreeTip::children(const std::string& folder) const
+const std::optional<std::vector<GitEntry>>& WorktreeTip::committed(const std::string& head, const std::string& folder) const
 {
-    const State& s = state();
-    if (s.head.empty()) return std::nullopt;
-    auto committed = git_.children(s.head, folder);
-    std::map<std::string, GitEntry, std::less<>> entries;
-    if (committed)
-        for (auto& entry : *committed) entries.emplace(entry.name, std::move(entry));
+    if (committedAt_ != head || committed_.size() >= kKeptFolders) {
+        committed_.clear();
+        committedAt_ = head;
+    }
+    if (const auto at = committed_.find(folder); at != committed_.end()) return at->second;
+    return committed_.emplace(folder, git_.children(head, folder)).first->second;
+}
+
+std::optional<std::vector<GitEntry>> WorktreeTip::children(const std::string& folder) const { return merged(folder, {}); }
+
+std::optional<GitEntry> WorktreeTip::entry(std::string_view path) const
+{
+    const auto slash = path.rfind('/');
+    const std::string folder(slash == path.npos ? std::string_view{} : path.substr(0, slash));
+    auto found = merged(folder, path.substr(slash == path.npos ? 0 : slash + 1));
+    if (!found || found->empty()) return std::nullopt;
+    return std::move(found->front());
+}
+
+std::optional<std::vector<GitEntry>> WorktreeTip::merged(const std::string& folder, std::string_view only) const
+{
     const std::string prefix = folder.empty() ? std::string{} : folder + "/";
-    bool present = committed.has_value();
-    for (auto it = s.changed.lower_bound(prefix); it != s.changed.end() && it->first.starts_with(prefix); ++it) {
+    const std::string scope = only.empty() ? folder : prefix + std::string(only);
+    const State& s = state(scope);
+    if (s.failed) return std::nullopt;
+    const auto& listed = committed(s.head, folder);
+    std::map<std::string, GitEntry, std::less<>> entries;
+    bool present = listed.has_value();
+    if (listed)
+        for (const GitEntry& entry : *listed)
+            if (only.empty() || entry.name == only) entries.emplace(entry.name, entry);
+    const std::string from = prefix + std::string(only);
+    for (auto it = s.changed.lower_bound(from); it != s.changed.end() && it->first.starts_with(from); ++it) {
         const std::string_view rest = std::string_view(it->first).substr(prefix.size());
         const auto slash = rest.find('/');
         const std::string name(rest.substr(0, slash));
+        if (!only.empty() && name != only) continue;
         if (slash != std::string_view::npos) {
             // Something under a folder changed: the folder is there if the directory is.
             std::error_code error;
@@ -160,7 +239,7 @@ History WorktreeTip::history(const std::string& to, const Scope& scope, std::siz
 {
     if (to != kWorktreeRevision) return git_.history(to, scope, limit);
     const State& s = state();
-    if (s.head.empty()) return {};
+    if (s.failed) return {};
     auto changed = changesIn(scope);
     if (changed.empty()) return git_.history(s.head, scope, limit);
     History out;

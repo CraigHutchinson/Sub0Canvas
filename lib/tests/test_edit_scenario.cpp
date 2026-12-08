@@ -13,6 +13,7 @@
 #include <format>
 #include <fstream>
 #include <iterator>
+#include <sstream>
 #include <string>
 
 using namespace sub0canvas;
@@ -238,6 +239,15 @@ int main(int argc, char** argv)
         CHECK(taken.has_value() && document->append(*writer, batch.events(), false).has_value());
         CHECK_HAS(owner.ask("session-1", R"("op":"peers","path":"docs/X.md")"),
                   std::format(R"({{"actor":"agent/b","source":"claim","kind":"file","target":"docs/X.md","path":"docs/X.md","mode":"write","expires":{}}})", clock + 60));
+        // the server keeps what it has read: a log removed under it is read afresh, and what it held is gone with it
+        std::vector<std::pair<std::string, std::string>> kept;   // every shared stream: ref and tip
+        std::istringstream refs(repo.out(R"x(for-each-ref "--format=%(refname) %(objectname)" refs/sub0canvas/)x"));
+        for (std::string ref, tip; refs >> ref >> tip;) kept.emplace_back(ref, tip);
+        CHECK(!kept.empty());
+        for (const auto& [ref, tip] : kept) CHECK(repo.git("update-ref -d " + ref));
+        CHECK_HAS(owner.ask("session-1", R"("op":"peers","path":"docs/X.md")"), R"("peers":[])");
+        for (const auto& [ref, tip] : kept) CHECK(repo.git("update-ref " + ref + " " + tip));
+        CHECK_HAS(owner.ask("session-1", R"("op":"peers","path":"docs/X.md")"), R"("actor":"agent/b")");
         (void)owner.ask("session-1", R"("op":"presence","path":"docs/X.md")");
         clock += 61;
         as(false);

@@ -1,4 +1,5 @@
 #include "browse_query.hpp"
+#include "document_config.hpp"
 
 #include "block_json.hpp"
 #include "envelope.hpp"
@@ -64,7 +65,14 @@ std::string BrowseQuery::handle(std::string_view text)
         if (r.op.empty()) return refuse({}, r.idJson, {"bad-request", "op", std::format("required; one of {}", kOps)});
         if (policy_.unknownFields == UnknownFields::reject && !r.unknown.empty())
             return refuse(r.op, r.idJson, {"unknown-field", r.unknown.front(), "this server does not know the member (policy: reject)"});
-        if (!session_.refresh()) return refuse(r.op, r.idJson, {"not-available", "view", "the working tree cannot be read"});
+        // A working tree is read again for each request, and only where the request looks.
+        std::string looks = r.path;
+        if (r.op == "file" && !r.hasPath) {
+            if (const auto known = issued_.find(r.textId); known != issued_.end()) looks = known->second;
+        } else if (r.op != "tree" && !r.hasPath) {
+            looks = app::kDocumentConfigPath;   // `info`, and what is refused: only where `HEAD` is
+        }
+        if (!session_.refresh(looks)) return refuse(r.op, r.idJson, {"not-available", "view", "the working tree cannot be read"});
         return answer(r);
     } catch (const Failure& f) {
         return refuse(r.op, r.idJson, f);
@@ -76,15 +84,10 @@ std::string BrowseQuery::handle(std::string_view text)
 app::GitEntry BrowseQuery::find(std::string_view path)
 {
     if (path.empty() || !BrowseSession::validPath(path)) throw Failure{"bad-request", "path", "a path from the repository's root"};
-    const auto slash = path.rfind('/');
-    const auto folder = slash == path.npos ? std::string_view{} : path.substr(0, slash);
-    const auto name = path.substr(slash == path.npos ? 0 : slash + 1);
-    if (!folder.empty() && !find(folder).folder) throw Failure{"not-found", "path", std::format("no file {}", path)};
-    const auto listed = session_.entries(folder);
-    if (!listed) throw Failure{"not-available", "path", "this clone does not hold the folder"};
-    const auto entry = std::ranges::lower_bound(*listed, name, {}, &app::GitEntry::name);
-    if (entry == listed->end() || entry->name != name) throw Failure{"not-found", "path", std::format("no file {}", path)};
-    return *entry;
+    auto found = session_.entry(path);
+    if (!found) throw Failure{"not-available", "path", "this clone does not hold the folder"};
+    if (!*found) throw Failure{"not-found", "path", std::format("no file {}", path)};
+    return std::move(**found);
 }
 
 const BrowseFile& BrowseQuery::load(const std::string& path, std::string& textId)

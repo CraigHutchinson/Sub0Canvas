@@ -8,6 +8,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -21,15 +22,17 @@ using WorktreeChanges = std::map<std::string, ChangeKind, std::less<>>;
 /// The changes of the working tree whose top directory is `root`, asked of git in `repo` (a directory in it) and narrowed by `pathspec` (`pathspecArgs`).
 [[nodiscard]] std::optional<WorktreeChanges> worktreeChanges(const std::string& repo, const std::string& root, const std::string& pathspec = {});
 
-/// Call it from one thread at a time. It reads `HEAD` and the status once and keeps them until `refresh`.
+/// Call it from one thread at a time. A question reads the status of the file or folder it names, with `HEAD`, and keeps it until `refresh`: one about a
+/// file costs the same however large the tree is.
 class WorktreeTip final : public DocumentSource
 {
 public:
     /// nullopt: not a working tree (a bare repository), no commit yet, or the Git access asked for is not available.
     [[nodiscard]] static std::unique_ptr<WorktreeTip> open(const std::string& repo, GitAccess access = GitAccess::cli);
 
-    /// The next question reads `HEAD` and the status again. False when they could not be read (`head` is then empty).
-    bool refresh();
+    /// Forgets the status, then reads `HEAD` and the status of `path` (a file or folder; empty: the whole tree), which the next questions are likely about.
+    /// False when they could not be read (`head` is then empty).
+    bool refresh(std::string_view path = {});
     /// The commit the uncommitted changes sit on.
     [[nodiscard]] const std::string& head() const;
     /// The working tree's top directory.
@@ -38,7 +41,9 @@ public:
     [[nodiscard]] bool changed(std::string_view path) const;
     /// The immediate children of one directory as they are now, by name; a file's `oid` is the content id of its bytes, a folder's is empty or `HEAD`'s.
     [[nodiscard]] std::optional<std::vector<GitEntry>> children(const std::string& folder) const;
-    /// The bytes on disk of a file that is listed by `children`.
+    /// The one child `path` names, as `children` of its directory would give it; nullopt when it is not there.
+    [[nodiscard]] std::optional<GitEntry> entry(std::string_view path) const;
+    /// The bytes on disk of a file that `children` or `entry` gave.
     [[nodiscard]] FileText text(std::string_view path) const;
     /// Git subprocesses so far, for the session's counters.
     [[nodiscard]] std::size_t commands() const { return git_.commands().size() + statusReads_; }
@@ -53,18 +58,27 @@ private:
     struct State
     {
         std::string head;
-        WorktreeChanges changed;   ///< against `head`
+        WorktreeChanges changed;                       ///< against `head`, of what was read
+        std::set<std::string, std::less<>> read;       ///< the files and folders whose status is in `changed`; "" is the whole tree
+        bool failed = false;                           ///< git could not answer: nothing here is to be believed
     };
 
     WorktreeTip(std::string root, GitSource git);
-    [[nodiscard]] const State& state() const;
+    /// With the status of `path` (empty: the whole tree) in it.
+    [[nodiscard]] const State& state(std::string_view path = {}) const;
+    /// The committed children of a directory of `HEAD`: they cannot change, so they are kept while `HEAD` stays.
+    [[nodiscard]] const std::optional<std::vector<GitEntry>>& committed(const std::string& head, const std::string& folder) const;
+    /// The children of `folder`, or only the one named `only`.
+    [[nodiscard]] std::optional<std::vector<GitEntry>> merged(const std::string& folder, std::string_view only) const;
     /// The changes inside `scope`; a deletion and an addition of the same bytes are one rename.
     [[nodiscard]] std::vector<PathChange> changesIn(const Scope& scope) const;
 
     std::string root_;
     GitSource git_;
     FileSystemSource files_;
-    mutable std::optional<State> state_;
+    mutable State state_;
+    mutable std::map<std::string, std::optional<std::vector<GitEntry>>, std::less<>> committed_;   ///< by folder, of `committedAt_`
+    mutable std::string committedAt_;
     mutable std::size_t statusReads_ = 0;
 };
 
