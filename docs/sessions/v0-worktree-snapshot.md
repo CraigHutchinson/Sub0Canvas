@@ -1,6 +1,6 @@
 # Follow-up session: V0, Markdown in the viewer (what is left)
 
-Backlog: item 8. Design: [AUTHORING.md](../AUTHORING.md) sections 3, 4 and 7 (V0); [BLOCK_DISCOVERY.md](../BLOCK_DISCOVERY.md) 4.4 (Markdown); requirements R-AUTH-1, R-AUTH-11, R-BLK-9 in [REQUIREMENTS.md](../REQUIREMENTS.md).
+Backlog: item 8. Design: [AUTHORING.md](../AUTHORING.md) sections 3, 4 and 7 (V0); [block discovery](../clean/block-discovery/spec.md) section 5 (Markdown); requirements R-AUTH-1, R-AUTH-11, R-BLK-9 in [REQUIREMENTS.md](../REQUIREMENTS.md).
 
 ## Goal
 

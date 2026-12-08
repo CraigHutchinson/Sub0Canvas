@@ -231,7 +231,7 @@ bool inHeader(TSNode node)
 }
 
 /// Whether an error can change which blocks exist or where they end: a missing or stray brace, or damage in a definition's header. An error
-/// inside a body, such as a macro statement with no `;`, leaves every block's span bounded by its own braces (BLOCK_DISCOVERY.md 4.5).
+/// inside a body, such as a macro statement with no `;`, leaves every block's span bounded by its own braces (docs/clean/block-discovery/spec.md S29).
 bool structural(TSNode node, std::string_view text)
 {
     if (ts_node_is_missing(node)) {

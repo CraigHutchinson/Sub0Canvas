@@ -1,7 +1,7 @@
 # Backlog
 
 Status: living. One ordered list of what is left; an item that is done leaves the list (`git log` is the record of the work done; [RESUME.md](RESUME.md) says what exists). Each item names its slice
-([BACKBONE.md](BACKBONE.md) section 10, [AUTHORING.md](AUTHORING.md) section 7, [BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) section 5, [CHANGE_VIEWS.md](CHANGE_VIEWS.md) section 8) and the requirements it must meet are in
+([BACKBONE.md](BACKBONE.md) section 10, [AUTHORING.md](AUTHORING.md) section 7, [CHANGE_VIEWS.md](CHANGE_VIEWS.md) section 8) and the requirements it must meet are in
 [REQUIREMENTS.md](REQUIREMENTS.md). Why each choice was made: [DECISIONS.md](DECISIONS.md).
 
 ```
@@ -32,10 +32,7 @@ The remaining folding and outlining work is one package, in order: [sessions/fol
 
 ## Robust outlining: one outliner
 
-Tree-sitter reads every language Canvas outlines (BLOCK_DISCOVERY.md 2.1 and 4.9), and the content of a file or region decides which
-([BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 4.2). **Left:** further
-languages as a use appears: the [rollout brief](sessions/treesitter-language-rollout.md). Golden fixtures are retired: a future reference fixture is a
-generator and harness in this repository (AGENTS.md).
+Open work is in the [block discovery plan](clean/block-discovery/plan.md).
 
 ## Approximate block and text discovery
 

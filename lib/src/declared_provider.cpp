@@ -1,5 +1,5 @@
 // The languages whose blocks are declarations (Go, Rust, Java, C#, Kotlin, Swift, Objective-C): one projection, each language a table of the syntax
-// nodes that matter and how it writes a name (docs/BLOCK_DISCOVERY.md 4.9). Functions with a body are identity blocks; types, namespaces, members and
+// nodes that matter and how it writes a name (docs/clean/block-discovery/spec.md S31). Functions with a body are identity blocks; types, namespaces, members and
 // declarations without a body are fold targets only.
 #include "outline_targets.hpp"
 #include "treesitter_engine.hpp"

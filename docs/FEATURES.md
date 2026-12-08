@@ -74,8 +74,8 @@ Roughly in order; the order that counts is [BACKLOG.md](BACKLOG.md).
 
 | feature | what it is for | design |
 |---|---|---|
-| **More languages:** tree-sitter grammars as a use appears (PHP, Ruby, Lua, SQL, Dockerfile, diff) | one general, dependable way to find blocks | [brief](sessions/treesitter-language-rollout.md) |
-| **Declared and used names:** what a block declares, and where a call of a name occurs (not which definition) | summaries, API audits, integration checks | [BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 4.5 |
+| **More languages:** tree-sitter grammars as a use appears (PHP, Ruby, Lua, SQL, Dockerfile, diff) | one general, dependable way to find blocks | [plan](clean/block-discovery/plan.md) P6 |
+| **Declared and used names:** what a block declares, and where a call of a name occurs (not which definition) | summaries, API audits, integration checks | [spec](clean/block-discovery/spec.md) section 8 |
 | **Folding finished:** a budget picker, fold policy and annotations | a view that always fits, chosen the same way every time | [FOLDING.md](FOLDING.md) 9 |
 | **Volatile regions:** temporary named ranges, also inside a function | handing out areas of existing code | [FOLDING.md](FOLDING.md) 4.6, 15 |
 | **Scratch blocks:** a virtual file or region with a record of who, what and why | a place for shared or pre-integration work that an integrator can judge without reading it all | [FOLDING.md](FOLDING.md) 16 |
@@ -91,8 +91,8 @@ Roughly in order; the order that counts is [BACKLOG.md](BACKLOG.md).
 ## What it does not do
 
 * It runs no model, agent or tool, and the library does no I/O of its own: the consumer owns those.
-* It is not a compiler or language server. Outlines can be wrong on unusual or half-written text; known faults are in
-  [BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md).
+* It is not a compiler or language server. Outlines can be wrong on unusual or half-written text; known limits are in the
+  [block discovery spec](clean/block-discovery/spec.md).
 * Windows (MinGW) and Linux are the working platforms. macOS does not build yet.
 
 ### Saved views and review

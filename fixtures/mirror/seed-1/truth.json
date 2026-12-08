@@ -4755,7 +4755,7 @@
     "lineage": "L58"
    },
    "today": "designed",
-   "design": "LAYERED_DOCUMENT.md identity rules (signature first); BLOCK_DISCOVERY.md 4.1"
+   "design": "LAYERED_DOCUMENT.md identity rules (signature first); block discovery spec section 2"
   },
   {
    "id": "guarded-block",
@@ -4766,7 +4766,7 @@
     "lineage": "L59"
    },
    "today": "gap",
-   "design": "BLOCK_DISCOVERY.md does not say whether the guard belongs to the span"
+   "design": "the block discovery spec does not say whether the guard belongs to the span"
   },
   {
    "id": "generated-file",

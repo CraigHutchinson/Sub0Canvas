@@ -1,4 +1,4 @@
-// What a file declares, and where it writes a name (R-BLK-13 and 14, docs/BLOCK_DISCOVERY.md 4.5 "Declared and used names"). Both are read from the
+// What a file declares, and where it writes a name (R-BLK-13 and 14, docs/clean/block-discovery/spec.md section 8). Both are read from the
 // syntax tree on each call and never stored.
 #pragma once
 

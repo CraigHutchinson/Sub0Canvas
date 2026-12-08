@@ -1,6 +1,6 @@
 #pragma once
 /// @file blocks.hpp
-/// Block discovery behind one seam (docs/BLOCK_DISCOVERY.md sections 4.1, 4.2 and 4.7): every language's provider turns a text into the same result, an
+/// Block discovery behind one seam (docs/clean/block-discovery/): every language's provider turns a text into the same result, an
 /// `Outline` (a tree of nodes with kind, name, qualified name and spans), and `Languages` chooses the provider from what the file holds, with its path as the hint. Structure is DERIVED here, a pure
 /// function of (text, language, provider version): what carries an identity and what a view folds are policies applied to the outline (`foldRegionsOf`,
 /// outline.hpp), never a caller's reason to change what a block is (R-BLK-11, R-BLK-12).
@@ -156,7 +156,7 @@ public:
     void alias(std::string hint, std::string extension);
 
     /// The language of a file. The path is the hint (whole file name, then extension, then the `#!` interpreter) and the content decides: a sign of the
-    /// extension may name another language, and with no hint the head of the text is read (docs/BLOCK_DISCOVERY.md 4.2). "" when unknown.
+    /// extension may name another language, and with no hint the head of the text is read (docs/clean/block-discovery/spec.md section 3). "" when unknown.
     /// Case-sensitive, and an extension needs a non-empty stem (`.py` alone is a hidden file, not Python).
     [[nodiscard]] std::string detect(std::string_view path, std::string_view text = {}) const;
     /// The provider that serves `language`; null when none does.

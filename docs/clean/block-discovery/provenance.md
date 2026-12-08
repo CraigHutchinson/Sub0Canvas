@@ -26,9 +26,9 @@ Not read: `docs/FOLDING.md` beyond the lines naming markers and names (the foldi
 | C4 | BLOCK_DISCOVERY 4.1 | lists kinds (`module`, `constant`, `test`) and a pointer-form `qualifiedName` that no provider emits | the code; spec sections 2 and 5 |
 | C5 | BLOCK_DISCOVERY 4.3, 4.4 | declarative and dedicated hand-written providers | replaced by grammars (design D1) |
 | C6 | BLOCK_DISCOVERY 4.5 | says C and C++ providers are `@1` and that `braces@5` serves other languages | the code: `@2`, no hand-written reader |
-| C7 | BLOCK_DISCOVERY 4.9 | says only Rust and TypeScript attributes are in the span, REQUIREMENTS R-BLK-6 says only Python decorators | both are partial truths; plan P4 |
-| C8 | REQUIREMENTS R-BLK-1, R-BLK-3 | say "heuristic providers" and "providers are flat" | the code; to correct with plan P11 |
-| C9 | REQUIREMENTS R-BLK-1 to 5 | cite `test_outline` | the tests are `test_blocks` and `test_treesitter` |
+| C7 | BLOCK_DISCOVERY 4.9 | says only Rust and TypeScript attributes are in the span, REQUIREMENTS R-BLK-6 says only Python decorators | both are partial truths; spec S26 and plan P4 |
+| C8 | REQUIREMENTS R-BLK-1, R-BLK-3, R-BLK-4 | said "heuristic providers", "providers are flat" and that an unnamed function carries identity | the code; rows corrected |
+| C9 | REQUIREMENTS R-BLK-1 to 5 | cited `test_outline` | rows now cite `test_blocks` and `test_treesitter` |
 
 ## 3. Gaps no source covers
 
@@ -38,14 +38,10 @@ Not read: `docs/FOLDING.md` beyond the lines naming markers and names (the foldi
 
 ## 4. Removal ledger
 
-Nothing is removed by this change. Once the block is **accepted**, each of these becomes removable in a separate reviewed change:
+Carried out on the block's acceptance. Removed: `docs/BLOCK_DISCOVERY.md` except section 4.6 (its prior art and measurements are in git history; the reasons they
+supported are in [design.md](design.md)) and `docs/sessions/treesitter-language-rollout.md` (open work is in [plan.md](plan.md), the grammar download approval in
+`AGENTS.md`). Inbound links and code comments point here, and the R-BLK rows of `docs/REQUIREMENTS.md` cite the rules.
 
-| old text | action | replaced by |
+| old text still standing | remove when | replaced by |
 |---|---|---|
-| `docs/BLOCK_DISCOVERY.md` sections 2, 4.1 to 4.5, 4.7, 4.9, 4.10, 6 | delete; retarget inbound links (code comments cite 4.1, 4.2, 4.7) | this block |
-| `docs/BLOCK_DISCOVERY.md` section 3 (prior art) and 7 (evidence) | move to a dated research note or delete | design D1, D5 |
-| `docs/BLOCK_DISCOVERY.md` 4.6 | **keep** until block identity is captured | the identity block |
-| `docs/BLOCK_DISCOVERY.md` 4.8 (discovery in pieces), 5 (order of work) | delete | plan P9 |
-| `docs/sessions/treesitter-language-rollout.md` | fold into plan P6 and the consumer guide section 5; keep the download approval where the owner rules are | plan.md |
-| `docs/BACKLOG.md` "Robust outlining: one outliner" | replace with a pointer to the plan | plan.md |
-| `docs/REQUIREMENTS.md` R-BLK evidence text | cite rule numbers | spec.md |
+| `docs/BLOCK_DISCOVERY.md` 4.6, what a change of provider does to identity | block identity is captured | that block |

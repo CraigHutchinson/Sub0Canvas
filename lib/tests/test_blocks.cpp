@@ -117,7 +117,7 @@ int main()
         // an extensionless script is outlined by its interpreter's provider
         CHECK_EQ(namesOf("tools/run", "#!/usr/bin/env python3\ndef a():\n    x = 1\n    return x\n"), std::vector<std::string>{"a"});
     }
-    {   // R-BLK-8: the path is a hint and the content decides (BLOCK_DISCOVERY.md 4.2).
+    {   // R-BLK-8: the path is a hint and the content decides (block discovery spec section 3).
         const Languages& l = defaultLanguages();
         struct Case { const char* path; const char* text; const char* language; };
         const Case cases[] = {
@@ -284,7 +284,7 @@ int main()
         CHECK_EQ(namesOf("a.cpp", "int f() {\n    /*\n     * unbalanced {\n     */\n    return 1;\n}\nint g() {\n    return 2;\n}\n"), (std::vector<std::string>{"f", "g"}));
         CHECK_EQ(namesOf("a.cpp", "/* int fake() { */\nint f() {\n    return 1;\n}\n"), std::vector<std::string>{"f"});   // a signature inside a comment is not one
     }
-    {   // R-BLK-4: a node that carries an identity has a name. The faults of BLOCK_DISCOVERY.md section 2 gave empty names; each of these now names every function.
+    {   // R-BLK-4: a node that carries an identity has a name. Line scanners once gave empty names; each of these now names every function.
         CHECK_EQ(namesOf("a.rs", "fn parse<T>(s: &str) -> T {\n    s.parse().unwrap()\n}\n"), std::vector<std::string>{"parse"});
         CHECK_EQ(namesOf("a.ts", "function id<T>(x: T): T {\n  return x;\n}\n"), std::vector<std::string>{"id"});
         CHECK_EQ(namesOf("a.js", "const add = (a, b) => {\n  return a + b;\n};\n"), std::vector<std::string>{"add"});

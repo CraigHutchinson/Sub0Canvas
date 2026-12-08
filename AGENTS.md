@@ -21,7 +21,7 @@ hold up on codebases of billions of lines.
 | [docs/BACKBONE.md](docs/BACKBONE.md) | the design: items, anchors, events, subscriptions, claims, the store, sources, the revision-aware index, the format, the slices; section 14: later use cases, amendments, open decisions, policies as data |
 | [docs/CANVAS.md](docs/CANVAS.md) | the revisioned document: transactions, folded views, reads |
 | [docs/LAYERED_DOCUMENT.md](docs/LAYERED_DOCUMENT.md) | block identity, layers, the issues layer, `layered-doc-1`, prior art |
-| [docs/BLOCK_DISCOVERY.md](docs/BLOCK_DISCOVERY.md) | finding blocks in any language: providers, measured faults, slices D0-D3 |
+| [docs/clean/block-discovery/](docs/clean/block-discovery/README.md) | finding blocks in any language: what is promised, how to use and extend it, the identity setting |
 | [docs/FOLDING.md](docs/FOLDING.md) | folding as one model: targets, detail levels, policy, requests, budget, annotations, the elision syntax; the `regionView` review |
 | [docs/QUERY.md](docs/QUERY.md) | the `query-1` protocol: operations, bounds, cursors, the policy as data |
 | [docs/VIEWS.md](docs/VIEWS.md) | pinned and unpinned views, refresh forms, R-PIN-1..13 |
@@ -165,7 +165,10 @@ assistant's local memory, a chat, a session card). When the owner gives a new st
   implementation, in C++. The Python viewer is wanted and stays, as a client of the C++ browse API; it implements none of the backbone.
 * **Keep terminal and agent actions direct** (owner, 2026-12-04). A local operation that takes ordinary arguments should be usable as a short command with readable text output.
   JSON is an interchange form for Web and programmatic clients. All forms map to the same typed operation in the backbone. See [DECISIONS.md](docs/DECISIONS.md#13-terminal-commands-and-interchange).
-* **Ask before downloads, installs or credentials.**
+* **Ask before downloads, installs or credentials.** **Tree-sitter grammar downloads are approved** (owner, 2026-12-03: "All listed grammars", then of
+  HTML, JSON, YAML, XML and CSS: "Add them and extend the list as we should fully utilise what tree-splitter can provide our project (licenses permitting if
+  the grammers may have independnet licenses)"): fetch through CMake CPM, pin to a release and build. **Each grammar has its own licence:** check it before
+  use and ship its notice; ask the owner when it is not permissive, is unclear, or the grammar needs more than C or C++ sources to build.
 * **Do not stop at an open question** (2026-11-30): take the best-judgment choice, record it as provisional in [DECISIONS.md](docs/DECISIONS.md) section 9 with each
   arm's pros and cons and the real data or use case that would settle it, and reassess it when that exists; where one must be settled to go on, measure the arms
   (an A/B). What these rules reserve for the owner (pushing, publishing, downloads, installs, credentials) still waits.

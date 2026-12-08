@@ -103,8 +103,9 @@ Python and C++ cells that way. Your duties: never throw, give the same answer fo
 Declare `identityKinds()` if a document should be able to choose (S67). Finish registering before any index uses the registry.
 
 A **built-in** language is a change to this repository: pin its grammar in `treesitter/CMakeLists.txt`, ship its licence notice in `treesitter/NOTICES.md`,
-add the provider and extensions, and add its rows to the name table of `lib/tests/test_folding.cpp`. Grammar licences other than permissive ones need the
-owner's decision.
+add the provider and extensions, set `OutlineNode::separator`, and add its rows to the name table of `lib/tests/test_folding.cpp`. If it replaces another
+reader, read the identity reconciliation report (R-BLK-10). Data and markup need a rule for which nodes are worth showing, so a large file is not thousands of
+blocks. The licence rule for grammars is in [AGENTS.md](../../../AGENTS.md).
 
 ## 6. When something looks wrong
 

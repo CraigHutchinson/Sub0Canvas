@@ -141,7 +141,7 @@ No function, type or behaviour is removed, and output is byte for byte the same.
 
 ## Next release: one-line definitions (2026-12-01)
 
-* **Behaviour change: `braces@4`** ([BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 2.1). A function written on one line is a block whether or not its line holds a `;`
+* **Behaviour change: `braces@4`**. A function written on one line is a block whether or not its line holds a `;`
   (`function none() {}`, `void f() {}`), and so is a body opened and closed on the line under its signature. `foldRegions(text, python, true)`,
   `foldRegionsFor`, `SYMBOL name` and the block index now see them, so a file that has one gains a block and an identity. Folded views select the same
   regions as before. A property bound to a function is named without the colon. Not yet: a one-line constructor with a member initialiser list and no `;`
@@ -156,7 +156,7 @@ No function, type or behaviour is removed, and output is byte for byte the same.
 
 ## Next release: C and C++ outlined by tree-sitter (2026-12-07)
 
-* **Behaviour change** ([BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 4.5). C and C++ files are outlined by `treesitter-c@1` and `treesitter-cpp@1`
+* **Behaviour change** ([spec](clean/block-discovery/spec.md) S28). C and C++ files are outlined by `treesitter-c@1` and `treesitter-cpp@1`
   in place of `braces@5`, and `.h` is read as C++. Qualified names carry namespaces and classes (`demo::Engine::run`); leaf names are unchanged, so
   `SYMBOL run` still resolves. A constructor with a member initialiser list is a block named by its class, on one line too. `index.outliners` records
   the new providers, and an index reconciles identities on the next update (R-BLK-10). `braces@5`, which still serves `.mm` and files of no known
@@ -203,7 +203,7 @@ No function, type or behaviour is removed, and output is byte for byte the same.
 ## Next release breaking: content-derived languages (2026-12-07)
 
 * `Languages::setFallback` is removed. A file no provider serves has no code blocks and `Outline::support` `none`; `Languages::provider` returns null for it.
-* `Languages::detect(path, text)` takes the file's text, not its first line, and may name another language than the extension does (BLOCK_DISCOVERY.md 4.2). Pass the whole text.
+* `Languages::detect(path, text)` takes the file's text, not its first line, and may name another language than the extension does ([spec](clean/block-discovery/spec.md) section 3). Pass the whole text.
 * JavaScript, HTML, CSS and Markdown are outlined by tree-sitter (`treesitter-javascript@1`, `-html@1`, `-css@1`, `-markdown@1`; `markdown@1` and `@2` are gone). JavaScript names are qualified (`Engine.start`), and code written inside a string is no longer a block. An index reconciles the change (R-BLK-10).
 * `Outline` gains `support` and `embedded`.
 
@@ -244,7 +244,7 @@ No function, type or behaviour is removed, and output is byte for byte the same.
 
 * `bracesProvider` and `braces@5` are removed. A consumer that registered it for a language of its own writes its own provider or uses a grammar's.
 * TypeScript, TSX, Go, Rust, Java, C#, Kotlin, Swift and Objective-C are outlined by `treesitter-typescript@1`, `-tsx@1`, `-go@1`, `-rust@1`,
-  `-java@1`, `-csharp@1`, `-kotlin@1`, `-swift@1` and `-objc@1` ([BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 4.9). An index reconciles identities on the next
+  `-java@1`, `-csharp@1`, `-kotlin@1`, `-swift@1` and `-objc@1` ([spec](clean/block-discovery/spec.md) S31). An index reconciles identities on the next
   update (R-BLK-10). Qualified names change to the language's own (`Parser.Term`, not `Parser::Term`, for a Go method; classes and namespaces are carried).
 * `.tsx` is the language `tsx`, not `typescript`. `.mts`, `.cts` and `.kts` are now recognised.
 * `treesitter-javascript@2`: a class field that holds a function stays a block in a folded view, and spans of damaged text stay inside the file.
@@ -253,7 +253,7 @@ No function, type or behaviour is removed, and output is byte for byte the same.
 ## Next release: shells and data files (2026-12-07)
 
 * Additive: Bash and PowerShell are outlined by `treesitter-bash@1` and `-powershell@1` (functions and class methods are blocks), and YAML, TOML and XML
-  by `treesitter-yaml@1`, `-toml@1` and `-xml@1` (fold targets only) ([BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 4.10). An index gains blocks for shell files
+  by `treesitter-yaml@1`, `-toml@1` and `-xml@1` (fold targets only) ([spec](clean/block-discovery/spec.md) S33, S34). An index gains blocks for shell files
   on its next update. A `#!/bin/sh` or `bash` file with no extension is Bash. Five more grammars link, about 2.5 MB of code.
 
 ## Next release: one reading of names and markers (2026-12-07)

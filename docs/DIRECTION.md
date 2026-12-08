@@ -2,7 +2,7 @@
 
 Status: **source material, kept verbatim.** Sections 1 and 2 are the two sections of Sub0Squad's `docs/LAYERED_DOCUMENT.md` in which the owner set the
 direction for this project, moved here on 2026-11-18. Sections 3 and 4 are the owner's words in a design session of 2026-11-18, answered by
-[BACKBONE.md](BACKBONE.md) section 14, [BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) and [AUTHORING.md](AUTHORING.md). [BACKBONE.md](BACKBONE.md) is the design written from them; where the two differ, BACKBONE.md is the newer
+[BACKBONE.md](BACKBONE.md) section 14, [block discovery](clean/block-discovery/README.md) and [AUTHORING.md](AUTHORING.md). [BACKBONE.md](BACKBONE.md) is the design written from them; where the two differ, BACKBONE.md is the newer
 decision and this file is the intent it answers. Wording such as "this repository" and "the squad" refers to Sub0Squad, where it was written.
 
 ## 1. Direction: Sub0Canvas as the squad's backbone (owner, 2026-11-17)
@@ -159,7 +159,7 @@ And, later the same day:
 > We also need to be intelligent as to whom decides how content is folded - is it an external interface decided by a caller/user/agent or an
 > internally derived aspect for what a block, sub-block etc is
 
-Answered by [BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) (section 4.7 answers the second).
+Answered by [block discovery](clean/block-discovery/spec.md) (section 7, the identity policy, answers the second).
 
 And:
 
