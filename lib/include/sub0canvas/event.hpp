@@ -39,6 +39,11 @@ struct Event
 /// The merge order of two events: lamport clock, then writer. Equal only for the same event (a writer never reuses a lamport value).
 [[nodiscard]] std::strong_ordering eventOrder(const Event& a, const Event& b);
 
+/// Where someone is looking (presence.hpp). Said to a server and kept in its memory: a store takes no such event from anywhere.
+inline constexpr std::string_view kPresenceKind = "presence@1";
+/// Whether events of this kind are never recorded.
+[[nodiscard]] constexpr bool isEphemeral(std::string_view kind) { return kind == kPresenceKind; }
+
 /// A kind split at its `@`: `item.put@1` is name `item.put`, version `1`. A kind without `@` has an empty version.
 struct KindRef
 {

@@ -52,7 +52,7 @@ and layers shown inline (section 13). Requirements: R-FOLD in [REQUIREMENTS.md](
 Since then: the unreviewed code was reviewed (the outline providers on 2026-12-08), with faults fixed in turn control, review subscriptions, the Python
 bindings, stored item data and Markdown headings; Markdown renders in the shell; a subscription can select one writer.
 One process, `sub0canvas serve`, answers browsing, folding and events behind the bridge ([QUERY.md](QUERY.md#the-server-and-its-sessions)).
-Not built from the backbone: VC10, VC9's move and front-door FD6 and FD10 (presence), all on that process; [their one brief](sessions/serve-backbone.md) has the order.
+Not built from the backbone: VC9's move, on that process ([its brief](sessions/serve-backbone.md)).
 The local server now takes a token on everything but the viewer's own files (it served the whole checkout to any local process before). Not run: the shell walk's libgit2, prefetch and control arms in Firefox
 (replay and prefetch are checked by test and by hand), and any timing on the private monorepo.
 Checks ran on Linux with GCC 15 and Node; CI's GCC 14 smoke gates each merge. The private-name check does not run on that machine, so those pushes were
@@ -89,7 +89,7 @@ Also open: the [agent review](sessions/agent-review/README.md) has one package l
 
 | Area | Remaining work and owner |
 | --- | --- |
-| Front door | [The owner process](sessions/serve-backbone.md) first (VC9, VC10, FD6, FD10); then FD7 windowing and FD11 binding across multiple receiving documents. FD13 links reopen pinned cuts. [Front-door brief](sessions/canvas-front-door.md) |
+| Front door | [The owner process](sessions/serve-backbone.md) first (VC9); then FD7 windowing and FD11 binding across multiple receiving documents. FD13 links reopen pinned cuts. [Front-door brief](sessions/canvas-front-door.md) |
 | Folding and outlining | Shared budget accounting, level projection, preset migration, and F5 to F8. The folding index also tracks the requirement-to-test audit. [Folding packages](sessions/folding/README.md) |
 | Authoring and tooling | Virtual drafts and materialization, directional editing, last-put reads, guarded continuation, atomic batches, and the narrow Unix-style command set. [Write-tooling brief](sessions/write-tooling.md) |
 | Evidence and release | Producer capture, general body reachability and Windows durability. The real review round and two-clone proof are tracked separately. Capture the host timing baseline after the core Canvas backlog. [Capture and lifetime](sessions/capture-and-lifetime.md) · [Agent review](sessions/agent-review/README.md) · [Performance acceptance](BACKLOG.md#backbone-performance-acceptance) |

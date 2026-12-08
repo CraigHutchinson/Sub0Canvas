@@ -117,11 +117,11 @@ The Canvas shell (`index.html`) is the one Web viewer: it loads whole documents,
 * **VC9 and VC10** are steps of [the rest of the backbone](#the-rest-of-the-backbone).
 * **Not measured:** first paint and per-action p95 on the private monorepo, CLI and libgit2 arms (item 11). Owner's machine only.
 
-Item 1's remaining FD work (FD6, FD10) builds on the shell's provider contracts.
+Presence and peers are served and not yet shown in the viewer (FD10).
 
 ### The rest of the backbone
 
-FD6, FD10, VC9 and VC10 are one piece of work, the document's owner process: [its brief](sessions/serve-backbone.md) holds the steps in order.
+VC9 is what is left of one piece of work, the document's owner process: [its brief](sessions/serve-backbone.md) holds the steps in order.
 None waits for the owner.
 
 ## Ordered list
@@ -130,7 +130,7 @@ None waits for the owner.
    wider than this item: the squad's move onto the canvas is its [backbone plan](https://github.com/CraigHutchinson/Sub0Squad/blob/main/docs/sessions/canvas-backbone-adoption.md) (item 2). This item is the viewer part, the front door ([brief](sessions/canvas-front-door.md), which
    holds the work items FD1a to FD13 and E7; the [design across repositories](https://github.com/CraigHutchinson/Sub0Squad/blob/main/docs/sessions/canvas-front-door.md)).
    The viewer becomes a shell that a consumer extends with data and serves through a provider: following a chosen worker, layer views (the task graph among
-   them), link health, then commands. **First: [one viewer](#one-viewer-what-is-left-of-item-1s-viewer-work)** (VC10); then FD6 and FD10. F1, following a worker, is proved here on a fixture with no consumer. Forward only. [Deep links for sharing context](QUERY.md#shareable-viewer-context-links)
+   them), link health, then commands. **First: [one viewer](#one-viewer-what-is-left-of-item-1s-viewer-work)**. F1, following a worker, is proved here on a fixture with no consumer. Forward only. [Deep links for sharing context](QUERY.md#shareable-viewer-context-links)
    name exact targets and carry [pins](QUERY.md#pins). The mountable shell, keyed pane updates, and the E7/FD12 store query are built. The viewer receives snapshots, completed event cuts and growing text from fixtures. The native archive and live scope providers deliver filtered events and exact source snapshots. The native text feed is served from append-only channels. Captured transcript bodies can be opened from live and archived stores. Reuse integrity verification across pages of an immutable body while keeping authorization per request. Offline replay opens verified source and visible activity. Scoped source publications preserve same-turn versions in live, archived and offline reads. Recorded source receipts resolve older live follow targets directly. The Canvas-only F1a fixture exercises one native two-lane run from a waiting stream to offline replay. Offline replay includes archived bodies from visible saved transcripts. **Before F1 writes much data** (owner, 2026-12-02): capture every step and model call by default, and give recorded data a lifetime so scopes can be cleaned up ([brief](sessions/capture-and-lifetime.md): CL1 and CL2 first). **Owner (2026-12-02): keep it lean; the canvas store comes before other work; add post-run archiving** (CL5; the order is CL1, CL2, CL3, CL5). Of the items below it draws on 6
    (Fabric W4 and W7), 7 (V1a's page work, in part pulled forward) and 20 (E7).
 2. **Parked (owner, 2026-12-07) until the major Sub0Canvas work is in place. The squad's adoption, what is owed** (its [canvas-backbone-adoption brief](https://github.com/CraigHutchinson/Sub0Squad/blob/main/docs/sessions/canvas-backbone-adoption.md); track both plans). On the squad's side, needing a real model: the short T0 comparison
@@ -146,7 +146,7 @@ None waits for the owner.
    The [C++ coverage audit](TESTING.md#c-coverage-audit-2026-11-28) records the current findings. Settle the receiving checks at their slices using the [follow-up brief](sessions/cpp-coverage-follow-up.md).
 4. **Mock-squad leftovers** ([MOCK_SQUAD.md](MOCK_SQUAD.md) section 4.1): a pinned actor's reads show the pin; an `advance` that lands edits through the loop; views with claims; fork; atomic land over two base revisions; `advance` with a moved held block; the inbox half of B2.
    Regenerate `fixtures/mock` only for an intended byte change, with an "identical modulo" check.
-5. **Views and sessions, the limits** ([VIEWS.md](VIEWS.md) section 8): what is left needs design (a per-scope change index, a canvas undo, paging inside a form). The channel (R-PIN-8, with Fabric W4), presence
+5. **Views and sessions, the limits** ([VIEWS.md](VIEWS.md) section 8): what is left needs design (a per-scope change index, a canvas undo, paging inside a form). The channel (R-PIN-8, with Fabric W4), peer patches in presence
    and peer patches (R-PIN-13) stay planned; the seams are in place.
 6. **Sub0Fabric** (its own repository; F0 is lifted and CI is green): W2's rest (the read-only Sub0Log codec adapter, the budgets as benchmarks), **W3** the `query-1` protocol and the projection shared with `layeredJson`, with transport-independent contract tests;
    **W4** the transports: the `IHttpFront` / `IHttpClient` seam, implementation A (Sub0Squad's HTTP/1.1 lifted onto Platform `net`, plus SSE), implementation B (Boost.Beast), the HTTP/2 route ([DECISIONS.md](DECISIONS.md) section 9); Canvas itself stays free of I/O (R-BB-7);

@@ -792,15 +792,21 @@ std::vector<Note> notesOn(const Store& store, TargetKind kind, std::string_view 
     return out;
 }
 
+std::vector<Claim> liveClaims(const Store& store, Instant now)
+{
+    std::vector<Claim> live;
+    for (const auto& [id, c] : stateOf(store).claims) if (isLive(c, now)) live.push_back(c);
+    std::ranges::sort(live, {}, &Claim::id);
+    return live;
+}
+
 std::string claimsJson(const Store& store, Instant now)
 {
-    const ClaimState& cs = stateOf(store);
-    std::map<std::string, const Claim*> live;
-    for (const auto& [id, c] : cs.claims) if (isLive(c, now)) live.emplace(id, &c);
     json::Writer w;
     w.beginObject().kv("schema", "claims-1").kv("at", static_cast<std::int64_t>(now)).key("claims").beginArray();
-    for (const auto& [id, c] : live) {
-        w.beginObject().kv("id", id).kv("kind", targetKindName(c->kind)).kv("target", c->target);
+    for (const Claim& claim : liveClaims(store, now)) {
+        const Claim* c = &claim;
+        w.beginObject().kv("id", c->id).kv("kind", targetKindName(c->kind)).kv("target", c->target);
         if (!c->path.empty()) w.kv("path", c->path);
         w.kv("mode", c->mode).key("holder").beginObject().kv("namespace", c->holder.ns).kv("writer", c->holder.writer).endObject();
         w.kv("taken", static_cast<std::int64_t>(c->taken)).kv("expires", static_cast<std::int64_t>(c->expires)).key("covers").beginArray();

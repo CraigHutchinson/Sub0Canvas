@@ -173,6 +173,8 @@ struct Note
 /// The notes of a target in merge order; a block id is resolved first, and the notes of the blocks that became it are included.
 [[nodiscard]] std::vector<Note> notesOn(const Store& store, TargetKind kind, std::string_view target);
 
+/// The claims live at `now`, sorted by claim id.
+[[nodiscard]] std::vector<Claim> liveClaims(const Store& store, Instant now);
 /// The live claims at `now` as JSON (`claims-1`, the snapshot's `claims` member: BACKBONE section 5), sorted by claim id, deterministic: replay equals live.
 [[nodiscard]] std::string claimsJson(const Store& store, Instant now);
 

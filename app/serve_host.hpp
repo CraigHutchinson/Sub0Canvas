@@ -7,6 +7,8 @@
 #include "document_editor.hpp"
 #include "event_provider.hpp"
 
+#include "sub0canvas/presence.hpp"
+
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -59,6 +61,9 @@ private:
     /// `prepare` and `edit`, and the `commands` list.
     [[nodiscard]] std::string commandRequest(Request& request, std::string_view line);
     [[nodiscard]] std::string reviewRequest(const Request& request, std::string_view line);
+    /// `presence` and `peers`.
+    [[nodiscard]] std::string presenceRequest(const Request& request);
+    [[nodiscard]] Instant now() const;
     [[nodiscard]] app::DocumentEditor editor(const View& view) const;
     /// The event source a request names, opened at its first use. Throws the protocol's refusal.
     [[nodiscard]] EventProvider& events(const std::string& source);
@@ -73,6 +78,7 @@ private:
     std::unique_ptr<EventProvider> archive_, live_;
     std::list<std::string> sessions_;   ///< most recently used first
     std::list<View> views_;             ///< most recently used first
+    std::map<std::string, PresenceTable> presence_;   ///< by repository directory
     std::uint64_t nextSession_ = 1, nextView_ = 1;
 };
 
