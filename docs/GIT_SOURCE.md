@@ -261,11 +261,50 @@ QT_QPA_PLATFORM=offscreen PYTHONPATH=build/default/python python3 tools/k0/qt-wa
 libgit2 stays: performant reading of local git clones is a goal for the canvas data source (owner, 2026-12-03; [DECISIONS.md](DECISIONS.md) 12).
 
 The optional libgit2 backend opens SHA-1 repositories, resolves commits, and reads committed tree entries and blobs in process.
-HTTPS, SSH and nanosecond worktree timestamps are disabled in this read-only build. Bare repositories can use the same API. The existing
-CLI remains the default and owns scoped history and rename/copy detection. Git's scoped history can use commit-graph changed-path Bloom
+HTTPS, SSH and nanosecond worktree timestamps are disabled in this read-only build, and objects are not re-hashed as they are read. Bare repositories
+can use the same API. The existing CLI remains the default and owns the working tree, review streams, scoped history and rename/copy detection. Git's scoped history can use commit-graph changed-path Bloom
 filters. A replacement history walk needs its own parity and scaling result.
 [libgit2 repository opening](https://libgit2.org/docs/reference/main/repository/git_repository_open_ext.html)
 [libgit2 rename and copy options](https://libgit2.org/docs/reference/main/diff/git_diff_find_options.html)
+
+### Both backends stay (2026-12-08)
+
+Neither wins outright, so neither is removed (owner, 2026-12-08). Compare them with the project's own rows, which run the app's classes on each backend
+over a repository they generate (`bench/bench_git.cpp`):
+
+```sh
+cmake --preset libgit2
+```
+
+```sh
+cmake --build --preset libgit2 --target Sub0Canvas_Bench
+```
+
+```sh
+build/libgit2/Sub0Canvas_Bench --filter "git "
+```
+
+First reading (Linux, GCC 15.2, repository in `/tmp`, microseconds; "direct" is a hand-written libgit2 call, for what the app asks the command line only):
+
+| question | command line | libgit2 |
+|---|---:|---:|
+| resolve `HEAD` (a source's first question) | 1,600 | 98 |
+| list a folder of a commit | 1,590 | 1.1 |
+| read one file | 1,710 | 2.3 |
+| read 100 files | 4,140 | 430 |
+| status of one working-tree file | 1,840 | 163 direct |
+| tips of three review streams | 1,550 | 40 direct |
+| first-parent log of a folder, renames and copies | 3,050 | 2,890 direct |
+| status of the whole working tree | 2,930 | 3,180 direct |
+
+What keeps the command line, measured on 2026-12-08 with libgit2 1.9.4:
+
+* It cannot open a reftable or SHA-256 repository, or read a sparse index; and it does not run filter drivers, so a clean file under one (Git LFS)
+  reads as modified.
+* On this repository itself, a whole-tree status took about twice as long and rename detection over a folder's history several times as long.
+* `USE_NSEC=ON` does not build on Linux, which matters only once libgit2 answers `status`.
+
+What would reopen it: libgit2 reading those formats, or the server needing a working-tree answer faster than a `git status` of one path.
 
 The two object backends share the file and tree response contract and the block renderer. Tests verify raw bytes, unknown objects, pinned
 revisions, and matching HTTP replies. The live walk exercises packed objects in this checkout. The unit fixture also covers loose objects.

@@ -39,3 +39,8 @@ a FUSE mount; `for-each-ref`, about 1.5 ms on ext4). Measured through `sub0canva
 | 2 | the server keeps its reader of the review log | 12.8 ms | 1.2 | 27 ms | 74 ms | 3.6 ms |
 
 What is left is the git process itself, which is the libgit2 question (3 below).
+
+## 3. The git backends
+
+Rows `git ...` of `Sub0Canvas_Bench`, both backends with the `libgit2` preset. One change: libgit2 no longer re-hashes what it reads (read 100 files
+1.06 ms to 0.43 ms, one file 3.4 us to 2.3 us). Both backends stay; the table and the reasons are in [GIT_SOURCE.md](../GIT_SOURCE.md#both-backends-stay-2026-12-08).
