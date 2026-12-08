@@ -856,10 +856,22 @@ private:
         std::string streamed;
         bool cancelled = false;
         const std::string& content = reply.content;
+        const std::map<std::string, std::string> none;   // after a rollback a file written out again is the reply continued, not a restatement
+        EditOverrunGuard overrun(locked, p_.maxEditLines);
+        RunawayGuard guard(rolledBack_ ? none : drafts, p_.limits);
+        std::string soFar = partial_;
+        overrun.take(soFar);
+        guard.take(soFar);
         for (std::size_t off = 0; off < content.size() && !cancelled;) {
+            const std::size_t from = off;
             off = std::min(content.size(), off + static_cast<std::size_t>(reply.pieces));
-            streamed = content.substr(0, off);
-            const std::string soFar = partial_ + streamed;
+            const std::string_view piece = std::string_view(content).substr(from, off - from);
+            streamed.append(piece);
+            soFar.append(piece);
+            if (!locked.empty()) lib("EditOverrunGuard");
+            const Runaway& overran = overrun.take(piece);
+            lib("RunawayGuard");
+            const Runaway& ran = guard.take(piece);
             runaway = {};
             for (std::size_t at = soFar.find("=== FILE:"); at != std::string::npos && runaway.kind.empty(); at = soFar.find("=== FILE:", at + 1)) {
                 const std::size_t eol = soFar.find('\n', at);
@@ -870,14 +882,8 @@ private:
                 path.erase(path.find_last_not_of(" \t\r") + 1);
                 if (const auto why = scopeRefusalFor(path); !why.empty()) runaway = {"scope", "Your reply was stopped: " + why};
             }
-            if (runaway.kind.empty() && !locked.empty()) {
-                lib("detectEditOverrun");
-                runaway = detectEditOverrun(soFar, locked, p_.maxEditLines);
-            }
-            if (runaway.kind.empty()) {
-                lib("detectRunaway");
-                runaway = detectRunaway(soFar, rolledBack_ ? std::map<std::string, std::string>{} : drafts, p_.limits);
-            }
+            if (runaway.kind.empty()) runaway = overran;
+            if (runaway.kind.empty()) runaway = ran;
             if (runaway && out_.aborted >= p_.freeAborts && runaway.kind != "repeat") runaway = {};   // a loop is always stopped
             if (runaway.kind == "repeat") loopKept_ = soFar.substr(0, std::min(runaway.keep, soFar.size()));
             cancelled = static_cast<bool>(runaway);

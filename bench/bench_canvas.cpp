@@ -19,6 +19,7 @@
 #include "sub0canvas/markers.hpp"
 #include "sub0canvas/memory_source.hpp"
 #include "sub0canvas/outline.hpp"
+#include "sub0canvas/turn_control.hpp"
 #include "sub0canvas/view_definition.hpp"
 
 #include <algorithm>
@@ -1041,6 +1042,40 @@ int main(int argc, char** argv)
             auto applied = applyReply(h.canvas, h.search, h.options);
             ankerl::nanobench::doNotOptimizeAway(applied);
             h.canvas.rewind(mark);
+        });
+    }
+
+    // The stream guard: a reply of 1000 lines of corpus code as one whole file, arriving 64 bytes at a time and judged after every piece. The reference
+    // reads each piece once, finding its lines.
+    {
+        light();
+        const auto reply = [] {
+            static const std::string text = [] {
+                const Fixture& f = fixture1e5();
+                std::string out = "=== FILE: new.cpp ===\n";
+                for (const auto& path : f.cppPaths) {
+                    out += f.corpus.files.at(path);
+                    if (std::ranges::count(out, '\n') >= 1000) break;
+                }
+                return out;
+            }();
+            return &text;
+        };
+        const auto pieces = [reply](auto&& take) {
+            const std::string_view text = *reply();
+            for (std::size_t at = 0; at < text.size(); at += 64) take(text.substr(at, 64));
+        };
+        runner.run("stream guard, 1000 lines in 64 B pieces, hand-written line count", [&] {
+            std::ptrdiff_t lines = 0;
+            pieces([&](std::string_view piece) {
+                lines += std::ranges::count(piece, '\n');
+                ankerl::nanobench::doNotOptimizeAway(lines);
+            });
+        });
+        const std::map<std::string, std::string> drafts;
+        runner.run("stream guard, 1000 lines in 64 B pieces, RunawayGuard", [&] {
+            RunawayGuard guard(drafts);
+            pieces([&](std::string_view piece) { ankerl::nanobench::doNotOptimizeAway(guard.take(piece).kind.size()); });
         });
     }
 
