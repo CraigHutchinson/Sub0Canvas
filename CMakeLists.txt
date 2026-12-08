@@ -81,7 +81,7 @@ endif()
 # The command line (app/): the I/O the pure library may not do, such as reading a git repository for `sub0canvas snapshot`.
 # The Git source and the file log (app/) are also available to a native host embedding the backend.
 if(SUB0CANVAS_TOP_LEVEL OR SUB0CANVAS_BUILD_TESTING OR SUB0CANVAS_BUILD_IO OR SUB0CANVAS_BUILD_DESKTOP OR SUB0CANVAS_BUILD_PYTHON)
-  # Sub0Platform: the tools in app/ take its file lock and the tests its check helper (sub0platform/testing/check.hpp). The library itself links neither. The
+  # Sub0Platform: the tools in app/ take its file lock and process runner, and the tests its check helper (sub0platform/testing/check.hpp). The library itself links neither. The
   # ref is in cmake/sub0_deps.cmake; CPM_Sub0Platform_SOURCE (a local checkout) overrides it.
   if(NOT TARGET Sub0Platform::sub0platform)
     include(${CMAKE_CURRENT_LIST_DIR}/cmake/get_cpm.cmake)
@@ -89,12 +89,11 @@ if(SUB0CANVAS_TOP_LEVEL OR SUB0CANVAS_BUILD_TESTING OR SUB0CANVAS_BUILD_IO OR SU
     CPMAddPackage(NAME Sub0Platform
       GIT_REPOSITORY https://github.com/CraigHutchinson/Sub0Platform.git
       GIT_TAG ${SUB0_REF_Sub0Platform}
-      SOURCE_SUBDIR cpp)
+      SOURCE_SUBDIR cpp
+      NO_CACHE TRUE)
   endif()
-  include(${CMAKE_CURRENT_LIST_DIR}/cmake/platform_msvc.cmake)
-  sub0canvas_fix_platform_msvc()
   add_library(sub0canvas_io STATIC app/browse_query.cpp app/browse_session.cpp app/catalog_host.cpp app/cli_util.cpp app/document_config.cpp app/document_editor.cpp app/event_log_codec.cpp app/event_pin.cpp app/event_provider.cpp app/file_body_store.cpp app/file_log.cpp app/filesystem_source.cpp app/fold_tool.cpp app/git_ref_document.cpp
-              app/git_ref_log.cpp app/git_source.cpp app/live_text.cpp app/process.cpp app/review_host.cpp app/scope_archive.cpp app/scope_dir.cpp app/serve_host.cpp app/source_publication.cpp app/source_placement.cpp app/workspace_browse.cpp app/worktree_tip.cpp)
+              app/git_reader.cpp app/git_ref_log.cpp app/git_source.cpp app/live_text.cpp app/review_host.cpp app/scope_archive.cpp app/scope_dir.cpp app/serve_host.cpp app/source_publication.cpp app/source_placement.cpp app/workspace_browse.cpp app/worktree_tip.cpp)
   add_library(sub0canvas::io ALIAS sub0canvas_io)
   target_compile_features(sub0canvas_io PUBLIC cxx_std_23)
   target_include_directories(sub0canvas_io PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/app PRIVATE lib/internal)

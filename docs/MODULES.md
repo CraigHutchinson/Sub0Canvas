@@ -69,7 +69,7 @@ scanning). A tool that needs a rule of the library, such as what a reader may se
 
 ## 3. Outside the library
 
-* **The process runner**: `app/process.cpp`, until Sub0Platform's can do its work (BACKLOG item 17d).
+* **The process runner**: Sub0Platform's (`sub0platform/process.hpp`), which `app/` starts git with.
 * **JavaScript** has no modules the build enforces. `src/model.js` is the one reader of the document format, shared by the viewer and the tools. The
   three `wasm/` decoders answer the same `count` and `window` interface. The extension, view and graph parts are in the
   [views design](clean/views-and-extensions/design.md).

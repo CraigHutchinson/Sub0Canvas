@@ -53,7 +53,7 @@ public:
     [[nodiscard]] FileStat stat(std::string_view path) const { return files_.stat(path); }
     /// The bytes on disk of a file that `children` or `entry` gave.
     [[nodiscard]] FileText text(std::string_view path) const;
-    /// Git subprocesses so far, for the session's counters.
+    /// Questions put to git so far, for the session's counters.
     [[nodiscard]] std::size_t commands() const { return git_.commands().size() + statusReads_; }
 
     [[nodiscard]] History history(const std::string& to, const Scope& scope, std::size_t limit) const override;

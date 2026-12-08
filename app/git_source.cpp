@@ -1,6 +1,9 @@
 // The git DocumentSource (git_source.hpp): process runner, one git command per question, output parsed by the library.
 #include "git_source.hpp"
+#include "git_reader.hpp"
+#include <sub0canvas/content_id.hpp>
 
+#include <sub0platform/process.hpp>
 #include <charconv>
 #include <algorithm>
 #include <cstdio>
@@ -19,13 +22,6 @@ namespace sub0canvas::app {
 namespace {
 
 namespace gp = sub0canvas::gitplumbing;
-
-constexpr std::size_t kBatch = 2000;   ///< objects per `cat-file --batch` process
-
-/// What git sets to say which repository, index or object store a child works on.
-constexpr const char* kRepositoryVariables[] = {"GIT_DIR",        "GIT_WORK_TREE",        "GIT_INDEX_FILE",
-                                                "GIT_PREFIX",     "GIT_COMMON_DIR",       "GIT_OBJECT_DIRECTORY",
-                                                "GIT_NAMESPACE",  "GIT_ALTERNATE_OBJECT_DIRECTORIES"};
 
 void append(std::vector<std::string>& args, std::vector<std::string> more)
 {
@@ -60,14 +56,11 @@ std::expected<std::vector<FileText>, std::string> catFileBatch(const std::string
             if (end == std::string_view::npos) return std::unexpected("git cat-file: fewer answers than names");
             const std::string_view line = left.substr(0, end);
             left.remove_prefix(end + 1);
-            const auto sizeAt = line.rfind(' ');
-            if (sizeAt == std::string_view::npos || sizeAt == 0 || line.ends_with(" missing") || line.ends_with(" ambiguous")) continue;
-            const auto typeAt = line.rfind(' ', sizeAt - 1);
-            std::size_t size = 0;
-            if (typeAt == std::string_view::npos || std::from_chars(line.data() + sizeAt + 1, line.data() + line.size(), size).ec != std::errc{}) continue;
-            if (line.substr(typeAt + 1, sizeAt - typeAt - 1) != "blob") out[i] = FileText::missing();
-            else if (size <= maxBytes) {
-                ids.emplace_back(line.substr(0, typeAt));
+            const auto header = gp::parseCatFileHeader(line);
+            if (!header || !header->found) continue;
+            if (header->type != "blob") out[i] = FileText::missing();
+            else if (header->size <= maxBytes) {
+                ids.emplace_back(header->oid);
                 at.push_back(i);
             }
         }
@@ -96,14 +89,14 @@ std::optional<std::string> runGit(const std::string& repo, const std::vector<std
     // The rename limit is git's maximum: above git's default of 1000 files a large commit silently skips rename detection and every moved file looks
     // like a delete plus an add, which breaks block identity across the move.
     if (repo.empty()) return std::nullopt;   // `-C ""` would work on whatever holds this process's directory
-    ProcessSpec spec{.arguments = {"git", "-C", repo, "-c", "diff.renameLimit=32767"}, .input = input, .set = {}, .unset = {}};
-    spec.arguments.insert(spec.arguments.end(), args.begin(), args.end());
-    // `repo` alone says which repository: a git hook, or a tool run from one, exports GIT_DIR and friends, which would win over `-C` and send a ref write
-    // into another repository. They are taken from the child alone: a native host may have its own Git subprocesses.
-    spec.unset.assign(std::begin(kRepositoryVariables), std::end(kRepositoryVariables));
-    spec.set = {{"GIT_NO_LAZY_FETCH", "1"}, {"GIT_TERMINAL_PROMPT", "0"}, {"GIT_OPTIONAL_LOCKS", "0"}};
-    spec.set.insert(spec.set.end(), environment.begin(), environment.end());
-    return runProcess(spec);
+    std::vector<std::string> arguments{"-C", repo, "-c", "diff.renameLimit=32767"};
+    arguments.insert(arguments.end(), args.begin(), args.end());
+    auto spec = gitProcess(std::move(arguments));
+    spec.stdinFrom = std::string{input};   // an empty one when there is none, never this process's
+    spec.environment.set.insert(spec.environment.set.end(), environment.begin(), environment.end());
+    auto ran = sub0platform::runCaptured(spec, {.maxBytes = sub0platform::CaptureOptions::unlimited});
+    if (!ran || !ran->status.exited() || ran->status.code != 0) return std::nullopt;
+    return std::move(ran->output);
 }
 
 #ifdef SUB0CANVAS_HAS_LIBGIT2
@@ -192,6 +185,21 @@ struct GitSource::NativeGit {
         }
     }
 
+    BoundedText blobWithin(const git_oid& oid, std::size_t maxBytes) const
+    {
+        git_odb* rawOdb = nullptr;
+        if (git_repository_odb(&rawOdb, repo.get()) != 0) return {};
+        const GitPtr<git_odb, git_odb_free> odb(rawOdb, git_odb_free);
+        std::size_t size = 0;
+        git_object_t type = GIT_OBJECT_INVALID;
+        if (git_odb_read_header(&size, &type, odb.get(), &oid) != 0 || type != GIT_OBJECT_BLOB) return {};
+        char hex[GIT_OID_SHA1_HEXSIZE + 1];
+        git_oid_tostr(hex, sizeof(hex), &oid);
+        if (size > maxBytes) return {FileText::unknown(), size, hex};
+        auto text = blob(oid);
+        return {std::move(text), size, hex};
+    }
+
     FileText blob(const git_oid& oid) const
     {
         git_blob* raw = nullptr;
@@ -237,7 +245,7 @@ struct GitSource::NativeGit {
 };
 #endif
 
-GitSource::GitSource(std::string repo, GitAccess access) : repo_(std::move(repo))
+GitSource::GitSource(std::string repo, GitAccess access) : repo_(std::move(repo)), reader_(std::make_shared<GitReader>(repo_))
 {
 #ifdef SUB0CANVAS_HAS_LIBGIT2
     if (access == GitAccess::libgit2) {
@@ -262,9 +270,9 @@ std::optional<std::vector<GitEntry>> GitSource::children(const std::string& revi
     else
 #endif
     {
-        const auto raw = run({"ls-tree", "-z", revision + ":" + folder});
-        if (!raw) return std::nullopt;
-        const auto entries = gp::parseTree(*raw);
+        const auto tree = ask("reader folder " + revision + ":" + folder, {revision + ":" + folder});
+        if (!tree || !tree->front().found || tree->front().type != "tree") return std::nullopt;
+        const auto entries = gp::parseTreeObject(tree->front().bytes, tree->front().oid.size() / 2);
         if (!entries) return std::nullopt;
         out.emplace();
         for (const auto& entry : *entries) {
@@ -277,19 +285,54 @@ std::optional<std::vector<GitEntry>> GitSource::children(const std::string& revi
     return out;
 }
 
-FileText GitSource::blob(const std::string& oid) const
+FileText GitSource::blob(const std::string& oid) const { return blobWithin(oid, kAnySize).file; }
+
+BoundedText GitSource::blobWithin(const std::string& oid, std::size_t maxBytes) const
 {
     if ((oid.size() != 40 && oid.size() != 64) || oid.find_first_not_of("0123456789abcdef") != std::string::npos)
-        return FileText::unknown();
+        return {};
 #ifdef SUB0CANVAS_HAS_LIBGIT2
     if (native_) {
         git_oid id{};
-        if (git_oid_fromstr(&id, oid.c_str()) == 0) return native_->blob(id);
-        return FileText::unknown();
+        if (git_oid_fromstr(&id, oid.c_str()) != 0) return {};
+        return native_->blobWithin(id, maxBytes);
     }
 #endif
-    auto raw = run({"cat-file", "blob", oid});
-    return raw ? FileText::known(std::move(*raw)) : FileText::unknown();
+    auto answers = ask("cat-file --batch", {oid}, maxBytes);
+    if (!answers) return {};
+    auto& object = answers->front();
+    if (!object.found || object.type != "blob") return {};
+    if (object.size > maxBytes) return {FileText::unknown(), object.size, oid};
+    return {FileText::known(std::move(object.bytes)), object.size, oid};
+}
+
+BoundedText GitSource::fileWithin(const FileRef& ref, std::size_t maxBytes) const
+{
+#ifdef SUB0CANVAS_HAS_LIBGIT2
+    if (native_) {
+        // libgit2 reads a path whole; its callers' trees are listed first, so this is the rare way in.
+        auto text = std::move(native_->read({ref}).front());
+        const std::size_t size = text.text.size();
+        std::string id = text.presence == Presence::present ? contentId(text.text) : std::string{};
+        if (size > maxBytes) return {FileText::unknown(), size, std::move(id)};
+        return {std::move(text), size, std::move(id)};
+    }
+#endif
+    if (ref.revision.find_first_of("\r\n:") != std::string::npos || ref.path.find_first_of("\r\n") != std::string::npos) return {};
+    auto answers = ask("cat-file --batch", {ref.revision + ":" + ref.path}, maxBytes);
+    if (!answers) return {};
+    auto& object = answers->front();
+    // `cat-file` says "missing" both for a path the revision lacks and for an object this clone does not hold; the tree tells them apart.
+    if (!object.found) return {lacks(ref) ? FileText::missing() : FileText::unknown(), 0, {}};
+    if (object.type != "blob") return {FileText::missing(), 0, {}};
+    if (object.size > maxBytes) return {FileText::unknown(), object.size, std::move(object.oid)};
+    return {FileText::known(std::move(object.bytes)), object.size, std::move(object.oid)};
+}
+
+std::optional<std::vector<GitObject>> GitSource::ask(std::string traced, const std::vector<std::string>& names, std::size_t maxBytes) const
+{
+    commands_.push_back(std::move(traced));
+    return reader_->ask(names, maxBytes);
 }
 
 std::optional<std::string> GitSource::run(std::vector<std::string> args, std::string_view input) const
@@ -377,26 +420,24 @@ std::vector<FileText> GitSource::read(const std::vector<FileRef>& refs) const
     if (native_) return native_->read(refs);
 #endif
     std::vector<FileText> out(refs.size());   // every answer starts unknown
-    for (std::size_t from = 0; from < refs.size(); from += kBatch) {
-        const std::size_t to = std::min(refs.size(), from + kBatch);
-        std::vector<FileRef> sent;
-        std::vector<std::size_t> at;   // the position in `refs` of each request actually sent
-        for (std::size_t i = from; i < to; ++i) {
-            if (refs[i].revision.find_first_of("\r\n:") != std::string::npos || refs[i].path.find_first_of("\r\n") != std::string::npos) continue;   // cat-file's input is one request per line
-            sent.push_back(refs[i]);
-            at.push_back(i);
-        }
-        if (sent.empty()) continue;
-        const auto raw = run({"cat-file", "--batch"}, gp::catFileRequests(sent));
-        if (!raw) continue;
-        auto texts = gp::parseCatFileBatch(*raw, sent.size());
-        if (!texts) continue;
-        for (std::size_t k = 0; k < sent.size(); ++k) {
-            // `cat-file` says "missing" both for a path the revision lacks and for an object this clone does not hold; the tree tells them apart.
-            auto& text = (*texts)[k];
-            if (text.presence == Presence::unknown && lacks(sent[k])) text = FileText::missing();
-            out[at[k]] = std::move(text);
-        }
+    std::vector<std::string> names;
+    std::vector<std::size_t> at;              // the position in `refs` of each request actually sent
+    for (std::size_t i = 0; i < refs.size(); ++i) {
+        // A request is one line, and its revision ends at the first colon.
+        if (refs[i].revision.find_first_of(std::string_view("\r\n:\0", 4)) != std::string::npos
+            || refs[i].path.find_first_of(std::string_view("\r\n\0", 3)) != std::string::npos)
+            continue;
+        names.push_back(refs[i].revision + ":" + refs[i].path);
+        at.push_back(i);
+    }
+    if (names.empty()) return out;
+    auto answers = ask("cat-file --batch", names);
+    if (!answers) return out;
+    for (std::size_t k = 0; k < at.size(); ++k) {
+        auto& object = (*answers)[k];
+        auto& text = out[at[k]];
+        if (!object.found) text = lacks(refs[at[k]]) ? FileText::missing() : FileText::unknown();
+        else text = object.type == "blob" ? FileText::known(std::move(object.bytes)) : FileText::missing();
     }
     return out;
 }
@@ -437,12 +478,9 @@ std::optional<std::string> GitSource::resolve(const std::string& name) const
         }
     }
 #endif
-    auto raw = run({"rev-parse", "--verify", "--quiet", "--end-of-options", name + "^{commit}"});
     std::optional<std::string> id;
-    if (raw) {
-        while (!raw->empty() && (raw->back() == '\n' || raw->back() == '\r')) raw->pop_back();
-        if (!raw->empty()) id = std::move(*raw);
-    }
+    if (auto answers = ask("reader commit " + name, {name + "^{commit}"}); answers && answers->front().found && answers->front().type == "commit")
+        id = std::move(answers->front().oid);
     if (id) verifiedCommits_.insert(*id);   // refs, abbreviations and misses can change between calls
     return id;
 }
