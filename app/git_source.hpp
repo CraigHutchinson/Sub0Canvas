@@ -6,7 +6,6 @@
 // them (it never walks a revision that did not change the scope); objects are read through `git cat-file --batch`, many per process (the
 // requests go in on its standard input: one process per batch rather than one long-lived one); trees come from `ls-tree` of the scope only, never the
 // whole tree. Nothing is fetched: GIT_NO_LAZY_FETCH and GIT_TERMINAL_PROMPT keep a partial clone's missing objects missing, which the source reports as unknown (A20).
-#include "process.hpp"
 #include <sub0canvas/git_plumbing.hpp>
 #include <sub0canvas/source.hpp>
 
@@ -78,7 +77,7 @@ private:
 [[nodiscard]] bool revisionName(const std::string& value);
 
 /// Environment variables set for the git child alone, name and value.
-using GitEnvironment = EnvironmentValues;
+using GitEnvironment = std::vector<std::pair<std::string, std::string>>;
 
 /// The one git runner: `git -C repo <args>` with `input` on its standard input and `environment` set for the child; the output, or nullopt when git could not
 /// run or exited non-zero. No shell reads the arguments. The child works on `repo` whatever repository variables this process carries.

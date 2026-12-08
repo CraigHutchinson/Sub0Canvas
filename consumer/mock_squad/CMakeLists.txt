@@ -20,14 +20,13 @@ if(NOT TARGET Sub0Platform::sub0platform)
   CPMAddPackage(NAME Sub0Platform
     GIT_REPOSITORY https://github.com/CraigHutchinson/Sub0Platform.git
     GIT_TAG ${SUB0_REF_Sub0Platform}
-    SOURCE_SUBDIR cpp)
+    SOURCE_SUBDIR cpp
+    NO_CACHE TRUE)
 endif()
 if(NOT TARGET Sub0Platform::sub0platform)
   message(FATAL_ERROR "No Sub0Platform::sub0platform target: CPM_Sub0Platform_SOURCE must name the Sub0Platform repository root, not its cpp folder.")
 endif()
 
-include(${MOCK_SQUAD_REPO}/cmake/platform_msvc.cmake)
-sub0canvas_fix_platform_msvc()
 
 # The consumer compiles with warnings as errors on both compiler families.
 if(MSVC)
