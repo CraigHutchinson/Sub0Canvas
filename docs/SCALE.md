@@ -263,20 +263,20 @@ Outlining the 954 text files of this repository (parse 815 ms), on the same host
 Replaying 200 commits over 2e4 lines is 1.03 s, of which parsing the changed texts is 0.8 s ([DECISIONS.md](DECISIONS.md) section 9: why they are parsed
 whole).
 
-### 6.6 Measured: the backbone's targets against their references (pass 1, 2026-12-08)
+### 6.6 Measured: the backbone's targets against their references (2026-12-08)
 
 Linux, GCC 15.2, Release, the host of `perf/baselines/linux-x64-amd-ryzen-9-8945hx-with-radeon-graphics-32t.json`. The rows are in `Sub0Canvas_Bench`;
 the rounds that got each ratio are in the commit messages ([the passes](BACKLOG.md#backbone-performance-acceptance)).
 
 | target | reference | ratio at the start | now | what the rest is |
 |---|---|---:|---:|---|
-| apply a reply, 1000 revisions of history (6 us) | a copy of the edited file (0.42 us) | 6,700 | 14 | every line of the file is found before the edit |
+| apply a reply, 1000 revisions of history (0.67 us) | a copy of the edited file (0.42 us) | 6,700 | 1.6 | |
 | a file request on a working tree (12.8 ms, a FUSE volume) | `git status` of the one path (10.5 ms) | 7.0 | 1.2 | the git process |
 | a blob read (24 us) | one from a `git cat-file --batch` left running (20 us) | 55 | 1.2 | |
 | a first open of a served file of 3000 lines (17.7 ms) | one tree-sitter parse (13.7 ms) | 2.84 | 1.29 | the git process, and a second walk of the tree |
-| stack 64 saved layers of 8192 spans (1.46 ms) | sort the spans' ends and sweep once (1.29 ms) | 4.3 | 1.1 | |
+| stack 64 saved layers of 8192 spans (1.46 ms) | sort the spans' ends and sweep once (1.82 ms) | 4.3 | 0.8 | |
 | judge a streamed reply of 1000 lines (212 us) | count its newlines (3.9 us), a floor only | quadratic | 55 | the lines kept to roll a loop back |
-| `foldRegions` of 1e5 lines (416 ms C++) | the parse alone (338 ms) | 1.23 | 1.23 | parsing |
+| `foldRegions` of 1e5 lines (383 ms C++) | the parse alone (335 ms) | 1.23 | 1.14 | parsing |
 | a poll that finds one new event (658 B) | the event itself (382 B) | 1.7 | 1.7 | the envelope and the frontier |
 
 Reference bandwidths of the host: copying 64 MiB 4.4 ms (15 GB/s), searching it for a byte 1.3 ms (53 GB/s), a 1 KiB message each way over loopback 11 us.

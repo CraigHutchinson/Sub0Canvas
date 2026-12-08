@@ -8,458 +8,654 @@
     "state": "ac",
     "saver": false
   },
-  "calibration_ns": 4509.846,
-  "calibration_sustained_ns": 4532.66,
+  "calibration_ns": 4499.04,
+  "calibration_sustained_ns": 4533.05,
   "epochs": 0,
   "cpu": 31,
   "benchmarks": {
     "C++ outliner cold 4x1k lines, Tree-sitter": {
-      "median_ns": 14109425.485,
-      "cv": 0.0102,
+      "median_ns": 12805967.187,
+      "cv": 0.0021,
       "rounds": 5
     },
     "C++ outliner index 4x1k lines, Tree-sitter": {
-      "median_ns": 14648769.658,
-      "cv": 0.0007,
+      "median_ns": 13268832.274,
+      "cv": 0.0019,
       "rounds": 5
     },
     "C++ outliner warm view 1k lines, Tree-sitter": {
-      "median_ns": 1049754.702,
-      "cv": 0.0115,
+      "median_ns": 743910.061,
+      "cv": 0.0296,
       "rounds": 5
     },
-    "applyReply 1 ops": {
-      "median_ns": 79193.552,
-      "cv": 0.0056,
+    "applyReply 1 SEARCH beside 1000 files, applyReply()": {
+      "median_ns": 3390.64,
+      "cv": 0.0012,
       "rounds": 5
     },
-    "applyReply 10 ops": {
-      "median_ns": 236989.537,
-      "cv": 0.0085,
+    "applyReply 1 SEARCH beside 1000 files, hand-written copy of the file": {
+      "median_ns": 552.426,
+      "cv": 0.056,
       "rounds": 5
     },
-    "applyReply 50 ops": {
-      "median_ns": 346897.139,
-      "cv": 0.002,
-      "rounds": 5
-    },
-    "block table decode, 4,800 rows": {
-      "median_ns": 22646.017,
-      "cv": 0.0081,
-      "rounds": 5
-    },
-    "block table decode, one row": {
-      "median_ns": 17.362,
-      "cv": 0.0032,
-      "rounds": 5
-    },
-    "block table encode, 4,800 rows": {
-      "median_ns": 141428.489,
-      "cv": 0.0138,
-      "rounds": 5
-    },
-    "block table encode, one row": {
-      "median_ns": 96.687,
-      "cv": 0.0128,
-      "rounds": 5
-    },
-    "claims 1e4 block claims, 5e3 merges": {
-      "median_ns": 23789153.406,
-      "cv": 0.005,
-      "rounds": 5
-    },
-    "claims check 1e3 targets at 1e3 claims": {
-      "median_ns": 377491.394,
-      "cv": 0.0147,
-      "rounds": 5
-    },
-    "claims check 1e3 targets at 1e5 claims": {
-      "median_ns": 435470.154,
-      "cv": 0.0041,
-      "rounds": 5
-    },
-    "claims lookup 1e3 targets at 1e3 claims": {
-      "median_ns": 289228.573,
-      "cv": 0.0137,
-      "rounds": 5
-    },
-    "claims lookup 1e3 targets at 1e5 claims": {
-      "median_ns": 364028.779,
-      "cv": 0.0074,
-      "rounds": 5
-    },
-    "claims replay 1e5 takes": {
-      "median_ns": 272057526.755,
-      "cv": 0.0186,
-      "rounds": 5
-    },
-    "fold view, 1e3 files, fit a requested range": {
-      "median_ns": 21041104.993,
-      "cv": 0.0085,
-      "rounds": 5
-    },
-    "fold view, 1e5 lines, count rendered bytes": {
-      "median_ns": 30900.075,
-      "cv": 0.0111,
-      "rounds": 5
-    },
-    "fold view, 1e5 lines, plan pinned files": {
-      "median_ns": 491981768.496,
-      "cv": 0.0028,
-      "rounds": 5
-    },
-    "foldRegions C++ 1e5 lines, foldRegions()": {
-      "median_ns": 418949509.138,
-      "cv": 0.0079,
-      "rounds": 5
-    },
-    "foldRegions C++ 1e5 lines, hand-written brace scan": {
-      "median_ns": 699559.982,
-      "cv": 0.0017,
-      "rounds": 5
-    },
-    "foldRegions Python 1e5 lines, foldRegions()": {
-      "median_ns": 62865780.547,
-      "cv": 0.0047,
-      "rounds": 5
-    },
-    "foldRegions Python 1e5 lines, hand-written def scan": {
-      "median_ns": 95956.42,
-      "cv": 0.0033,
-      "rounds": 5
-    },
-    "history at() of revision 125 from a checkpoint, 2e4 lines": {
-      "median_ns": 130315884.835,
-      "cv": 0.0101,
-      "rounds": 5
-    },
-    "history replay, 20 commits over 1e3 lines": {
-      "median_ns": 43256270.611,
-      "cv": 0.0054,
-      "rounds": 5
-    },
-    "history replay, 200 commits over 2e4 lines": {
-      "median_ns": 1127365135.766,
-      "cv": 0.0058,
-      "rounds": 5
-    },
-    "history replay, a scope of five files over 200 commits": {
-      "median_ns": 68528449.171,
-      "cv": 0.0047,
-      "rounds": 5
-    },
-    "inbox cold read of one subscription (index built over 1e5 events)": {
-      "median_ns": 37443006.944,
-      "cv": 0.0226,
-      "rounds": 5
-    },
-    "inbox read, warm index, one layer of 1e5 events": {
-      "median_ns": 35282.285,
-      "cv": 0.0047,
-      "rounds": 5
-    },
-    "index cold build 1e3 lines": {
-      "median_ns": 5366462.684,
-      "cv": 0.0059,
-      "rounds": 5
-    },
-    "index cold build 1e5 lines": {
-      "median_ns": 498077858.476,
-      "cv": 0.0027,
-      "rounds": 5
-    },
-    "index incremental update, 1e5 lines, per commit": {
-      "median_ns": 3736097.387,
-      "cv": 0.0068,
-      "rounds": 5
-    },
-    "index warm resolve and at, x1000": {
-      "median_ns": 47.387,
-      "cv": 0.0129,
-      "rounds": 5
-    },
-    "layeredJson 1 turn 2e4 lines": {
-      "median_ns": 2787126.347,
+    "applyReply 1 op beside 1000 files, applyReply()": {
+      "median_ns": 850.738,
       "cv": 0.0036,
       "rounds": 5
     },
-    "layeredJson 8 turns 2e4 lines, per-turn events and texts by id": {
-      "median_ns": 15475391.115,
-      "cv": 0.0027,
+    "applyReply 1 op beside 1000 files, hand-written copy of the file": {
+      "median_ns": 518.757,
+      "cv": 0.1519,
       "rounds": 5
     },
-    "marker read, 1e5 C++ lines in regions": {
-      "median_ns": 2249754.59,
+    "applyReply 1 op over 10 revisions, applyReply()": {
+      "median_ns": 670.738,
+      "cv": 0.0036,
+      "rounds": 5
+    },
+    "applyReply 1 op over 10 revisions, hand-written copy of the file": {
+      "median_ns": 416.287,
+      "cv": 0.0006,
+      "rounds": 5
+    },
+    "applyReply 1 op over 1000 revisions, applyReply()": {
+      "median_ns": 671.551,
+      "cv": 0.0029,
+      "rounds": 5
+    },
+    "applyReply 1 op over 1000 revisions, hand-written copy of the file": {
+      "median_ns": 410.99,
+      "cv": 0.0016,
+      "rounds": 5
+    },
+    "applyReply 1 ops": {
+      "median_ns": 2259.0,
+      "cv": 0.0039,
+      "rounds": 5
+    },
+    "applyReply 10 ops": {
+      "median_ns": 4822.704,
+      "cv": 0.0038,
+      "rounds": 5
+    },
+    "applyReply 50 ops": {
+      "median_ns": 9014.567,
+      "cv": 0.0114,
+      "rounds": 5,
+      "modes": [
+        9008.746,
+        9239.373
+      ]
+    },
+    "block table decode, 4,800 rows": {
+      "median_ns": 22466.291,
+      "cv": 0.0041,
+      "rounds": 5
+    },
+    "block table decode, one row": {
+      "median_ns": 17.55,
+      "cv": 0.0059,
+      "rounds": 5
+    },
+    "block table encode, 4,800 rows": {
+      "median_ns": 140929.51,
+      "cv": 0.0022,
+      "rounds": 5
+    },
+    "block table encode, one row": {
+      "median_ns": 97.126,
+      "cv": 0.0237,
+      "rounds": 5
+    },
+    "claims 1e4 block claims, 5e3 merges": {
+      "median_ns": 23378369.929,
+      "cv": 0.0115,
+      "rounds": 5
+    },
+    "claims check 1e3 targets at 1e3 claims": {
+      "median_ns": 376079.182,
+      "cv": 0.0077,
+      "rounds": 5
+    },
+    "claims check 1e3 targets at 1e5 claims": {
+      "median_ns": 431426.625,
+      "cv": 0.0019,
+      "rounds": 5
+    },
+    "claims lookup 1e3 targets at 1e3 claims": {
+      "median_ns": 276008.022,
+      "cv": 0.0064,
+      "rounds": 5
+    },
+    "claims lookup 1e3 targets at 1e5 claims": {
+      "median_ns": 358718.988,
+      "cv": 0.0132,
+      "rounds": 5
+    },
+    "claims replay 1e5 takes": {
+      "median_ns": 269185811.114,
+      "cv": 0.0101,
+      "rounds": 5
+    },
+    "fold view, 1e3 files, fit a requested range": {
+      "median_ns": 20683492.68,
+      "cv": 0.0067,
+      "rounds": 5,
+      "modes": [
+        20597984.326,
+        21234854.348
+      ]
+    },
+    "fold view, 1e5 lines, count rendered bytes": {
+      "median_ns": 30934.288,
+      "cv": 0.0006,
+      "rounds": 5
+    },
+    "fold view, 1e5 lines, plan pinned files": {
+      "median_ns": 455053241.449,
+      "cv": 0.0022,
+      "rounds": 5
+    },
+    "foldRegions C++ 1e5 lines, foldRegions()": {
+      "median_ns": 384699486.913,
+      "cv": 0.0006,
+      "rounds": 5
+    },
+    "foldRegions C++ 1e5 lines, hand-written brace scan": {
+      "median_ns": 700853.239,
+      "cv": 0.002,
+      "rounds": 5
+    },
+    "foldRegions Python 1e5 lines, foldRegions()": {
+      "median_ns": 61875405.139,
+      "cv": 0.0036,
+      "rounds": 5
+    },
+    "foldRegions Python 1e5 lines, hand-written def scan": {
+      "median_ns": 107016.482,
       "cv": 0.0045,
+      "rounds": 5,
+      "modes": [
+        102986.799,
+        107194.459
+      ]
+    },
+    "foldRegions over the parser C++ 1e5 lines, foldRegions()": {
+      "median_ns": 383136818.293,
+      "cv": 0.0019,
       "rounds": 5
     },
-    "native protocol control portable decode and traverse, 4,800 rows": {
-      "median_ns": 27001.9,
-      "cv": 0.0248,
+    "foldRegions over the parser C++ 1e5 lines, hand-written tree-sitter parse": {
+      "median_ns": 335911200.435,
+      "cv": 0.0022,
       "rounds": 5
     },
-    "native protocol control portable decode and traverse, one row": {
-      "median_ns": 18.06,
-      "cv": 0.0106,
+    "foldRegions over the parser Python 1e5 lines, foldRegions()": {
+      "median_ns": 62280276.084,
+      "cv": 0.0079,
       "rounds": 5
     },
-    "native protocol encode, 4,800 rows": {
-      "median_ns": 103360.562,
-      "cv": 0.0165,
+    "foldRegions over the parser Python 1e5 lines, hand-written tree-sitter parse": {
+      "median_ns": 50720003.064,
+      "cv": 0.002,
       "rounds": 5
     },
-    "native protocol encode, one row": {
-      "median_ns": 50.426,
-      "cv": 0.017,
+    "git kept-open reader, one file from cat-file --batch": {
+      "median_ns": 20208.172,
+      "cv": 0.0054,
       "rounds": 5
     },
-    "native protocol validate and traverse, 4,800 rows": {
-      "median_ns": 27824.425,
+    "git list a folder, children() cli": {
+      "median_ns": 23051.7,
+      "cv": 0.0169,
+      "rounds": 5
+    },
+    "git log of a folder, history() cli": {
+      "median_ns": 2917026.005,
+      "cv": 0.0063,
+      "rounds": 5
+    },
+    "git read 100 files, read() cli": {
+      "median_ns": 1731347.634,
+      "cv": 0.003,
+      "rounds": 5
+    },
+    "git read a file, blob() cli": {
+      "median_ns": 22918.116,
+      "cv": 0.0047,
+      "rounds": 5
+    },
+    "git resolve HEAD, GitSource() cli": {
+      "median_ns": 1298988.774,
+      "cv": 0.0022,
+      "rounds": 5
+    },
+    "git review stream tips, GitRefLog cli": {
+      "median_ns": 1241909.036,
       "cv": 0.0018,
       "rounds": 5
     },
-    "native protocol validate and traverse, one row": {
-      "median_ns": 17.877,
-      "cv": 0.0112,
+    "git served file of 3000 lines, BrowseSession::fileAt() cli": {
+      "median_ns": 18023134.344,
+      "cv": 0.0038,
       "rounds": 5
     },
-    "native protocol validate, 4,800 rows": {
-      "median_ns": 9721.367,
-      "cv": 0.001,
+    "git served file of 3000 lines, hand-written tree-sitter parse": {
+      "median_ns": 13781881.384,
+      "cv": 0.0019,
       "rounds": 5
     },
-    "native protocol validate, one row": {
-      "median_ns": 13.132,
-      "cv": 0.0035,
-      "rounds": 5
-    },
-    "query backlinks first page of 50": {
-      "median_ns": 3496.328,
-      "cv": 0.0068,
-      "rounds": 5
-    },
-    "query backlinks health at edge 3,900": {
-      "median_ns": 6950.082,
-      "cv": 0.004,
-      "rounds": 5
-    },
-    "query backlinks page of 50 at edge 3,900": {
-      "median_ns": 3355.281,
-      "cv": 0.0026,
-      "rounds": 5
-    },
-    "query blocks of the largest file 1e5 lines": {
-      "median_ns": 4188.235,
-      "cv": 0.0131,
+    "git worktree status of a file, WorktreeTip cli": {
+      "median_ns": 1514426.129,
+      "cv": 0.0299,
       "rounds": 5,
       "modes": [
-        4167.052,
-        6651.39
+        1453838.275,
+        1543500.46
       ]
     },
-    "query events page of 200": {
-      "median_ns": 11481.898,
-      "cv": 0.0094,
+    "git worktree status of the tree, WorktreeTip cli": {
+      "median_ns": 3207438.87,
+      "cv": 0.0032,
       "rounds": 5
     },
-    "query file the largest text 1e5 lines": {
-      "median_ns": 8877.239,
-      "cv": 0.0652,
+    "history at() of revision 125 from a checkpoint, 2e4 lines": {
+      "median_ns": 121459978.753,
+      "cv": 0.0031,
       "rounds": 5
     },
-    "query layer page of 50 at item 4,000": {
-      "median_ns": 6794.092,
-      "cv": 0.0225,
-      "rounds": 5,
-      "modes": [
-        6727.366,
-        7024.575
-      ]
+    "history replay, 20 commits over 1e3 lines": {
+      "median_ns": 40064964.376,
+      "cv": 0.0038,
+      "rounds": 5
     },
-    "query layer page of 50, filtered to one kind in two": {
-      "median_ns": 7127.942,
+    "history replay, 200 commits over 2e4 lines": {
+      "median_ns": 1054029617.47,
+      "cv": 0.0031,
+      "rounds": 5
+    },
+    "history replay, a scope of five files over 200 commits": {
+      "median_ns": 66457422.577,
+      "cv": 0.0043,
+      "rounds": 5
+    },
+    "inbox cold read of one subscription (index built over 1e5 events)": {
+      "median_ns": 37412333.225,
+      "cv": 0.0013,
+      "rounds": 5
+    },
+    "inbox read, warm index, one layer of 1e5 events": {
+      "median_ns": 34980.84,
+      "cv": 0.0014,
+      "rounds": 5
+    },
+    "index cold build 1e3 lines": {
+      "median_ns": 4958617.398,
+      "cv": 0.0017,
+      "rounds": 5
+    },
+    "index cold build 1e5 lines": {
+      "median_ns": 463663705.213,
+      "cv": 0.0039,
+      "rounds": 5
+    },
+    "index incremental update, 1e5 lines, per commit": {
+      "median_ns": 3518040.409,
+      "cv": 0.0058,
+      "rounds": 5
+    },
+    "index warm resolve and at, x1000": {
+      "median_ns": 48.327,
+      "cv": 0.0132,
+      "rounds": 5
+    },
+    "layeredJson 1 turn 2e4 lines": {
+      "median_ns": 2781673.184,
+      "cv": 0.0015,
+      "rounds": 5
+    },
+    "layeredJson 8 turns 2e4 lines, per-turn events and texts by id": {
+      "median_ns": 16041204.478,
+      "cv": 0.0005,
+      "rounds": 5
+    },
+    "marker read, 1e5 C++ lines in regions": {
+      "median_ns": 2243319.748,
       "cv": 0.0033,
       "rounds": 5
     },
+    "native protocol control portable decode and traverse, 4,800 rows": {
+      "median_ns": 26594.955,
+      "cv": 0.0165,
+      "rounds": 5
+    },
+    "native protocol control portable decode and traverse, one row": {
+      "median_ns": 18.063,
+      "cv": 0.0043,
+      "rounds": 5
+    },
+    "native protocol encode, 4,800 rows": {
+      "median_ns": 102676.254,
+      "cv": 0.0084,
+      "rounds": 5
+    },
+    "native protocol encode, one row": {
+      "median_ns": 50.706,
+      "cv": 0.0031,
+      "rounds": 5
+    },
+    "native protocol validate and traverse, 4,800 rows": {
+      "median_ns": 27803.753,
+      "cv": 0.0006,
+      "rounds": 5
+    },
+    "native protocol validate and traverse, one row": {
+      "median_ns": 17.844,
+      "cv": 0.0146,
+      "rounds": 5
+    },
+    "native protocol validate, 4,800 rows": {
+      "median_ns": 9718.099,
+      "cv": 0.0007,
+      "rounds": 5
+    },
+    "native protocol validate, one row": {
+      "median_ns": 13.193,
+      "cv": 0.0076,
+      "rounds": 5
+    },
+    "query backlinks first page of 50": {
+      "median_ns": 3346.757,
+      "cv": 0.0053,
+      "rounds": 5
+    },
+    "query backlinks health at edge 3,900": {
+      "median_ns": 6806.974,
+      "cv": 0.0014,
+      "rounds": 5
+    },
+    "query backlinks page of 50 at edge 3,900": {
+      "median_ns": 3176.574,
+      "cv": 0.0008,
+      "rounds": 5
+    },
+    "query blocks of the largest file 1e5 lines": {
+      "median_ns": 4231.625,
+      "cv": 0.007,
+      "rounds": 5
+    },
+    "query events page of 200": {
+      "median_ns": 11189.206,
+      "cv": 0.003,
+      "rounds": 5
+    },
+    "query file the largest text 1e5 lines": {
+      "median_ns": 8529.522,
+      "cv": 0.029,
+      "rounds": 5
+    },
+    "query layer page of 50 at item 4,000": {
+      "median_ns": 6795.125,
+      "cv": 0.005,
+      "rounds": 5
+    },
+    "query layer page of 50, filtered to one kind in two": {
+      "median_ns": 7288.937,
+      "cv": 0.0144,
+      "rounds": 5
+    },
     "query refused request (a structured error)": {
-      "median_ns": 1812.032,
-      "cv": 0.0152,
+      "median_ns": 1826.69,
+      "cv": 0.004,
       "rounds": 5
     },
     "query setup, the served 1e5-line corpus (documents only)": {
       "median_ns": 0.093,
-      "cv": 0.0026,
+      "cv": 0.0006,
       "rounds": 5
     },
     "query tree flat folder of 1,588 files, one page of 2,000": {
-      "median_ns": 152733.748,
-      "cv": 0.0127,
+      "median_ns": 149541.778,
+      "cv": 0.0026,
       "rounds": 5
     },
     "query tree flat folder of 1,588 files, one page of 500": {
-      "median_ns": 38747.421,
-      "cv": 0.0149,
-      "rounds": 5
-    },
-    "query tree folder of 159 folders": {
-      "median_ns": 9306.068,
+      "median_ns": 37962.111,
       "cv": 0.0003,
       "rounds": 5
     },
-    "query tree one folder 1e5 lines": {
-      "median_ns": 3508.677,
-      "cv": 0.0163,
-      "rounds": 5
-    },
-    "query tree root 1e5 lines": {
-      "median_ns": 421.562,
-      "cv": 0.0021,
-      "rounds": 5
-    },
-    "query viewer activity, two lanes": {
-      "median_ns": 169008.439,
-      "cv": 0.0095,
-      "rounds": 5
-    },
-    "query viewer blocks, 2e3 lines": {
-      "median_ns": 1088.751,
-      "cv": 0.0234,
-      "rounds": 5
-    },
-    "query viewer index events, 2e3 lines": {
-      "median_ns": 1026.271,
-      "cv": 0.0031,
-      "rounds": 5
-    },
-    "query viewer store poll, caught up": {
-      "median_ns": 940.338,
-      "cv": 0.021,
-      "rounds": 5
-    },
-    "query viewer store poll, hidden run": {
-      "median_ns": 5574.517,
-      "cv": 0.0081,
-      "rounds": 5
-    },
-    "query viewer store poll, one new event": {
-      "median_ns": 1117.957,
-      "cv": 0.0136,
-      "rounds": 5
-    },
-    "query viewer text, cached by id": {
-      "median_ns": 523.515,
-      "cv": 0.0126,
-      "rounds": 5
-    },
-    "query viewer text, first chunk by id": {
-      "median_ns": 1308.733,
-      "cv": 0.0149,
-      "rounds": 5
-    },
-    "region view, 1e5 C++ lines in regions, one open": {
-      "median_ns": 472110029.939,
-      "cv": 0.0088,
-      "rounds": 5
-    },
-    "resolver cold, 2000 anchors at 1e5 lines": {
-      "median_ns": 6156921.701,
-      "cv": 0.0064,
-      "rounds": 5
-    },
-    "resolver warm, x2000 resolves at 1e5 lines": {
-      "median_ns": 2096088.177,
-      "cv": 0.0175,
-      "rounds": 5
-    },
-    "revive scan 1e3 lines, copy of the retired index only": {
-      "median_ns": 12504.571,
-      "cv": 0.0252,
-      "rounds": 5
-    },
-    "revive scan 1e3 lines, update of a file of novel blocks": {
-      "median_ns": 2808004.363,
-      "cv": 0.0014,
-      "rounds": 5
-    },
-    "revive scan 1e4 lines, copy of the retired index only": {
-      "median_ns": 128141.818,
-      "cv": 0.0129,
-      "rounds": 5
-    },
-    "revive scan 1e4 lines, update of a file of novel blocks": {
-      "median_ns": 2969416.891,
-      "cv": 0.0127,
-      "rounds": 5
-    },
-    "revive scan 1e5 lines, copy of the retired index only": {
-      "median_ns": 1114588.262,
-      "cv": 0.0057,
-      "rounds": 5,
-      "modes": [
-        1077851.174,
-        1115665.362
-      ]
-    },
-    "revive scan 1e5 lines, update of a file of novel blocks": {
-      "median_ns": 3948770.664,
+    "query tree folder of 159 folders": {
+      "median_ns": 9170.682,
       "cv": 0.0023,
       "rounds": 5
     },
-    "saved view delta, sparse removal from 8192 spans": {
-      "median_ns": 572408.52,
-      "cv": 0.0096,
-      "rounds": 5
-    },
-    "saved view primitive, additive and ordered detail": {
-      "median_ns": 194.932,
-      "cv": 0.0028,
-      "rounds": 5
-    },
-    "saved view stack, 64 layers and 8192 spans": {
-      "median_ns": 5314554.702,
-      "cv": 0.0049,
-      "rounds": 5
-    },
-    "session refresh of a tip view (50 blocks, 20 edits, 100 events in scope of 1e4)": {
-      "median_ns": 105720.701,
-      "cv": 0.0012,
-      "rounds": 5
-    },
-    "session replay of 1e4 events (sessions, views and item events)": {
-      "median_ns": 9987451.748,
-      "cv": 0.0139,
-      "rounds": 5
-    },
-    "store emit 1e4 tags in order": {
-      "median_ns": 4564693.123,
-      "cv": 0.0145,
-      "rounds": 5
-    },
-    "store putLayer 1e4 items 10 changed": {
-      "median_ns": 820641.376,
-      "cv": 0.0051,
-      "rounds": 5
-    },
-    "store replay 1e5 events": {
-      "median_ns": 105332120.569,
+    "query tree one folder 1e5 lines": {
+      "median_ns": 3538.369,
       "cv": 0.0073,
       "rounds": 5
     },
+    "query tree root 1e5 lines": {
+      "median_ns": 449.409,
+      "cv": 0.0075,
+      "rounds": 5
+    },
+    "query viewer activity, two lanes": {
+      "median_ns": 157005.007,
+      "cv": 0.0104,
+      "rounds": 5
+    },
+    "query viewer blocks, 2e3 lines": {
+      "median_ns": 1109.629,
+      "cv": 0.0027,
+      "rounds": 5
+    },
+    "query viewer index events, 2e3 lines": {
+      "median_ns": 1051.595,
+      "cv": 0.009,
+      "rounds": 5
+    },
+    "query viewer store poll, caught up": {
+      "median_ns": 991.274,
+      "cv": 0.0173,
+      "rounds": 5
+    },
+    "query viewer store poll, hidden run": {
+      "median_ns": 5510.942,
+      "cv": 0.005,
+      "rounds": 5
+    },
+    "query viewer store poll, one new event": {
+      "median_ns": 1154.477,
+      "cv": 0.0044,
+      "rounds": 5
+    },
+    "query viewer text, cached by id": {
+      "median_ns": 541.08,
+      "cv": 0.0059,
+      "rounds": 5
+    },
+    "query viewer text, first chunk by id": {
+      "median_ns": 1378.969,
+      "cv": 0.0019,
+      "rounds": 5
+    },
+    "region view, 1e5 C++ lines in regions, one open": {
+      "median_ns": 429141056.609,
+      "cv": 0.0041,
+      "rounds": 5
+    },
+    "resolver cold, 2000 anchors at 1e5 lines": {
+      "median_ns": 6015496.133,
+      "cv": 0.0155,
+      "rounds": 5,
+      "modes": [
+        5955542.652,
+        6191496.644
+      ]
+    },
+    "resolver warm, x2000 resolves at 1e5 lines": {
+      "median_ns": 2243016.058,
+      "cv": 0.0195,
+      "rounds": 5
+    },
+    "revive scan 1e3 lines, copy of the retired index only": {
+      "median_ns": 12360.73,
+      "cv": 0.0275,
+      "rounds": 5
+    },
+    "revive scan 1e3 lines, update of a file of novel blocks": {
+      "median_ns": 367960.489,
+      "cv": 0.0062,
+      "rounds": 5
+    },
+    "revive scan 1e4 lines, copy of the retired index only": {
+      "median_ns": 129540.516,
+      "cv": 0.0028,
+      "rounds": 5
+    },
+    "revive scan 1e4 lines, update of a file of novel blocks": {
+      "median_ns": 505711.087,
+      "cv": 0.0044,
+      "rounds": 5
+    },
+    "revive scan 1e5 lines, copy of the retired index only": {
+      "median_ns": 1110334.108,
+      "cv": 0.0119,
+      "rounds": 5
+    },
+    "revive scan 1e5 lines, update of a file of novel blocks": {
+      "median_ns": 1510733.137,
+      "cv": 0.0144,
+      "rounds": 5
+    },
+    "roofline copy 64 MiB, memcpy": {
+      "median_ns": 4239354.85,
+      "cv": 0.0082,
+      "rounds": 5
+    },
+    "roofline loopback round trip, 1 KiB each way": {
+      "median_ns": 11544.35,
+      "cv": 0.0024,
+      "rounds": 5
+    },
+    "roofline search 64 MiB, memchr": {
+      "median_ns": 1236884.695,
+      "cv": 0.0027,
+      "rounds": 5
+    },
+    "saved view delta, sparse removal from 8192 spans": {
+      "median_ns": 559940.402,
+      "cv": 0.0011,
+      "rounds": 5
+    },
+    "saved view primitive, additive and ordered detail": {
+      "median_ns": 193.683,
+      "cv": 0.0056,
+      "rounds": 5
+    },
+    "saved view stack, 64 layers and 8192 spans": {
+      "median_ns": 1460356.785,
+      "cv": 0.0057,
+      "rounds": 5
+    },
+    "saved view stack, hand-written sort and sweep of the same ends": {
+      "median_ns": 1817535.848,
+      "cv": 0.0028,
+      "rounds": 5
+    },
+    "session refresh of a tip view (50 blocks, 20 edits, 100 events in scope of 1e4)": {
+      "median_ns": 112123.865,
+      "cv": 0.0099,
+      "rounds": 5
+    },
+    "session replay of 1e4 events (sessions, views and item events)": {
+      "median_ns": 9836491.25,
+      "cv": 0.0172,
+      "rounds": 5
+    },
+    "store emit 1e4 tags in order": {
+      "median_ns": 4436111.669,
+      "cv": 0.003,
+      "rounds": 5
+    },
+    "store putLayer 1e4 items 10 changed": {
+      "median_ns": 820431.961,
+      "cv": 0.0017,
+      "rounds": 5
+    },
+    "store replay 1e5 events": {
+      "median_ns": 103721508.595,
+      "cv": 0.0026,
+      "rounds": 5
+    },
     "store snapshotJson 1e4 items": {
-      "median_ns": 8126788.611,
-      "cv": 0.0191,
+      "median_ns": 7839592.041,
+      "cv": 0.0013,
+      "rounds": 5
+    },
+    "stream guard, 1000 lines in 64 B pieces, RunawayGuard": {
+      "median_ns": 215518.96,
+      "cv": 0.0021,
+      "rounds": 5
+    },
+    "stream guard, 1000 lines in 64 B pieces, hand-written line count": {
+      "median_ns": 3912.035,
+      "cv": 0.0007,
       "rounds": 5
     }
   },
   "pairs": {
+    "applyReply 1 SEARCH beside 1000 files, applyReply()": {
+      "reference": "applyReply 1 SEARCH beside 1000 files, hand-written copy of the file",
+      "ratio": 6.1496
+    },
+    "applyReply 1 op beside 1000 files, applyReply()": {
+      "reference": "applyReply 1 op beside 1000 files, hand-written copy of the file",
+      "ratio": 1.636
+    },
+    "applyReply 1 op over 10 revisions, applyReply()": {
+      "reference": "applyReply 1 op over 10 revisions, hand-written copy of the file",
+      "ratio": 1.6127
+    },
+    "applyReply 1 op over 1000 revisions, applyReply()": {
+      "reference": "applyReply 1 op over 1000 revisions, hand-written copy of the file",
+      "ratio": 1.6313
+    },
     "foldRegions C++ 1e5 lines, foldRegions()": {
       "reference": "foldRegions C++ 1e5 lines, hand-written brace scan",
-      "ratio": 598.5264
+      "ratio": 548.8496
     },
     "foldRegions Python 1e5 lines, foldRegions()": {
       "reference": "foldRegions Python 1e5 lines, hand-written def scan",
-      "ratio": 655.3063
+      "ratio": 588.3152
+    },
+    "foldRegions over the parser C++ 1e5 lines, foldRegions()": {
+      "reference": "foldRegions over the parser C++ 1e5 lines, hand-written tree-sitter parse",
+      "ratio": 1.1363
+    },
+    "foldRegions over the parser Python 1e5 lines, foldRegions()": {
+      "reference": "foldRegions over the parser Python 1e5 lines, hand-written tree-sitter parse",
+      "ratio": 1.2222
+    },
+    "git served file of 3000 lines, BrowseSession::fileAt() cli": {
+      "reference": "git served file of 3000 lines, hand-written tree-sitter parse",
+      "ratio": 1.3073
+    },
+    "saved view stack, 64 layers and 8192 spans": {
+      "reference": "saved view stack, hand-written sort and sweep of the same ends",
+      "ratio": 0.8022
+    },
+    "stream guard, 1000 lines in 64 B pieces, RunawayGuard": {
+      "reference": "stream guard, 1000 lines in 64 B pieces, hand-written line count",
+      "ratio": 55.1639
     }
   },
-  "accepted": []
+  "accepted": [
+    {
+      "date": "2026-12-08",
+      "commit": "ad72b7494704c9927f5d0f043c8d829e7dc403bc",
+      "reason": "After performance passes 1 to 3 (g++ 15.2.0, Release): record their gains and guard the rows they added; 0 regressed against the first baseline",
+      "benchmarks": "all (re-recorded)"
+    }
+  ]
 }
