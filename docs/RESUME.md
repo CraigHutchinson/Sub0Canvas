@@ -9,7 +9,8 @@ Released: **v0.5.0**. Sub0Squad builds from `main` while both are in development
 | area | design doc |
 |---|---|
 | canvas: revisions, transactions, rebase, revert, tolerant edits, atomic `applyReply`, turn control, folded views | [CANVAS.md](CANVAS.md) |
-| block index (compact and lazy, deterministic birth ids), identity rules, the issues layer, `layered-doc-1` | [LAYERED_DOCUMENT.md](LAYERED_DOCUMENT.md), [SCALE.md](SCALE.md) 6.3 |
+| block index (compact and lazy, deterministic birth ids) and its identity rules | [block identity](clean/block-identity/README.md); costs in [SCALE.md](SCALE.md) 6.3 |
+| the issues layer, `layered-doc-1` | [LAYERED_DOCUMENT.md](LAYERED_DOCUMENT.md) |
 | block discovery behind a provider seam (Tree-sitter for every language read: Python, CMake, C, C++, JavaScript, TypeScript, Go, Rust, Java, C#, Kotlin, Swift, Objective-C, Bash, PowerShell, HTML, CSS, JSON, YAML, TOML, XML and Markdown), the language decided by content, embedded languages included; which kinds carry identity set per document | [block discovery](clean/block-discovery/README.md) |
 | store core, event log (`FileLog`), inboxes, claims and notes, source anchors and the resolver | [BACKBONE.md](BACKBONE.md) (the "As built" paragraphs of sections 3 to 5) |
 | git document source, per-scope `RevisionIndex`, `sub0canvas history`, `sub0canvas snapshot` | [BACKBONE.md](BACKBONE.md) section 6, [SCALE.md](SCALE.md) 6.2 |

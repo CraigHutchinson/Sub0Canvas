@@ -9,5 +9,7 @@ Open work only. Each item names the test to see failing first.
 | P6 | Extension script with isolation and agentic self-extension (backlog item 21): design first. Not before the squad's first-party extension needs it | a design doc is accepted; no code | owner |
 | P7 | Commands in views (FD6), link health (FD9), cross-document anchors (FD11): each extends this contract (a new schema version or renderer) and is its own block-level change | per the front-door brief | FD6, FD9, FD11 |
 | P8 | Settle the contract's home with Fabric W7 (D1) | agreement recorded in DECISIONS section 9 | Fabric W7 |
+| P9 | Pin the pin behaviour of contributions (spec S32) | a contribution pinned and replayed | none |
+| P10 | State how long a `view-spec-1` manifest stays valid when a second version exists | a rule and a test of the refusal or acceptance | owner decision |
 
 Order: P5; P3, P8 and P6 wait on decisions; P7 follows its own briefs.

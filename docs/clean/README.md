@@ -36,13 +36,14 @@ A block is one directory with the same six files ([BLOCK_TEMPLATE.md](BLOCK_TEMP
 
 The full list of 21 blocks, their code, sources and order is [BLOCK_MAP.md](BLOCK_MAP.md); how each is captured is [WORKFLOW.md](WORKFLOW.md).
 
-| block | state | notes |
-|---|---|---|
-| [layer-item](layer-item/README.md) (B2) | captured | the item and its JSON forms; found five writers and two names for identity |
-| [block-discovery](block-discovery/README.md) (B3) | accepted; old text retired | Tree-sitter reading, detection, and the identity setting |
-| [views-and-extensions](views-and-extensions/README.md) (B18) | captured, merged; awaiting acceptance | the pilot of this structure |
+| block | what it covers |
+|---|---|
+| [layer-item](layer-item/README.md) (B2) | the item and its JSON forms |
+| [block-discovery](block-discovery/README.md) (B3) | Tree-sitter reading, detection, and the identity setting |
+| [block-identity](block-identity/README.md) (B4) | ids that follow blocks through edits, changed lines, bodies by content |
+| [views-and-extensions](views-and-extensions/README.md) (B18) | pages, panels and drawn views as data; the pilot of this structure |
 
-Next in order: B17 viewer shell and provider seam ([BLOCK_MAP.md](BLOCK_MAP.md) section 4).
+Each block's state and the order of capture are in [BLOCK_MAP.md](BLOCK_MAP.md) sections 2 and 4.
 
 ## Acceptance of a block
 

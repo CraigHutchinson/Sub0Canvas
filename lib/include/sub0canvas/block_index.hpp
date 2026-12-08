@@ -21,12 +21,12 @@
 
 namespace sub0canvas {
 
-/// One semantic block of a file, with its stable identity and where it stands now. The index keeps NO token sets and no texts (docs/SCALE.md section 4, S1): the
+/// One semantic block of a file, with its stable identity and where it stands now. A live block keeps no token set and no text (docs/SCALE.md section 4, S1): the
 /// strings below are views into the index's interned pool, so a `Block` is a small record, and a rule that needs a block's tokens or literals reads the text back
 /// through the index's `TextSource`.
 struct Block
 {
-    std::string id;                    ///< "b" and 12 hex digits, a deterministic BIRTH id (A16): stable for the life of the index and across replays; never reused; opaque
+    std::string id;                    ///< "b" and 12 hex digits, a deterministic BIRTH id (A16): stable for the life of the index; the same in a replay given the same birth revisions; never reused; opaque
     std::string_view path;             ///< interned: valid as long as the index it came from (or a copy of it) lives
     std::string_view name;             ///< as `foldRegions` names it (may be qualified: `Parser::term`); interned
     std::string_view signature;        ///< the signature line, whitespace collapsed; interned
@@ -49,7 +49,7 @@ struct BlockEvent
 
 /// Where a `BlockIndex` reads text back when a rule needs text it does not hold (docs/SCALE.md section 4: "texts fetched from the document source when needed, never
 /// held"). The index asks by path AND content id: `BlockIndex::textId(text)` of the text the index was given for that path, so a source keyed by object id (a git
-/// blob) answers for the VERSION asked about, including the version a path had before the update in progress. The index never holds what a source returns beyond
+/// blob) keeps its own map from `textId` to object and answers for the VERSION asked about, including the version a path had before the update in progress. The index never holds what a source returns beyond
 /// the call that asked. An index with no source retains the current text of every path itself, which is what a caller that cannot serve old versions needs.
 class TextSource
 {
@@ -109,7 +109,7 @@ private:
 /// What the index did, for tests and the benchmarks: counts, not behaviour.
 struct BlockIndexStats
 {
-    std::size_t parses = 0;             ///< files folded into blocks (`foldRegionsFor` calls)
+    std::size_t parses = 0;             ///< files outlined into blocks
     std::size_t textFetches = 0;        ///< texts read back from the source (or the retained texts) because a rule needed them
     std::size_t reviveCandidates = 0;   ///< retired blocks compared exactly during revive probes (a probe never scans every retired block)
     std::size_t mergeCandidates = 0;    ///< live blocks whose tokens were read back to confirm a merge (the rest were excluded by their filters)
@@ -177,10 +177,10 @@ public:
     ~BlockIndex();
 
     /// Reconcile the blocks of `path` with its new text. In order, a new block keeps the id of an unmatched old block of the same file that has
-    ///   1. the same signature (a SYMBOL replace, a body edit, a move within the file),
+    ///   1. the same signature and name (a SYMBOL replace, a body edit, a move within the file),
     ///   2. the same name, when that name is unique on both sides (a signature change),
     ///   3. a body similar enough (token Jaccard >= 0.5; a rename),
-    /// or else revives a RETIRED id of any file with the same signature or a near-identical body (a block deleted and written again, a move across files);
+    /// or else revives a RETIRED id of any file with the same signature and name or a near-identical body (a block deleted and written again, a move across files);
     /// or else gets a new id. An old block left unmatched is retired: when most of its body now lives in one block (token containment >= 0.6) it is
     /// recorded as MERGED into that block, whose id its layer items follow; otherwise its items are orphans.
     /// The old text a rule needs is read through the `TextSource` (`setTextSource`); one it cannot supply makes those blocks unknown to the similarity rules (they are retired, never merged
@@ -199,7 +199,7 @@ public:
     /// The turn later events are stamped with.
     void setTurn(int turn) { turn_ = turn; }
     /// The revision a block born now is born in, for its birth id (A16, DECISIONS.md section 3): an id is a hash of (this, path, signature, ordinal among identical
-    /// births), so every replay of the same history derives the same ids with no counter. Empty (the default): the turn number stands in.
+    /// births), so replays given the same revisions derive the same ids with no counter. Empty (the default): the turn number stands in.
     void setBirthRevision(std::string_view revision);
 
     /// Where old text is read back (see `TextSource`), or nullptr: the index then retains each path's current text itself. The source is not owned, must outlive the

@@ -1100,11 +1100,12 @@ void BlockIndex::update(const std::string& path, const std::string& text)
             if (const auto seen = unclaimed.find(b.signature); seen != unclaimed.end()) unclaimed.erase(seen);
         return unclaimed;
     };
-    // A block an identity policy holds is retired once its declaration is no longer written: removed, renamed or moved, as a carried block would be.
+    // A block held without a place (by an identity policy or a change of reader) is retired once its declaration is no longer written: removed, renamed or
+    // moved, as a carried block would be.
     if (!sameText && S.unplacedCount != 0) {
         std::vector<std::pair<std::uint32_t, Hash>> held;   // by declaration line
         for (const auto& [key, r] : S.retired)
-            if (r.held && r.unplaced && r.path == pathView) held.emplace_back(r.line, key);
+            if (r.unplaced && r.path == pathView) held.emplace_back(r.line, key);
         if (!held.empty()) {
             std::ranges::sort(held);
             // Counted, not only found: of two identical declarations one may be gone.
