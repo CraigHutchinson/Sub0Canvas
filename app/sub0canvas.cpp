@@ -91,35 +91,21 @@ bool isSupportedPath(std::string_view path, const IdentityPolicy& identity)
     return !provider->identityKinds().defaults.empty() || !defaultLanguages().identityKinds(language, identity).empty();
 }
 
-/// Blob texts of `paths` at `rev`: sizes are asked first, so a large blob never enters the snapshot buffer.
+/// Blob texts of `paths` at `rev`, none over the snapshot's limit and none binary.
 std::map<std::string, std::string> readBlobs(const Options& o, const std::string& rev, const std::vector<std::string>& paths)
 {
-    std::map<std::string, std::string> out;
-    std::vector<std::string> queried;
-    std::string requests;
+    std::vector<std::string> queried, names;
     for (const auto& path : paths) {
         if (path.find_first_of("\r\n") != std::string::npos) continue;
         queried.push_back(path);
-        requests += rev + ':' + path + '\n';
+        names.push_back(rev + ':' + path);
     }
-    if (queried.empty()) return out;
-    const auto info = lines(git(o, {"cat-file", "--batch-check"}, requests));
-    std::vector<std::string> selected, ids;
-    for (std::size_t i = 0; i < std::min(info.size(), queried.size()); ++i) {
-        if (info[i].ends_with(" missing")) continue;
-        std::istringstream row(info[i]);
-        std::string id, type;
-        std::size_t size = 0;
-        if (!(row >> id >> type >> size) || type != "blob" || size > o.maxFileBytes) continue;
-        selected.push_back(queried[i]);
-        ids.push_back(std::move(id));
-    }
-    if (selected.empty()) return out;
-    auto texts = app::catFileBatch(o.repo, ids);
+    auto texts = app::catFileBatch(o.repo, names, o.maxFileBytes);
     if (!texts) fail(texts.error());
-    for (std::size_t i = 0; i < selected.size(); ++i) {
+    std::map<std::string, std::string> out;
+    for (std::size_t i = 0; i < queried.size(); ++i) {
         auto& text = (*texts)[i];
-        if (text.presence == Presence::present && !text.text.contains('\0')) out.emplace(selected[i], std::move(text.text));
+        if (text.presence == Presence::present && !text.text.contains('\0')) out.emplace(queried[i], std::move(text.text));
     }
     return out;
 }

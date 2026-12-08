@@ -66,8 +66,6 @@ benchmark rows. `app/` still includes private headers of `lib/src` (BACKLOG item
 
 ## 3. Outside the library
 
-* **Git reads in `app/`**: `sub0canvas.cpp`'s `readBlobs` and `GitSource::read` each send requests to `git cat-file` and parse the answer. The first
-  also checks sizes before it asks for bodies. One reader with a size limit is enough.
 * **The process runner**: `app/process.cpp`, until Sub0Platform's can do its work (BACKLOG item 17d).
 * **JavaScript** has no modules the build enforces. `src/model.js` is the one reader of the document format, shared by the viewer and the tools. The
   three `wasm/` decoders answer the same `count` and `window` interface. The extension, view and graph parts are in the

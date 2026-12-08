@@ -85,8 +85,12 @@ using GitEnvironment = EnvironmentValues;
 [[nodiscard]] std::optional<std::string> runGit(const std::string& repo, const std::vector<std::string>& args, std::string_view input = {},
                                                 const GitEnvironment& environment = {});
 
-/// The objects `names` (ids or `revision:path`, one answer each, in order) through one `git cat-file --batch`, or why they could not be asked.
-[[nodiscard]] std::expected<std::vector<FileText>, std::string> catFileBatch(const std::string& repo, const std::vector<std::string>& names);
+inline constexpr std::size_t kAnySize = static_cast<std::size_t>(-1);
+
+/// The objects `names` (ids or `revision:path`, one answer each, in order) through `git cat-file --batch`, or why they could not be asked. A file is present;
+/// what is not a file is missing; what this clone does not hold is unknown, and so is a file over `maxBytes`, which is never read.
+[[nodiscard]] std::expected<std::vector<FileText>, std::string> catFileBatch(const std::string& repo, const std::vector<std::string>& names,
+                                                                             std::size_t maxBytes = kAnySize);
 
 /// The pathspec arguments of a scope: `--`, then each entry; none for the whole tree.
 [[nodiscard]] std::vector<std::string> pathspecArgs(const Scope& scope);

@@ -283,6 +283,16 @@ int main(int argc, char** argv)
     CHECK(strange.history("a.cpp", {}, 0).commits.empty());
     CHECK(!strange.subject("a.cpp"));
     CHECK(!app::catFileBatch(repo.string(), {"HEAD:a.cpp\nHEAD:b.cpp"}));
+    // A limit answers one per name all the same, and a file over it is not read.
+    const std::vector<std::string> mixed = {"HEAD:a.cpp", "HEAD:assets", "HEAD:nope", "HEAD:odd/$id.tsx"};
+    const auto bounded = app::catFileBatch(repo.string(), mixed, 12);
+    CHECK(bounded && bounded->size() == mixed.size());
+    if (bounded && bounded->size() == mixed.size()) {
+        CHECK((*bounded)[0].presence == Presence::unknown);
+        CHECK((*bounded)[1].presence == Presence::absent);
+        CHECK((*bounded)[2].presence == Presence::unknown);
+        CHECK((*bounded)[3].presence == Presence::present && (*bounded)[3].text == "int odd();\n");
+    }
     ::removeTree(repo);
     CHECK(!fs::exists(repo));
     return finish();

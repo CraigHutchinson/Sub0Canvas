@@ -1,6 +1,7 @@
 // The git DocumentSource (git_source.hpp): process runner, one git command per question, output parsed by the library.
 #include "git_source.hpp"
 
+#include <charconv>
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -38,12 +39,42 @@ bool revisionName(const std::string& value)
     return !value.empty() && !value.starts_with('-') && value.find_first_of(std::string_view("\r\n\0", 3)) == std::string::npos;
 }
 
-std::expected<std::vector<FileText>, std::string> catFileBatch(const std::string& repo, const std::vector<std::string>& names)
+std::expected<std::vector<FileText>, std::string> catFileBatch(const std::string& repo, const std::vector<std::string>& names, std::size_t maxBytes)
 {
+    if (names.empty()) return std::vector<FileText>{};
     std::string requests;
     for (const auto& name : names) {
         if (name.find_first_of("\r\n") != std::string::npos) return std::unexpected("git cat-file: a name holds a line break");
         requests += name + "\n";
+    }
+    if (maxBytes != kAnySize) {
+        // Sizes are asked first, so a large object never enters this process.
+        const auto checked = runGit(repo, {"cat-file", "--batch-check"}, requests);
+        if (!checked) return std::unexpected("git cat-file failed");
+        std::vector<FileText> out(names.size());   // every answer starts unknown
+        std::vector<std::string> ids;
+        std::vector<std::size_t> at;
+        std::string_view left = *checked;
+        for (std::size_t i = 0; i < names.size(); ++i) {
+            const auto end = left.find('\n');
+            if (end == std::string_view::npos) return std::unexpected("git cat-file: fewer answers than names");
+            const std::string_view line = left.substr(0, end);
+            left.remove_prefix(end + 1);
+            const auto sizeAt = line.rfind(' ');
+            if (sizeAt == std::string_view::npos || sizeAt == 0 || line.ends_with(" missing") || line.ends_with(" ambiguous")) continue;
+            const auto typeAt = line.rfind(' ', sizeAt - 1);
+            std::size_t size = 0;
+            if (typeAt == std::string_view::npos || std::from_chars(line.data() + sizeAt + 1, line.data() + line.size(), size).ec != std::errc{}) continue;
+            if (line.substr(typeAt + 1, sizeAt - typeAt - 1) != "blob") out[i] = FileText::missing();
+            else if (size <= maxBytes) {
+                ids.emplace_back(line.substr(0, typeAt));
+                at.push_back(i);
+            }
+        }
+        auto texts = catFileBatch(repo, ids, kAnySize);
+        if (!texts) return std::unexpected(texts.error());
+        for (std::size_t k = 0; k < at.size(); ++k) out[at[k]] = std::move((*texts)[k]);
+        return out;
     }
     const auto raw = runGit(repo, {"cat-file", "--batch"}, requests);
     if (!raw) return std::unexpected("git cat-file failed");
