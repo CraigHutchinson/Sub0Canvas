@@ -4,6 +4,7 @@
 #include "file_log.hpp"
 #include "scope_dir.hpp"
 #include "scope_archive.hpp"
+#include <cstdint>
 #include <fstream>
 #include "sub0canvas/store.hpp"
 #include "test_support.hpp"

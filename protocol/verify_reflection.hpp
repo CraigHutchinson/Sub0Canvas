@@ -4,6 +4,7 @@
 
 #include "sub0protocol/layout.hpp"
 
+#include <cstdint>
 #include <meta>
 #include <vector>
 

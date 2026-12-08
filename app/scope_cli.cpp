@@ -2,11 +2,11 @@
 #include "event_provider.hpp"
 #include "file_body_store.hpp"
 #include "live_text.hpp"
-#include "projection.hpp"
 #include "scope_archive.hpp"
 #include "scope_dir.hpp"
 #include "source_publication.hpp"
-#include "tag_visibility.hpp"
+#include "json_util.hpp"
+#include "sub0canvas/visibility.hpp"
 #include "sub0canvas/content_id.hpp"
 #include "sub0canvas/query.hpp"
 

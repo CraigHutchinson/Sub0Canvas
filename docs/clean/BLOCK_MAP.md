@@ -25,7 +25,7 @@ Evidence marks: **measured** (counted from the tree on 2026-12-05, `cmake/module
 | `view_definition` | 2 | 454 | 0 | 2 | 0 |
 | `log`, `git`, `envelope`, `source`, `table_reader`, `layers` | 2 to 4 each | 81 to 326 | 0 to 77 | 0 to 2 | 1 to 5 |
 
-Outside the modules: `app/` 6,356 lines (not module-enforced; includes private library headers, BACKLOG item 17c); `src/*.js` 4,275 lines, of which `src/view.js` is 1,813;
+Outside the modules: `app/` 6,356 lines (not module-enforced; sees the library's public headers and `lib/internal`, [MODULES.md](../MODULES.md) section 2); `src/*.js` 4,275 lines, of which `src/view.js` is 1,813;
 `protocol/` and `wasm/` (native block-table frames and three decoders); `python/`; `consumer/mock_squad`; `tools/`, `perf/`, `bench/`.
 
 ## 2. The blocks
@@ -66,7 +66,7 @@ Each is a proposal. The block map already treats the proposed shape; the code st
 | # | finding | evidence | proposal | cost | settles |
 |---|---|---|---|---|---|
 | M1 | `review` is five concerns in one module | measured: 4,505 lines (24% of the library), 13 files, 9 dependencies; read: `scope_removal.hpp` is pure planning of segment removal, a storage-lifetime concern that includes `claims.hpp`, `event.hpp`, `store.hpp` | split into anchors and resolver, claims, views and sessions; move scope removal with the capture-lifetime code (B14). Blocks B11 to B14 follow it | medium; dependencies point upward only if done carelessly (claims read the block index's events, MODULES section 1) | owner |
-| M2 | `app/` is 6,356 lines outside any enforced module and mixes four blocks | measured; read in MODULES section 3 and BACKLOG item 17c (private headers included from `app/`) | split `app/` into directories that match B10, B14, B15, B19 and give each a target; fix 17c while moving | large, mechanical | owner, with BACKLOG item 18 |
+| M2 | `app/` is 6,356 lines outside any enforced module and mixes four blocks | measured; read in MODULES section 3 (it shares `lib/internal` with the library) | split `app/` into directories that match B10, B14, B15, B19 and give each a target | large, mechanical | owner, with BACKLOG item 18 |
 | M3 | `src/view.js` is 1,813 lines holding the shell, follow, replay, live text and the renderer registry; JavaScript has no enforced modules | measured; read: route state, focus and replay messages, stream phases and graph live marks all in one file | split by B22's parts (shell, follow, replay, live text, renderers) behind the existing `mount` interface, with a JavaScript boundary check like `check_modules` | medium | owner |
 | M4 | `store` mixes the store, inboxes, durable activity projections and tag visibility | measured: 2,297 lines, 7 files; inferred concerns from file names | document as one block (B7) with three parts first; split the module only if the documentation shows separate contracts | low until B7 is written | B7's design file |
 | M5 | `doc_layers.hpp` still re-exports everything that moved out of it | read: MODULES section 1 says so; it includes 14 headers | legacy debt: list in B8's removal ledger, remove when callers include precise headers | small | B8 |
@@ -127,7 +127,6 @@ A register for **follow-up reviews**, not instructions. Each needs its own revie
 | D4 | the "is this block a function" test is repeated in two places and both leave out `command`; the squad copies `leaf()` twice | `canvas.cpp`, `outline.cpp`; Sub0Squad | read in BACKLOG ("2026-12-04 review") | one predicate and one exported helper |
 | D5 | `scan::leafName` splits on `.` for every provider, which cuts Markdown headings and dotted CMake labels | `lib/src/layer_text.cpp`, `revision_index.cpp`, `scan.hpp` | read in BACKLOG; uses seen by grep | split only where a provider's names are qualified (a behaviour fix, then a refactor) |
 | D6 | `doc_layers.hpp` re-exports everything that moved out of it | `lib/include/sub0canvas/doc_layers.hpp`, 14 includes | measured; MODULES section 1 | remove when callers include precise headers |
-| D7 | `app/` includes private library headers | `app/` (6,356 lines) | read in BACKLOG 17c | make the needed headers public, or move the code into the library |
 | D8 | no hand-written outliner is left; `OutlineSupport::legacy` and `OutlineProvider::legacy()` have no built-in user; legacy string presets stay in the folding consumer | `blocks.hpp`, the folding consumer | read in B3's capture | keep `legacy` for a consumer's own provider or remove it with a breaking release; the presets go with B6 |
 | D9 | item scratch field on the public type | `StoredItem::touchedBy` in `store.hpp` | read | side table inside `putLayer` ([layer-item plan](layer-item/plan.md) P5) |
 | D10 | same file name, two roles: `src/saved-views.mjs` (215 lines, the client) and `tools/saved-views.mjs` (661 lines, a local server) | `src/`, `tools/` | measured | rename by role; check for shared logic |

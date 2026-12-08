@@ -9,6 +9,7 @@
 #include "sub0canvas/store.hpp"
 #include "test_support.hpp"
 
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <string>

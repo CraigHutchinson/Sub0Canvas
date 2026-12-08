@@ -7,6 +7,7 @@
 #include "sub0canvas/content_id.hpp"
 
 #include <algorithm>
+#include <cstdint>
 #include <cstdio>
 #include <format>
 #include <sstream>

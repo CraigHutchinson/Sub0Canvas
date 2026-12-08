@@ -10,12 +10,13 @@
 #include "cli_util.hpp"
 #include "git_source.hpp"
 
+#include <cstdint>
 #include <print>
 #include <sub0canvas/block_table.hpp>
 #include <sub0canvas/native_block_table.hpp>
 
 #include "json_util.hpp"
-#include "projection.hpp"
+#include "block_json.hpp"
 
 #include <cstdio>
 #include <cstdlib>
@@ -65,9 +66,9 @@ Options parse(int argc, char** argv)
     if (o.binary && (o.blocks || !o.names.empty())) fail("--blocks-binary cannot be combined with --blocks or --name");
     if (o.repo.empty()) fail("history needs --repo DIR");
     if (o.scope.empty()) fail("history needs at least one path: an identity history is scoped, never the whole repository");
-    orFail(requireSafe("--repo", o.repo));
-    orFail(requireSafe("--rev", o.rev));
-    for (const auto& p : o.scope) orFail(requireSafe("a path", p));
+    orFail(requireValue("--repo", o.repo));
+    orFail(requireRevision("--rev", o.rev));
+    for (const auto& p : o.scope) orFail(requireValue("a path", p));
     return o;
 }
 

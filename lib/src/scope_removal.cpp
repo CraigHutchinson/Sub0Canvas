@@ -2,6 +2,7 @@
 
 #include "json_util.hpp"
 
+#include <cstdint>
 #include <format>
 #include <set>
 

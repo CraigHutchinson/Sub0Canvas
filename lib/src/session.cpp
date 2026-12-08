@@ -8,6 +8,7 @@
 #include "scan.hpp"
 
 #include <algorithm>
+#include <cstdint>
 #include <format>
 
 namespace sub0canvas {

@@ -54,8 +54,8 @@ int main(int argc, char** argv)
     QTemporaryDir temporary;
     REQUIRE(temporary.isValid());
     const auto repo = temporary.path();
-    const auto git = [&](const std::string& command) { return sub0canvas::app::runGit(repo.toStdString(), command); };
-    REQUIRE(git("init --quiet"));
+    const auto git = [&](const std::vector<std::string>& command) { return sub0canvas::app::runGit(repo.toStdString(), command); };
+    REQUIRE(git({"init", "--quiet"}));
     REQUIRE(QDir(repo).mkdir(u"src"_s));
     REQUIRE(QDir(repo).mkdir(u"wide"_s));
 
@@ -72,8 +72,8 @@ int main(int argc, char** argv)
                       "def inner(radius, thickness):\n"
                       "    \"\"\"Return the inner circumference.\"\"\"\n"
                       "    return outer(radius - thickness)\n"));
-    REQUIRE(git("add src wide"));
-    REQUIRE(git("-c user.name=Test -c user.email=test@example.test commit --quiet -m first"));
+    REQUIRE(git({"add", "src", "wide"}));
+    REQUIRE(git({"-c", "user.name=Test", "-c", "user.email=test@example.test", "commit", "--quiet", "-m", "first"}));
 
     sub0canvas::desktop::Viewer viewer;
     viewer.show();
@@ -95,8 +95,8 @@ int main(int argc, char** argv)
     REQUIRE(pinned.startsWith(commit->text()));
 
     REQUIRE(writeFile(repo + u"/src/shapes.cpp"_s, "int side() { return 5; }\n"));
-    REQUIRE(git("add src/shapes.cpp"));
-    REQUIRE(git("-c user.name=Test -c user.email=test@example.test commit --quiet -m second"));
+    REQUIRE(git({"add", "src/shapes.cpp"}));
+    REQUIRE(git({"-c", "user.name=Test", "-c", "user.email=test@example.test", "commit", "--quiet", "-m", "second"}));
 
     auto* folder = findItem(root(), u"src"_s);
     REQUIRE(folder->childCount() == 0);

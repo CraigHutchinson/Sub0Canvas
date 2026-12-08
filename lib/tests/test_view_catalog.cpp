@@ -3,6 +3,7 @@
 #include "sub0canvas/view_catalog.hpp"
 #include "sub0platform/testing/check.hpp"
 
+#include <cstdint>
 #include <format>
 #include <string>
 

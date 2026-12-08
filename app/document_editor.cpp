@@ -6,6 +6,7 @@
 #include "json_util.hpp"
 #include "sub0canvas/content_id.hpp"
 
+#include <cstdint>
 #include <sub0platform/file.hpp>
 
 #include <simdjson.h>
@@ -62,15 +63,17 @@ Wrote replaceFile(const fs::path& file, std::string_view base, std::string_view 
         if (n == 100) return Wrote::failed;
     }
     Wrote wrote = Wrote::failed;
+    bool onDevice = false;
     if (sub0platform::writeFile(temporary, text)) {
         auto flush = sub0platform::AppendFile::open(temporary);
-        if (flush && flush->sync()) {
-            fs::permissions(temporary, status.permissions(), error);
-            if (!holds(file, base)) wrote = Wrote::moved;
-            else {
-                fs::rename(temporary, file, error);
-                if (!error) return Wrote::yes;
-            }
+        onDevice = flush && flush->sync();
+    }   // closed here: Windows renames no file that is still open
+    if (onDevice) {
+        fs::permissions(temporary, status.permissions(), error);
+        if (!holds(file, base)) wrote = Wrote::moved;
+        else {
+            fs::rename(temporary, file, error);
+            if (!error) return Wrote::yes;
         }
     }
     fs::remove(temporary, error);

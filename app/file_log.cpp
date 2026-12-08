@@ -4,6 +4,7 @@
 
 #include "json_util.hpp"   // the library's one JSON writer and reader (CMake gives the app lib/src on its include path)
 
+#include <cstdint>
 #include <format>
 #include <iterator>
 #include <system_error>

@@ -24,7 +24,7 @@ function(sub0canvas_module name)
     list(TRANSFORM M_SOURCES PREPEND ${root}/src/)
     add_library(${target} STATIC ${M_SOURCES})
     target_compile_features(${target} PUBLIC cxx_std_23)
-    target_include_directories(${target} PUBLIC ${root}/include PRIVATE ${root}/src)
+    target_include_directories(${target} PUBLIC ${root}/include PRIVATE ${root}/src ${root}/internal)
     target_compile_options(${target} PRIVATE ${SUB0CANVAS_STRICT})
     # A module's public headers include its dependencies' public headers, so those are PUBLIC; the private support headers and third parties are not.
     set(public ${deps})

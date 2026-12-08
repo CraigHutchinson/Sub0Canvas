@@ -6,6 +6,7 @@
 #include "sub0canvas/canvas_events.hpp"
 #include "sub0canvas/content_id.hpp"
 
+#include <cstdint>
 #include <filesystem>
 #include <string>
 #include <vector>

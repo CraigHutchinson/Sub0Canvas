@@ -154,7 +154,7 @@ endmacro()
 
 sourcesUnder(everything lib bench consumer)
 sourcesUnder(libAndBench lib bench)
-sourcesUnder(libSrc lib/src)
+sourcesUnder(libSrc lib/src lib/internal)
 sourcesUnder(drawFiles bench lib/tests)
 
 # 1: <random> and its engines outside app/

@@ -1,7 +1,7 @@
 // The git DocumentSource (git_source.hpp): process runner, one git command per question, output parsed by the library.
 #include "git_source.hpp"
-#include "temp_file.hpp"
 
+#include <charconv>
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -14,18 +14,11 @@
 #include <git2.h>
 #endif
 
-#ifdef _WIN32
-#define popen _popen
-#define pclose _pclose
-#endif
-
 namespace sub0canvas::app {
 
 namespace {
 
 namespace gp = sub0canvas::gitplumbing;
-
-std::string quote(const std::string& s) { return "\"" + s + "\""; }
 
 constexpr std::size_t kBatch = 2000;   ///< objects per `cat-file --batch` process
 
@@ -34,79 +27,83 @@ constexpr const char* kRepositoryVariables[] = {"GIT_DIR",        "GIT_WORK_TREE
                                                 "GIT_PREFIX",     "GIT_COMMON_DIR",       "GIT_OBJECT_DIRECTORY",
                                                 "GIT_NAMESPACE",  "GIT_ALTERNATE_OBJECT_DIRECTORIES"};
 
-}  // namespace
-
-bool shellSafe(const std::string& s)
+void append(std::vector<std::string>& args, std::vector<std::string> more)
 {
-    // A backslash last would take the closing quote with it; `sh` also makes one of two.
-#ifndef _WIN32
-    if (s.contains("\\\\")) return false;
-#endif
-    return !s.empty() && !s.ends_with('\\') && s.find_first_of("\"'`$;&|<>^%!\r\n") == std::string::npos;
+    args.insert(args.end(), std::make_move_iterator(more.begin()), std::make_move_iterator(more.end()));
 }
 
-std::expected<std::vector<FileText>, std::string> catFileBatch(const std::string& repo, const std::vector<std::string>& names)
+}  // namespace
+
+bool revisionName(const std::string& value)
 {
+    return !value.empty() && !value.starts_with('-') && value.find_first_of(std::string_view("\r\n\0", 3)) == std::string::npos;
+}
+
+std::expected<std::vector<FileText>, std::string> catFileBatch(const std::string& repo, const std::vector<std::string>& names, std::size_t maxBytes)
+{
+    if (names.empty()) return std::vector<FileText>{};
     std::string requests;
-    for (const auto& name : names) requests += name + "\n";
-    const TempFile list(requests);
-    if (!list.ok()) return std::unexpected("cannot write a temporary file");
-    const auto raw = runGit(repo, "cat-file --batch", list.path());
+    for (const auto& name : names) {
+        if (name.find_first_of("\r\n") != std::string::npos) return std::unexpected("git cat-file: a name holds a line break");
+        requests += name + "\n";
+    }
+    if (maxBytes != kAnySize) {
+        // Sizes are asked first, so a large object never enters this process.
+        const auto checked = runGit(repo, {"cat-file", "--batch-check"}, requests);
+        if (!checked) return std::unexpected("git cat-file failed");
+        std::vector<FileText> out(names.size());   // every answer starts unknown
+        std::vector<std::string> ids;
+        std::vector<std::size_t> at;
+        std::string_view left = *checked;
+        for (std::size_t i = 0; i < names.size(); ++i) {
+            const auto end = left.find('\n');
+            if (end == std::string_view::npos) return std::unexpected("git cat-file: fewer answers than names");
+            const std::string_view line = left.substr(0, end);
+            left.remove_prefix(end + 1);
+            const auto sizeAt = line.rfind(' ');
+            if (sizeAt == std::string_view::npos || sizeAt == 0 || line.ends_with(" missing") || line.ends_with(" ambiguous")) continue;
+            const auto typeAt = line.rfind(' ', sizeAt - 1);
+            std::size_t size = 0;
+            if (typeAt == std::string_view::npos || std::from_chars(line.data() + sizeAt + 1, line.data() + line.size(), size).ec != std::errc{}) continue;
+            if (line.substr(typeAt + 1, sizeAt - typeAt - 1) != "blob") out[i] = FileText::missing();
+            else if (size <= maxBytes) {
+                ids.emplace_back(line.substr(0, typeAt));
+                at.push_back(i);
+            }
+        }
+        auto texts = catFileBatch(repo, ids, kAnySize);
+        if (!texts) return std::unexpected(texts.error());
+        for (std::size_t k = 0; k < at.size(); ++k) out[at[k]] = std::move((*texts)[k]);
+        return out;
+    }
+    const auto raw = runGit(repo, {"cat-file", "--batch"}, requests);
     if (!raw) return std::unexpected("git cat-file failed");
     auto parsed = gp::parseCatFileBatch(*raw, names.size());
     if (!parsed) return std::unexpected("git cat-file: " + parsed.error());
     return std::move(*parsed);
 }
 
-std::optional<std::string> pathspecArgs(const Scope& scope)
+std::vector<std::string> pathspecArgs(const Scope& scope)
 {
-    if (scope.empty()) return std::string{};
-    std::string out = " --";
-    for (const auto& p : scope) {
-        if (!shellSafe(p)) return std::nullopt;
-        out += " " + quote(p);
-    }
+    if (scope.empty()) return {};
+    std::vector<std::string> out{"--"};
+    out.insert(out.end(), scope.begin(), scope.end());
     return out;
 }
 
-std::optional<std::string> runGit(const std::string& repo, const std::string& args, const std::string& stdinFile, const GitEnvironment& environment)
+std::optional<std::string> runGit(const std::string& repo, const std::vector<std::string>& args, std::string_view input, const GitEnvironment& environment)
 {
     // The rename limit is git's maximum: above git's default of 1000 files a large commit silently skips rename detection and every moved file looks
     // like a delete plus an add, which breaks block identity across the move.
-    if (!shellSafe(repo) || (!stdinFile.empty() && !shellSafe(stdinFile))) return std::nullopt;
-    // Constrain the child only. A native host may have its own Git subprocesses.
+    if (repo.empty()) return std::nullopt;   // `-C ""` would work on whatever holds this process's directory
+    ProcessSpec spec{.arguments = {"git", "-C", repo, "-c", "diff.renameLimit=32767"}, .input = input, .set = {}, .unset = {}};
+    spec.arguments.insert(spec.arguments.end(), args.begin(), args.end());
     // `repo` alone says which repository: a git hook, or a tool run from one, exports GIT_DIR and friends, which would win over `-C` and send a ref write
-    // into another repository. `unset` and an empty `set` take them away from the child.
-#ifdef _WIN32
-    std::string cmd;
-    for (const char* name : kRepositoryVariables) cmd += std::format("set \"{}=\" & ", name);   // `&`: unsetting an unset name reports failure
-    cmd += R"(set "GIT_NO_LAZY_FETCH=1" && set "GIT_TERMINAL_PROMPT=0" && set "GIT_OPTIONAL_LOCKS=0" && )";
-#else
-    std::string cmd = "unset";
-    for (const char* name : kRepositoryVariables) cmd += std::format(" {}", name);
-    cmd += "; GIT_NO_LAZY_FETCH=1 GIT_TERMINAL_PROMPT=0 GIT_OPTIONAL_LOCKS=0 ";
-#endif
-    for (const auto& [name, value] : environment) {
-        if (!shellSafe(name) || !shellSafe(value)) return std::nullopt;
-#ifdef _WIN32
-        cmd += "set " + quote(name + "=" + value) + " && ";
-#else
-        cmd += name + "=" + quote(value) + " ";
-#endif
-    }
-    cmd += "git -C " + quote(repo) + " -c diff.renameLimit=32767 " + args;
-    if (!stdinFile.empty()) cmd += " < " + quote(stdinFile);
-#ifdef _WIN32
-    FILE* p = popen(cmd.c_str(), "rb");   // binary: no CRLF translation of blob bytes
-#else
-    FILE* p = popen(cmd.c_str(), "r");    // glibc's popen refuses "rb" (EINVAL); POSIX streams do not translate anyway
-#endif
-    if (!p) return std::nullopt;
-    std::string out;
-    char buf[65536];
-    for (std::size_t n; (n = std::fread(buf, 1, sizeof buf, p)) > 0;) out.append(buf, n);
-    if (pclose(p) != 0) return std::nullopt;
-    return out;
+    // into another repository. They are taken from the child alone: a native host may have its own Git subprocesses.
+    spec.unset.assign(std::begin(kRepositoryVariables), std::end(kRepositoryVariables));
+    spec.set = {{"GIT_NO_LAZY_FETCH", "1"}, {"GIT_TERMINAL_PROMPT", "0"}, {"GIT_OPTIONAL_LOCKS", "0"}};
+    spec.set.insert(spec.set.end(), environment.begin(), environment.end());
+    return runProcess(spec);
 }
 
 #ifdef SUB0CANVAS_HAS_LIBGIT2
@@ -258,14 +255,14 @@ GitSource::GitSource(std::string repo, GitAccess access) : repo_(std::move(repo)
 
 std::optional<std::vector<GitEntry>> GitSource::children(const std::string& revision, const std::string& folder) const
 {
-    if (!shellSafe(revision) || (!folder.empty() && !shellSafe(folder))) return std::nullopt;
+    if (!revisionName(revision) || folder.find_first_of("\r\n") != std::string::npos) return std::nullopt;
     std::optional<std::vector<GitEntry>> out;
 #ifdef SUB0CANVAS_HAS_LIBGIT2
     if (native_) out = native_->children(revision, folder);
     else
 #endif
     {
-        const auto raw = run("ls-tree -z " + quote(revision + ":" + folder));
+        const auto raw = run({"ls-tree", "-z", revision + ":" + folder});
         if (!raw) return std::nullopt;
         const auto entries = gp::parseTree(*raw);
         if (!entries) return std::nullopt;
@@ -291,23 +288,26 @@ FileText GitSource::blob(const std::string& oid) const
         return FileText::unknown();
     }
 #endif
-    auto raw = run("cat-file blob " + oid);
+    auto raw = run({"cat-file", "blob", oid});
     return raw ? FileText::known(std::move(*raw)) : FileText::unknown();
 }
 
-std::optional<std::string> GitSource::run(const std::string& args, const std::string& stdinFile) const
+std::optional<std::string> GitSource::run(std::vector<std::string> args, std::string_view input) const
 {
-    commands_.push_back(args);
-    return runGit(repo_, "--literal-pathspecs " + args, stdinFile);
+    std::string asked = args.front();
+    for (std::size_t i = 1; i < args.size(); ++i) asked += " " + args[i];
+    commands_.push_back(std::move(asked));
+    args.insert(args.begin(), "--literal-pathspecs");
+    return runGit(repo_, args, input);
 }
 
 bool GitSource::shallow() const
 {
     if (shallow_) return *shallow_;
-    const auto answer = run("rev-parse --is-shallow-repository");
+    const auto answer = run({"rev-parse", "--is-shallow-repository"});
     shallow_ = answer && answer->starts_with("true");
     if (*shallow_) {
-        if (const auto where = run("rev-parse --git-path shallow")) {
+        if (const auto where = run({"rev-parse", "--git-path", "shallow"})) {
             std::string path = *where;
             while (!path.empty() && (path.back() == '\n' || path.back() == '\r')) path.pop_back();
             std::filesystem::path file(path);
@@ -322,16 +322,21 @@ bool GitSource::shallow() const
 History GitSource::history(const std::string& to, const Scope& scope, std::size_t limit) const
 {
     History out;
-    const auto spec = pathspecArgs(scope);
-    if (!shellSafe(to) || !spec) return out;
-    const auto command = [&](const char* renames) {
-        return std::format("log --first-parent --diff-merges=first-parent {} --name-status -z \"--format={}\"{} {}{}", renames, gp::kLogFormat,
-                           limit == 0 ? std::string{} : std::format(" -n {}", limit), to, *spec);
+    if (!revisionName(to)) return out;
+    const auto command = [&](std::initializer_list<const char*> renames) {
+        std::vector<std::string> args{"log", "--first-parent", "--diff-merges=first-parent"};
+        args.insert(args.end(), renames.begin(), renames.end());
+        args.insert(args.end(), {"--name-status", "-z", std::format("--format={}", gp::kLogFormat)});
+        if (limit != 0) args.insert(args.end(), {"-n", std::to_string(limit)});
+        args.push_back(to);
+        if (scope.empty()) args.push_back("--");   // `to` is a revision, never a file of that name
+        else append(args, pathspecArgs(scope));
+        return args;
     };
     // Rename and copy detection need both blobs: where one is missing (a partial clone) git fails, and the history is asked again without it, so that a
     // missing object costs the rename, never the view (A20).
-    auto raw = run(command("-M -C"));
-    if (!raw) raw = run(command("--no-renames"));
+    auto raw = run(command({"-M", "-C"}));
+    if (!raw) raw = run(command({"--no-renames"}));
     if (!raw) return out;
     auto parsed = gp::parseLog(*raw);
     if (!parsed) return out;
@@ -346,9 +351,9 @@ History GitSource::history(const std::string& to, const Scope& scope, std::size_
 
 std::optional<std::vector<PathChange>> GitSource::changes(const std::string& parent, const std::string& revision) const
 {
-    if (!shellSafe(parent) || !shellSafe(revision)) return std::nullopt;
-    auto raw = run(std::format("diff-tree -r -M -C --name-status -z {} {}", parent, revision));
-    if (!raw) raw = run(std::format("diff-tree -r --no-renames --name-status -z {} {}", parent, revision));
+    if (!revisionName(parent) || !revisionName(revision)) return std::nullopt;
+    auto raw = run({"diff-tree", "-r", "-M", "-C", "--name-status", "-z", parent, revision, "--"});
+    if (!raw) raw = run({"diff-tree", "-r", "--no-renames", "--name-status", "-z", parent, revision, "--"});
     if (!raw) return std::nullopt;
     auto parsed = gp::parseNameStatus(*raw);
     if (!parsed) return std::nullopt;
@@ -357,9 +362,10 @@ std::optional<std::vector<PathChange>> GitSource::changes(const std::string& par
 
 bool GitSource::lacks(const FileRef& ref) const
 {
-    const auto spec = pathspecArgs({ref.path});
-    if (!shellSafe(ref.revision) || ref.path.empty() || !spec) return false;
-    const auto raw = run(std::format("ls-tree -z {}{}", ref.revision, *spec));
+    if (!revisionName(ref.revision) || ref.path.empty()) return false;
+    std::vector<std::string> args{"ls-tree", "-z", ref.revision};
+    append(args, pathspecArgs({ref.path}));
+    const auto raw = run(std::move(args));
     if (!raw) return false;   // the revision's tree is not here: unknown
     const auto entries = gp::parseTree(*raw);
     return entries && (entries->empty() || entries->front().type == "commit");   // a submodule holds no document
@@ -381,9 +387,7 @@ std::vector<FileText> GitSource::read(const std::vector<FileRef>& refs) const
             at.push_back(i);
         }
         if (sent.empty()) continue;
-        const TempFile list(gp::catFileRequests(sent));
-        if (!list.ok()) continue;
-        const auto raw = run("cat-file --batch", list.path());
+        const auto raw = run({"cat-file", "--batch"}, gp::catFileRequests(sent));
         if (!raw) continue;
         auto texts = gp::parseCatFileBatch(*raw, sent.size());
         if (!texts) continue;
@@ -399,9 +403,10 @@ std::vector<FileText> GitSource::read(const std::vector<FileRef>& refs) const
 
 Listing GitSource::list(const std::string& revision, const Scope& scope) const
 {
-    const auto spec = pathspecArgs(scope);
-    if (!shellSafe(revision) || !spec) return {};
-    const auto raw = run(std::format("ls-tree -r -z {}{}", revision, *spec));
+    if (!revisionName(revision)) return {};
+    std::vector<std::string> args{"ls-tree", "-r", "-z", revision};
+    append(args, pathspecArgs(scope));
+    const auto raw = run(std::move(args));
     if (!raw) return {};
     const auto entries = gp::parseTree(*raw);
     if (!entries) return {};
@@ -413,8 +418,8 @@ Listing GitSource::list(const std::string& revision, const Scope& scope) const
 
 std::optional<std::string> GitSource::subject(const std::string& revision) const
 {
-    if (!shellSafe(revision)) return std::nullopt;
-    auto raw = run(std::format("show -s \"--format=%s\" {}", revision));
+    if (!revisionName(revision)) return std::nullopt;
+    auto raw = run({"show", "-s", "--format=%s", revision, "--"});
     if (!raw) return std::nullopt;
     while (!raw->empty() && (raw->back() == '\n' || raw->back() == '\r')) raw->pop_back();
     return raw;
@@ -422,7 +427,7 @@ std::optional<std::string> GitSource::subject(const std::string& revision) const
 
 std::optional<std::string> GitSource::resolve(const std::string& name) const
 {
-    if (!shellSafe(name)) return std::nullopt;
+    if (!revisionName(name)) return std::nullopt;
     if (verifiedCommits_.contains(name)) return name;
 #ifdef SUB0CANVAS_HAS_LIBGIT2
     if (native_) {
@@ -432,7 +437,7 @@ std::optional<std::string> GitSource::resolve(const std::string& name) const
         }
     }
 #endif
-    auto raw = run(std::format("rev-parse --verify --quiet --end-of-options \"{}^{{commit}}\"", name));   // quoted: ^ is cmd.exe's escape character
+    auto raw = run({"rev-parse", "--verify", "--quiet", "--end-of-options", name + "^{commit}"});
     std::optional<std::string> id;
     if (raw) {
         while (!raw->empty() && (raw->back() == '\n' || raw->back() == '\r')) raw->pop_back();

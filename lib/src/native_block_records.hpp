@@ -5,6 +5,7 @@
 #include "sub0protocol/frame.hpp"
 #include "sub0protocol/layout.hpp"
 
+#include <cstdint>
 #include <limits>
 
 namespace sub0canvas::native_wire {

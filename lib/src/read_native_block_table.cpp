@@ -1,6 +1,8 @@
 #include "sub0canvas/native_block_reader.hpp"
 #include "native_block_records.hpp"
 
+#include <cstdint>
+
 namespace sub0canvas {
 namespace {
 

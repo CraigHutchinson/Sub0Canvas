@@ -7,6 +7,7 @@
 #include "scan.hpp"
 
 #include <algorithm>
+#include <cstdint>
 #include <stdexcept>
 #include <cctype>
 #include <cstring>

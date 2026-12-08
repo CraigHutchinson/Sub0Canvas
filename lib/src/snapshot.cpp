@@ -5,9 +5,10 @@
 #include "projection.hpp"
 #include "sub0canvas/content_id.hpp"
 #include "sub0canvas/store.hpp"
-#include "tag_visibility.hpp"
+#include "sub0canvas/visibility.hpp"
 
 #include <algorithm>
+#include <cstdint>
 
 namespace sub0canvas {
 

@@ -1,5 +1,6 @@
 #include "source_placement.hpp"
 
+#include <cstdint>
 #include <limits>
 #include <map>
 #include <utility>

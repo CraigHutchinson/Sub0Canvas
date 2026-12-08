@@ -4,9 +4,10 @@
 #include "file_body_store.hpp"
 #include "sub0canvas/content_id.hpp"
 #include "json_util.hpp"
-#include "tag_visibility.hpp"
+#include "sub0canvas/visibility.hpp"
 
 #include <algorithm>
+#include <cstdint>
 #include <fstream>
 #include <set>
 

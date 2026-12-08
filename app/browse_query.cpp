@@ -6,6 +6,7 @@
 #include "text_chunk.hpp"
 
 #include <algorithm>
+#include <cstdint>
 #include <format>
 #include <optional>
 #include <vector>

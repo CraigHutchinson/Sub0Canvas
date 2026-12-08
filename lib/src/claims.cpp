@@ -4,6 +4,7 @@
 #include "json_util.hpp"
 
 #include <algorithm>
+#include <cstdint>
 #include <utility>
 #include <format>
 #include <map>

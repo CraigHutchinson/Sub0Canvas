@@ -6,6 +6,7 @@
 #include "sub0canvas/markers.hpp"
 #include "treesitter_engine.hpp"
 
+#include <cstdint>
 #include <string>
 #include <vector>
 
