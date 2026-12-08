@@ -162,6 +162,13 @@ No function, type or behaviour is removed, and output is byte for byte the same.
   before any write, partial mode included, and `SEARCH` is no longer read inside a `FILE` body. A consumer's prompts must teach these forms.
 * **Behaviour: claims.** Region and block claims exclude each other by source nesting; bind a region claim with `bindClaimRegions` before taking it.
 
+## Next release: a concurrent server and shared parsing (2026-12-08)
+
+* Additive: `serve --workers N` and `serve_loop.hpp` (`serveLoop`) answer requests beside a slow one, [each tagged with its number](QUERY.md#order-of-answers).
+  Without it nothing changes. `ServeHost::laneOf` says what a request must not run beside, and `handle` may be called from several threads on those terms.
+* Behaviour: tree-sitter parsers are pooled and the last parsed texts are shared by every thread; neither is per thread any longer.
+* Breaking for a caller of `app::GitSource::commands()`: nothing is recorded until `keepCommands()`. `asked()` counts what was asked either way.
+
 ## Next release: C and C++ outlined by tree-sitter (2026-12-07)
 
 * **Behaviour change** ([spec](clean/block-discovery/spec.md) S28). C and C++ files are outlined by `treesitter-c@1` and `treesitter-cpp@1`

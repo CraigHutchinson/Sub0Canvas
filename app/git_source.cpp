@@ -331,7 +331,7 @@ BoundedText GitSource::fileWithin(const FileRef& ref, std::size_t maxBytes) cons
 
 std::optional<std::vector<GitObject>> GitSource::ask(std::string traced, const std::vector<std::string>& names, std::size_t maxBytes) const
 {
-    commands_.push_back(std::move(traced));
+    record(std::move(traced));
     return reader_->ask(names, maxBytes);
 }
 
@@ -339,9 +339,15 @@ std::optional<std::string> GitSource::run(std::vector<std::string> args, std::st
 {
     std::string asked = args.front();
     for (std::size_t i = 1; i < args.size(); ++i) asked += " " + args[i];
-    commands_.push_back(std::move(asked));
+    record(std::move(asked));
     args.insert(args.begin(), "--literal-pathspecs");
     return runGit(repo_, args, input);
+}
+
+void GitSource::record(std::string asked) const
+{
+    ++asked_;
+    if (keeping_) commands_.push_back(std::move(asked));
 }
 
 bool GitSource::shallow() const

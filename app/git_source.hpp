@@ -66,8 +66,12 @@ public:
     /// The subject line of a commit, for display (not part of the source seam: identity never depends on it).
     [[nodiscard]] std::optional<std::string> subject(const std::string& revision) const;
 
-    /// What git has been asked so far, for tracing and for tests that check what was asked: a command's arguments after `-C <repo>`, joined by spaces, and of
-    /// the reader `cat-file --batch` (texts), `reader folder <revision>:<folder>` or `reader commit <name>`.
+    /// How many times git has been asked, through a command or the reader.
+    [[nodiscard]] std::size_t asked() const { return asked_; }
+    /// Records what is asked from here on, for tracing and for tests. Off by default: a source that lives with a server would keep the list for as long.
+    void keepCommands() { keeping_ = true; }
+    /// What was asked since `keepCommands`: a command's arguments after `-C <repo>`, joined by spaces, and of the reader `cat-file --batch` (texts),
+    /// `reader folder <revision>:<folder>` or `reader commit <name>`.
     [[nodiscard]] const std::vector<std::string>& commands() const { return commands_; }
 
 private:
@@ -76,6 +80,7 @@ private:
     /// One question to the reader, recorded as `traced`.
     [[nodiscard]] std::optional<std::vector<GitObject>> ask(std::string traced, const std::vector<std::string>& names,
                                                            std::size_t maxBytes = static_cast<std::size_t>(-1)) const;
+    void record(std::string asked) const;
     [[nodiscard]] bool shallow() const;
     /// True when the revision's tree is readable and holds no document at the path.
     [[nodiscard]] bool lacks(const FileRef& ref) const;
@@ -85,6 +90,8 @@ private:
     std::shared_ptr<NativeGit> native_;
     std::shared_ptr<GitReader> reader_;   ///< shared by copies, which it answers one at a time
     mutable std::vector<std::string> commands_;
+    mutable std::size_t asked_ = 0;
+    bool keeping_ = false;
     mutable std::optional<bool> shallow_;
     mutable std::set<std::string, std::less<>> verifiedCommits_;
     mutable std::set<std::string> boundary_;   ///< the commits a shallow clone cut off (its `shallow` file)

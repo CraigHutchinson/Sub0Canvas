@@ -14,34 +14,28 @@ Brief for [Backbone performance acceptance](../BACKLOG.md#backbone-performance-a
 * Not safe from two threads: `ServeHost`'s sessions, views, presence, claims and gate; per view `BrowseQuery`, `BrowseSession`, `GitSource`,
   `WorktreeTip`; evicting a view destroys it. Safe: `GitReader`, the language registry, the JSON parser pool.
 
-## Design
+## Design as built
 
-**Concurrent answers.** One thread reads; a fixed pool of at most four workers answers. A request is queued by what it names (a view, a session, the host,
-an event source, the catalog); a fold that names no view is queued nowhere. One queue runs in order, and a worker takes only what can run now. Views are
-held by `shared_ptr`. With `--tagged` each answer line is `<n> <json>`, written when ready; without it answers stay in request order. At most 64 queued
-requests and 16 MiB queued.
+**Concurrent answers.** `serve --workers N` ([QUERY.md](../QUERY.md#order-of-answers)). Answers are always tagged, so nothing is held back to restore
+order. Two kinds of lane (each view's `query-1`, and one for all that changes state) are enough: only `query-1` reads through a view, views are held by
+`shared_ptr`, and one mutex guards the session and view tables.
 
-**Parsing less.** `Languages::outlines(path, text, policy)` gives the fold targets and the identity outline from one parse; parsers are pooled and the
-per-thread cache goes. `BrowseFile` keeps its fold targets, and a `fold` naming a `view` and a `path` folds the kept file with no text sent and no parse.
-No parse tree is kept. Worst case 32 MiB of kept files, judged by a live-heap metric.
+**Parsing less.** Parsers are pooled and the last four parsed texts are shared by every thread, so an open parses once and a fold after it not at all.
+No `thread_local` in `lib/` or `app/`, and a check for it.
 
-Rejected: several `serve` processes (presence and limits are one process's), asynchronous I/O on one thread (parsing is CPU-bound), a thread per request,
-a lock per object, matching answers by client `id`, a cache of trees, incremental re-parsing before the history design.
+Not taken:
+* A `fold` naming a `view` and a `path`: the shared parse already saves the parse, so it would save only re-sending at most 256 KiB over loopback, at the
+  cost of a second fold request shape in the viewer, the provider and the protocol.
+* The `git rev-parse HEAD` of each `edit`: it reports the commit the working tree is on now, which need not be the one the view pinned.
+* A line cursor in `apply` (1.5 us of a served edit of 1 ms or more).
 
-## Slices, each landing with tests
+## Measured (2026-12-08, one machine, medians of 41)
 
-1. The loop of `app/serve.cpp` becomes `serveLoop(in, out, host)`; the rows below and a parse counter.
-2. The one-parse `outlines` and pooled parsers; no `thread_local` in the engine, and a check for it. Block ids unchanged.
-3. Fold by `view` and `path`, with `src/view.js`, `src/provider.js` and QUERY.md. Same output as by text, with no parse.
-4. `ServeHost::handle` splits into routing (queue and job); views held by `shared_ptr`; still serial.
-5. The workers, the limits, answers held back into order; a thread-sanitizer test of a slow fold with quick `peers` on another queue.
-6. `--tagged` in the bridge (`line-worker.mjs`, `rpc.mjs`, `saved-views.mjs`); QUERY.md's "answered one at a time, in order" rewritten.
-7. Found on the way: each `edit` starts `git rev-parse HEAD` though the view holds it; `GitSource::commands_` grows for as long as a view lives (keep a
-   count, and the list only for `history`).
+| | before | after |
+|---|---|---|
+| `peers` sent just after a 62 ms fold | 62 ms (16 times idle) | 4.9 ms (1.13 times idle) |
+| tree-sitter parses for `file`, `blocks` and a fold of one file | 3 or more | 1 |
 
-## Measures
+## Left
 
-* A quick request (`peers`) while a slow one runs, against the same request on an idle server: at most 1.5.
-* Parses per opened file: 1. Parses per fold after the open: 0. A served fold of 3000 lines by reference against planning alone.
-
-Not taken: a line cursor in `apply` (1.5 us of a served edit of 1 ms or more); one walk for both outlines is done only inside slice 2.
+An independent review of the concurrent paths, then move the lasting figures to [SCALE.md](../SCALE.md) and delete this brief.

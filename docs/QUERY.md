@@ -342,7 +342,7 @@ never read: its `textId` is `unread-<size>-<time>`.
 ### The server and its sessions
 
 `sub0canvas serve --repo NAME=DIR...` is the one process behind the viewer. It reads one request object per line on standard input and writes one
-response per line, routing by `schema`: `session-1`, `query-1`, `review-1` ([AGENT_REVIEW.md](AGENT_REVIEW.md)) and `canvas-event-provider-1`, all in the
+response per line ([order](#order-of-answers)), routing by `schema`: `session-1`, `query-1`, `review-1` ([AGENT_REVIEW.md](AGENT_REVIEW.md)) and `canvas-event-provider-1`, all in the
 envelope of section 1. It reaches only the repositories it was started
 with, and a client names one, never a path. The local server passes it the repositories it knows and the event sources of its own command line. A client holds a session; the session holds its views; a `query-1` or `review-1` request names both, and a review is that of the view's
 repository.
@@ -385,7 +385,16 @@ may be left out when there is only one. An archive is pinned for the process's l
 
 The process holds at most 16 sessions and 8 views and closes the one used least recently to make room. A request that names a session or view it does
 not hold is `not-found` with `field` `session` or `view`: the client opens another, at the commit its `info` named. A view of another session is not
-found either. Requests are answered one at a time, in order.
+found either.
+
+#### Order of answers
+
+Without `--workers` each request is answered before the next is read. With `--workers N` (1 to 16) a slow request does not hold those behind it: an
+answer is written when it is ready, as `<n> <answer>`, where n counts the request lines from 1. The client's `id` plays no part, as it need not be
+unique. The `query-1` requests of one view run in the order read, one at a time; so do all requests that change what the server or a repository holds
+(`session-1` other than `fold`, `review-1`, `canvas-event-provider-1`, `saved-view-1`). A `fold` waits for nothing. Between those there is no order: a
+client that needs one answered before another (a `query-1` before the `view.close` of its view) waits for it. At most 64 requests and 16 MiB of them
+wait; past that nothing more is read until one is taken.
 
 Over HTTP the local server (`tools/serve.mjs`) forwards: the body of `POST /rpc` is one request and the response body is the answer, with status 200
-for every answer of the protocol, refusals included. The bridge reads neither and holds no state of its own.
+for every answer of the protocol, refusals included. The bridge reads neither and holds no state of its own; it starts `serve` with four workers.

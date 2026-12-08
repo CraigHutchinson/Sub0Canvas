@@ -272,7 +272,7 @@ BrowseFile BrowseSession::outlined(std::string_view path, FileText text, std::st
 
 BrowseStats BrowseSession::stats() const
 {
-    return {source_.commands().size() + (tip_ ? tip_->commands() : 0), oidReads_, pathReads_, entriesListed_};
+    return {source_.asked() + (tip_ ? tip_->commands() : 0), oidReads_, pathReads_, entriesListed_};
 }
 
 }  // namespace sub0canvas::io
