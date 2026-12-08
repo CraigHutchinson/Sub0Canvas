@@ -86,6 +86,19 @@ function repositoryPicker() {
     params.set('backend', document.getElementById('repo-backend').value);
     window.location.href = window.location.pathname + '?' + params;
   });
+  // The link goes to the clipboard only: the page does not show the token. Anyone holding it can read through this server until it restarts.
+  document.getElementById('repo-link').addEventListener('click', async () => {
+    const params = new URLSearchParams({ repo: select.value, rev: rev.value.trim() || 'HEAD', backend: document.getElementById('repo-backend').value });
+    const url = `${window.location.origin}/index.html?${params}#token=${window.S0Session.token()}`;
+    const note = document.getElementById('repo-note');
+    note.hidden = false;
+    try {
+      await navigator.clipboard.writeText(url);
+      note.textContent = 'Copied. Paste it into an external browser on this machine. It carries the token: keep it private, and copy a new link after the server restarts.';
+    } catch (error) {
+      note.textContent = 'Could not copy the link: ' + error.message;
+    }
+  });
 }
 repositoryPicker();
 
