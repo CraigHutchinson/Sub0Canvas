@@ -663,7 +663,7 @@ cheap. The pattern for each:
 | decision | arms | default now | resolved by | where it is kept open |
 |---|---|---|---|---|
 | fold policy: which bodies a view folds | worth folding (bodies of three lines or more) / by depth / by budget only / focus first | worth folding, focus open | Sub0Squad A/B on what the worker sees; the owner's use of the authoring tool (V2) | the view's fold policy (`ViewSpec`) |
-| identity granularity per language | by kind (built); a depth bound for YAML or Markdown headings (not built) | what is function-like; every Markdown heading; nothing in data | attempt replay and G1 history under each arm: fewer orphans and fewer false merges win | the document's identity policy |
+| identity granularity per language | by kind and by depth (both built; what depth to set is open) | what is function-like; every Markdown heading; nothing in data | attempt replay and G1 history under each arm: fewer orphans and fewer false merges win | the document's identity policy |
 | block discovery per language | heuristic / declarative / tree-sitter / LSP | tree-sitter for every language (DECISIONS.md section 12) | the conformance corpus (D1) and S3's repositories | the provider registry (BLOCK_DISCOVERY.md 4.2) |
 | reconciliation thresholds | Jaccard 0.5 and containment 0.6 / other values / sketch-estimated | today's | S0's corpus truth and G1's hand-checked history | an identity-rules policy |
 | issue localisation | name, then literals / plus the call graph / none | name, then literals | Sub0Squad tier 0: a wrong pointer costs more than none | the issues producer's policy |

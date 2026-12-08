@@ -428,5 +428,41 @@ int main()
         CHECK_EQ(idOf(index, "moved.py", "Holder"), kept);
     }
 
+    // A depth limit (R-BLK-12): unlimited unless set, counted over the blocks around one whether or not their kinds are carried.
+    {
+        const auto names = [](const BlockIndex& index, const std::string& path) {
+            std::vector<std::string> out;
+            for (const Block* b : index.blocks(path)) out.emplace_back(b->name);
+            std::ranges::sort(out);
+            return out;
+        };
+        const std::string code = "class C:\n    def m(self):\n        return 1\n\ndef f():\n    return 2\n";
+        BlockIndex index;
+        index.update("a.py", code);
+        const auto all = names(index, "a.py");
+        CHECK_EQ(all.size(), std::size_t{2});   // C.m is at level 2: its class counts though classes are not carried
+
+        const auto shallow = parseIdentityPolicy(R"({"python": {"depth": 1}})");
+        CHECK(shallow.has_value());
+        CHECK(shallow && index.setIdentityPolicy(*shallow).has_value());
+        CHECK(names(index, "a.py") == std::vector<std::string>{"f"});
+        CHECK(!index.outlinerReconciliations().empty() && index.outlinerReconciliations().back().depthTo.at("python") == 1);
+
+        const auto two = parseIdentityPolicy(R"({"python": {"kinds": ["function"], "depth": 2}})");
+        CHECK(two && index.setIdentityPolicy(*two).has_value());
+        CHECK_EQ(names(index, "a.py").size(), std::size_t{2});
+        CHECK(index.setIdentityPolicy({}).has_value());
+        CHECK(names(index, "a.py") == all);
+
+        const auto yaml = parseIdentityPolicy(R"({"yaml": {"kinds": ["property"], "depth": 2}})");
+        CHECK(yaml && index.setIdentityPolicy(*yaml).has_value());
+        index.update("w.yaml", "jobs:\n  build:\n    steps:\n      shell: bash\n      other: 1\n");
+        CHECK_EQ(names(index, "w.yaml").size(), std::size_t{2});
+
+        CHECK(yaml && parseIdentityPolicy(identityPolicyJson(*yaml)) == *yaml);
+        CHECK(!parseIdentityPolicy(R"({"python": {"depth": 0}})").has_value());
+        CHECK(!parseIdentityPolicy(R"({"python": {"depht": 2}})").has_value());
+    }
+
     return finish();
 }

@@ -455,16 +455,25 @@ struct BlockIndex::State
 
     /// The languages of `read` whose identity kinds differ between the two policies, with the kinds under each.
     bool changedKinds(const std::vector<std::string_view>& read, const IdentityPolicy* before, const IdentityPolicy* after,
-                                    std::map<std::string, std::vector<std::string>>* from, std::map<std::string, std::vector<std::string>>* to) const
+                      OutlinerReconciliation* report) const
     {
         static const IdentityPolicy none;
         bool changed = false;
         for (const auto language : read) {
             auto was = registry().identityKinds(language, before ? *before : none), is = registry().identityKinds(language, after ? *after : none);
-            if (was == is) continue;
+            const auto depthIn = [&](const IdentityPolicy* policy) -> std::uint32_t {   // 0: no limit
+                if (!policy) return 0;
+                const auto found = policy->depth.find(language);
+                return found == policy->depth.end() ? 0 : found->second;
+            };
+            const std::uint32_t deepWas = depthIn(before), deepIs = depthIn(after);
+            if (was == is && deepWas == deepIs) continue;
             changed = true;
-            if (from) from->insert_or_assign(std::string(language), std::move(was));
-            if (to) to->insert_or_assign(std::string(language), std::move(is));
+            if (!report) continue;
+            report->identityFrom.insert_or_assign(std::string(language), std::move(was));
+            report->identityTo.insert_or_assign(std::string(language), std::move(is));
+            if (deepWas) report->depthFrom.insert_or_assign(std::string(language), deepWas);
+            if (deepIs) report->depthTo.insert_or_assign(std::string(language), deepIs);
         }
         return changed;
     }
@@ -472,7 +481,7 @@ struct BlockIndex::State
     [[nodiscard]] bool regrains(std::uint32_t f) const
     {
         const FileState& file = files[f];
-        return file.indexed && file.policy != policy && changedKinds(languagesOf(f), policyAt(file.policy), policyAt(policy), nullptr, nullptr);
+        return file.indexed && file.policy != policy && changedKinds(languagesOf(f), policyAt(file.policy), policyAt(policy), nullptr);
     }
 
     [[nodiscard]] static Hash signatureKey(std::string_view signature, std::string_view name) { return hashView(name, hashView(signature, 0x516)); }
@@ -629,7 +638,7 @@ std::expected<void, std::string> BlockIndex::setIdentityPolicy(const IdentityPol
     State& S = *s_;
     if (auto valid = S.registry().validate(policy); !valid) return valid;
     if (identityPolicy() == policy) return {};
-    if (policy.kinds.empty()) S.policy = 0;
+    if (policy.empty()) S.policy = 0;
     else {
         auto at = std::ranges::find_if(S.policies, [&](const auto& set) { return *set == policy; });
         if (at == S.policies.end()) {
@@ -739,32 +748,71 @@ std::expected<IdentityPolicy, std::string> parseIdentityPolicy(std::string_view 
 {
     simdjson::dom::parser parser;
     simdjson::dom::object object;
-    if (parser.parse(json.data(), json.size()).get(object) != simdjson::SUCCESS) return std::unexpected("identity: expected an object of kind lists");
+    if (parser.parse(json.data(), json.size()).get(object) != simdjson::SUCCESS) return std::unexpected("identity: expected an object by language");
     IdentityPolicy policy;
     for (const auto field : object) {
         const std::string language{field.key};
-        simdjson::dom::array list;
-        if (field.value.get(list) != simdjson::SUCCESS) return std::unexpected("identity." + language + ": expected an array of kinds");
-        auto& kinds = policy.kinds[language];
-        for (const auto item : list) {
-            std::string_view kind;
-            if (item.get(kind) != simdjson::SUCCESS) return std::unexpected("identity." + language + ": expected an array of kinds");
-            kinds.emplace_back(kind);
+        const auto refuse = [&](std::string_view why) { return std::unexpected("identity." + language + ": " + std::string(why)); };
+        const auto readKinds = [&](simdjson::dom::element value) {
+            simdjson::dom::array list;
+            if (value.get(list) != simdjson::SUCCESS) return false;
+            auto& kinds = policy.kinds[language];
+            kinds.clear();
+            for (const auto item : list) {
+                std::string_view kind;
+                if (item.get(kind) != simdjson::SUCCESS) return false;
+                kinds.emplace_back(kind);
+            }
+            std::ranges::sort(kinds);
+            kinds.erase(std::ranges::unique(kinds).begin(), kinds.end());
+            return true;
+        };
+        // A list of kinds, or an object that may also limit the depth: {"kinds": [...], "depth": 2}.
+        simdjson::dom::object detail;
+        if (field.value.get(detail) != simdjson::SUCCESS) {
+            if (!readKinds(field.value)) return refuse("expected an array of kinds");
+            continue;
         }
-        std::ranges::sort(kinds);
-        kinds.erase(std::ranges::unique(kinds).begin(), kinds.end());
+        for (const auto member : detail) {
+            if (member.key == "kinds") {
+                if (!readKinds(member.value)) return refuse("expected an array of kinds");
+            } else if (member.key == "depth") {
+                std::uint64_t depth = 0;
+                if (member.value.get(depth) != simdjson::SUCCESS || depth == 0 || depth > std::numeric_limits<std::uint32_t>::max())
+                    return refuse("depth is a whole number from 1");
+                policy.depth[language] = static_cast<std::uint32_t>(depth);
+            } else return refuse("expected kinds or depth");
+        }
     }
     return policy;
 }
 
 std::string identityPolicyJson(const IdentityPolicy& policy)
 {
+    std::set<std::string_view> languages;
+    for (const auto& entry : policy.kinds) languages.insert(entry.first);
+    for (const auto& entry : policy.depth) languages.insert(entry.first);
     json::Writer w;
     w.beginObject();
-    for (const auto& [language, kinds] : policy.kinds) {
-        w.key(std::string_view(language)).beginArray();
-        for (const auto& kind : kinds) w.str(kind);
-        w.endArray();
+    for (const auto language : languages) {
+        const auto kinds = policy.kinds.find(language);
+        const auto depth = policy.depth.find(language);
+        w.key(language);
+        const auto writeList = [&] {
+            w.beginArray();
+            for (const auto& kind : kinds->second) w.str(kind);
+            w.endArray();
+        };
+        if (depth == policy.depth.end()) {
+            writeList();
+            continue;
+        }
+        w.beginObject();
+        if (kinds != policy.kinds.end()) {
+            w.key("kinds");
+            writeList();
+        }
+        w.kv("depth", static_cast<std::int64_t>(depth->second)).endObject();
     }
     w.endObject();
     return w.take();
@@ -875,7 +923,7 @@ void BlockIndex::update(const std::string& path, const std::string& text)
         auto read = S.languagesOf(f);
         for (const auto language : readBefore)
             if (std::ranges::find(read, language) == read.end()) read.push_back(language);
-        S.changedKinds(read, S.policyAt(file.policy), S.policyAt(S.policy), &migration->identityFrom, &migration->identityTo);
+        S.changedKinds(read, S.policyAt(file.policy), S.policyAt(S.policy), &*migration);
     }
     file.policy = S.policy;
 
@@ -1302,6 +1350,11 @@ void BlockIndex::writeJsonMembers(json::Writer& w, std::size_t eventsFrom, const
         }
         w.endObject();
     };
+    const auto writeDepths = [&](std::string_view key, const auto& depths) {
+        w.key(key).beginObject();
+        for (const auto& [language, depth] : depths) w.kv(std::string_view(language), static_cast<std::int64_t>(depth));
+        w.endObject();
+    };
     // Written when the document sets a policy; without one, what carries identity is what the outliners above say.
     if (const auto* set = s_->policyAt(s_->policy)) {
         std::map<std::string_view, std::vector<std::string>> carried;
@@ -1309,6 +1362,10 @@ void BlockIndex::writeJsonMembers(json::Writer& w, std::size_t eventsFrom, const
             for (const auto language : s_->languagesOf(f))
                 if (!carried.contains(language)) carried.emplace(language, s_->registry().identityKinds(language, *set));
         writeKinds("identity", carried);
+        std::map<std::string_view, std::uint32_t> limits;
+        for (const auto& [language, kinds] : carried)
+            if (const auto limit = set->depth.find(language); limit != set->depth.end()) limits.emplace(language, limit->second);
+        if (!limits.empty()) writeDepths("identityDepth", limits);
     }
     w.key("reconciliations").beginArray();
     const auto writeIDs = [&](std::string_view key, const auto& ids) {
@@ -1325,6 +1382,8 @@ void BlockIndex::writeJsonMembers(json::Writer& w, std::size_t eventsFrom, const
         if (!migration.identityTo.empty()) {
             writeKinds("identityFrom", migration.identityFrom);
             writeKinds("identityTo", migration.identityTo);
+            if (!migration.depthFrom.empty()) writeDepths("identityDepthFrom", migration.depthFrom);
+            if (!migration.depthTo.empty()) writeDepths("identityDepthTo", migration.depthTo);
         }
         w.endObject();
     }

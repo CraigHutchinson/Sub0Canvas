@@ -1,5 +1,6 @@
 #include "sub0canvas/blocks.hpp"
 
+#include <limits>
 #include <algorithm>
 #include <iterator>
 #include <cctype>
@@ -299,14 +300,14 @@ void place(std::vector<OutlineNode>& siblings, OutlineNode node)
 
 constexpr int kEmbeddingDepth = 3;   ///< a page in a fence in a page: further nesting is left as text
 
-/// Keeps the nodes of `kinds`; the children of a node that is dropped take its place.
-void keepKinds(std::vector<OutlineNode>& nodes, const std::vector<std::string>& kinds)
+/// Keeps the nodes of `kinds` down to `depth` levels; the children of a node that is dropped take its place.
+void keepKinds(std::vector<OutlineNode>& nodes, const std::vector<std::string>& kinds, std::uint32_t depth, std::uint32_t level = 1)
 {
     std::vector<OutlineNode> kept;
     kept.reserve(nodes.size());
     for (auto& node : nodes) {
-        keepKinds(node.children, kinds);
-        if (std::ranges::binary_search(kinds, node.kind)) kept.push_back(std::move(node));
+        keepKinds(node.children, kinds, depth, level + 1);
+        if (level <= depth && std::ranges::binary_search(kinds, node.kind)) kept.push_back(std::move(node));
         else std::ranges::move(node.children, std::back_inserter(kept));
     }
     nodes = std::move(kept);
@@ -344,20 +345,29 @@ void addContainers(std::vector<OutlineNode>& blocks, const std::vector<OutlineNo
     }
 }
 
-/// One provider's outline of a text: its own, or under a policy that names its language, the blocks of the kinds the policy carries.
+/// One provider's outline of a text: its own, or under a policy that names its language, the blocks of the kinds and depth the policy carries.
 Outline outlineOf(const OutlineProvider& provider, std::string_view language, std::string_view text, OutlineDetail detail, const IdentityPolicy* policy)
 {
-    const auto named = policy ? policy->kinds.find(language) : std::map<std::string, std::vector<std::string>, std::less<>>::const_iterator{};
-    if (!policy || named == policy->kinds.end()) return provider.outline(text, detail);
-    auto kinds = named->second;
+    if (!policy) return provider.outline(text, detail);
+    const auto named = policy->kinds.find(language);
+    const auto limited = policy->depth.find(language);
+    if (named == policy->kinds.end() && limited == policy->depth.end()) return provider.outline(text, detail);
+    const auto offered = provider.identityKinds();
+    std::vector<std::string> kinds;
+    if (named != policy->kinds.end()) kinds = named->second;
+    else kinds.assign(offered.defaults.begin(), offered.defaults.end());
     std::ranges::sort(kinds);
+    constexpr auto unlimited = std::numeric_limits<std::uint32_t>::max();
+    const std::uint32_t depth = limited == policy->depth.end() ? unlimited : limited->second;
     Outline out = provider.outline(text, OutlineDetail::blocks);
-    keepKinds(out.nodes, kinds);
-    const auto offered = provider.identityKinds().optional;
+    // Containers a document may add: those it carries, or under a depth limit all of them, since each is a level whether carried or not.
     std::vector<std::string> added;
-    for (const auto& kind : kinds)
-        if (std::ranges::find(offered, std::string_view(kind)) != offered.end()) added.push_back(kind);
+    for (const auto kind : offered.optional)
+        if (depth != unlimited || std::ranges::binary_search(kinds, kind)) added.emplace_back(kind);
+    std::ranges::sort(added);
+    if (depth == unlimited) keepKinds(out.nodes, kinds, depth);
     if (!added.empty()) addContainers(out.nodes, provider.outline(text, OutlineDetail::foldTargets).nodes, added, {});
+    if (depth != unlimited) keepKinds(out.nodes, kinds, depth);
     return out;
 }
 
@@ -436,7 +446,7 @@ Outline Languages::outline(std::string_view path, std::string_view text, Outline
 
 Outline Languages::identityOutline(std::string_view path, std::string_view text, const IdentityPolicy& policy) const
 {
-    return read(path, text, OutlineDetail::blocks, policy.kinds.empty() ? nullptr : &policy);
+    return read(path, text, OutlineDetail::blocks, policy.empty() ? nullptr : &policy);
 }
 
 std::vector<std::string> Languages::identityKinds(std::string_view language, const IdentityPolicy& policy) const
@@ -461,6 +471,12 @@ std::expected<void, std::string> Languages::validate(const IdentityPolicy& polic
             const auto is = [&](std::span<const std::string_view> list) { return std::ranges::find(list, std::string_view(kind)) != list.end(); };
             if (!is(offered.defaults) && !is(offered.optional)) return std::unexpected("identity." + language + ": '" + kind + "' is not a kind it offers");
         }
+    }
+    for (const auto& [language, depth] : policy.depth) {
+        const auto* p = provider(language);
+        const auto offered = p ? p->identityKinds() : IdentityKinds{};
+        if (offered.defaults.empty() && offered.optional.empty()) return std::unexpected("identity." + language + ": no such language to configure");
+        if (depth == 0) return std::unexpected("identity." + language + ": depth starts at 1");
     }
     return {};
 }
