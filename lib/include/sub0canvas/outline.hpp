@@ -47,9 +47,6 @@ struct SymbolTarget
 /// the target; several are ambiguous; none means the file has no such function.
 [[nodiscard]] std::vector<SymbolTarget> symbolTargets(const Outline& outline, std::string_view path, std::string_view symbol);
 
-/// Candidate definitions for a symbol among regions, which carry no address: `symbolTargets` is what an edit uses. Exact names take precedence.
-[[nodiscard]] std::vector<const FoldRegion*> matchingFoldRegions(std::span<const FoldRegion> regions, std::string_view symbol);
-
 /// Amount of detail a fold keeps available in the view.
 enum class FoldLevel { line, names, signatures, declarations, full };
 
@@ -276,8 +273,5 @@ struct ReadAnswer { std::string text; int from = 0, to = 0; };
 [[nodiscard]] ReadAnswer readAnswer(const ReadRequest& request, const std::string& text, int maxLines = 160);
 /// The numbered lines a request asks for (at most `maxLines`), or a short message when the path, lines or symbol do not exist.
 [[nodiscard]] std::string answerRead(const ReadRequest& r, const std::string& text, int maxLines = 160);
-
-/// Whether the file's language is indentation-based (by extension).
-[[nodiscard]] bool isPythonPath(const std::string& path);
 
 }  // namespace sub0canvas

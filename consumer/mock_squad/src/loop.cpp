@@ -951,7 +951,7 @@ private:
                         answer += "=== " + rq.path + ": not one of the files of this item ===\n";
                         continue;
                     }
-                    lib("isPythonPath");
+                    lib("Languages::detect");
                     lib("answerRead");
                     answer += answerRead(rq, canvas_.text(rq.path));
                 }

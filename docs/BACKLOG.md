@@ -30,7 +30,7 @@ The remaining folding and outlining work is one package, in order: [sessions/fol
 ## Robust outlining: one outliner
 
 Tree-sitter reads every language Canvas outlines (BLOCK_DISCOVERY.md 2.1 and 4.9), and the content of a file or region decides which
-([BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 4.2). **Left:** moving Sub0Squad and the mock squad off the old public readers, then removing them, and further
+([BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 4.2). **Left:** further
 languages as a use appears: the [rollout brief](sessions/treesitter-language-rollout.md). Golden fixtures are retired: a future reference fixture is a
 generator and harness in this repository (AGENTS.md).
 
@@ -49,7 +49,7 @@ Return stable block IDs or revision-bound text ranges, match method and ranking 
 A semantic provider can own its embedding model, model version and index, including invalidation when source or model changes. Prove local similarity first.
 An unavailable provider leaves ordinary discovery usable.
 
-Use the existing seams as groundwork. `RevisionIndex::named` and `matchingFoldRegions` supply exact symbol candidates. The viewer's `findBlocks`
+Use the existing seams as groundwork. `RevisionIndex::named` and `symbolTargets` supply exact symbol candidates. The viewer's `findBlocks`
 is a read-only history lookup. Compare the anchor resolver's bounded trigram scoring for reuse if a receiving case warrants extraction. Preserve existing
 exact lookup and ambiguity behavior. Introduce the API with a real discovery caller and fixture, so the provider contract can be checked against both
 identifier suggestions and scoped text search. [Shared source addresses](sessions/canvas-source-addressing.md) and [write tooling](sessions/write-tooling.md)

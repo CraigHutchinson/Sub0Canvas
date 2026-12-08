@@ -141,7 +141,7 @@ struct Fixture
         for (const auto& [path, text] : corpus.files)
         {
             if (!isCode(path)) continue;
-            (isPythonPath(path) ? pyPaths : cppPaths).push_back(path);
+            (defaultLanguages().detect(path) == "python" ? pyPaths : cppPaths).push_back(path);
             textBytes += text.size();
         }
     }
