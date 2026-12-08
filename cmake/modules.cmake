@@ -31,7 +31,7 @@ sub0canvas_module(envelope
 
 sub0canvas_module(blocks
   SOURCES blocks.cpp markers.cpp python_provider.cpp cmake_provider.cpp c_family_provider.cpp javascript_provider.cpp declared_provider.cpp shell_providers.cpp document_providers.cpp names.cpp
-  HEADERS blocks.hpp names.hpp cmake_syntax.hpp content_signs.hpp markers.hpp outline_targets.hpp treesitter_engine.hpp
+  HEADERS blocks.hpp names.hpp cmake_syntax.hpp content_signs.hpp markers.hpp outline_targets.hpp region_markers.hpp treesitter_engine.hpp
   DEPENDS support
   EXTERNAL sub0canvas_treesitter_c
   TESTS test_blocks test_treesitter

@@ -1,6 +1,7 @@
 #include "sub0canvas/markers.hpp"
 
 #include "outline_targets.hpp"
+#include "region_markers.hpp"
 #include "scan.hpp"
 
 #include <algorithm>
@@ -49,6 +50,20 @@ std::optional<Marker> markerOf(std::string_view s, bool python)
 }
 
 }  // namespace
+
+bool detail::writesRegionMarker(std::string_view text)
+{
+    for (std::size_t at = text.find("region"); at != text.npos;) {
+        const std::size_t before = text.rfind('\n', at);
+        const std::size_t end = std::min(text.find('\n', at), text.size());
+        std::string_view line = text.substr(before == text.npos ? 0 : before + 1, end - (before == text.npos ? 0 : before + 1));
+        while (!line.empty() && (line.front() == ' ' || line.front() == '\t')) line.remove_prefix(1);
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' ' || line.back() == '\t')) line.remove_suffix(1);
+        if (markerOf(line, false) || markerOf(line, true)) return true;
+        at = text.find("region", end);
+    }
+    return false;
+}
 
 Outline nestInMarkerRegions(Outline outline, std::string_view text, std::string_view path)
 {

@@ -2,6 +2,8 @@
 
 #include "sub0canvas/blocks.hpp"
 
+#include "region_markers.hpp"
+
 #include <tree_sitter/api.h>
 
 #include <algorithm>
@@ -470,7 +472,7 @@ public:
             return out;
         }
         language_.project(parser, tree, text, detail, out);
-        if (text.contains("region")) listQuotedLines(tree, out);
+        if (sub0canvas::detail::writesRegionMarker(text)) listQuotedLines(tree, out);
         return out;
     }
 
