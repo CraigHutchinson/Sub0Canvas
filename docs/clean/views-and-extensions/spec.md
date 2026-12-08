@@ -74,4 +74,4 @@ Test key: **T1** a data extension contributes a scoped page and panel only to it
 
 ## 9. Not provided
 
-Commands and forms (FD6), link health (FD9), cross-document anchors (FD11), presence (FD10), extension script of any kind, and renderers beyond the three above. [planned or out of scope; see [plan.md](plan.md)]
+Commands and forms, link health, cross-document anchors, presence, extension script of any kind, and renderers beyond the three above. [planned or out of scope; see [plan.md](plan.md)]

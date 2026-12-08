@@ -88,7 +88,7 @@ A reply cut off part-way, or an invalid array, changes nothing and shows a conne
 
 ## 7. Not available
 
-Buttons, forms or commands (planned, FD6); link staleness (planned, FD9); links across documents (planned, FD11); script, markup, styles or callbacks of any kind. Do not wrap a manifest in a build step to carry them: the viewer refuses any field it does not know.
+Buttons, forms or commands; link staleness; links across documents; script, markup, styles or callbacks of any kind. Do not wrap a manifest in a build step to carry them: the viewer refuses any field it does not know.
 When the squad's own extension needs script during development, that is a separate, first-party path; third-party script waits for the isolation design ([plan.md](plan.md) P6).
 
 ## 8. Changing from the earlier shape

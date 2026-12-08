@@ -392,6 +392,37 @@ Replies makeReplies()
 
 Replies& replies() { static Replies r = makeReplies(); return r; }
 
+/// One corpus file with `depth` revisions, and a one-line reply to it.
+struct Deep
+{
+    Canvas canvas;
+    std::string path;
+    CanvasReply reply;
+    ApplyOptions options;
+};
+
+Deep makeHistory(int depth)
+{
+    Deep h;
+    Replies& r = replies();
+    h.path = *r.allowed.begin();
+    h.canvas.addFile(h.path, r.canvas.text(h.path));
+    const std::string text = h.canvas.text(h.path);
+    while (h.canvas.revision(h.path) < depth)
+        (void)h.canvas.replaceText(h.path, text, "bench");
+    h.reply = parseCanvasReply("=== EDIT: " + h.path + " LINES 5-5 ===\n    // edited\n=== END EDIT ===\n");
+    h.options.allowed = r.allowed;
+    h.options.by = "bench";
+    return h;
+}
+
+Deep& history(int depth)
+{
+    static std::map<int, Deep> all;
+    const auto found = all.find(depth);
+    return found != all.end() ? found->second : all.emplace(depth, makeHistory(depth)).first->second;
+}
+
 void metricsOf(sub0bench::BenchRunner& runner, const std::string& prefix, std::size_t allocations)
 {
     runner.metric((prefix + ": allocations").c_str(), static_cast<double>(allocations), "n", MetricKind::max);
@@ -879,6 +910,27 @@ int main(int argc, char** argv)
             options.by = "bench";
             auto applied = applyReply(canvas, r.byOps.at(ops), options);
             ankerl::nanobench::doNotOptimizeAway(applied);
+        });
+    }
+
+    // applyReply as history grows: one single-line operation on a file with this many revisions behind it, rewound each time. The reference is a copy of
+    // the file, the least an accepted edit that keeps whole revisions can do.
+    for (const int depth : {10, 1000})
+    {
+        light();
+        bench.minEpochIterations(5);
+        const std::string group = "applyReply 1 op over " + std::to_string(depth) + " revisions, ";
+        runner.run((group + "hand-written copy of the file").c_str(), [&, depth] {
+            Deep& h = history(depth);
+            std::string copy = h.canvas.text(h.path);
+            ankerl::nanobench::doNotOptimizeAway(copy);
+        });
+        runner.run((group + "applyReply()").c_str(), [&, depth] {
+            Deep& h = history(depth);
+            const Canvas::Mark mark = h.canvas.mark();
+            auto applied = applyReply(h.canvas, h.reply, h.options);
+            ankerl::nanobench::doNotOptimizeAway(applied);
+            h.canvas.rewind(mark);
         });
     }
 

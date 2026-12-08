@@ -83,6 +83,15 @@ public:
     [[nodiscard]] TxResult replaceText(const std::string& path, const std::string& text, const std::string& by, int baseRevision = 0);
     /// Restore an earlier revision as a new revision (history is never rewritten).
     [[nodiscard]] TxResult revertTo(const std::string& path, int revision, const std::string& by);
+    /// Where the history stands. `rewind` returns the canvas to it, dropping every revision, log entry and file added since, at the cost of what is
+    /// dropped and none of the history: what a caller that must be all or nothing uses instead of copying the canvas. Marks nest. A mark does not survive
+    /// `addFile` of a file already on the canvas, which starts that file's history again.
+    struct Mark
+    {
+        std::size_t log = 0, added = 0;
+    };
+    [[nodiscard]] Mark mark() const { return {log_.size(), added_.size()}; }
+    void rewind(Mark mark);
     [[nodiscard]] const std::vector<CanvasLogEntry>& log() const { return log_; }
     /// The paths on the canvas, sorted.
     [[nodiscard]] std::vector<std::string> paths() const;
@@ -99,7 +108,23 @@ private:
     };
     std::map<std::string, File> files_;
     std::vector<CanvasLogEntry> log_;
+    std::vector<std::string> added_;   // paths in the order first added
     static const std::string empty_;
+};
+
+/// Work on the canvas that is undone unless kept, however the scope is left.
+class CanvasTrial
+{
+public:
+    explicit CanvasTrial(Canvas& canvas) : canvas_(&canvas), mark_(canvas.mark()) {}
+    CanvasTrial(const CanvasTrial&) = delete;
+    CanvasTrial& operator=(const CanvasTrial&) = delete;
+    ~CanvasTrial() { if (canvas_ != nullptr) canvas_->rewind(mark_); }
+    void keep() { canvas_ = nullptr; }
+
+private:
+    Canvas* canvas_;
+    Canvas::Mark mark_;
 };
 
 /// What a worker's reply asks of the canvas (docs/CANVAS.md, slice 0). The reply forms are those workers already use, read as transactions:

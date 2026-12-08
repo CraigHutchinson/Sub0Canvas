@@ -41,8 +41,7 @@ Backlog: <item>. Design: <BACKBONE.md section and slice>.
 | Brief | Task |
 |---|---|
 | [write-tooling.md](write-tooling.md) | Virtual draft files, safe writes, cursor reads, ordered batches and Unix-style CLI operations |
-| [viewer-consolidation.md](viewer-consolidation.md) | **First in the front door:** one Web viewer over one lazy backend contract; the Git browser page goes, folding and edits come to the shell |
-| [canvas-front-door.md](canvas-front-door.md) | **Part of the next milestone, the Canvas backbone:** the viewer as the backbone of the portal view (the front door): shell, provider, follow, layer views, link health, deep links |
+| [canvas-front-door.md](canvas-front-door.md) | **Part of the Canvas backbone:** what is left of the viewer as the portal's front door: windowing, a pushed channel, replay by frontier, capture |
 | [capture-and-lifetime.md](capture-and-lifetime.md) | Finish producer capture, general body reachability and Windows directory durability |
 | [agent-review/](agent-review/README.md) | The agent takes part in a review round: review commands, git-ref log, `sub0canvas review` (one package left, run with the owner) |
 | [folding/](folding/README.md) | Remaining folding work: provider promotion, shared budgets and levels, volatile regions, scratch files and workspace edit bounds |

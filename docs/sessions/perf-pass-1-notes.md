@@ -1,0 +1,22 @@
+# Performance pass 1: working notes
+
+Backlog: [Backbone performance acceptance](../BACKLOG.md#backbone-performance-acceptance). Deleted at the pass's close, after what survives has moved to
+SCALE.md. Host: the platform of `perf/baselines/linux-x64-amd-ryzen-9-8945hx-with-radeon-graphics-32t.json`, g++ 15.2.0, Release.
+
+## Candidate targets
+
+From the review of 2026-12-08, not yet all measured: whole-canvas copy per reply; the stream guard; one git process per file and `git status` per request; the
+JSON writer; outlining against the parser alone; the checkpoint copy in history; viewer render; `serve` answering one request at a time. The first baseline adds
+one: `foldRegions` over the 1e5 corpus is about 600 times the hand-written scan.
+
+## 1. applyReply as history grows
+
+Reference: a copy of the edited file (an accepted edit keeps whole revisions). Level: file or class (the canvas copies itself to be all or nothing).
+
+| round | change | 10 revisions | ratio | 1000 revisions | ratio |
+|---|---|---:|---:|---:|---:|
+| 0 | as found: `applyReply` applies to a copy of the canvas | 80.4 us | 194 | 2,817 us | 6,700 |
+| 1 | apply in place, rewind on a refusal (`CanvasTrial`) | 74.9 us | 181 | 76.8 us | 183 |
+| 2 | splice byte ranges instead of splitting the file into strings | 5.9 us | 14 | 7.8 us | 19 |
+
+Reference rows: 415 ns and 420 ns.

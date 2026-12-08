@@ -80,7 +80,7 @@ Roughly in order; the order that counts is [BACKLOG.md](BACKLOG.md).
 | **Volatile regions:** temporary named ranges, also inside a function | handing out areas of existing code | [FOLDING.md](FOLDING.md) 4.6, 15 |
 | **Scratch blocks:** a virtual file or region with a record of who, what and why | a place for shared or pre-integration work that an integrator can judge without reading it all | [FOLDING.md](FOLDING.md) 16 |
 | **The project as one view:** folders and files fold, runs of untouched files collapse | one surface for one file or a whole project | [FOLDING.md](FOLDING.md) 11 |
-| **The backbone and portal view:** the viewer as a shell a consumer extends, following a chosen worker | watching and steering a squad (U2) | [brief](sessions/canvas-front-door.md) |
+| **The backbone and portal view:** the viewer as a shell a consumer extends, following a chosen worker | watching and steering a squad (U2) | [the shell](VIEWER.md), [what is left](sessions/canvas-front-door.md) |
 | **Authoring:** comment, edit, check and push from the viewer, with agents | working on a project's docs and code where they are read (U7) | [AUTHORING.md](AUTHORING.md) |
 | **Change views:** pull requests, spikes and branches as layers, with lineage and block-level conflicts | seeing a topic of many changes as one thing (U12) | [CHANGE_VIEWS.md](CHANGE_VIEWS.md) |
 | **GitHub and other adapters:** issues, review comments, checks around the code | a project view (U3) and quality signals (U8) | [ADAPTERS.md](ADAPTERS.md), [BACKBONE.md](BACKBONE.md) |
