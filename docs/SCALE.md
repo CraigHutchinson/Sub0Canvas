@@ -259,6 +259,10 @@ resident, 9.3 MB received. `file` 0.40 ms at the median, 7.1 ms at the 95th perc
 | by line numbers | 5.9 us, 14 times | 0.67 us, 1.6 times |
 | by SEARCH and REPLACE | 9.4 us, 20 times | 3.3 us, 7 times |
 
+Outlining the 954 text files of this repository (parse 815 ms), on the same host: fold targets 242 to 175 ms and the index update 243 to 179 ms (pass 3).
+Replaying 200 commits over 2e4 lines is 1.03 s, of which parsing the changed texts is 0.8 s ([DECISIONS.md](DECISIONS.md) section 9: why they are parsed
+whole).
+
 ### 6.6 Measured: the backbone's targets against their references (pass 1, 2026-12-08)
 
 Linux, GCC 15.2, Release, the host of `perf/baselines/linux-x64-amd-ryzen-9-8945hx-with-radeon-graphics-32t.json`. The rows are in `Sub0Canvas_Bench`;
@@ -269,7 +273,7 @@ the rounds that got each ratio are in the commit messages ([the passes](BACKLOG.
 | apply a reply, 1000 revisions of history (6 us) | a copy of the edited file (0.42 us) | 6,700 | 14 | every line of the file is found before the edit |
 | a file request on a working tree (12.8 ms, a FUSE volume) | `git status` of the one path (10.5 ms) | 7.0 | 1.2 | the git process |
 | a blob read (24 us) | one from a `git cat-file --batch` left running (20 us) | 55 | 1.2 | |
-| a served file of 3000 lines (20.4 ms) | one tree-sitter parse (13.7 ms) | 2.84 | 1.5 | the git process, and a second walk of the tree |
+| a first open of a served file of 3000 lines (17.7 ms) | one tree-sitter parse (13.7 ms) | 2.84 | 1.29 | the git process, and a second walk of the tree |
 | stack 64 saved layers of 8192 spans (1.46 ms) | sort the spans' ends and sweep once (1.29 ms) | 4.3 | 1.1 | |
 | judge a streamed reply of 1000 lines (212 us) | count its newlines (3.9 us), a floor only | quadratic | 55 | the lines kept to roll a loop back |
 | `foldRegions` of 1e5 lines (416 ms C++) | the parse alone (338 ms) | 1.23 | 1.23 | parsing |

@@ -4,14 +4,14 @@ The record of pass 2 of [Backbone performance acceptance](../BACKLOG.md#backbone
 
 ## Landed
 
+Pass 1's held git reader and stream guard are not repeated here.
+
 Figures: [GIT_SOURCE.md](../GIT_SOURCE.md) and [SCALE.md](../SCALE.md) section 6.5.
 
 | level | journey | finding |
 |---|---|---|
-| system | read a repository | a git process for each question: one held reader |
 | system | any request behind a slow one | answered in turn: `serve --workers` |
 | file or class | open and fold | parsed once an operation: pooled parsers and a shared recent parse |
-| function | follow a run | the stream guard rescanned its text: it holds the last lines only (25.5 ms to 0.17 ms) |
 | function | edit by lines | every line of the file was found and counted: read only as far as the edit (5.9 us to 0.67 us, 14 to 1.6 times a copy; three rounds) |
 | code | edit by SEARCH | newlines counted one byte at a time: many at once (9.4 us to 3.3 us, 20 to 7 times a copy; four rounds, two dropped) |
 

@@ -56,7 +56,9 @@ struct Repository
 {
     fs::path root;
     std::string head, folder, file, fileId;
-    std::string large[2], largeId[2], largeText;   ///< two C++ files of about 3,000 lines that differ by a line, as a viewer opens one then another
+    /// C++ files of about 3,000 lines, each differing by a line: more than the parses the engine holds, so that opening them in turn is always a first open.
+    static constexpr std::size_t kLarge = detail::syntax::RecentParses::slots + 2;
+    std::string large[kLarge], largeId[kLarge], largeText;
     std::vector<FileRef> batch;
 
     Repository()
@@ -78,14 +80,14 @@ struct Repository
         };
         commit(0);
         for (const auto& [path, text] : corpus->files) put(path, text);
-        large[0] = "served/large.cpp";
-        large[1] = "served/other.cpp";
         for (const auto& [path, text] : corpus->files) {
             if (std::ranges::count(largeText, '\n') >= 3'000) break;
             if (path.ends_with(".cpp")) largeText += text;
         }
-        put(large[0], largeText);
-        put(large[1], largeText + "int other();\n");
+        for (std::size_t i = 0; i < kLarge; ++i) {
+            large[i] = std::format("served/large{}.cpp", i);
+            put(large[i], largeText + std::format("int other{}();\n", i));
+        }
         bench::EditStream edits(*corpus, 11);
         for (std::size_t n = 1; n <= kCommits; ++n) {
             commit(n);
@@ -117,8 +119,9 @@ struct Repository
             if (!entry.folder) { file = folder + "/" + entry.name; fileId = entry.oid; break; }
         require(!file.empty(), "a file");
         for (const auto& entry : git.children(head, "served").value_or(std::vector<app::GitEntry>{}))
-            largeId["served/" + entry.name == large[0] ? 0 : 1] = entry.oid;
-        require(!largeId[0].empty() && !largeId[1].empty(), "the large files");
+            for (std::size_t i = 0; i < kLarge; ++i)
+                if ("served/" + entry.name == large[i]) largeId[i] = entry.oid;
+        require(std::ranges::none_of(largeId, [](const std::string& id) { return id.empty(); }), "the large files");
         for (const auto& path : listing.paths) {
             if (batch.size() == kBatchFiles) break;
             batch.push_back({head, path});
@@ -400,8 +403,7 @@ void gitBenchmarks(sub0bench::BenchRunner& runner)
         done(reader.blob(repository().fileId));
     });
 #endif
-    // Opening a file in the viewer: read it and outline it, against the least an outline needs, one parse of the same bytes. The two files alternate, so
-    // no reading is of the text read last, as a first opening is not.
+    // Opening a file in the viewer for the first time: read it and outline it, against the least an outline needs, one parse of the same bytes.
     row("git served file of 3000 lines, hand-written tree-sitter parse", [&] {
         const auto tree = detail::syntax::parse(detail::syntax::parserFor(tree_sitter_cpp()).get(), repository().largeText);
         done(ts_node_named_child_count(ts_tree_root_node(tree.get())));
@@ -417,7 +419,7 @@ void gitBenchmarks(sub0bench::BenchRunner& runner)
                 at = sessions.emplace(access, std::move(*opened)).first;
             }
             static std::size_t turn = 0;
-            const std::size_t which = turn++ % 2;
+            const std::size_t which = turn++ % Repository::kLarge;
             const io::BrowseFile file = at->second.fileAt(repository().large[which], repository().largeId[which]);
             require(file.status == io::BrowseFileStatus::text && !file.blocks.empty(), "the served file");
             done(file.blocks.size());
