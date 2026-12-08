@@ -816,7 +816,7 @@ int main()
         CHECK_EQ(layeredJson(spec, index), plain);   // a query without a store changes nothing
     }
     {
-        // A flat item keeps the number its producer gave and writes every anchor in order (docs/clean/layer-item/spec.md L3, L13).
+        // R-ITEM-1. A flat item keeps the number its producer gave and writes every anchor in order (docs/clean/layer-item/spec.md L3, L13).
         LayerItem note;
         note.key = "n";
         note.number = 7;

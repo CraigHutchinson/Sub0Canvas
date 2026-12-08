@@ -1,4 +1,5 @@
 'use strict';
+// Requirements checked here: R-EXT-2, R-EXT-3, R-EXT-7.
 
 // Rule-level tests for the views and extensions contract (docs/clean/views-and-extensions/spec.md).
 // Each test names the spec rules it pins. They run on the pure modules: no viewer, no DOM.

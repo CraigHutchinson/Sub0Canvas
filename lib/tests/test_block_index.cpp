@@ -279,6 +279,7 @@ int main()
         CHECK_EQ(orphaned, trials / 2);
     }
 
+    // R-ID-13.
     // Across files a name and signature are not enough: the body must be alike, so an unrelated `main` does not take a deleted one's id (and its items).
     {
         const std::string first = "int main()\n{\n    load(config);\n    serve(port);\n    return status;\n}\n";

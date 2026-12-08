@@ -133,3 +133,28 @@ Held here until their blocks are captured: `contentId` belongs to the foundation
 * Dropping old retired records.
 * Following a line that is outside every block.
 * Items, layers and where an anchor points: other blocks.
+
+## Requirements
+
+Which rules meet each need of [REQUIREMENTS.md](../../REQUIREMENTS.md); `open` names what is not met. Checked by `tools/trace/`.
+
+| requirement | rules | open |
+|---|---|---|
+| R-ID-1 | S11, S29 |  |
+| R-ID-2 | S7 |  |
+| R-ID-3 | S7, S32 |  |
+| R-ID-4 | S7 to S9 |  |
+| R-ID-5 | S16 |  |
+| R-ID-6 | S12, S32 |  |
+| R-ID-7 | S13 |  |
+| R-ID-8 | S10 |  |
+| R-ID-9 | S10, S14, S15 | plan P5 |
+| R-ID-10 | S7 |  |
+| R-ID-11 | S1 |  |
+| R-ID-12 | S2, S3, S50, S51 | plan P1 |
+| R-ID-13 | S10 | plan P10: the same file |
+| R-ID-14 | S42 to S45 | plan P8, P11 |
+| R-BLK-10 | S21 to S25 |  |
+| R-FMT-4 | S39 |  |
+| R-SCALE-3 | S2 |  |
+| R-SCALE-7 | S36 |  |

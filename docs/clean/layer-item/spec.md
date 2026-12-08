@@ -49,3 +49,22 @@ Marks: `[built: <test>]` names a test that passes and was seen failing with the 
 ## 6. Not provided
 
 A version on the item itself (the document's `layered-doc-1` is the version), a revision history of an item (that is the event log), a key or number schema enforced by the library, one projection function for all writers (design D2), and a typed `data` schema (open by design, D4).
+
+## Requirements
+
+Which rules meet each need of [REQUIREMENTS.md](../../REQUIREMENTS.md); `open` names what is not met. Checked by `tools/trace/`.
+
+| requirement | rules | open |
+|---|---|---|
+| R-ITEM-1 | L3, L4 |  |
+| R-ISS-3 | L13 |  |
+| R-ISS-5 | L5 | plan P6 |
+| R-FMT-3 | L1, L6, L12, L14 | plan P1: two names |
+| R-VWR-1 | L16, L18 |  |
+| R-VWR-4 | L13 |  |
+| R-VWR-5 | L1 |  |
+| R-BB-3 | L8 |  |
+| R-BB-10 | L10, L15 |  |
+| R-AUTH-17 | L6, L7 |  |
+| R-EXP-2 | L2, L7 |  |
+| R-COL-2 | L9 |  |

@@ -1,4 +1,5 @@
 'use strict';
+// Requirements checked here: R-EXT-1, R-EXT-2, R-EXT-3, R-EXT-4, R-EXT-5, R-EXT-6.
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs');

@@ -301,6 +301,7 @@ test('a function moved to a file read first keeps its id', { skip: !exe && 'sub0
     }
 });
 
+// R-ID-12.
 test('a commit gives the same block ids however the replay reaches it', { skip: !exe && 'sub0canvas is not built' }, () => {
     const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'sub0canvas-ids-'));
     try {
