@@ -823,16 +823,16 @@ void opActivity(Ctx& c)
     finish(c);
 }
 
-/// Store events are delivered against the current projection, including tags restored from a checkpoint.
-bool visibleStoreEvent(const Store& store, const Event& event, const QueryPolicy& policy)
+}  // namespace
+
+bool visibleStoreEvent(const Store& store, const Event& event, std::span<const std::string> prefixes)
 {
-    const auto& prefixes = policy.hiddenTagPrefixes;
     if (prefixes.empty()) return true;
     if (event.kind == kActivityTouch) {
         const auto touch = readActivityTouch(event);
         return touch && visibleActivity(store, prefixes, event, *touch);
     }
-    const auto hiddenItem = [&](std::string_view key) { return hiddenStoreItem(store, policy.hiddenTagPrefixes, key); };
+    const auto hiddenItem = [&](std::string_view key) { return hiddenStoreItem(store, prefixes, key); };
     if (hiddenItem(event.subject)) return false;
 
     const bool tag = event.kind == "item.tag@1" || event.kind == "item.untag@1";
@@ -855,6 +855,8 @@ bool visibleStoreEvent(const Store& store, const Event& event, const QueryPolicy
     }
     return found && !hidden;
 }
+
+namespace {
 
 void opStoreEvents(Ctx& c)
 {
@@ -895,7 +897,7 @@ void opStoreEvents(Ctx& c)
         if (sent >= limit || scanned >= c.policy.maxScan || (sent > 0 && full(c))) break;
         ++scanned;
         const Event& event = events[pos];
-        if ((event.lamport <= highestSeen && from.covers(event)) || !visibleStoreEvent(*store, event, c.policy)) continue;
+        if ((event.lamport <= highestSeen && from.covers(event)) || !visibleStoreEvent(*store, event, c.policy.hiddenTagPrefixes)) continue;
         c.w.raw(eventJson(event));
         ++sent;
     }

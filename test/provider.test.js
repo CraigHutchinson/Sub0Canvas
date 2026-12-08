@@ -825,7 +825,9 @@ test('a live pin reopens its cut byte for byte after later records and a restart
     const log = join(attempt, 'writer.ndjson');
     const note = (lamport, subject) => JSON.stringify({ kind: 'item.put@1', writer: { namespace: 'p', writer: 'writer' }, lamport, subject,
         payload: { layer: 'issues', title: subject } }) + '\n';
-    fs.writeFileSync(log, '{"schema":"canvas-events-1","document":"fixture","scope":"p/a"}\n' + note(1, 'first'));
+    fs.writeFileSync(log, '{"schema":"canvas-events-1","document":"fixture","scope":"p/a"}\n' + note(1, 'first') +
+        JSON.stringify({ kind: 'item.link@1', writer: { namespace: 'p', writer: 'writer' }, lamport: 2, subject: 'first',
+            payload: { key: 'target', rel: 'about' } }) + '\n');
     const publish = (turn) => {
         fs.writeFileSync(bundle, JSON.stringify([{ path: 'work/layers/turn-' + turn + '.json',
             text: JSON.stringify({ schema: 'layered-doc-1', turn, files: {}, blocks: [], eventsFrom: 0 }) }]));
@@ -846,13 +848,20 @@ test('a live pin reopens its cut byte for byte after later records and a restart
     const before = await read(first);
 
     publish(2);
-    fs.appendFileSync(log, note(2, 'later'));
+    fs.appendFileSync(log, note(3, 'later'));
     const moved = await first.manifest();
     assert.notEqual(moved.pin, offered);
     assert.equal(await read(pinnedProvider(first, offered)), before);
     assert.equal(await read(pinnedProvider(connect(await server()), offered)), before);
     await assert.rejects(first.manifest({ pin: offered.slice(0, -2) }), { code: 'gone', field: 'pin' });
     await assert.rejects(first.live({ key: 'any', offsets: { thinking: 0, answer: 0 }, pin: offered }), { code: 'bad-request', field: 'pin' });
+
+    // so does hiding what an event of the cut only names, here a link's target made after the pin
+    const policy = (...events) => fs.writeFileSync(join(attempt, 'policy.ndjson'), '{"schema":"canvas-events-1","document":"fixture","scope":"p/a"}\n' +
+        events.map(([kind, lamport, payload]) => JSON.stringify({ kind, writer: { namespace: 'p', writer: 'policy' }, lamport, subject: 'target', payload }) + '\n').join(''));
+    policy(['item.put@1', 7, { layer: 'issues', title: 'target' }], ['item.tag@1', 8, { tag: 'private/hidden' }]);
+    await assert.rejects(first.manifest({ pin: offered }), { code: 'not-available', field: 'pin' });
+    fs.rmSync(join(attempt, 'policy.ndjson'));
 
     // hiding something the cut shows refuses the pin rather than showing it differently, or showing it
     fs.writeFileSync(join(attempt, 'policy.ndjson'), '{"schema":"canvas-events-1","document":"fixture","scope":"p/a"}\n' +

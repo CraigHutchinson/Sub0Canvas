@@ -264,26 +264,28 @@ test('reference and copy append share a workspace budget and diverge on publicat
             await separate.call(reopened, 'project-workspace', request));
 });
 
-test('catalog replay expires cleanly and reopens exact durable publications', async (t) => {
-    const { ViewCatalog } = await import('../tools/view-catalog.mjs');
-    const directory = await mkdtemp(join(tmpdir(), 'sub0canvas-catalog-'));
-    t.after(() => rm(directory, { recursive: true, force: true }));
-    const catalog = new ViewCatalog(directory, 2);
-    await catalog.load();
-    const actor = 'actor-local', session = 'session-local', id = 'retained-view';
-    const cursor = catalog.token(session);
-    const write = (index, expected) => catalog.publish(actor, { id, expected, document: {
-        format: 'canvas-view-1', id, kind: 'view', name: 'Revision ' + index, tags: [], expression: { op: 'empty' },
-    } }, async () => {});
-    const original = await write(0, null);
-    const intermediate = await write(1, original.revision);
-    const latest = await write(2, intermediate.revision);
-    assert.throws(() => catalog.changes(session, actor, new Set([id]), cursor), { code: 'gone' });
-    const reopened = new ViewCatalog(directory, 2);
-    await reopened.load();
-    assert.deepEqual(reopened.get(id, original.revision, actor), original);
-    assert.deepEqual(reopened.get(id, null, actor), latest);
-    const next = reopened.token(session);
-    assert.deepEqual(reopened.changes(session, actor, new Set([id]), next).entries, []);
-    assert.throws(() => reopened.changes('other-session', actor, new Set([id]), next), { code: 'gone' });
+test('publications live in the catalog repository: a restarted server and /rpc read the same revisions', { skip }, async (t) => {
+    const { call, directory } = await environment(t);
+    const owner = await call(null, 'open');
+    const resource = 'kept-view';
+    const input = { format: 'canvas-view-1', id: resource, kind: 'view', name: 'Kept', tags: ['game'],
+        expression: { op: 'file', mount, path, level: 'full' } };
+    const first = (await call(owner, 'publish', { resource, expected: null, document: input })).document;
+    const second = (await call(owner, 'publish', { resource, expected: first.revision, document: { ...input, name: 'Kept 2' } })).document;
+    await call(owner, 'publish', { resource: 'secret-view', expected: null, document: { ...input, id: 'secret-view' }, readers: [] });
+    const refs = (prefix) => execFileSync('git', ['-C', directory, 'for-each-ref', prefix], { encoding: 'utf8' }).trim().split('\n').filter(Boolean);
+    assert.ok(refs('refs/sub0canvas').length > 0, 'what everyone may read is in the shared refs');
+    assert.ok(refs('refs/sub0canvas-local').length > 0, 'what is restricted stays in the never-pushed ones');
+
+    const origin = await startCanvasServer(t, exe, ['--as', 'person/reader'], { SUB0CANVAS_VIEW_CATALOG: directory });
+    const rpc = async (request) => (await fetch(origin + '/rpc', { method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ schema: 'saved-view-1', ...request }) })).json();
+    assert.deepEqual((await rpc({ op: 'get', resource, revision: first.revision })).document, first);
+    const head = await rpc({ op: 'get', resource });
+    assert.deepEqual(head.document, second);
+    assert.match(head.at.frontier, /frontier-1/);
+    assert.equal((await rpc({ op: 'get', resource: 'secret-view' })).error.code, 'not-found');
+    assert.deepEqual((await rpc({ op: 'changes', ids: [resource], since: head.at.frontier })).entries, []);
+    assert.equal((await rpc({ op: 'changes', ids: [resource], since: 'invalid' })).error.code, 'bad-cursor');
+    assert.equal((await rpc({ op: 'get', resource, actor: 'sample-publisher' })).error.field, 'actor', '/rpc speaks only for its own actor');
 });

@@ -132,8 +132,6 @@ A register for **follow-up reviews**, not instructions. Each needs its own revie
 | D11 | the native block table is read by C++ (`table_reader`), three Wasm decoders and JavaScript | `lib/src/read_native_block_table.cpp`, `wasm/` | read in MODULES section 3 and NATIVE_PROTOCOL | **parity by design**: keep, and keep the parity check; not debt |
 | D12 | `view.js` is 1,813 lines in one file | `src/view.js` | measured | split (M3); coordinate with the [one-viewer plan](../sessions/viewer-consolidation.md), which made the shell the only Web viewer and removed the Git browser page (so D10's mention of it is closed) |
 
-Checked and **not** debt: `isPythonPath` is live (`skeleton.cpp`, `canvas.cpp`, the mock squad), though REQUIREMENTS says it "stays for callers"; it is a caller choice, not a leftover.
-
 ## 7. Changing this map
 
 A new block, a merge or a split is edited here first, with its evidence, and recorded in the commit message. A split of the code module itself is a separate change that follows

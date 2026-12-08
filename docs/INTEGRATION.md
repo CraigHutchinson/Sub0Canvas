@@ -24,6 +24,11 @@ Python uses the pinned tree-sitter grammar through `defaultLanguages()`. Consume
 standalone tree-sitter provider target were C++ API breaks. Use the language registry and path-based fold and read entry points. The older `bool python` entry points and `regionFoldView` are removed. A
 custom provider can implement the one-argument `outline` and opt into the richer overload when it has fold-specific targets.
 
+## The saved-view catalog
+
+New module `catalog` (`view_catalog.hpp`); `serve --views DIR [--vouched yes]` answers `saved-view-1`. **Breaking for the Folding Lab only:**
+`tools/view-catalog.mjs` is gone, catalog revisions are 40-digit content ids, and a catalog written before is not read.
+
 ## Event provider pins
 
 **Breaking:** a `canvas-event-provider-1` pin is now the [base64url of the cut](QUERY.md#pins), for live and archived sources alike; the JSON pin an
@@ -263,3 +268,9 @@ No function, type or behaviour is removed, and output is byte for byte the same.
   object nested in another qualifies its methods (`api.nested.put`); two values of one `const` no longer share lines; and an outline's `signature` is the first
   512 bytes of its line, so a minified file reads in linear time.
 
+## Next release breaking: the old readers are removed (2026-12-08)
+
+* `isPythonPath(path)` is removed: use `defaultLanguages().detect(path, text) == "python"`.
+* `endsInsideBlock(text)` is `endsInsideBlock(path, text)`, which is false for Python.
+* `matchingFoldRegions` is removed: use `symbolTargets(outline, path, symbol)`, over the outline of `defaultLanguages().outline(path, text,
+  OutlineDetail::foldTargets)`, nested in its marker regions with `nestInMarkerRegions` to match the addresses a view prints.
