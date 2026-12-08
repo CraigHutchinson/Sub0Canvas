@@ -79,8 +79,9 @@ public:
     [[nodiscard]] bool worktree() const { return static_cast<bool>(tip_); }
     /// Where the text at `path` comes from: the commit, or `worktree` when it is not what the commit holds.
     [[nodiscard]] std::string_view revisionOf(std::string_view path) const;
-    /// Takes the working tree as it is now. A commit's session is unchanged. False: the working tree cannot be read.
-    [[nodiscard]] bool refresh();
+    /// Takes the working tree as it is now, reading first about `path` (a file or folder; empty: the whole tree). A commit's session is unchanged. False:
+    /// the working tree cannot be read.
+    [[nodiscard]] bool refresh(std::string_view path = {});
     /// The content id of the bytes `file` would read for a listed entry: of a working tree, those on disk now.
     [[nodiscard]] std::string textIdOf(std::string_view path, const app::GitEntry& entry) const;
     /// Check repository-relative path syntax. The empty path denotes the root folder.
@@ -89,6 +90,8 @@ public:
     static constexpr std::size_t kMaxFileBytes = std::size_t{256} << 10;
     /// Every child of a folder, by name. The view is valid until the next call on this session.
     [[nodiscard]] std::expected<std::span<const app::GitEntry>, BrowseError> entries(std::string_view path);
+    /// The file or folder at `path`, nullopt when there is none. Of a working tree it asks about this path alone.
+    [[nodiscard]] std::expected<std::optional<app::GitEntry>, BrowseError> entry(std::string_view path);
     /// `file`, for a caller that already holds the path's blob id from `entries`.
     [[nodiscard]] BrowseFile fileAt(std::string_view path, const std::string& oid);
     /// Return up to 128 children. Use zero to start, and keep the same order for later pages.

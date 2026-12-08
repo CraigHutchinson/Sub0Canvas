@@ -72,7 +72,8 @@ source: the commits of `HEAD`, and what is not committed as one more revision, `
 
 * What is in it is what `git status` reports: committed files with their uncommitted changes, and untracked files that are not ignored. An ignored file
   is not listed and cannot be read. A symbolic link and a nested repository are not documents.
-* Each request reads `HEAD` and the status again, so a commit moves the view with it. The cost is one `git status` of the whole tree per request.
+* Each request reads `HEAD` and the status again, so a commit moves the view with it. It is one `git status`, limited to the file or folder the request
+  names; only a listing of the root looks at the whole tree.
 * `at` is `{"revisionId":<HEAD>,"worktree":true}`. A file that is not what `HEAD` holds carries `revisionId: "worktree"`, and a block reference into it
   names no commit. A `textId` is the content id of the bytes on disk; a listing names an unchanged file by its committed blob, which differs only where
   a checkout converts line endings.

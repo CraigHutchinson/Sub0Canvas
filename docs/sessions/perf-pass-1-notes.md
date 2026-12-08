@@ -26,3 +26,16 @@ edit 406 us to 9.6 us (861 to 20).
 
 Left, ratio about 14 whatever the history and width: `apply` finds every line of the file before it looks at the edit. A line cursor that goes only as far as
 the edit would also serve the stream guard, which counts the file's newlines again for every SEARCH line. For pass 2.
+
+## 2. The server on a working tree
+
+Level: system. Journey: a viewer reading and being polled. Reference: git's own answer to the one question (`git status` of one path, 10.5 ms on this volume,
+a FUSE mount; `for-each-ref`, about 1.5 ms on ext4). Measured through `sub0canvas serve`, medians.
+
+| round | change | file request | ratio | view.open | root listing | presence poll, 300 events |
+|---|---|---:|---:|---:|---:|---:|
+| 0 | as found: a whole-tree status per request, the review log replayed per poll | 74 ms | 7.0 | 144 ms | 82 ms | 37 ms |
+| 1 | one `git status` of what the request names, `HEAD` from it, committed listings kept | 12.8 ms | 1.2 | 27 ms | 74 ms | 37 ms |
+| 2 | the server keeps its reader of the review log | 12.8 ms | 1.2 | 27 ms | 74 ms | 3.6 ms |
+
+What is left is the git process itself, which is the libgit2 question (3 below).
