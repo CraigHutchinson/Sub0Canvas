@@ -8,9 +8,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const root = path.join(__dirname, '..');
-const skip = new Set(['node_modules', 'build', 'out', '.git', '.claude']);
+const skip = new Set(['node_modules', 'build', 'out']);
 const markdown = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
-    if (skip.has(e.name)) return [];
+    // The project's own files: a dot directory other than .github is a tool's or a dependency cache (CI keeps one in the checkout).
+    if (skip.has(e.name) || (e.isDirectory() && e.name.startsWith('.') && e.name !== '.github')) return [];
     const full = path.join(dir, e.name);
     return e.isDirectory() ? markdown(full) : e.name.endsWith('.md') ? [full] : [];
 });
