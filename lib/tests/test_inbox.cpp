@@ -10,6 +10,7 @@
 #include "bench/rng.hpp"
 
 #include <algorithm>
+#include <cstdint>
 #include <map>
 #include <ranges>
 #include <string>

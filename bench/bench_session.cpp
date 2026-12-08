@@ -7,6 +7,7 @@
 #include "sub0canvas/session.hpp"
 #include "sub0canvas/view.hpp"
 
+#include <cstdint>
 #include <format>
 #include <functional>
 #include <memory>

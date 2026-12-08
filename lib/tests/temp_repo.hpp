@@ -8,6 +8,8 @@
 #include <print>
 #include <string>
 #include <system_error>
+#include <utility>
+#include <vector>
 
 namespace testsupport {
 
@@ -20,6 +22,23 @@ inline void removeTree(const std::filesystem::path& root)
     std::filesystem::remove_all(root, ec);
 }
 
+/// A test's command as arguments: words apart at spaces, one in double quotes kept whole.
+inline std::vector<std::string> words(const std::string& command)
+{
+    std::vector<std::string> out;
+    std::string word;
+    bool quoted = false, any = false;
+    for (const char c : command) {
+        if (c == '"') { quoted = !quoted; any = true; }
+        else if (c == ' ' && !quoted) {
+            if (any) out.push_back(std::exchange(word, {}));
+            any = false;
+        } else { word += c; any = true; }
+    }
+    if (any) out.push_back(std::move(word));
+    return out;
+}
+
 class TempRepo
 {
 public:
@@ -29,7 +48,7 @@ public:
         removeTree(path_);
         std::filesystem::create_directories(path_);
         if (!git(bare ? "init --quiet --bare" : "init --quiet")) stop("git init failed");
-        const auto dir = sub0canvas::app::runGit(this->path(), "rev-parse --absolute-git-dir");
+        const auto dir = sub0canvas::app::runGit(this->path(), {"rev-parse", "--absolute-git-dir"});
         if (!dir) stop("no git directory");
         std::string found = *dir;
         while (!found.empty() && (found.back() == '\n' || found.back() == '\r')) found.pop_back();
@@ -39,10 +58,10 @@ public:
     }
 
     [[nodiscard]] std::string path() const { return path_.string(); }
-    [[nodiscard]] bool git(const std::string& args) const { return sub0canvas::app::runGit(path_.string(), args).has_value(); }
+    [[nodiscard]] bool git(const std::string& args) const { return sub0canvas::app::runGit(path_.string(), words(args)).has_value(); }
     [[nodiscard]] std::string out(const std::string& args) const
     {
-        std::string text = sub0canvas::app::runGit(path_.string(), args).value_or("");
+        std::string text = sub0canvas::app::runGit(path_.string(), words(args)).value_or("");
         while (!text.empty() && (text.back() == '\n' || text.back() == '\r')) text.pop_back();
         return text;
     }

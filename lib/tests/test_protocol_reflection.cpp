@@ -1,6 +1,8 @@
 #include "native_block_records.hpp"
 #include "verify_reflection.hpp"
 
+#include <cstdint>
+
 using namespace sub0canvas::native_wire;
 using namespace sub0protocol;
 

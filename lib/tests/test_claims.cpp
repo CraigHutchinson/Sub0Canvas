@@ -8,6 +8,7 @@
 #include "sub0canvas/event.hpp"
 #include "sub0canvas/store.hpp"
 
+#include <cstdint>
 #include <string>
 #include <vector>
 

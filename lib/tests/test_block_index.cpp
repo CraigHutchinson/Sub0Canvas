@@ -6,6 +6,7 @@
 #include "sub0canvas/doc_layers.hpp"
 
 #include <algorithm>
+#include <cstdint>
 #include <map>
 #include <ranges>
 #include <string>

@@ -116,7 +116,7 @@ v0.5.0 is a breaking tag for Sub0Squad. This is what changed since v0.4.0; Sub0S
   * `SnapshotSpec::textsById` (by id is the only form; `textsCarried` still says which texts earlier snapshots of the document carried), the `sub0canvas snapshot --texts` option, and the mock squad's `textsById` policy.
   * The hidden "issues" `layerMeta` default: a caller that wants the issues layer described sets `spec.layerMeta["issues"] = issuesLayerMeta()` (new, public); without it no `layerMeta` is written for the layer.
   * New: `revisionFileName(path, revision)`, `<path>.r<N>` with `%` as `%25` and `/` as `%2F`; Sub0Squad's `persistCanvas`, the restore in its `fork.cpp` and its portal's `revPath` replace their `/` to `_` mapping with it (the `_` names collided: `src/a_b.cpp` and `src_a/b.cpp`).
-  * `splitLines(const std::string&)` in view.hpp (a private helper now; the library's own copy is `scan::splitLines`, lib/src/scan.hpp).
+  * `splitLines(const std::string&)` in view.hpp (a private helper now; the library's own copy is `scan::splitLines`, lib/internal/scan.hpp).
   * The viewer's `src/model.js` no longer exports `resolveAnchor`, `blockText`, `jaccard` or `CARRIES`.
   * CMake options `SUB0CANVAS_BUILD_APP` (the command line builds when this is the top-level project), `SUB0CANVAS_PERF_GATE` (use Sub0Perf's `-DSUB0PERF_GIT_HOOKS=OFF`) and
     `SUB0CANVAS_BUILD_CONSUMER_TESTS` (`test_consumer_mock_squad` is always registered when `SUB0CANVAS_BUILD_TESTING` is on; label `full`).
@@ -289,3 +289,17 @@ No function, type or behaviour is removed, and output is byte for byte the same.
 * `endsInsideBlock(text)` is `endsInsideBlock(path, text)`, which is false for Python.
 * `matchingFoldRegions` is removed: use `symbolTargets(outline, path, symbol)`, over the outline of `defaultLanguages().outline(path, text,
   OutlineDetail::foldTargets)`, nested in its marker regions with `nestInMarkerRegions` to match the addresses a view prints.
+
+## Next release breaking: presence reader and edit line endings (2026-12-08)
+
+* `app/review_host.hpp`: `liveClaimsOf` is gone. Keep a `ClaimReader` and ask it; it replays only what the review log gained since.
+* `Canvas::apply`: a line an edit adds takes the ending of the file's text at that place, so a CRLF file stays CRLF. It used to get LF.
+
+## Next release breaking: git is started without a shell (2026-12-08)
+
+* `app/git_source.hpp`: `runGit` takes the arguments as a list and the input as bytes, not a command string and a file. `pathspecArgs` returns a list.
+  `shellSafe` is gone; `revisionName` says whether git can be given a revision. `app/temp_file.hpp` is gone.
+* `app/cli_util.hpp`: `requireSafe` is now `requireValue` and `requireRevision`. `app/worktree_tip.hpp`: `worktreeChanges` takes the pathspec as a list.
+* Behaviour: names and revisions holding `$`, quotes, `;`, `&` and the like are no longer refused. A revision starting with `-` is.
+* `GitSource::commands()` joins arguments with spaces, without quotes.
+

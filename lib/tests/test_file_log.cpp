@@ -8,6 +8,7 @@
 #include "test_support.hpp"
 
 #include <algorithm>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <iterator>

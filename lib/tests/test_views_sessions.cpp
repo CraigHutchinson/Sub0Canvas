@@ -10,6 +10,7 @@
 #include "sub0canvas/session.hpp"
 #include "sub0canvas/view.hpp"
 
+#include <cstdint>
 #include <cstdio>
 #include <memory>
 #include <string>

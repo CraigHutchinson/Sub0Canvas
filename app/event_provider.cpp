@@ -2,14 +2,15 @@
 
 #include "envelope.hpp"
 #include "event_pin.hpp"
-#include "projection.hpp"
 #include "source_placement.hpp"
 #include "source_publication.hpp"
-#include "tag_visibility.hpp"
+#include "sub0canvas/visibility.hpp"
 #include "sub0canvas/content_id.hpp"
+#include "sub0canvas/layer_cut.hpp"
 #include "sub0canvas/query.hpp"
 
 #include <algorithm>
+#include <cstdint>
 
 namespace sub0canvas::io {
 namespace {
@@ -22,46 +23,6 @@ struct DocumentVersion
 {
     std::string snapshot, sequence;
 };
-
-// Only records owned by the source scope supply layer contents. The full cut still
-// supplies visibility, including a private tag written from another scope.
-std::expected<std::string, std::string> scopedLayers(const Store& owned, const Store& authority, const QueryPolicy& policy,
-    std::string_view scope, const std::function<std::string()>& read)
-{
-    std::optional<PublishedAnchorResolver> resolver;
-    json::Writer w;
-    w.beginObject();
-    for (const auto& [name, items] : owned.state().layers) {
-        bool started = false;
-        int number = 0;
-        for (const StoredItem* item : items) {
-            ++number;
-            if (hiddenStoreItem(owned, policy.hiddenTagPrefixes, item->item.key) ||
-                hiddenStoreItem(authority, policy.hiddenTagPrefixes, item->item.key)) continue;
-            if (!started) w.key(name).beginArray();
-            started = true;
-            w.beginObject();
-            projection::writeStoredLayerItemMembers(w, owned, *item, number, policy.hiddenTagPrefixes, &authority);
-            const auto anchors = owned.sourceAnchors(*item);
-            if (!anchors.empty()) {
-                if (!resolver) resolver.emplace(read(), scope);
-                w.key("sourcePlacements").beginArray();
-                for (const auto& anchor : anchors) {
-                    if (const auto result = resolver->place(anchor)) w.raw(resolutionJson(*result));
-                    else w.null();
-                    if (w.view().size() > policy.maxResponseBytes)
-                        return std::unexpected("the scoped layer projection exceeds the query response limit");
-                }
-                w.endArray();
-            }
-            w.endObject();
-            if (w.view().size() > policy.maxResponseBytes)
-                return std::unexpected("the scoped layer projection exceeds the query response limit");
-        }
-        if (started) w.endArray();
-    }
-    return w.endObject().take();
-}
 
 struct ProviderSource
 {
@@ -96,12 +57,21 @@ void projectLayers(std::string_view head, ScopedLayerProjection& projection, con
                    const std::function<std::string()>& read)
 {
     if (head == projection.sequence) return;
+    // Only records owned by the source scope supply layer contents. The full cut still supplies visibility, including a private tag written from
+    // another scope. The source is read only when an item has an anchor to place.
     bool sourceUnavailable = false;
-    projection.layers = scopedLayers(projection.owned, authority, QueryPolicy{}, scope, [&] {
-        auto snapshot = read();
-        sourceUnavailable = snapshot.empty();
-        return snapshot;
-    });
+    std::optional<PublishedAnchorResolver> resolver;
+    const QueryPolicy policy{};
+    projection.layers = scopedLayersJson(projection.owned, authority, policy.hiddenTagPrefixes, policy.maxResponseBytes,
+        [&](const DocumentAnchor& anchor) -> std::optional<std::string> {
+            if (!resolver) {
+                const auto snapshot = read();
+                sourceUnavailable = snapshot.empty();
+                resolver.emplace(snapshot, scope);
+            }
+            const auto result = resolver->place(anchor);
+            return result ? std::optional(resolutionJson(*result)) : std::nullopt;
+        });
     projection.sequence = sourceUnavailable ? std::string{} : std::string(head);
     projection.version = projection.layers ? contentId(std::string(head) + contentId(*projection.layers)) : std::string{};
 }

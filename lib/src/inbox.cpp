@@ -1,9 +1,10 @@
 #include "sub0canvas/inbox.hpp"
 
 #include "json_util.hpp"
-#include "tag_visibility.hpp"
+#include "sub0canvas/visibility.hpp"
 
 #include <algorithm>
+#include <cstdint>
 #include <format>
 #include <limits>
 #include <unordered_map>

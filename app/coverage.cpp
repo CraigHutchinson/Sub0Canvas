@@ -26,9 +26,9 @@ int coverageCommand(int argc, char** argv)
         else if (a == "--json") json = true;
         else fail("unknown option " + a);
     }
-    orFail(requireSafe("--repo", repo));
-    orFail(requireSafe("--rev", revision));
-    for (const auto& pathspec : pathspecs) orFail(requireSafe("a pathspec", pathspec));
+    orFail(requireValue("--repo", repo));
+    orFail(requireRevision("--rev", revision));
+    for (const auto& pathspec : pathspecs) orFail(requireValue("a pathspec", pathspec));
 
     const GitSource source(repo);
     const auto commit = source.resolve(revision);

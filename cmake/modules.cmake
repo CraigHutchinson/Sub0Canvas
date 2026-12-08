@@ -4,7 +4,7 @@
 #
 #   sub0canvas_module(<name>
 #     SOURCES <file>...   in lib/src (none: a header-only module)
-#     HEADERS <file>...   in lib/include/sub0canvas (public) or lib/src (private)
+#     HEADERS <file>...   in lib/include/sub0canvas (public), lib/internal (shared with the tools in app/, no part of the interface) or lib/src (private)
 #     DEPENDS <name>...   the modules it may include and link directly ("protocol" is protocol/); what they depend on comes with them
 #     TESTS   <name>...   lib/tests/<name>.cpp, linked against this module alone: a test that needs more belongs to a module higher up
 #     TEST_DEPENDS <name>...  further modules those tests use, for the cases that check behaviour across modules (the module itself may not)
@@ -15,7 +15,8 @@
 
 sub0canvas_module(support
   HEADERS hash.hpp json_util.hpp scan.hpp reply_framing.hpp
-  EXTERNAL simdjson::simdjson)
+  EXTERNAL simdjson::simdjson
+  BENCH "roofline ")
 
 sub0canvas_module(content
   SOURCES content_id.cpp
@@ -57,6 +58,7 @@ sub0canvas_module(view_definition
   SOURCES view_definition.cpp
   HEADERS view_definition.hpp
   DEPENDS folding support
+  TESTS test_view_definition
   BENCH "saved view ")
 
 sub0canvas_module(replies
@@ -73,8 +75,8 @@ sub0canvas_module(log
   DEPENDS support)
 
 sub0canvas_module(store
-  SOURCES store.cpp inbox.cpp activity.cpp link_policy.cpp link_audit.cpp
-  HEADERS store.hpp inbox.hpp activity.hpp tag_visibility.hpp link_policy.hpp
+  SOURCES store.cpp inbox.cpp activity.cpp link_policy.cpp link_audit.cpp visibility.cpp
+  HEADERS store.hpp inbox.hpp activity.hpp visibility.hpp link_policy.hpp
   DEPENDS log layers support content
   TESTS test_store test_inbox
   TEST_DEPENDS document
@@ -95,8 +97,8 @@ sub0canvas_module(identity
   BENCH "index cold" "index incremental" "index warm" "revive scan")
 
 sub0canvas_module(document
-  SOURCES layer_text.cpp snapshot.cpp
-  HEADERS doc_layers.hpp projection.hpp
+  SOURCES layer_text.cpp snapshot.cpp layer_cut.cpp
+  HEADERS doc_layers.hpp layer_cut.hpp projection.hpp
   DEPENDS identity layers store replies support
   TESTS test_doc_layers test_attempt_replay test_hunks
   BENCH "layeredJson")

@@ -147,7 +147,7 @@ std::string catalogRequest(const std::string& directory, const std::string& acto
         std::error_code error;
         if (!std::filesystem::exists(std::filesystem::path(directory) / "HEAD", error)) {
             std::filesystem::create_directories(directory, error);
-            if (!app::runGit(directory, "init --bare --quiet")) throw Failure{"not-available", "", "cannot make the catalog's repository"};
+            if (!app::runGit(directory, {"init", "--bare", "--quiet"})) throw Failure{"not-available", "", "cannot make the catalog's repository"};
         }
         auto document = opened(directory);
         if (!document) throw Failure{"not-available", "", "the catalog cannot be opened"};

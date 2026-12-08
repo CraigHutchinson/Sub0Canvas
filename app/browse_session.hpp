@@ -112,7 +112,7 @@ private:
 
     BrowseSession(app::GitSource source, std::string revision);
     [[nodiscard]] Folder* cachedFolder(std::string_view path);
-    [[nodiscard]] BrowseFile outlined(std::string_view path, FileText text) const;
+    [[nodiscard]] BrowseFile outlined(std::string_view path, FileText text, std::string_view knownId = {}) const;
 
     void readIdentity();
 

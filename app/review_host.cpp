@@ -132,16 +132,16 @@ std::expected<std::string, std::string> reviewRequest(const ReviewHost& host, st
 
 std::expected<std::string, std::string> lineAnchor(const std::string& repo, const std::string& path, int line)
 {
-    if (!shellSafe(path) || line < 1) return std::unexpected(std::string("a file path from the repository's root and a line from 1"));
-    const auto top = runGit(repo, "rev-parse --show-toplevel");
-    const auto head = runGit(repo, "rev-parse --verify HEAD");
+    if (path.empty() || path.find_first_of("\r\n") != std::string::npos || line < 1) return std::unexpected(std::string("a file path from the repository's root and a line from 1"));
+    const auto top = runGit(repo, {"rev-parse", "--show-toplevel"});
+    const auto head = runGit(repo, {"rev-parse", "--verify", "HEAD"});
     if (!top || !head) return std::unexpected(std::string("an anchor needs a repository with a commit"));
     const std::string root = trimmedRight(*top), revision = trimmedRight(*head);
-    const auto status = runGit(root, "status --porcelain --untracked-files=all -- \"" + path + "\"");
+    const auto status = runGit(root, {"--literal-pathspecs", "status", "--porcelain", "--untracked-files=all", "--", path});
     if (!status) return std::unexpected(std::string("git status failed"));
     if (!trimmedRight(*status).empty())
         return std::unexpected(std::format("{} has uncommitted changes: an anchor names a committed line, so commit first or leave the anchor out", path));
-    const auto text = runGit(root, "cat-file blob \"" + revision + ":" + path + "\"");
+    const auto text = runGit(root, {"cat-file", "blob", revision + ":" + path});
     if (!text) return std::unexpected(std::format("{} is not a file at HEAD (paths are from the repository's root)", path));
     const auto lineCount = std::ranges::count(*text, '\n') + (!text->empty() && text->back() != '\n' ? 1 : 0);
     if (line > lineCount) return std::unexpected(std::format("{} has {} lines: no line {}", path, lineCount, line));

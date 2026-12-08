@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <charconv>
 #include <chrono>
+#include <cstdint>
 #include <cstdio>
 #include <format>
 #include <fstream>
@@ -88,7 +89,7 @@ std::string anchorFor(const std::string& repo, const std::string& spec)
     if (colon == std::string::npos || colon == 0 || line < 1) fail("--anchor is <path>:<line>, for example src/calc.cpp:12");
     std::string path = spec.substr(0, colon);
     std::ranges::replace(path, '\\', '/');
-    orFail(requireSafe("--anchor", path));
+    orFail(requireValue("--anchor", path));
     const auto anchor = lineAnchor(repo, path, line);
     if (!anchor) fail(anchor.error());
     return *anchor;
@@ -213,7 +214,7 @@ int reviewCommand(int argc, char** argv)
     }
     const bool person = common.actor.starts_with("person/") && common.actor.size() > 7, agent = common.actor.starts_with("agent/") && common.actor.size() > 6;
     if (!person && !agent) fail("--as is required: your own name, as person/<name> or agent/<name>");
-    orFail(requireSafe("--repo", common.repo));
+    orFail(requireValue("--repo", common.repo));
     if (timeout && !wait) fail("--timeout goes with --wait");
     if (wait && (common.fromStdin || op != "inbox" || flags.contains("cursor"))) fail("--wait is only for inbox, without --cursor or --stdin");
     if (wait) return waitForNews(requestFrom(op, flags, common), common, timeout);

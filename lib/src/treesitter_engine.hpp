@@ -122,10 +122,16 @@ class RecentParse
 public:
     static constexpr std::size_t maxInputBytes = 256 * 1024;
 
+    /// The tree held for these bytes and this grammar, or null. Keeps nothing.
+    const Tree* find(TSParser* parser, std::string_view text) const
+    {
+        return tree_ && grammar_ == ts_parser_language(parser) && text_ == text ? &tree_ : nullptr;
+    }
+
     const Tree& get(TSParser* parser, std::string_view text)
     {
+        if (const Tree* held = find(parser, text)) return *held;
         const auto* grammar = ts_parser_language(parser);
-        if (tree_ && grammar_ == grammar && text_ == text) return tree_;
         auto parsed = parse(parser, text);
         text_.assign(text);
         grammar_ = grammar;
@@ -396,8 +402,12 @@ public:
         Tree uncached;
         thread_local RecentParse recent;
         const Tree* tree = nullptr;
+        // Fold targets keep their tree; a blocks outline takes it when it is there and keeps none, so indexing a history holds no file. A caller that wants
+        // both of one text asks for the targets first, and parses once.
         if (detail == OutlineDetail::foldTargets && text.size() <= RecentParse::maxInputBytes) {
             tree = &recent.get(parser, text);
+        } else if (const Tree* held = recent.find(parser, text)) {
+            tree = held;
         } else {
             uncached = parse(parser, text);
             tree = &uncached;

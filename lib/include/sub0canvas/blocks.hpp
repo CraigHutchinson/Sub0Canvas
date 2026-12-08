@@ -6,6 +6,7 @@
 /// outline.hpp), never a caller's reason to change what a block is (R-BLK-11, R-BLK-12).
 
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <span>
 #include <map>

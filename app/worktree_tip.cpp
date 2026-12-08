@@ -26,9 +26,11 @@ struct Status
 };
 
 /// `HEAD` and the changes against it, from one `git status`. nullopt: git could not say, or there is no commit.
-std::optional<Status> statusOf(const std::string& repo, const std::string& root, const std::string& global, const std::string& pathspec)
+std::optional<Status> statusOf(const std::string& repo, const std::string& root, std::vector<std::string> args, const std::vector<std::string>& pathspec)
 {
-    const auto raw = runGit(repo, global + "status --porcelain=v2 -z --branch --no-ahead-behind --untracked-files=all --no-renames" + pathspec);
+    args.insert(args.end(), {"status", "--porcelain=v2", "-z", "--branch", "--no-ahead-behind", "--untracked-files=all", "--no-renames"});
+    args.insert(args.end(), pathspec.begin(), pathspec.end());
+    const auto raw = runGit(repo, args);
     if (!raw) return std::nullopt;
     Status out;
     std::map<std::string, bool, std::less<>> inHead;   // by path: whether `HEAD` has it
@@ -72,7 +74,7 @@ bool within(std::string_view path, std::string_view scope)
 
 }  // namespace
 
-std::optional<WorktreeChanges> worktreeChanges(const std::string& repo, const std::string& root, const std::string& pathspec)
+std::optional<WorktreeChanges> worktreeChanges(const std::string& repo, const std::string& root, const std::vector<std::string>& pathspec)
 {
     auto status = statusOf(repo, root, {}, pathspec);
     if (!status) return std::nullopt;
@@ -86,7 +88,7 @@ WorktreeTip::WorktreeTip(std::string root, GitSource git)
 
 std::unique_ptr<WorktreeTip> WorktreeTip::open(const std::string& repo, GitAccess access)
 {
-    const auto top = runGit(repo, "rev-parse --show-toplevel");
+    const auto top = runGit(repo, {"rev-parse", "--show-toplevel"});
     if (!top) return nullptr;
     const std::string root = trimmedLine(*top);
     GitSource git(root, access);
@@ -113,9 +115,7 @@ const WorktreeTip::State& WorktreeTip::state(std::string_view path) const
     for (const std::string& read : state_.read)
         if (within(path, read)) return state_;
     std::string scope(path);
-    std::optional<std::string> spec = scope.empty() ? std::optional<std::string>(std::string{}) : pathspecArgs({scope});
-    if (!spec) { scope.clear(); spec.emplace(); }   // a name the shell cannot be given: the whole tree says it too
-    auto status = statusOf(root_, root_, "--literal-pathspecs ", *spec);
+    auto status = statusOf(root_, root_, {"--literal-pathspecs"}, scope.empty() ? std::vector<std::string>{} : pathspecArgs({scope}));
     ++statusReads_;
     if (!status && !scope.empty()) {   // git refuses some names as a pathspec (one outside the tree): the whole tree says it too
         scope.clear();

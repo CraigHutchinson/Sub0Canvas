@@ -9,6 +9,7 @@
 #include "sub0canvas/revision_index.hpp"
 
 #include <algorithm>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <functional>

@@ -288,14 +288,14 @@ First reading (Linux, GCC 15.2, repository in `/tmp`, microseconds; "direct" is 
 
 | question | command line | libgit2 |
 |---|---:|---:|
-| resolve `HEAD` (a source's first question) | 1,600 | 98 |
-| list a folder of a commit | 1,590 | 1.1 |
-| read one file | 1,710 | 2.3 |
-| read 100 files | 4,140 | 430 |
-| status of one working-tree file | 1,840 | 163 direct |
-| tips of three review streams | 1,550 | 40 direct |
-| first-parent log of a folder, renames and copies | 3,050 | 2,890 direct |
-| status of the whole working tree | 2,930 | 3,180 direct |
+| resolve `HEAD` (a source's first question) | 1,250 | 98 |
+| list a folder of a commit | 1,310 | 1.1 |
+| read one file | 1,270 | 2.3 |
+| read 100 files | 4,350 | 430 |
+| status of one working-tree file | 1,600 | 163 direct |
+| tips of three review streams | 1,250 | 40 direct |
+| first-parent log of a folder, renames and copies | 2,720 | 2,890 direct |
+| status of the whole working tree | 2,870 | 3,180 direct |
 
 What keeps the command line, measured on 2026-12-08 with libgit2 1.9.4:
 

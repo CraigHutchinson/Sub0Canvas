@@ -5,7 +5,8 @@
 #   1. no removed symbol comes back in code (comments may name it), and each removed C++ or CMake symbol is listed in docs/INTEGRATION.md for consumers;
 #   2. each shared helper is defined only in its home (a guard against the common shapes of a definition, not a proof);
 #   3. every committed turn file under fixtures/ is in the one shape, and every revision file is named `<path>.r<N>` with `%2F` and `%25`;
-#   4. every SUB0CANVAS_ option is used, and every SUB0CANVAS_ name the presets and CI files set is one the build reads.
+#   4. every SUB0CANVAS_ option is used, and every SUB0CANVAS_ name the presets and CI files set is one the build reads;
+#   5. a C++ file that names a fixed-width integer type includes <cstdint>.
 # Every violation is reported, then the script fails.
 cmake_minimum_required(VERSION 3.24)
 if(NOT REPO)
@@ -57,7 +58,7 @@ list(SORT codeFiles)
 
 # 1: removed symbols. `public` entries must also be named in the breaking list consumers read.
 set(removedPublic bracesProvider setFallback textsById setAnalysisCacheLimit analysisHits briefJson liveSessions LineRange outlinersOf indexedTextId eventLogNdjson jsonFrom
-    isPythonPath matchingFoldRegions
+    isPythonPath matchingFoldRegions shellSafe requireSafe
     SUB0CANVAS_BUILD_APP SUB0CANVAS_PERF_GATE SUB0CANVAS_BUILD_CONSUMER_TESTS)
 set(removedPrivate S0GitBrowser inlineSpecs stripCumulativeEvents numberRevisions perTurnEvents sub0canvas_treesitter_c_family test_golden_replay)
 list(JOIN removedPublic "|" publicPattern)
@@ -68,14 +69,14 @@ set(removedPattern "(^|[^A-Za-z0-9_])(${publicPattern}|${privatePattern})([^A-Za
 set(homes
   "eprintln@void eprintln[ ]*[(]@app/cli_util.hpp"
   "fail@noreturn<RB><RB> void fail[ ]*[(]@app/cli_util.hpp,app/cli_util.cpp"
-  "carryName@(string|string_view|char[ ]*[*])[ ]+(projection::)?carryName[ ]*[(]@lib/src/block_index.cpp,lib/src/block_json.hpp,lib/tests/test_support.hpp"
+  "carryName@(string|string_view|char[ ]*[*])[ ]+(projection::)?carryName[ ]*[(]@lib/src/block_index.cpp,lib/internal/block_json.hpp,lib/tests/test_support.hpp"
   "confidenceName@(string|string_view|char[ ]*[*])[ ]+(projection::)?confidenceName[ ]*[(]@lib/src/layer.cpp,lib/src/layer_json.hpp,lib/tests/test_support.hpp"
   "namedChild@TSNode namedChild[ ]*[(]@lib/src/treesitter_engine.hpp"
   "leadingTargets@void leadingTargets[ ]*[(]@lib/src/outline_targets.hpp"
-  "splitViews@(vector<[A-Za-z:_]+>|Strings)[ ]+splitViews[ ]*[(]@lib/src/scan.hpp"
-  "splitLines@(vector<[A-Za-z:_]+>|Strings)[ ]+splitLines[ ]*[(]@lib/src/scan.hpp,lib/tests/test_support.hpp"
-  "joinLines@string[ ]+joinLines[ ]*[(]@lib/src/scan.hpp,lib/tests/test_support.hpp"
-  "readStrings@void readStrings[ ]*[(]@lib/src/json_util.hpp"
+  "splitViews@(vector<[A-Za-z:_]+>|Strings)[ ]+splitViews[ ]*[(]@lib/internal/scan.hpp"
+  "splitLines@(vector<[A-Za-z:_]+>|Strings)[ ]+splitLines[ ]*[(]@lib/internal/scan.hpp,lib/tests/test_support.hpp"
+  "joinLines@string[ ]+joinLines[ ]*[(]@lib/internal/scan.hpp,lib/tests/test_support.hpp"
+  "readStrings@void readStrings[ ]*[(]@lib/internal/json_util.hpp"
   "Once@struct Once([^A-Za-z0-9_]|$)@bench/bench_support.hpp"
   "slurp@string slurp[ ]*[(]@lib/tests/test_support.hpp,consumer/mock_squad/tests/test_consumer_contract.cpp"
   "repositories@^@(export )?function repositories[ ]*[(]@tools/repos.mjs"
@@ -109,11 +110,12 @@ foreach(file IN LISTS codeFiles)
       endforeach()
     endif()
   endforeach()
-  # The characters the command line refuses to pass to a shell: one list, in git_source.cpp.
-  file(READ "${REPO}/${file}" raw)
-  string(FIND "${raw}" "find_first_of(\"\\\"'`$" shellList)
-  if(NOT shellList EQUAL -1 AND NOT file STREQUAL "app/git_source.cpp")
-    report("${file}" "a second list of the characters not passed to a shell (use shellSafe, git_source.hpp)")
+  # MinGW brings in the fixed-width types through no other header, and only the full tier builds with it.
+  if(file MATCHES "\\.(cpp|hpp)$")
+    file(READ "${REPO}/${file}" raw)
+    if(raw MATCHES "std::u?int(_fast|_least)?[0-9]+_t|std::u?int(ptr|max)_t" AND NOT raw MATCHES "#include <(cstdint|stdint\\.h)>")
+      report("${file}" "uses a fixed-width integer type without <cstdint>")
+    endif()
   endif()
 endforeach()
 
@@ -217,7 +219,7 @@ foreach(setting IN LISTS settings ITEMS "${REPO}/CMakePresets.json")
   endforeach()
 endforeach()
 
-file(GLOB_RECURSE outlineSources "${REPO}/lib/src/*.cpp" "${REPO}/lib/include/*.hpp")
+file(GLOB_RECURSE outlineSources "${REPO}/lib/src/*.cpp" "${REPO}/lib/internal/*.hpp" "${REPO}/lib/include/*.hpp")
 foreach(source IN LISTS outlineSources)
   file(READ "${source}" contents)
   if(contents MATCHES "IndentProvider|indentProvider|indentTargets")

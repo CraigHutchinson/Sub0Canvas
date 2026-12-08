@@ -2,6 +2,7 @@
 #include "sub0canvas/command_gate.hpp"
 #include "sub0platform/testing/check.hpp"
 
+#include <cstdint>
 #include <string>
 
 using namespace sub0canvas;

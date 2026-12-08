@@ -4,9 +4,10 @@
 #include "anchor_json.hpp"
 #include "json_util.hpp"
 #include "layer_json.hpp"
-#include "tag_visibility.hpp"
+#include "sub0canvas/visibility.hpp"
 
 #include <algorithm>
+#include <cstdint>
 #include <limits>
 #include <array>
 #include <format>

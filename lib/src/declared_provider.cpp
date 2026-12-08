@@ -5,6 +5,7 @@
 #include "treesitter_engine.hpp"
 
 #include <algorithm>
+#include <cstdint>
 #include <span>
 #include <string>
 #include <utility>

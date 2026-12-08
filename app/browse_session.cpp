@@ -6,6 +6,7 @@
 #include "sub0canvas/blocks.hpp"
 #include "sub0canvas/content_id.hpp"
 #include "sub0canvas/doc_layers.hpp"
+#include <cstdint>
 #include <simdjson.h>
 
 #include <algorithm>
@@ -182,9 +183,8 @@ std::expected<BrowseFile, BrowseError> BrowseSession::file(std::string_view path
 BrowseFile BrowseSession::fileAt(std::string_view path, const std::string& oid)
 {
     ++oidReads_;
-    auto result = outlined(path, tip_ ? tip_->text(path) : source_.blob(oid));
-    if (!tip_ && result.status != BrowseFileStatus::unavailable) result.textId = oid;
-    return result;
+    if (tip_) return outlined(path, tip_->text(path));
+    return outlined(path, source_.blob(oid), oid);   // a committed blob's id is its content id: nothing to hash again
 }
 
 void BrowseSession::readIdentity()
@@ -200,13 +200,13 @@ void BrowseSession::readIdentity()
     identity_ = file.presence == Presence::present ? app::parseDocumentConfig(file.text).identity : IdentityPolicy{};
 }
 
-BrowseFile BrowseSession::outlined(std::string_view path, FileText text) const
+BrowseFile BrowseSession::outlined(std::string_view path, FileText text, std::string_view knownId) const
 {
     BrowseFile result;
     result.path = path;
     result.bytes = text.text.size();
     if (text.presence != Presence::present) return result;
-    result.textId = contentId(text.text);
+    result.textId = knownId.empty() ? contentId(text.text) : std::string(knownId);
     if (result.bytes > kMaxFileBytes) {
         result.status = BrowseFileStatus::oversized;
     } else if (text.text.contains('\0') || !simdjson::validate_utf8(text.text)) {
@@ -214,6 +214,8 @@ BrowseFile BrowseSession::outlined(std::string_view path, FileText text) const
     } else {
         result.status = BrowseFileStatus::text;
         result.text = std::move(text.text);
+        // Before the index reads the file: the index's outline then takes the tree these were read from.
+        const auto targets = defaultLanguages().outline(result.path, result.text, OutlineDetail::foldTargets);
         BlockIndex index;
         index.setBirthRevision(kStartRevision);   // one revision, seen on its own: the ids a replay starting here gives
         static_cast<void>(index.setIdentityPolicy(identity_));
@@ -224,7 +226,6 @@ BrowseFile BrowseSession::outlined(std::string_view path, FileText text) const
             result.support = supportName(outliner->support);
         }
         result.blocks.reserve(blocks.size());
-        const auto targets = defaultLanguages().outline(result.path, result.text, OutlineDetail::foldTargets);
         const auto scopes = foldScopes(targets, result.text);
         const auto referenceTo = [&](std::string_view name, int first, int last) {
             return blockReference(result.path, blockTarget(scopes, name, first, last), first, last, revisionOf(result.path));
