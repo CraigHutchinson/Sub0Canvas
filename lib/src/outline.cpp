@@ -407,6 +407,33 @@ std::optional<std::string_view> localAddress(std::string_view path, std::string_
 
 struct NameDiagnostic { std::string text; bool ambiguous; };
 
+/// The entries a name picks: those it states in full (an address or a whole qualified name), else those whose end or leaf it is. With `everyMatch` all
+/// of them are wanted, unless the name states one line.
+std::vector<const Openable*> fitting(const std::vector<Openable>& all, std::string_view name, std::string_view path, bool everyMatch)
+{
+    std::vector<const Openable*> fits, exact;
+    const auto local = localAddress(path, name);
+    if (!local) return fits;
+    for (const Openable& entry : all) {
+        const auto& node = *entry.node;
+        const auto normalized = sourceAddress(*local, node.separator);   // a name may be written as its language writes it
+        const bool region = node.kind == "region";
+        const auto qualified = region || node.qualifiedName.empty() ? std::string{} : sourceAddress(node.qualifiedName, node.separator);
+        if (entry.address == normalized || (!qualified.empty() && qualified == normalized)) exact.push_back(&entry);
+        const auto ends = [&](const std::string& full) {
+            return full.size() > normalized.size() && full.ends_with(normalized) && full[full.size() - normalized.size() - 1] == '/';
+        };
+        const auto line = entry.numbered ? entry.address.rfind('@') : entry.address.npos;   // an `@` a name holds is part of it
+        if ((!region && node.name == *local) || node.qualifiedName == *local || ends(entry.address) || ends(qualified) ||
+            (entry.numbered && entry.address.substr(0, line) == normalized) ||
+            (!entry.region.empty() && !region &&
+             (joinAddress(entry.region, node.name) == *local || joinAddress(entry.region, node.qualifiedName) == *local)))
+            fits.push_back(&entry);
+    }
+    if (!exact.empty() && (!everyMatch || name.contains('@') || fits.empty())) fits = std::move(exact);
+    return fits;
+}
+
 /// The nodes `names` open: by region name, function name, qualified name or `region/function`. A name that fits several opens none and is said so,
 /// unless `everyMatch` asks for all of them.
 std::set<const OutlineNode*> resolve(const std::vector<Openable>& all, const std::vector<std::string>& names,
@@ -414,22 +441,7 @@ std::set<const OutlineNode*> resolve(const std::vector<Openable>& all, const std
 {
     std::set<const OutlineNode*> out;
     for (const std::string& name : names) {
-        std::vector<const Openable*> fits, exact;
-        if (const auto local = localAddress(path, name)) {
-            for (const Openable& entry : all) {
-                const auto& node = *entry.node;
-                const auto normalized = sourceAddress(*local, node.separator);   // a name may be written as its language writes it
-                if (entry.address == normalized) exact.push_back(&entry);
-                const bool leaf = node.kind != "region" && node.name == *local;
-                const auto line = entry.numbered ? entry.address.rfind('@') : entry.address.npos;   // an `@` a name holds is part of it
-                if (leaf || node.qualifiedName == *local ||
-                    (entry.numbered && entry.address.substr(0, line) == normalized) ||
-                    (!entry.region.empty() && node.kind != "region" &&
-                     (joinAddress(entry.region, node.name) == *local || joinAddress(entry.region, node.qualifiedName) == *local)))
-                    fits.push_back(&entry);
-            }
-        }
-        if (!exact.empty() && (!everyMatch || name.contains('@') || fits.empty())) fits = std::move(exact);
+        const auto fits = fitting(all, name, path, everyMatch);
         if (fits.size() == 1 || (everyMatch && !fits.empty())) {
             for (const auto* fit : fits) out.insert(fit->node);
             continue;
@@ -1273,6 +1285,16 @@ ReadAnswer readAnswer(const ReadRequest& r, const std::string& text, int maxLine
 std::string answerRead(const ReadRequest& request, const std::string& text, int maxLines)
 {
     return readAnswer(request, text, maxLines).text;
+}
+
+std::vector<SymbolTarget> symbolTargets(const Outline& outline, std::string_view path, std::string_view symbol)
+{
+    std::vector<SymbolTarget> out;
+    if (symbol.empty()) return out;
+    auto all = openables(outline.nodes);
+    std::erase_if(all, [](const Openable& entry) { return !isFunctionKind(entry.node->kind); });
+    for (const auto* fit : fitting(all, symbol, path, false)) out.push_back({fit->address, fit->node});
+    return out;
 }
 
 }  // namespace sub0canvas

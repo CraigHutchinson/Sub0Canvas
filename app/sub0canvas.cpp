@@ -377,6 +377,8 @@ namespace sub0canvas::app {
 int historyCommand(int argc, char** argv);
 int serveCommand(int argc, char** argv);
 int coverageCommand(int argc, char** argv);
+int declaredCommand(int argc, char** argv);
+int usesCommand(int argc, char** argv);
 int foldCommand(int argc, char** argv);
 int reviewCommand(int argc, char** argv);
 int scopeCommand(int argc, char** argv);
@@ -400,11 +402,13 @@ int main(int argc, char** argv)
         std::println("{}", *output);
         return 0;
     }
-    if (command != "snapshot" && command != "history" && command != "serve" && command != "coverage" && command != "fold" && command != "review" && command != "scope") {
+    if (command != "snapshot" && command != "history" && command != "serve" && command != "coverage" && command != "declared" && command != "uses" && command != "fold" && command != "review" && command != "scope") {
         eprintln("usage: sub0canvas snapshot --repo DIR [--rev REV] [--history N] [--worktree] [--max-files N] [--max-file-bytes N] [--] PATHSPEC...");
         eprintln("       sub0canvas history --repo DIR [--rev REV] [--max N] [--checkpoint N] [--no-follow] [--name NAME]... [--blocks | --blocks-binary | --blocks-native | --blocks-json] [--] PATH...");
         eprintln("       sub0canvas serve [--repo NAME=DIR]... [--archive DIR] [--live ROOT ...]   (requests on standard input: docs/QUERY.md section 10)");
         eprintln("       sub0canvas coverage [--repo DIR] [--rev REV] [--json] [--] [PATHSPEC...]");
+        eprintln("       sub0canvas declared [--repo DIR] [--rev REV] [--json] [--] [PATHSPEC...]");
+        eprintln("       sub0canvas uses NAME [--repo DIR] [--rev REV] [--json] [--] [PATHSPEC...]");
         eprintln("       sub0canvas fold FILE [LEVEL] [--fold TARGET LEVEL]... [--file FILE]... [--workspace-budget BYTES]");
         eprintln("       sub0canvas fold --request < request.json");
         eprintln("       sub0canvas view < request.json");
@@ -418,6 +422,8 @@ int main(int argc, char** argv)
         if (command == "review") return sub0canvas::app::reviewCommand(argc, argv);
         if (command == "serve") return sub0canvas::app::serveCommand(argc, argv);
         if (command == "coverage") return sub0canvas::app::coverageCommand(argc, argv);
+        if (command == "declared") return sub0canvas::app::declaredCommand(argc, argv);
+        if (command == "uses") return sub0canvas::app::usesCommand(argc, argv);
         if (command == "fold") return sub0canvas::app::foldCommand(argc, argv);
         if (command == "history") return sub0canvas::app::historyCommand(argc, argv);
         return snapshot(parse(argc, argv));

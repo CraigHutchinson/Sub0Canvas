@@ -41,14 +41,14 @@ struct Found
         const int bodyFrom = open && closer ? std::min(open + 1, closer) : 0;
         return {.kind = std::string(kind), .name = std::move(name), .qualifiedName = std::move(qualified), .first = first, .last = last,
                 .nameLine = nameLine, .bodyFrom = bodyFrom, .bodyTo = bodyFrom ? closer : 0,
-                .signature = scan::collapse(lines[static_cast<std::size_t>(nameLine - 1)]), .children = {}, .closer = closer, .separator = separator};
+                .signature = scan::signatureOf(lines[static_cast<std::size_t>(nameLine - 1)]), .children = {}, .closer = closer, .separator = separator};
     }
 
     void control(TSNode node)
     {
         const int first = lineOf(ts_node_start_point(node)), last = endLine(node, lines.size());
         if (!targets || last - first + 1 < kControlLines) return;
-        const auto name = scan::collapse(lines[static_cast<std::size_t>(first - 1)]);
+        const auto name = scan::signatureOf(lines[static_cast<std::size_t>(first - 1)]);
         extras.push_back({.kind = "control", .name = name, .qualifiedName = name, .first = first, .last = last, .nameLine = first,
                           .bodyFrom = first + 1, .bodyTo = last, .signature = name, .children = {}, .closer = last, .separator = ""});
     }

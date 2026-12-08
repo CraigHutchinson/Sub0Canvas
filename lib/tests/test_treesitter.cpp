@@ -1,6 +1,7 @@
 // The tree-sitter providers (docs/BLOCK_DISCOVERY.md 4.5 and 7.10): Python spans and recovery from half-written text, CMake commands, and the C-family
 // conformance cases that the default C and C++ outlines must meet.
 #include "sub0platform/testing/check.hpp"
+#include "sub0canvas/names.hpp"
 #include "sub0canvas/blocks.hpp"
 #include "sub0canvas/markers.hpp"
 #include "treesitter_engine.hpp"
@@ -550,6 +551,123 @@ def route(path):
         CHECK_EQ(at("a.yaml", "a:\n  x: 1\n\n# about b\nb:\n  - name: &n first\n      continued\n    run: y\n", OutlineDetail::foldTargets),
                  std::string("a 1-1-2-2;b 5-5-6-8 {first continued 6-6-7-8;};"));
         CHECK_EQ(at("a.xml", "<r>\n  <e id=\"\">\n  </e>\n</r>\n", OutlineDetail::foldTargets), std::string("e 2-2-3-3;"));
+    }
+    {   // A marker written inside a string or comment that the grammar reads is text, in any language.
+        struct Case { const char *path, *text; };
+        const Case cases[] = {
+            {"a.go", "package a\nvar s = `\n//#region no\n`\n//#region yes\nfunc f() {}\n//#endregion\n"},
+            {"a.rs", "const S: &str = r#\"\n//#region no\n\"#;\n//#region yes\nfn f() {}\n//#endregion\n"},
+            {"a.sh", "cat <<X\n#region no\nX\n#region yes\nf() { :; }\n#endregion\n"},
+            {"a.tsx", "const s = `\n//#region no\n`;\n//#region yes\nfunction f() {}\n//#endregion\n"},
+            {"a.cpp", "//#region yes\nvoid f();\n//#endregion\n/* never closed\n//#region no\n//#endregion\n"},
+            {"a.cmake", "set(D \"\n#region no\n\")\n# see src/*.c\n#region yes\nset(x 1)\n#endregion\n"},
+            {"a.md", "Sources are in src/*.cpp.\n\n<!-- #region yes -->\n\ntext\n\n<!-- #endregion -->\n"},
+        };
+        for (const auto& c : cases) {
+            const auto outline = nestInMarkerRegions(defaultLanguages().outline(c.path, c.text), c.text, c.path);
+            std::string regions;
+            const auto list = [&](const auto& self, const std::vector<OutlineNode>& nodes) -> void {
+                for (const auto& node : nodes) {
+                    if (node.kind == "region") regions += node.name + ";";
+                    self(self, node.children);
+                }
+            };
+            list(list, outline.nodes);
+            CHECK_EQ(regions, std::string("yes;"));
+            CHECK(!outline.markerPartial);
+        }
+    }
+    {   // R-BLK-14 (call-of-name-reported-over-eagerly): every written use, of any receiver, classed and placed; strings, comments and declarations are not uses.
+        const auto uses = [](const char* path, const char* text, const char* name) {
+            std::string out;
+            for (const auto& use : usesOf(path, text, name).sites)
+                out += std::to_string(use.line) + " " + std::string(useKindName(use.kind)) + (use.qualifier.empty() ? "" : " " + use.qualifier) +
+                       (use.within.empty() ? "" : " @" + use.within) + ";";
+            return out;
+        };
+        CHECK_EQ(uses("a.py", "from m import run as r\n\ndef run():\n    pass\n\ndef go(x):\n    x.run()\n    apply(run)  # run\n    return \"run\", f\"{run()}\"\n", "run"),
+                 std::string("1 import;7 call x @go;8 reference @go;9 call @go;"));
+        CHECK_EQ(uses("a.cpp", "using ns::run;\nint run();\nvoid f(S* s) {\n  a::run();\n  b::run();\n  s->run<int>();\n  auto p = &run;\n}\n", "run"),
+                 std::string("1 import ns;4 call a @f;5 call b @f;6 call s @f;7 reference @f;"));
+        CHECK_EQ(uses("a.cpp", "void f() {\n  a::run();\n  b::run();\n  x.run();\n}\n", "a::run"), std::string("2 call a @f;4 call x @f;"));
+        CHECK_EQ(uses("A.java", "class A {\n  Box make(Box b) {\n    b.open();\n    return new Box();\n  }\n}\n", "Box"),
+                 std::string("2 type @A.make;2 type @A.make;4 type @A.make;"));
+        CHECK_EQ(uses("A.java", "class A {\n  void f(Box b) {\n    b.open();\n  }\n}\n", "open"), std::string("3 call b @A.f;"));
+        CHECK_EQ(uses("a.go", "func f() {\n\tpkg.Run()\n}\n", "Run"), std::string("2 call pkg @f;"));
+        CHECK_EQ(uses("a.rs", "use m::run;\nfn f(s: S) {\n    s.run();\n    m::run();\n}\n", "run"), std::string("1 import m;3 call s @f;4 call m @f;"));
+        CHECK_EQ(uses("a.ts", "import { run } from 'm';\nfunction f() {\n  run();\n}\n", "run"), std::string("1 import;3 call @f;"));
+        CHECK_EQ(uses("a.sh", "run() { :; }\nrun now\n", "run"), std::string("2 call;"));
+        CHECK_EQ(uses("CMakeLists.txt", "function(add_thing)\nendfunction()\nADD_THING(x)\n", "add_thing"), std::string("3 call;"));
+        CHECK_EQ(uses("a.html", "<p>run</p>\n<script>\n  run();\n</script>\n", "run"), std::string("3 call;"));
+        // "None found" is honest: what could not be read is said, and only when the name is written there.
+        CHECK(!usesOf("a.zig", "run();\n", "run").unread.empty());
+        CHECK(usesOf("a.zig", "go();\n", "run").unread.empty());
+        CHECK(!usesOf("a.cpp", "void f() { run( \n", "run").unread.empty());
+    }
+    {   // R-BLK-13 (declared-symbols-scoped-list): functions and types with scoped names, signatures and the first line that describes them.
+        const auto list = [](const char* path, const char* text) {
+            std::string out;
+            for (const auto& d : declarationsOf(path, text)) out += d.kind + " " + d.qualifiedName + (d.summary.empty() ? "" : " \"" + d.summary + "\"") + ";";
+            return out;
+        };
+        CHECK_EQ(list("a.cpp", "namespace n {\n/// A box.\n/// More.\nstruct Box {\n  /** Opens it. */\n  void open() {}\n};\n}\n"),
+                 std::string("struct n::Box \"A box.\";function n::Box::open \"Opens it.\";"));
+        CHECK_EQ(list("a.py", "# Runs.\n@wrap\ndef run():\n    pass\n\nclass C:\n    \"\"\"Holds things.\"\"\"\n    def f(self):\n        pass\n"),
+                 std::string("function run \"Runs.\";class C \"Holds things.\";function C.f;"));
+        CHECK_EQ(list("a.md", "text\n\n```go\n// Go goes.\nfunc Go() {}\n```\n"), std::string("function Go \"Go goes.\";"));
+    }
+    {   // From review: names that grammars do not give as identifiers, scopes with arguments, and types that are added to rather than declared.
+        const auto uses = [](const char* path, const char* text, const char* name) {
+            std::string out;
+            for (const auto& use : usesOf(path, text, name).sites) out += std::to_string(use.line) + ":" + std::to_string(use.column) + ";";
+            return out;
+        };
+        CHECK_EQ(uses("CMakeLists.txt", "set(foo 1)\nif(foo)\n  list(APPEND foo x)\nendif()\n", "foo"), std::string("1:5;2:4;3:15;"));
+        CHECK_EQ(uses("a.ps1", "$foo = 1\nWrite-Host \"$foo and ${foo} but not foo\"\n", "foo"), std::string("1:2;2:14;2:24;"));
+        CHECK_EQ(uses("a.kt", "val s = \"$foo and ${foo()}\"\n", "foo"), std::string("1:11;1:21;"));
+        CHECK_EQ(uses("a.c", "#define CALL(x) foo(x)\n#define USE do { foo(1); } while (0)\n", "foo"), std::string("1:17;2:18;"));
+        CHECK_EQ(uses("a.cpp", "void f() {\n  A<int>::foo();\n}\n", "A::foo"), std::string("2:11;"));
+        CHECK_EQ(uses("a.rs", "fn f() {\n    Vec::<u8>::new();\n}\n", "Vec::new"), std::string("2:16;"));
+        CHECK_EQ(uses("a.cpp", "void f(A a) {\n  a.operator+(a);\n  a.~A();\n}\n", "operator+"), std::string("2:5;"));
+        CHECK_EQ(uses("a.cpp", "void f(A a) {\n  a.~A();\n}\n", "~A"), std::string("2:5;"));
+        CHECK_EQ(uses("a.html", "<button onclick=\"foo()\">x</button>\n<p><script>foo();</script></p>\n", "foo"), std::string("1:18;2:12;"));
+        CHECK_EQ(uses("a.rs", "struct Foo;\nimpl Foo {\n}\n", "Foo"), std::string("2:6;"));
+        CHECK_EQ(uses("a.swift", "extension Foo {\n}\n", "Foo"), std::string("1:11;"));
+        CHECK_EQ(declarationsOf("a.rs", "struct Foo;\nimpl Foo {\n    fn f() {}\n}\n").size(), std::size_t{2});
+    }
+    {   // From review: JavaScript values that share a statement, and nested objects.
+        const auto names = [](const char* text) { return shape(defaultLanguages().outline("a.js", text).nodes); };
+        CHECK_EQ(names("const a = () => {\n  return 1;\n},\n  b = () => {\n  return 2;\n  };\n"), std::string("a 1-1-2-3;b 4-4-5-6;"));
+        CHECK_EQ(names("const api = { nested: { put() {\n} } };\n"), std::string("api.nested.put 1-1-2-2;"));
+    }
+    {   // R-BLK-4: no language makes a nameless block, of damaged text either.
+        const char* words[] = {"function ", "def ", "class ", "fn ", "func ", "namespace ", "struct ", "impl ", "if", "=>", "= ", "(", ")", "{", "}", ":", ";",
+                               "a", "\n", "\n  ", "\"", "'", "<", ">", "[", "]", "::", ".", "#", "@", "-", "operator", "~", "const ", "export "};
+        std::uint32_t state = 12345;
+        const auto next = [&state] { return state = state * 1103515245u + 12345u, state >> 16; };
+        int nameless = 0;
+        for (int round = 0; round < 60; ++round) {
+            std::string text;
+            for (std::uint32_t i = 0, n = 20 + next() % 120; i < n; ++i) text += words[next() % std::size(words)];
+            for (const char* path : {"x.py", "x.cmake", "x.c", "x.cpp", "x.js", "x.ts", "x.tsx", "x.go", "x.rs", "x.java", "x.cs", "x.kt", "x.swift", "x.m",
+                                     "x.sh", "x.ps1", "x.html", "x.md"}) {
+                const auto outline = defaultLanguages().outline(path, text);
+                const auto count = [&](const auto& self, const std::vector<OutlineNode>& nodes) -> void {
+                    for (const auto& node : nodes) {
+                        nameless += node.name.empty();
+                        self(self, node.children);
+                    }
+                };
+                count(count, outline.nodes);
+            }
+        }
+        CHECK_EQ(nameless, 0);
+    }
+    {   // The Swift grammar is cubic in unclosed comment openers that end a text with no newline: 3,000 of them took minutes before the line was closed.
+        std::string openers = "func f() {}\n";
+        for (int i = 0; i < 3000; ++i) openers += "/*";
+        const auto outline = defaultLanguages().outline("a.swift", openers);
+        CHECK(outline.nodes.size() == 1 && outline.nodes.front().name == "f" && outline.nodes.front().last == 1);
     }
     return finish();
 }

@@ -227,3 +227,25 @@ No function, type or behaviour is removed, and output is byte for byte the same.
   by `treesitter-yaml@1`, `-toml@1` and `-xml@1` (fold targets only) ([BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 4.10). An index gains blocks for shell files
   on its next update. A `#!/bin/sh` or `bash` file with no extension is Bash. Five more grammars link, about 2.5 MB of code.
 
+## Next release: one reading of names and markers (2026-12-07)
+
+* A `SYMBOL` edit finds its function as a `READ` does: the address a view prints (`Parser/term`, `term@12`) and any end of a qualified name work, where
+  an address used to add a second copy of the function. New public `symbolTargets(outline, path, symbol)`; use it in place of `foldRegionsFor` with
+  `matchingFoldRegions`.
+* A new C++ `SYMBOL` goes inside the namespace the file ends with (only `main` and `std` may follow it), whether or not its closing line carries a
+  comment, and else at the end of the file.
+* A skeleton for a language it has no placeholder for (Go, Rust, C and others) is refused; it used to write C++.
+* A region marker is text when the grammar reads it as part of a string or comment. `Outline` gained `quoted`.
+
+
+* When an edit also changes a file's language or reader, a block whose declaration line is still written is held unplaced instead of retired, and layer
+  summaries place its items by path and line. New public `BlockIndex::unplaced(id)`.
+
+## Next release: declared and used names (2026-12-08)
+
+* Additive: `sub0canvas/names.hpp` with `declarationsOf(path, text)` and `usesOf(path, text, name)` (R-BLK-13 and 14), the commands `sub0canvas declared`
+  and `sub0canvas uses`, and `OutlineProvider::names` (a provider that does not override it reports no names, and its files are listed as unread).
+* Fixed with it: a `SYMBOL` edit of a function whose body is an expression (`=> value`, `= value`) replaces it instead of adding a second copy; a JavaScript
+  object nested in another qualifies its methods (`api.nested.put`); two values of one `const` no longer share lines; and an outline's `signature` is the first
+  512 bytes of its line, so a minified file reads in linear time.
+

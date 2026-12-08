@@ -315,5 +315,48 @@ int main()
             CHECK(reasonOf(applyEdits("=== EDIT: src/a.js ===\n<<<<<<< SEARCH\n=======\ny\n>>>>>>> REPLACE\n=== END EDIT ===", files, allowed)).contains("empty SEARCH"));
         }
     }
+    {   // A SYMBOL takes the address a READ prints, and a duplicate method is edited only where it was meant.
+        const std::string path = "src/a.cpp";
+        const std::string code = "namespace n {\nstruct A {\n    int run() { return 1; }\n};\nstruct B {\n    int run() { return 2; }\n};\n}\n";
+        const auto apply = [&](const std::string& symbol) {
+            return applyReplyText("=== EDIT: " + path + " SYMBOL " + symbol + " ===\n    int run() { return 7; }\n=== END EDIT ===\n",
+                                  {{path, code}}, {path}, "writer");
+        };
+        for (const std::string symbol : {"B::run", "B/run", "n::B::run", "n/B/run"}) {
+            const auto result = apply(symbol);
+            CHECK(result);
+            if (!result) continue;
+            const auto& text = result->at(path);
+            CHECK(text.contains("int run() { return 1; }") && !text.contains("return 2") && text.contains("return 7"));
+        }
+        const auto both = apply("run");
+        CHECK(!both && both.error().contains("n::A::run (line 3)") && both.error().contains("n::B::run (line 6)"));
+    }
+    {   // A new symbol goes inside the last namespace, whether or not its closing line says which it closes.
+        const auto added = applyReplyText("=== EDIT: a.cpp SYMBOL two ===\nint two() { return 2; }\n=== END EDIT ===\n",
+                                          {{"a.cpp", "namespace n {\nint one() { return 1; }\n}\n"}}, {"a.cpp"}, "writer");
+        CHECK(added && added->at("a.cpp") == "namespace n {\nint one() { return 1; }\n\nint two() { return 2; }\n\n}\n");
+    }
+    {   // From review: not into `std`, a one-line or conditional namespace, or ahead of what is declared after the namespace.
+        const auto add = [](const std::string& code) {
+            const auto result = applyReplyText("=== EDIT: a.cpp SYMBOL two ===\nint two() { return 2; }\n=== END EDIT ===\n", {{"a.cpp", code}}, {"a.cpp"}, "writer");
+            return result ? result->at("a.cpp") : result.error();
+        };
+        const std::string added = "int two() { return 2; }\n";
+        const std::string app = "namespace app {\nint one() { return 1; }\n";
+        CHECK_EQ(add(app + "}\nnamespace std {\nint x;\n}\n"), app + "\n" + added + "\n}\nnamespace std {\nint x;\n}\n");
+        CHECK_EQ(add(app + "}\nint main() { return 0; }\n"), app + "\n" + added + "\n}\nint main() { return 0; }\n");
+        CHECK_EQ(add("#ifndef A_H\n#define A_H\n" + app + "}\n#endif\n"), "#ifndef A_H\n#define A_H\n" + app + "\n" + added + "\n}\n#endif\n");
+        for (const std::string& code : {std::string("namespace d { struct I; }\nstruct W {};\n"), std::string("int one() { return 1; }\nnamespace a { int x; }\n"),
+                                        app + "}\nclass Later {};\n", std::string("int one() { return 1; }\n#if 0\nnamespace old {\nint y;\n}\n#endif\n")})
+            CHECK_EQ(add(code), code + "\n" + added);
+    }
+    {   // A function whose body is an expression is replaced, not repeated.
+        for (const auto& [path, code] : std::map<std::string, std::string>{
+                 {"a.js", "export const add = (a, b) => a + b;\n"}, {"a.kt", "fun add() = 1\n"}, {"a.cs", "class A {\n    int add() => 1;\n}\n"}}) {
+            const auto result = applyReplyText("=== EDIT: " + path + " SYMBOL add ===\nREPLACED\n=== END EDIT ===\n", {{path, code}}, {path}, "writer");
+            CHECK(result && result->at(path).contains("REPLACED") && !result->at(path).contains(" add"));
+        }
+    }
     return finish();
 }

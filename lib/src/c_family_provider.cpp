@@ -361,7 +361,7 @@ void projectC(TSParser* parser, const Tree& parsed, std::string_view original, O
         OutlineNode result{.kind = std::string(kind), .name = leaf, .qualifiedName = std::move(qualified),
                            .first = lineOf(ts_node_start_point(header)), .last = last, .nameLine = nameLine,
                            .bodyFrom = function ? std::min(bodyStart + 1, closer) : 0, .bodyTo = function ? closer : 0,
-                           .signature = scan::collapse(lines[static_cast<std::size_t>(nameLine - 1)]), .children = {}, .closer = closer};
+                           .signature = scan::signatureOf(lines[static_cast<std::size_t>(nameLine - 1)]), .children = {}, .closer = closer};
         if (function && !anonymousLambda) {
             auto& siblings = functions.empty() ? out.nodes : functions.back()->children;
             siblings.push_back(std::move(result));

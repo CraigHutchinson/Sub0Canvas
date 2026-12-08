@@ -6,6 +6,7 @@
 #include "reply_framing.hpp"
 #include "scan.hpp"
 #include "sub0canvas/edits.hpp"
+#include "sub0canvas/markers.hpp"
 #include "sub0canvas/outline.hpp"
 
 #include <algorithm>
@@ -81,6 +82,48 @@ int Canvas::revisionWith(const std::string& path, std::string_view wanted, int h
     return 0;
 }
 
+namespace {
+
+/// Whether line `line` is under a preprocessor condition other than an include guard, where code may not be compiled. The outline has no node for one.
+bool underCondition(const std::vector<std::string>& lines, int line)
+{
+    const auto directive = [](std::string_view text) {
+        const auto skip = [&] { while (!text.empty() && (text.front() == ' ' || text.front() == '\t')) text.remove_prefix(1); };
+        skip();
+        if (!text.starts_with('#')) return std::string_view{};
+        text.remove_prefix(1);
+        skip();
+        return text.substr(0, text.find_first_of(" \t("));
+    };
+    std::vector<bool> open;   // for each condition still open, whether it is an include guard
+    for (int i = 0; i < line - 1 && i < static_cast<int>(lines.size()); ++i) {
+        const auto word = directive(lines[static_cast<std::size_t>(i)]);
+        if (word == "if" || word == "ifdef" || word == "ifndef") {
+            const bool guard = word == "ifndef" && static_cast<std::size_t>(i) + 1 < lines.size() && directive(lines[static_cast<std::size_t>(i) + 1]) == "define";
+            open.push_back(guard);
+        } else if (word == "endif" && !open.empty()) {
+            open.pop_back();
+        }
+    }
+    return std::ranges::contains(open, false);
+}
+
+/// The closing line of the namespace a C++ file ends with, else `otherwise`. `main` and additions to `std` may follow it; anything else declared after it
+/// may be what a new function needs.
+int namespaceEnd(const std::vector<OutlineNode>& nodes, const std::vector<std::string>& lines, int otherwise)
+{
+    for (auto node = nodes.rbegin(); node != nodes.rend(); ++node) {
+        if (node->kind == "namespace" && node->name == "std") continue;
+        if (node->kind == "function" && node->name == "main") continue;
+        if (node->kind == "region") return namespaceEnd(node->children, lines, otherwise);
+        const bool usable = node->kind == "namespace" && node->closer > node->first && !underCondition(lines, node->first);
+        return usable ? node->closer : otherwise;
+    }
+    return otherwise;
+}
+
+}  // namespace
+
 TxResult Canvas::apply(const Transaction& tx)
 {
     TxResult r;
@@ -100,19 +143,19 @@ TxResult Canvas::apply(const Transaction& tx)
     for (const auto& op : tx.ops) {
         Span s;
         if (op.kind == CanvasOp::Kind::replaceSymbol) {
-            const auto regions = foldRegionsFor(tx.path, baseText, true);
-            const auto matches = matchingFoldRegions(regions, op.symbol);
+            const auto outline = nestInMarkerRegions(defaultLanguages().outline(tx.path, baseText, OutlineDetail::foldTargets), baseText, tx.path);
+            const auto matches = symbolTargets(outline, tx.path, op.symbol);
             if (matches.size() > 1) {
                 r.error = "ambiguous SYMBOL '" + op.symbol + "':";
-                for (const auto* candidate : matches)
-                    r.error += " " + candidate->name + " (line " + std::to_string(candidate->first) + ")";
+                for (const auto& candidate : matches)
+                    r.error += " " + candidate.node->qualifiedName + " (line " + std::to_string(candidate.node->nameLine) + ")";
                 return r;
             }
             if (matches.size() == 1) {
-                s.from = matches.front()->first;
-                s.to = matches.front()->bodyTo;
+                s.from = matches.front().node->nameLine;
+                const auto& found = *matches.front().node;
+                s.to = found.bodyTo > 0 ? found.bodyTo : found.last;   // `=> value` has no body lines of its own
             } else {
-                const auto outline = defaultLanguages().outline(tx.path, baseText, OutlineDetail::foldTargets);
                 const auto declares = [&](const auto& self, const std::vector<OutlineNode>& nodes) -> bool {
                     return std::ranges::any_of(nodes, [&](const OutlineNode& node) {
                         const bool named = node.kind == "declaration" || hasFoldableBody(node.kind);
@@ -123,15 +166,10 @@ TxResult Canvas::apply(const Transaction& tx)
                     r.error = "cannot create SYMBOL '" + op.symbol + "': the outline is incomplete or already declares that name";
                     return r;
                 }
-                // A function the file does not have yet is ADDED (SYMBOL means replace or create): before the line that closes the file's last namespace
-                // in C++, else at the end of the file, after a blank line. Refused, a worker that needed a helper had no simple way to write it (10
+                // A function the file does not have yet is ADDED (SYMBOL means replace or create): in C++ before the line that closes the namespace the file
+                // ends with, else at the end of the file, after a blank line. Refused, a worker that needed a helper had no simple way to write it (10
                 // refusals in the 35B runs of 2026-11-17).
-                int at = baseCount + 1;
-                if (!isPythonPath(tx.path))
-                    for (int i = baseCount; i >= 1; --i) {
-                        const std::string& l = baseLines[static_cast<std::size_t>(i) - 1];
-                        if (l.starts_with('}') && l.contains("namespace")) { at = i; break; }
-                    }
+                const int at = outline.language == "cpp" ? namespaceEnd(outline.nodes, baseLines, baseCount + 1) : baseCount + 1;
                 s.from = at; s.to = at - 1; s.insert = true;
                 s.repl = splitLines(op.text);
                 const bool blankBefore = at > 1 && trimmedEmpty(baseLines[static_cast<std::size_t>(at) - 2]);

@@ -264,7 +264,7 @@ void modulePreamble(const Tree& tree, View text, const std::vector<View>& lines,
             const auto first = lineOf(ts_node_start_point(child));
             const auto last = lineOf(ts_node_end_point(child));
             targets.push_back({"boilerplate", "#docstring", "#docstring", first, last, first, 0, 0,
-                               scan::collapse(lines[static_cast<std::size_t>(first - 1)]), {}});
+                               scan::signatureOf(lines[static_cast<std::size_t>(first - 1)]), {}});
             detail::leadingTargets(targets, lines, detail::kPythonLeading, static_cast<std::size_t>(last));
         }
         return;
@@ -295,14 +295,14 @@ void projectPython(TSParser* parser, const Tree& tree, std::string_view text, Ou
             if (d.function)
                 extras.push_back({.kind = "declaration", .name = d.name, .qualifiedName = qualified, .first = d.nameLine, .last = d.nameLine,
                                   .nameLine = d.nameLine, .bodyFrom = 0, .bodyTo = 0,
-                                  .signature = scan::collapse(lines[static_cast<std::size_t>(d.nameLine - 1)]), .children = {}, .separator = "."});
+                                  .signature = scan::signatureOf(lines[static_cast<std::size_t>(d.nameLine - 1)]), .children = {}, .separator = "."});
             inner.emplace_back(d.last, std::move(qualified));
             continue;
         }
         while (!enclosing.empty() && d.first > enclosing.back().first) enclosing.pop_back();
         const auto signature = static_cast<std::size_t>(d.nameLine - 1);
         OutlineNode node{.kind = d.function ? "function" : "class", .name = d.name, .qualifiedName = d.name, .first = d.first, .last = d.last,
-                         .nameLine = d.nameLine, .bodyFrom = 0, .bodyTo = 0, .signature = signature < lines.size() ? scan::collapse(lines[signature]) : std::string(),
+                         .nameLine = d.nameLine, .bodyFrom = 0, .bodyTo = 0, .signature = signature < lines.size() ? scan::signatureOf(lines[signature]) : std::string(),
                          .children = {}, .separator = "."};
         if (!enclosing.empty()) node.qualifiedName = enclosing.back().second + "." + d.name;
         if (d.function) {

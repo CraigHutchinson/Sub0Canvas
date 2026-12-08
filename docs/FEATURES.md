@@ -40,6 +40,7 @@ without overwriting each other, and attach what they know to the code it is abou
 | feature | status |
 |---|---|
 | Block outlines by tree-sitter: Python, CMake, C, C++, JavaScript, TypeScript, Go, Rust, Java, C#, Kotlin, Swift, Objective-C, Bash, PowerShell, HTML, CSS, JSON, YAML, TOML, XML and Markdown | built |
+| What a file or scope declares, and every place a name is used (`sub0canvas declared` and `uses`) | built: library and command line |
 | One folding model over files, regions, classes and functions, with five levels and requests for more | built (library and `sub0canvas fold`); some older string views remain |
 | Records shown inline below their lines, and counted on fold lines | partly: placement built; policy and consumer use not |
 | Skeletons expanded into files; READ requests by lines or symbol | built |

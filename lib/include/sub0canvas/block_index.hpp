@@ -196,6 +196,8 @@ public:
     [[nodiscard]] static std::uint64_t textId(std::string_view text);
     /// The live block of that id, or of the block it was merged into; nullptr when the id is retired without a successor (its items are orphans).
     [[nodiscard]] const Block* resolve(const std::string& id) const;
+    /// Whether a change of reader left this id without a block (R-BLK-10): the code may well be there, so its items are placed by path and line.
+    [[nodiscard]] bool unplaced(const std::string& id) const;
     /// The provider's local name of this live block. Empty when the id is absent.
     [[nodiscard]] std::string_view leafName(std::string_view id) const;
     /// The innermost live block of `path` that holds `line`, or nullptr (text outside every block).

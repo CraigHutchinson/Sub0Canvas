@@ -344,6 +344,9 @@ void Languages::readEmbedded(Outline& outline, std::string_view text, OutlineDet
         readEmbedded(inner, body, detail, depth + 1);
         outline.partial = outline.partial || inner.partial;
         outline.support = std::max(outline.support, inner.support);
+        for (const auto& [from, to] : inner.quoted)
+            if (from >= 1 && to >= from && static_cast<std::size_t>(to) <= lineOf.size())
+                outline.quoted.emplace_back(lineOf[static_cast<std::size_t>(from - 1)], lineOf[static_cast<std::size_t>(to - 1)]);
         for (auto& node : inner.nodes) {
             mapLines(node, lineOf);
             place(outline.nodes, std::move(node));

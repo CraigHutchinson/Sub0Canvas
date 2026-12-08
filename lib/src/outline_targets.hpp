@@ -54,7 +54,7 @@ inline void leadingTargets(std::vector<OutlineNode>& targets, const std::vector<
         if (!targets.empty() && targets.back().name == name && targets.back().last + 1 == number)
             targets.back().last = number;
         else
-            targets.push_back({"boilerplate", std::string(name), std::string(name), number, number, number, 0, 0, scan::collapse(line), {}});
+            targets.push_back({"boilerplate", std::string(name), std::string(name), number, number, number, 0, 0, scan::signatureOf(line), {}});
     }
 }
 
