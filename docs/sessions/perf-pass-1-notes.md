@@ -37,6 +37,7 @@ a FUSE mount; `for-each-ref`, about 1.5 ms on ext4). Measured through `sub0canva
 | 0 | as found: a whole-tree status per request, the review log replayed per poll | 74 ms | 7.0 | 144 ms | 82 ms | 37 ms |
 | 1 | one `git status` of what the request names, `HEAD` from it, committed listings kept | 12.8 ms | 1.2 | 27 ms | 74 ms | 37 ms |
 | 2 | the server keeps its reader of the review log | 12.8 ms | 1.2 | 27 ms | 74 ms | 3.6 ms |
+| 3 | one `for-each-ref` for both stores | 12.8 ms | 1.2 | 27 ms | 74 ms | 1.7 ms |
 
 What is left is the git process itself, which is the libgit2 question (3 below).
 
