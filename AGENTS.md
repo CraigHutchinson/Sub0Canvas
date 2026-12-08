@@ -60,7 +60,7 @@ hold up on codebases of billions of lines.
   repository on demand through the server. Other pages are not products: `fold-lab.html` (the folding lab), `wasm/outline.html` (the opt-in Wasm experiment).
   `test/*.test.js`: the node tests of the viewer and the tools (ctest `test_viewer`).
 * `tools/`: the viewer's tools (`gen-fixtures`, `serve` and its routes `rpc`, `fold-lab`, `saved-views` with `view-catalog`; `vscode-fold`, `screenshots`, `scale-check`); `git-fixture.mjs` (the invented 200-commit repository, captured in
-  `fixtures/git`); `check_modules.cmake` and `area_gate.cmake` (module boundaries and area gates, [docs/TESTING.md](docs/TESTING.md)); `mirror/` ([docs/MIRROR.md](docs/MIRROR.md), `npm run mirror -- <mode>`); `k0/` ([docs/K0.md](docs/K0.md), label `timing`, budgets and baselines in
+  `fixtures/git`); `check_modules.cmake` and `area_gate.cmake` (module boundaries and area gates, [docs/TESTING.md](docs/TESTING.md)); `trace/` (needs against rules, code and tests, [its README](tools/trace/README.md)); `mirror/` ([docs/MIRROR.md](docs/MIRROR.md), `npm run mirror -- <mode>`); `k0/` ([docs/K0.md](docs/K0.md), label `timing`, budgets and baselines in
   `perf/k0/`); `gold/` (the local-only extraction, output under `out/gold/`); `format/` (the format's content ids); `check_*.cmake` (the quick-tier rule checks).
 * `wasm/`: the opt-in Wasm reader experiment, built when `SUB0CANVAS_WASM_COMPILER` is set (NATIVE_PROTOCOL.md).
 * `bench/`: the scale harness ([docs/SCALE.md](docs/SCALE.md) 6.0; [docs/TESTING.md](docs/TESTING.md), "Performance"): `corpus.*` (the seeded corpus and edit stream,

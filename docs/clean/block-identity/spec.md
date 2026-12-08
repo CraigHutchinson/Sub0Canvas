@@ -11,6 +11,7 @@ by their content. Rules are marked `[built: T]` (code and a test), `[built, no t
 | T4 | `lib/tests/test_hunks.cpp` |
 | T5 | `lib/tests/test_body_store.cpp` |
 | T6 | `test/snapshot.test.js` |
+| T7 | `lib/tests/test_resolver.cpp` |
 
 ## 1. Vocabulary
 
@@ -24,7 +25,8 @@ by their content. Rules are marked `[built: T]` (code and a test), `[built, no t
 
 * **S1** An id is `b` and 12 hex digits. It is opaque: compare it, never read it. [built: T2]
 * **S2** A new block's id is a hash of the birth revision, the path, the signature and the place among identical births in that update. The same inputs give the same id on every machine. [built: T2]
-* **S3** With no birth revision, the turn number stands in. Neither `sub0canvas snapshot` nor the history replay gives one. Two replays agree on a block present where both start; one born later in either, and any block of a different scope or `--max-files` choice read at a later turn, may differ (plan P1). [built, no test]
+* **S3** `sub0canvas snapshot` and the history replay give `kStartRevision` for what is there where they start (a window that cuts the path's history, or a commit with no parent) and each other commit's id. One revision read on its own gives `kStartRevision`. With no birth revision at all, the turn number stands in. [built: T6; the single revision: built, no test]
+* **S50** Two such replays give a block the same id when both replay the commit that adds it, or both start after it was added and its file path and signature did not change between the two starts. Otherwise its ids may differ (plan P1). A block not yet committed gets another id once committed. [built: T6; the path, signature and uncommitted cases: built, no test]
 * **S4** Identical declarations born together get different ids. [built: T2]
 * **S5** An id, live or retired, is never given to another block. [built, no test]
 
@@ -41,7 +43,7 @@ A block of the new text takes, in this order:
 | **S7** | an old block of the file with the same name and signature | `kept`, detail `edited`, only when its text changed | [built: T1] |
 | **S8** | the old block of the same name, when that name is on one unmatched block on each side | `resigned`, detail the old signature | [built: T1; detail: built, no test] |
 | **S9** | the old block of the file with the most similar body, 0.5 or more; the best pairs first | `renamed`, detail the old name | [built: T1, T2; detail: built, no test] |
-| **S10** | a retired id: same signature and name (this file's held ids first), from any file; else a body 0.8 or more similar. An unplaced id comes back only in its own file, one held by a setting never by similarity, and a change of reader or setting looks only in the same file | `revived`, detail the file it left | [built: T1, T2; the restrictions: built, no test] |
+| **S10** | a retired id with the same signature and name (this file's held ids first): from its own file with any body, from another only with a body 0.5 or more similar, or the same few tokens, never an empty or unread body; else a body 0.8 or more similar. An unplaced id comes back only in its own file, one held by a setting never by similarity alone (moved to another file, it also needs the body it was held with), and a change of reader or setting looks only in the same file | `revived`, detail the file it left | [built: T1, T2; the restrictions: built, no test] |
 | **S11** | none: a new id | `added` | [new id: T1; the event: built, no test] |
 
 An old block no new block took is:
@@ -77,6 +79,8 @@ An old block no new block took is:
 * **S31** `named(name)` matches a block's qualified or local name exactly. [built, no test]
 * **S32** `events()` is every event in order. `blockHistory(index, id)` adds the events of ids merged into it. [built: T1]
 * **S33** `literals(path)` is the string literals of each live block, read from the text; empty when the text cannot be had. [the literals: T2; the empty case: built, no test]
+
+* **S51** The history's anchor resolver finds a stored anchor whose block id the replay never gave from its revision and line. The published-snapshot resolver does not; it falls back to the quote. [built: T7]
 
 ## 6. Text the index reads back
 
@@ -129,3 +133,28 @@ Held here until their blocks are captured: `contentId` belongs to the foundation
 * Dropping old retired records.
 * Following a line that is outside every block.
 * Items, layers and where an anchor points: other blocks.
+
+## Requirements
+
+Which rules meet each need of [REQUIREMENTS.md](../../REQUIREMENTS.md); `open` names what is not met. Checked by `tools/trace/`.
+
+| requirement | rules | open |
+|---|---|---|
+| R-ID-1 | S11, S29 |  |
+| R-ID-2 | S7 |  |
+| R-ID-3 | S7, S32 |  |
+| R-ID-4 | S7 to S9 |  |
+| R-ID-5 | S16 |  |
+| R-ID-6 | S12, S32 |  |
+| R-ID-7 | S13 |  |
+| R-ID-8 | S10 |  |
+| R-ID-9 | S10, S14, S15 | plan P5 |
+| R-ID-10 | S7 |  |
+| R-ID-11 | S1 |  |
+| R-ID-12 | S2, S3, S50, S51 | plan P1 |
+| R-ID-13 | S10 | plan P10: the same file |
+| R-ID-14 | S42 to S45 | plan P8, P11 |
+| R-BLK-10 | S21 to S25 |  |
+| R-FMT-4 | S39 |  |
+| R-SCALE-3 | S2 |  |
+| R-SCALE-7 | S36 |  |

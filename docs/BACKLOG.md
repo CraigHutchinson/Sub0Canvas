@@ -34,9 +34,9 @@ already in the findings table above (graph pixel bound, item identity name, `det
 
 | task | plan | needs |
 |---|---|---|
+| Grow the requirement trace with each capture, and move it to a shared library | [brief](sessions/requirement-trace.md) | none |
 | Accept the captured layer item, block identity and views blocks, so their old text can go ([workflow](clean/WORKFLOW.md) steps 13, 14) | [map](clean/BLOCK_MAP.md) | **owner** |
-| Give a commit the same block ids however it is reached | [block identity](clean/block-identity/plan.md) P1 | **owner decision** |
-| Decide what may revive a retired id by name alone | [block identity](clean/block-identity/plan.md) P10 | **owner decision** |
+| Choose how far ids agree across replays, and what may revive or move one | [identity modes](sessions/identity-modes.md); [block identity](clean/block-identity/plan.md) P1, P10 | a dedicated review |
 | Put the ordered update of a change in the library, so a move is never lost | [block identity](clean/block-identity/plan.md) P5 | none |
 | Compare bodies without any language's comments | [block identity](clean/block-identity/plan.md) P6 | none |
 | Changed lines for quoted paths and spacing-only edits; merge chains of any length | [block identity](clean/block-identity/plan.md) P8, P9, P11 | none |
@@ -47,7 +47,7 @@ already in the findings table above (graph pixel bound, item identity name, `det
 | Decorators, attributes and doc comments inside the block; content-detected languages in snapshots | [block discovery](clean/block-discovery/plan.md) P4, P12 | none |
 | A budget for outlining, then caching and reading in pieces | [block discovery](clean/block-discovery/plan.md) P8, P9 | a stated budget |
 | Item numbers and keys: check them or state the duty | [layer item](clean/layer-item/plan.md) P6, P10 | **owner decision** for P10 |
-| Requirement identifiers and the pin test for views | [views](clean/views-and-extensions/plan.md) P5, P9 | none |
+| The views brief's restated rules, and the pin test | [views](clean/views-and-extensions/plan.md) P5, P9 | none |
 | Manifest validity across versions; the contract's home | [views](clean/views-and-extensions/plan.md) P10, P8 | **owner decision**; Fabric W7 |
 
 ## Approximate block and text discovery

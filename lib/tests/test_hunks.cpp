@@ -1,4 +1,5 @@
 // Hunk ranges (docs/LAYERED_DOCUMENT.md, "Hunk ranges"): the hunks of a -U0 diff mapped into block-relative spans, and the spans written on the turn's events.
+// Requirements checked here: R-ID-14.
 #include "sub0platform/testing/check.hpp"
 #include "sub0canvas/doc_layers.hpp"
 #include "sub0canvas/hunks.hpp"

@@ -300,3 +300,44 @@ test('a function moved to a file read first keeps its id', { skip: !exe && 'sub0
         fs.rmSync(dir, { recursive: true, force: true });
     }
 });
+
+// R-ID-12.
+test('a commit gives the same block ids however the replay reaches it', { skip: !exe && 'sub0canvas is not built' }, () => {
+    const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'sub0canvas-ids-'));
+    try {
+        const git = (...args) => assert.equal(spawnSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args]).status, 0, args.join(' '));
+        const fn = (name) => 'int ' + name + '(int a)\n{\n    return a + 1;\n}\n';
+        const commit = (text, subject) => { fs.writeFileSync(path.join(dir, 'a.cpp'), text); git('add', '-A'); git('commit', '-qm', subject); };
+        git('init', '-q');
+        commit(fn('one'), 'root');
+        commit(fn('one') + fn('two'), 'second');
+        commit(fn('one') + fn('two') + fn('three'), 'third');
+        const run = (...args) => {
+            const r = spawnSync(exe, [...args, '--', '.'], { encoding: 'utf8' });
+            assert.equal(r.status, 0, r.stderr);
+            return JSON.parse(r.stdout);
+        };
+        const ids = (blocks) => Object.fromEntries(blocks.map((b) => [b.name, b.id]));
+        const tip = (bundle) => ids(JSON.parse(bundle.filter((e) => e.path.startsWith('layers/turn-')).at(-1).text).blocks);
+        const whole = tip(run('snapshot', '--repo', dir, '--history', '3'));
+        const part = tip(run('snapshot', '--repo', dir, '--history', '2'));
+        const replay = ids(run('history', '--repo', dir, '--blocks-json').blocks);
+        assert.deepEqual(whole, replay);
+        // Present at both starts or born after both: the same. `two` is born before the shorter window starts, so there it is a starting block.
+        assert.equal(part.one, replay.one);
+        assert.equal(part.three, replay.three);
+        // A path that first appears after the root: its first commit is not a window's start, in either command.
+        fs.mkdirSync(path.join(dir, 'src'));
+        fs.writeFileSync(path.join(dir, 'src', 'b.cpp'), fn('late'));
+        git('add', '-A');
+        git('commit', '-qm', 'late');
+        const scoped = (...args) => {
+            const r = spawnSync(exe, [...args, '--', 'src'], { encoding: 'utf8' });
+            assert.equal(r.status, 0, r.stderr);
+            return JSON.parse(r.stdout);
+        };
+        assert.deepEqual(tip(scoped('snapshot', '--repo', dir, '--history', '8')), ids(scoped('history', '--repo', dir, '--blocks-json').blocks));
+    } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
+});

@@ -549,6 +549,9 @@ struct BlockIndex::State
             const Retired& r = retired.at(b->second);
             if (r.path != fresh.path && (r.unplaced || (samePathOnly && !(sameDeclarationOnly && r.held)))) continue;
             if (r.signature != fresh.signature || r.name != fresh.name) continue;
+            // From another file a name and signature are not enough (any `int main()`): the bodies must be alike, or the same where too small to compare.
+            // An empty set is a body never read or with nothing in it: no evidence either way, so no match.
+            if (r.path != fresh.path && (r.tokens.empty() || !(r.tokens == tokensOf() || jaccardOf(r.tokens, tokensOf()) >= kRenameJaccard))) continue;
             if (lowest == 0 || b->second < lowest) lowest = b->second;
             if (r.held && r.path == fresh.path && (r.line < firstLine || (r.line == firstLine && b->second < first))) {
                 first = b->second;

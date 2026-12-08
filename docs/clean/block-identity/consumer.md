@@ -27,7 +27,7 @@ else showOrphan();                                                      // the b
 
 * Give every path its whole text, and empty text when it is deleted or renamed away (S17).
 * Within one change, update what shrank or went before what grew, or a moved block gets a new id (S14).
-* To get the same ids elsewhere, give each commit's id as the birth revision, and expect only blocks born under the same revision to agree (S2, S3).
+* Replaying commits yourself, give `kStartRevision` for where you start and then each commit's id, as the tool does, to get its ids (S3, S50).
 * Store ids, not names or line numbers.
 
 ## 2. See what happened to a block
@@ -46,8 +46,8 @@ sub0canvas history --repo . --blocks-json -- .
 sub0canvas snapshot --repo . --history 20 -- .
 ```
 
-`history` prints the blocks at a revision. `snapshot` writes each turn's blocks and events, which the viewer shows as a block's timeline. Their ids for
-the same function need not be the same (S3).
+`history` prints the blocks at a revision. `snapshot` writes each turn's blocks and events, which the viewer shows as a block's timeline. They give a
+function the same id when both start before it or both replay the commit that adds it (S50).
 
 ## 3. Serve old texts instead of holding them
 
@@ -77,7 +77,7 @@ const auto again = bodies.get(*id);
 
 | you see | meaning | do |
 |---|---|---|
-| the same function has two ids in two outputs | the replays started at different revisions (S3) | compare within one output |
+| the same function has two ids in two outputs | one replay started after it was added and the other before (S50) | start both from the same revision |
 | a moved function is new and the old one `merged` | the new file was updated first (S14) | order the updates (S15) |
 | a renamed function is new and the old one `retired` | the body changed more than half, is under 3 tokens, or the old text was unavailable | nothing; ids are not guessed |
 | an item says its function no longer exists | the id is retired with no successor (S13) | re-anchor it by hand |

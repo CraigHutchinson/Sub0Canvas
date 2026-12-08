@@ -93,6 +93,27 @@ The promise, rule by rule, is the [block identity spec](clean/block-identity/spe
 | R-ID-9 | A block moved to another file keeps its identity there (when the old file is updated first: [spec](clean/block-identity/spec.md) S14). | built | `test_doc_layers` |
 | R-ID-10 | Indentation-based languages get identities by the same rules. | built (Python) | `test_doc_layers` |
 | R-ID-11 | Identities are opaque: consumers compare them and never derive meaning from their spelling. | built (as a test rule) | the driver; `test_attempt_replay` maps ids one to one rather than comparing spellings |
+| R-ID-12 | Two replays of a repository's history give a block the same id when both see it appear, or both start after it. | partly: not when one starts before the block appears and the other after | `test/snapshot.test.js`; [block identity](clean/block-identity/spec.md) S50 |
+| R-ID-13 | A new block does not take the id, and so the items, of an unrelated block deleted from another file. | built | `test_block_index` |
+| R-ID-14 | A change says which lines of each block it touched. | built | `test_hunks` |
+
+### Layer items (R-ITEM; the L rules are in the [layer item spec](clean/layer-item/spec.md))
+
+| id | requirement | status | check |
+|---|---|---|---|
+| R-ITEM-1 | An item's number is its place in the whole layer, and leaving other items out does not change it. | built | `test_store` |
+
+### Extensions and views (R-EXT, U7; the S rules are in the [views spec](clean/views-and-extensions/spec.md))
+
+| id | requirement | status | check |
+|---|---|---|---|
+| R-EXT-1 | A consumer adds pages, panels and views to the viewer as data only: nothing it supplies is run. | built | `test/view-shell.test.js` |
+| R-EXT-2 | An invalid declaration is refused whole, and what was shown before stays. | built | `test/view-shell.test.js`, `test/view-contract.test.js` |
+| R-EXT-3 | A view shows a bounded part of a layer and says what it left out. | built | `test/view-shell.test.js`, `test/view-contract.test.js` |
+| R-EXT-4 | A view whose renderer is not there still shows its items. | built | `test/view-shell.test.js` |
+| R-EXT-5 | A drawn graph does not move when only text, state or live marks change. | built | `test/view-shell.test.js` |
+| R-EXT-6 | A source's contributions change only with a whole cut, and a pinned view keeps them. | built | `test/view-shell.test.js` |
+| R-EXT-7 | A graph draws what it can of a faulty structure and says what it could not. | built | `test/view-contract.test.js` |
 
 ### The issues layer (R-ISS)
 

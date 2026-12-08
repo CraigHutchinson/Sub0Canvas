@@ -42,7 +42,7 @@ test('each captured block is whole, numbers its rules once and cites plan items 
             faults.push(`${entry.name}: missing ${missing.join(', ')}`);
             continue;
         }
-        const rules = [...read(at('spec.md')).matchAll(/^(?:\* |\| )\*\*([A-Z]\d+[a-z]?)\*\*/gm)].map((m) => m[1]);
+        const rules = [...read(at('spec.md')).matchAll(/^(?:\* |\| )\*\*([A-Z]\d+[a-z]?)\b/gm)].map((m) => m[1]);
         for (const rule of new Set(rules.filter((r, i) => rules.indexOf(r) !== i))) faults.push(`${entry.name}: rule ${rule} is numbered twice`);
         const items = new Set([...read(at('plan.md')).matchAll(/^\| (P\d+) \|/gm)].map((m) => m[1]));
         const known = read(at('README.md')).split(/^## Known issues$/m)[1];

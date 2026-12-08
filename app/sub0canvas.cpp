@@ -160,8 +160,14 @@ std::string mergeTitle(const Options& o, const Commit& merge, const std::string&
 
 int snapshot(const Options& o)
 {
-    auto revs = lines(git(o, std::format("rev-list --first-parent --max-count={} {}{}", o.history, o.rev, pathspecArgs(o))));
+    // One more than asked for says whether the window cuts the pathspec's history or starts it.
+    auto revs = lines(git(o, std::format("rev-list --first-parent --max-count={} {}{}", o.history + 1, o.rev, pathspecArgs(o))));
     if (revs.empty()) fail("no commit on " + o.rev + " touches the pathspec");
+    const bool cut = revs.size() > static_cast<std::size_t>(o.history);
+    if (cut) revs.pop_back();
+    // What the first turn finds was there already when the window cuts the history, or the commit has no parent; else that commit adds it.
+    const auto firstParents = lines(git(o, "show -s --format=%P " + revs.back()));
+    const bool startsMidway = cut || firstParents.empty() || firstParents.front().empty();
     std::ranges::reverse(revs);
 
     std::vector<Commit> commits;
@@ -227,6 +233,7 @@ int snapshot(const Options& o)
 
     for (std::size_t t = 0; t < revs.size(); ++t) {
         index.setTurn(static_cast<int>(t));
+        index.setBirthRevision(t == 0 && startsMidway ? kStartRevision : std::string_view{commits[t].sha});
         std::vector<std::string> fetch, removed;
         // A commit whose policy cannot be used keeps the one before it.
         const IdentityPolicy previous = identity;

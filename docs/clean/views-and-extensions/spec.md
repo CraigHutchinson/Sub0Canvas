@@ -75,3 +75,17 @@ Test key: **T1** a data extension contributes a scoped page and panel only to it
 ## 9. Not provided
 
 Commands and forms, link health, cross-document anchors, presence, extension script of any kind, and renderers beyond the three above. [planned or out of scope; see [plan.md](plan.md)]
+
+## Requirements
+
+Which rules meet each need of [REQUIREMENTS.md](../../REQUIREMENTS.md); `open` names what is not met. Checked by `tools/trace/`.
+
+| requirement | rules | open |
+|---|---|---|
+| R-EXT-1 | S1, S4a, S28, S29 |  |
+| R-EXT-2 | S1, S3, S31 |  |
+| R-EXT-3 | S9, S12, S13, S21 |  |
+| R-EXT-4 | S16 |  |
+| R-EXT-5 | S19 |  |
+| R-EXT-6 | S30 to S32 |  |
+| R-EXT-7 | S22, S25 | plan P3: no pixel bound |

@@ -39,6 +39,11 @@ and `identityOutline`, `BlockIndex::setIdentityPolicy`, `parseIdentityPolicy`, `
 New module `catalog` (`view_catalog.hpp`); `serve --views DIR [--vouched yes]` answers `saved-view-1`. **Breaking for the Folding Lab only:**
 `tools/view-catalog.mjs` is gone, catalog revisions are 40-digit content ids, and a catalog written before is not read.
 
+## Block ids (2026-12-08)
+
+**Breaking for stored ids:** `snapshot` and `history` seed new block ids with the commit (`kStartRevision` where a replay starts), so their ids differ from
+those given before; the history's anchor resolver re-finds a review anchor by its revision and line, and nothing else stored by id is re-found. A retired id now returns to another file only with a similar body.
+
 ## Event provider pins
 
 **Breaking:** a `canvas-event-provider-1` pin is now the [base64url of the cut](QUERY.md#pins), for live and archived sources alike; the JSON pin an
