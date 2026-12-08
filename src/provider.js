@@ -511,7 +511,8 @@ function createBrowseProvider({ repo = 'self', rev = 'HEAD', backend = 'cli', fe
     function connect() {
         connected ??= control('open').then(async ({ session }) => {
             try {
-                const reply = await control('view.open', { session, repo, pin: info?.revisionId ?? rev, backend });
+                // A commit stays the one first opened; the working tree is opened as the working tree again.
+                const reply = await control('view.open', { session, repo, pin: rev === 'worktree' ? rev : info?.revisionId ?? rev, backend });
                 info = reply.info;
                 return { session, view: reply.view };
             } catch (error) {

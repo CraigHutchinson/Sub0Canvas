@@ -163,6 +163,9 @@ No function, type or behaviour is removed, and output is byte for byte the same.
 * Breaking for a page that imported them: `src/fold-lab-rows.mjs` and `src/fold-lab-actions.mjs` are one classic script, `src/fold-model.js`
   (`window.S0Fold`, or `require`). A page that mounts the shell over a repository source with `fold` loads it before `src/view.js`; `fold` is now
   asked for `structure` and the reader's `requests`, and answers as `sub0canvas fold --request` does.
+* Additive: `view.open` takes `pin: "worktree"` and `BrowseSession::open` the revision `worktree` (`app/worktree_tip.hpp`); `BrowseFile` gains
+  `textId`. `review-1` `inbox` and `list` on the command line place anchors in the working tree, not at `HEAD`. `blockReference` names no revision when
+  given `worktree`.
 * Additive: `command_gate.hpp` (`CommandGate`, `command.receipt@1`, `registerCommandReducers`). A `canvas.edit@1` record no longer carries
   `requestId` or `requestDigest`: the receipt beside it does.
 * Breaking for a build that relied on them: `anchor.hpp` no longer includes `layer.hpp`, `view.hpp` no longer includes `anchor.hpp` and

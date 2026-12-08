@@ -2,9 +2,12 @@
 // line and byte count is known before the source is asked.
 #include "browse_query.hpp"
 #include "sub0canvas/content_id.hpp"
+#include "sub0canvas/revision_index.hpp"
+#include "worktree_tip.hpp"
 #include "sub0platform/testing/check.hpp"
 #include "temp_repo.hpp"
 
+#include <algorithm>
 #include <filesystem>
 #include <format>
 #include <fstream>
@@ -120,6 +123,70 @@ int main(int argc, char** argv)
             (void)fresh.handle(R"({"op":"blocks","path":"a.cpp"})");
             CHECK_HAS(fresh.handle(R"({"op":"info"})"), R"("oidReads":1,"pathReads":0)");
         }
+    }
+    {   // the worktree view: the commit's tree with what is not committed laid over it, read again at each request
+        auto opened = io::BrowseSession::open(repo.path(), "worktree");
+        CHECK(opened.has_value());
+        if (!opened) return finish();
+        io::BrowseQuery live(std::move(*opened), "cli");
+        const std::string clean = std::format(R"("at":{{"revisionId":"{}","worktree":true}})", head);
+        CHECK_HAS(live.handle(R"({"op":"file","path":"a.cpp"})"), clean + std::format(R"(,"path":"a.cpp","revisionId":"{}","textId":"{}")", head, codeId));
+
+        const std::string edited = "int alpha() {\n    return 2;\n}\n";
+        put("a.cpp", edited);
+        put("made/new.txt", "n\n");
+        put("secret.env", "KEY=1\n");
+        std::ofstream(root / ".git" / "info" / "exclude", std::ios::binary) << "secret.env\n";
+        fs::remove(root / "sub" / "b.txt");
+        fs::remove(root / "sub");
+
+        const std::string tree = live.handle(R"({"op":"tree"})");
+        CHECK_HAS(tree, R"({"name":"made","kind":"folder"},{"name":"zed","kind":"folder"},{"name":"a.cpp","kind":"file","textId":")" + contentId(edited) +
+                            R"(","revisionId":"worktree"})");
+        CHECK(!has(tree, R"("name":"sub")") && !has(tree, "secret.env"));
+        CHECK_HAS(live.handle(R"({"op":"tree","path":"made"})"), R"({"name":"new.txt","kind":"file")");
+        CHECK_HAS(live.handle(R"({"op":"file","path":"a.cpp"})"),
+                  std::format(R"("path":"a.cpp","revisionId":"worktree","textId":"{}")", contentId(edited)));
+        CHECK_HAS(live.handle(R"({"op":"file","path":"made/new.txt"})"), R"("text":"n\n")");
+        CHECK_HAS(live.handle(R"({"op":"file","path":"secret.env"})"), R"("code":"not-found")");   // ignored: not part of the view
+        CHECK_HAS(live.handle(R"({"op":"file","path":"sub/b.txt"})"), R"("code":"not-found")");
+        CHECK_HAS(live.handle(std::format(R"({{"op":"file","textId":"{}"}})", codeId)), R"("code":"not-found","field":"textId")");   // gone
+        const std::string blocks = live.handle(R"({"op":"blocks","path":"a.cpp"})");
+        CHECK_HAS(blocks, R"("name":"alpha")");
+        CHECK(!has(blocks.substr(blocks.find("\"reference\"")), head.substr(0, 7)));   // no commit holds these lines
+
+        // a commit moves the view's revision with it
+        CHECK(repo.git("add -A"));
+        CHECK(repo.git("-c user.name=t -c user.email=t@example.test commit --quiet -m two"));
+        const std::string next = repo.out("rev-parse HEAD");
+        CHECK_HAS(live.handle(R"({"op":"blocks","path":"a.cpp"})"), std::format(R"("at":{{"revisionId":"{}","worktree":true}})", next));
+        CHECK_HAS(live.handle(R"({"op":"blocks","path":"a.cpp"})"), next.substr(0, 7));
+    }
+    {   // as a document source: `worktree` is one more revision over `HEAD`, and a block keeps its identity through an uncommitted edit and rename
+        const std::string before = repo.out("rev-parse HEAD");
+        auto tip = app::WorktreeTip::open(repo.path());
+        CHECK(tip != nullptr);
+        if (!tip) return finish();
+        const History clean = tip->history("worktree", {"a.cpp"}, 0);   // nothing uncommitted in this scope
+        CHECK(!clean.commits.empty() && clean.commits.front().info.id == before);
+        put("a.cpp", "// moved down\nint alpha() {\n    return 2;\n}\n");
+        CHECK(tip->refresh());
+        const History history = tip->history("worktree", {"a.cpp"}, 0);
+        CHECK(history.commits.size() >= 2 && history.commits.front().info.id == "worktree");
+        RevisionIndex index(*tip);
+        const auto was = index.named({"a.cpp"}, before, "alpha");
+        const auto now = index.named({"a.cpp"}, "worktree", "alpha");
+        CHECK(was.has_value() && now.has_value() && *was == *now);
+        fs::rename(root / "made" / "new.txt", root / "made" / "renamed.txt");
+        CHECK(tip->refresh());
+        const auto changes = tip->changes(before, "worktree");
+        CHECK(changes.has_value());
+        if (changes)
+            CHECK(std::ranges::any_of(*changes, [](const PathChange& c) {
+                return c.kind == ChangeKind::renamed && c.from == "made/new.txt" && c.path == "made/renamed.txt";
+            }));
+        const auto renamed = tip->read({{"worktree", "made/renamed.txt"}});
+        CHECK(renamed.size() == 1 && renamed.front().text == "n\n");
     }
     return finish();
 }

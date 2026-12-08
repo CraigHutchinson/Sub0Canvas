@@ -65,6 +65,22 @@ the walk. Reports are written to `out/wasm/git-walk.json` with the pinned revisi
 A walk of this repository on 2026-12-07 (Linux, headless Firefox, CLI backend, shell viewer) covered 898 files, 161 folders and 4,636 blocks in
 67 s: root painted at 81 ms, a file at 25 ms p50 and 52 ms p95, a block selection laid out at 7 ms p50 and 24 ms p95.
 
+## The worktree view
+
+`pin: "worktree"` (`index.html?repo=NAME&rev=worktree`) reads the working tree as it is, with `HEAD` under it. `app::WorktreeTip` is that as a document
+source: the commits of `HEAD`, and what is not committed as one more revision, `worktree`, so a block keeps its identity through an uncommitted edit.
+
+* What is in it is what `git status` reports: committed files with their uncommitted changes, and untracked files that are not ignored. An ignored file
+  is not listed and cannot be read. A symbolic link and a nested repository are not documents.
+* Each request reads `HEAD` and the status again, so a commit moves the view with it. The cost is one `git status` of the whole tree per request.
+* `at` is `{"revisionId":<HEAD>,"worktree":true}`. A file that is not what `HEAD` holds carries `revisionId: "worktree"`, and a block reference into it
+  names no commit. A `textId` is the content id of the bytes on disk; a listing names an unchanged file by its committed blob, which differs only where
+  a checkout converts line endings.
+* An uncommitted rename is a rename only when the bytes are the same; otherwise it is a deletion and an addition until it is committed.
+* The page reads each folder and file once: reload it to see later changes.
+
+`sub0canvas snapshot --worktree` and the review commands' anchor placement read the same changes.
+
 ## Squad dogfood and workspace probe
 
 Use the pinned Web Git browser against a named local repository. The walk resolves the alias through the same allowlist as the server and compares

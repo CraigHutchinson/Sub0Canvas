@@ -132,7 +132,6 @@ std::string ServeHost::sessionRequest(Request& r)
         if (r.backend.empty()) r.backend = "cli";
         if (r.backend != "cli" && r.backend != "libgit2") throw Failure{"bad-request", "backend", "cli or libgit2"};
         if (r.pin.empty()) r.pin = "HEAD";
-        if (r.pin == "worktree") throw Failure{"not-available", "pin", "the worktree source is not served yet"};
         auto opened = BrowseSession::open(repo->second, r.pin, r.backend == "libgit2" ? GitAccess::libgit2 : GitAccess::cli);
         if (!opened) throw Failure{"not-available", "pin", "repository, revision or selected Git backend unavailable"};
         const std::string revision(opened->revision());
@@ -140,7 +139,9 @@ std::string ServeHost::sessionRequest(Request& r)
         while (views_.size() >= std::max<std::size_t>(1, options_.maxViews)) views_.pop_back();
         views_.push_front(std::move(view));
         envelope::open(w, kSessionSchema, r);
-        w.key("at").beginObject().kv("revisionId", revision).endObject();
+        w.key("at").beginObject().kv("revisionId", revision);
+        if (r.pin == kWorktreeRevision) w.kvBool("worktree", true);
+        w.endObject();
         w.kv("view", views_.front().id).kvRaw("info", views_.front().query->hello());
         return finish();
     }

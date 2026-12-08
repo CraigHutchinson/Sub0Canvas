@@ -14,7 +14,9 @@
         const fence = '`'.repeat(longest + 1);
         const pad = longest ? ' ' : '';
         const lines = first === last ? `line ${first}` : `lines ${first}-${last}`;
-        const short = revision && /^([0-9a-f]{40}|[0-9a-f]{64})$/i.test(revision) ? revision.slice(0, 12) : revision;
+        // `worktree` is no revision to name: what it holds is committed nowhere.
+        const named = revision === 'worktree' ? '' : revision;
+        const short = named && /^([0-9a-f]{40}|[0-9a-f]{64})$/i.test(named) ? named.slice(0, 12) : named;
         return `${fence}${pad}${address}${pad}${fence} (${lines}${short ? `, rev ${short}` : ''})`;
     }
 

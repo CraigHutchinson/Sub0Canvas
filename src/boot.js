@@ -29,8 +29,8 @@ function openRepository(repo) {
   window.S0View = mount();
   window.addEventListener('pagehide', () => browse.close());
   // The address names the commit that was opened, so a copied link stays on it.
-  browse.open().then(({ revisionId }) => {
-    canvasParams.set('rev', revisionId);
+  browse.open().then(({ revisionId, at }) => {
+    canvasParams.set('rev', at?.worktree ? 'worktree' : revisionId);
     window.history.replaceState(null, '', '?' + canvasParams + window.location.hash);
   }, () => {});
   window.S0View.settled()

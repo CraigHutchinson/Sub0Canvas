@@ -1,11 +1,13 @@
 #pragma once
 
 #include "git_source.hpp"
+#include "worktree_tip.hpp"
 
 #include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <list>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -49,6 +51,7 @@ struct BrowseFile {
     std::string text;
     std::vector<BrowseBlock> blocks;
     std::string language, support;   ///< of a text file that no tree-sitter grammar reads: `support` is "legacy" or "none", else empty
+    std::string textId{};            ///< the content id of the bytes read; empty when they were not
 };
 
 /// Git subprocesses, file lookups and materialized directory entries for the current session.
@@ -56,11 +59,12 @@ struct BrowseStats {
     std::size_t gitCommands, oidReads, pathReads, entriesListed;
 };
 
-/// Read-only access to a local Git revision. Call a session from one thread at a time. Results own their data.
+/// Read-only access to a local Git revision, or to the working tree on top of it. Call a session from one thread at a time. Results own their data.
 class BrowseSession
 {
 public:
-    /// Resolve the revision once. An explicitly selected libgit2 backend must be available.
+    /// Resolve the revision once. The revision `worktree` opens the working tree as it is, with `HEAD` under it (`app::WorktreeTip`): it is read again at
+    /// each `refresh`. An explicitly selected libgit2 backend must be available.
     [[nodiscard]] static std::expected<BrowseSession, BrowseError> open(std::string repo, const std::string& revision,
                                                                        GitAccess access = GitAccess::cli);
     BrowseSession(const BrowseSession&) = delete;
@@ -68,8 +72,16 @@ public:
     BrowseSession(BrowseSession&&) = default;
     BrowseSession& operator=(BrowseSession&&) = default;
 
-    /// The resolved commit. The view is valid until the session is moved or destroyed.
+    /// The resolved commit (of a working tree: its `HEAD`). The view is valid until the next `refresh`.
     [[nodiscard]] std::string_view revision() const { return revision_; }
+    /// Whether this session reads a working tree.
+    [[nodiscard]] bool worktree() const { return static_cast<bool>(tip_); }
+    /// Where the text at `path` comes from: the commit, or `worktree` when it is not what the commit holds.
+    [[nodiscard]] std::string_view revisionOf(std::string_view path) const;
+    /// Takes the working tree as it is now. A commit's session is unchanged. False: the working tree cannot be read.
+    [[nodiscard]] bool refresh();
+    /// The content id of the bytes `file` would read for a listed entry: of a working tree, those on disk now.
+    [[nodiscard]] std::string textIdOf(std::string_view path, const app::GitEntry& entry) const;
     /// Check repository-relative path syntax. The empty path denotes the root folder.
     [[nodiscard]] static bool validPath(std::string_view path);
     /// The largest file whose text and outline are returned.
@@ -99,6 +111,7 @@ private:
     [[nodiscard]] BrowseFile outlined(std::string_view path, FileText text) const;
 
     app::GitSource source_;
+    std::unique_ptr<app::WorktreeTip> tip_;
     std::string revision_;
     std::list<Folder> folders_;
     std::size_t oidReads_ = 0, pathReads_ = 0, entriesListed_ = 0;

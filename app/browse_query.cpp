@@ -57,13 +57,14 @@ std::string BrowseQuery::handle(std::string_view text)
             else if (key == "maxBytes") r.maxBytes = envelope::wholeValue(v, key);
             else if (key == "have") r.have = envelope::stringList(v, key, policy_.maxHave);
             else if (key == "session" || key == "view") (void)envelope::stringValue(v, key);   // how a server found this source
-            else if (key == "revision") throw Failure{"bad-request", key, "the session is pinned to one commit"};
+            else if (key == "revision") throw Failure{"bad-request", key, "a view has one pin: open another to read elsewhere"};
             else return false;
             return true;
         });
         if (r.op.empty()) return refuse({}, r.idJson, {"bad-request", "op", std::format("required; one of {}", kOps)});
         if (policy_.unknownFields == UnknownFields::reject && !r.unknown.empty())
             return refuse(r.op, r.idJson, {"unknown-field", r.unknown.front(), "this server does not know the member (policy: reject)"});
+        if (!session_.refresh()) return refuse(r.op, r.idJson, {"not-available", "view", "the working tree cannot be read"});
         return answer(r);
     } catch (const Failure& f) {
         return refuse(r.op, r.idJson, f);
@@ -90,16 +91,20 @@ const BrowseFile& BrowseQuery::load(const std::string& path, std::string& textId
 {
     const app::GitEntry entry = find(path);
     if (entry.folder) throw Failure{"not-found", "path", std::format("{} is a folder", path)};
-    textId = entry.oid;
+    textId = session_.textIdOf(path, entry);
     if (issued_.size() >= kIssued) issued_.clear();
     issued_.insert_or_assign(entry.oid, path);
-    if (const auto at = std::ranges::find(kept_, path, &std::pair<std::string, BrowseFile>::first); at != kept_.end()) {
+    issued_.insert_or_assign(textId, path);
+    // A reading is kept for as long as it is the same text from the same place.
+    const std::string key = std::format("{}\n{}\n{}", textId, session_.revisionOf(path), path);
+    if (const auto at = std::ranges::find(kept_, key, &std::pair<std::string, BrowseFile>::first); at != kept_.end()) {
         kept_.splice(kept_.begin(), kept_, at);
         return kept_.front().second;
     }
     BrowseFile file = session_.fileAt(path, entry.oid);
     if (file.status == BrowseFileStatus::unavailable) throw Failure{"not-available", "path", "this clone does not hold the file"};
-    kept_.emplace_front(path, std::move(file));
+    textId = file.textId;   // of a working tree, what was read just now
+    kept_.emplace_front(key, std::move(file));
     if (kept_.size() > kKept) kept_.pop_back();
     return kept_.front().second;
 }
@@ -109,7 +114,9 @@ std::string BrowseQuery::answer(const Request& r)
     json::Writer w;
     const auto begin = [&] {
         envelope::open(w, kQuerySchema, r);
-        w.key("at").beginObject().kv("revisionId", session_.revision()).endObject();
+        w.key("at").beginObject().kv("revisionId", session_.revision());
+        if (session_.worktree()) w.kvBool("worktree", true);
+        w.endObject();
     };
     const auto finish = [&] {
         envelope::close(w, r, policy_.unknownFields == UnknownFields::echo);
@@ -155,7 +162,7 @@ std::string BrowseQuery::answer(const Request& r)
                 if (sent >= limit || (sent > 0 && full())) { next = last; break; }
                 w.beginObject().kv("name", at->name).kv("kind", at->folder ? "folder" : "file");
                 if (!at->folder) {
-                    w.kv("textId", at->oid).kv("revisionId", session_.revision());
+                    w.kv("textId", at->oid).kv("revisionId", session_.revisionOf(join(r.path, at->name)));
                     if (issued_.size() >= kIssued) issued_.clear();
                     issued_.insert_or_assign(at->oid, join(r.path, at->name));
                 }
@@ -181,8 +188,10 @@ std::string BrowseQuery::answer(const Request& r)
         }
         std::string textId;
         const BrowseFile& file = load(path, textId);
+        // Asked by content: the text now there must be the one asked for (or the one the listing named it by, where a checkout converts line endings).
+        if (!r.hasPath && r.textId != textId && r.textId != find(path).oid) throw Failure{"not-found", "textId", "that text is gone: ask by path"};
         begin();
-        if (r.hasPath) w.kv("path", path).kv("revisionId", session_.revision());
+        if (r.hasPath) w.kv("path", path).kv("revisionId", session_.revisionOf(path));
         w.kv("textId", textId).kv("bytes", num(file.bytes));
         if (std::ranges::find(r.have, textId) != r.have.end()) w.kvBool("have", true);
         else if (file.status == BrowseFileStatus::binary) w.kvBool("binary", true);

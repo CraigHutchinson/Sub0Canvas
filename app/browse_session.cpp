@@ -24,11 +24,40 @@ BrowseSession::BrowseSession(app::GitSource source, std::string revision)
 
 std::expected<BrowseSession, BrowseError> BrowseSession::open(std::string repo, const std::string& revision, GitAccess access)
 {
-    app::GitSource source(std::move(repo), access);
+    app::GitSource source(repo, access);
     if (access == GitAccess::libgit2 && !source.hasNativeAccess()) return std::unexpected(BrowseError::openUnavailable);
+    if (revision == kWorktreeRevision) {
+        auto tip = app::WorktreeTip::open(repo, access);
+        if (!tip) return std::unexpected(BrowseError::openUnavailable);
+        BrowseSession session(std::move(source), tip->head());
+        session.tip_ = std::move(tip);
+        return session;
+    }
     auto resolved = source.resolve(revision);
     if (!resolved) return std::unexpected(BrowseError::openUnavailable);
     return BrowseSession(std::move(source), std::move(*resolved));
+}
+
+std::string_view BrowseSession::revisionOf(std::string_view path) const
+{
+    if (tip_ && tip_->changed(path)) return kWorktreeRevision;
+    return revision_;
+}
+
+bool BrowseSession::refresh()
+{
+    if (!tip_) return true;
+    folders_.clear();
+    const bool read = tip_->refresh();
+    revision_ = tip_->head();
+    return read;
+}
+
+std::string BrowseSession::textIdOf(std::string_view path, const app::GitEntry& entry) const
+{
+    if (!tip_) return entry.oid;
+    const FileText now = tip_->text(path);
+    return now.presence == Presence::present ? contentId(now.text) : std::string{};
 }
 
 bool BrowseSession::validPath(std::string_view path)
@@ -58,7 +87,7 @@ std::expected<std::span<const app::GitEntry>, BrowseError> BrowseSession::entrie
     if (!validPath(path)) return std::unexpected(BrowseError::invalidPath);
     auto* folder = cachedFolder(path);
     if (!folder) {
-        auto found = source_.children(revision_, std::string(path));
+        auto found = tip_ ? tip_->children(std::string(path)) : source_.children(revision_, std::string(path));
         if (!found) return std::unexpected(BrowseError::folderUnavailable);
         entriesListed_ += found->size();
         folders_.emplace_front(std::string(path), std::move(*found));
@@ -105,7 +134,13 @@ std::expected<BrowseFile, BrowseError> BrowseSession::file(std::string_view path
     const auto folder = slash == path.npos ? std::string_view{} : path.substr(0, slash);
     const auto name = slash == path.npos ? path : path.substr(slash + 1);
     FileText text;
-    if (const auto* cached = cachedFolder(folder)) {
+    if (tip_) {
+        // Only a listed file is read: the directory also holds ignored ones.
+        if (const auto listed = entries(folder)) {
+            const auto entry = std::ranges::lower_bound(*listed, name, {}, &app::GitEntry::name);
+            if (entry != listed->end() && entry->name == name && !entry->folder) text = tip_->text(path);
+        }
+    } else if (const auto* cached = cachedFolder(folder)) {
         const auto& entries = cached->entries;
         const auto entry = std::ranges::lower_bound(entries, name, {}, &app::GitEntry::name);
         if (entry != entries.end() && entry->name == name && !entry->folder) {
@@ -123,7 +158,9 @@ std::expected<BrowseFile, BrowseError> BrowseSession::file(std::string_view path
 BrowseFile BrowseSession::fileAt(std::string_view path, const std::string& oid)
 {
     ++oidReads_;
-    return outlined(path, source_.blob(oid));
+    auto result = outlined(path, tip_ ? tip_->text(path) : source_.blob(oid));
+    if (!tip_ && result.status != BrowseFileStatus::unavailable) result.textId = oid;
+    return result;
 }
 
 BrowseFile BrowseSession::outlined(std::string_view path, FileText text) const
@@ -132,6 +169,7 @@ BrowseFile BrowseSession::outlined(std::string_view path, FileText text) const
     result.path = path;
     result.bytes = text.text.size();
     if (text.presence != Presence::present) return result;
+    result.textId = contentId(text.text);
     if (result.bytes > kMaxFileBytes) {
         result.status = BrowseFileStatus::oversized;
     } else if (text.text.contains('\0') || !simdjson::validate_utf8(text.text)) {
@@ -150,7 +188,7 @@ BrowseFile BrowseSession::outlined(std::string_view path, FileText text) const
         const auto targets = defaultLanguages().outline(result.path, result.text, OutlineDetail::foldTargets);
         const auto scopes = foldScopes(targets, result.text);
         const auto referenceTo = [&](std::string_view name, int first, int last) {
-            return blockReference(result.path, blockTarget(scopes, name, first, last), first, last, revision_);
+            return blockReference(result.path, blockTarget(scopes, name, first, last), first, last, revisionOf(result.path));
         };
         for (const Block* block : blocks)
             result.blocks.push_back({block->id, std::string(block->name), std::string(block->signature), block->first, block->last,
@@ -176,7 +214,7 @@ BrowseFile BrowseSession::outlined(std::string_view path, FileText text) const
 
 BrowseStats BrowseSession::stats() const
 {
-    return {source_.commands().size(), oidReads_, pathReads_, entriesListed_};
+    return {source_.commands().size() + (tip_ ? tip_->commands() : 0), oidReads_, pathReads_, entriesListed_};
 }
 
 }  // namespace sub0canvas::io
