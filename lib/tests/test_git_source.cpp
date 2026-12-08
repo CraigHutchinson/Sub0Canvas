@@ -274,6 +274,15 @@ int main(int argc, char** argv)
     CHECK(kept && kept->starts_with(contentId(large)));
     CHECK(!app::runGit(repo.string(), {"rev-parse", std::string("HE\0AD", 5)}));
     CHECK(!app::runGit(repo.string(), {"no-such-command"}));
+    CHECK(!app::runGit("", {"rev-parse", "HEAD"}));
+    // The last value given for a variable is the child's, over the runner's own settings too.
+    const auto named = app::runGit(repo.string(), {"var", "GIT_AUTHOR_IDENT"}, {},
+                                   {{"GIT_AUTHOR_NAME", "First"}, {"GIT_AUTHOR_NAME", "Second"}, {"GIT_AUTHOR_EMAIL", "a@example.test"}});
+    CHECK(named && named->starts_with("Second <a@example.test>"));
+    // A file's name is not a revision, and a request is one line.
+    CHECK(strange.history("a.cpp", {}, 0).commits.empty());
+    CHECK(!strange.subject("a.cpp"));
+    CHECK(!app::catFileBatch(repo.string(), {"HEAD:a.cpp\nHEAD:b.cpp"}));
     ::removeTree(repo);
     CHECK(!fs::exists(repo));
     return finish();

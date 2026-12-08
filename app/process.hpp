@@ -21,6 +21,8 @@ struct ProcessSpec
 
 /// What the child wrote to standard output (its standard error is this process's), or nullopt when it could not be started, did not exit with 0, or an
 /// argument or variable holds a NUL, which a process cannot be given.
+/// On Windows, other code in this process that starts a child inheriting every handle while this runs would hold the pipes open, and the answer would wait
+/// for that child too.
 [[nodiscard]] std::optional<std::string> runProcess(const ProcessSpec& spec);
 
 }  // namespace sub0canvas::app

@@ -41,7 +41,10 @@ bool revisionName(const std::string& value)
 std::expected<std::vector<FileText>, std::string> catFileBatch(const std::string& repo, const std::vector<std::string>& names)
 {
     std::string requests;
-    for (const auto& name : names) requests += name + "\n";
+    for (const auto& name : names) {
+        if (name.find_first_of("\r\n") != std::string::npos) return std::unexpected("git cat-file: a name holds a line break");
+        requests += name + "\n";
+    }
     const auto raw = runGit(repo, {"cat-file", "--batch"}, requests);
     if (!raw) return std::unexpected("git cat-file failed");
     auto parsed = gp::parseCatFileBatch(*raw, names.size());
@@ -61,6 +64,7 @@ std::optional<std::string> runGit(const std::string& repo, const std::vector<std
 {
     // The rename limit is git's maximum: above git's default of 1000 files a large commit silently skips rename detection and every moved file looks
     // like a delete plus an add, which breaks block identity across the move.
+    if (repo.empty()) return std::nullopt;   // `-C ""` would work on whatever holds this process's directory
     ProcessSpec spec{.arguments = {"git", "-C", repo, "-c", "diff.renameLimit=32767"}, .input = input, .set = {}, .unset = {}};
     spec.arguments.insert(spec.arguments.end(), args.begin(), args.end());
     // `repo` alone says which repository: a git hook, or a tool run from one, exports GIT_DIR and friends, which would win over `-C` and send a ref write
@@ -294,7 +298,8 @@ History GitSource::history(const std::string& to, const Scope& scope, std::size_
         args.insert(args.end(), {"--name-status", "-z", std::format("--format={}", gp::kLogFormat)});
         if (limit != 0) args.insert(args.end(), {"-n", std::to_string(limit)});
         args.push_back(to);
-        append(args, pathspecArgs(scope));
+        if (scope.empty()) args.push_back("--");   // `to` is a revision, never a file of that name
+        else append(args, pathspecArgs(scope));
         return args;
     };
     // Rename and copy detection need both blobs: where one is missing (a partial clone) git fails, and the history is asked again without it, so that a
@@ -316,8 +321,8 @@ History GitSource::history(const std::string& to, const Scope& scope, std::size_
 std::optional<std::vector<PathChange>> GitSource::changes(const std::string& parent, const std::string& revision) const
 {
     if (!revisionName(parent) || !revisionName(revision)) return std::nullopt;
-    auto raw = run({"diff-tree", "-r", "-M", "-C", "--name-status", "-z", parent, revision});
-    if (!raw) raw = run({"diff-tree", "-r", "--no-renames", "--name-status", "-z", parent, revision});
+    auto raw = run({"diff-tree", "-r", "-M", "-C", "--name-status", "-z", parent, revision, "--"});
+    if (!raw) raw = run({"diff-tree", "-r", "--no-renames", "--name-status", "-z", parent, revision, "--"});
     if (!raw) return std::nullopt;
     auto parsed = gp::parseNameStatus(*raw);
     if (!parsed) return std::nullopt;
@@ -383,7 +388,7 @@ Listing GitSource::list(const std::string& revision, const Scope& scope) const
 std::optional<std::string> GitSource::subject(const std::string& revision) const
 {
     if (!revisionName(revision)) return std::nullopt;
-    auto raw = run({"show", "-s", "--format=%s", revision});
+    auto raw = run({"show", "-s", "--format=%s", revision, "--"});
     if (!raw) return std::nullopt;
     while (!raw->empty() && (raw->back() == '\n' || raw->back() == '\r')) raw->pop_back();
     return raw;

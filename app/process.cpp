@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <functional>
 
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -30,6 +31,13 @@ namespace sub0canvas::app {
 namespace {
 
 constexpr std::size_t kChunk = 65536;
+
+/// Whether a later entry of `set` gives the same variable again: the last value given is the one the child gets.
+template<class Same>
+bool givenAgain(const EnvironmentValues& set, std::size_t at, Same same)
+{
+    return std::any_of(set.begin() + static_cast<std::ptrdiff_t>(at) + 1, set.end(), [&](const auto& later) { return same(later.first, set[at].first); });
+}
 
 bool holdsNul(const std::string& s) { return s.find('\0') != std::string::npos; }
 
@@ -100,21 +108,31 @@ std::wstring environmentOf(const ProcessSpec& spec)
         }
         FreeEnvironmentStringsW(held);
     }
-    for (const auto& [name, value] : spec.set) block.append(wide(name)).append(L"=").append(wide(value)).push_back(L'\0');
+    for (std::size_t i = 0; i < spec.set.size(); ++i) {
+        if (givenAgain(spec.set, i, [](const std::string& a, const std::string& b) { return sameName(wide(a), wide(b)); })) continue;
+        block.append(wide(spec.set[i].first)).append(L"=").append(wide(spec.set[i].second)).push_back(L'\0');
+    }
     block.push_back(L'\0');
     return block;
 }
 
-/// The program on `PATH` alone: `CreateProcessW` would look in the current directory first.
+/// The program on `PATH` alone: `CreateProcessW` would look in the current directory first. An entry may be written in quotes, which are not its name.
 std::wstring programPath(const std::wstring& name)
 {
     std::wstring path(GetEnvironmentVariableW(L"PATH", nullptr, 0), L'\0');
     if (path.empty()) return {};
     path.resize(GetEnvironmentVariableW(L"PATH", path.data(), static_cast<DWORD>(path.size())));
     std::wstring found(32768, L'\0');
-    const DWORD size = SearchPathW(path.c_str(), name.c_str(), L".exe", static_cast<DWORD>(found.size()), found.data(), nullptr);
-    found.resize(size < found.size() ? size : 0);
-    return found;
+    for (std::size_t from = 0; from < path.size();) {
+        const std::size_t to = std::min(path.find(L';', from), path.size());
+        std::wstring folder = path.substr(from, to - from);
+        std::erase(folder, L'"');
+        from = to + 1;
+        if (folder.empty()) continue;
+        const DWORD size = SearchPathW(folder.c_str(), name.c_str(), L".exe", static_cast<DWORD>(found.size()), found.data(), nullptr);
+        if (size > 0 && size < found.size()) return found.substr(0, size);
+    }
+    return {};
 }
 
 /// A pipe whose `childs` end alone a child may inherit.
@@ -172,6 +190,19 @@ std::optional<std::string> run(const ProcessSpec& spec)
     std::string answer;
     {
         std::jthread writer;
+        // Left early (no memory for the answer), the child is ended before the writer is joined: both could otherwise wait on a full pipe.
+        struct End
+        {
+            Handle& output;
+            HANDLE child;
+            bool read = false;
+            ~End()
+            {
+                if (read) return;
+                output.reset();
+                TerminateProcess(child, 1);
+            }
+        };
         if (!spec.input.empty())
             writer = std::jthread([&] {
                 for (std::string_view left = spec.input; !left.empty();) {
@@ -181,8 +212,10 @@ std::optional<std::string> run(const ProcessSpec& spec)
                 }
                 toChild.reset();
             });
+        End end{fromChild, process.at};
         char buffer[kChunk];
         for (DWORD got = 0; ReadFile(fromChild.at, buffer, sizeof buffer, &got, nullptr) && got > 0;) answer.append(buffer, got);
+        end.read = true;
         fromChild.reset();
     }
     DWORD code = 1;
@@ -284,7 +317,8 @@ std::vector<std::string> environmentOf(const ProcessSpec& spec)
         const std::string_view line(*entry);
         if (!changed(line.substr(0, line.find('=')))) out.emplace_back(line);
     }
-    for (const auto& [name, value] : spec.set) out.push_back(name + "=" + value);
+    for (std::size_t i = 0; i < spec.set.size(); ++i)
+        if (!givenAgain(spec.set, i, std::equal_to<std::string>{})) out.push_back(spec.set[i].first + "=" + spec.set[i].second);
     return out;
 }
 
@@ -321,7 +355,10 @@ std::optional<std::string> run(const ProcessSpec& spec)
     sigset_t defaults;
     ::sigemptyset(&defaults);
     ::sigaddset(&defaults, SIGPIPE);   // a host that ignores it would have its children ignore it too
-    ready = ready && ::posix_spawnattr_setsigdefault(&attributes, &defaults) == 0 && ::posix_spawnattr_setflags(&attributes, POSIX_SPAWN_SETSIGDEF) == 0;
+    sigset_t blocked;
+    ::sigemptyset(&blocked);   // nor does a thread's blocked set pass to the child
+    ready = ready && ::posix_spawnattr_setsigdefault(&attributes, &defaults) == 0 && ::posix_spawnattr_setsigmask(&attributes, &blocked) == 0
+         && ::posix_spawnattr_setflags(&attributes, POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK) == 0;
     pid_t child = -1;
     const bool started = ready && ::posix_spawnp(&child, argv.front(), &actions, &attributes, argv.data(), envp.data()) == 0;
     ::posix_spawnattr_destroy(&attributes);
@@ -330,15 +367,28 @@ std::optional<std::string> run(const ProcessSpec& spec)
     childIn.reset();
     childOut.reset();
 
+    // Waited for however this is left, an exception for want of memory included.
+    struct Reaped
+    {
+        pid_t child;
+        Descriptor &input, &output;
+        int status = 0;
+        pid_t waited = 0;
+        void wait()
+        {
+            input.reset();
+            output.reset();   // before waiting: a child still writing must see its reader gone
+            do waited = ::waitpid(child, &status, 0);
+            while (waited < 0 && errno == EINTR);
+        }
+        ~Reaped() { if (waited == 0) wait(); }
+    } reaped{child, toChild, fromChild};
+
     std::string answer;
     const bool exchanged = exchange(toChild, fromChild, spec.input, answer);
-    toChild.reset();
-    fromChild.reset();   // before waiting: a child still writing must see its reader gone
-    int status = 0;
-    pid_t waited;
-    do waited = ::waitpid(child, &status, 0);
-    while (waited < 0 && errno == EINTR);
-    if (!exchanged || waited != child || !WIFEXITED(status) || WEXITSTATUS(status) != 0) return std::nullopt;
+    reaped.wait();
+    const int status = reaped.status;
+    if (!exchanged || reaped.waited != child || !WIFEXITED(status) || WEXITSTATUS(status) != 0) return std::nullopt;
     return answer;
 }
 
