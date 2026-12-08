@@ -6,6 +6,7 @@
 // SCOPE is one or more files or directories (a view is scoped, never the whole repository). Writes one JSON object to stdout: the revision, whether the history is
 // cut (a shallow clone), every (revision, path) git could not supply, the replay's counters, the git commands run, and for each --name the ids of the blocks of
 // that name at REV with their events, each event beside its revision and that commit's subject. `--blocks` lists the live blocks at REV.
+#include "document_config.hpp"
 #include "cli_util.hpp"
 #include "git_source.hpp"
 
@@ -86,10 +87,13 @@ int historyCommand(int argc, char** argv)
     options.checkpointEvery = o.checkpoint;
     options.maxRevisions = o.max;
     options.followRenames = o.follow;
-    RevisionIndex index(source, options);
 
     const auto revision = source.resolve(o.rev);
     if (!revision) fail("no commit named " + o.rev);
+    auto config = documentConfigAt(o.repo, *revision);
+    if (!config.error.empty()) fail(std::string(kDocumentConfigPath) + ": " + config.error);
+    options.identity = std::move(config.identity);
+    RevisionIndex index(source, options);
     const auto state = index.at(o.scope, *revision);
     if (!state) fail(state.error());
     if (o.native) {

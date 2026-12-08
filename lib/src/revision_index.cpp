@@ -127,6 +127,7 @@ RevisionIndex::Line& RevisionIndex::buildLine(const Scope& scope, const std::str
 
     line.frontier = std::make_shared<State>();
     if (options_.languages) line.frontier->view.index = BlockIndex(options_.languages);
+    static_cast<void>(line.frontier->view.index.setIdentityPolicy(options_.identity));
     line.frontier->view.historyCut = line.cut;
     line.frontier->view.revision = line.baseRevision;
     applyBaseline(line, *line.frontier);

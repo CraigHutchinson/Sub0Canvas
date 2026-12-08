@@ -1,5 +1,7 @@
 #include "git_ref_document.hpp"
 
+#include "document_config.hpp"
+
 #include "git_source.hpp"
 #include "temp_file.hpp"
 
@@ -24,25 +26,6 @@ std::string trimmed(std::string s)
 {
     while (!s.empty() && (s.back() == '\n' || s.back() == '\r' || s.back() == ' ')) s.pop_back();
     return s;
-}
-
-/// `document` in the committed `.sub0canvas/config.json`; empty when there is none.
-std::string committedDocument(const std::string& repo)
-{
-    const auto listed = runGit(repo, "ls-tree --name-only HEAD -- .sub0canvas/config.json");
-    if (!listed || trimmed(*listed).empty()) return {};
-    const auto text = runGit(repo, "cat-file blob HEAD:.sub0canvas/config.json");
-    if (!text) return {};
-    std::string name;
-    try {
-        json::withObject(*text, [&](simdjson::ondemand::object& obj) {
-            for (auto f : obj)
-                if (json::keyOf(f) == "document") name = json::toString(f.value());
-        });
-    } catch (const simdjson::simdjson_error&) {
-        return {};
-    }
-    return name;
 }
 
 /// Takes `path`, waiting up to `wait` while another process holds it.
@@ -93,7 +76,7 @@ std::expected<GitRefDocument, std::string> GitRefDocument::open(const std::strin
 {
     auto common = gitCommonDir(repo);
     if (!common) return std::unexpected(common.error());
-    if (name.empty()) name = committedDocument(repo);
+    if (name.empty()) name = documentConfigAt(repo, "HEAD").document;
     if (name.empty()) name = "main";
     const std::string encoded = encodeRefName(name);
     json::Writer meta;

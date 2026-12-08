@@ -1,3 +1,4 @@
+#include "document_config.hpp"
 #include "browse_session.hpp"
 
 #include "sub0canvas/outline.hpp"
@@ -31,11 +32,14 @@ std::expected<BrowseSession, BrowseError> BrowseSession::open(std::string repo, 
         if (!tip) return std::unexpected(BrowseError::openUnavailable);
         BrowseSession session(std::move(source), tip->head());
         session.tip_ = std::move(tip);
+        session.readIdentity();
         return session;
     }
     auto resolved = source.resolve(revision);
     if (!resolved) return std::unexpected(BrowseError::openUnavailable);
-    return BrowseSession(std::move(source), std::move(*resolved));
+    BrowseSession session(std::move(source), std::move(*resolved));
+    session.readIdentity();
+    return session;
 }
 
 std::string_view BrowseSession::revisionOf(std::string_view path) const
@@ -50,6 +54,7 @@ bool BrowseSession::refresh()
     folders_.clear();
     const bool read = tip_->refresh();
     revision_ = tip_->head();
+    readIdentity();
     return read;
 }
 
@@ -163,6 +168,19 @@ BrowseFile BrowseSession::fileAt(std::string_view path, const std::string& oid)
     return result;
 }
 
+void BrowseSession::readIdentity()
+{
+    const std::string path{app::kDocumentConfigPath};
+    FileText file;
+    if (tip_) file = tip_->text(path);
+    else {
+        const std::vector<FileRef> wanted{FileRef{revision_, path}};
+        auto read = source_.read(wanted);
+        if (!read.empty()) file = std::move(read.front());
+    }
+    identity_ = file.presence == Presence::present ? app::parseDocumentConfig(file.text).identity : IdentityPolicy{};
+}
+
 BrowseFile BrowseSession::outlined(std::string_view path, FileText text) const
 {
     BrowseFile result;
@@ -178,6 +196,7 @@ BrowseFile BrowseSession::outlined(std::string_view path, FileText text) const
         result.status = BrowseFileStatus::text;
         result.text = std::move(text.text);
         BlockIndex index;
+        static_cast<void>(index.setIdentityPolicy(identity_));
         index.update(result.path, result.text);
         const auto blocks = index.blocks(result.path);
         if (const auto outliner = index.outlinerOf(result.path); outliner && outliner->support != OutlineSupport::tree) {

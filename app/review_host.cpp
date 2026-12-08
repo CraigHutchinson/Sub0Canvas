@@ -1,3 +1,4 @@
+#include "document_config.hpp"
 #include "review_host.hpp"
 
 #include "git_ref_document.hpp"
@@ -25,12 +26,20 @@ std::string trimmedRight(std::string s)
     return s;
 }
 
+/// A replay under the identity policy committed at `revision`.
+RevisionIndex::Options identityOf(const std::string& repo, const std::string& revision)
+{
+    RevisionIndex::Options options;
+    options.identity = documentConfigAt(repo, revision).identity;
+    return options;
+}
+
 /// The innermost block holding `line` at `revision`, by the identity the revision index gives it (it replays the file's own history), so a `blocks`
 /// subscription matches. Empty when no block holds the line or the history cannot be read: the anchor still places by its quote.
 std::string blockAt(const std::string& repo, const std::string& revision, const std::string& path, int line)
 {
     const GitSource source(repo);
-    RevisionIndex index(source);
+    RevisionIndex index(source, identityOf(repo, revision));
     const auto state = index.at({path}, revision);
     if (!state) return {};
     const Block* innermost = nullptr;
@@ -52,7 +61,7 @@ public:
             tip_ = WorktreeTip::open(repo_);
             if (!tip_) bare_.emplace(repo_);
             source_ = tip_ ? static_cast<const DocumentSource*>(tip_.get()) : &*bare_;
-            index_.emplace(*source_);
+            index_.emplace(*source_, identityOf(repo_, "HEAD"));
         }
         auto& file = files_[anchor.path];
         if (!file) file = std::make_unique<File>(*index_, *source_, anchor.path, tip_ ? std::string(kWorktreeRevision) : std::string("HEAD"));

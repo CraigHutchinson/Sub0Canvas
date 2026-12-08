@@ -77,6 +77,7 @@ public:
         std::size_t maxRevisions = 0;       ///< replay at most this many revisions back from the head (0: all); older ones form the baseline
         bool followRenames = true;          ///< chase a file added by a rename back to its old name (asks the source for the revision's whole diff)
         std::shared_ptr<const Languages> languages;  ///< a fixed registry for each replay and checkpoint (null uses the defaults)
+        IdentityPolicy identity;            ///< which kinds of block carry identity, for each replay and checkpoint (one the registry refuses is ignored)
     };
 
     template <class T> using Result = std::expected<T, std::string>;   ///< an error is a caller's mistake (an unresolvable revision), never a missing object
