@@ -84,5 +84,7 @@ struct Runaway
 /// Whether a C-like source file ends inside a block: its braces (outside strings, characters and comments) are still open at its end, as in a
 /// file cut off part way through a function (T0 half-written). Python is never judged: indentation cannot show it.
 [[nodiscard]] bool endsInsideBlock(std::string_view text);
+/// `endsInsideBlock` for the file at `path`: false for Python, chosen by the language the registry detects.
+[[nodiscard]] bool endsInsideBlock(std::string_view path, std::string_view text);
 
 }  // namespace sub0canvas
