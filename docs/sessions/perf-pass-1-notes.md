@@ -86,6 +86,8 @@ are against the first reading of the reference; in the build after round 3 the s
 
 Rows `roofline ...` and `git kept-open reader ...`: copying 64 MiB 4.4 ms (15 GB/s), searching it for a byte 1.3 ms (53 GB/s), a 1 KiB message each way over
 loopback 11 us, one blob from a `git cat-file --batch` left running 13 us.
+An update: a poll that finds one new event answers in 658 B, of which the event itself is 382 B (metrics `query viewer store poll, one new event: ...`),
+a ratio of 1.7; the rest is the envelope and the frontier, which a reader needs to ask again: nothing to work.
 
 ## Next target: git is started for every question
 
