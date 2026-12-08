@@ -453,8 +453,7 @@ function createHttpProvider(url, { schema, members, fetch: request = globalThis.
 }
 
 // ---- a pinned repository, read on demand (docs/QUERY.md section 10) ------------------------------------------------------------------------------
-// A repository source answers `open()` with `{revisionId}` and the paged operations `tree({path, cursor})`, `file({path, offset})` and
-// `blocks({path, cursor})`; `close()` is optional, and so is `fold({path, text, level, requests})`, one file folded as `sub0canvas fold --request` does.
+// The functions a repository source supplies: docs/clean/provider-seam/spec.md section 5.
 
 // What the shell reads of one: every page of a folder or a file, and each text once by its content id. A working tree may change while a file is read:
 // a reply that names another content id starts the file again, so a text and its blocks are always of one version.

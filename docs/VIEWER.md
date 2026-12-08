@@ -21,18 +21,12 @@ code rows, inspector history, folder folds, scroll, and the focused search input
 
 ## The provider
 
-The shell's provider option reads a manifest, exact snapshots, and completed changes. It exposes connection state and retries with the last
-committed Fabric frontier. A document version is independent of its turn number. The reader applies event pages only after the final frontier
-and every required snapshot have arrived. A gone page is retried from the same frontier. A gone frontier can be recovered from a new
-snapshot manifest that supplies a consistent frontier. Opening a local folder or bundle and destroying the viewer stop the live reader.
+What a source supplies, what the page checks and what a refusal does are in the [provider seam](clean/provider-seam/README.md).
 
-A loopback test exercises the [shared request envelope](https://github.com/CraigHutchinson/Sub0Fabric/blob/main/docs/CONTRACTS.md#7-the-request-envelope)
-with a fixture schema. The host supplies the endpoint and schema. The reader treats the serialized `frontier-1` as opaque and preserves
-large Lamport values byte for byte. The wire fields are provisional until Fabric's W4 transport.
-An endpoint must supply the complete set of visible document versions when it changes and return policy-filtered store cuts.
-The native provider sends QueryServer event pages from a verified archive or a completed cut of a managed directory root.
-Browser requests cannot override the store's hidden-tag policy. A cut that changes while paging makes the reader retry from its original
-frontier. The event panel replaces its previous batch when the new cut arrives. Scoped layers reconcile with each completed cut. Source publications retain their independent identity. See the [native receiving path](QUERY.md#live-scoped-event-provider) for setup and the reader boundary.
+The [shared request envelope](https://github.com/CraigHutchinson/Sub0Fabric/blob/main/docs/CONTRACTS.md#7-the-request-envelope) is exercised by a loopback test
+with a fixture schema; the wire fields are provisional until Fabric's W4 transport. An endpoint returns policy-filtered store cuts. The native provider sends
+QueryServer event pages from a verified archive or a completed cut of a managed directory root, and browser requests cannot override the store's hidden-tag
+policy. The event panel replaces its previous batch when a new cut arrives. See the [native receiving path](QUERY.md#live-scoped-event-provider) for setup.
 
 The [scoped layer cut](QUERY.md#scoped-document-layers) identifies the authorized layers independently of the immutable source publication.
 The native viewer fixture changes an item without publishing new source, then revokes it while pinned. Archive and offline replay use the same scoped
@@ -43,14 +37,11 @@ displaying the view. A verified archive pin also identifies its event frontier.
 
 ## Growing text and saved transcripts
 
-A provider of growing text adds complete visible feed declarations to the manifest and completed changes. Each `text@1` feed has a stable key
-and a label. The reader asks for the next UTF-8 byte offset of each channel independently and appends only complete replies for the requested key.
-A provider that has shed earlier bytes supplies an explicit cut and the offset of the first retained byte. The panel marks the omitted range,
-keeps the reader's held scroll, and offers the durable item when its matching document, layer, and key arrive. A completed stream can stop polling
-before that item arrives. Revoking a declaration or refusing access discards that live text. An offline interval keeps the reader's last
-confirmed offsets and reports that the feed is unavailable. The local native provider reads
-[append-only text channels](QUERY.md#live-text-channels) and applies the store's hidden-tag rules. The [saved transcript handoff](QUERY.md#saved-transcripts) resolves an authorized control
-item to its captured text in both live and archived stores. Offline export includes visible saved transcripts from the same archive. Nothing writes captured text into this binding yet.
+How feeds are declared, read and refused is in the provider seam's [spec](clean/provider-seam/spec.md#3-feeds-and-transcripts). The panel marks an omitted
+range, keeps the reader's held scroll, and offers the durable item when its matching document, layer and key arrive. The local native provider reads
+[append-only text channels](QUERY.md#live-text-channels) and applies the store's hidden-tag rules. The [saved transcript handoff](QUERY.md#saved-transcripts)
+resolves an authorized control item to its captured text in both live and archived stores. Offline export includes visible saved transcripts from the same
+archive. Nothing writes captured text into this binding yet.
 
 ## Follow, hold and pin
 

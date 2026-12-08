@@ -32,10 +32,10 @@ Not read: `tools/serve.mjs` and the C++ providers (the server's half), `src/save
 
 ## 4. Removal ledger
 
-Once the block is accepted:
+Carried out:
 
 | old text | replaced by |
 |---|---|
-| `docs/VIEWER.md` "The provider", first two paragraphs | a link to the spec |
+| `docs/VIEWER.md` "The provider": the reader's rules | a link to the block; what the native server and the event panel do stays |
 | `docs/VIEWER.md` "Growing text and saved transcripts": the feed rules | a link to spec section 3; what the panel shows stays for the viewer shell |
-| the comment above `createRepositoryReader`'s section that lists the source's shape (`src/provider.js`) | a link to spec section 5 |
+| the comment in `src/provider.js` listing a repository source's functions | a link to spec section 5 |
