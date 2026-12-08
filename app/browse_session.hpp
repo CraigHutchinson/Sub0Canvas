@@ -55,7 +55,7 @@ struct BrowseFile {
     std::string textId{};            ///< the content id of the bytes read; empty when they were not
 };
 
-/// Git subprocesses, file lookups and materialized directory entries for the current session.
+/// Questions put to git, file lookups and materialized directory entries for the current session.
 struct BrowseStats {
     std::size_t gitCommands, oidReads, pathReads, entriesListed;
 };
@@ -113,6 +113,8 @@ private:
     BrowseSession(app::GitSource source, std::string revision);
     [[nodiscard]] Folder* cachedFolder(std::string_view path);
     [[nodiscard]] BrowseFile outlined(std::string_view path, FileText text, std::string_view knownId = {}) const;
+    /// `outlined` of a blob git was asked for within `kMaxFileBytes`.
+    [[nodiscard]] BrowseFile committed(std::string_view path, app::BoundedText read) const;
 
     void readIdentity();
 

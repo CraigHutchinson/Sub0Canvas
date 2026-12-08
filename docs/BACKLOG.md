@@ -174,6 +174,20 @@ update must change. The best result so far is a fallback, recorded as one, where
 * After the third, run the full timing tier against the first baseline, name every row that moved, and have an Opus review check the three tables before the
   owner signs the backbone off.
 
+## After the backbone: history, commits and pull requests in the viewer (owner, 2026-12-08)
+
+How the viewer presents git history, commits and GitHub pull requests. Not started, and not before the backbone is complete. The first step is a design,
+planned or reviewed by a strong model, then the slices it names.
+
+* **Asynchronous, per file, on demand:** a file is shown first; its history and its pull requests arrive after, and only for what is opened. Nothing waits for
+  a whole repository's history.
+* **Entry points to weigh:** starting from the open or recent pull requests, besides starting from the tree.
+* **Dogfood source:** this repository and its own pull requests (public, so nothing private is involved).
+* **Already designed:** where commits and pull requests come from, in tiers, with local git first and a forge login only when approved
+  ([ADAPTERS.md](ADAPTERS.md)). The design builds the presentation on that, and says what `query-1` gains for it.
+* **To settle in the design:** `serve` answers one request at a time ([QUERY.md](QUERY.md)), so a slow history or forge request would hold the quick ones;
+  asking GitHub uses the machine's login, which is the owner's to approve.
+
 ## The viewer and its server: what is left
 
 The Canvas shell is the one Web viewer ([VIEWER.md](VIEWER.md)) and one `sub0canvas serve` answers browsing, folding, events, commands, presence and saved
@@ -290,7 +304,6 @@ own piece of work, none waiting for the owner unless it says so:
 
 Not done, and each its own change.
 
-* **A committed file past what can be shown** is read whole from git before it is refused (a working tree's is not read).
 * **`src/view.js`** is over 2,000 lines; split it by pane ([block map](clean/BLOCK_MAP.md) D12).
 * **Needs another repository:** 18 (Sub0Perf), listing `FileLog`'s batch append in Sub0Fabric's contract section 8, and a Sub0Platform release holding the
   process runner, so that its pin can be a tag again ([DECISIONS.md](DECISIONS.md) section 9).

@@ -285,14 +285,18 @@ cmake --build --preset libgit2 --target Sub0Canvas_Bench
 build/libgit2/Sub0Canvas_Bench --filter "git "
 ```
 
-First reading (Linux, GCC 15.2, repository in `/tmp`, microseconds; "direct" is a hand-written libgit2 call, for what the app asks the command line only):
+The command line keeps one `git cat-file --batch` running per source for objects, folders and revision names (`app/git_reader.hpp`, A21); its first question
+still costs a process of its own, so a command that asks once pays for one. The running one is ended after 2 s unused and after 10 s in any case, since it
+holds the packs it has read and does not see a repository replaced under it.
+
+Reading (Linux, GCC 15.2, repository in `/tmp`, microseconds; "direct" is a hand-written libgit2 call, for what the app asks the command line only):
 
 | question | command line | libgit2 |
 |---|---:|---:|
-| resolve `HEAD` (a source's first question) | 1,250 | 98 |
-| list a folder of a commit | 1,310 | 1.1 |
-| read one file | 1,270 | 2.3 |
-| read 100 files | 4,350 | 430 |
+| resolve `HEAD` (a source's first question) | 1,030 | 91 |
+| list a folder of a commit | 20 | 1.0 |
+| read one file | 23 | 3.7 |
+| read 100 files | 1,560 | 440 |
 | status of one working-tree file | 1,600 | 163 direct |
 | tips of three review streams | 1,250 | 40 direct |
 | first-parent log of a folder, renames and copies | 2,720 | 2,890 direct |
@@ -309,5 +313,5 @@ What would reopen it: libgit2 reading those formats, or the server needing a wor
 
 The two object backends share the file and tree response contract and the block renderer. Tests verify raw bytes, unknown objects, pinned
 revisions, and matching HTTP replies. The live walk exercises packed objects in this checkout. The unit fixture also covers loose objects.
-Persistent `git cat-file` remains a control for installations that use the CLI. Wider trees, partial clones, other object formats and
+Wider trees, partial clones, other object formats and
 transport compression still need their own comparisons before a viewer default changes.

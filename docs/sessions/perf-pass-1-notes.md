@@ -105,11 +105,19 @@ loopback 11 us, one blob from a `git cat-file --batch` left running 13 us.
 An update: a poll that finds one new event answers in 658 B, of which the event itself is 382 B (metrics `query viewer store poll, one new event: ...`),
 a ratio of 1.7; the rest is the envelope and the frontier, which a reader needs to ask again: nothing to work.
 
-## Next target: git is started for every question
+## 7. A git process for every question
 
-Level: system. Journey: browsing a repository (each folder and each file is a git process). One blob costs 1.27 ms against 13 us from a reader left running,
-a ratio of about 100. A `GitSource` that keeps one reader would answer blobs and trees through it; it needs a child held open in both directions, which
-neither this repository's runner nor Sub0Platform's offers yet.
+Level: system. Journey: browsing a repository (each folder and each file was a git process). Reference: one blob from a `git cat-file --batch` left running.
+
+| round | change | one blob | ratio | list a folder | 100 files | a new source's first question |
+|---|---|---:|---:|---:|---:|---:|
+| 0 | as found: a process a question | 1,120 us | 55 | 1,080 us | 4.48 ms | 1.03 ms |
+| 1 | one reader per source answers blobs, folders and names (`app/git_reader.hpp`) | 24 us | 1.2 | 15 us | 1.55 ms | 2.76 ms |
+| 2 | the first question is a process of its own; the reader starts with the second | 25 us | 1.2 | 15 us | 1.56 ms | 1.07 ms |
+| 3 | the 64 KiB read buffer is not cleared before each read | 24 us | 1.2 | 15 us | 1.56 ms | 1.07 ms |
+
+The reference reads 20 us. A served file of 3000 lines went from 22.1 ms to 20.4 ms, the same as libgit2. Left: 100 files by `revision:path` take three
+and a half times libgit2, which is git resolving each path.
 
 ## Level against journey
 
@@ -120,7 +128,7 @@ than them can be read. A row soaked for 20 s (`--soak`) makes the fixtures small
 | journey | level | finding, or what was looked at |
 |---|---|---|
 | browse | helicopter | a first open parsed the file twice (fixed, section 4) |
-| browse | system | a git process per question, about 100 times a reader kept running (next target) |
+| browse | system | a git process per question, about 55 times a reader kept running (fixed, section 7) |
 | browse | file or class | `serve` reads one line and answers it before the next (`app/serve.cpp`), so a fold view of 1e5 lines holds a poll for 489 ms (pass 2) |
 | browse | function | outlining is 1.2 times the parse; one walk for both outlines would save about 5% (left for pass 2) |
 | browse | code | the grammar's lexer (`ts_lex`, `ts_lex_keywords`) is 31% of a served file; grammars are already built `-O3` |
