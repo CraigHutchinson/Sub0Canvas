@@ -5,7 +5,8 @@
 #   1. no removed symbol comes back in code (comments may name it), and each removed C++ or CMake symbol is listed in docs/INTEGRATION.md for consumers;
 #   2. each shared helper is defined only in its home (a guard against the common shapes of a definition, not a proof);
 #   3. every committed turn file under fixtures/ is in the one shape, and every revision file is named `<path>.r<N>` with `%2F` and `%25`;
-#   4. every SUB0CANVAS_ option is used, and every SUB0CANVAS_ name the presets and CI files set is one the build reads.
+#   4. every SUB0CANVAS_ option is used, and every SUB0CANVAS_ name the presets and CI files set is one the build reads;
+#   5. a C++ file that names a fixed-width integer type includes <cstdint>.
 # Every violation is reported, then the script fails.
 cmake_minimum_required(VERSION 3.24)
 if(NOT REPO)
@@ -109,6 +110,13 @@ foreach(file IN LISTS codeFiles)
       endforeach()
     endif()
   endforeach()
+  # MinGW brings in the fixed-width types through no other header, and only the full tier builds with it.
+  if(file MATCHES "\\.(cpp|hpp)$")
+    file(READ "${REPO}/${file}" raw)
+    if(raw MATCHES "std::u?int(_fast|_least)?[0-9]+_t|std::u?int(ptr|max)_t" AND NOT raw MATCHES "#include <(cstdint|stdint\\.h)>")
+      report("${file}" "uses a fixed-width integer type without <cstdint>")
+    endif()
+  endif()
 endforeach()
 
 file(READ "${REPO}/docs/INTEGRATION.md" integration)

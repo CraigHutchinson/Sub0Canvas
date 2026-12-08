@@ -1,6 +1,7 @@
 #include "mock_squad/scenario.hpp"
 
 #include <algorithm>
+#include <cstdint>
 #include <cstdlib>
 #include <sstream>
 
