@@ -640,5 +640,28 @@ def route(path):
         CHECK_EQ(names("const a = () => {\n  return 1;\n},\n  b = () => {\n  return 2;\n  };\n"), std::string("a 1-1-2-3;b 4-4-5-6;"));
         CHECK_EQ(names("const api = { nested: { put() {\n} } };\n"), std::string("api.nested.put 1-1-2-2;"));
     }
+    {   // R-BLK-4: no language makes a nameless block, of damaged text either.
+        const char* words[] = {"function ", "def ", "class ", "fn ", "func ", "namespace ", "struct ", "impl ", "if", "=>", "= ", "(", ")", "{", "}", ":", ";",
+                               "a", "\n", "\n  ", "\"", "'", "<", ">", "[", "]", "::", ".", "#", "@", "-", "operator", "~", "const ", "export "};
+        std::uint32_t state = 12345;
+        const auto next = [&state] { return state = state * 1103515245u + 12345u, state >> 16; };
+        int nameless = 0;
+        for (int round = 0; round < 60; ++round) {
+            std::string text;
+            for (std::uint32_t i = 0, n = 20 + next() % 120; i < n; ++i) text += words[next() % std::size(words)];
+            for (const char* path : {"x.py", "x.cmake", "x.c", "x.cpp", "x.js", "x.ts", "x.tsx", "x.go", "x.rs", "x.java", "x.cs", "x.kt", "x.swift", "x.m",
+                                     "x.sh", "x.ps1", "x.html", "x.md"}) {
+                const auto outline = defaultLanguages().outline(path, text);
+                const auto count = [&](const auto& self, const std::vector<OutlineNode>& nodes) -> void {
+                    for (const auto& node : nodes) {
+                        nameless += node.name.empty();
+                        self(self, node.children);
+                    }
+                };
+                count(count, outline.nodes);
+            }
+        }
+        CHECK_EQ(nameless, 0);
+    }
     return finish();
 }

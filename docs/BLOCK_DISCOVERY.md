@@ -40,8 +40,8 @@ The seam is `lib/include/sub0canvas/blocks.hpp` and `lib/src/blocks.cpp` (`Outli
 built-in reader is a tree-sitter grammar behind `treesitter_engine.hpp` (4.5, 4.9, 4.10); the line scanners of the first version (`braces`, `indent`) and the
 faults found in them are in git history. Canvas SYMBOL, the block index and test localisation pass a path, so the content of a file chooses its reader.
 
-Still open: unnamed nodes still carry an identity (skipping them is an identity-policy change: check it against the attempt replay first), and R-BLK-4 is
-asserted for the probe cases, not for arbitrary text. A block with no name breaks identity's second rule (same name, new signature) and `SYMBOL name` editing.
+No reader makes a nameless block (R-BLK-4, asserted over damaged text in `test_treesitter`): one would break identity's second rule (same name, new
+signature) and `SYMBOL name` editing. Open: identity granularity is not yet a recorded per-document policy (4.7).
 
 ### 2.2 Language registration in Git replay
 
