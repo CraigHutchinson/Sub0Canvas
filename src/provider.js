@@ -370,7 +370,7 @@ function createProviderReader(provider, { commit, updateFeeds = () => {}, pin })
         if (signal.aborted) return Promise.resolve();
         pending ??= read().catch((error) => {
             if (signal.aborted) return;
-            if (hiddenFeed(error) || (error.code === 'gone' && error.field === 'sequence')) {
+            if (hiddenFeed(error) || error.field === 'pin' || (error.code === 'gone' && error.field === 'sequence')) {
                 documents = null;
                 publishFeeds([]);
                 if (layerCut) {

@@ -135,8 +135,8 @@ std::string catalogRequest(const std::string& directory, const std::string& acto
 {
     Asked asked = parse(line);
     json::Writer w;
-    const auto finish = [&](const Store& store) {
-        w.key("at").beginObject().kv("frontier", store.frontier().toJson()).endObject();
+    const auto finish = [&](const Loaded& loaded) {
+        w.key("at").beginObject().kv("frontier", catalogFrontier(loaded.state(), actor).toJson()).endObject();
         envelope::close(w, asked, false);
         return w.take();
     };
@@ -168,7 +168,7 @@ std::string catalogRequest(const std::string& directory, const std::string& acto
         w.key("document");
         if (plan->definition.empty()) w.null();
         else w.raw(plan->definition);
-        return finish(*loaded->store);
+        return finish(*loaded);
     }
 
     auto document = opened(directory);
@@ -188,7 +188,7 @@ std::string catalogRequest(const std::string& directory, const std::string& acto
         w.key("heads").beginArray();
         for (const std::string& id : asked.ids) {
             if (const auto found = catalogGet(state, id, {}, actor)) writeHead(w, **found);
-            else if (known.contains(id)) w.beginObject().kv("id", id).kvBool("unavailable", true).endObject();
+            else if (known.contains(id) && couldRead(state, id, actor)) w.beginObject().kv("id", id).kvBool("unavailable", true).endObject();
         }
         w.endArray();
     } else if (asked.op == "closure") {
@@ -235,7 +235,7 @@ std::string catalogRequest(const std::string& directory, const std::string& acto
     } else {
         throw Failure{asked.op.empty() ? "bad-request" : "unknown-op", "op", std::format("one of {}", kOps)};
     }
-    return finish(*loaded->store);
+    return finish(*loaded);
 }
 
 }  // namespace sub0canvas::io

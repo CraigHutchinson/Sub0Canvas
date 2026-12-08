@@ -259,7 +259,13 @@ authorization, and resolving conflicting or historical pins through the shared a
 
 **The catalog** is `view_catalog.hpp`, served by `sub0canvas serve --views DIR` as `saved-view-1` over the shared envelope: `DIR` is a bare git repository of
 its own, made at the first publication. One `view.catalog@1` event is both the commit and the notification of a publication. The event's writer owns what it
-publishes. A publication for everyone is in the repository's shared refs; one with named readers is in the never-pushed ones.
+publishes. A publication for everyone is in the repository's shared refs; one with named readers is in the never-pushed ones, and a publication carries only
+definitions that are new, so it never copies one that is restricted.
+
+* Readers belong to the id: who may read it now reads all its revisions.
+* Ids are one namespace, so publishing under a taken id is refused and says no more than that.
+* A replica never receives the restricted publications, and follows the owner's next public one over them. It does not follow a withdrawal it never saw.
+* The log may come from another clone: a publication changes only its writer's ids, and installs definitions only under ids that have no head.
 
 | `op` | takes | answers |
 | --- | --- | --- |
@@ -270,13 +276,13 @@ publishes. A publication for everyone is in the repository's shared refs; one wi
 | `closure` | `expressions`, optionally `bindings`, `additions` | `references`: what each stands for to this actor; `definitions` |
 | `changes` | `ids`, `since` (a `frontier-1` text), optionally `known` | `entries`, `coalesced` |
 
-Every answer has `at.frontier`, the cursor for a later `changes`. Refusals: `bad-request`, `not-found` (also: not yours to read), `stale-head`, `too-large`,
+Every answer has `at.frontier`, the cursor for a later `changes`; it covers only the publications that were the actor's to know of. Refusals: `bad-request`, `not-found` (also: not yours to read), `stale-head`, `too-large`,
 `bad-cursor`. The actor is the server's `--as`. A server started `--vouched yes` instead takes each request's `actor`: only for a caller that authenticates
 its own clients, as the lab's server does; a bridge that passes a browser's bytes through never starts one.
 
 **The lab** serves its sessions at `POST /fold-lab/views` over a vouched server. Open returns an actor credential, session token, feed key, and initial
 authorized heads plus cursor. The actor credential may be kept across provider restarts. Subsequent commands use the session bearer token. A session's
-cursor is a name for a frontier, so it tells nothing of other publishers. The catalog is kept outside the checkout; supply a dedicated directory with
+cursor is a name for such a frontier. The catalog is kept outside the checkout; supply a dedicated directory with
 `SUB0CANVAS_VIEW_CATALOG` to isolate a lab or integration test.
 
 `attach` and `watch` establish explicit and transitive subscriptions. Read changes through `changes` or the SSE feed at

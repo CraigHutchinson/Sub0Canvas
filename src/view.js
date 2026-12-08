@@ -1399,7 +1399,9 @@ function mountCanvasViewer(host, options = {}) {
                 await Promise.all([syncActivity(reader), syncTranscript()]);
             },
             (error) => {
-                if (providerReader === reader) state.connection = {
+                if (providerReader !== reader) return;
+                if (readerPin && error.field === 'pin') withdrawCut();
+                state.connection = {
                     status: requestedPin ? 'Pinned cut unavailable' : 'Provider unavailable', error: error.message,
                 };
             },
@@ -1410,6 +1412,20 @@ function mountCanvasViewer(host, options = {}) {
             if ((provider.changes || provider.live) && providerPollMs > 0) providerTimer = browser.setTimeout(refreshProvider, providerPollMs);
         });
         return providerPending;
+    }
+
+    // A server that refuses the pinned cut now, having shown it before, takes it off the page: something in it may no longer be shown.
+    function withdrawCut() {
+        if (!state.docs.length) return;
+        tipDocs = tipSourceDocs = [];
+        tipLayerCut = undefined;
+        focusRows = [];
+        stagedCut = stagedStreams = savedTranscript = undefined;
+        focusSource = pendingFocusSource = undefined;
+        setFocus(null, '', 'free', false);
+        Object.assign(state, documentView(), { docs: [], doc: null, docIdx: 0, page: '', events: [], streams: [] });
+        render();
+        renderStreams();
     }
 
     function disconnectProvider() {

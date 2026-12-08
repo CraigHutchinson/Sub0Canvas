@@ -142,5 +142,46 @@ int main()
     e.payload.replace(e.payload.find("\"revision\":\"") + 12, 4, "0000");
     forged.store->merge({e});
     CHECK(forged.state().heads.empty());
+
+    {   // a restricted definition: a seed does not hand it out, an import of it into a public view does not copy it, and others learn nothing of it
+        Catalog kept;
+        CHECK_EQ(kept.publish("ann", {.id = "secret", .document = view("secret", "TOP SECRET"), .readers = std::vector<std::string>{"bob"}}), std::string{});
+        const std::string secret = kept.revision;
+        const std::string definition = (*catalogGet(kept.state(), "secret", {}, "bob"))->json;
+        CHECK_EQ(kept.publish("mallory", {.id = "secret", .document = view("secret", "x"), .seed = true}), std::string("not-found"));
+        const auto plan = planPublish(kept.state(), "bob", {.id = "open", .document = view("open", "Open", reference("secret", secret)), .dependencies = {definition}});
+        CHECK(plan && !plan->restricted && !plan->payload.contains("TOP SECRET"));
+        CHECK(catalogFrontier(kept.state(), "mallory").empty());
+        CHECK(!catalogFrontier(kept.state(), "bob").empty());
+        CHECK(!couldRead(kept.state(), "secret", "mallory"));
+        CHECK(catalogNews(kept.state(), "mallory", {"secret"}, {}, {"secret"}).empty());
+    }
+    {   // another clone's event plants nothing under another's id, and what cannot be read does not stop the catalog
+        Catalog honest;
+        CHECK_EQ(honest.publish("ann", {.id = "geometry", .document = view("geometry", "Mine")}), std::string{});
+        const std::string real = honest.revision;
+        const auto planted = catalogDefinition(view("geometry", "Planted"), std::optional<std::string>{real});
+        const auto own = catalogDefinition(view("mine", "Mine too"), std::optional<std::string>{});
+        std::string deep = std::string(200, '[') + std::string(200, ']');
+        const std::string unreadable = std::format(R"({{"format":"canvas-view-1","id":"mine","kind":"view","name":"d","tags":[],"expression":{{"op":{}}}}})", deep);
+        Event forgery{std::string(kViewCatalogKind), {"c2", "mallory"}, 9, "mine", {},
+                      std::format(R"({{"previous":null,"revision":"{}","readers":null,"linked":["geometry"],"definitions":[{},{},{}]}})", own->revision,
+                                  unreadable, planted->json, own->json), {}};
+        (void)honest.store->append(forgery);
+        CHECK(catalogGet(honest.state(), "mine", {}, "bob").has_value());
+        CHECK(!catalogGet(honest.state(), "geometry", planted->revision, "bob"));
+        CHECK_EQ((*catalogGet(honest.state(), "geometry", {}, "bob"))->revision, real);
+    }
+    {   // a replica without the restricted publication still follows the owner's next public one
+        Catalog source;
+        CHECK_EQ(source.publish("ann", {.id = "g", .document = view("g", "1")}), std::string{});
+        CHECK_EQ(source.publish("ann", {.id = "g", .expected = source.revision, .document = view("g", "2"), .readers = std::vector<std::string>{"bob"}}),
+                 std::string{});
+        CHECK_EQ(source.publish("ann", {.id = "g", .expected = source.revision, .document = view("g", "3"), .readers = std::optional<std::vector<std::string>>{}}),
+                 std::string{});
+        Catalog replica;
+        replica.store->merge({source.events[0], source.events[2]});
+        CHECK_EQ(replica.state().heads.at("g").revision.value_or(""), source.revision);
+    }
     return finish();
 }

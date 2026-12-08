@@ -90,6 +90,17 @@ bool validModel(Element model)
     return true;
 }
 
+bool admits(const CatalogChange& change, std::string_view actor)
+{
+    return change.writer.writer == actor || !change.readers || std::ranges::find(*change.readers, actor) != change.readers->end();
+}
+
+/// Whether publication `i` of one id is `actor`'s to know of: made to them, or taking from them what they could read.
+bool tells(const std::vector<CatalogChange>& history, std::size_t i, std::string_view actor)
+{
+    return admits(history[i], actor) || (i > 0 && admits(history[i - 1], actor));
+}
+
 std::string lowered(std::string_view s)
 {
     std::string out(s);
@@ -257,16 +268,34 @@ bool registerViewCatalogReducers(ReducerRegistry& registry)
         const std::string revision(text(payload, "revision").value_or(""));
         const auto held = state.heads.find(e.subject);
         const std::string current = held == state.heads.end() ? std::string{} : held->second.revision.value_or("");
-        if (previous != current || (held != state.heads.end() && held->second.owner != e.writer.writer)) return;
+        const bool stale = previous != current && (previous.empty() || state.records.contains(previous));
+        if (stale || (held != state.heads.end() && held->second.owner != e.writer.writer)) return;
+
+        std::set<std::string, std::less<>> installs;   // the dependencies' ids
+        if (const auto linked = member(payload, "linked"); linked && linked->is_array()) {
+            for (const Element item : arrayOf(*linked)) {
+                std::string_view id;
+                if (!item.get_string().get(id) && !state.heads.contains(id)) installs.emplace(id);
+            }
+        }
 
         std::map<std::string, CatalogDefinition, std::less<>> given;   // by revision, as computed here
         if (const auto definitions = member(payload, "definitions"); definitions && definitions->is_array()) {
             for (const Element item : arrayOf(*definitions)) {
-                auto read = catalogDefinition(canonical(item));
-                if (read) given.insert_or_assign(read->revision, std::move(*read));
+                try {   // another clone wrote this: what cannot be read is left out, never thrown
+                    auto read = catalogDefinition(canonical(item));
+                    if (read && (read->id == e.subject || installs.contains(read->id))) given.insert_or_assign(read->revision, std::move(*read));
+                } catch (const simdjson::simdjson_error&) {
+                }
             }
         }
-        if (!revision.empty() && !given.contains(revision) && !state.records.contains(revision)) { ++s.skipped; return; }
+        if (!revision.empty()) {
+            const auto own = [&](const auto& held) {
+                const auto found = held.find(revision);
+                return found != held.end() && found->second.id == e.subject;
+            };
+            if (!own(given) && !own(state.records)) { ++s.skipped; return; }
+        }
         for (const auto& [id, definition] : given) state.records.try_emplace(id, definition);
 
         std::optional<std::vector<std::string>> readers;
@@ -284,17 +313,13 @@ bool registerViewCatalogReducers(ReducerRegistry& registry)
             at.readers = readers;
             if (record != state.records.end()) at.resource = record->second.kind;
             at.revision = now.empty() ? std::optional<std::string>{} : now;
-            state.changes[id].push_back({e.writer, e.lamport, before, now});
+            state.changes[id].push_back({e.writer, e.lamport, before, now, readers});
         };
         head(e.subject, revision, previous);
         // Dependencies installed with it, under ids never published before.
-        if (const auto linked = member(payload, "linked"); linked && linked->is_array()) {
-            for (const Element item : arrayOf(*linked)) {
-                std::string_view id;
-                if (item.get_string().get(id)) continue;
-                for (const auto& [now, definition] : given) {
-                    if (definition.id == id && !state.heads.contains(id)) head(std::string(id), now, {});
-                }
+        for (const std::string& id : installs) {
+            for (const auto& [now, definition] : given) {
+                if (definition.id == id && !state.heads.contains(id)) head(id, now, {});
             }
         }
     });
@@ -305,6 +330,22 @@ bool mayRead(const ViewCatalogState& state, std::string_view id, std::string_vie
     const auto head = state.heads.find(id);
     if (head == state.heads.end()) return false;
     return head->second.owner == actor || !head->second.readers || std::ranges::find(*head->second.readers, actor) != head->second.readers->end();
+}
+
+bool couldRead(const ViewCatalogState& state, std::string_view id, std::string_view actor)
+{
+    const auto history = state.changes.find(id);
+    return history != state.changes.end() && std::ranges::any_of(history->second, [&](const CatalogChange& c) { return admits(c, actor); });
+}
+
+Frontier catalogFrontier(const ViewCatalogState& state, std::string_view actor)
+{
+    Frontier out;
+    for (const auto& [id, history] : state.changes) {
+        for (std::size_t i = 0; i < history.size(); ++i)
+            if (tells(history, i, actor)) out.raise(history[i].writer, history[i].lamport);
+    }
+    return out;
 }
 
 std::expected<const CatalogDefinition*, CatalogRefusal> catalogGet(const ViewCatalogState& state, std::string_view id, std::string_view revision,
@@ -339,6 +380,7 @@ std::expected<CatalogPlan, CatalogRefusal> planPublish(const ViewCatalogState& s
     const bool known = previous != state.heads.end();
     const std::optional<std::string> head = known ? previous->second.revision : std::nullopt;
     if (asked.seed && known) {
+        if (!mayRead(state, asked.id, actor)) return unavailable();
         const auto record = head ? state.records.find(*head) : state.records.end();
         return CatalogPlan{{}, record == state.records.end() ? std::string{} : record->second.json, false};
     }
@@ -411,7 +453,9 @@ std::expected<CatalogPlan, CatalogRefusal> planPublish(const ViewCatalogState& s
     for (const std::string& id : linked) w.str(id);
     w.endArray().key("definitions").beginArray();
     if (item) {
-        for (const CatalogDefinition& added : additions) w.raw(added.json);
+        // Only what is new: one already published may be restricted, and this publication need not be.
+        for (const CatalogDefinition& added : additions)
+            if (!state.heads.contains(added.id)) w.raw(added.json);
         w.raw(item->json);
     }
     w.endArray().endObject();
@@ -442,8 +486,9 @@ std::vector<CatalogNews> catalogNews(const ViewCatalogState& state, std::string_
         if (history == state.changes.end()) continue;
         const CatalogChange* last = nullptr;
         std::size_t unseen = 0;
-        for (const CatalogChange& change : history->second) {
-            if (change.lamport <= since.seen(change.writer)) continue;
+        for (std::size_t i = 0; i < history->second.size(); ++i) {
+            const CatalogChange& change = history->second[i];
+            if (change.lamport <= since.seen(change.writer) || !tells(history->second, i, actor)) continue;
             last = &change;
             ++unseen;
         }

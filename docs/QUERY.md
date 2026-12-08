@@ -112,7 +112,7 @@ blocks. Store events remain the authority for policy-filtered activity. The docu
 A provider with a source scope offers a **pin** of the cut it shows: in `manifest`, and in the last page of `changes` as the cut advances. A pin is the
 base64url, without padding, of `{"v":1,"scope":..,"document":"source","sequence":..,"version":..,"frontier":{frontier-1}}`. A client keeps it as
 bytes. `sequence` is the source document's content id, `frontier` the events of the cut, and `version` a content id over what the cut showed: the source,
-its layers, its events and which of them were hidden.
+its layers, its events and which of them were hidden, by subject or by what they name (a link's target, an activity's targets).
 
 Send `pin` with `manifest`, `changes`, `state`, `document` or `transcript` to read that cut instead of the tip: later events and publications are not in
 it, and a growing text is no part of it (`live` refuses a pin). It holds after the server restarts, and an archive of the same history opens it too.
@@ -122,6 +122,8 @@ The pin is refused, with `field` `pin`, rather than shown differently:
 | --- | --- |
 | `gone` | not a pin of this source scope, or the records or source version it names are no longer retained (the scope was removed or sealed away) |
 | `not-available` | the records are there, but what the cut would show has changed: something in it is now hidden |
+
+The viewer takes a refused cut off the page, and shows it again if it can be shown as it was.
 
 
 ### Shareable viewer context links

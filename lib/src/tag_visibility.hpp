@@ -30,4 +30,8 @@ namespace sub0canvas {
     return std::ranges::none_of(touch.targets, [&](const ActivityTarget& target) { return hiddenStoreItem(store, hiddenPrefixes, target.item); });
 }
 
+/// Whether `event` may be delivered under `hiddenPrefixes`, judged by what `store` holds now: its subject and whatever else its payload names
+/// (query.cpp).
+[[nodiscard]] bool visibleStoreEvent(const Store& store, const Event& event, std::span<const std::string> hiddenPrefixes);
+
 }  // namespace sub0canvas

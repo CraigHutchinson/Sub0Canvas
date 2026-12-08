@@ -61,6 +61,7 @@ struct CatalogChange
     WriterId writer;
     std::uint64_t lamport = 0;
     std::string previous, revision;   ///< empty: none
+    std::optional<std::vector<std::string>> readers{};   ///< who it published to, besides the writer; empty: everyone
 };
 
 /// What the reducer folds.
@@ -73,10 +74,19 @@ struct ViewCatalogState
 };
 
 /// Registers the reducer of `view.catalog@1`; false when the kind already has one. A publication made against a head that was no longer current, or of
-/// another writer's id, changes nothing: of two replicas that published at once, the earlier in merge order stands.
+/// another writer's id, changes nothing: of two replicas that published at once, the earlier in merge order stands. A head this replica never saw (a
+/// restricted publication stays with its clone) is no reason to refuse the owner's next one. It takes only definitions of its own id and of the ids it
+/// installs that have no head.
 [[nodiscard]] bool registerViewCatalogReducers(ReducerRegistry& registry);
 
+/// Whether `actor` may read `id` now. Who may read an id reads all its revisions.
 [[nodiscard]] bool mayRead(const ViewCatalogState& state, std::string_view id, std::string_view actor);
+
+/// Whether any publication of `id` was ever for `actor`: only such a reader is told that it is gone.
+[[nodiscard]] bool couldRead(const ViewCatalogState& state, std::string_view id, std::string_view actor);
+
+/// What `actor` has seen of the catalog: the publications made to them, or that took from them what they could read. It says nothing of the others.
+[[nodiscard]] Frontier catalogFrontier(const ViewCatalogState& state, std::string_view actor);
 
 /// A revision of `id` (empty: its head), for `actor`.
 [[nodiscard]] std::expected<const CatalogDefinition*, CatalogRefusal> catalogGet(const ViewCatalogState& state, std::string_view id,
@@ -131,7 +141,7 @@ struct CatalogNews
     bool coalesced = false;     ///< more than one publication: only the last is told, and without `previous`
 };
 
-/// The ids of `ids` published since `since`. `known`: ids the reader has seen, told as unavailable when they no longer may.
+/// The ids of `ids` published since `since`, as far as the reader is concerned. `known`: ids the reader has seen, told as unavailable when they no longer may.
 [[nodiscard]] std::vector<CatalogNews> catalogNews(const ViewCatalogState& state, std::string_view actor, const std::set<std::string, std::less<>>& ids,
                                                   const Frontier& since, const std::set<std::string, std::less<>>& known);
 

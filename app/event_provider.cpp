@@ -120,7 +120,7 @@ std::string pinOf(Position& at, const ProviderSource& source, const Store& autho
     std::string shown = head + '\n' + (at.layers->layers ? at.layers->version : at.layers->layers.error()) + '\n';
     for (const Event& event : at.store.events()) {
         shown += eventJson(event);
-        shown += hiddenStoreItem(authority, hidden, event.subject) ? "-\n" : "\n";
+        shown += visibleStoreEvent(authority, event, hidden) ? "\n" : "-\n";
     }
     at.pin = encodePin({source.sourceScope, head, contentId(shown), at.store.frontier()});
     return *at.pin;

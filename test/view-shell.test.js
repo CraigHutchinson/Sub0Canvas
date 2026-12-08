@@ -1480,14 +1480,20 @@ test('an archive pin link reopens the same document and an unavailable pin fails
     const receipt = '{"format":"frontier-1","writers":[]}';
     const pin = '{"publication":"archive-1","frontier":' + receipt + '}';
     const requested = [];
+    let withdrawn = false;
+    const refusedNow = () => Object.assign(new Error('The pinned cut can no longer be shown'), { code: 'not-available', field: 'pin' });
     const protocol = {
         manifest: async (options) => {
             requested.push(options.pin);
+            if (options.pin && withdrawn) throw refusedNow();
             if (options.pin && options.pin !== pin) throw Object.assign(new Error('The pinned archive is unavailable'), { code: 'gone' });
             return { pin, documents: [{ id: 'demo', sequence: 'archived-v1' }] };
         },
         document: async () => readEntries(path.join(__dirname, '..', 'fixtures', 'demo')),
-        changes: async () => ({ frontier: receipt, entries: [], next: null }),
+        changes: async (options) => {
+            if (options.pin && withdrawn) throw refusedNow();
+            return { frontier: receipt, entries: [], next: null };
+        },
         state: async () => ({ entries: [], touchIds: [] }),
     };
     const mount = (element) => browser.S0CanvasViewer.mount(element, {
@@ -1512,6 +1518,14 @@ test('an archive pin link reopens the same document and an unavailable pin fails
     assert.equal(reopened.state.turn, 1);
     assert.match(other.part('activity').textContent, /Pinned/);
     assert.deepEqual(requested, [undefined, pin]);
+    withdrawn = true;
+    await reopened.refreshProvider();
+    assert.equal(reopened.state.doc, null, 'a cut the server now refuses leaves the page');
+    assert.match(other.part('provider').textContent, /Pinned cut unavailable/);
+    withdrawn = false;
+    await reopened.refreshProvider();
+    assert.equal(reopened.state.turn, 1, 'and returns when it can be shown again');
+    requested.length = 2;
     other.part('activity').querySelector('[data-action="unpin-focus"]').click();
     await reopened.refreshProvider();
     assert.deepEqual(requested, [undefined, pin, undefined], 'unpinning a reopened cut joins the source again');
