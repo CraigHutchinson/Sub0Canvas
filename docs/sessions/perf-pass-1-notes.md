@@ -7,7 +7,8 @@ SCALE.md. Host: the platform of `perf/baselines/linux-x64-amd-ryzen-9-8945hx-wit
 
 From the review of 2026-12-08, not yet all measured: whole-canvas copy per reply; the stream guard; one git process per file and `git status` per request; the
 JSON writer; outlining against the parser alone; the checkpoint copy in history; viewer render; `serve` answering one request at a time. The first baseline adds
-one: `foldRegions` over the 1e5 corpus is about 600 times the hand-written scan.
+one: `foldRegions` over the 1e5 corpus is about 600 times the hand-written scan. Not viable: against the parser alone it is 1.23 (C++, 416 ms of which 338 ms is
+the parse) and 1.17 (Python), so the 600 is the cost of parsing rather than scanning. Parsing less (incrementally, or not at all) is a system question for pass 2.
 
 ## 1. applyReply as history grows
 
@@ -45,3 +46,15 @@ What is left is the git process itself, which is the libgit2 question (3 below).
 
 Rows `git ...` of `Sub0Canvas_Bench`, both backends with the `libgit2` preset. One change: libgit2 no longer re-hashes what it reads (read 100 files
 1.06 ms to 0.43 ms, one file 3.4 us to 2.3 us). Both backends stay; the table and the reasons are in [GIT_SOURCE.md](../GIT_SOURCE.md#both-backends-stay-2026-12-08).
+
+## 4. Opening a file in the viewer
+
+Level: system. Journey: a viewer opens a file it has not shown. Reference: one tree-sitter parse of the file (13.7 ms for 3,000 lines of C++). Rows
+`git served file of 3000 lines ...`; the two files alternate, so no reading is of the text read last.
+
+| round | change | `fileAt()`, CLI | ratio |
+|---|---|---:|---:|
+| 0 | as found: the index's outline and the fold targets each parse the file | 39.2 ms | 2.84 |
+| 1 | the targets are read first and keep their tree; the index's outline takes it and keeps none | 23.4 ms | 1.72 |
+
+Round 1 first let the index's outline keep its tree too; the metric `index cold 1e5: live heap bytes` caught the retained file.

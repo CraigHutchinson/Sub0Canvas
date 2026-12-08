@@ -11,6 +11,7 @@
 #include "bench_runner.hpp"
 
 #include "bench/corpus.hpp"
+#include "treesitter_engine.hpp"
 #include "sub0canvas/block_table.hpp"
 #include "sub0canvas/native_block_table.hpp"
 #include "sub0canvas/canvas.hpp"
@@ -41,6 +42,9 @@ using sub0bench::MetricKind;
 
 // ---- a counting allocator: allocation counts and live heap bytes are deterministic facts about the library (single-threaded, plain counters). On MinGW the
 // executable links the C++ runtime statically (CMakeLists.txt) so that this operator new is the only one ----------------------------------------------
+extern "C" const TSLanguage* tree_sitter_cpp(void);
+extern "C" const TSLanguage* tree_sitter_python(void);
+
 namespace {
 std::size_t gAllocations = 0;   ///< calls to operator new so far
 std::size_t gLiveBytes = 0;     ///< bytes requested and not yet freed
@@ -771,6 +775,35 @@ int main(int argc, char** argv)
             });
             ankerl::nanobench::doNotOptimizeAway(regions);
         });
+    }
+
+    // The same calls against the parse they are built on: what lies above it is ours (the scans above are the environment's controls, not a bar a parser
+    // could meet).
+    {
+        heavy(11);
+        bench.minEpochIterations(3);
+        const auto parseAll = [](const std::vector<std::string>& paths, const TSLanguage* language) {
+            const Fixture& f = fixture1e5();
+            std::size_t nodes = 0;
+            for (const auto& path : paths)
+            {
+                const auto tree = detail::syntax::parse(detail::syntax::parserFor(language), f.corpus.files.at(path));
+                nodes += ts_node_named_child_count(ts_tree_root_node(tree.get()));
+            }
+            return nodes;
+        };
+        const auto foldAll = [](const std::vector<std::string>& paths) {
+            const Fixture& f = fixture1e5();
+            std::size_t regions = 0;
+            for (const auto& path : paths) regions += foldRegionsFor(path, f.corpus.files.at(path), true).size();
+            return regions;
+        };
+        runner.run("foldRegions over the parser C++ 1e5 lines, hand-written tree-sitter parse",
+                   [&] { ankerl::nanobench::doNotOptimizeAway(parseAll(fixture1e5().cppPaths, tree_sitter_cpp())); });
+        runner.run("foldRegions over the parser C++ 1e5 lines, foldRegions()", [&] { ankerl::nanobench::doNotOptimizeAway(foldAll(fixture1e5().cppPaths)); });
+        runner.run("foldRegions over the parser Python 1e5 lines, hand-written tree-sitter parse",
+                   [&] { ankerl::nanobench::doNotOptimizeAway(parseAll(fixture1e5().pyPaths, tree_sitter_python())); });
+        runner.run("foldRegions over the parser Python 1e5 lines, foldRegions()", [&] { ankerl::nanobench::doNotOptimizeAway(foldAll(fixture1e5().pyPaths)); });
     }
 
     // The marker reader and the region view over the C++ files of the 1e5 corpus as one page, each file its own region.

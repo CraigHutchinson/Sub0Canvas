@@ -214,6 +214,8 @@ BrowseFile BrowseSession::outlined(std::string_view path, FileText text) const
     } else {
         result.status = BrowseFileStatus::text;
         result.text = std::move(text.text);
+        // Before the index reads the file: the index's outline then takes the tree these were read from.
+        const auto targets = defaultLanguages().outline(result.path, result.text, OutlineDetail::foldTargets);
         BlockIndex index;
         index.setBirthRevision(kStartRevision);   // one revision, seen on its own: the ids a replay starting here gives
         static_cast<void>(index.setIdentityPolicy(identity_));
@@ -224,7 +226,6 @@ BrowseFile BrowseSession::outlined(std::string_view path, FileText text) const
             result.support = supportName(outliner->support);
         }
         result.blocks.reserve(blocks.size());
-        const auto targets = defaultLanguages().outline(result.path, result.text, OutlineDetail::foldTargets);
         const auto scopes = foldScopes(targets, result.text);
         const auto referenceTo = [&](std::string_view name, int first, int last) {
             return blockReference(result.path, blockTarget(scopes, name, first, last), first, last, revisionOf(result.path));

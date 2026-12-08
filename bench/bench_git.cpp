@@ -2,6 +2,8 @@
 // command line and (in a build with it: the `libgit2` preset) in process, against a hand-written libgit2 reference that is the least the answer can cost.
 // The repository is generated here from the seeded corpus, in the system's temporary directory, so the rows measure git and our use of it, not a volume.
 #include "bench/corpus.hpp"
+#include "browse_session.hpp"
+#include "treesitter_engine.hpp"
 #include "git_ref_log.hpp"
 #include "git_source.hpp"
 #include "temp_file.hpp"
@@ -23,6 +25,8 @@
 #include <string>
 #include <vector>
 
+extern "C" const TSLanguage* tree_sitter_cpp(void);
+
 namespace {
 
 using namespace sub0canvas;
@@ -43,6 +47,7 @@ struct Repository
 {
     fs::path root;
     std::string head, folder, file, fileId;
+    std::string large[2], largeId[2], largeText;   ///< two C++ files of about 3,000 lines that differ by a line, as a viewer opens one then another
     std::vector<FileRef> batch;
 
     Repository()
@@ -64,6 +69,14 @@ struct Repository
         };
         commit(0);
         for (const auto& [path, text] : corpus->files) put(path, text);
+        large[0] = "served/large.cpp";
+        large[1] = "served/other.cpp";
+        for (const auto& [path, text] : corpus->files) {
+            if (std::ranges::count(largeText, '\n') >= 3'000) break;
+            if (path.ends_with(".cpp")) largeText += text;
+        }
+        put(large[0], largeText);
+        put(large[1], largeText + "int other();\n");
         bench::EditStream edits(*corpus, 11);
         for (std::size_t n = 1; n <= kCommits; ++n) {
             commit(n);
@@ -95,6 +108,9 @@ struct Repository
         for (const auto& entry : *children)
             if (!entry.folder) { file = folder + "/" + entry.name; fileId = entry.oid; break; }
         require(!file.empty(), "a file");
+        for (const auto& entry : git.children(head, "served").value_or(std::vector<app::GitEntry>{}))
+            largeId["served/" + entry.name == large[0] ? 0 : 1] = entry.oid;
+        require(!largeId[0].empty() && !largeId[1].empty(), "the large files");
         for (const auto& path : listing.paths) {
             if (batch.size() == kBatchFiles) break;
             batch.push_back({head, path});
@@ -314,6 +330,30 @@ void gitBenchmarks(sub0bench::BenchRunner& runner)
         row(named("git read a file", "blob()"), [&, access] { done(source(access).blob(repository().fileId)); });
         row(named("git read 100 files", "read()"), [&, access] { done(source(access).read(repository().batch)); });
     }
+    // Opening a file in the viewer: read it and outline it, against the least an outline needs, one parse of the same bytes. The two files alternate, so
+    // no reading is of the text read last, as a first opening is not.
+    row("git served file of 3000 lines, hand-written tree-sitter parse", [&] {
+        const auto tree = detail::syntax::parse(detail::syntax::parserFor(tree_sitter_cpp()), repository().largeText);
+        done(ts_node_named_child_count(ts_tree_root_node(tree.get())));
+    });
+    for (const Backend backend : kBackends) {
+        const app::GitAccess access = backend.access;
+        row(std::format("git served file of 3000 lines, BrowseSession::fileAt() {}", backend.name), [&, access] {
+            static std::map<app::GitAccess, io::BrowseSession> sessions;
+            auto at = sessions.find(access);
+            if (at == sessions.end()) {
+                auto opened = io::BrowseSession::open(repository().root.string(), "HEAD", access);
+                require(opened.has_value(), "the browse session");
+                at = sessions.emplace(access, std::move(*opened)).first;
+            }
+            static std::size_t turn = 0;
+            const std::size_t which = turn++ % 2;
+            const io::BrowseFile file = at->second.fileAt(repository().large[which], repository().largeId[which]);
+            require(file.status == io::BrowseFileStatus::text && !file.blocks.empty(), "the served file");
+            done(file.blocks.size());
+        });
+    }
+
     // Answered by the command line alone today: the reference says what an in-process answer would cost.
     row("git log of a folder, history() cli", [&] {
         const History history = source(app::GitAccess::cli).history(repository().head, {repository().folder}, 0);

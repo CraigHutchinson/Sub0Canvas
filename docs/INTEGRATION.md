@@ -289,3 +289,8 @@ No function, type or behaviour is removed, and output is byte for byte the same.
 * `endsInsideBlock(text)` is `endsInsideBlock(path, text)`, which is false for Python.
 * `matchingFoldRegions` is removed: use `symbolTargets(outline, path, symbol)`, over the outline of `defaultLanguages().outline(path, text,
   OutlineDetail::foldTargets)`, nested in its marker regions with `nestInMarkerRegions` to match the addresses a view prints.
+
+## Next release breaking: presence reader and edit line endings (2026-12-08)
+
+* `app/review_host.hpp`: `liveClaimsOf` is gone. Keep a `ClaimReader` and ask it; it replays only what the review log gained since.
+* `Canvas::apply`: a line an edit adds takes the ending of the file's text at that place, so a CRLF file stays CRLF. It used to get LF.
