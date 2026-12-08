@@ -61,7 +61,7 @@ sub0canvas_module(view_definition
 
 sub0canvas_module(replies
   SOURCES skeleton.cpp edits.cpp canvas.cpp turn_control.cpp
-  HEADERS skeleton.hpp edits.hpp canvas.hpp turn_control.hpp reply_rows.hpp
+  HEADERS skeleton.hpp edits.hpp canvas.hpp turn_control.hpp reply_rows.hpp edit_apply.hpp
   DEPENDS folding blocks support content
   TESTS test_edits test_canvas_model test_replies test_turn_control test_views
   TEST_DEPENDS identity

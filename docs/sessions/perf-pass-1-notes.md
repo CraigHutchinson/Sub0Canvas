@@ -19,4 +19,10 @@ Reference: a copy of the edited file (an accepted edit keeps whole revisions). L
 | 1 | apply in place, rewind on a refusal (`CanvasTrial`) | 74.9 us | 181 | 76.8 us | 183 |
 | 2 | splice byte ranges instead of splitting the file into strings | 5.9 us | 14 | 7.8 us | 19 |
 
-Reference rows: 415 ns and 420 ns.
+| 3 | copy only the files a reply edits; no log scan for an edit of the current text | 5.9 us | 14 | 6.0 us | 14 |
+
+Reference rows: 415 ns and 420 ns. Round 3 also closed what grew with the canvas's width (1000 files): a line edit 144 us to 6.2 us (ratio 308 to 13), a SEARCH
+edit 406 us to 9.6 us (861 to 20).
+
+Left, ratio about 14 whatever the history and width: `apply` finds every line of the file before it looks at the edit. A line cursor that goes only as far as
+the edit would also serve the stream guard, which counts the file's newlines again for every SEARCH line. For pass 2.
