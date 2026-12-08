@@ -33,7 +33,15 @@ struct Span { int from = 0, to = 0; std::vector<std::string> repl; bool insert =
 /// The number of lines `splitLines` would give.
 int lineCount(std::string_view text)
 {
-    return static_cast<int>(std::ranges::count(text, '\n')) + (!text.empty() && text.back() != '\n' ? 1 : 0);
+    // Counted in bytes, 255 at a time, which the compiler does many bytes at once; counted into a wide integer it goes one at a time.
+    std::size_t newlines = 0;
+    for (std::size_t at = 0; at < text.size();) {
+        const std::size_t end = std::min(text.size(), at + 255);
+        unsigned char here = 0;
+        for (; at < end; ++at) here = static_cast<unsigned char>(here + (text[at] == '\n'));
+        newlines += here;
+    }
+    return static_cast<int>(newlines) + (!text.empty() && text.back() != '\n' ? 1 : 0);
 }
 
 bool trimmedEmpty(std::string_view l) { return l.find_first_not_of(" \t\r") == std::string::npos; }
