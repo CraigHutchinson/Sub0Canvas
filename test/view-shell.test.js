@@ -608,7 +608,7 @@ test('shared context opens the exact document, turn, block and item', () => {
     browser.location.hash = 'frontier=%7B%7D';
     browser.dispatchEvent(new Event('hashchange'));
     assert.equal(viewer.state.doc, null);
-    assert.match(part('centre').textContent, /Archive frontier unavailable/);
+    assert.match(part('centre').textContent, /Pin unavailable/);
     viewer.destroy();
 });
 
@@ -1195,7 +1195,7 @@ test('live follow reads the recorded publication even when the tip reuses a revi
     const archivedHost = makeHost(browser);
     const archived = browser.S0CanvasViewer.mount(archivedHost.host, { provider, activity: true, providerPollMs: 0, route });
     await archived.refreshProvider();
-    assert.match(archivedHost.part('activity').textContent, /Pinned archive/);
+    assert.match(archivedHost.part('activity').textContent, /Pinned/);
     assert.match(archivedHost.part('centre').textContent, /value = 1/);
     archived.destroy();
     reopened.destroy();
@@ -1338,7 +1338,7 @@ test('Canvas front door follows, holds, pins and replays one native two-lane run
     const pin = browser.S0CanvasViewer.mount(reopened.host, { provider: savedProvider, activity: true, providerPollMs: 0, route: savedRoute });
     t.after(() => pin.destroy());
     await pin.refreshProvider();
-    assert.match(reopened.part('activity').textContent, /Pinned archive/);
+    assert.match(reopened.part('activity').textContent, /Pinned/);
     assert.match(reopened.part('centre').textContent, /return 3;/);
 
     const offline = makeHost(browser);
@@ -1510,8 +1510,16 @@ test('an archive pin link reopens the same document and an unavailable pin fails
     t.after(() => reopened.destroy());
     await reopened.refreshProvider();
     assert.equal(reopened.state.turn, 1);
-    assert.match(other.part('activity').textContent, /Pinned archive/);
+    assert.match(other.part('activity').textContent, /Pinned/);
     assert.deepEqual(requested, [undefined, pin]);
+    other.part('activity').querySelector('[data-action="unpin-focus"]').click();
+    await reopened.refreshProvider();
+    assert.deepEqual(requested, [undefined, pin, undefined], 'unpinning a reopened cut joins the source again');
+    assert.equal(reopened.state.turn, reopened.state.doc.turnNumbers.at(-1), 'at its latest turn');
+    assert.doesNotMatch(other.part('activity').textContent, /Pinned/);
+    browser.location.hash = share;
+    browser.dispatchEvent(new Event('hashchange'));
+    await reopened.refreshProvider();
 
     const invalid = new URLSearchParams(share.slice(1));
     invalid.set('pin', 'missing');
@@ -1519,7 +1527,7 @@ test('an archive pin link reopens the same document and an unavailable pin fails
     browser.dispatchEvent(new Event('hashchange'));
     await reopened.refreshProvider();
     assert.equal(reopened.state.doc, null);
-    assert.match(other.part('provider').textContent, /Pinned archive unavailable/);
+    assert.match(other.part('provider').textContent, /Pinned cut unavailable/);
     assert.equal(requested.at(-1), 'missing');
 });
 

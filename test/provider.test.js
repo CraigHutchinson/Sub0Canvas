@@ -807,6 +807,66 @@ test('indexed source publications retain every exact same-turn version in live a
     assert.equal(revisionOf(await saved.document({ id: 'source', sequence: published[0] })), 1);
 });
 
+test('a live pin reopens its cut byte for byte after later records and a restart, and says when it cannot', async (t) => {
+    const { execFileSync } = require('node:child_process');
+    const fs = require('node:fs');
+    const { join } = require('node:path');
+    const { tmpdir } = require('node:os');
+    const { builtTool, startCanvasServer } = require('./support.js');
+    const { createHttpProvider, pinnedProvider } = require('../src/provider.js');
+    const exe = builtTool('sub0canvas', 'SUB0CANVAS_EXE');
+    if (!exe) return t.skip('build the native CLI');
+    const directory = fs.mkdtempSync(join(tmpdir(), 'canvas-live-pin-'));
+    t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+    const root = join(directory, 'scopes');
+    const attempt = join(root, 'p', 'a');
+    const bundle = join(directory, 'snapshot.json');
+    fs.mkdirSync(attempt, { recursive: true });
+    const log = join(attempt, 'writer.ndjson');
+    const note = (lamport, subject) => JSON.stringify({ kind: 'item.put@1', writer: { namespace: 'p', writer: 'writer' }, lamport, subject,
+        payload: { layer: 'issues', title: subject } }) + '\n';
+    fs.writeFileSync(log, '{"schema":"canvas-events-1","document":"fixture","scope":"p/a"}\n' + note(1, 'first'));
+    const publish = (turn) => {
+        fs.writeFileSync(bundle, JSON.stringify([{ path: 'work/layers/turn-' + turn + '.json',
+            text: JSON.stringify({ schema: 'layered-doc-1', turn, files: {}, blocks: [], eventsFrom: 0 }) }]));
+        return execFileSync(exe, ['scope', 'publish-source', root, 'p/a', bundle], { encoding: 'utf8' }).trim();
+    };
+    publish(1);
+    const server = () => startCanvasServer(t, exe, ['--live', root, '--source-scope', 'p/a']);
+    const connect = (base) => createHttpProvider(base + '/rpc', { schema: 'canvas-event-provider-1', members: { source: 'live' } });
+    const empty = '{"format":"frontier-1","writers":[]}';
+    const read = async (provider) => {
+        const manifest = await provider.manifest();
+        const changes = await provider.changes({ frontier: empty });
+        const entries = await provider.document(manifest.documents[0]);
+        return JSON.stringify([manifest.documents, manifest.layerCut, changes.entries, changes.frontier, changes.pin, entries]);
+    };
+    const first = connect(await server());
+    const offered = (await first.manifest()).pin;
+    const before = await read(first);
+
+    publish(2);
+    fs.appendFileSync(log, note(2, 'later'));
+    const moved = await first.manifest();
+    assert.notEqual(moved.pin, offered);
+    assert.equal(await read(pinnedProvider(first, offered)), before);
+    assert.equal(await read(pinnedProvider(connect(await server()), offered)), before);
+    await assert.rejects(first.manifest({ pin: offered.slice(0, -2) }), { code: 'gone', field: 'pin' });
+    await assert.rejects(first.live({ key: 'any', offsets: { thinking: 0, answer: 0 }, pin: offered }), { code: 'bad-request', field: 'pin' });
+
+    // hiding something the cut shows refuses the pin rather than showing it differently, or showing it
+    fs.writeFileSync(join(attempt, 'policy.ndjson'), '{"schema":"canvas-events-1","document":"fixture","scope":"p/a"}\n' +
+        JSON.stringify({ kind: 'item.tag@1', writer: { namespace: 'p', writer: 'policy' }, lamport: 9, subject: 'first',
+            payload: { tag: 'private/hidden' } }) + '\n');
+    await assert.rejects(first.manifest({ pin: offered }), { code: 'not-available', field: 'pin' });
+    fs.rmSync(join(attempt, 'policy.ndjson'));
+    await first.manifest({ pin: offered });
+
+    // records the cut named are gone
+    fs.rmSync(log);
+    await assert.rejects(first.manifest({ pin: offered }), { code: 'gone', field: 'pin' });
+});
+
 test('a provider pin reopens the exact archived snapshot and refuses a different publication', async (t) => {
     const { execFileSync } = require('node:child_process');
     const fs = require('node:fs');
@@ -844,7 +904,9 @@ test('a provider pin reopens the exact archived snapshot and refuses a different
     const first = browser();
     const offered = await first.manifest();
     assert.equal(offered.documents.length, 1);
-    assert.match(offered.pin, /9007199254740993/);
+    const decoded = (pin) => Buffer.from(pin, 'base64url').toString();
+    assert.match(offered.pin, /^[A-Za-z0-9_-]+$/);
+    assert.match(decoded(offered.pin), /9007199254740993/);
     const policyView = (await first.document(offered.documents[0]))[0];
     assert.deepEqual(JSON.parse(policyView.text).layers, {});
     assert.equal(policyView.path, 'work/layers/turn-1.json');
@@ -860,7 +922,7 @@ test('a provider pin reopens the exact archived snapshot and refuses a different
     execFileSync(exe, ['scope', 'archive', root, 'p/a', different, '--snapshot', source]);
     const alternate = await startCanvasServer(t, exe, ['--archive', different]);
     const competing = createHttpProvider(alternate + '/rpc', { schema: 'canvas-event-provider-1', members: { source: 'archive' } });
-    const alternatePin = JSON.parse((await competing.manifest()).pin);
-    assert.deepEqual(alternatePin.frontier, JSON.parse(offered.pin).frontier);
+    const alternatePin = JSON.parse(decoded((await competing.manifest()).pin));
+    assert.deepEqual(alternatePin.frontier, JSON.parse(decoded(offered.pin)).frontier);
     await assert.rejects(competing.manifest({ pin: offered.pin }), (error) => error.code === 'gone');
 });

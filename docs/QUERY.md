@@ -101,13 +101,27 @@ case has 10,000 touches and caps each query at 256 inspected events. The viewer'
 Run `npm run serve -- --archive DIR` over a verified directory archive and open the local viewer with `?archive=1`.
 [The server](#the-server-and-its-sessions) verifies the archive and folds its events into a native Store at its first request. The browser sends `manifest` and `changes` over the shared envelope. `changes` uses the same
 event page tokens and visibility rules as `query-1`. The transport carries the final `frontier-1` JSON as a string to preserve 64-bit Lamport values.
-The configured archive is pinned for the server lifetime. Restart the server to open another archive.
+The server holds the one archive it was started with. Restart it to open another.
 
 To include source, pass a bundle from `sub0canvas snapshot` with `sub0canvas scope archive ROOT SCOPE DESTINATION --snapshot FILE`.
 The archive verifies every captured turn and text ID, and includes the source projection in its manifest. The projection carries source, revisions and
-blocks. Store events remain the authority for policy-filtered activity. The document version is its content ID. A source-bearing archive offers a Pin
-whose URL names the immutable publication and its complete event frontier. Reopening the same served archive, including after restarting the server,
-restores the saved turn and source. An unavailable publication reports an unavailable pin. Live providers still support session pins.
+blocks. Store events remain the authority for policy-filtered activity. The document version is its content ID.
+
+### Pins
+
+A provider with a source scope offers a **pin** of the cut it shows: in `manifest`, and in the last page of `changes` as the cut advances. A pin is the
+base64url, without padding, of `{"v":1,"scope":..,"document":"source","sequence":..,"version":..,"frontier":{frontier-1}}`. A client keeps it as
+bytes. `sequence` is the source document's content id, `frontier` the events of the cut, and `version` a content id over what the cut showed: the source,
+its layers, its events and which of them were hidden.
+
+Send `pin` with `manifest`, `changes`, `state`, `document` or `transcript` to read that cut instead of the tip: later events and publications are not in
+it, and a growing text is no part of it (`live` refuses a pin). It holds after the server restarts, and an archive of the same history opens it too.
+The pin is refused, with `field` `pin`, rather than shown differently:
+
+| code | when |
+| --- | --- |
+| `gone` | not a pin of this source scope, or the records or source version it names are no longer retained (the scope was removed or sealed away) |
+| `not-available` | the records are there, but what the cut would show has changed: something in it is now hidden |
 
 
 ### Shareable viewer context links
@@ -122,12 +136,12 @@ Use **Link to this view** in the viewer, or construct a URL fragment with standa
 | `file`, `block` | An exact file path or live block ID at the turn. When both are present, the block must belong to the named file. A retired or merged ID is unavailable. |
 | `item` | A visible layer item encoded as `layer#id`. Encode the `#` separator as `%23` in the URL. It can be combined with a block to show the item alongside the block inspector. |
 | `centre` | Optional layer pane or `code`. For an item link, the default is its layer. |
-| `pin` | The opaque archive pin supplied by the provider. It carries the immutable publication and Fabric frontier and must be preserved byte for byte after URL decoding. |
-| `sourceDocument`, `sourceVersion` | The provider receipt for the historical source inside a verified archive pin. An unavailable receipt leaves the requested source closed. |
+| `pin` | The opaque [pin](#pins) supplied by the provider, preserved byte for byte after URL decoding. |
+| `sourceDocument`, `sourceVersion` | The provider receipt for a historical source inside a pinned cut. An unavailable receipt leaves the requested source closed. |
 
 The viewer reports missing or unauthorized targets without selecting a substitute. Local links need the same bundle or folder open.
-A live turn can receive a same-turn update. To share an exact publication and frontier, use a verified archive provider and its pin. A bare
-frontier lacks the source and archive identity needed to reopen a cut. The older positional hash remains an in-session navigation form.
+A live turn can receive a same-turn update. To share an exact publication and frontier, use a [pin](#pins). A bare
+frontier lacks the source identity needed to reopen a cut. The older positional hash remains an in-session navigation form.
 
 ### Document-qualified source anchors
 
@@ -179,7 +193,8 @@ The `source/SCOPE` control subject governs visibility for the entire index.
 
 Sealing and archiving copy the source bodies named by the scope's publications and verify their source projections. The archive serves its own
 scope's indexed head and retained sequences. One bundle can also be archived explicitly with `scope archive --snapshot`. The indexed head
-takes precedence when both are present. The one-shot publishing command scans its reserved segment when it opens it. A persistent producer writer and publication references for resolving older live follow targets remain follow-up work. The body and log writers flush to the operating system. Archive
+takes precedence when both are present. The publishing command scans its reserved segment when it opens it ([DECISIONS.md](DECISIONS.md) section 9).
+The body and log writers flush to the operating system. Archive
 installation is the durable capture path described in [capture and lifetime](sessions/capture-and-lifetime.md).
 
 ### Live text channels

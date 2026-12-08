@@ -205,7 +205,7 @@ function createProviderReader(provider, { commit, updateFeeds = () => {}, pin })
                     for (const event of page.entries) events.push(event);
                     if (page.next === null) {
                         return { events, frontier: receipt(page.frontier), documents: page.documents, feeds: page.feeds, extensions: page.extensions,
-                            at: page.at, layerCut: page.layerCut, layerProblem: page.layerProblem };
+                            pin: page.pin, at: page.at, layerCut: page.layerCut, layerProblem: page.layerProblem };
                     }
                     if (typeof page.next !== 'string' || !page.next || tokens.has(page.next)) {
                         throw new Error('Invalid provider continuation.');
@@ -336,7 +336,8 @@ function createProviderReader(provider, { commit, updateFeeds = () => {}, pin })
         const nextLayerProblem = typeof problem === 'string' ? problem : '';
         const layersChanged = nextLayers !== (layerCut ?? null) || nextLayerProblem !== (layerProblem ?? '');
         const position = changes.at === undefined ? undefined : JSON.stringify(changes.at);
-        const publication = manifest ? manifest.pin : pinnedPublication;
+        // The pin names the cut shown. Completed changes say what it is now; ones that carry the documents and no pin say that there is none.
+        const publication = changes.pin ?? (manifest ? manifest.pin : changes.documents === undefined ? pinnedPublication : undefined);
         if (entries !== undefined || layersChanged || extensions !== undefined || changes.events.length || changes.frontier !== frontier || position !== previousPosition) {
             commit({
                 entries, events: changes.events, frontier: changes.frontier,
@@ -386,6 +387,14 @@ function createProviderReader(provider, { commit, updateFeeds = () => {}, pin })
     return {
         refresh, readDocument, hasDocument: (id) => documents?.has(id) === true, close: () => lifetime.abort(),
     };
+}
+
+// The same source read at one pinned cut (docs/QUERY.md, "Pins"): every read of it carries the pin. A growing text is no part of a cut.
+function pinnedProvider(provider, pin) {
+    const at = {};
+    for (const op of ['manifest', 'document', 'changes', 'state', 'transcript'])
+        if (provider[op]) at[op] = (options) => provider[op]({ ...options, pin });
+    return at;
 }
 
 // A host supplies the endpoint and schema. Operations share Fabric's request envelope.
@@ -595,6 +604,6 @@ function createWalkProvider(source, { capture = false, prefetch = false } = {}) 
     };
 }
 
-const canvasProviders = { createWalkProvider, createRepositoryReader, createBrowseProvider, createProviderReader, validateLayerCut, createHttpProvider, readTranscriptPage, createReplayTranscriptProvider };
+const canvasProviders = { createWalkProvider, createRepositoryReader, createBrowseProvider, createProviderReader, pinnedProvider, validateLayerCut, createHttpProvider, readTranscriptPage, createReplayTranscriptProvider };
 if (typeof module === 'object' && module.exports) module.exports = canvasProviders;
 else window.S0CanvasProviders = canvasProviders;
