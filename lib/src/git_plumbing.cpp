@@ -144,6 +144,63 @@ std::expected<std::vector<TreeEntry>, std::string> parseTree(std::string_view ra
     return out;
 }
 
+std::expected<std::vector<TreeEntry>, std::string> parseTreeObject(std::string_view raw, std::size_t idBytes)
+{
+    constexpr char kHex[] = "0123456789abcdef";
+    std::vector<TreeEntry> out;
+    std::size_t at = 0;
+    while (at < raw.size()) {
+        const std::size_t start = at;
+        const auto record = takeUntil(raw, at, '\0');
+        if (!record) return failAt("a tree entry without its NUL", start);
+        const auto space = record->find(' ');
+        unsigned mode = 0;
+        if (space == std::string_view::npos || std::from_chars(record->data(), record->data() + space, mode, 8).ptr != record->data() + space || space == 0)
+            return failAt("a tree entry that is not `mode name`", start);
+        if (idBytes == 0 || raw.size() - at < idBytes) return failAt("a tree entry without its id", at);
+        TreeEntry entry;
+        // As git reads a mode (`canon_mode`): a file is 100755 when its owner may run it and 100644 otherwise, whatever an old tree stored.
+        switch (mode & 0170000u) {
+        case 0100000u: entry.mode = mode & 0100u ? "100755" : "100644"; entry.type = "blob"; break;
+        case 0120000u: entry.mode = "120000"; entry.type = "blob"; break;
+        case 0040000u: entry.mode = "040000"; entry.type = "tree"; break;
+        default: entry.mode = "160000"; entry.type = "commit"; break;
+        }
+        entry.path = record->substr(space + 1);
+        entry.oid.reserve(idBytes * 2);
+        for (const char c : raw.substr(at, idBytes)) {
+            const auto byte = static_cast<unsigned char>(c);
+            entry.oid.push_back(kHex[byte >> 4]);
+            entry.oid.push_back(kHex[byte & 15]);
+        }
+        at += idBytes;
+        out.push_back(std::move(entry));
+    }
+    return out;
+}
+
+std::expected<CatFileHeader, std::string> parseCatFileHeader(std::string_view line)
+{
+    CatFileHeader out;
+    if (line.ends_with(" missing") || line.ends_with(" ambiguous")) return out;
+    out.found = true;
+    if (line.ends_with(" submodule")) {
+        out.oid = line.substr(0, line.size() - std::string_view(" submodule").size());
+        out.type = "commit";
+        return out;
+    }
+    const auto sizeAt = line.rfind(' ');
+    const auto typeAt = sizeAt == std::string_view::npos || sizeAt == 0 ? std::string_view::npos : line.rfind(' ', sizeAt - 1);
+    if (typeAt == std::string_view::npos) return std::unexpected("a header that is not `oid type size`");
+    out.oid = line.substr(0, typeAt);
+    out.type = line.substr(typeAt + 1, sizeAt - typeAt - 1);
+    const auto digits = line.substr(sizeAt + 1);
+    const auto [end, ec] = std::from_chars(digits.data(), digits.data() + digits.size(), out.size);
+    if (ec != std::errc{} || end != digits.data() + digits.size()) return std::unexpected("a size that is not a number");
+    out.follows = true;
+    return out;
+}
+
 std::vector<std::string> documentPaths(const std::vector<TreeEntry>& entries)
 {
     std::vector<std::string> out;
@@ -160,20 +217,16 @@ std::expected<std::vector<FileText>, std::string> parseCatFileBatch(std::string_
     std::size_t at = 0;
     for (std::size_t n = 0; n < expected; ++n) {
         const std::size_t start = at;
-        const auto header = takeUntil(raw, at, '\n');
-        if (!header) return failAt(std::format("{} answers where {} were expected", n, expected), start);
-        if (header->ends_with(" missing") || header->ends_with(" ambiguous")) { out.push_back(FileText::unknown()); continue; }
-        const auto sizeAt = header->rfind(' ');
-        const auto typeAt = sizeAt == std::string_view::npos || sizeAt == 0 ? std::string_view::npos : header->rfind(' ', sizeAt - 1);
-        if (typeAt == std::string_view::npos) return failAt("a header that is not `oid type size`", start);
-        const auto type = header->substr(typeAt + 1, sizeAt - typeAt - 1);
-        const auto digits = header->substr(sizeAt + 1);
-        std::size_t size = 0;
-        const auto [end, ec] = std::from_chars(digits.data(), digits.data() + digits.size(), size);
-        if (ec != std::errc{} || end != digits.data() + digits.size()) return failAt("a size that is not a number", start);
+        const auto line = takeUntil(raw, at, '\n');
+        if (!line) return failAt(std::format("{} answers where {} were expected", n, expected), start);
+        const auto header = parseCatFileHeader(*line);
+        if (!header) return failAt(header.error(), start);
+        if (!header->found) { out.push_back(FileText::unknown()); continue; }
+        if (!header->follows) { out.push_back(FileText::missing()); continue; }
+        const std::size_t size = header->size;
         if (size > raw.size() - at) return failAt("an object cut short", at);
         if (at + size >= raw.size() || raw[at + size] != '\n') return failAt("an object not followed by its line feed", at + size);
-        out.push_back(type == "blob" ? FileText::known(std::string(raw.substr(at, size))) : FileText::missing());
+        out.push_back(header->type == "blob" ? FileText::known(std::string(raw.substr(at, size))) : FileText::missing());
         at += size + 1;
     }
     if (at != raw.size()) return failAt(std::format("more answers than the {} requested", expected), at);

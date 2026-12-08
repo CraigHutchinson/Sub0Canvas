@@ -156,7 +156,6 @@ std::expected<BrowseFile, BrowseError> BrowseSession::file(std::string_view path
     const auto slash = path.rfind('/');
     const auto folder = slash == path.npos ? std::string_view{} : path.substr(0, slash);
     const auto name = slash == path.npos ? path : path.substr(slash + 1);
-    FileText text;
     if (tip_) {
         // Only a listed file is read: the directory also holds ignored ones.
         if (const auto listed = entries(folder)) {
@@ -168,14 +167,13 @@ std::expected<BrowseFile, BrowseError> BrowseSession::file(std::string_view path
         const auto entry = std::ranges::lower_bound(entries, name, {}, &app::GitEntry::name);
         if (entry != entries.end() && entry->name == name && !entry->folder) {
             ++oidReads_;
-            text = source_.blob(entry->oid);
+            return committed(path, source_.blobWithin(entry->oid, kMaxFileBytes));
         }
     } else {
         ++pathReads_;
-        auto batch = source_.read({{revision_, std::string(path)}});
-        text = std::move(batch.front());
+        return committed(path, source_.fileWithin({revision_, std::string(path)}, kMaxFileBytes));
     }
-    return outlined(path, std::move(text));
+    return outlined(path, {});
 }
 
 BrowseFile BrowseSession::fileAt(std::string_view path, const std::string& oid)
@@ -193,7 +191,18 @@ BrowseFile BrowseSession::fileAt(std::string_view path, const std::string& oid)
         }
         return outlined(path, tip_->text(path));
     }
-    return outlined(path, source_.blob(oid), oid);   // a committed blob's id is its content id: nothing to hash again
+    return committed(path, source_.blobWithin(oid, kMaxFileBytes));   // a committed blob's id is its content id: nothing to hash again
+}
+
+BrowseFile BrowseSession::committed(std::string_view path, app::BoundedText read) const
+{
+    if (read.size <= kMaxFileBytes) return outlined(path, std::move(read.file), read.oid);
+    BrowseFile result;   // said without holding it
+    result.path = path;
+    result.bytes = read.size;
+    result.textId = std::move(read.oid);
+    result.status = BrowseFileStatus::oversized;
+    return result;
 }
 
 void BrowseSession::readIdentity()

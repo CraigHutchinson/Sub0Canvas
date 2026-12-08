@@ -1,11 +1,10 @@
 #pragma once
-// The git DocumentSource (docs/BACKBONE.md section 5, amendments A20 and A21): runs git, once per question, and hands its output to the library's pure parsers
+// The git DocumentSource (docs/BACKBONE.md section 5, amendments A20 and A21): runs git and hands its output to the library's pure parsers
 // (sub0canvas/git_plumbing.hpp). It is the process runner the library may not be.
 //
 // How it keeps to A21: history is `git log --first-parent -- <scope>`, which uses the commit-graph and its changed-path Bloom filters when the repository has
-// them (it never walks a revision that did not change the scope); objects are read through `git cat-file --batch`, many per process (the
-// requests go in on its standard input: one process per batch rather than one long-lived one); trees come from `ls-tree` of the scope only, never the
-// whole tree. Nothing is fetched: GIT_NO_LAZY_FETCH and GIT_TERMINAL_PROMPT keep a partial clone's missing objects missing, which the source reports as unknown (A20).
+// them (it never walks a revision that did not change the scope); objects, folders and revision names are read through one
+// `git cat-file --batch` kept running (git_reader.hpp); a scope's files come from `ls-tree` of the scope only, never the whole tree. Nothing is fetched: GIT_NO_LAZY_FETCH and GIT_TERMINAL_PROMPT keep a partial clone's missing objects missing, which the source reports as unknown (A20).
 #include <sub0canvas/git_plumbing.hpp>
 #include <sub0canvas/source.hpp>
 
@@ -30,6 +29,16 @@ struct GitEntry {
     bool folder = false;
 };
 
+/// A file read no further than a limit: over it, `file` is unknown and `size` says how large it is; otherwise `size` is the text's.
+struct BoundedText {
+    FileText file;
+    std::size_t size = 0;
+    std::string oid;   ///< the blob's id; empty when there is no blob to name
+};
+
+class GitReader;
+struct GitObject;
+
 /// Not thread-safe: its const questions record commands and cache answers, so call one instance from one thread at a time. Threads that must ask at the same
 /// time each open their own.
 class GitSource final : public DocumentSource
@@ -42,6 +51,9 @@ public:
     [[nodiscard]] std::optional<std::vector<GitEntry>> children(const std::string& revision, const std::string& folder) const;
     /// Read an immutable blob ID from an advertised tree entry.
     [[nodiscard]] FileText blob(const std::string& oid) const;
+    /// `blob`, and one file of `read`, without ever holding a file over `maxBytes`.
+    [[nodiscard]] BoundedText blobWithin(const std::string& oid, std::size_t maxBytes) const;
+    [[nodiscard]] BoundedText fileWithin(const FileRef& ref, std::size_t maxBytes) const;
     /// True when the optional in-process reader is open for this repository.
     [[nodiscard]] bool hasNativeAccess() const { return static_cast<bool>(native_); }
 
@@ -54,12 +66,16 @@ public:
     /// The subject line of a commit, for display (not part of the source seam: identity never depends on it).
     [[nodiscard]] std::optional<std::string> subject(const std::string& revision) const;
 
-    /// The git commands run so far (the arguments after `-C <repo>`, joined by spaces), for tracing and for tests that check what was asked.
+    /// What git has been asked so far, for tracing and for tests that check what was asked: a command's arguments after `-C <repo>`, joined by spaces, and of
+    /// the reader `cat-file --batch` (texts), `reader folder <revision>:<folder>` or `reader commit <name>`.
     [[nodiscard]] const std::vector<std::string>& commands() const { return commands_; }
 
 private:
     /// Runs `git -C repo --literal-pathspecs <args>` with `input` on its standard input; the output, or nullopt when git exited non-zero.
     [[nodiscard]] std::optional<std::string> run(std::vector<std::string> args, std::string_view input = {}) const;
+    /// One question to the reader, recorded as `traced`.
+    [[nodiscard]] std::optional<std::vector<GitObject>> ask(std::string traced, const std::vector<std::string>& names,
+                                                           std::size_t maxBytes = static_cast<std::size_t>(-1)) const;
     [[nodiscard]] bool shallow() const;
     /// True when the revision's tree is readable and holds no document at the path.
     [[nodiscard]] bool lacks(const FileRef& ref) const;
@@ -67,6 +83,7 @@ private:
     struct NativeGit;
     std::string repo_;
     std::shared_ptr<NativeGit> native_;
+    std::shared_ptr<GitReader> reader_;   ///< shared by copies, which it answers one at a time
     mutable std::vector<std::string> commands_;
     mutable std::optional<bool> shallow_;
     mutable std::set<std::string, std::less<>> verifiedCommits_;

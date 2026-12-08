@@ -244,6 +244,25 @@ int main(int argc, char** argv)
         }
         CHECK(!gitplumbing::parseCatFileBatch("abc blob 9\nshort\n", 1).has_value());
         CHECK(!gitplumbing::parseCatFileBatch("abc blob nine\nshort\n", 1).has_value());
+        const auto submodule = gitplumbing::parseCatFileBatch("abc submodule\nabc blob 1\nx\n", 2);   // a gitlink git names without holding
+        CHECK(submodule && (*submodule)[0].presence == Presence::absent && (*submodule)[1].text == "x");
+        const auto header = gitplumbing::parseCatFileHeader("HEAD:a missing blob 12 missing");   // a name may hold anything but a line break
+        CHECK(header && !header->found);
+        CHECK(!gitplumbing::parseCatFileHeader("abc blob").has_value());
+        // A tree object: a mode, a name and an id of so many bytes, one after another.
+        const auto object = gitplumbing::parseTreeObject("100644 a b\0\x01\xab" "40000 d\0\xff\x00"sv, 2);
+        CHECK(object && object->size() == 2);
+        if (object && object->size() == 2) {
+            CHECK((*object)[0].mode == "100644" && (*object)[0].type == "blob" && (*object)[0].path == "a b" && (*object)[0].oid == "01ab");
+            CHECK((*object)[1].mode == "040000" && (*object)[1].type == "tree" && (*object)[1].path == "d" && (*object)[1].oid == "ff00");
+        }
+        CHECK(gitplumbing::parseTreeObject("", 20).has_value());
+        CHECK(!gitplumbing::parseTreeObject("100644 cut\0\x01"sv, 2).has_value());
+        CHECK(!gitplumbing::parseTreeObject("100644 no-nul"sv, 2).has_value());
+        CHECK(!gitplumbing::parseTreeObject("name-alone\0\x01\x02"sv, 2).has_value());
+        CHECK(!gitplumbing::parseTreeObject("10x644 n\0\x01\x02"sv, 2).has_value());
+        const auto old = gitplumbing::parseTreeObject("100664 w\0ab0100775 x\0ab0040000 d\0ab"sv, 2);   // modes early git stored
+        CHECK(old && old->size() == 3 && (*old)[0].mode == "100644" && (*old)[1].mode == "100755" && (*old)[2].type == "tree");
         CHECK(!gitplumbing::parseLog("not a log").has_value());
         CHECK(!gitplumbing::parseLog("\x01" "id\x02p\x02" "a\x02t\x02" "subject\0\nZ\0x\0"sv).has_value());   // an unsupported status
         CHECK(!gitplumbing::parseNameStatus("R100\0only-one-path\0"sv).has_value());

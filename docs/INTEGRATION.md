@@ -310,4 +310,7 @@ everything taken. A caller that runs those functions on the growing reply pays t
 * `app/cli_util.hpp`: `requireSafe` is now `requireValue` and `requireRevision`. `app/worktree_tip.hpp`: `worktreeChanges` takes the pathspec as a list.
 * Behaviour: names and revisions holding `$`, quotes, `;`, `&` and the like are no longer refused. A revision starting with `-` is.
 * `GitSource::commands()` joins arguments with spaces, without quotes.
+* `app/process.hpp` is gone: git is started with Sub0Platform's runner, whose ref is now `main` (a consumer that pins its own Sub0Platform needs that one).
+* A `GitSource` keeps a `git cat-file --batch` running from its second question, until it has gone 2 s unused or is 10 s old, with a thread that ends it. `GitSource::commands()` records its questions as
+  `cat-file --batch`, `reader folder ...` and `reader commit ...`, where it showed `ls-tree` and `rev-parse`.
 

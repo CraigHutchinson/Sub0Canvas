@@ -197,7 +197,7 @@ MinGW-w64 GCC 16.2, Release, interleaved rounds, noise 0.4% to 1.3%; the rows we
 On real local repositories through git (`sub0canvas history`, Windows, one run each, so read to about 20%; the repositories are described by shape only): a small project (71 first-parent commits, a directory scope that 11 of
 them touched) took 0.73 s over 9 git processes; a larger C++ project (291 first-parent commits, its source directory as the scope, 142 revisions changed it, 775 updates, 745 texts read in 3 batches) took 4.9 s over 47 git
 processes, of which 40 were whole-diff queries asked because a file was added in the scope (the rename chase). About 30 revisions a second end to end: on Windows the process count, not the replay, is the cost
-(about 0.1 s per git process), and the next gain is fewer processes (a long-lived `cat-file --batch`, a stopping revision, batching the added-file diffs), not a faster index. Not measured: memory (the index holds every
+(about 0.1 s per git process), and the next gain is fewer processes (a stopping revision, batching the added-file diffs; the long-lived `cat-file --batch` is built), not a faster index. Not measured: memory (the index holds every
 text and a copy per checkpoint until S1), a partial clone's cost, a repository of 10^5 commits (S3).
 
 On Sub0Canvas commit `1cd2be4` (Linux, GCC 15, Release), the `history` command with `--max 20 -- lib/src app` returned 616 live blocks.
