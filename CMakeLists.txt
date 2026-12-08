@@ -300,7 +300,7 @@ if(SUB0CANVAS_BUILD_TESTING)
     add_test(NAME ${name} COMMAND ${name} ${ARGN})
   endfunction()
   # Requirement tests (docs/REQUIREMENTS.md): each names the requirements it checks; doc_driver.hpp keeps them independent of the library's internals.
-  foreach(name test_blocks test_treesitter test_review_commands test_command_gate test_plan_edit test_envelope test_edits test_doc_layers test_views test_folding test_canvas_model test_attempt_replay test_replies test_turn_control test_revision_index test_store test_claims test_inbox test_query test_views_sessions test_hunks test_block_table test_native_block_table test_scope_removal test_view_catalog)
+  foreach(name test_blocks test_treesitter test_review_commands test_command_gate test_plan_edit test_envelope test_edits test_doc_layers test_views test_folding test_canvas_model test_attempt_replay test_replies test_turn_control test_revision_index test_store test_claims test_inbox test_query test_views_sessions test_hunks test_block_table test_native_block_table test_scope_removal test_view_catalog test_view_definition)
     set(args "")
     if(name STREQUAL "test_folding")
       set(args ${CMAKE_CURRENT_SOURCE_DIR}/fixtures)           # the block reference vectors (fixtures/block-reference), shared with the viewer's tests
@@ -317,7 +317,7 @@ if(SUB0CANVAS_BUILD_TESTING)
   endforeach()
   target_include_directories(test_canvas_model PRIVATE lib/internal)   # scan.hpp: its line helpers are checked against the tests' independent ones
   target_include_directories(test_envelope PRIVATE lib/internal)
-  foreach(name test_canvas_model test_inbox)
+  foreach(name test_canvas_model test_inbox test_view_definition)
     target_link_libraries(${name} PRIVATE sub0canvas_rng)   # the shared deterministic generator (bench/rng.hpp), not <random>
   endforeach()
   target_include_directories(test_treesitter PRIVATE ${PROJECT_SOURCE_DIR}/lib/src)

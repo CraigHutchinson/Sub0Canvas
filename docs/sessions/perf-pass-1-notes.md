@@ -67,6 +67,21 @@ Round 1 first let the index's outline keep its tree too; the metric `index cold 
 Left for pass 2: the two outlines walk the tree twice (1.8 ms each, 1.1 ms of it the bare walk of 26,000 nodes), so one walk answering both would save
 about 5% and changes every provider's interface. The rest above the parse is the git process, which libgit2 avoids.
 
+## 5. Stacking saved layers
+
+Level: file or class. Journey: opening a saved view of many layers. Reference: sort every span's two ends and make one pass, producing the same spans (row
+`saved view stack, hand-written ...`, 1.29 ms when written). 64 layers and 8192 spans:
+
+| round | change | `stackViewSpans()` | ratio |
+|---|---|---:|---:|
+| 0 | as found: every comparison of the sort compares three strings of two file keys | 5.5 ms | 4.3 |
+| 1 | the files are numbered once; boundaries compare by number | 1.93 ms | 1.5 |
+| 2 | the open priorities in an array with a mark of the highest, for the tree of them | 1.91 ms | 1.5 |
+| 3 | one integer key a boundary, a byte for its level | 1.46 ms | 1.1 |
+
+What is left is mostly the answer itself: each output span copies its file's three strings, which the interface asks for. The ratios
+are against the first reading of the reference; in the build after round 3 the same reference reads 1.8 ms, so the function is at or under it either way.
+
 ## References of this host
 
 Rows `roofline ...` and `git kept-open reader ...`: copying 64 MiB 4.4 ms (15 GB/s), searching it for a byte 1.3 ms (53 GB/s), a 1 KiB message each way over
@@ -82,7 +97,7 @@ neither this repository's runner nor Sub0Platform's offers yet.
 
 Readings of every `Sub0Canvas_Bench` row on this host, one run each. **Open** marks a cell the pass has not answered. `perf` cannot sample here
 (`perf_event_paranoid` is 4), so the code level comes from a `-pg` build and `gprof`, whose samples include each run's fixtures: only a workload far larger
-than them can be read. The viewer in a browser is not timed: K0 needs a Chromium and none is installed.
+than them can be read. A row soaked for 20 s (`--soak`) makes the fixtures small. The viewer in a browser is not timed: K0 needs a Chromium and none is installed.
 
 | journey | level | finding, or what was looked at |
 |---|---|---|
@@ -93,19 +108,19 @@ than them can be read. The viewer in a browser is not timed: K0 needs a Chromium
 | browse | code | the grammar's lexer (`ts_lex`, `ts_lex_keywords`) is 31% of a served file; grammars are already built `-O3` |
 | fold | helicopter | every fold view parses again: planning 1e5 pinned lines is 489 ms, the parse alone 338 ms |
 | fold | system | no boundary is crossed in the library; **Open** for the browser's rendering |
-| fold | file or class | **Open**: a stack of 64 saved layers takes 4.7 ms and has no reference |
+| fold | file or class | a stack of 64 saved layers was 4.3 times a plain sort and sweep of its spans (fixed, section 5) |
 | fold | function | reading markers is 2.2 ms of a 480 ms region view: nothing found |
 | fold | code | the lexer is 41% of planning a fold view, tree walking about 10%; none of this project's functions shows above 2% |
 | edit | helicopter | the whole canvas was copied for each reply (fixed, section 1) |
 | edit | system | a working-tree request asked git about the whole tree (fixed, section 2) |
 | edit | file or class | `apply` finds every line of the file before the edit, 14 times a copy of it (pass 2) |
 | edit | function | the stream guard splits the whole reply again at every chunk, so a reply costs the square of its length (pass 2) |
-| edit | code | **Open**: an applied edit is too small beside the fixtures to profile this way |
+| edit | code | a 20 s soak of one row: splitting the file into lines is the largest of the program's own samples, 1.5 us of an applied edit's 6 (the line cursor, pass 2) |
 | follow a run | helicopter | each poll replayed the review log (fixed, section 2) |
 | follow a run | system | polled once a second; pushing waits for Fabric W4 |
 | follow a run | file or class | a store poll is 1 us and a session refresh 114 us: nothing found |
 | follow a run | function | checking 1e3 targets against 1e5 claims is 410 us: nothing found |
-| follow a run | code | **Open**: the same |
+| follow a run | code | a 25 s soak of a session refresh: the line diff 18% and building the delta 11% of the program's samples, no one loop; 114 us in a journey polled once a second: nothing viable |
 | replay a cut | helicopter | 200 commits over 2e4 lines take 1.1 s, a parse of each changed file at each commit; `at()` from a checkpoint is 128 ms |
 | replay a cut | system | texts come in one `cat-file` batch (asserted by the history test): nothing found |
 | replay a cut | file or class | copying an index is 0.14 ms at 1e4 lines and a checkpoint is taken every 50 commits, under 1% of a replay: nothing found |

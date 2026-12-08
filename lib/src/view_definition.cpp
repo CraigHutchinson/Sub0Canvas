@@ -301,41 +301,73 @@ std::vector<ViewSpan> stackViewSpans(const std::vector<ViewStackLayer>& layers)
 {
     if (layers.empty()) return {};
     if (layers.size() == 1 && layers.front().exclude.empty()) return layers.front().selection;
+    // The files named, numbered in their order, so that a boundary compares by number. Spans of one file come together: remember the last.
+    std::vector<const ViewFileKey*> files;
+    for (const auto& layer : layers)
+        for (const auto* spans : {&layer.exclude, &layer.selection})
+            for (const auto& span : *spans)
+                if (files.empty() || *files.back() != span.file) files.push_back(&span.file);
+    const auto before = [](const ViewFileKey* a, const ViewFileKey* b) { return *a < *b; };
+    std::ranges::sort(files, before);
+    const auto repeated = std::ranges::unique(files, [](const ViewFileKey* a, const ViewFileKey* b) { return *a == *b; });
+    files.erase(repeated.begin(), repeated.end());
+
+    // A span's end as one integer to sort by (file, then line, then ends before starts) and what it opens or closes. A layer's exclusions have its even
+    // priority and its selection the odd one above.
     struct Boundary
     {
-        const ViewFileKey* file;
-        int line;
-        std::size_t priority;
-        bool start;
-        std::optional<FoldLevel> level;
+        std::uint64_t key;
+        std::uint32_t priority;
+        std::uint8_t level;
+        [[nodiscard]] std::uint32_t file() const { return static_cast<std::uint32_t>(key >> 32); }
+        [[nodiscard]] int line() const { return static_cast<int>(static_cast<std::uint32_t>(key) >> 1); }
+        [[nodiscard]] bool starts() const { return (key & 1) != 0; }
     };
+    std::size_t ends = 0;
+    for (const auto& layer : layers) ends += 2 * (layer.exclude.size() + layer.selection.size());
     std::vector<Boundary> points;
+    points.reserve(ends);
+    const ViewFileKey* last = nullptr;
+    std::uint64_t high = 0;
+    const auto add = [&](const ViewSpan& span, std::size_t priority) {
+        if (!last || *last != span.file) {
+            last = &span.file;
+            high = static_cast<std::uint64_t>(std::ranges::lower_bound(files, last, before) - files.begin()) << 32;
+        }
+        const auto p = static_cast<std::uint32_t>(priority);
+        const auto level = static_cast<std::uint8_t>(span.level);
+        points.push_back({high | (static_cast<std::uint32_t>(span.first) * 2u + 1u), p, level});
+        points.push_back({high | (static_cast<std::uint32_t>(span.last + 1) * 2u), p, level});
+    };
     for (std::size_t i = 0; i < layers.size(); ++i) {
-        for (const auto& span : layers[i].exclude) {
-            points.push_back({&span.file, span.first, i * 2, true, {}});
-            points.push_back({&span.file, span.last + 1, i * 2, false, {}});
-        }
-        for (const auto& span : layers[i].selection) {
-            points.push_back({&span.file, span.first, i * 2 + 1, true, span.level});
-            points.push_back({&span.file, span.last + 1, i * 2 + 1, false, {}});
-        }
+        for (const auto& span : layers[i].exclude) add(span, i * 2);
+        for (const auto& span : layers[i].selection) add(span, i * 2 + 1);
     }
-    std::ranges::sort(points, [](const auto& a, const auto& b) {
-        return std::tie(*a.file, a.line, a.start) < std::tie(*b.file, b.line, b.start);
-    });
-    std::map<std::size_t, std::optional<FoldLevel>> active;
+    std::ranges::sort(points, {}, &Boundary::key);
+
+    // The level each priority has open here, and the highest open one: boundaries move it a step or two, so a look down from it replaces a tree of them.
+    constexpr std::uint8_t kClosed = 0xff;
+    std::vector<std::uint8_t> open(layers.size() * 2, kClosed);
+    std::size_t above = 0;   // one past the highest open priority
     std::vector<ViewSpan> out;
     for (std::size_t i = 0; i < points.size(); ++i) {
-        const auto& point = points[i];
-        if (point.start) active[point.priority] = point.level;
-        else active.erase(point.priority);
-        if (i + 1 == points.size() || *point.file != *points[i + 1].file || point.line == points[i + 1].line ||
-            active.empty() || !active.rbegin()->second) continue;
-        const auto grade = *active.rbegin()->second;
-        const int last = points[i + 1].line - 1;
-        if (!out.empty() && out.back().file == *point.file && out.back().last + 1 == point.line && out.back().level == grade)
-            out.back().last = last;
-        else out.push_back({*point.file, point.line, last, grade});
+        const Boundary& point = points[i];
+        if (point.starts()) {
+            open[point.priority] = point.level;
+            above = std::max<std::size_t>(above, point.priority + 1);
+        } else {
+            open[point.priority] = kClosed;
+            while (above > 0 && open[above - 1] == kClosed) --above;
+        }
+        if (i + 1 == points.size() || above == 0 || (above - 1) % 2 == 0) continue;   // nothing here, or an exclusion wins
+        const Boundary& next = points[i + 1];
+        if (point.file() != next.file() || point.line() == next.line()) continue;
+        const auto grade = static_cast<FoldLevel>(open[above - 1]);
+        const int first = point.line(), end = next.line() - 1;
+        const ViewFileKey& file = *files[point.file()];
+        if (!out.empty() && out.back().last + 1 == first && out.back().level == grade && out.back().file == file)
+            out.back().last = end;
+        else out.push_back({file, first, end, grade});
     }
     return out;
 }

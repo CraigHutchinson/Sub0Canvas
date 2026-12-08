@@ -58,6 +58,7 @@ sub0canvas_module(view_definition
   SOURCES view_definition.cpp
   HEADERS view_definition.hpp
   DEPENDS folding support
+  TESTS test_view_definition
   BENCH "saved view ")
 
 sub0canvas_module(replies

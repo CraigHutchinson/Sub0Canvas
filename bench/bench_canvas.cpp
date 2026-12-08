@@ -22,6 +22,8 @@
 #include "sub0canvas/view_definition.hpp"
 
 #include <algorithm>
+#include <array>
+#include <bitset>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -859,6 +861,43 @@ int main(int argc, char** argv)
         layers.back().exclude = layers.front().selection;
         const auto effective = stackViewSpans(layers);
         Once stackMetrics;
+        // The least that gives the same spans from this input (one file): sort every span's two ends as integers, then one pass with the open priorities as bits.
+        const auto bySweep = [&] {
+            struct End { std::uint32_t line, priority; bool open; FoldLevel level; };
+            std::vector<End> ends;
+            ends.reserve(2 * (baseline.size() + layers.back().exclude.size()));
+            for (std::uint32_t i = 0; i < layers.size(); ++i) {
+                const auto add = [&](const std::vector<ViewSpan>& spans, std::uint32_t priority) {
+                    for (const ViewSpan& span : spans) {
+                        ends.push_back({static_cast<std::uint32_t>(span.first), priority, true, span.level});
+                        ends.push_back({static_cast<std::uint32_t>(span.last + 1), priority, false, span.level});
+                    }
+                };
+                add(layers[i].exclude, i * 2);
+                add(layers[i].selection, i * 2 + 1);
+            }
+            std::ranges::sort(ends, [](const End& x, const End& y) { return x.line != y.line ? x.line < y.line : x.open < y.open; });
+            std::bitset<130> open;
+            std::array<FoldLevel, 130> levels{};
+            std::vector<ViewSpan> out;
+            for (std::size_t i = 0; i + 1 < ends.size(); ++i) {
+                open.set(ends[i].priority, ends[i].open);
+                if (ends[i].open) levels[ends[i].priority] = ends[i].level;
+                if (ends[i].line == ends[i + 1].line) continue;
+                std::size_t top = open.size();
+                while (top > 0 && !open.test(top - 1)) --top;
+                if (top == 0 || (top - 1) % 2 == 0) continue;   // nothing, or an exclusion, wins
+                const int first = static_cast<int>(ends[i].line), last = static_cast<int>(ends[i + 1].line) - 1;
+                if (!out.empty() && out.back().last + 1 == first && out.back().level == levels[top - 1]) out.back().last = last;
+                else out.push_back({file, first, last, levels[top - 1]});
+            }
+            return out;
+        };
+        if (bySweep() != effective) { std::println(stderr, "the saved view stack's reference disagrees with stackViewSpans"); std::exit(1); }
+        runner.run("saved view stack, hand-written sort and sweep of the same ends", [&] {
+            const auto result = bySweep();
+            ankerl::nanobench::doNotOptimizeAway(result.data());
+        });
         runner.run("saved view stack, 64 layers and 8192 spans", [&] {
             const auto result = stackViewSpans(layers);
             ankerl::nanobench::doNotOptimizeAway(result.data());
