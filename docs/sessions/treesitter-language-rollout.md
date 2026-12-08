@@ -1,4 +1,4 @@
-# Follow-up session: one outliner, tree-sitter for every language
+# Follow-up session: one outliner, the last of the old readers
 
 Backlog [Robust outlining](../BACKLOG.md#robust-outlining-one-outliner). Decided: [DECISIONS.md](../DECISIONS.md) 12. Design:
 [BLOCK_DISCOVERY.md](../BLOCK_DISCOVERY.md) 4.5; what was measured on Python is in its 7.9 and 7.10.
@@ -11,32 +11,21 @@ line scanners that remain beside the providers (`scan.hpp`, the places that bran
 
 The owner decided **whether**. Measurements decide **the order, and what has to be fixed**; a language that falls short is improved, not given a second mechanism.
 
-## Work, in order
+## Work left, in order
 
-0. **Use the identity migration gate** (R-BLK-10, [BLOCK_DISCOVERY.md](../BLOCK_DISCOVERY.md) 4.6). Read the per-file reconciliation report
-   for each provider switch and account for the carried, added and unplaced identities before adopting it.
-1. **The engine.** The shared walk, parser reuse and retained parse are in `treesitter_engine.hpp`; each language is a projection with its recovery, and its
-   leading comment and import runs are a `LeadingSyntax` value.
-   * **cost:** measure repeated folds and viewer reopens before adding a content-keyed cache; incremental reparsing after an edit is not built.
-2. **C and C++.** Registered by default on 2026-12-07, `.h` read as C++; the provider, its conformance cases, the damage measurement, the identity
-   migration gate and what the switch moved are in [BLOCK_DISCOVERY.md](../BLOCK_DISCOVERY.md) 4.5. Left: watch the
-   cold cost (BLOCK_DISCOVERY.md 4.5, "Cost") on large histories; reuse parses where a budget is missed.
-   Smaller: `qualifiedName` in `c_family_provider.cpp` asks each node for its parent repeatedly, quadratic in nesting depth per block.
-   Each new language sets `OutlineNode::separator` and adds its rows to the R-BLK-17 table (`test_folding.cpp`).
+1. **The consumers of the old readers.** `isPythonPath` and `endsInsideBlock` are public and used by Sub0Squad (`contract.cpp`, `fork.cpp`,
+   `canvas_agent.cpp`) and the mock squad: give them a replacement and move both consumers first. Squad's section ownership still picks symbols with
+   `matchingFoldRegions` (move it to `symbolTargets`), and its `callAt` can become `usesOf`.
+2. **Remove** `trackMultiline` (now used for the marker scan beside the tree and the Python damage cutter), `nameBefore`, `matchingFoldRegions` and the
+   `bool python` overloads once step 1 has moved their users; add each removed name to `check_one_account` and [INTEGRATION.md](../INTEGRATION.md).
 3. **More languages** as a use appears: PHP, Ruby, Lua, SQL, Dockerfile, diff, zsh.
 
    A new language is a provider and its extensions; a format that holds others lists `EmbeddedRegion`s and needs nothing else. JSON, YAML, TOML and XML
    are read for folding only and are not snapshot candidates. A templating grammar whose host text is split across a file, or a grammar that ships a useful `injections.scm`,
    is the case for running that query through the C query API (BLOCK_DISCOVERY.md 4.2, "What tree-sitter gives").
-
-   Data and markup need their own block kinds (keys, objects, elements) and a rule for which are worth showing, so a large JSON file is not thousands of blocks.
-4. **The consumers of the old readers.** `isPythonPath` and `endsInsideBlock` are public and used by Sub0Squad (`contract.cpp`, `fork.cpp`,
-   `canvas_agent.cpp`) and the mock squad: give them a replacement and move both consumers first. Squad's section ownership still picks symbols with
-   `matchingFoldRegions`; move it to `symbolTargets`, which reads and edits use.
-5. **Remove** `trackMultiline` (now only for files no grammar reads and the Python damage cutter), `nameBefore`, `matchingFoldRegions` and the
-   `bool python` overloads once step 4 has moved their users; add each removed name to `check_one_account` and [INTEGRATION.md](../INTEGRATION.md).
-
-Each language is one change: grammar, mapping, conformance cases, identity fixtures and its numbers.
+   Each new language sets `OutlineNode::separator`, adds its rows to the R-BLK-17 table (`test_folding.cpp`), and reads the identity migration report
+   if it replaces another reader (R-BLK-10, [BLOCK_DISCOVERY.md](../BLOCK_DISCOVERY.md) 4.6). Data and markup need their own block kinds and a rule for which
+   are worth showing, so a large file is not thousands of blocks.
 
 ## Limits met by content detection and embedded regions
 
@@ -48,20 +37,20 @@ Each language is one change: grammar, mapping, conformance cases, identity fixtu
 
 ## Watch
 
-* **Speed.** A full parse was 25 to 65 times slower than the line scan on Python (7.9). Measure full-view and index latency on large files and histories before
-  C++ switches; reuse parses (cache by content id, then incremental reparsing) where a budget is missed.
+* **Speed.** Parse cost is recorded in [BLOCK_DISCOVERY.md](../BLOCK_DISCOVERY.md) 4.5 and 4.10; where a budget is missed, cache by content id, then reparse
+  incrementally. `RevisionIndex` cold cost on large histories is the first place to look.
 * **Size and build time** of each grammar; C++'s is far larger than Python's 484 KB. The WebAssembly reader does no outlining today; if it is to, set a size budget.
 * **Consumers** prove their own use when they move their pin ([INTEGRATION.md](../INTEGRATION.md)); this repository does not build or test against them.
 
 ## Done means
 
-No hand-written reader of structure remains (the damage cutters of step 1 apart); every registered language goes through tree-sitter with conformance cases and recorded numbers; both CI runs are green.
+Both consumers are off the old readers and those are removed; no hand-written reader of structure remains (the damage cutters apart); both CI runs are green.
 
 ## Needs the owner
 
 * **Fetch grammar dependencies through CMake CPM.**
 * **Grammar downloads are approved** (owner, 2026-12-03: "All listed grammars", then of HTML, JSON, YAML, XML and CSS: "Add them and extend the list as we
   should fully utilise what tree-splitter can provide our project (licenses permitting if the grammers may have independnet licenses)"): every grammar named in
-  step 3 and the work above, and any other tree-sitter grammar that serves this project. Fetch, pin to a release and build. **Each grammar has its own licence:**
+  step 3, and any other tree-sitter grammar that serves this project. Fetch, pin to a release and build. **Each grammar has its own licence:**
   check it before use and ship its notice; ask the owner when it is not permissive, is unclear, or the grammar needs more than C or C++ sources to build.
 * **A file whose language has no grammar** gets no code blocks (marker regions, line ranges and file folds still work).
