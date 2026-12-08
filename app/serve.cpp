@@ -11,6 +11,7 @@ int serveCommand(int argc, char** argv)
     io::ServeOptions options;
     const auto usage = [] {
         std::cerr << "usage: sub0canvas serve [--repo NAME=DIR]... [--as person/<name>|agent/<name> [--doc NAME]] [--archive DIR]\n"
+                     "                        [--views DIR [--vouched yes]]\n"
                      "                        [--live ROOT [--source-scope SCOPE] [--feeds DIR]]\n";
         return 2;
     };
@@ -32,6 +33,10 @@ int serveCommand(int argc, char** argv)
             options.actor = value;
         } else if (flag == "--doc" && options.document.empty()) {
             options.document = value;
+        } else if (flag == "--views") {
+            if (!once(options.views)) return usage();
+        } else if (flag == "--vouched" && value == "yes") {
+            options.actorsVouched = true;
         } else if (flag == "--archive") {
             if (!once(options.archive)) return usage();
         } else if (flag == "--live") {

@@ -93,7 +93,7 @@ std::string ServeHost::handle(std::string_view line)
     // A refusal is an answer in the caller's protocol, echoing its op and id.
     const auto refuse = [&](const Failure& f) {
         const std::string_view of = schema == kQuerySchema ? kQuerySchema : schema == kReviewSchema ? kReviewSchema
-            : schema == kEventProviderSchema ? kEventProviderSchema : kSessionSchema;
+            : schema == kEventProviderSchema ? kEventProviderSchema : schema == kCatalogSchema ? kCatalogSchema : kSessionSchema;
         return envelope::errorResponse(of, r.op, r.idJson, f);
     };
     if (line.size() > options_.maxRequestBytes) return refuse({"too-large", "", "request over maxRequestBytes"});
@@ -102,9 +102,10 @@ std::string ServeHost::handle(std::string_view line)
             for (auto field : object)
                 if (json::keyOf(field) == "schema") schema = envelope::stringValue(field.value(), "schema");
         });
+        if (schema == kCatalogSchema) return catalog(r, line);
         if (schema != kSessionSchema && schema != kQuerySchema && schema != kEventProviderSchema && schema != kReviewSchema)
             return refuse({schema.empty() ? "bad-request" : "unsupported-schema", "schema",
-                           std::format("one of {}, {}, {}, {}", kSessionSchema, kQuerySchema, kReviewSchema, kEventProviderSchema)});
+                           std::format("one of {}, {}, {}, {}, {}", kSessionSchema, kQuerySchema, kReviewSchema, kEventProviderSchema, kCatalogSchema)});
         const bool query = schema == kQuerySchema, provider = schema == kEventProviderSchema, review = schema == kReviewSchema;
         envelope::parse(line, schema, r, [&](const std::string& key, simdjson::ondemand::value v) {
             if (key == "session") r.session = envelope::stringValue(v, key);
@@ -177,6 +178,26 @@ EventProvider& ServeHost::events(const std::string& source)
         archive_ = std::move(*opened);
     }
     return *archive_;
+}
+
+std::string ServeHost::catalog(Request& r, std::string_view line)
+{
+    std::string actor;
+    json::withObject(line, [&](simdjson::ondemand::object& object) {
+        for (auto field : object) {
+            const std::string_view key = json::keyOf(field);
+            if (key == "op") r.op = envelope::stringValue(field.value(), "op");
+            else if (key == "id") r.idJson = std::string(std::string_view(field.value().raw_json()));
+            else if (key == "actor") actor = envelope::stringValue(field.value(), "actor");
+        }
+    });
+    if (options_.views.empty()) throw Failure{"not-available", "schema", "this server was not started with a catalog: serve --views DIR"};
+    if (!options_.actorsVouched) {
+        if (!actor.empty()) throw Failure{"bad-request", "actor", "this server speaks for the actor it was started with"};
+        actor = options_.actor;
+    }
+    if (actor.empty()) throw Failure{"not-offered", "schema", "this server was started for nobody: serve --as person/<name>"};
+    return catalogRequest(options_.views.string(), actor, line);
 }
 
 app::DocumentEditor ServeHost::editor(const View& view) const

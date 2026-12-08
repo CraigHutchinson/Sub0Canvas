@@ -1,9 +1,11 @@
 #pragma once
 // What `sub0canvas serve` answers (docs/QUERY.md section 10): one process, one request line in, one response out, routed by the request's `schema`.
 // `session-1` holds the sessions and their views and takes the commands that change something; `query-1` reads through a view; `review-1` reads and adds to
-// the review of a view's repository; `canvas-event-provider-1` reads an event source. No transport here: a loop or a test feeds `handle`.
+// the review of a view's repository; `canvas-event-provider-1` reads an event source;
+// `saved-view-1` reads and publishes the saved-view catalog. No transport here: a loop or a test feeds `handle`.
 
 #include "browse_query.hpp"
+#include "catalog_host.hpp"
 #include "document_editor.hpp"
 #include "event_provider.hpp"
 
@@ -36,6 +38,10 @@ struct ServeOptions
     std::function<Instant()> clock{};         ///< seconds since 1970; empty: the system's
     std::function<std::string()> nonce{};     ///< names confirmations; empty: 128 random bits
     CommandPolicy commands{};
+    std::filesystem::path views{};   ///< the saved-view catalog's repository; empty: none
+    /// A `saved-view-1` request names its `actor` and the caller vouches for it. Only for a caller that authenticates its own clients and forwards none of
+    /// their bytes unchecked; never for a bridge that passes a browser's requests through.
+    bool actorsVouched = false;
 };
 
 /// Call it from one thread at a time. Every failure is a structured error in the schema of the request; a client that finds its session or view gone
@@ -61,6 +67,7 @@ private:
     /// `prepare` and `edit`, and the `commands` list.
     [[nodiscard]] std::string commandRequest(Request& request, std::string_view line);
     [[nodiscard]] std::string reviewRequest(const Request& request, std::string_view line);
+    [[nodiscard]] std::string catalog(Request& request, std::string_view line);
     /// `presence` and `peers`.
     [[nodiscard]] std::string presenceRequest(const Request& request);
     [[nodiscard]] Instant now() const;

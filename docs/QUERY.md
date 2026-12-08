@@ -376,7 +376,7 @@ not know), `conflict`, `not-found` (the file, or the quote), `ambiguous-address`
 Creating, deleting and renaming files are not commands yet.
 
 The event sources are the ones it was started with: `--archive DIR` (a verified scope archive) and `--live ROOT` (a managed scope root, with
-`--source-scope` and `--feeds`). A `canvas-event-provider-1` request needs no session; `source` (`archive` or `live`) names which, and
+`--source-scope` and `--feeds`). A `saved-view-1` request is the [catalog](VIEWS.md#publication-and-delivery)'s, when the server was started `--views`. A `canvas-event-provider-1` request needs no session; `source` (`archive` or `live`) names which, and
 may be left out when there is only one. An archive is pinned for the process's lifetime.
 
 The process holds at most 16 sessions and 8 views and closes the one used least recently to make room. A request that names a session or view it does

@@ -1,9 +1,68 @@
-import { randomBytes } from 'node:crypto';
+// The folding lab's saved views (docs/VIEWS.md section 9): its sessions, their composition and review. The catalog itself (publications, access, references
+// and changes) is `sub0canvas serve --views` (`saved-view-1`), which this file starts and vouches its actors to.
+import { createHash, randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { createLineWorker } from './line-worker.mjs';
 import { json, invoke, readRequest } from './local-json.mjs';
-import { CatalogError, ViewCatalog, isViewId, isRevision, requireView, revisionOf, unavailable, compareModel } from './view-catalog.mjs';
+
+class CatalogError extends Error {
+    constructor(status, code, message) {
+        super(message);
+        this.status = status;
+        this.code = code;
+    }
+}
+
+function requireView(condition, message, status = 400, code = 'bad-request') {
+    if (!condition) throw new CatalogError(status, code, message);
+}
+
+const unavailable = () => new CatalogError(404, 'not-found', 'The resource is unavailable');
+
+function stable(value) {
+    if (Array.isArray(value)) return value.map(stable);
+    if (value && typeof value === 'object') return Object.fromEntries(Object.keys(value).sort().map((key) => [key, stable(value[key])]));
+    return value;
+}
+
+const digestOf = (value) => createHash('sha256').update(JSON.stringify(stable(value))).digest('hex');
+const isDigest = (value) => typeof value === 'string' && /^[0-9a-f]{64}$/.test(value);
+const isRevision = (value) => typeof value === 'string' && /^[0-9a-f]{40}$/.test(value);   // a catalog revision
+const isViewId = (value) => typeof value === 'string' && /^[a-z0-9][a-z0-9_-]{0,79}$/.test(value);
+
+/** What differs between two revisions of a model, entry by entry. */
+function compareModel(before, after) {
+    if (after?.type !== 'geometry-index') return [];
+    const old = (before?.type === after.type ? before.entries : null) ?? {}, next = after.entries;
+    const value = (entries, key) => Object.hasOwn(entries, key) ? entries[key] : null;
+    return [...new Set([...Object.keys(old), ...Object.keys(next)])].sort()
+        .filter((key) => value(old, key) !== value(next, key))
+        .map((key) => ({ field: 'model-entry', key, before: value(old, key), after: value(next, key) }));
+}
+
+/** Where this checkout's lab keeps its catalog, outside the checkout. */
+export const catalogDirectory = (root) => process.env.SUB0CANVAS_VIEW_CATALOG ??
+    join(homedir(), '.cache', 'sub0canvas', 'view-catalog', digestOf(root).slice(0, 24));
+
+const statuses = { 'bad-request': 400, 'not-found': 404, 'stale-head': 409, 'too-large': 413, 'bad-cursor': 410, 'not-available': 503 };
+
+function catalogClient(directory, executable) {
+    let worker;
+    return async (actor, op, fields = {}) => {
+        const exe = executable();
+        requireView(exe, 'Saved views need a local build', 503, 'not-available');
+        if (!worker) {
+            const mine = createLineWorker(exe, ['serve', '--views', directory, '--vouched', 'yes'],
+                { name: 'catalog', most: 256, onClose() { if (worker === mine) worker = undefined; } });
+            worker = mine;
+        }
+        const reply = JSON.parse(await worker.send({ ...fields, schema: 'saved-view-1', op, actor }));
+        if (!reply.ok) throw new CatalogError(statuses[reply.error.code] ?? 500, reply.error.code, reply.error.message);
+        return reply;
+    };
+}
 
 const scope = (path, level = 'signatures') => ({ op: 'file', mount: 'sample', path, level });
 const empty = { op: 'empty' };
@@ -42,7 +101,12 @@ function readExpression(node, resolve, tick, depth = 0) {
     return { op, left: visit(node.left), right: visit(node.right), ...(op === 'patch' && node.exclude && { exclude: visit(node.exclude) }) };
 }
 
-function prepare(catalog, actor, expression, baseline, bindings = {}, additions = new Map()) {
+async function prepare(catalog, actor, expression, baseline, bindings = {}, additions = new Map()) {
+    // The catalog says what each reference stands for, to this actor.
+    const reached = await catalog(actor, 'closure', { expressions: [expression, ...(baseline ? [baseline] : [])], bindings,
+        additions: [...additions.values()] });
+    const byRevision = new Map(reached.definitions.map((item) => [item.revision, item]));
+    const standing = new Map(reached.references.map((entry) => [entry.id + '@' + entry.asked, byRevision.get(entry.revision)]));
     const refs = Object.create(null);
     const dependencies = new Map();
     const visiting = new Set();
@@ -50,10 +114,8 @@ function prepare(catalog, actor, expression, baseline, bindings = {}, additions 
     let count = 0;
     const tick = () => requireView(++count <= 4096, 'Selection exceeds the evaluation limit', 413, 'too-large');
     const resolve = (entry) => {
-        const fallback = additions.get(entry.revision) ?? catalog.get(entry.id, entry.revision, actor);
-        requireView(fallback.id === entry.id, 'Reference does not match its revision');
-        const item = fallback.kind === 'model' && Object.hasOwn(bindings, entry.id) ?
-            catalog.get(entry.id, bindings[entry.id], actor) : fallback;
+        const item = standing.get(entry.id + '@' + entry.revision);
+        if (!item) throw unavailable();
         dependencies.set(item.revision, item);
         requireView(dependencies.size <= 128, 'Too many view dependencies', 413, 'too-large');
         if (Object.hasOwn(refs, item.revision)) return { op: 'ref', revision: item.revision };
@@ -128,7 +190,7 @@ function expressionOf(state) {
 function definitionDelta(before, after) {
     const changed = [];
     for (const field of ['name', 'tags', 'expression', 'model']) {
-        if (revisionOf(before?.[field] ?? null) !== revisionOf(after?.[field] ?? null))
+        if (digestOf(before?.[field] ?? null) !== digestOf(after?.[field] ?? null))
             changed.push({ field, before: before?.[field] ?? null, after: after?.[field] ?? null });
     }
     changed.push(...compareModel(before?.model, after?.model));
@@ -167,9 +229,9 @@ async function fixture(root) {
     const { files } = JSON.parse(await readFile(join(directory, 'capabilities.json'), 'utf8'));
     const records = await Promise.all(files.map(async (path) => {
         const text = await readFile(join(directory, 'sample', path), 'utf8');
-        return { mount: 'sample', path, revision: revisionOf(text), lines: text ? text.replace(/\n$/, '').split('\n').length : 0, text };
+        return { mount: 'sample', path, revision: digestOf(text), lines: text ? text.replace(/\n$/, '').split('\n').length : 0, text };
     }));
-    return { files: new Map(records.map((file) => [file.path, file])), pin: revisionOf(records.map(({ path, revision }) => [path, revision])) };
+    return { files: new Map(records.map((file) => [file.path, file])), pin: digestOf(records.map(({ path, revision }) => [path, revision])) };
 }
 
 function requestError(res, op, id, error) {
@@ -181,10 +243,10 @@ function requestError(res, op, id, error) {
 }
 
 export function savedViewRoutes(root, executable) {
-    const directory = process.env.SUB0CANVAS_VIEW_CATALOG ??
-        join(homedir(), '.cache', 'sub0canvas', 'views', revisionOf(root).slice(0, 24));
-    const catalog = new ViewCatalog(directory);
+    const catalog = catalogClient(catalogDirectory(root), executable);
     const sessions = new Map();
+    const listeners = new Map();   // by resource id: the feeds to wake after a publication here
+    const getDefinition = async (actor, resource, revision) => (await catalog(actor, 'get', { resource, revision })).document;
     let startup;
     const modeCall = (mode, fn, request, res) => {
         const python = mode === 'python';
@@ -201,12 +263,10 @@ export function savedViewRoutes(root, executable) {
     function initialize() {
         if (!startup) startup = (async () => {
             const source = await fixture(root);
-            await catalog.load();
-            const geometry = await catalog.publish(bootstrapActor, { id: 'geometry-index', expected: null,
-                document: make('geometry-index', 'model', 'Geometry index', scope('game/geometry.cpp', 'full'),
-                    { type: 'geometry-index', entries: { dot: 'Vector dot product' } }) }, async () => {}, { seed: true });
-            if (geometry) await catalog.publish(bootstrapActor, { id: 'math-geometry', expected: null,
-                document: make('math-geometry', 'view', 'Maths & Geometry', ref(geometry)) }, async () => {}, { seed: true });
+            const seed = async (document) => (await catalog(bootstrapActor, 'publish', { resource: document.id, seed: true, document })).document;
+            const geometry = await seed(make('geometry-index', 'model', 'Geometry index', scope('game/geometry.cpp', 'full'),
+                { type: 'geometry-index', entries: { dot: 'Vector dot product' } }));
+            if (geometry) await seed(make('math-geometry', 'view', 'Maths & Geometry', ref(geometry)));
             return source;
         })().catch((error) => { startup = undefined; throw error; });
         return startup;
@@ -223,7 +283,7 @@ export function savedViewRoutes(root, executable) {
     }
 
     async function evaluate(source, actor, expression, before, options, res) {
-        const prepared = prepare(catalog, actor, expression, before, options.bindings, options.additions);
+        const prepared = await prepare(catalog, actor, expression, before, options.bindings, options.additions);
         const files = new Map();
         const blocks = new Set();
         for (const selector of prepared.selectors) {
@@ -247,8 +307,8 @@ export function savedViewRoutes(root, executable) {
         return { ...result, dependencies: [...prepared.dependencies.values()] };
     }
 
-    function importsOf(actor, state) {
-        const prepared = prepare(catalog, actor, expressionOf(state), undefined, state.models);
+    async function importsOf(actor, state) {
+        const prepared = await prepare(catalog, actor, expressionOf(state), undefined, state.models);
         return new Map([...prepared.dependencies.values()].map((item) => [item.id, item]));
     }
 
@@ -256,17 +316,55 @@ export function savedViewRoutes(root, executable) {
         return new Set([...session.explicit, ...session.dependencies.keys()]);
     }
 
-    function heads(session) {
-        return [...watchKeys(session)].flatMap((id) => {
-            try {
-                const { name, revision, kind } = catalog.get(id, null, session.actor);
-                session.known.add(id);
-                return [{ id, name, revision, kind }];
-            } catch (error) {
-                if (!(error instanceof CatalogError)) throw error;
-                return session.known.has(id) ? [{ id, unavailable: true }] : [];
-            }
+    /** A cursor a session holds: a name for a frontier of the catalog, which says nothing of other publishers' counts. */
+    function mint(session, frontier) {
+        const handle = randomBytes(24).toString('hex');
+        session.cursors.set(handle, { frontier, order: ++session.minted });
+        if (session.cursors.size > 64) {
+            const stale = [...session.cursors.keys()].find((key) => key !== session.acknowledged);
+            session.cursors.delete(stale);
+        }
+        return handle;
+    }
+
+    function cursorOf(session, handle) {
+        const held = session.cursors.get(handle);
+        requireView(held, 'Subscription cursor is no longer available', 410, 'gone');
+        return held;
+    }
+
+    async function heads(session) {
+        const reply = await catalog(session.actor, 'heads', { ids: [...watchKeys(session)], known: [...session.known] });
+        const entries = reply.heads.map(({ id, name, revision, kind, unavailable }) => {
+            if (unavailable) return { id, unavailable };
+            session.known.add(id);
+            return { id, name, revision, kind };
         });
+        return { heads: entries, cursor: mint(session, reply.at.frontier) };
+    }
+
+    async function changesSince(session, after) {
+        const { frontier } = cursorOf(session, after);
+        const reply = await catalog(session.actor, 'changes', { ids: [...watchKeys(session)], since: frontier, known: [...session.known] });
+        return { entries: reply.entries, coalesced: reply.coalesced, cursor: mint(session, reply.at.frontier) };
+    }
+
+    function watch(ids, notify) {
+        for (const id of ids) {
+            if (!listeners.has(id)) listeners.set(id, new Set());
+            listeners.get(id).add(notify);
+        }
+        return () => {
+            for (const id of ids) {
+                const held = listeners.get(id);
+                held.delete(notify);
+                if (!held.size) listeners.delete(id);
+            }
+        };
+    }
+
+    function published(ids) {
+        for (const notify of new Set(ids.flatMap((id) => [...listeners.get(id) ?? []]))) notify();
     }
 
     function install(session, state, dependencies) {
@@ -291,10 +389,10 @@ export function savedViewRoutes(root, executable) {
         return evaluate(source, session.actor, expressionOf(state), undefined, { mode, bindings: state.models }, res);
     }
 
-    function dependencyState(session, id) {
+    async function dependencyState(session, id) {
         const before = session.dependencies.get(id);
         if (!before) throw unavailable();
-        const after = catalog.get(id, null, session.actor);
+        const after = await getDefinition(session.actor, id);
         return { before, after };
     }
 
@@ -306,7 +404,7 @@ export function savedViewRoutes(root, executable) {
     }
 
     async function preview(source, session, input, res) {
-        const { before, after } = dependencyState(session, input.resource);
+        const { before, after } = await dependencyState(session, input.resource);
         const generation = session.generation;
         const proposed = choose(session, [after]);
         const old = await authorizedProjection(source, session, session.state, input.mode, res);
@@ -321,11 +419,12 @@ export function savedViewRoutes(root, executable) {
             const rawNext = await authorizedProjection(source, session, strip(proposed), input.mode, res);
             masked = maskedChanges((await compare(rawOld.spans, rawNext.spans)).changes, changes);
         }
-        importsOf(session.actor, proposed);
-        importsOf(session.actor, session.state);
-        requireView(session.generation === generation && catalog.get(after.id, null, session.actor).revision === after.revision,
+        await importsOf(session.actor, proposed);
+        await importsOf(session.actor, session.state);
+        const latest = await getDefinition(session.actor, after.id);
+        requireView(session.generation === generation && latest.revision === after.revision,
             'The publication or session moved; request a fresh preview', 409, 'stale-review');
-        const fingerprint = revisionOf([generation, after.id, before.revision, after.revision, source.pin,
+        const fingerprint = digestOf([generation, after.id, before.revision, after.revision, source.pin,
             old.dependencies.map((item) => item.revision), next.dependencies.map((item) => item.revision)]);
         if (input.fingerprint) requireView(input.fingerprint === fingerprint, 'Review no longer matches its inputs', 409, 'stale-review');
         if (input.op === 'preview' && ['effective', 'masked'].includes(input.comparison)) {
@@ -335,25 +434,28 @@ export function savedViewRoutes(root, executable) {
         const semantic = definitionDelta(before, after);
         return { from: before.revision, to: after.revision, fingerprint, definition: reviewPage(semantic, input.next),
             effective: reviewPage(changes), masked: reviewPage(masked),
-            ...(input.op === 'accept' && { proposed, dependencies: importsOf(session.actor, proposed), generation }) };
+            ...(input.op === 'accept' && { proposed, dependencies: await importsOf(session.actor, proposed), generation }) };
     }
 
     async function advanceAutomatically(source, session, mode, res) {
         const current = session.state;
         const updates = [];
         try {
-            for (const [id, item] of importsOf(session.actor, current)) {
+            for (const [id, item] of await importsOf(session.actor, current)) {
                 if (current.policies[id] !== 'auto') continue;
-                const next = catalog.get(id, null, session.actor);
+                const next = await getDefinition(session.actor, id);
                 if (item.revision !== next.revision) updates.push(next);
             }
             if (!updates.length) return {};
             const proposed = choose(session, updates);
             const selection = await authorizedProjection(source, session, proposed, mode, res);
             rememberPaths(proposed, selection.spans);
-            const dependencies = importsOf(session.actor, proposed);
-            requireView(current === session.state && updates.every((item) => catalog.get(item.id, null, session.actor).revision === item.revision),
-                'A newer publication arrived during refresh', 409, 'stale-review');
+            const dependencies = await importsOf(session.actor, proposed);
+            for (const item of updates) {
+                requireView((await getDefinition(session.actor, item.id)).revision === item.revision,
+                    'A newer publication arrived during refresh', 409, 'stale-review');
+            }
+            requireView(current === session.state, 'Session changed during refresh', 409, 'stale-review');
             install(session, proposed, dependencies);
             return { followed: updates.map(({ id, revision }) => ({ id, revision })) };
         } catch (error) {
@@ -362,22 +464,23 @@ export function savedViewRoutes(root, executable) {
         }
     }
 
-    function openSession(source, input) {
+    async function openSession(source, input) {
         for (const [token, value] of sessions) if (value.expires < Date.now()) sessions.delete(token);
         requireView(sessions.size < 64, 'Local session limit reached', 429, 'too-large');
-        requireView(input.identity === undefined || isRevision(input.identity), 'Invalid actor credential');
+        requireView(input.identity === undefined || isDigest(input.identity), 'Invalid actor credential');
         const identity = input.identity ?? randomBytes(32).toString('hex');
-        const token = randomBytes(24).toString('hex'), actor = 'actor-' + revisionOf(identity).slice(0, 32);
+        const token = randomBytes(24).toString('hex'), actor = 'actor-' + digestOf(identity).slice(0, 32);
         const session = { token, actor, feed: randomBytes(24).toString('hex'), generation: 0,
-            dependencies: new Map(), explicit: new Set(), known: new Set(), delivered: new Set(), expires: Date.now() + 60 * 60 * 1000,
+            dependencies: new Map(), explicit: new Set(), known: new Set(), delivered: new Set(), cursors: new Map(), minted: 0, expires: Date.now() + 60 * 60 * 1000,
             state: { imports: [], copies: [], base: null, fileOrder: [], local: null, exclude: null, models: {}, policies: {} } };
         if (input.watch) {
             requireView(Array.isArray(input.watch) && input.watch.length <= 32 && input.watch.every(isViewId), 'Invalid watch list');
-            for (const id of input.watch) { catalog.get(id, null, actor); session.explicit.add(id); }
+            for (const id of input.watch) { await getDefinition(actor, id); session.explicit.add(id); }
         }
+        const opened = await heads(session);
         sessions.set(token, session);
-        session.acknowledged = catalog.token(token);
-        return { token, feed: session.feed, identity, actor, pin: source.pin, heads: heads(session), cursor: session.acknowledged };
+        session.acknowledged = opened.cursor;
+        return { token, feed: session.feed, identity, actor, pin: source.pin, heads: opened.heads, cursor: session.acknowledged };
     }
 
     function delivered(session, batch) {
@@ -386,15 +489,16 @@ export function savedViewRoutes(root, executable) {
         return batch;
     }
 
-    function inlineReview(session, batch) {
+    async function inlineReview(session, batch) {
         if (batch.entries.length !== 1) return batch;
         const hint = batch.entries[0];
         const from = session.dependencies.get(hint.id);
         if (!from || hint.unavailable || !hint.revision) return batch;
-        const to = catalog.get(hint.id, hint.revision, session.actor);
+        let to;
         try {
-            prepare(catalog, session.actor, from.expression);
-            prepare(catalog, session.actor, to.expression);
+            to = await getDefinition(session.actor, hint.id, hint.revision);
+            await prepare(catalog, session.actor, from.expression);
+            await prepare(catalog, session.actor, to.expression);
         } catch (error) {
             if (!(error instanceof CatalogError)) throw error;
             return batch;
@@ -406,32 +510,39 @@ export function savedViewRoutes(root, executable) {
         return batch;
     }
 
-    function stream(req, res, url) {
+    async function stream(req, res, url) {
         const session = requireSession(url.searchParams.get('session'));
         if (session.feed !== url.searchParams.get('key')) throw unavailable();
         requireView(!session.signal, 'This session already has a feed', 409, 'conflict');
         let cursor = req.headers['last-event-id'] || url.searchParams.get('cursor') || session.acknowledged;
-        catalog.changes(session.token, session.actor, watchKeys(session), cursor, session.known);
+        cursorOf(session, cursor);
         res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' });
         res.flushHeaders();
         let stop = () => {};
-        let waiting = false;
-        const send = () => {
+        let waiting = false, sending = false, again = false;
+        const send = async () => {
+            if (sending) { again = true; return; }
             if (waiting || res.destroyed) return;
+            sending = true;
             try {
-                const replay = catalog.changes(session.token, session.actor, watchKeys(session), cursor, session.known);
-                const batch = url.searchParams.get('inline') === '1' ? inlineReview(session, replay) : replay;
-                cursor = batch.cursor;
-                if (!batch.entries.length) return;
-                delivered(session, batch);
-                waiting = !res.write('id: ' + cursor + '\nevent: changes\ndata: ' + JSON.stringify(batch) + '\n\n');
-                if (waiting) res.once('drain', () => { waiting = false; send(); });
+                do {
+                    again = false;
+                    const replay = await changesSince(session, cursor);
+                    const batch = url.searchParams.get('inline') === '1' ? await inlineReview(session, replay) : replay;
+                    cursor = batch.cursor;
+                    if (!batch.entries.length || res.destroyed) continue;
+                    delivered(session, batch);
+                    waiting = !res.write('id: ' + cursor + '\nevent: changes\ndata: ' + JSON.stringify(batch) + '\n\n');
+                    if (waiting) res.once('drain', () => { waiting = false; send(); });
+                } while (again && !waiting);
             } catch (error) {
                 res.end('event: reset\ndata: {}\n\n');
+            } finally {
+                sending = false;
             }
         };
         session.signal = send;
-        session.rewire = () => { stop(); stop = catalog.watch(watchKeys(session), send); };
+        session.rewire = () => { stop(); stop = watch([...watchKeys(session)], send); };
         session.rewire();
         const timer = setInterval(() => {
             if (session.expires < Date.now()) { res.end(); return; }
@@ -452,7 +563,7 @@ export function savedViewRoutes(root, executable) {
         let input;
         try {
             const source = await initialize();
-            if (req.method === 'GET' && url.pathname === '/fold-lab/views/events') { stream(req, res, url); return; }
+            if (req.method === 'GET' && url.pathname === '/fold-lab/views/events') { await stream(req, res, url); return; }
             requireView(req.method === 'POST' && url.pathname === '/fold-lab/views', 'Use POST for saved-view operations', 405);
             requireView(req.headers['content-type']?.split(';')[0].trim() === 'application/json', 'Expected application/json', 415);
             try { input = await readRequest(req); } catch (error) { throw new CatalogError(400, 'bad-request', error.message); }
@@ -460,48 +571,48 @@ export function savedViewRoutes(root, executable) {
             requireView(typeof op === 'string' && (!input.schema || input.schema === 'saved-view-1'), 'Invalid saved-view envelope');
             input.mode = mode;
             const send = (data) => json(res, 200, { schema: 'saved-view-1', ok: true, op, id: input.id, ...data });
-            if (op === 'open') return send(openSession(source, input));
+            if (op === 'open') return send(await openSession(source, input));
             const session = requireSession(req.headers.authorization?.replace(/^Bearer /, ''));
             const actor = session.actor;
-            if (op === 'list') return send({ entries: catalog.list(actor, input) });
+            if (op === 'list') return send({ entries: (await catalog(actor, 'list', { tag: input.tag, name: input.name })).entries });
             if (op === 'get') {
-                const document = catalog.get(resource, input.revision, actor);
-                prepare(catalog, actor, document.expression);
+                const document = await getDefinition(actor, resource, input.revision);
+                await prepare(catalog, actor, document.expression);
                 return send({ document });
             }
-            if (op === 'heads') return send(delivered(session, { heads: heads(session), cursor: catalog.token(session.token) }));
+            if (op === 'heads') return send(delivered(session, await heads(session)));
             if (op === 'ack') {
                 requireView(session.delivered.has(input.cursor) || session.acknowledged === input.cursor,
                     'Acknowledge a delivered batch', 400, 'bad-cursor');
-                if (catalog.cursorPosition(session.token, input.cursor) > catalog.cursorPosition(session.token, session.acknowledged)) {
+                if (cursorOf(session, input.cursor).order > cursorOf(session, session.acknowledged).order) {
                     session.acknowledged = input.cursor;
                 }
                 return send({ cursor: session.acknowledged });
             }
             if (op === 'changes') {
-                const batch = catalog.changes(session.token, actor, watchKeys(session), input.cursor ?? session.acknowledged, session.known);
-                return send(delivered(session, input.inline ? inlineReview(session, batch) : batch));
+                const batch = await changesSince(session, input.cursor ?? session.acknowledged);
+                return send(delivered(session, input.inline ? await inlineReview(session, batch) : batch));
             }
             if (op === 'definition-delta') {
                 requireView(isRevision(input.from) && isRevision(input.to), 'Compare two exact definition revisions');
-                const from = catalog.get(resource, input.from, actor), to = catalog.get(resource, input.to, actor);
-                prepare(catalog, actor, from.expression);
-                prepare(catalog, actor, to.expression);
+                const from = await getDefinition(actor, resource, input.from), to = await getDefinition(actor, resource, input.to);
+                await prepare(catalog, actor, from.expression);
+                await prepare(catalog, actor, to.expression);
                 return send({ from: from.revision, to: to.revision, definition: reviewPage(definitionDelta(from, to), input.next) });
             }
             if (op === 'watch') {
                 requireView(isViewId(resource) && session.explicit.size < 32, 'Invalid watch');
-                catalog.get(resource, null, actor);
+                await getDefinition(actor, resource);
                 session.explicit.add(resource);
                 session.rewire?.();
-                return send({ heads: heads(session), cursor: catalog.token(session.token) });
+                return send(await heads(session));
             }
             if (['publish', 'import-definition', 'withdraw', 'publish-example'].includes(op)) {
                 const demo = op === 'publish-example';
                 let document = input.document ?? input.package?.document;
                 if (demo) {
                     requireView(demoIds.has(resource), 'Unknown worked-project publication');
-                    const base = catalog.get(resource, null, actor);
+                    const base = await getDefinition(actor, resource);
                     if (base.kind === 'model') {
                         const entries = { ...base.model.entries };
                         const narrow = base.expression.op !== 'range';
@@ -516,17 +627,23 @@ export function savedViewRoutes(root, executable) {
                             base.expression.left : combine(base.expression, scope('game/rendering.cpp')) };
                     }
                 }
-                const item = await catalog.publish(demo ? bootstrapActor : actor, { id: resource, expected: input.expected,
-                    document, withdraw: op === 'withdraw', dependencies: input.package?.dependencies, readers: demo ? null : input.readers,
-                    preserveParent: op === 'import-definition' }, async (record, additions) => {
-                    const result = await evaluate(source, actor, record.expression, undefined, { mode, additions }, res);
-                    return new Set(result.dependencies.map(({ revision }) => revision));
-                });
+                const withdraw = op === 'withdraw';
+                const dependencies = input.package?.dependencies ?? [];
+                const publisher = demo ? bootstrapActor : actor;
+                // The catalog checks the publication; that it selects something in this source is the lab's to check.
+                if (!withdraw && document?.expression) {
+                    await evaluate(source, publisher, document.expression, undefined,
+                        { mode, additions: new Map(dependencies.map((item) => [item.revision, item])) }, res);
+                }
+                const item = (await catalog(publisher, 'publish', { resource, expected: input.expected, dependencies,
+                    ...(withdraw ? { withdraw } : { document }), readers: demo ? null : input.readers,
+                    preserveParent: op === 'import-definition' })).document;
+                published([resource, ...dependencies.map((entry) => entry.id)]);
                 return send({ document: item });
             }
             if (op === 'export-definition') {
-                const document = catalog.get(resource, input.revision, actor);
-                const dependencies = [...prepare(catalog, actor, document.expression).dependencies.values()];
+                const document = await getDefinition(actor, resource, input.revision);
+                const dependencies = [...(await prepare(catalog, actor, document.expression)).dependencies.values()];
                 return send({ package: { document, dependencies } });
             }
             if (['attach', 'append', 'patch', 'restore', 'policy'].includes(op)) {
@@ -534,7 +651,7 @@ export function savedViewRoutes(root, executable) {
                 let state = structuredClone(session.state);
                 let copiedOrigin;
                 if (op === 'attach' || op === 'append') {
-                    const document = catalog.get(resource, input.revision, actor);
+                    const document = await getDefinition(actor, resource, input.revision);
                     requireView(document.kind === 'view', 'Select a saved view');
                     if (op === 'append' && input.base) {
                         requireView(!state.base && state.imports.length === 0 && state.copies.length === 0 && !state.local,
@@ -551,7 +668,7 @@ export function savedViewRoutes(root, executable) {
                     if (op === 'append' && input.as === 'copy') {
                         const snapshot = await evaluate(source, actor, ref(document), undefined, { mode, bindings: state.models }, res);
                         const copy = { origin: { id: document.id, revision: document.revision }, spans: snapshot.spans };
-                        if (!state.copies.some((entry) => revisionOf(entry) === revisionOf(copy))) state.copies.push(copy);
+                        if (!state.copies.some((entry) => digestOf(entry) === digestOf(copy))) state.copies.push(copy);
                         state.copies = normalizeCopies(source, state.copies);
                         copiedOrigin = ref(document);
                     } else {
@@ -582,24 +699,25 @@ export function savedViewRoutes(root, executable) {
                 }
                 const selection = await authorizedProjection(source, session, state, mode, res);
                 rememberPaths(state, selection.spans);
-                const dependencies = importsOf(actor, state);
-                if (copiedOrigin) prepare(catalog, actor, copiedOrigin, undefined, state.models);
+                const dependencies = await importsOf(actor, state);
+                if (copiedOrigin) await prepare(catalog, actor, copiedOrigin, undefined, state.models);
                 requireView(generation === session.generation, 'Session changed; retry', 409, 'stale-review');
                 install(session, state, dependencies);
-                return send({ generation: session.generation, heads: heads(session), cursor: catalog.token(session.token) });
+                return send({ generation: session.generation, ...await heads(session) });
             }
             if (op === 'bookmark') {
-                importsOf(actor, session.state);
+                await importsOf(actor, session.state);
                 const { imports, models, local, exclude, base, copies, fileOrder } = session.state;
                 return send({ bookmark: { format: 'canvas-bookmark-1', pin: source.pin, imports, models, local, exclude,
                     ...(base && { base }), ...(copies.length && { copies }), ...(fileOrder.length && { fileOrder }) } });
             }
             if (op === 'preview' || op === 'accept') {
-                requireView(op === 'preview' || isRevision(input.fingerprint), 'Acceptance requires the reviewed fingerprint');
+                requireView(op === 'preview' || isDigest(input.fingerprint), 'Acceptance requires the reviewed fingerprint');
                 const result = await preview(source, session, input, res);
                 if (op === 'accept') {
-                    requireView(result.proposed && session.generation === result.generation &&
-                        catalog.get(resource, null, actor).revision === result.to, 'Request a fresh review', 409, 'stale-review');
+                    const latest = await getDefinition(actor, resource);
+                    requireView(result.proposed && session.generation === result.generation && latest.revision === result.to,
+                        'Request a fresh review', 409, 'stale-review');
                     install(session, result.proposed, result.dependencies);
                     delete result.proposed;
                     delete result.dependencies;
@@ -631,7 +749,7 @@ export function savedViewRoutes(root, executable) {
                 const rendered = await modeCall(mode, 'fold_json', { documents, budget: input.budget,
                     textFormat: input.textFormat, lineNumbers: input.lineNumbers }, res);
                 requireView(saved === session.state, 'Session changed; refresh again', 409, 'stale-review');
-                importsOf(actor, saved);
+                await importsOf(actor, saved);
                 return send(rendered);
             }
             if (op === 'project') {
@@ -644,7 +762,7 @@ export function savedViewRoutes(root, executable) {
                     level: 'line', selection, requests: input.requests, budget: input.budget, textFormat: input.textFormat, lineNumbers: input.lineNumbers,
                     autoExpandBodyLines: input.autoExpandBodyLines, budgetAudit: input.budgetAudit }, res);
                 requireView(saved === session.state, 'Session changed; refresh again', 409, 'stale-review');
-                importsOf(actor, saved);
+                await importsOf(actor, saved);
                 return send(rendered);
             }
             if (op === 'evaluate' || op === 'refresh') {

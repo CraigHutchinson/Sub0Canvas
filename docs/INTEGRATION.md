@@ -24,6 +24,11 @@ Python uses the pinned tree-sitter grammar through `defaultLanguages()`. Consume
 standalone tree-sitter provider target were C++ API breaks. Use the language registry and path-based fold and read entry points. The older `bool python` entry points and `regionFoldView` are removed. A
 custom provider can implement the one-argument `outline` and opt into the richer overload when it has fold-specific targets.
 
+## The saved-view catalog
+
+New module `catalog` (`view_catalog.hpp`); `serve --views DIR [--vouched yes]` answers `saved-view-1`. **Breaking for the Folding Lab only:**
+`tools/view-catalog.mjs` is gone, catalog revisions are 40-digit content ids, and a catalog written before is not read.
+
 ## Event provider pins
 
 **Breaking:** a `canvas-event-provider-1` pin is now the [base64url of the cut](QUERY.md#pins), for live and archived sources alike; the JSON pin an
