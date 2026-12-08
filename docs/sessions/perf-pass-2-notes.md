@@ -22,5 +22,7 @@ Not taken:
 
 ## Left before the pass closes
 
+* From pass 1 ([SCALE.md](../SCALE.md) section 6.6): the line cursor in `apply` (ratio 14), 100 files by `revision:path` (3.5 times libgit2), and the
+  tail latency and memory axes it did not report.
 * A fresh measurement at the pass's starting commit and the table of every level against every journey; the cells above are the ones with findings.
 * The rounds the bar asks of the three largest ratios. Each finding above was taken once and reviewed; none has had three measured rounds.
