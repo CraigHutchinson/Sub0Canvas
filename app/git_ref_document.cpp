@@ -129,6 +129,11 @@ std::expected<sub0platform::FileLock, std::string> GitRefDocument::lock(const st
     return takeLock(std::filesystem::path(commonDir_) / "sub0canvas" / (encodeRefName(name_) + "." + encodeRefName(actor) + ".lock"), wait);
 }
 
+std::expected<sub0platform::FileLock, std::string> GitRefDocument::lockWorktree(std::chrono::milliseconds wait) const
+{
+    return takeLock(std::filesystem::path(commonDir_) / "sub0canvas" / "worktree.lock", wait);
+}
+
 std::expected<std::vector<Event>, std::string> GitRefDocument::replay(const std::function<void()>& betweenReadings)
 {
     auto reading = [&]() -> std::expected<std::pair<RefTips, RefTips>, std::string> {

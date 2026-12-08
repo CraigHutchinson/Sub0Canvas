@@ -26,38 +26,70 @@ std::unexpected<CommandRefusal> refuse(std::string code, std::string field, std:
     return std::unexpected(CommandRefusal{std::move(code), std::move(field), std::move(message)});
 }
 
-/// Replaces a source file's text at once, keeping who may read, write and run it. It goes through a temporary file beside it, under a name nothing holds:
-/// a person's own files are never taken for one.
-bool replaceFile(const fs::path& file, std::string_view text)
-{
-    std::error_code error;
-    const auto status = fs::status(file, error);
-    if (error) return false;
-    fs::path temporary;
-    for (int n = 0;; ++n) {
-        temporary = file;
-        temporary += std::format(".sub0canvas-{}.tmp", n);
-        if (!fs::exists(fs::symlink_status(temporary, error))) break;
-        if (n == 100) return false;
-    }
-    bool written = sub0platform::writeFile(temporary, text).has_value();
-    if (written) {
-        auto flush = sub0platform::AppendFile::open(temporary);
-        written = flush && flush->sync();
-    }
-    if (written) {
-        fs::permissions(temporary, status.permissions(), error);
-        fs::rename(temporary, file, error);
-        written = !error;
-    }
-    if (!written) fs::remove(temporary, error);
-    return written;
-}
-
 bool holds(const fs::path& file, std::string_view textId)
 {
     const auto text = sub0platform::readFile(file);
     return text && contentId(*text) == textId;
+}
+
+/// The size and time of last change of `file`: what any write to it changes, one that puts the old text back too. Empty when there is none.
+std::string stampOf(const fs::path& file)
+{
+    std::error_code error;
+    const auto size = fs::file_size(file, error);
+    if (error) return {};
+    const auto time = fs::last_write_time(file, error);
+    if (error) return {};
+    return std::format("{}:{}", size, time.time_since_epoch().count());
+}
+
+constexpr std::string_view kTemporary = ".sub0canvas-";
+
+enum class Wrote { yes, moved, failed };
+
+/// Replaces the text `base` of a source file at once, keeping who may read, write and run it. It goes through a temporary file beside it, under a name
+/// nothing holds: a person's own files are never taken for one. A file that no longer holds `base` once the new text is on the device is left alone.
+Wrote replaceFile(const fs::path& file, std::string_view base, std::string_view text)
+{
+    std::error_code error;
+    const auto status = fs::status(file, error);
+    if (error) return Wrote::moved;
+    fs::path temporary;
+    for (int n = 0;; ++n) {
+        temporary = file;
+        temporary += std::format("{}{}.tmp", kTemporary, n);
+        if (!fs::exists(fs::symlink_status(temporary, error))) break;
+        if (n == 100) return Wrote::failed;
+    }
+    Wrote wrote = Wrote::failed;
+    if (sub0platform::writeFile(temporary, text)) {
+        auto flush = sub0platform::AppendFile::open(temporary);
+        if (flush && flush->sync()) {
+            fs::permissions(temporary, status.permissions(), error);
+            if (!holds(file, base)) wrote = Wrote::moved;
+            else {
+                fs::rename(temporary, file, error);
+                if (!error) return Wrote::yes;
+            }
+        }
+    }
+    fs::remove(temporary, error);
+    return wrote;
+}
+
+/// Removes what a process that ended while writing `text` to `file` left beside it.
+void removeLeftovers(const fs::path& file, std::string_view text)
+{
+    const std::u8string start = file.filename().u8string() + std::u8string(kTemporary.begin(), kTemporary.end());
+    std::error_code error;
+    std::vector<fs::path> left;
+    for (const auto& entry : fs::directory_iterator(file.parent_path(), error)) {
+        const std::u8string name = entry.path().filename().u8string();
+        if (!name.starts_with(start) || !name.ends_with(u8".tmp")) continue;
+        const auto held = sub0platform::readFile(entry.path());
+        if (held && text.starts_with(*held)) left.push_back(entry.path());   // anything else is someone's own
+    }
+    for (const fs::path& path : left) fs::remove(path, error);
 }
 
 /// The file `path` of the worktree, if it is one a view lists: so not ignored, not a link and not outside.
@@ -75,6 +107,9 @@ std::expected<std::string, CommandRefusal> listedText(const WorktreeTip& tip, co
         if (slash == std::string::npos) break;
         from = slash + 1;
     }
+    std::error_code error;
+    if (fs::file_size(utf8Path(tip.root()) / utf8Path(path), error) > io::BrowseSession::kMaxFileBytes && !error)
+        return refuse("not-editable", "path", "too large to edit here");
     FileText text = tip.text(path);
     if (text.presence != Presence::present) return refuse("not-available", "path", "the file cannot be read");
     if (text.text.size() > io::BrowseSession::kMaxFileBytes) return refuse("not-editable", "path", "too large to edit here");
@@ -115,36 +150,46 @@ std::expected<Confirmation, CommandRefusal> DocumentEditor::prepare(CommandGate&
     return gate.prepare(documentEditCommand(), asked, done ? *done : CommandReceiptsState{}, now());
 }
 
-void DocumentEditor::recover(const std::string& root, const std::string& journals, const CommandReceiptsState& done) const
+std::vector<std::string> DocumentEditor::recover(const std::string& root, const std::string& journals, const std::string& log,
+                                                const CommandReceiptsState& done) const
 {
+    std::vector<std::string> written;
     std::error_code error;
     for (const auto& entry : fs::directory_iterator(utf8Path(journals), error)) {
         const auto text = sub0platform::readFile(entry.path());
         if (!text) continue;
-        std::string at, path, base, after, actor, requestId;
+        std::string at, document, path, base, stamp, after, actor, requestId;
         try {
             json::withObject(*text, [&](simdjson::ondemand::object& object) {
                 for (auto field : object) {
                     const std::string_view key = json::keyOf(field);
                     auto value = field.value();
                     if (key == "root") at = json::toString(value);
+                    else if (key == "document") document = json::toString(value);
                     else if (key == "path") path = json::toString(value);
                     else if (key == "base") base = json::toString(value);
+                    else if (key == "stamp") stamp = json::toString(value);
                     else if (key == "text") after = json::toString(value);
                     else if (key == "actor") actor = json::toString(value);
                     else if (key == "requestId") requestId = json::toString(value);
                 }
             });
         } catch (const simdjson::simdjson_error&) {
-            fs::remove(entry.path(), error);   // half written: nothing was recorded after it
-            continue;
+            continue;   // not one this wrote whole
         }
-        if (at != root || actor != options_.actor) continue;   // another working tree's, or another writer's lock
-        // Recorded and not yet written: write it. A file that holds anything else has moved on (or was written), and stays.
+        // Another working tree's, log's or writer's: only a call for those can tell whether it was recorded.
+        if (at != root || document != log || actor != options_.actor) continue;
         const fs::path file = utf8Path(root) / utf8Path(path);
-        if (done.find(actor, requestId) && holds(file, base) && !replaceFile(file, after)) continue;
+        removeLeftovers(file, after);
+        // Recorded and not yet written: write it, if nothing has touched the file since. One touched has moved on (or was written), and stays.
+        if (done.find(actor, requestId) && stampOf(file) == stamp && holds(file, base)) {
+            const Wrote wrote = replaceFile(file, base, after);
+            if (wrote == Wrote::failed) continue;
+            if (wrote == Wrote::yes) written.push_back(path);
+        }
         fs::remove(entry.path(), error);
     }
+    return written;
 }
 
 std::expected<EditAnswer, CommandRefusal> DocumentEditor::edit(CommandGate& gate, const CommandAsked& asked, std::string_view confirmation,
@@ -155,6 +200,8 @@ std::expected<EditAnswer, CommandRefusal> DocumentEditor::edit(CommandGate& gate
     if (!document) return unavailable(document.error());
     const auto writer = document->writer(options_.actor);
     if (!writer) return unavailable(writer.error());
+    const auto writing = document->lockWorktree();
+    if (!writing) return unavailable(writing.error());
     const auto held = document->lock(options_.actor);
     if (!held) return unavailable(held.error());
     const auto tip = WorktreeTip::open(options_.repo);
@@ -177,15 +224,32 @@ std::expected<EditAnswer, CommandRefusal> DocumentEditor::edit(CommandGate& gate
     store.merge(std::move(*events));
     const CommandReceiptsState* receipts = store.state().extIf<CommandReceiptsState>();
     const CommandReceiptsState done = receipts ? *receipts : CommandReceiptsState{};
-    recover(tip->root(), journals, done);
+    std::vector<std::string> recovered = recover(tip->root(), journals, document->name(), done);
 
     const CommandSpec& command = documentEditCommand();
     if (done.find(asked.actor, asked.requestId)) {
         auto again = gate.admit(command, asked, confirmation, done, at);
         if (!again) return std::unexpected(again.error());
-        return EditAnswer{again->replayed.value_or("{}"), true, true};
+        EditAnswer answer{again->replayed.value_or("{}"), true, false, std::move(recovered)};
+        std::string path, textId;
+        try {
+            json::withObject(answer.result, [&](simdjson::ondemand::object& object) {
+                for (auto field : object) {
+                    const std::string_view key = json::keyOf(field);
+                    auto value = field.value();
+                    if (key == "path") path = json::toString(value);
+                    else if (key == "textId") textId = json::toString(value);
+                }
+            });
+        } catch (const simdjson::simdjson_error&) {
+            return unavailable("the receipt of this request cannot be read");
+        }
+        answer.written = holds(utf8Path(tip->root()) / utf8Path(path), textId);
+        return answer;
     }
     if (!tip->refresh()) return unavailable("the working tree cannot be read");
+    const fs::path file = utf8Path(tip->root()) / utf8Path(wanted.path);
+    const std::string stamp = stampOf(file);   // before the read: a write in between is then not taken for the text read
     const auto now = listedText(*tip, wanted.path);
     if (!now) return std::unexpected(now.error());
 
@@ -215,14 +279,14 @@ std::expected<EditAnswer, CommandRefusal> DocumentEditor::edit(CommandGate& gate
     json::Writer result;
     result.beginObject().kv("path", wanted.path).kv("textId", record->result).kvBool("rebased", plan->rebased);
     result.key("event").beginObject().kv("writer", writer->writer).kv("lamport", static_cast<std::int64_t>(lamport)).endObject().endObject();
-    EditAnswer answer{result.take(), false, true};
+    EditAnswer answer{result.take(), false, true, std::move(recovered)};
     (void)store.emit(std::string(kCommandReceiptKind), command.id,
                      commandReceiptJson({asked.actor, asked.requestId, asked.digest, command.id, answer.result}));
 
     json::Writer journal;
-    journal.beginObject().kv("root", tip->root()).kv("path", wanted.path).kv("base", contentId(plan->before)).kv("text", plan->after)
-        .kv("actor", asked.actor).kv("requestId", asked.requestId).endObject();
-    const fs::path entry = utf8Path(journals) / (contentId(asked.actor + '\n' + asked.requestId) + ".json");
+    journal.beginObject().kv("root", tip->root()).kv("document", document->name()).kv("path", wanted.path).kv("base", contentId(plan->before))
+        .kv("stamp", stamp).kv("text", plan->after).kv("actor", asked.actor).kv("requestId", asked.requestId).endObject();
+    const fs::path entry = utf8Path(journals) / (contentId(document->name() + '\n' + asked.actor + '\n' + asked.requestId) + ".json");
     std::error_code error;
     fs::create_directories(entry.parent_path(), error);
     if (!sub0platform::writeFileAtomic(entry, journal.view(), true)) return unavailable("cannot write the journal in the git directory");
@@ -232,9 +296,9 @@ std::expected<EditAnswer, CommandRefusal> DocumentEditor::edit(CommandGate& gate
     }
 
     if (beforeWrite_) beforeWrite_();
-    const fs::path file = utf8Path(tip->root()) / utf8Path(wanted.path);
-    if (!holds(file, contentId(plan->before))) answer.written = false;
-    else if (!replaceFile(file, plan->after)) return unavailable("recorded, and the file could not be written: it is written at the next edit");
+    const Wrote wrote = replaceFile(file, contentId(plan->before), plan->after);
+    if (wrote == Wrote::failed) return unavailable("recorded, and the file could not be written: it is written at the next edit");
+    answer.written = wrote == Wrote::yes;
     fs::remove(entry, error);
     return answer;
 }

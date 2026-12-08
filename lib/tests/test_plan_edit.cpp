@@ -50,6 +50,20 @@ int main()
     open.addFile("f", "one\ntwo");
     CHECK_EQ(after(open, "one\ntwo", {lines(2, 2, "2")}), std::string("one\n2"));
 
+    // a CRLF text without a final newline: no stray CR, and no line left with another ending
+    const std::string torn = "a\r\nb";
+    Canvas crlf;
+    crlf.addFile("f", torn);
+    CHECK_EQ(after(crlf, torn, {lines(2, 2, "c")}), std::string("a\r\nc"));
+    CHECK_EQ(after(crlf, torn, {lines(2, 2, "")}), std::string("a"));
+    CHECK_EQ(after(crlf, torn, {lines(3, 2, "z")}), std::string("a\r\nb\r\nz"));
+    CHECK(crlf.apply({"f", 1, "agent/a", {{CanvasOp::Kind::insertAfter, 0, 0, {}, "top\r"}}}).ok);
+    CHECK_EQ(after(crlf, torn, {lines(2, 2, "c")}), std::string("top\r\na\r\nc"));
+    // lines kept in a text of mixed endings are kept as they are
+    Canvas mixed;
+    mixed.addFile("f", "a\r\nb\nc\n");
+    CHECK_EQ(after(mixed, "a\r\nb\nc\n", {lines(3, 3, "C")}), std::string("a\r\nb\nC\r\n"));
+
     // against an older text: carried over what changed since, or refused where they meet
     CHECK(canvas.apply({"f", 1, "agent/a", {{CanvasOp::Kind::insertAfter, 0, 0, {}, "zero"}}}).ok);
     const auto carried = planEdit(canvas, "f", contentId(text), {lines(3, 3, "3")}, "person/p");
