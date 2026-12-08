@@ -78,3 +78,39 @@ Level: system. Journey: browsing a repository (each folder and each file is a gi
 a ratio of about 100. A `GitSource` that keeps one reader would answer blobs and trees through it; it needs a child held open in both directions, which
 neither this repository's runner nor Sub0Platform's offers yet.
 
+## Level against journey
+
+Readings of every `Sub0Canvas_Bench` row on this host, one run each. **Open** marks a cell the pass has not answered. No profile was taken:
+`perf_event_paranoid` is 4 here, so the code level rests on ratios alone. The viewer in a browser is not timed: K0 needs a Chromium and none is installed.
+
+| journey | level | finding, or what was looked at |
+|---|---|---|
+| browse | helicopter | a first open parsed the file twice (fixed, section 4) |
+| browse | system | a git process per question, about 100 times a reader kept running (next target) |
+| browse | file or class | **Open**: `serve` answers one request at a time, not measured under two callers |
+| browse | function | outlining is 1.2 times the parse; one walk for both outlines would save about 5% (left for pass 2) |
+| browse | code | **Open** |
+| fold | helicopter | every fold view parses again: planning 1e5 pinned lines is 489 ms, the parse alone 338 ms |
+| fold | system | no boundary is crossed in the library; **Open** for the browser's rendering |
+| fold | file or class | **Open**: a stack of 64 saved layers takes 4.7 ms and has no reference |
+| fold | function | reading markers is 2.2 ms of a 480 ms region view: nothing found |
+| fold | code | **Open** |
+| edit | helicopter | the whole canvas was copied for each reply (fixed, section 1) |
+| edit | system | a working-tree request asked git about the whole tree (fixed, section 2) |
+| edit | file or class | `apply` finds every line of the file before the edit, 14 times a copy of it (pass 2) |
+| edit | function | the stream guard splits the whole reply again at every chunk, so a reply costs the square of its length (pass 2) |
+| edit | code | **Open** |
+| follow a run | helicopter | each poll replayed the review log (fixed, section 2) |
+| follow a run | system | polled once a second; pushing waits for Fabric W4 |
+| follow a run | file or class | a store poll is 1 us and a session refresh 114 us: nothing found |
+| follow a run | function | checking 1e3 targets against 1e5 claims is 410 us: nothing found |
+| follow a run | code | **Open** |
+| replay a cut | helicopter | 200 commits over 2e4 lines take 1.1 s, a parse of each changed file at each commit; `at()` from a checkpoint is 128 ms |
+| replay a cut | system | texts come in one `cat-file` batch (asserted by the history test): nothing found |
+| replay a cut | file or class | **Open**: the cost of copying a checkpoint is not separated from the replay |
+| replay a cut | function | replaying an event is 1 us (store, session) and a claim 2.9 us: no reference row yet |
+| replay a cut | code | **Open** |
+
+Parsing is the largest cost in three of the five journeys (browse, fold, replay). Pass 2's system question is therefore whether to parse less: keep trees
+for unchanged text, or re-parse incrementally from the edit.
+
