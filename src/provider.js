@@ -28,6 +28,11 @@ function hiddenFeed(error) {
     return ['not-found', 'forbidden'].includes(error?.code) || [401, 403, 404].includes(error?.status);
 }
 
+/** Whether a source answered that what was read may not be read now: refused, or a snapshot it no longer serves. A lost connection is not one. */
+function isRefusal(error) {
+    return hiddenFeed(error) || error?.field === 'pin' || (error?.code === 'gone' && error.field === 'sequence');
+}
+
 async function readLiveText(provider, stream, signal) {
     if (stream.complete) return stream;
     try {
@@ -295,7 +300,7 @@ function createProviderReader(provider, { commit, updateFeeds = () => {}, pin })
         let extensions = changes.extensions;
         if (extensions === undefined && manifest) {
             extensions = manifest.extensions;
-            if (extensions === undefined && reset && hasExtensions) extensions = [];
+            if (extensions === undefined && hasExtensions) extensions = [];
         }
         if (feedRefs !== undefined) reconcileFeeds(feedRefs, reset);
 
@@ -370,7 +375,7 @@ function createProviderReader(provider, { commit, updateFeeds = () => {}, pin })
         if (signal.aborted) return Promise.resolve();
         pending ??= read().catch((error) => {
             if (signal.aborted) return;
-            if (hiddenFeed(error) || error.field === 'pin' || (error.code === 'gone' && error.field === 'sequence')) {
+            if (isRefusal(error)) {
                 documents = null;
                 publishFeeds([]);
                 if (layerCut) {
@@ -417,7 +422,11 @@ function createHttpProvider(url, { schema, members, fetch: request = globalThis.
         let reply;
         try { reply = await response.json(); }
         catch { throw Object.assign(new Error(`Provider HTTP ${response.status} returned no JSON response.`), { status: response.status }); }
-        if (reply?.schema !== schema || reply.id !== id || reply.op !== op) throw new Error('Provider response does not match the request.');
+        if (reply?.schema !== schema || reply.id !== id || reply.op !== op) {
+            // A server may refuse before it reads the request (its guard): the status still says so.
+            if (!response.ok) throw Object.assign(new Error(reply?.error?.message ?? `Provider HTTP ${response.status}.`), { status: response.status });
+            throw new Error('Provider response does not match the request.');
+        }
         if (reply.ok === false && reply.error && typeof reply.error.message === 'string') {
             const { code, field, message } = reply.error;
             throw Object.assign(new Error(message), { code, field, status: response.status });
@@ -447,32 +456,52 @@ function createHttpProvider(url, { schema, members, fetch: request = globalThis.
 // A repository source answers `open()` with `{revisionId}` and the paged operations `tree({path, cursor})`, `file({path, offset})` and
 // `blocks({path, cursor})`; `close()` is optional, and so is `fold({path, text, level, requests})`, one file folded as `sub0canvas fold --request` does.
 
-// What the shell reads of one: every page of a folder or a file, and each text once by its content id.
+// What the shell reads of one: every page of a folder or a file, and each text once by its content id. A working tree may change while a file is read:
+// a reply that names another content id starts the file again, so a text and its blocks are always of one version.
+const maxFileReads = 3;
+
 function createRepositoryReader(source, { signal } = {}) {
     const texts = new Map();
-    async function pages(op, path) {
+    // A later page that the file no longer reaches: it is shorter, or a character now spans the offset.
+    const outgrown = (error) => error.code === 'bad-cursor' || (error.code === 'bad-request' && error.field === 'offset');
+    /** Every page of `op` on `path`, or null when the blocks changed under it: a page of another text than `textId`, or none where one was. */
+    async function pages(op, path, textId) {
         const entries = [];
         let first, cursor;
         do {
-            const reply = await source[op]({ path, signal, ...(cursor === undefined ? {} : { cursor }) });
+            let reply;
+            try { reply = await source[op]({ path, signal, ...(cursor === undefined ? {} : { cursor }) }); }
+            catch (error) {
+                if (op === 'blocks' && cursor !== undefined && outgrown(error)) return null;
+                throw error;
+            }
+            if (textId !== undefined && reply.textId !== undefined && reply.textId !== textId) return null;
             first ??= reply;
             entries.push(...reply.entries);
             cursor = reply.next ?? undefined;
         } while (cursor !== undefined);
         return { ...first, entries };
     }
+    /** The text of `path`, or null when the file changed between its pages. */
     async function content(path, textId) {
-        if (texts.has(textId)) return texts.get(textId);
+        if (textId !== undefined && texts.has(textId)) return texts.get(textId);
         const reply = await source.file({ path, signal });
+        // `textId` is the id of what was read: a working tree's file may have changed since it was listed.
+        const id = reply.textId ?? textId;
         let text = reply.text ?? '';
         for (let offset = reply.next; offset !== undefined && offset !== null;) {
-            const more = await source.file({ path, offset, signal });
+            let more;
+            try { more = await source.file({ path, offset, signal }); }
+            catch (error) {
+                if (outgrown(error)) return null;
+                throw error;
+            }
+            if (more.textId !== undefined && more.textId !== id) return null;
             text += more.text;
             offset = more.next;
         }
-        // `textId` is the id of what was read: a working tree's file may have changed since it was listed.
-        const read = { text, textId: reply.textId ?? textId, binary: Boolean(reply.binary), oversized: Boolean(reply.oversized) };
-        texts.set(read.textId, read);
+        const read = { text, textId: id, binary: Boolean(reply.binary), oversized: Boolean(reply.oversized) };
+        if (id !== undefined) texts.set(id, read);
         return read;
     }
     // The tree and a file being opened below it may ask for one folder at once.
@@ -483,9 +512,13 @@ function createRepositoryReader(source, { signal } = {}) {
             return listing.get(path);
         },
         async file(path, textId) {
-            const read = await content(path, textId);
-            const list = read.binary || read.oversized ? { entries: [] } : await pages('blocks', path);
-            return { ...read, language: list.language, support: list.support, blocks: list.entries };
+            for (let attempt = 0; attempt < maxFileReads; ++attempt) {
+                const read = await content(path, attempt ? undefined : textId);
+                if (!read) continue;
+                const list = read.binary || read.oversized ? { entries: [] } : await pages('blocks', path, read.textId);
+                if (list) return { ...read, language: list.language, support: list.support, blocks: list.entries };
+            }
+            throw new Error(`${path} kept changing while it was read.`);
         },
     };
 }
@@ -607,6 +640,6 @@ function createWalkProvider(source, { capture = false, prefetch = false } = {}) 
     };
 }
 
-const canvasProviders = { createWalkProvider, createRepositoryReader, createBrowseProvider, createProviderReader, pinnedProvider, validateLayerCut, createHttpProvider, readTranscriptPage, createReplayTranscriptProvider };
+const canvasProviders = { createWalkProvider, createRepositoryReader, createBrowseProvider, createProviderReader, pinnedProvider, isRefusal, validateLayerCut, createHttpProvider, readTranscriptPage, createReplayTranscriptProvider };
 if (typeof module === 'object' && module.exports) module.exports = canvasProviders;
 else window.S0CanvasProviders = canvasProviders;

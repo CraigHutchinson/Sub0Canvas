@@ -115,6 +115,7 @@ test('replies say a page may run only this server\'s scripts, and none carries t
     }
 });
 
+// R-AUTH-9
 test('a page takes the token out of its address, keeps it, and sends it to its own origin only', () => {
     const makeSession = require('../src/local-session.js');
     const kept = new Map(), sent = [];
@@ -128,7 +129,8 @@ test('a page takes the token out of its address, keeps it, and sends it to its o
     assert.equal(page.location.href, 'http://127.0.0.1:1/index.html?repo=self#turn=2');
     session.fetch('/fold-lab/capabilities');
     session.fetch('https://other.example/x');
+    session.fetch({ url: 'https://other.example/y', toString: () => '[object Request]' });
     // A reload has no token in the address; the tab still holds it.
     makeSession(page).fetch('fixtures/demo.js');
-    assert.deepEqual(sent, [['/fold-lab/capabilities', 'abc'], ['https://other.example/x', null], ['fixtures/demo.js', 'abc']]);
+    assert.deepEqual(sent, [['/fold-lab/capabilities', 'abc'], ['https://other.example/x', null], ['[object Request]', null], ['fixtures/demo.js', 'abc']]);
 });

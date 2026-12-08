@@ -1303,12 +1303,15 @@ function mountCanvasViewer(host, options = {}) {
     }
 
     function renderProvider() {
+        if (state.connection?.stale) part('app').setAttribute('data-stale', '');
+        else part('app').removeAttribute('data-stale');
         if (!providerPart) return;
         providerPart.hidden = !state.connection;
         if (!state.connection) { put(providerPart); return; }
-        const { status, error } = state.connection;
+        const { status, error, stale } = state.connection;
         put(providerPart,
             h('span', { role: 'status', title: error }, status),
+            stale ? h('strong', { class: 'stale', role: 'alert' }, 'No longer readable: showing what was read before.') : null,
             error ? h('button', { class: 'btn small', onclick: refreshProvider }, 'Retry provider') : null,
             layerProblem ? h('span', { class: 'muted' }, layerProblem) : null,
             state.events.length ? h('details', { key: 'provider-events' },
@@ -1401,8 +1404,10 @@ function mountCanvasViewer(host, options = {}) {
             (error) => {
                 if (providerReader !== reader) return;
                 if (readerPin && error.field === 'pin') withdrawCut();
+                // A source refused after it was shown stays on the page, marked, until it is read again or replaced.
+                const stale = Boolean(state.docs.length && (state.connection?.stale || browser.S0CanvasProviders.isRefusal(error)));
                 state.connection = {
-                    status: requestedPin ? 'Pinned cut unavailable' : 'Provider unavailable', error: error.message,
+                    status: requestedPin ? 'Pinned cut unavailable' : 'Provider unavailable', error: error.message, stale,
                 };
             },
         ).finally(() => {
