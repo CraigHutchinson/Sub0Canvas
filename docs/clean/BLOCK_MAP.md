@@ -50,10 +50,11 @@ Written bottom-up, so a block cites only blocks above it. `Docs today` names the
 | B14 | **durable stores and capture lifetime**: directory log, git-ref log, archives, body store, scope sealing and removal | `app/file_*`, `app/git_ref_*`, `app/scope_*`, `app/source_publication*`, `review` (scope_removal) | [../sessions/capture-and-lifetime.md](../sessions/capture-and-lifetime.md), [../AGENT_REVIEW.md](../AGENT_REVIEW.md) | large | not started |
 | B15 | **agent review**: `review-1` commands and the CLI | `commands`, `app/review_cli.cpp` | [../AGENT_REVIEW.md](../AGENT_REVIEW.md) | medium | not started |
 | B16 | **native protocol**: block-table frames, the Wasm reader, the C++26 verifier | `protocol/`, `table_reader`, `wasm/` | [../NATIVE_PROTOCOL.md](../NATIVE_PROTOCOL.md) | small | not started |
-| B17 | **viewer shell and provider seam**: mounting, routing, retained panes, the provider contract, follow, replay, live text | `src/view.js`, `src/provider.js`, `index.html` | [../VIEWER.md](../VIEWER.md), [../K0.md](../K0.md), [../AUTHORING.md](../AUTHORING.md) | large | not started |
+| B17 | [**provider seam**](provider-seam/README.md): what a source supplies and the page checks, the repository reader, the page's half of a command, its token and address | `src/provider.js`, `commands.js`, `local-session.js`, `boot.js` | [provider-seam/](provider-seam/README.md) | medium | captured |
 | B18 | [**views and extensions**](views-and-extensions/README.md) | `src/extensions.js`, `src/graph.js`, renderer registry | [views-and-extensions/](views-and-extensions/README.md) | small | accepted |
 | B19 | **native and desktop viewers; the Python binding** | `app/desktop*`, `python/` | [../GIT_SOURCE.md](../GIT_SOURCE.md), `README.md` | medium | not started |
 | B20 | **consumers**: the mock squad, the consumer contract, the synthetic mirror | `consumer/`, `tools/mirror/` | [../MOCK_SQUAD.md](../MOCK_SQUAD.md), [../MIRROR.md](../MIRROR.md), [../INTEGRATION.md](../INTEGRATION.md) | medium | not started |
+| B22 | **viewer shell**: mounting, routing, retained panes, follow, replay, the live text panel | `src/view.js`, `index.html` | [../VIEWER.md](../VIEWER.md), [../K0.md](../K0.md), [../AUTHORING.md](../AUTHORING.md) | large | not started |
 | B21 | **engineering system**: module and boundary checks, area gates, the scale harness, performance gate | `cmake/`, `tools/check_*`, `perf/`, `bench/` | [../MODULES.md](../MODULES.md), [../TESTING.md](../TESTING.md), [../SCALE.md](../SCALE.md) | medium | not started |
 
 `app/` appears in four blocks (B10, B14, B15, B19), which is itself a finding (M6).
@@ -66,7 +67,7 @@ Each is a proposal. The block map already treats the proposed shape; the code st
 |---|---|---|---|---|---|
 | M1 | `review` is five concerns in one module | measured: 4,505 lines (24% of the library), 13 files, 9 dependencies; read: `scope_removal.hpp` is pure planning of segment removal, a storage-lifetime concern that includes `claims.hpp`, `event.hpp`, `store.hpp` | split into anchors and resolver, claims, views and sessions; move scope removal with the capture-lifetime code (B14). Blocks B11 to B14 follow it | medium; dependencies point upward only if done carelessly (claims read the block index's events, MODULES section 1) | owner |
 | M2 | `app/` is 6,356 lines outside any enforced module and mixes four blocks | measured; read in MODULES section 3 and BACKLOG item 17c (private headers included from `app/`) | split `app/` into directories that match B10, B14, B15, B19 and give each a target; fix 17c while moving | large, mechanical | owner, with BACKLOG item 18 |
-| M3 | `src/view.js` is 1,813 lines holding the shell, follow, replay, live text and the renderer registry; JavaScript has no enforced modules | measured; read: route state, focus and replay messages, stream phases and graph live marks all in one file | split by B17's parts (shell, follow, replay, live text, renderers) behind the existing `mount` interface, with a JavaScript boundary check like `check_modules` | medium | owner |
+| M3 | `src/view.js` is 1,813 lines holding the shell, follow, replay, live text and the renderer registry; JavaScript has no enforced modules | measured; read: route state, focus and replay messages, stream phases and graph live marks all in one file | split by B22's parts (shell, follow, replay, live text, renderers) behind the existing `mount` interface, with a JavaScript boundary check like `check_modules` | medium | owner |
 | M4 | `store` mixes the store, inboxes, durable activity projections and tag visibility | measured: 2,297 lines, 7 files; inferred concerns from file names | document as one block (B7) with three parts first; split the module only if the documentation shows separate contracts | low until B7 is written | B7's design file |
 | M5 | `doc_layers.hpp` still re-exports everything that moved out of it | read: MODULES section 1 says so; it includes 14 headers | legacy debt: list in B8's removal ledger, remove when callers include precise headers | small | B8 |
 | M6 | `layers` is 81 lines with five dependents and no tests of its own | measured | document as the foundation block B2 and give it its own tests as part of capturing it | small | B2 |
@@ -83,7 +84,7 @@ Principle: **bottom-up so blocks cite blocks, small ones first to prove the temp
 | order | block | why now |
 |---|---|---|
 | 1 | B2 layer item | smallest; every later block uses items; the pilot (B18) already assumed its vocabulary. **Done** |
-| 2 | B17 viewer shell and provider seam | the pilot depends on it; the front-door milestone is live; M3 benefits from the spec first |
+| 2 | B17 provider seam, then B22 viewer shell | the pilot depends on them; the front-door milestone is live; M3 benefits from the spec first. Split in two: together they are 3,000 lines of code, more than one sitting. **B17 done** |
 | 3 | B3 block discovery | feeds identity, folding and Sub0Squad's main use. **Done** |
 | 4 | B4 block identity | next layer up. **Done** |
 | 5 | B5 canvas and replies | Sub0Squad's other main use |

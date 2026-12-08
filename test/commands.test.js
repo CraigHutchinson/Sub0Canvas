@@ -19,6 +19,7 @@ function standIn(run) {
         run: async (name, confirmation) => { calls.push(['run', name, confirmation]); return run(calls); } };
 }
 
+// R-SEAM-5, R-SRC-7
 test('a command is prepared, confirmed and then run under one name', async () => {
     const source = standIn(() => ({ ok: true }));
     const asked = [];

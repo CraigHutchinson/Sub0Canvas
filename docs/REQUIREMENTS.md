@@ -115,6 +115,16 @@ The promise, rule by rule, is the [block identity spec](clean/block-identity/spe
 | R-EXT-6 | A source's contributions change only with a whole cut, and a pinned view keeps them. | built | `test/view-shell.test.js` |
 | R-EXT-7 | A graph draws what it can of a faulty structure and says what it could not. | built | `test/view-contract.test.js` |
 
+### The viewer's sources (R-SEAM, U7; the S rules are in the [provider seam spec](clean/provider-seam/spec.md))
+
+| id | requirement | status | check |
+|---|---|---|---|
+| R-SEAM-1 | What a source publishes reaches the page only as whole cuts: a failed or partial read changes nothing shown. | built | `test/provider.test.js` |
+| R-SEAM-2 | A file that changes while it is read is never shown as a mixture of versions. | built | `test/provider.test.js` |
+| R-SEAM-3 | Growing text is shown once and in order, and what was dropped is marked. | built | `test/provider.test.js` |
+| R-SEAM-4 | What a reader may no longer see leaves the page. | built for layers, live text and pinned views; open for a source already shown (provider seam plan P1) | `test/provider.test.js` |
+| R-SEAM-5 | A change asked from the page is made only after the reader confirms it, and at most once. | built | `test/commands.test.js` |
+
 ### The issues layer (R-ISS)
 
 | id | requirement | status | check |

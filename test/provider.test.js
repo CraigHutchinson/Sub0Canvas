@@ -13,6 +13,7 @@ const beat = (writer, lamport) => ({ writer, lamport });
 const bundle = (sequence) => [{ path: 'layers/turn-1.json', text: String(sequence) }];
 const page = (final, documents, entries = []) => ({ next: null, frontier: final, documents, entries });
 
+// R-SEAM-1, R-AUTH-14
 test('a reader commits a paged cut with a same-turn snapshot and resumes independently for late writers', async () => {
     const opened = frontier(['lane-a', 8]);
     const updated = '{"format":"frontier-1","writers":[{"namespace":"fixture","writer":"lane-a","lamport":9007199254740993},{"namespace":"fixture","writer":"lane-b","lamport":3}]}';
@@ -136,6 +137,7 @@ test('a retired frontier reacquires a snapshot and resumes at the manifest cut',
     });
 });
 
+// R-SEAM-3
 test('text feeds resume each UTF-8 channel, expose cuts and finish under the same key', async () => {
     const reads = [];
     const updates = [];
@@ -176,6 +178,7 @@ test('text feeds resume each UTF-8 channel, expose cuts and finish under the sam
     ]);
     await reader.refresh();
     await reader.refresh();
+    assert.equal(step, 4, 'a completed feed is not read again');
     const complete = updates.at(-1)[0];
     assert.equal(complete.phase, 'ended');
     assert.equal(complete.record.key, complete.key);
@@ -243,6 +246,7 @@ test('an unmarked gap or wrong stream key commits no channel and retries the sam
     assert.deepEqual(reads, Array.from({ length: 3 }, () => ({ thinking: 0, answer: 0 })));
 });
 
+// R-SEAM-4
 test('a feed permission error drops buffered text and later reads start from byte zero', async () => {
     const key = 'call';
     const updates = [];
@@ -936,6 +940,7 @@ test('a provider pin reopens the exact archived snapshot and refuses a different
     await assert.rejects(competing.manifest({ pin: offered.pin }), (error) => error.code === 'gone');
 });
 
+// R-SEAM-2
 test('a repository file is read as one version while a working tree changes under it', async () => {
     const { createRepositoryReader } = require('../src/provider.js');
     const versions = [{ textId: 'one', pages: ['old ', 'text'] }, { textId: 'two', pages: ['new ', 'text'] }];
@@ -967,7 +972,51 @@ test('a repository file is read as one version while a working tree changes unde
         const read = await createRepositoryReader(source(edit)).file('a', 'one');
         assert.deepEqual([read.textId, read.text, read.blocks], ['two', 'new text', [{ name: 'two' }]], edit);
     }
+    let page = 0;
+    const briefly = {
+        file: async () => (++page === 2 ? { textId: 'two', text: 'XXXX' } : { textId: 'one', text: page === 1 || page === 3 ? 'old ' : 'text', next: page % 2 ? 1 : undefined }),
+        blocks: async () => ({ textId: 'one', entries: [], next: null }),
+    };
+    assert.equal((await createRepositoryReader(briefly).file('a', 'one')).text, 'old text');
     let turn = 0;
     const restless = { file: async () => ({ textId: String(++turn), text: 'x' }), blocks: async () => ({ textId: 'other', entries: [], next: null }) };
     await assert.rejects(createRepositoryReader(restless).file('a', '0'), /^Error: a kept changing/);
+});
+
+test('a document is fetched once for each sequence, and its layers show only at that sequence', async () => {
+    const fetched = [];
+    const commits = [];
+    let sequence = 1;
+    let layers = 1;
+    const layerCut = () => ({ document: 'work', sequence: String(layers), version: 'v' + layers, layers: {} });
+    const reader = createProviderReader({
+        manifest: async () => ({ documents: [snapshot('1')], layerCut: layerCut() }),
+        document: async (asked) => { fetched.push(asked.sequence); return bundle(asked.sequence); },
+        changes: async () => ({ ...page(frontier(), [snapshot(String(sequence))]), layerCut: layerCut() }),
+    }, { commit: (cut) => commits.push(cut) });
+    await reader.refresh();
+    await reader.refresh();
+    assert.deepEqual(fetched, ['1'], 'the same sequence named again is not fetched again');
+    assert.equal(commits.at(-1).layerCut.version, 'v1');
+    layers = 2;
+    await reader.refresh();
+    assert.equal(commits.at(-1).layerCut, null, 'layers of a sequence not shown are held back');
+    sequence = 2;
+    await reader.refresh();
+    assert.deepEqual(fetched, ['1', '2']);
+    assert.equal(commits.at(-1).layerCut.version, 'v2');
+});
+
+test('a completed feed is not read again while another still grows', async () => {
+    const read = [];
+    const reader = createProviderReader({
+        manifest: async () => ({ documents: [], feeds: ['done', 'open'].map((key) => ({ kind: 'text@1', key, label: key })) }),
+        live: async ({ key }) => {
+            read.push(key);
+            return key === 'open' ? { key, phase: 'thinking' } : { key, phase: 'ended', record: { document: 'work', layer: 'control', key } };
+        },
+    }, { commit() {} });
+    await reader.refresh();
+    await reader.refresh();
+    assert.deepEqual(read, ['done', 'open', 'open']);
 });

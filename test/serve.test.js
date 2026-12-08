@@ -115,6 +115,7 @@ test('replies say a page may run only this server\'s scripts, and none carries t
     }
 });
 
+// R-AUTH-9
 test('a page takes the token out of its address, keeps it, and sends it to its own origin only', () => {
     const makeSession = require('../src/local-session.js');
     const kept = new Map(), sent = [];

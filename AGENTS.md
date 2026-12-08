@@ -24,6 +24,7 @@ hold up on codebases of billions of lines.
 | [docs/clean/block-discovery/](docs/clean/block-discovery/README.md) | finding blocks in any language: what is promised, how to use and extend it, the identity setting |
 | [docs/clean/block-identity/](docs/clean/block-identity/README.md) | how a block's id follows edits and moves, changed lines, bodies by content |
 | [docs/clean/layer-item/](docs/clean/layer-item/README.md) | the layer item and its JSON forms |
+| [docs/clean/provider-seam/](docs/clean/provider-seam/README.md) | connecting a source to the viewer: its functions, the page's checks, commands |
 | [docs/clean/views-and-extensions/](docs/clean/views-and-extensions/README.md) | pages, panels and drawn views a consumer adds as data |
 | [docs/FOLDING.md](docs/FOLDING.md) | folding as one model: targets, detail levels, policy, requests, budget, annotations, the elision syntax; the `regionView` review |
 | [docs/QUERY.md](docs/QUERY.md) | the `query-1` protocol: operations, bounds, cursors, the policy as data |

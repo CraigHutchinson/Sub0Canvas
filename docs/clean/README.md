@@ -41,6 +41,7 @@ The full list of 21 blocks, their code, sources and order is [BLOCK_MAP.md](BLOC
 | [layer-item](layer-item/README.md) (B2) | the item and its JSON forms |
 | [block-discovery](block-discovery/README.md) (B3) | Tree-sitter reading, detection, and the identity setting |
 | [block-identity](block-identity/README.md) (B4) | ids that follow blocks through edits, changed lines, bodies by content |
+| [provider-seam](provider-seam/README.md) (B17) | what a source supplies to the viewer, and the page's half of a command |
 | [views-and-extensions](views-and-extensions/README.md) (B18) | pages, panels and drawn views as data; the pilot of this structure |
 
 Each block's state and the order of capture are in [BLOCK_MAP.md](BLOCK_MAP.md) sections 2 and 4.

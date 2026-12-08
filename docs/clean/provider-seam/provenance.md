@@ -1,0 +1,37 @@
+# Provenance: the provider seam
+
+## 1. Sources covered
+
+| source | used for | covered |
+|---|---|---|
+| `src/provider.js`, `commands.js`, `local-session.js`, `boot.js`, `index.html` | every rule | whole |
+| `src/view.js` | how the reader is polled, committed and refused | the calls of the seam only |
+| T1 to T4 | the marks | at the assertions cited |
+| `docs/VIEWER.md` "Hosting", "The provider", "Growing text and saved transcripts" | reasons | yes |
+| `docs/QUERY.md` "The server and its sessions", "Live scoped event provider", "Live text channels", "Saved transcripts" | what the local server answers | the reader's side; the protocol stays there |
+| `docs/REQUIREMENTS.md` R-AUTH-9, 14, R-SRC-7 | status | yes |
+
+Not read: `tools/serve.mjs` and the C++ providers (the server's half), `src/saved-views.mjs` and `src/fold-lab.mjs` (folding).
+
+## 2. Conflicts between sources and the code
+
+| # | where | conflict | settled |
+|---|---|---|---|
+| C1 | `createRepositoryReader` | `textId` is "the id of what was read", and a working tree's file changed mid-read gave one version's text with another's blocks | fixed in this change: S27, T1 |
+| C2 | `docs/VIEWER.md` "Growing text" | "Revoking a declaration or refusing access discards that live text": true of live text, and a refused source stays on the page | spec S12; plan P1 |
+
+## 3. Gaps no source covers
+
+* The shapes of the event provider and the repository source in one place.
+* Whether a refused source should leave the page (plan P1).
+* Limits on what the page keeps (plan P2).
+
+## 4. Removal ledger
+
+Once the block is accepted:
+
+| old text | replaced by |
+|---|---|
+| `docs/VIEWER.md` "The provider", first two paragraphs | a link to the spec |
+| `docs/VIEWER.md` "Growing text and saved transcripts": the feed rules | a link to spec section 3; what the panel shows stays for the viewer shell |
+| the comment above `createRepositoryReader`'s section that lists the source's shape (`src/provider.js`) | a link to spec section 5 |
