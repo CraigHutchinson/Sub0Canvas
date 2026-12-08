@@ -6,6 +6,8 @@
 #include "worktree_tip.hpp"
 
 #include <sub0canvas/anchor.hpp>
+#include <sub0canvas/query.hpp>
+#include <sub0canvas/visibility.hpp>
 #include <sub0canvas/resolver.hpp>
 #include <sub0canvas/revision_index.hpp>
 #include <sub0canvas/review_commands.hpp>
@@ -150,6 +152,19 @@ std::expected<std::string, std::string> lineAnchor(const std::string& repo, cons
     return sourceAnchorJson(anchor);
 }
 
+namespace {
+
+/// The live claims a reader may be shown: not one on an item the query hides.
+std::vector<Claim> shownClaims(const Store& store, Instant now)
+{
+    auto claims = liveClaims(store, now);
+    const auto hidden = QueryPolicy{}.hiddenTagPrefixes;
+    std::erase_if(claims, [&](const Claim& claim) { return claim.kind == TargetKind::item && hiddenStoreItem(store, hidden, claim.target); });
+    return claims;
+}
+
+}  // namespace
+
 struct ClaimReader::Read
 {
     GitRefDocument document;
@@ -166,7 +181,7 @@ std::expected<std::vector<Claim>, std::string> ClaimReader::live(Instant now)
     if (read_) {
         if (auto news = read_->document.refresh()) {
             read_->store.merge(std::move(*news));
-            return liveClaims(read_->store, now);
+            return shownClaims(read_->store, now);
         }
         read_.reset();
     }
@@ -178,7 +193,7 @@ std::expected<std::vector<Claim>, std::string> ClaimReader::live(Instant now)
     (void)registerClaimReducers(options.registry);
     read_.reset(new Read{std::move(*document), Store(std::move(options))});
     read_->store.merge(std::move(*events));
-    return liveClaims(read_->store, now);
+    return shownClaims(read_->store, now);
 }
 
 }  // namespace sub0canvas::app

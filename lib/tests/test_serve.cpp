@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <sstream>
 #include <string>
 
 using namespace sub0canvas;
@@ -78,6 +79,23 @@ int main(int argc, char** argv)
         (void)live.handle(R"({"schema":"session-1","op":"open"})");
         CHECK_HAS(live.handle(R"({"schema":"session-1","op":"view.open","session":"s1","repo":"self","pin":"worktree"})"),
                   std::format(R"("at":{{"revisionId":"{}","worktree":true}},"view":"v1")", head));
+        // a file too large to show is named by its size and time and never read, in a listing or when asked for
+        const std::size_t large = io::BrowseSession::kMaxFileBytes + 1;
+        std::ofstream(root / "large.log", std::ios::binary) << std::string(large, 'x');
+        const std::string unread = std::format("unread-{}-", large);
+        CHECK_HAS(live.handle(R"({"schema":"query-1","op":"tree","session":"s1","view":"v1"})"), unread);
+        const std::string answered = live.handle(R"({"schema":"query-1","op":"file","path":"large.log","session":"s1","view":"v1"})");
+        CHECK_HAS(answered, "oversized");
+        CHECK_HAS(answered, unread);
+        fs::remove(root / "large.log");
+    }
+    {   // a line past the bound is kept only far enough to be refused, and the next one is read
+        std::istringstream input("short\n" + std::string(100, 'x') + "\nlast");
+        std::string line;
+        CHECK(io::readRequestLine(input, line, 8) && line == "short");
+        CHECK(io::readRequestLine(input, line, 8) && line == std::string(9, 'x'));
+        CHECK(io::readRequestLine(input, line, 8) && line == "last");
+        CHECK(!io::readRequestLine(input, line, 8));
     }
     CHECK_HAS(ask(R"({"schema":"session-1","op":"view.open","session":"s1","repo":"self","backend":"other"})"), R"("code":"bad-request","field":"backend")");
 

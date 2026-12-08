@@ -6,6 +6,7 @@
 
 #include <functional>
 #include <map>
+#include <memory>
 #include <string>
 #include <string_view>
 
@@ -47,6 +48,44 @@ struct Runaway
 /// more: in a small file one function is most of the file, and replacing it is an edit of a function's size (35B, 2026-11-18: a 35-line seed, every turn stopped).
 [[nodiscard]] Runaway detectEditOverrun(std::string_view replySoFar, const std::map<std::string, std::string>& locked, int maxEditLines = 100,
                                         double searchShare = 0.8, int minFileLines = 60);
+
+/// `detectRunaway` over a reply as it arrives: it keeps what its rules need of the lines already seen, so a piece is not judged again with each that follows.
+/// `drafts` must outlive the guard, so a temporary is refused. A guard moved from may only be assigned to or destroyed.
+class RunawayGuard
+{
+public:
+    explicit RunawayGuard(const std::map<std::string, std::string>& drafts, const RunawayLimits& limits = {}, const FoldEchoes& echoes = {});
+    explicit RunawayGuard(std::map<std::string, std::string>&&, const RunawayLimits& = {}, const FoldEchoes& = {}) = delete;
+    RunawayGuard(RunawayGuard&&) noexcept;
+    RunawayGuard& operator=(RunawayGuard&&) noexcept;
+    ~RunawayGuard();
+
+    /// Takes the next piece of the reply, split anywhere. The verdict is what `detectRunaway` gives for everything taken so far; the reference is valid until
+    /// the next call, or until the guard is assigned to or destroyed.
+    const Runaway& take(std::string_view piece);
+
+private:
+    struct State;
+    std::unique_ptr<State> state_;
+};
+
+/// `detectEditOverrun` over a reply as it arrives, with `RunawayGuard`'s rules for `locked` and for a guard moved from.
+class EditOverrunGuard
+{
+public:
+    explicit EditOverrunGuard(const std::map<std::string, std::string>& locked, int maxEditLines = 100, double searchShare = 0.8, int minFileLines = 60);
+    explicit EditOverrunGuard(std::map<std::string, std::string>&&, int = 100, double = 0.8, int = 60) = delete;
+    EditOverrunGuard(EditOverrunGuard&&) noexcept;
+    EditOverrunGuard& operator=(EditOverrunGuard&&) noexcept;
+    ~EditOverrunGuard();
+
+    /// Takes the next piece of the reply, split anywhere; the verdict as `detectEditOverrun` of everything taken, valid until the next call.
+    const Runaway& take(std::string_view piece);
+
+private:
+    struct State;
+    std::unique_ptr<State> state_;
+};
 
 /// The continuation without the part that repeats the end of `partial`: the longest suffix of `partial` that is a prefix of `continuation`, when it is at
 /// least `minChars` long (row 35: a continuation that began a few tokens before the cut duplicated a string literal).

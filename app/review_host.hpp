@@ -40,7 +40,7 @@ public:
     ClaimReader& operator=(ClaimReader&&) noexcept;
     ~ClaimReader();
 
-    /// The claims that are live at `now`, or why the log could not be read.
+    /// The claims that are live at `now`, those on hidden items left out, or why the log could not be read.
     [[nodiscard]] std::expected<std::vector<Claim>, std::string> live(Instant now);
 
 private:

@@ -67,7 +67,7 @@ sub0canvas_module(replies
   DEPENDS folding blocks support content
   TESTS test_edits test_canvas_model test_replies test_turn_control test_views
   TEST_DEPENDS identity
-  BENCH "applyReply")
+  BENCH "applyReply" "stream guard")
 
 sub0canvas_module(log
   SOURCES event.cpp frontier.cpp

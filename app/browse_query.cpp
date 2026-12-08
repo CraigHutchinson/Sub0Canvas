@@ -107,8 +107,9 @@ const BrowseFile& BrowseQuery::load(const std::string& path, std::string& textId
     }
     BrowseFile file = session_.fileAt(path, entry.oid);
     if (file.status == BrowseFileStatus::unavailable) throw Failure{"not-available", "path", "this clone does not hold the file"};
-    textId = file.textId;   // of a working tree, what was read just now
-    kept_.emplace_front(key, std::move(file));
+    textId = file.textId;   // of a working tree, what was read just now, which may be newer than what was looked up
+    issued_.insert_or_assign(textId, path);
+    kept_.emplace_front(std::format("{}\n{}\n{}", textId, session_.revisionOf(path), path), std::move(file));
     if (kept_.size() > kKept) kept_.pop_back();
     return kept_.front().second;
 }

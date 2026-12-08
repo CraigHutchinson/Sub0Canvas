@@ -26,7 +26,7 @@ Reference rows: 415 ns and 420 ns. Round 3 also closed what grew with the canvas
 edit 406 us to 9.6 us (861 to 20).
 
 Left, ratio about 14 whatever the history and width: `apply` finds every line of the file before it looks at the edit. A line cursor that goes only as far as
-the edit would also serve the stream guard, which counts the file's newlines again for every SEARCH line. For pass 2.
+the edit is the change to make. For pass 2.
 
 ## 2. The server on a working tree
 
@@ -82,10 +82,28 @@ Level: file or class. Journey: opening a saved view of many layers. Reference: s
 What is left is mostly the answer itself: each output span copies its file's three strings, which the interface asks for. The ratios
 are against the first reading of the reference; in the build after round 3 the same reference reads 1.8 ms, so the function is at or under it either way.
 
+## 6. The stream guard
+
+Level: function. Journey: a reply arriving in pieces, judged after each. Reference: counting the newlines of each 64 B piece (3.86 us for 1000 lines). The
+reference is a floor only: the guard keeps the lines to roll a loop back. Row `stream guard ... RunawayGuard`.
+
+| round | change | 1000 lines | ratio |
+|---|---|---:|---:|
+| 0 | as found: every call splits and judges the whole reply again (678 lines: 25.5 ms) | - | - |
+| 1 | `RunawayGuard` and `EditOverrunGuard` keep what each rule needs (678 lines: 0.17 ms) | 276 us | 72 |
+| 2 | a line is trimmed as a view | 243 us | 63 |
+| 3 | each line's text held once and numbered; the cycle rule compares numbers | 213 us | 55 |
+| 4 | only the 128 last lines are held, not every line of the reply (memory, from the review) | 212 us | 55 |
+
+Left, about 0.2 us a line of a reply that takes seconds to arrive, so not worked further: splitting the lines and the cycle rule are most of it. The mock
+squad's loop takes its replies through the guards; Sub0Squad's still judges the whole reply at every piece (parked, INTEGRATION.md).
+
 ## References of this host
 
 Rows `roofline ...` and `git kept-open reader ...`: copying 64 MiB 4.4 ms (15 GB/s), searching it for a byte 1.3 ms (53 GB/s), a 1 KiB message each way over
 loopback 11 us, one blob from a `git cat-file --batch` left running 13 us.
+An update: a poll that finds one new event answers in 658 B, of which the event itself is 382 B (metrics `query viewer store poll, one new event: ...`),
+a ratio of 1.7; the rest is the envelope and the frontier, which a reader needs to ask again: nothing to work.
 
 ## Next target: git is started for every question
 
@@ -114,7 +132,7 @@ than them can be read. A row soaked for 20 s (`--soak`) makes the fixtures small
 | edit | helicopter | the whole canvas was copied for each reply (fixed, section 1) |
 | edit | system | a working-tree request asked git about the whole tree (fixed, section 2) |
 | edit | file or class | `apply` finds every line of the file before the edit, 14 times a copy of it (pass 2) |
-| edit | function | the stream guard splits the whole reply again at every chunk, so a reply costs the square of its length (pass 2) |
+| edit | function | the stream guard split the whole reply again at every chunk (fixed, section 6) |
 | edit | code | a 20 s soak of one row: splitting the file into lines is the largest of the program's own samples, 1.5 us of an applied edit's 6 (the line cursor, pass 2) |
 | follow a run | helicopter | each poll replayed the review log (fixed, section 2) |
 | follow a run | system | polled once a second; pushing waits for Fabric W4 |

@@ -188,16 +188,19 @@ function mountCanvasViewer(host, options = {}) {
         mine.looking = (async () => {
             try {
                 await mine.source.presence(where);
-                const peers = await mine.source.peers();
+                const { peers, problem } = await mine.source.peers();
                 if (repo !== mine) return;
-                const changed = JSON.stringify(peers) !== JSON.stringify(mine.peers);
+                const changed = JSON.stringify(peers) !== JSON.stringify(mine.peers) || problem !== mine.peersProblem;
                 mine.peers = peers;
+                mine.peersProblem = problem;
                 if (changed) render();
             } catch (error) {
                 if (repo !== mine) return;
-                const shown = mine.peers.length;
+                const problem = error.code === 'not-offered' ? undefined : error.message;
+                const changed = mine.peers.length > 0 || problem !== mine.peersProblem;
                 mine.peers = error.code === 'not-offered' ? undefined : [];   // a server started for nobody is not asked again
-                if (shown) render();
+                mine.peersProblem = problem;
+                if (changed) render();
             }
         })().finally(() => {
             mine.looking = undefined;
@@ -208,8 +211,10 @@ function mountCanvasViewer(host, options = {}) {
     }
 
     function peerBar() {
-        if (!repo?.peers?.length) return null;
-        return h('div', { key: 'peers', class: 'foldbar peers' }, h('span', { class: 'muted' }, 'Also here: '),
+        const problem = repo?.peers && repo.peersProblem;
+        if (!repo?.peers?.length && !problem) return null;
+        return h('div', { key: 'peers', class: 'foldbar peers' }, problem && h('span', { class: 'muted', title: problem }, 'Who else is here cannot be fully read. '),
+            repo.peers.length > 0 && h('span', { class: 'muted' }, 'Also here: '),
             repo.peers.map((peer) => {
                 const lines = peer.from ? `:${peer.from}${peer.to > peer.from ? `-${peer.to}` : ''}` : '';
                 const what = `${peer.actor} · ${peer.path ?? peer.target}${lines}${peer.source === 'claim' ? ` · claimed to ${peer.mode}` : ''}`;
