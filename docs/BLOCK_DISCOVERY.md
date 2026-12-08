@@ -337,8 +337,8 @@ its id; a kind added is born, or comes back with the id it had; a kind dropped i
 orphaned and a viewer shows them at their lines. A held id returns only for its own declaration, in file order among identical ones, never for a similar
 body. It is retired when that declaration is no longer written in its file (removed, renamed or moved); written again elsewhere, it comes back when the
 kind is carried again. `index.identity` is written only when a policy is set. `snapshot` follows the config of each commit (and of
-the working tree), a browse session the revision it shows. `history` and `review` replay the whole line under the policy of the revision asked for, so
-there a kind dropped since is not held: an anchor on it is placed by its quote. A policy that cannot be used fails at the tip and
+the working tree), a browse session the revision it shows. `history` and `review` follow it commit by commit in their replay, reading the config
+along with whatever scope was asked (`RevisionIndex::Options::policyPath`). A policy that cannot be used fails at the tip and
 is passed over, with a message, at an earlier commit of a snapshot.
 
 ### 4.8 One file, several languages; and discovery that arrives in pieces (owner, 2026-12-01; mixed languages built as 4.2 says, discovery in pieces not built)

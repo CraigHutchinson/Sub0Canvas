@@ -2,7 +2,7 @@
 // revision being shown, so a history follows the policy each commit held.
 #pragma once
 
-#include "sub0canvas/block_index.hpp"
+#include "sub0canvas/revision_index.hpp"
 
 #include <string>
 #include <string_view>
@@ -25,5 +25,8 @@ struct DocumentConfig
 /// The configuration at each of `revisions` of the repository at `repo`; one with no file has none.
 [[nodiscard]] std::vector<DocumentConfig> documentConfigs(const std::string& repo, const std::vector<std::string>& revisions);
 [[nodiscard]] DocumentConfig documentConfigAt(const std::string& repo, const std::string& revision);
+
+/// Makes a replay follow the identity policy each revision committed.
+void followCommittedPolicy(RevisionIndex::Options& options);
 
 }  // namespace sub0canvas::app

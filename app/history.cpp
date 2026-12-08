@@ -90,9 +90,8 @@ int historyCommand(int argc, char** argv)
 
     const auto revision = source.resolve(o.rev);
     if (!revision) fail("no commit named " + o.rev);
-    auto config = documentConfigAt(o.repo, *revision);
-    if (!config.error.empty()) fail(std::string(kDocumentConfigPath) + ": " + config.error);
-    options.identity = std::move(config.identity);
+    if (const auto config = documentConfigAt(o.repo, *revision); !config.error.empty()) fail(std::string(kDocumentConfigPath) + ": " + config.error);
+    followCommittedPolicy(options);
     RevisionIndex index(source, options);
     const auto state = index.at(o.scope, *revision);
     if (!state) fail(state.error());

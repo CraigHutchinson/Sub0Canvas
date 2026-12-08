@@ -63,6 +63,17 @@ Scope renameOrigins(const DocumentSource& source, Commit& commit, const Scope& s
     return origins;
 }
 
+bool followsPolicy(const RevisionIndex::Options& options) { return !options.policyPath.empty() && options.readPolicy; }
+
+/// The policy the file holds from now on; `text` is null when the file is gone.
+void applyPolicy(BlockIndex& index, const RevisionIndex::Options& options, const FileText* text)
+{
+    if (text && text->presence == Presence::unknown) return;
+    std::optional<IdentityPolicy> policy = IdentityPolicy{};
+    if (text && text->presence == Presence::present) policy = options.readPolicy(text->text);
+    if (policy) static_cast<void>(index.setIdentityPolicy(*policy));
+}
+
 /// Indexes one file's text: unknown keeps the last known blocks and is recorded, binary and non-documents are indexed as empty.
 void applyText(BlockIndex& index, std::map<std::string, std::size_t>& sizes, std::size_t& updates, const std::string& path, const FileText& text)
 {
@@ -81,6 +92,10 @@ RevisionIndex::Line& RevisionIndex::buildLine(const Scope& scope, const std::str
     Line line;
     line.scope = scope;
     line.extended = scope;
+    if (followsPolicy(options_) && !scope.empty()) {
+        line.extended.push_back(options_.policyPath);
+        line.extended = normalised(line.extended);
+    }
     std::vector<Commit> newest;   // newest first, across every segment of a rename chase
     std::string to = head;
     const std::size_t limit = options_.maxRevisions;
@@ -153,7 +168,11 @@ void RevisionIndex::applyBaseline(Line& line, State& state)
     ++stats_.readCalls;
     stats_.filesRead += refs.size();
     state.view.index.setTurn(0);
+    const bool follows = followsPolicy(options_);
+    for (std::size_t i = 0; follows && i < refs.size() && i < texts.size(); ++i)
+        if (refs[i].path == options_.policyPath) applyPolicy(state.view.index, options_, &texts[i]);
     for (std::size_t i = 0; i < refs.size(); ++i) {
+        if (follows && refs[i].path == options_.policyPath) continue;
         if (i < texts.size() && texts[i].presence != Presence::unknown) applyText(state.view.index, state.sizes, stats_.updates, refs[i].path, texts[i]);
         else state.view.unknown.push_back({line.baseRevision, refs[i].path});
     }
@@ -165,7 +184,7 @@ namespace {
 /// and renames' old names first (so their blocks are retired), then the other files by growth, smallest first, so a function moved from a file that shrinks
 /// to one that grows is retired before the revive rule looks for it.
 void applyCommit(BlockIndex& index, std::map<std::string, std::size_t>& sizes, std::vector<Unknown>& unknown, std::size_t& updates, const Commit& commit,
-                 int ordinal, const std::vector<FileText>& texts, std::size_t& cursor)
+                 int ordinal, const std::vector<FileText>& texts, std::size_t& cursor, const RevisionIndex::Options& options)
 {
     index.setTurn(ordinal);
     struct Item
@@ -175,11 +194,20 @@ void applyCommit(BlockIndex& index, std::map<std::string, std::size_t>& sizes, s
     };
     std::vector<Item> items;
     for (const PathChange& c : commit.changes) items.push_back({&c, c.kind == ChangeKind::deleted ? nullptr : &texts[cursor++]});
+    // The policy first, so that a file it regrains is first regrained on the text it had; the file that sets it is not indexed.
+    const bool follows = followsPolicy(options);
+    const auto setsPolicy = [&](const std::string& path) { return follows && path == options.policyPath; };
+    for (const Item& it : items) {
+        if (setsPolicy(it.change->path)) applyPolicy(index, options, it.text);
+        else if (it.change->kind == ChangeKind::renamed && setsPolicy(it.change->from)) applyPolicy(index, options, nullptr);
+    }
+    std::erase_if(items, [&](const Item& it) { return setsPolicy(it.change->path); });
     for (const Item& it : items) {
         const bool gone = it.change->kind == ChangeKind::deleted;
         const bool renamedAway = it.change->kind == ChangeKind::renamed && it.text->presence != Presence::unknown;
         if (!gone && !renamedAway) continue;
         const std::string& old = gone ? it.change->path : it.change->from;
+        if (setsPolicy(old)) continue;
         index.update(old, {});
         ++updates;
         sizes.erase(old);
@@ -226,7 +254,7 @@ void RevisionIndex::advance(Line& line, std::shared_ptr<State>& holder, int to, 
         for (int ord = from + 1; ord <= chunkEnd; ++ord) {
             if (holder.use_count() > 1) holder = std::make_shared<State>(*holder);   // a retained checkpoint or a caller's answer is never mutated
             State& s = *holder;
-            applyCommit(s.view.index, s.sizes, s.view.unknown, stats_.updates, line.commits[static_cast<std::size_t>(ord) - 1], ord, texts, cursor);
+            applyCommit(s.view.index, s.sizes, s.view.unknown, stats_.updates, line.commits[static_cast<std::size_t>(ord) - 1], ord, texts, cursor, options_);
             s.view.revision = line.commits[static_cast<std::size_t>(ord) - 1].info.id;
             s.view.ordinal = ord;
             ++stats_.commitsReplayed;

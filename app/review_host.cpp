@@ -26,11 +26,11 @@ std::string trimmedRight(std::string s)
     return s;
 }
 
-/// A replay under the identity policy committed at `revision`.
-RevisionIndex::Options identityOf(const std::string& repo, const std::string& revision)
+/// A replay under the identity policy each revision committed.
+RevisionIndex::Options replayOptions()
 {
     RevisionIndex::Options options;
-    options.identity = documentConfigAt(repo, revision).identity;
+    followCommittedPolicy(options);
     return options;
 }
 
@@ -39,7 +39,7 @@ RevisionIndex::Options identityOf(const std::string& repo, const std::string& re
 std::string blockAt(const std::string& repo, const std::string& revision, const std::string& path, int line)
 {
     const GitSource source(repo);
-    RevisionIndex index(source, identityOf(repo, revision));
+    RevisionIndex index(source, replayOptions());
     const auto state = index.at({path}, revision);
     if (!state) return {};
     const Block* innermost = nullptr;
@@ -61,7 +61,7 @@ public:
             tip_ = WorktreeTip::open(repo_);
             if (!tip_) bare_.emplace(repo_);
             source_ = tip_ ? static_cast<const DocumentSource*>(tip_.get()) : &*bare_;
-            index_.emplace(*source_, identityOf(repo_, "HEAD"));
+            index_.emplace(*source_, replayOptions());
         }
         auto& file = files_[anchor.path];
         if (!file) file = std::make_unique<File>(*index_, *source_, anchor.path, tip_ ? std::string(kWorktreeRevision) : std::string("HEAD"));

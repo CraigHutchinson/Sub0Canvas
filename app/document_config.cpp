@@ -40,4 +40,14 @@ DocumentConfig documentConfigAt(const std::string& repo, const std::string& revi
     return documentConfigs(repo, {revision}).front();
 }
 
+void followCommittedPolicy(RevisionIndex::Options& options)
+{
+    options.policyPath = kDocumentConfigPath;
+    options.readPolicy = [](std::string_view text) -> std::optional<IdentityPolicy> {
+        auto config = parseDocumentConfig(text);
+        if (!config.error.empty()) return std::nullopt;
+        return std::move(config.identity);
+    };
+}
+
 }  // namespace sub0canvas::app
