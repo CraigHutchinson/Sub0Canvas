@@ -1,17 +1,10 @@
 // `sub0canvas review`: the command line over `review-1` (sub0canvas/review_commands.hpp) and the git-ref log (git_ref_document.hpp); docs/AGENT_REVIEW.md
-// section 7. It turns flags into one request, or reads request lines with --stdin; takes the writer's lock for a command that may add events; replays both
-// stores as one cut; runs the pure handler; and appends what the handler made. It never fetches or pushes.
+// section 7. It turns flags into one request, or reads request lines with --stdin, and gives each to the host (review_host.hpp). It never fetches or pushes.
 #include "cli_util.hpp"
-#include "git_ref_document.hpp"
-#include "git_source.hpp"
-#include "worktree_tip.hpp"
+#include "review_host.hpp"
 
 #include "json_util.hpp"
 
-#include <sub0canvas/anchor.hpp>
-#include <sub0canvas/resolver.hpp>
-#include <sub0canvas/revision_index.hpp>
-#include <sub0canvas/review_commands.hpp>
 
 #include <algorithm>
 #include <charconv>
@@ -22,7 +15,6 @@
 #include <iostream>
 #include <iterator>
 #include <map>
-#include <memory>
 #include <optional>
 #include <string>
 #include <thread>
@@ -84,21 +76,7 @@ std::string trimmedRight(std::string s)
     return s;
 }
 
-/// The innermost block holding `line` at `revision`, by the identity the revision index gives it (it replays the file's own history), so a `blocks`
-/// subscription matches. Empty when no block holds the line or the history cannot be read: the anchor still places by its quote.
-std::string blockAt(const std::string& repo, const std::string& revision, const std::string& path, int line)
-{
-    const GitSource source(repo);
-    RevisionIndex index(source);
-    const auto state = index.at({path}, revision);
-    if (!state) return {};
-    const Block* innermost = nullptr;
-    for (const Block* block : (*state)->index.blocks(path))
-        if (block->first <= line && line <= block->last && (!innermost || block->last - block->first < innermost->last - innermost->first)) innermost = block;
-    return innermost ? innermost->id : std::string{};
-}
-
-/// `path:line` of a committed, unchanged file as the anchor object of a request.
+/// `path:line` of the `--anchor` flag as the anchor object of a request.
 std::string anchorFor(const std::string& repo, const std::string& spec)
 {
     const std::size_t colon = spec.rfind(':');
@@ -111,20 +89,9 @@ std::string anchorFor(const std::string& repo, const std::string& spec)
     std::string path = spec.substr(0, colon);
     std::ranges::replace(path, '\\', '/');
     orFail(requireSafe("--anchor", path));
-    const auto top = runGit(repo, "rev-parse --show-toplevel");
-    const auto head = runGit(repo, "rev-parse --verify HEAD");
-    if (!top || !head) fail("--anchor needs a repository with a commit", kOperationalError);
-    const std::string root = trimmedRight(*top), revision = trimmedRight(*head);
-    const auto status = runGit(root, "status --porcelain --untracked-files=all -- \"" + path + "\"");
-    if (!status) fail("git status failed", kOperationalError);
-    if (!trimmedRight(*status).empty()) fail(std::format("{} has uncommitted changes: an anchor names a committed line, so commit first or leave --anchor out", path));
-    const auto text = runGit(root, "cat-file blob \"" + revision + ":" + path + "\"");
-    if (!text) fail(std::format("{} is not a file at HEAD (paths are from the repository's root)", path));
-    const auto lineCount = std::ranges::count(*text, '\n') + (!text->empty() && text->back() != '\n' ? 1 : 0);
-    if (line > lineCount) fail(std::format("{} has {} lines: no line {}", path, lineCount, line));
-    SourceAnchor anchor = makeLineAnchor(path, revision, *text, line);
-    anchor.blockId = blockAt(root, revision, path, line);
-    return sourceAnchorJson(anchor);
+    const auto anchor = lineAnchor(repo, path, line);
+    if (!anchor) fail(anchor.error());
+    return *anchor;
 }
 
 /// The request the flags describe. Which members the operation takes is the handler's to say, so a wrong flag gets its message.
@@ -170,83 +137,14 @@ void print(const std::string& response)
     std::fflush(stdout);
 }
 
-/// Places anchors against what the reader has open: the working tree on its `HEAD` (`WorktreeTip`), or `HEAD` itself where there is none (a bare
-/// repository). One replay of each anchored file's history, shared by the anchors in it. Nothing is read until an anchor is asked about.
-class TipPlacer
-{
-public:
-    explicit TipPlacer(std::string repo) : repo_(std::move(repo)) {}
-
-    std::optional<Resolution> operator()(const SourceAnchor& anchor)
-    {
-        if (!source_) {
-            tip_ = WorktreeTip::open(repo_);
-            if (!tip_) bare_.emplace(repo_);
-            source_ = tip_ ? static_cast<const DocumentSource*>(tip_.get()) : &*bare_;
-            index_.emplace(*source_);
-        }
-        auto& file = files_[anchor.path];
-        if (!file) file = std::make_unique<File>(*index_, *source_, anchor.path, tip_ ? std::string(kWorktreeRevision) : std::string("HEAD"));
-        Resolution now = file->resolver.resolve(anchor);
-        if (now.reason == Reason::textUnavailable) return {};
-        return now;
-    }
-
-private:
-    struct File
-    {
-        File(RevisionIndex& index, const DocumentSource& source, const std::string& path, const std::string& revision)
-            : document(index, source, {path}, revision), resolver(document)
-        {
-        }
-        HistoryDocument document;
-        AnchorResolver resolver;
-    };
-    std::string repo_;
-    std::unique_ptr<WorktreeTip> tip_;
-    std::optional<GitSource> bare_;
-    const DocumentSource* source_ = nullptr;
-    std::optional<RevisionIndex> index_;
-    std::map<std::string, std::unique_ptr<File>> files_;
-};
-
 /// One request against the log; the process's exit code for it.
 int run(const std::string& request, const Common& common, std::string* answer = nullptr)
 {
-    auto document = GitRefDocument::open(common.repo, common.doc);
-    if (!document) fail(document.error(), kOperationalError);
-    const bool mayWrite = reviewMayWrite(request);
-    // A reading command takes no lock and writes nothing, not even the clone's id.
-    const auto writer = document->writer(common.actor, mayWrite);
-    if (!writer) fail(writer.error(), kOperationalError);
-    std::optional<sub0platform::FileLock> held;
-    if (mayWrite) {
-        auto taken = document->lock(common.actor);
-        if (!taken) fail(taken.error(), kOperationalError);
-        held = std::move(*taken);
-    }
-    auto events = document->replay();
-    if (!events) fail(events.error(), kOperationalError);
-
-    MemoryLog batch;
-    StoreOptions options;
-    options.writer = *writer;
-    options.sink = &batch;
-    options.clock = [] { return std::format("{:%FT%TZ}", std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now())); };
-    if (!registerSubscriptionReducers(options.registry)) fail("the subscription reducers are already registered", kOperationalError);
-    Store store(std::move(options));
-    store.merge(std::move(*events));
-    ReviewCommands commands(store, common.actor);
-    TipPlacer placer(common.repo);
-    commands.placeWith(std::ref(placer));
-    const std::string response = commands.handle(request);
-    if (!batch.events().empty()) {
-        if (!mayWrite) fail("a reading command made events", kOperationalError);
-        if (auto done = document->append(*writer, batch.events(), common.local); !done) fail("nothing was written: " + done.error(), kOperationalError);
-    }
-    if (answer != nullptr) *answer = response;
-    else print(response);
-    return response.starts_with(R"({"schema":"review-1","ok":true)") ? 0 : kUsageError;
+    const auto response = reviewRequest({common.repo, common.doc, common.actor, common.local}, request);
+    if (!response) fail(response.error(), kOperationalError);
+    if (answer != nullptr) *answer = *response;
+    else print(*response);
+    return response->starts_with(R"({"schema":"review-1","ok":true)") ? 0 : kUsageError;
 }
 
 /// Asks the inbox again every second until it lists an item (0), the timeout passes (124) or the request fails (its own code).

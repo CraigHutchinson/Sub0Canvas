@@ -125,7 +125,7 @@ sub0canvas_module(review
   SOURCES anchor.cpp resolver.cpp claims.cpp view.cpp session.cpp canvas_events.cpp scope_removal.cpp
   HEADERS anchor.hpp resolver.hpp claims.hpp view.hpp session.hpp canvas_events.hpp scope_removal.hpp
   DEPENDS identity layers log store history git replies folding support
-  TESTS test_claims test_resolver test_views_sessions test_scope_removal
+  TESTS test_claims test_resolver test_views_sessions test_scope_removal test_plan_edit
   BENCH "claims " "resolver " "session ")
 
 sub0canvas_module(commands

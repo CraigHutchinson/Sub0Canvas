@@ -109,7 +109,8 @@ viewer's own files: reading a repository or a store, running a command and readi
 
 A request names a repository, never a path: `self` is this one, and others are registered locally in `.git/sub0canvas/repos.json`
 (`{"name": "path"}`) or `SUB0CANVAS_REPOS`, so a private repository's location never enters this tree. `npm run serve -- --live ROOT` or
-`--archive DIR` adds an [event source](docs/QUERY.md#live-scoped-event-provider).
+`--archive DIR` adds an [event source](docs/QUERY.md#live-scoped-event-provider). It only reads unless you say who it acts for: `npm run serve -- --as
+person/yourname` lets the page change files of the working tree and join a review ([the server](docs/QUERY.md#the-server-and-its-sessions)).
 
 | Path | What it is |
 |---|---|

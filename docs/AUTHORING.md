@@ -178,6 +178,8 @@ A scenario is a file of steps, each an actor and a command, with assertions on v
     { "as": "person/owner", "expect": { "item": { "key": "$1", "state": "done", "anchor": { "section": "Open questions", "status": "outdated-quote-reanchored" } } } } ] }
 ```
 
+`comment-survives-edit` runs on the server's protocols (`lib/tests/test_edit_scenario.cpp`), written in C++ rather than read from a scenario file.
+
 Scenarios are the L2 rung of TESTING.md for this track: deterministic (a passed clock, seeded ids), byte-compared views, hand-checked truth. A scenario
 with two people and an agent is how C1 (multi-user review) is tested long before two real people use it.
 

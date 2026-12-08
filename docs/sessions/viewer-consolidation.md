@@ -17,8 +17,8 @@ first view. Whether the cost is Git CLI process start or session work is not yet
 
 ## Left
 
-VC9 (the saved-view catalog's store) and VC10 (a typed edit) are steps S8 and S5b of the [owner-process brief](serve-backbone.md), which also
-merges the workers below.
+VC9 (the saved-view catalog's store) is step S8 of the [owner-process brief](serve-backbone.md), which also merges the workers below. VC10 (a typed
+edit) is on the server; the page does not offer it yet (the brief's S4).
 
 ### Remove, merge, keep, build
 
@@ -41,8 +41,6 @@ merges the workers below.
 
 * **Pinned source against tip events.** A browse session pins one commit. The event provider follows a frontier, and FD11 resolves anchors against the exact
   publication. Every lazy file read must carry its publication identity, or anchors from later writes are placed on the wrong text.
-* **Committed-only source.** `GitSource` reads commits, and edits live in the worktree. `FilesystemSource` serves only `fold`. The worktree as a last
-  turn is [V0](v0-worktree-snapshot.md) (backlog item 8).
 * **No single writer yet.** Browsing, folding and events go through the one `serve` process; `view` and `snapshot` are still processes per request.
   A `GitSource` answers one thread at a time, and `serve` answers one request at a time; serving them concurrently takes a reader per thread.
 * **Whole-document refresh.** `createProviderReader` refetches a document's whole entries when its sequence changes, so one edit costs a full snapshot.
@@ -53,8 +51,7 @@ merges the workers below.
 
 ## Done means
 
-The shell's folding mode replaces the lab's page as the product's folding. A typed edit command against a pinned base passes the
-`comment-survives-edit` scenario. The private monorepo's anonymised timings are recorded in [GIT_SOURCE.md](../GIT_SOURCE.md).
+The shell's folding mode replaces the lab's page as the product's folding. The private monorepo's anonymised timings are recorded in [GIT_SOURCE.md](../GIT_SOURCE.md).
 
 ## Environment and constraints
 

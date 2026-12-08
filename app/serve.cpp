@@ -10,7 +10,7 @@ int serveCommand(int argc, char** argv)
 {
     io::ServeOptions options;
     const auto usage = [] {
-        std::cerr << "usage: sub0canvas serve [--repo NAME=DIR]... [--archive DIR]\n"
+        std::cerr << "usage: sub0canvas serve [--repo NAME=DIR]... [--as person/<name>|agent/<name> [--doc NAME]] [--archive DIR]\n"
                      "                        [--live ROOT [--source-scope SCOPE] [--feeds DIR]]\n";
         return 2;
     };
@@ -27,6 +27,11 @@ int serveCommand(int argc, char** argv)
             const auto at = value.find('=');
             if (at == 0 || at == std::string::npos || at + 1 == value.size()) return usage();
             options.repos.insert_or_assign(value.substr(0, at), value.substr(at + 1));
+        } else if (flag == "--as" && options.actor.empty()
+                   && ((value.starts_with("person/") && value.size() > 7) || (value.starts_with("agent/") && value.size() > 6))) {
+            options.actor = value;
+        } else if (flag == "--doc" && options.document.empty()) {
+            options.document = value;
         } else if (flag == "--archive") {
             if (!once(options.archive)) return usage();
         } else if (flag == "--live") {

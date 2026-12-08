@@ -1,0 +1,67 @@
+#pragma once
+// The `document.edit` command on a working tree (docs/AUTHORING.md section 3): plan it against the text the client read, pass the command gate, record it
+// in the actor's private log (the commit point: `canvas.edit@1` and its receipt in one commit), then write the file if it still holds the text edited. A
+// journal under the repository's git directory lets a write that the process did not live to make be made at the next call.
+#include "git_ref_document.hpp"
+
+#include "sub0canvas/canvas_events.hpp"
+#include "sub0canvas/command_gate.hpp"
+
+#include <expected>
+#include <functional>
+#include <string>
+#include <vector>
+
+namespace sub0canvas::app {
+
+/// What a manifest says of the edit command.
+[[nodiscard]] const CommandSpec& documentEditCommand();
+
+struct EditorOptions
+{
+    std::string repo{};       ///< the working tree
+    std::string actor{};      ///< who the transport vouches for: `person/<name>` or `agent/<name>`
+    std::string document{};   ///< the log's name; empty: the repository's default
+    std::function<Instant()> clock{};   ///< seconds since 1970; empty: the system's
+};
+
+/// One request to edit a file. `base` is the content id of the text the client read.
+struct EditAsked
+{
+    std::string path, base;
+    std::vector<TextChange> changes;
+};
+
+struct EditAnswer
+{
+    std::string result;      ///< the members of the answer as a JSON object: `path`, `textId`, `rebased`, `event`
+    bool replayed = false;   ///< done before under this request name: nothing was done now
+    bool written = true;     ///< false: recorded, but the file changed before it could be written, and was left as it is
+};
+
+/// Call it from one thread at a time. Several processes may edit one repository: the log's lock orders them.
+class DocumentEditor
+{
+public:
+    explicit DocumentEditor(EditorOptions options) : options_(std::move(options)) {}
+
+    /// What a confirmation of `asked` is bound to: this repository and log, as well as who asks and what.
+    [[nodiscard]] CommandAsked bound(const std::string& session, const std::string& requestId, const std::string& digest) const;
+    /// A confirmation for a request not yet made.
+    [[nodiscard]] std::expected<Confirmation, CommandRefusal> prepare(CommandGate& gate, const CommandAsked& asked);
+    /// Does the edit, or says why not. A refusal changes nothing. Codes: the gate's, `planEdit`'s, `not-editable`, `quota`, `not-available`.
+    [[nodiscard]] std::expected<EditAnswer, CommandRefusal> edit(CommandGate& gate, const CommandAsked& asked, std::string_view confirmation,
+                                                                 const EditAsked& wanted);
+    /// Called after the log holds an edit and before the file is written: a test's seam for what can happen in between.
+    void beforeWrite(std::function<void()> seam) { beforeWrite_ = std::move(seam); }
+
+private:
+    [[nodiscard]] Instant now() const;
+    /// Makes the writes that were recorded and never made, of files that still hold the text they were made from.
+    void recover(const std::string& root, const std::string& journals, const CommandReceiptsState& done) const;
+
+    EditorOptions options_;
+    std::function<void()> beforeWrite_;
+};
+
+}  // namespace sub0canvas::app

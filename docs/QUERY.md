@@ -324,8 +324,13 @@ every other operation is `not-available`. The worker keeps a few parsed files by
 ### The server and its sessions
 
 `sub0canvas serve --repo NAME=DIR...` is the one process behind the viewer. It reads one request object per line on standard input and writes one
-response per line, routing by `schema`: `session-1`, `query-1` and `canvas-event-provider-1`, all in the envelope of section 1. It reaches only the repositories it was started
-with, and a client names one, never a path. The local server passes it the repositories it knows and the event sources of its own command line. A client holds a session; the session holds its views; a `query-1` request names both.
+response per line, routing by `schema`: `session-1`, `query-1`, `review-1` ([AGENT_REVIEW.md](AGENT_REVIEW.md)) and `canvas-event-provider-1`, all in the
+envelope of section 1. It reaches only the repositories it was started
+with, and a client names one, never a path. The local server passes it the repositories it knows and the event sources of its own command line. A client holds a session; the session holds its views; a `query-1` or `review-1` request names both, and a review is that of the view's
+repository.
+
+`--as person/<name>` (or `agent/<name>`) says who the server acts for: the transport vouches for it, and a request cannot name another. Without it the
+server reads and changes nothing, and answers a command and a review `not-offered`.
 
 | `session-1` | request | answer |
 |---|---|---|
@@ -334,6 +339,17 @@ with, and a client names one, never a path. The local server passes it the repos
 | `view.close` | `session`, `view` | |
 | `close` | `session` | its views close with it |
 | `fold` | `request`: one folding request ([FOLDING.md](FOLDING.md)) | `result`. Reads and writes no files; needs no session |
+| `commands` | `session` | `commands`: each `{id, schema, op, class, confirm: {title, show}, available}` |
+| `prepare` | `session`, `view`, `command`, `requestId`, `request` (the request about to be made) | `confirmation`, `expires`, `summary: {title, show}` ([AUTHORING.md](AUTHORING.md) section 3) |
+| `edit` | `session`, `view` (of the worktree), `requestId`, `confirmation`, `path`, `base: {textId}`, `ops` | `at`, `path`, `textId`, `rebased`, `event: {writer, lamport}` |
+
+`edit` changes one file of the worktree. `base` is the `textId` the client read. `ops` are all of one kind: `{op: "replaceLines", from, to, with}`
+(lines of the base text; `to` one below `from` inserts) or `{op: "replaceText", quote, with}` (a text that occurs once). When the file has changed since
+the base, the changes are carried over what changed unless they meet it. The edit is recorded in the actor's private store before the file is written
+([VIEWS.md](VIEWS.md) section 8); `written: false` says the file changed in between and was left. `replayed: true` answers a request done before. Refusals
+change nothing: the gate's (`confirmation-required`, `confirmation-stale`, `request-id-reused`, `rate-limited`), `stale-base` (a text this document does
+not know), `conflict`, `not-found` (the file, or the quote), `ambiguous-address`, `not-editable` (a commit's view, a binary or large file), `quota`.
+Creating, deleting and renaming files are not commands yet.
 
 The event sources are the ones it was started with: `--archive DIR` (a verified scope archive) and `--live ROOT` (a managed scope root, with
 `--source-scope` and `--feeds`). A `canvas-event-provider-1` request needs no session; `source` (`archive` or `live`) names which, and

@@ -2,23 +2,87 @@
 
 #include "envelope.hpp"
 #include "fold_tool.hpp"
+#include "review_host.hpp"
+
+#include "sub0canvas/review_commands.hpp"
 
 #include <algorithm>
 #include <format>
+#include <random>
 
 namespace sub0canvas::io {
 namespace {
 
 using envelope::Failure;
 
-constexpr std::string_view kSessionOps = "open, close, view.open, view.close, fold";
+constexpr std::string_view kSessionOps = "open, close, view.open, view.close, fold, commands, prepare, edit";
+/// The members of a command request that name the asking, not what is asked: they are left out of its digest.
+constexpr std::string_view kAsking[] = {"id", "requestId", "confirmation", "session", "view"};
+constexpr std::size_t kMaxChanges = 256;
+
+std::string randomName()
+{
+    std::random_device device;
+    std::string out;
+    for (int i = 0; i < 4; ++i) out += std::format("{:08x}", static_cast<std::uint32_t>(device()));
+    return out;
+}
+
+std::string textIdOf(simdjson::ondemand::value v)
+{
+    std::string id;
+    for (auto field : v.get_object()) {
+        if (json::keyOf(field) != "textId") throw Failure{"bad-request", "base", "an object with textId"};
+        id = envelope::stringValue(field.value(), "base");
+    }
+    return id;
+}
+
+std::vector<TextChange> changesOf(simdjson::ondemand::value v)
+{
+    std::vector<TextChange> out;
+    for (auto item : v.get_array()) {
+        if (out.size() >= kMaxChanges) throw Failure{"too-large", "ops", std::format("at most {} changes", kMaxChanges)};
+        TextChange change;
+        std::string op;
+        std::int64_t from = -1, to = -1;
+        bool quoted = false;
+        for (auto field : item.get_object()) {
+            const std::string_view key = json::keyOf(field);
+            const simdjson::ondemand::value value = field.value();
+            if (key == "op") op = envelope::stringValue(value, "ops");
+            else if (key == "from") from = envelope::wholeValue(value, "ops");
+            else if (key == "to") to = envelope::wholeValue(value, "ops");
+            else if (key == "quote") { change.quote = envelope::stringValue(value, "ops"); quoted = true; }
+            else if (key == "with") change.with = envelope::stringValue(value, "ops");
+            else throw Failure{"bad-request", "ops", std::format("a change has no member {}", key)};
+        }
+        constexpr std::int64_t kLast = 1 << 30;
+        if (op == "replaceLines" && from >= 1 && from <= kLast && to >= 0 && to <= kLast && !quoted) {
+            change.from = static_cast<int>(from);
+            change.to = static_cast<int>(to);
+        } else if (op == "replaceText" && quoted && from < 0 && to < 0) {
+            change.kind = TextChange::Kind::replaceText;
+        } else {
+            throw Failure{"bad-request", "ops", "{op: replaceLines, from, to, with} or {op: replaceText, quote, with}"};
+        }
+        out.push_back(std::move(change));
+    }
+    return out;
+}
 
 }  // namespace
 
 struct ServeHost::Request : envelope::Common
 {
-    std::string session, view, repo, pin, backend, fold, source;
+    std::string session, view, repo, pin, backend, request, source, command, requestId, confirmation;
+    app::EditAsked edit;
 };
+
+ServeHost::ServeHost(ServeOptions options)
+    : options_(std::move(options)), gate_(options_.commands, options_.nonce ? options_.nonce : std::function<std::string()>(randomName))
+{
+}
 
 std::string ServeHost::handle(std::string_view line)
 {
@@ -26,7 +90,8 @@ std::string ServeHost::handle(std::string_view line)
     std::string schema;
     // A refusal is an answer in the caller's protocol, echoing its op and id.
     const auto refuse = [&](const Failure& f) {
-        const std::string_view of = schema == kQuerySchema ? kQuerySchema : schema == kEventProviderSchema ? kEventProviderSchema : kSessionSchema;
+        const std::string_view of = schema == kQuerySchema ? kQuerySchema : schema == kReviewSchema ? kReviewSchema
+            : schema == kEventProviderSchema ? kEventProviderSchema : kSessionSchema;
         return envelope::errorResponse(of, r.op, r.idJson, f);
     };
     if (line.size() > options_.maxRequestBytes) return refuse({"too-large", "", "request over maxRequestBytes"});
@@ -35,24 +100,31 @@ std::string ServeHost::handle(std::string_view line)
             for (auto field : object)
                 if (json::keyOf(field) == "schema") schema = envelope::stringValue(field.value(), "schema");
         });
-        if (schema != kSessionSchema && schema != kQuerySchema && schema != kEventProviderSchema)
+        if (schema != kSessionSchema && schema != kQuerySchema && schema != kEventProviderSchema && schema != kReviewSchema)
             return refuse({schema.empty() ? "bad-request" : "unsupported-schema", "schema",
-                           std::format("one of {}, {}, {}", kSessionSchema, kQuerySchema, kEventProviderSchema)});
-        const bool query = schema == kQuerySchema, provider = schema == kEventProviderSchema;
+                           std::format("one of {}, {}, {}, {}", kSessionSchema, kQuerySchema, kReviewSchema, kEventProviderSchema)});
+        const bool query = schema == kQuerySchema, provider = schema == kEventProviderSchema, review = schema == kReviewSchema;
         envelope::parse(line, schema, r, [&](const std::string& key, simdjson::ondemand::value v) {
             if (key == "session") r.session = envelope::stringValue(v, key);
             else if (key == "view") r.view = envelope::stringValue(v, key);
             else if (key == "source" && provider) r.source = envelope::stringValue(v, key);
-            else if (query || provider) return true;   // the reader's own members: its `handle` reads them
+            else if (query || provider || review) return true;   // the reader's own members: its `handle` reads them
             else if (key == "repo") r.repo = envelope::stringValue(v, key);
             else if (key == "pin") r.pin = envelope::stringValue(v, key);
             else if (key == "backend") r.backend = envelope::stringValue(v, key);
-            else if (key == "request") r.fold = std::string(std::string_view(v.raw_json()));
+            else if (key == "request") r.request = std::string(std::string_view(v.raw_json()));
+            else if (key == "command") r.command = envelope::stringValue(v, key);
+            else if (key == "requestId") r.requestId = envelope::stringValue(v, key);
+            else if (key == "confirmation") r.confirmation = envelope::stringValue(v, key);
+            else if (key == "path") r.edit.path = envelope::stringValue(v, key);
+            else if (key == "base") r.edit.base = textIdOf(v);
+            else if (key == "ops") r.edit.changes = changesOf(v);
             else return false;
             return true;
         });
         if (provider) return events(r.source).handle(line);
-        return query ? useView(r)->query->handle(line) : sessionRequest(r);
+        if (review) return reviewRequest(r, line);
+        return query ? useView(r)->query->handle(line) : sessionRequest(r, line);
     } catch (const Failure& f) {
         return refuse(f);
     } catch (const simdjson::simdjson_error& e) {
@@ -101,7 +173,80 @@ EventProvider& ServeHost::events(const std::string& source)
     return *archive_;
 }
 
-std::string ServeHost::sessionRequest(Request& r)
+app::DocumentEditor ServeHost::editor(const View& view) const
+{
+    return app::DocumentEditor({view.repo, options_.actor, options_.document, options_.clock});
+}
+
+std::string ServeHost::reviewRequest(const Request& r, std::string_view line)
+{
+    const auto view = useView(r);
+    if (options_.actor.empty()) throw Failure{"not-offered", "schema", "this server was started for nobody: serve --as person/<name>"};
+    const auto response = app::reviewRequest({view->repo, options_.document, options_.actor, false, options_.clock}, line);
+    if (!response) throw Failure{"not-available", "", response.error()};
+    return *response;
+}
+
+std::string ServeHost::commandRequest(Request& r, std::string_view line)
+{
+    const CommandSpec& edit = app::documentEditCommand();
+    json::Writer w;
+    const auto finish = [&] {
+        envelope::close(w, r, true);
+        return w.take();
+    };
+    if (r.op == "commands") {
+        useSession(r);
+        envelope::open(w, kSessionSchema, r);
+        w.key("commands").beginArray().beginObject().kv("id", edit.id).kv("schema", edit.schema).kv("op", edit.op).kv("class", commandClassName(edit.klass));
+        w.key("confirm").beginObject().kv("title", edit.title).key("show").beginArray();
+        for (const std::string& member : edit.show) w.str(member);
+        w.endArray().endObject().kvBool("available", !options_.actor.empty()).endObject().endArray();
+        return finish();
+    }
+    const auto view = useView(r);
+    if (options_.actor.empty()) throw Failure{"not-offered", "op", "this server was started for nobody: serve --as person/<name>"};
+    if (!view->worktree) throw Failure{"not-editable", "view", "a commit cannot be changed: open the worktree"};
+    app::DocumentEditor editing = editor(*view);
+    const auto refused = [](const CommandRefusal& refusal) { return Failure{refusal.code, refusal.field, refusal.message}; };
+
+    if (r.op == "prepare") {
+        if (r.command != edit.id) throw Failure{"not-offered", "command", std::format("one of {}", edit.id)};
+        if (r.request.empty()) throw Failure{"bad-request", "request", "required: the request the confirmation is for"};
+        const std::string digest = envelope::requestDigest(r.request, kAsking);
+        const auto confirmation = editing.prepare(gate_, editing.bound(r.session, r.requestId, digest));
+        if (!confirmation) throw refused(confirmation.error());
+        envelope::open(w, kSessionSchema, r);
+        w.kv("confirmation", confirmation->name).kv("expires", static_cast<std::int64_t>(confirmation->expires));
+        w.key("summary").beginObject().kv("title", edit.title).key("show").beginObject();
+        json::withObject(r.request, [&](simdjson::ondemand::object& object) {
+            for (auto field : object) {
+                const std::string name(json::keyOf(field));
+                if (std::ranges::find(edit.show, name) != edit.show.end()) w.kvRaw(name, std::string_view(field.value().raw_json()));
+            }
+        });
+        w.endObject().endObject();
+        return finish();
+    }
+
+    const std::string digest = envelope::requestDigest(line, kAsking);
+    const auto done = editing.edit(gate_, editing.bound(r.session, r.requestId, digest), r.confirmation, r.edit);
+    if (!done) throw refused(done.error());
+    const auto head = app::runGit(view->repo, "rev-parse --verify HEAD");
+    envelope::open(w, kSessionSchema, r);
+    if (head) w.key("at").beginObject().kv("revisionId", head->substr(0, head->find_first_of("\r\n"))).kvBool("worktree", true).endObject();
+    json::withObject(done->result, [&](simdjson::ondemand::object& object) {
+        for (auto field : object) {
+            const std::string name(json::keyOf(field));
+            w.kvRaw(name, std::string_view(field.value().raw_json()));
+        }
+    });
+    if (done->replayed) w.kvBool("replayed", true);
+    if (!done->written) w.kvBool("written", false);
+    return finish();
+}
+
+std::string ServeHost::sessionRequest(Request& r, std::string_view line)
 {
     json::Writer w;
     const auto finish = [&] {
@@ -135,7 +280,8 @@ std::string ServeHost::sessionRequest(Request& r)
         auto opened = BrowseSession::open(repo->second, r.pin, r.backend == "libgit2" ? GitAccess::libgit2 : GitAccess::cli);
         if (!opened) throw Failure{"not-available", "pin", "repository, revision or selected Git backend unavailable"};
         const std::string revision(opened->revision());
-        View view{"v" + std::to_string(nextView_++), r.session, std::make_unique<BrowseQuery>(std::move(*opened), r.backend)};
+        View view{"v" + std::to_string(nextView_++), r.session, repo->second, r.pin == kWorktreeRevision,
+                  std::make_unique<BrowseQuery>(std::move(*opened), r.backend)};
         while (views_.size() >= std::max<std::size_t>(1, options_.maxViews)) views_.pop_back();
         views_.push_front(std::move(view));
         envelope::open(w, kSessionSchema, r);
@@ -150,9 +296,10 @@ std::string ServeHost::sessionRequest(Request& r)
         envelope::open(w, kSessionSchema, r);
         return finish();
     }
+    if (r.op == "commands" || r.op == "prepare" || r.op == "edit") return commandRequest(r, line);
     if (r.op == "fold") {
-        if (r.fold.empty()) throw Failure{"bad-request", "request", "required: the folding request"};
-        auto folded = foldToolJson(r.fold);
+        if (r.request.empty()) throw Failure{"bad-request", "request", "required: the folding request"};
+        auto folded = foldToolJson(r.request);
         if (!folded) throw Failure{"bad-request", "request", folded.error()};
         envelope::open(w, kSessionSchema, r);
         w.kvRaw("result", *folded);
