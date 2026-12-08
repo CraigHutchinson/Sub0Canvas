@@ -403,7 +403,7 @@ void gitBenchmarks(sub0bench::BenchRunner& runner)
     // Opening a file in the viewer: read it and outline it, against the least an outline needs, one parse of the same bytes. The two files alternate, so
     // no reading is of the text read last, as a first opening is not.
     row("git served file of 3000 lines, hand-written tree-sitter parse", [&] {
-        const auto tree = detail::syntax::parse(detail::syntax::parserFor(tree_sitter_cpp()), repository().largeText);
+        const auto tree = detail::syntax::parse(detail::syntax::parserFor(tree_sitter_cpp()).get(), repository().largeText);
         done(ts_node_named_child_count(ts_tree_root_node(tree.get())));
     });
     for (const Backend backend : kBackends) {

@@ -1,14 +1,19 @@
 // What `sub0canvas serve` answers, line by line (app/serve_host.hpp): sessions own views, `query-1` reads through a view, `fold` renders a supplied
 // text, and every refusal is an answer in the caller's schema.
-#include "serve_host.hpp"
+#include "serve_loop.hpp"
 #include "sub0platform/testing/check.hpp"
 #include "temp_repo.hpp"
 
+#include <chrono>
+#include <condition_variable>
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <map>
+#include <mutex>
 #include <sstream>
 #include <string>
+#include <vector>
 
 using namespace sub0canvas;
 namespace fs = std::filesystem;
@@ -29,6 +34,39 @@ std::string member(const std::string& json, const std::string& name)
     const auto from = at + key.size();
     return json.substr(from, json.find('"', from) - from);
 }
+
+/// What the workers write, line by line, with a way to wait for a given answer.
+class Answers : public std::streambuf
+{
+public:
+    [[nodiscard]] bool wait(const std::string& part)
+    {
+        std::unique_lock lock(mutex_);
+        return written_.wait_for(lock, std::chrono::seconds(10), [&] { return all_.find(part) != all_.npos; });
+    }
+    [[nodiscard]] std::vector<std::string> lines()
+    {
+        const std::scoped_lock lock(mutex_);
+        std::vector<std::string> out;
+        std::istringstream in(all_);
+        for (std::string line; std::getline(in, line);) out.push_back(line);
+        return out;
+    }
+
+protected:
+    int overflow(int c) override
+    {
+        const std::scoped_lock lock(mutex_);
+        if (c != traits_type::eof()) all_.push_back(static_cast<char>(c));
+        written_.notify_all();
+        return traits_type::not_eof(c);
+    }
+
+private:
+    std::mutex mutex_;
+    std::condition_variable written_;
+    std::string all_;
+};
 
 }  // namespace
 
@@ -145,6 +183,62 @@ int main(int argc, char** argv)
     CHECK_HAS(events(both, ""), R"("code":"bad-request","field":"source")");
     CHECK_HAS(events(both, R"(,"source":"archive")"), R"("code":"not-available","field":"source")");
     CHECK_HAS(events(both, R"(,"source":"live")"), R"("ok":true)");
+
+    // lanes: what may run beside what
+    CHECK(host.laneOf(R"({"schema":"session-1","op":"fold"})").empty());
+    CHECK(host.laneOf(R"({"schema":"query-1","op":"tree","view":"v9"})") == "view v9");
+    CHECK(host.laneOf(R"({"schema":"session-1","op":"edit","view":"v9"})") == "host");
+    CHECK(host.laneOf(R"({"schema":"review-1","op":"list","view":"v9"})") == "host");
+    CHECK(host.laneOf("not json") == "host");
+    CHECK(host.laneOf(std::string(host.maxRequestBytes() + 1, ' ')).empty());
+
+    // without workers, one answer a request, in order
+    {
+        std::istringstream in("not json\n{\"schema\":\"session-1\",\"op\":\"open\"}\n");
+        std::ostringstream out;
+        io::serveLoop(in, out, watching);
+        CHECK_HAS(out.str(), R"({"schema":"session-1","ok":true,"op":"open","session":"s1")");
+        CHECK(out.str().starts_with("{"));
+    }
+
+    // with workers: a request that is held up holds its own lane only. The `presence` below waits inside the host's clock until the question that follows
+    // it has been answered, which one thread could never do.
+    {
+        Answers answers;
+        std::ostream out(&answers);
+        bool overtaken = false;
+        io::ServeHost busy({.repos = {{"self", repo.path()}}, .actor = "person/t", .clock = [&] {
+            overtaken = answers.wait(R"("id":"q1")");
+            return Instant{1000};
+        }});
+        CHECK(member(busy.handle(R"({"schema":"session-1","op":"open"})"), "session") == "s1");
+        CHECK_HAS(busy.handle(R"({"schema":"session-1","op":"view.open","session":"s1","repo":"self"})"), R"("view":"v1")");
+        CHECK_HAS(busy.handle(R"({"schema":"session-1","op":"view.open","session":"s1","repo":"self"})"), R"("view":"v2")");
+        std::string requests = R"({"schema":"session-1","op":"presence","id":"slow","session":"s1","view":"v1","path":"a.cpp"})" "\n";
+        for (int i = 1; i <= 100; ++i) {
+            requests += std::format(R"({{"schema":"query-1","op":"tree","id":"q{}","session":"s1","view":"v1"}})", i) + '\n';
+            requests += std::format(R"({{"schema":"session-1","op":"fold","id":"f{}","request":{{"path":"a.cpp","text":"int beta() {{\n    return {};\n}}\n","level":"signatures"}}}})", i, i % 7) + '\n';
+            requests += std::format(R"({{"schema":"query-1","op":"blocks","id":"b{}","path":"a.cpp","session":"s1","view":"v2"}})", i) + '\n';
+        }
+        requests += R"({"schema":"session-1","op":"commands","id":"after","session":"s1"})" "\n";
+        std::istringstream in(requests);
+        io::serveLoop(in, out, busy, 4);
+        CHECK(overtaken);
+
+        std::map<int, std::size_t> at;   // request number to the position of its answer
+        const auto lines = answers.lines();
+        for (std::size_t i = 0; i < lines.size(); ++i) at[std::stoi(lines[i])] = i;
+        CHECK(lines.size() == 302 && at.size() == 302 && at.begin()->first == 1 && at.rbegin()->first == 302);
+        for (int i = 5; i <= 299; i += 3) CHECK(at[i - 3] < at[i] && at[i - 1] < at[i + 2]);   // each view's questions, in the order asked
+        CHECK(at[1] < at[302]);                                       // and the host's
+        for (int i = 1; i <= 100; ++i) {
+            const std::string& line = lines[at[3 * i - 1]];
+            CHECK(line.starts_with(std::to_string(3 * i - 1) + " {"));
+            CHECK_HAS(line, std::format(R"("id":"q{}")", i));
+            CHECK_HAS(lines[at[3 * i]], R"("ok":true,"op":"fold")");
+            CHECK_HAS(lines[at[3 * i + 1]], R"("ok":true,"op":"blocks")");
+        }
+    }
 
     return finish();
 }

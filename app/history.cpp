@@ -84,6 +84,7 @@ int historyCommand(int argc, char** argv)
 {
     const Options o = parse(argc, argv);
     GitSource source(o.repo);
+    source.keepCommands();
     RevisionIndex::Options options;
     options.checkpointEvery = o.checkpoint;
     options.maxRevisions = o.max;

@@ -54,7 +54,7 @@ public:
     /// The bytes on disk of a file that `children` or `entry` gave.
     [[nodiscard]] FileText text(std::string_view path) const;
     /// Questions put to git so far, for the session's counters.
-    [[nodiscard]] std::size_t commands() const { return git_.commands().size() + statusReads_; }
+    [[nodiscard]] std::size_t commands() const { return git_.asked() + statusReads_; }
 
     [[nodiscard]] History history(const std::string& to, const Scope& scope, std::size_t limit) const override;
     [[nodiscard]] std::optional<std::vector<PathChange>> changes(const std::string& parent, const std::string& revision) const override;

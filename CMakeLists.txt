@@ -93,7 +93,7 @@ if(SUB0CANVAS_TOP_LEVEL OR SUB0CANVAS_BUILD_TESTING OR SUB0CANVAS_BUILD_IO OR SU
       NO_CACHE TRUE)
   endif()
   add_library(sub0canvas_io STATIC app/browse_query.cpp app/browse_session.cpp app/catalog_host.cpp app/cli_util.cpp app/document_config.cpp app/document_editor.cpp app/event_log_codec.cpp app/event_pin.cpp app/event_provider.cpp app/file_body_store.cpp app/file_log.cpp app/filesystem_source.cpp app/fold_tool.cpp app/git_ref_document.cpp
-              app/git_reader.cpp app/git_ref_log.cpp app/git_source.cpp app/live_text.cpp app/review_host.cpp app/scope_archive.cpp app/scope_dir.cpp app/serve_host.cpp app/source_publication.cpp app/source_placement.cpp app/workspace_browse.cpp app/worktree_tip.cpp)
+              app/git_reader.cpp app/git_ref_log.cpp app/git_source.cpp app/live_text.cpp app/review_host.cpp app/scope_archive.cpp app/scope_dir.cpp app/serve_host.cpp app/serve_loop.cpp app/source_publication.cpp app/source_placement.cpp app/workspace_browse.cpp app/worktree_tip.cpp)
   add_library(sub0canvas::io ALIAS sub0canvas_io)
   target_compile_features(sub0canvas_io PUBLIC cxx_std_23)
   target_include_directories(sub0canvas_io PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/app PRIVATE lib/internal)
@@ -422,6 +422,8 @@ if(SUB0CANVAS_BUILD_TESTING)
   # One current account (tools/check_one_account.cmake; AGENTS.md Code style): removed symbols stay removed, a shared helper has one home, committed fixtures are in
   # the one layered-doc-1 shape, no option is unused. Quick tier.
   add_test(NAME check_one_account COMMAND ${CMAKE_COMMAND} -DREPO=${CMAKE_CURRENT_SOURCE_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_one_account.cmake)
+  # What may be tracked (tools/check_tracked_files.cmake): no stray binary or large file. Quick tier, so the pre-push hook and CI both refuse one.
+  add_test(NAME check_tracked_files COMMAND ${CMAKE_COMMAND} -DREPO=${CMAKE_CURRENT_SOURCE_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_tracked_files.cmake)
   # Module boundaries (cmake/modules.cmake, docs/MODULES.md): every file under lib/ is in one module, a module includes only what it declares, the dependencies
   # have no cycle. The link half is the sub0canvas_closure_<module> programs the build makes.
   add_test(NAME check_modules COMMAND ${CMAKE_COMMAND} -DREPO=${CMAKE_CURRENT_SOURCE_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_modules.cmake)

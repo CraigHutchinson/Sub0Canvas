@@ -180,7 +180,7 @@ int main(int argc, char** argv)
     for (const auto& text : direct.read({{*first, "nope.cpp"}, {*first, "assets/nope.cpp"}, {*first, "a.cpp/below"}, {*first, "nowhere/at/all"}}))
         CHECK(text.presence == Presence::absent);
     checkFold(direct);
-    CHECK(direct.commands().empty());
+    CHECK(direct.asked() == 0);
     auto nativeBrowse = io::BrowseSession::open(repo.string(), *first, app::GitAccess::libgit2);
     CHECK(nativeBrowse.has_value());
     if (nativeBrowse) {

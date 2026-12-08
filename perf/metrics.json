@@ -1028,7 +1028,7 @@
     },
     {
       "date": "2026-12-08",
-      "commit": "7f3152acbecb4ece8e008d9a65b9562d906daa7d",
+      "commit": "1c000eedbde4735d064e3acf2fa861782105a7e9",
       "reason": "pass 1's reference for an update: the bytes of the new event, beside the poll's response bytes",
       "metrics": {
         "query viewer store poll, one new event: bytes of the event itself": {

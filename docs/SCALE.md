@@ -241,6 +241,49 @@ about 4 minutes over a 371-file set; one snapshot per file took over a minute ea
 
 A second sample through the library (20 files, 60 turns) did not finish inside its 200 second budget and was stopped, so the cause of each outside hunk is still open. The slice runs of 56 to 93 files and 150 turns take minutes each; whole-bundle growth (files times turns) is the cost, which is what compact turns remove.
 
+### 6.5 Measured: the server's requests and parses (2026-12-08)
+
+Linux, GCC 15, Release, one machine, medians of 41 requests to one `sub0canvas serve` over its pipes.
+
+| what | before | after |
+|---|---|---|
+| a `peers` request sent just after a 62 ms fold | 62 ms, 16 times the idle server's | 4.9 ms, 1.13 times ([`--workers`](QUERY.md#order-of-answers)) |
+| tree-sitter parses for the `file`, `blocks` and `fold` of one file | one an operation or more | 1 |
+
+Every folder and file of this repository through one `serve` (971 files in 167 listings: `tree`, `file`, `blocks`), on the same host: 1.6 s, 23 MiB peak
+resident, 9.3 MB received. `file` 0.40 ms at the median, 7.1 ms at the 95th percentile and 30 ms at worst; `tree` 0.40, 0.51 and 0.64 ms; `view.open`
+17 ms.
+
+| edit of one line of a 200-line file, against a copy of it (0.41 to 0.46 us) | as found | now |
+|---|---:|---:|
+| by line numbers | 5.9 us, 14 times | 0.67 us, 1.6 times |
+| by SEARCH and REPLACE | 9.4 us, 20 times | 3.3 us, 7 times |
+
+### 6.6 Measured: the backbone's targets against their references (pass 1, 2026-12-08)
+
+Linux, GCC 15.2, Release, the host of `perf/baselines/linux-x64-amd-ryzen-9-8945hx-with-radeon-graphics-32t.json`. The rows are in `Sub0Canvas_Bench`;
+the rounds that got each ratio are in the commit messages ([the passes](BACKLOG.md#backbone-performance-acceptance)).
+
+| target | reference | ratio at the start | now | what the rest is |
+|---|---|---:|---:|---|
+| apply a reply, 1000 revisions of history (6 us) | a copy of the edited file (0.42 us) | 6,700 | 14 | every line of the file is found before the edit |
+| a file request on a working tree (12.8 ms, a FUSE volume) | `git status` of the one path (10.5 ms) | 7.0 | 1.2 | the git process |
+| a blob read (24 us) | one from a `git cat-file --batch` left running (20 us) | 55 | 1.2 | |
+| a served file of 3000 lines (20.4 ms) | one tree-sitter parse (13.7 ms) | 2.84 | 1.5 | the git process, and a second walk of the tree |
+| stack 64 saved layers of 8192 spans (1.46 ms) | sort the spans' ends and sweep once (1.29 ms) | 4.3 | 1.1 | |
+| judge a streamed reply of 1000 lines (212 us) | count its newlines (3.9 us), a floor only | quadratic | 55 | the lines kept to roll a loop back |
+| `foldRegions` of 1e5 lines (416 ms C++) | the parse alone (338 ms) | 1.23 | 1.23 | parsing |
+| a poll that finds one new event (658 B) | the event itself (382 B) | 1.7 | 1.7 | the envelope and the frontier |
+
+Reference bandwidths of the host: copying 64 MiB 4.4 ms (15 GB/s), searching it for a byte 1.3 ms (53 GB/s), a 1 KiB message each way over loopback 11 us.
+
+Parsing is the largest cost of browsing, folding and replaying: the grammar's lexer is 31% of a served file, 41% of planning a fold view and 37% of a
+replay. In a browser, folding a 1,476-line file takes 18 ms the first time (8.6 ms of it the request) and lays out in 8 ms folded and 35 ms in full
+(7,172 nodes), inside the budgets of [AUTHORING.md](AUTHORING.md) section 3.2. That was one reading in an embedded Chromium, not K0 at the reference scale.
+
+Not reported by pass 1: tail latency, and live memory or peak resident size for the targets above (the index's heap is gated by the metrics). Not judged by
+the timing baseline: the viewer (K0 has no browser to drive on this host), and rows added after the baseline was recorded.
+
 ## 7. Proving at scale
 
 | rung | data | what it proves |

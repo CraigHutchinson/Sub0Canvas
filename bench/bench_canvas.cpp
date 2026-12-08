@@ -792,7 +792,7 @@ int main(int argc, char** argv)
             std::size_t nodes = 0;
             for (const auto& path : paths)
             {
-                const auto tree = detail::syntax::parse(detail::syntax::parserFor(language), f.corpus.files.at(path));
+                const auto tree = detail::syntax::parse(detail::syntax::parserFor(language).get(), f.corpus.files.at(path));
                 nodes += ts_node_named_child_count(ts_tree_root_node(tree.get()));
             }
             return nodes;

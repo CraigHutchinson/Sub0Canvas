@@ -230,9 +230,11 @@ std::expected<std::map<std::string, std::string>, std::string> applyEditsFrom(co
             std::string repl = replFrom <= repAt ? detail::stripRenderedNumbers(std::string_view(body).substr(replFrom, repAt - replFrom)) : std::string{};
             b = repAt + 1;
             if (search.empty()) { return std::unexpected(std::string{"an edit of '" + path + "' has an empty SEARCH"}); }
-            const std::string searchPlain = detail::stripRenderedNumbers(search);
-            auto at = text.contains(search) ? text.find(search) : text.find(searchPlain);
-            if (searchPlain != search && !text.contains(search) && at != std::string::npos) search = searchPlain;
+            auto at = text.find(search);
+            if (at == std::string::npos) {   // copied with the view's numbers: look for it without them
+                std::string plain = detail::stripRenderedNumbers(search);
+                if (plain != search && (at = text.find(plain)) != std::string::npos) search = std::move(plain);
+            }
             if (at == std::string::npos) {
                 // Tolerant: the same lines with other indentation or trailing spaces (a small model rarely copies whitespace exactly). One place only.
                 const LooseMatch loose = findLoose(text, search);
