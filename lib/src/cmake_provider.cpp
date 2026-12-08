@@ -149,7 +149,8 @@ void projectCMake(TSParser*, const Tree& tree, std::string_view text, OutlineDet
 std::vector<CpmDeclaration> cmakeCpmDeclarations(std::string_view text)
 {
     if (text.starts_with("\xef\xbb\xbf")) text.remove_prefix(3);
-    auto* parser = detail::syntax::parserFor(tree_sitter_cmake());
+    const auto lease = detail::syntax::parserFor(tree_sitter_cmake());
+    TSParser* parser = lease.get();
     if (!parser || !detail::syntax::fitsOffsets(text)) return {};
     const auto tree = detail::syntax::parse(parser, text);
     std::vector<CpmDeclaration> declarations;

@@ -141,7 +141,8 @@ def route(path):
         constexpr std::string_view unfinished = "int unfinished(void) {\n    return\n";
         namespace syntax = detail::syntax;
         for (const auto* grammar : {tree_sitter_c(), tree_sitter_cpp()}) {
-            auto* parser = syntax::parserFor(grammar);
+            const auto lease = syntax::parserFor(grammar);
+            TSParser* parser = lease.get();
             CHECK(parser != nullptr);
             if (parser == nullptr) continue;
             const auto valid = syntax::parse(parser, intact);
@@ -170,7 +171,7 @@ def route(path):
         CHECK(shape(c.outline(first, detail).nodes) != expected);
         CHECK_EQ(shape(cpp.outline(first, detail).nodes), expected);
         CHECK_EQ(shape(cpp.outline(edited, detail).nodes), replaced(expected, "item", "next"));
-        const std::string overLimit(sub0canvas::detail::syntax::RecentParse::maxInputBytes, ' ');
+        const std::string overLimit(sub0canvas::detail::syntax::RecentParses::maxInputBytes, ' ');
         CHECK_EQ(shape(cpp.outline(overLimit + edited, detail).nodes), replaced(expected, "item", "next"));
         CHECK_EQ(shape(cpp.outline(first, detail).nodes), expected);
     }
