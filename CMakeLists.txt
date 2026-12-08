@@ -214,6 +214,13 @@ if(SUB0CANVAS_BUILD_BENCHMARKS)
   target_include_directories(Sub0Canvas_Bench PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} lib/src lib/tests)
   target_compile_options(Sub0Canvas_Bench PRIVATE ${SUB0CANVAS_STRICT})
   target_link_libraries(Sub0Canvas_Bench PRIVATE sub0canvas sub0canvas_bench_corpus sub0canvas_treesitter_c)   # the candidate provider row names the engine
+  # The git rows go through the app's classes; with libgit2 built (the `libgit2` preset) they run on both backends, beside direct calls of it as references.
+  target_sources(Sub0Canvas_Bench PRIVATE bench/bench_git.cpp)
+  target_link_libraries(Sub0Canvas_Bench PRIVATE sub0canvas::io)
+  if(SUB0CANVAS_USE_LIBGIT2)
+    target_include_directories(Sub0Canvas_Bench SYSTEM PRIVATE "${libgit2_SOURCE_DIR}/include" "${libgit2_BINARY_DIR}/gen_headers")
+    target_link_libraries(Sub0Canvas_Bench PRIVATE libgit2package)
+  endif()
   if(MINGW)
     # The bench replaces operator new to count allocations and live bytes; MinGW's libstdc++ DLL would allocate strings with its own operator new and the
     # executable free them with ours (heap corruption, 0xC0000374). Linking the runtime statically keeps one allocator.

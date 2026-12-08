@@ -282,6 +282,13 @@ own piece of work, none waiting for the owner unless it says so:
     for production consideration. The name decision is open. At that review, assess name availability and the impact on repository links,
     packages, CLI names, and consumers. Any rename depends on the review and an explicit decision.
 
+## Git access: what is left
+
+* **Start git without a shell** (`app/git_source.cpp` `runGit`): `popen` costs a shell per call and forces `shellSafe`, which refuses a file name holding
+  `$`, a quote or `;` (a route file such as `$id.tsx` cannot be read). Needs an argument-vector spawn on POSIX and Windows, tested on both.
+* **libgit2 for the working tree and review streams**: about ten and forty times faster for one file's status and for ref tips
+  ([measurements](GIT_SOURCE.md#both-backends-stay-2026-12-08)). It needs the fallback for repositories libgit2 cannot read, and status parity tests.
+
 ## Cleanup rounds still wanted
 
 Not done, and each its own change.

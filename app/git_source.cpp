@@ -117,6 +117,12 @@ using GitPtr = std::unique_ptr<T, decltype(Free)>;
 
 struct GitRuntime {
     bool ready = git_libgit2_init() > 0;
+    GitRuntime()
+    {
+        // libgit2 hashes every object it reads unless told not to, which more than doubles a batch of reads (`git read 100 files` in the benchmark). The
+        // command line backend does not, and checking a repository is `git fsck`'s work. The setting is the process's: a host linking this copy shares it.
+        if (ready) git_libgit2_opts(GIT_OPT_ENABLE_STRICT_HASH_VERIFICATION, 0);
+    }
     ~GitRuntime() { if (ready) git_libgit2_shutdown(); }
 };
 

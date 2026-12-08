@@ -25,6 +25,15 @@
       }
     },
     {
+      "name": "libgit2",
+      "displayName": "Release with the libgit2 backend",
+      "inherits": "default",
+      "binaryDir": "${sourceDir}/build/libgit2",
+      "cacheVariables": {
+        "SUB0CANVAS_USE_LIBGIT2": "ON"
+      }
+    },
+    {
       "name": "ci-asan",
       "inherits": "default",
       "binaryDir": "${sourceDir}/build/ci-asan",
@@ -37,6 +46,11 @@
     }
   ],
   "buildPresets": [
+    {
+      "name": "libgit2",
+      "configurePreset": "libgit2",
+      "configuration": "Release"
+    },
     {
       "name": "default",
       "configurePreset": "default",
@@ -61,6 +75,12 @@
       "output": {
         "outputOnFailure": true
       }
+    },
+    {
+      "name": "libgit2",
+      "displayName": "Full tier with the libgit2 backend",
+      "inherits": "full",
+      "configurePreset": "libgit2"
     },
     {
       "name": "quick",

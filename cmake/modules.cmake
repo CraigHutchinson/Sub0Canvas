@@ -104,7 +104,8 @@ sub0canvas_module(document
 sub0canvas_module(git
   SOURCES git_plumbing.cpp
   HEADERS git_plumbing.hpp
-  DEPENDS source support)
+  DEPENDS source support
+  BENCH "git ")
 
 sub0canvas_module(table_reader
   SOURCES read_native_block_table.cpp

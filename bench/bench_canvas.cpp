@@ -615,6 +615,7 @@ void binaryBenchmarks(sub0bench::BenchRunner& runner)
 }  // namespace
 
 void historyBenchmarks(sub0bench::BenchRunner& runner);   // bench_history.cpp
+void gitBenchmarks(sub0bench::BenchRunner& runner);       // bench_git.cpp
 void runOutlinerBenchmarks(sub0bench::BenchRunner& runner);
 
 int main(int argc, char** argv)
@@ -1037,6 +1038,7 @@ int main(int argc, char** argv)
     light();
 
     historyBenchmarks(runner);   // bench_history.cpp (G1): the revision index
+    gitBenchmarks(runner);       // bench_git.cpp: what the app asks git, per backend
     runStoreBenchmarks(runner, gAllocations, gLiveBytes);
     runClaimsBenchmarks(runner, gAllocations, gLiveBytes);
     runInboxBenchmarks(runner, gAllocations, gLiveBytes);
