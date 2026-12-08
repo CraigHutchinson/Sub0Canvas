@@ -14,9 +14,19 @@
 #include <git2.h>
 #endif
 
+#ifndef _WIN32
+#include <spawn.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+extern char** environ;
+#endif
+
 #include <algorithm>
 #include <chrono>
+#include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <format>
 #include <map>
@@ -274,6 +284,62 @@ constexpr Backend kBackends[] = {
 #endif
 };
 
+#ifndef _WIN32
+/// `git cat-file --batch` kept running and asked one object at a time: the least a blob can cost through git's command line, without starting it each time.
+class OpenReader
+{
+public:
+    explicit OpenReader(const std::string& repo)
+    {
+        int requests[2], answers[2];
+        require(::pipe(requests) == 0 && ::pipe(answers) == 0, "pipes");
+        posix_spawn_file_actions_t actions;
+        posix_spawn_file_actions_init(&actions);
+        posix_spawn_file_actions_adddup2(&actions, requests[0], 0);
+        posix_spawn_file_actions_adddup2(&actions, answers[1], 1);
+        for (const int end : {requests[0], requests[1], answers[0], answers[1]}) posix_spawn_file_actions_addclose(&actions, end);
+        std::vector<std::string> words{"git", "-C", repo, "cat-file", "--batch"};
+        std::vector<char*> argv;
+        for (auto& word : words) argv.push_back(word.data());
+        argv.push_back(nullptr);
+        require(posix_spawnp(&child_, "git", &actions, nullptr, argv.data(), environ) == 0, "git cat-file");
+        posix_spawn_file_actions_destroy(&actions);
+        ::close(requests[0]);
+        ::close(answers[1]);
+        to_ = requests[1];
+        from_ = ::fdopen(answers[0], "r");
+        require(from_ != nullptr, "the reader's answers");
+    }
+    ~OpenReader()
+    {
+        ::close(to_);   // its input ends, so it does
+        std::fclose(from_);
+        ::waitpid(child_, nullptr, 0);
+    }
+    OpenReader(const OpenReader&) = delete;
+    OpenReader& operator=(const OpenReader&) = delete;
+
+    std::size_t blob(const std::string& id)
+    {
+        const std::string request = id + "\n";
+        require(::write(to_, request.data(), request.size()) == static_cast<ssize_t>(request.size()), "a request");
+        char header[128];
+        require(std::fgets(header, sizeof header, from_) != nullptr, "an answer");
+        const char* size = std::strrchr(header, ' ');
+        require(size != nullptr, "the answer's size");
+        text_.resize(std::strtoull(size + 1, nullptr, 10) + 1);   // the body, then one newline
+        require(std::fread(text_.data(), 1, text_.size(), from_) == text_.size(), "the answer's body");
+        return text_.size() - 1;
+    }
+
+private:
+    pid_t child_ = -1;
+    int to_ = -1;
+    std::FILE* from_ = nullptr;
+    std::string text_;
+};
+#endif
+
 }  // namespace
 
 void gitBenchmarks(sub0bench::BenchRunner& runner)
@@ -328,6 +394,12 @@ void gitBenchmarks(sub0bench::BenchRunner& runner)
         row(named("git read a file", "blob()"), [&, access] { done(source(access).blob(repository().fileId)); });
         row(named("git read 100 files", "read()"), [&, access] { done(source(access).read(repository().batch)); });
     }
+#ifndef _WIN32
+    row("git kept-open reader, one file from cat-file --batch", [&] {
+        static OpenReader reader(repository().root.string());
+        done(reader.blob(repository().fileId));
+    });
+#endif
     // Opening a file in the viewer: read it and outline it, against the least an outline needs, one parse of the same bytes. The two files alternate, so
     // no reading is of the text read last, as a first opening is not.
     row("git served file of 3000 lines, hand-written tree-sitter parse", [&] {

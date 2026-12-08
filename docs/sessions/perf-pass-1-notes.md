@@ -66,3 +66,15 @@ Round 1 first let the index's outline keep its tree too; the metric `index cold 
 
 Left for pass 2: the two outlines walk the tree twice (1.8 ms each, 1.1 ms of it the bare walk of 26,000 nodes), so one walk answering both would save
 about 5% and changes every provider's interface. The rest above the parse is the git process, which libgit2 avoids.
+
+## References of this host
+
+Rows `roofline ...` and `git kept-open reader ...`: copying 64 MiB 4.4 ms (15 GB/s), searching it for a byte 1.3 ms (53 GB/s), a 1 KiB message each way over
+loopback 11 us, one blob from a `git cat-file --batch` left running 13 us.
+
+## Next target: git is started for every question
+
+Level: system. Journey: browsing a repository (each folder and each file is a git process). One blob costs 1.27 ms against 13 us from a reader left running,
+a ratio of about 100. A `GitSource` that keeps one reader would answer blobs and trees through it; it needs a child held open in both directions, which
+neither this repository's runner nor Sub0Platform's offers yet.
+

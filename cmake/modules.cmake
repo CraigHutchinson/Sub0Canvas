@@ -15,7 +15,8 @@
 
 sub0canvas_module(support
   HEADERS hash.hpp json_util.hpp scan.hpp reply_framing.hpp
-  EXTERNAL simdjson::simdjson)
+  EXTERNAL simdjson::simdjson
+  BENCH "roofline ")
 
 sub0canvas_module(content
   SOURCES content_id.cpp
