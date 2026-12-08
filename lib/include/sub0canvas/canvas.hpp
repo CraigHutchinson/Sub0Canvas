@@ -112,6 +112,21 @@ private:
     static const std::string empty_;
 };
 
+/// Work on the canvas that is undone unless kept, however the scope is left.
+class CanvasTrial
+{
+public:
+    explicit CanvasTrial(Canvas& canvas) : canvas_(&canvas), mark_(canvas.mark()) {}
+    CanvasTrial(const CanvasTrial&) = delete;
+    CanvasTrial& operator=(const CanvasTrial&) = delete;
+    ~CanvasTrial() { if (canvas_ != nullptr) canvas_->rewind(mark_); }
+    void keep() { canvas_ = nullptr; }
+
+private:
+    Canvas* canvas_;
+    Canvas::Mark mark_;
+};
+
 /// What a worker's reply asks of the canvas (docs/CANVAS.md, slice 0). The reply forms are those workers already use, read as transactions:
 ///   `=== EDIT: path LINES a-b ===` / `LINE a`   -> replaceLines        `=== EDIT: path AFTER n ===` -> insertAfter
 ///   `=== EDIT: path SYMBOL name ===`            -> replaceSymbol (the whole function, signature to closing line)

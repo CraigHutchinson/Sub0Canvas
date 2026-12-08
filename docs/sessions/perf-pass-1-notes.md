@@ -16,5 +16,7 @@ Reference: a copy of the edited file (an accepted edit keeps whole revisions). L
 | round | change | 10 revisions | ratio | 1000 revisions | ratio |
 |---|---|---:|---:|---:|---:|
 | 0 | as found: `applyReply` applies to a copy of the canvas | 80.4 us | 194 | 2,817 us | 6,700 |
+| 1 | apply in place, rewind on a refusal (`CanvasTrial`) | 74.9 us | 181 | 76.8 us | 183 |
+| 2 | splice byte ranges instead of splitting the file into strings | 5.9 us | 14 | 7.8 us | 19 |
 
 Reference rows: 415 ns and 420 ns.

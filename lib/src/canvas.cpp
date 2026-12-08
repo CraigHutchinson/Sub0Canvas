@@ -27,7 +27,13 @@ using scan::splitLines;
 
 struct Span { int from = 0, to = 0; std::vector<std::string> repl; bool insert = false; };   // 1-based inclusive; an insertion is to == from - 1
 
-bool trimmedEmpty(const std::string& l) { return l.find_first_not_of(" \t\r") == std::string::npos; }
+/// The number of lines `splitLines` would give.
+int lineCount(std::string_view text)
+{
+    return static_cast<int>(std::ranges::count(text, '\n')) + (!text.empty() && text.back() != '\n' ? 1 : 0);
+}
+
+bool trimmedEmpty(std::string_view l) { return l.find_first_not_of(" \t\r") == std::string::npos; }
 
 }  // namespace
 
@@ -100,7 +106,7 @@ int Canvas::revisionWith(const std::string& path, std::string_view wanted, int h
 namespace {
 
 /// Whether line `line` is under a preprocessor condition other than an include guard, where code may not be compiled. The outline has no node for one.
-bool underCondition(const std::vector<std::string>& lines, int line)
+bool underCondition(const std::vector<std::string_view>& lines, int line)
 {
     const auto directive = [](std::string_view text) {
         const auto skip = [&] { while (!text.empty() && (text.front() == ' ' || text.front() == '\t')) text.remove_prefix(1); };
@@ -125,7 +131,7 @@ bool underCondition(const std::vector<std::string>& lines, int line)
 
 /// The closing line of the namespace a C++ file ends with, else `otherwise`. `main` and additions to `std` may follow it; anything else declared after it
 /// may be what a new function needs.
-int namespaceEnd(const std::vector<OutlineNode>& nodes, const std::vector<std::string>& lines, int otherwise)
+int namespaceEnd(const std::vector<OutlineNode>& nodes, const std::vector<std::string_view>& lines, int otherwise)
 {
     for (auto node = nodes.rbegin(); node != nodes.rend(); ++node) {
         if (node->kind == "namespace" && node->name == "std") continue;
@@ -152,7 +158,7 @@ TxResult Canvas::apply(const Transaction& tx)
 
     // 1. Resolve every operation to a span in the numbering of the BASE revision.
     const std::string& baseText = file.revisions[static_cast<std::size_t>(tx.baseRevision) - 1];
-    const auto baseLines = splitLines(baseText);
+    const auto baseLines = scan::splitViews(baseText);
     const int baseCount = static_cast<int>(baseLines.size());
     std::vector<Span> spans;
     for (const auto& op : tx.ops) {
@@ -206,7 +212,7 @@ TxResult Canvas::apply(const Transaction& tx)
             // function sent unindented landed at column 0 inside its class). Indentation is meaning in Python, so this matters beyond looks.
             // The block is aligned by its CLOSING line, which a model writes consistently with the body; a first line out of step with it (the signature
             // sent from column 0, the body copied at its old indentation: tier 0 of 2026-11-17, a body pushed four columns too far) is set on its own.
-            const auto indentOf = [](const std::string& l) { return l.substr(0, l.find_first_not_of(" \t")); };
+            const auto indentOf = [](std::string_view l) { return std::string(l.substr(0, l.find_first_not_of(" \t"))); };
             const std::string want = indentOf(baseLines[static_cast<std::size_t>(s.from) - 1]);
             const auto first = std::ranges::find_if(s.repl, [](const std::string& l) { return !trimmedEmpty(l); });
             const auto last = std::find_if(s.repl.rbegin(), s.repl.rend(), [](const std::string& l) { return !trimmedEmpty(l); });
@@ -242,34 +248,49 @@ TxResult Canvas::apply(const Transaction& tx)
         }
     }
 
-    // 3. Apply from the bottom up to the current text; all or nothing.
-    const auto& previous = file.revisions.back();
-    auto lines = splitLines(previous);
+    // 3. Splice the current text, all or nothing: what lies between the spans is copied in one piece, and only the new lines are handled one at a time.
+    // A new line ends as the current text does at its place, whatever else the transaction changes.
+    const std::string& previous = file.revisions.back();
+    const std::vector<std::string_view> rebased = tx.baseRevision == current ? std::vector<std::string_view>{} : scan::splitViews(previous);
+    const auto& lines = tx.baseRevision == current ? baseLines : rebased;
     const int curCount = static_cast<int>(lines.size());
     int firstLine = curCount + 1, lastLine = 0, delta = 0;
-    for (auto it = spans.rbegin(); it != spans.rend(); ++it) {
-        if (it->from < 1 || it->to > curCount || it->to < it->from - 1) { r.error = "internal: the rebased span is outside the file"; return r; }
-        const auto first = static_cast<std::size_t>(it->from - 1);
+    std::size_t added = 0;
+    for (const Span& span : spans) {
+        if (span.from < 1 || span.to > curCount || span.to < span.from - 1) { r.error = "internal: the rebased span is outside the file"; return r; }
+        for (const std::string& line : span.repl) added += line.size() + 2;
+    }
+    const auto startOf = [&](std::size_t line) { return line < lines.size() ? static_cast<std::size_t>(lines[line].data() - previous.data()) : previous.size(); };
+    std::string updated;
+    updated.reserve(previous.size() + added);
+    std::size_t done = 0;   // lines of `previous` already dealt with
+    for (const Span& span : spans) {
+        const auto first = static_cast<std::size_t>(span.from - 1);
         const auto nearby = first < lines.size() ? first : (first == 0 ? 0 : first - 1);
         const bool crlf = nearby < lines.size() && (lines[nearby].ends_with('\r') ||
                           (nearby + 1 == lines.size() && !previous.ends_with('\n') && nearby != 0 && lines[nearby - 1].ends_with('\r')));
-        for (auto& line : it->repl) {
-            if (line.ends_with('\r')) line.pop_back();
-            if (crlf) line += '\r';
+        updated.append(previous, startOf(done), startOf(first) - startOf(done));
+        if (!span.repl.empty() && !updated.empty() && updated.back() != '\n')   // the last line had no ending, and now needs one
+            updated += crlf && updated.back() != '\r' ? "\r\n" : "\n";
+        for (std::string_view line : span.repl) {
+            if (line.ends_with('\r')) line.remove_suffix(1);
+            updated += line;
+            if (crlf) updated += '\r';
+            updated += '\n';
         }
-        lines.erase(lines.begin() + (it->from - 1), lines.begin() + it->to);
-        lines.insert(lines.begin() + (it->from - 1), it->repl.begin(), it->repl.end());
-        firstLine = std::min(firstLine, it->from);
-        lastLine = std::max(lastLine, it->to);
-        delta += static_cast<int>(it->repl.size()) - (it->to - it->from + 1);
+        done = static_cast<std::size_t>(span.to);
+        firstLine = std::min(firstLine, span.from);
+        lastLine = std::max(lastLine, span.to);
+        delta += static_cast<int>(span.repl.size()) - (span.to - span.from + 1);
     }
+    updated.append(previous, startOf(done));
+    if (!updated.empty() && updated.back() != '\n') updated += '\n';
     CanvasLogEntry entry{tx.path, tx.by, current + 1, tx.baseRevision, firstLine, lastLine, delta};
     if (spans.size() > 1) {
         entry.spans.reserve(spans.size());
         for (const auto& span : spans)
             entry.spans.push_back({span.from, span.to, static_cast<int>(span.repl.size()) - (span.to - span.from + 1)});
     }
-    auto updated = joinLines(lines);
     if (!updated.empty() && !previous.empty() && !previous.ends_with('\n')) {
         updated.pop_back();
         if (updated.ends_with('\r')) updated.pop_back();
@@ -294,7 +315,7 @@ TxResult Canvas::replaceText(const std::string& path, const std::string& text, c
         return r;
     }
     if (it == files_.end()) { addFile(path, text); r.ok = true; r.revision = 1; return r; }
-    const int oldCount = static_cast<int>(splitLines(it->second.revisions.back()).size()), newCount = static_cast<int>(splitLines(text).size());
+    const int oldCount = lineCount(it->second.revisions.back()), newCount = lineCount(text);
     it->second.revisions.push_back(text);
     log_.push_back({path, by, current + 1, current, 1, std::max(1, oldCount), newCount - oldCount, {}, true});
     r.ok = true;
@@ -335,7 +356,7 @@ TxResult Canvas::revertTo(const std::string& path, int revision, const std::stri
     if (it == files_.end() || revision < 1 || revision > static_cast<int>(it->second.revisions.size())) { r.error = "no such revision"; return r; }
     const int current = static_cast<int>(it->second.revisions.size());
     const std::string old = it->second.revisions[static_cast<std::size_t>(revision) - 1];
-    const int oldCount = static_cast<int>(splitLines(it->second.revisions.back()).size()), newCount = static_cast<int>(splitLines(old).size());
+    const int oldCount = lineCount(it->second.revisions.back()), newCount = lineCount(old);
     it->second.revisions.push_back(old);
     log_.push_back({path, by, current + 1, current, 1, std::max(1, oldCount), newCount - oldCount, {}, true});
     r.ok = true;
@@ -528,9 +549,9 @@ std::expected<ReplyApplied, std::string> applyReply(Canvas& canvas, const Canvas
         if (std::string err = applyInPlace(canvas, reply, options, &out.skipped); !err.empty()) return std::unexpected(err);
         return out;
     }
-    Canvas work = canvas;   // all or nothing: a refusal must leave the canvas exactly as it was, whole files written before it included
-    if (std::string err = applyInPlace(work, reply, options, nullptr); !err.empty()) return std::unexpected(err);
-    canvas = std::move(work);
+    CanvasTrial trial(canvas);   // all or nothing: a refusal must leave the canvas exactly as it was, whole files written before it included
+    if (std::string err = applyInPlace(canvas, reply, options, nullptr); !err.empty()) return std::unexpected(err);
+    trial.keep();
     return out;
 }
 

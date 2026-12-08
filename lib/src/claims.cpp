@@ -614,13 +614,13 @@ TxResult applyWithinClaims(Canvas& canvas, const Transaction& tx, const Store& s
 {
     const int head = canvas.revision(tx.path);
     const auto refuse = [&](std::string why) { return TxResult{.ok = false, .revision = head, .error = std::move(why)}; };
-    Canvas trial = canvas;
-    TxResult done = trial.apply(tx);
+    const std::string before = canvas.text(tx.path);
+    CanvasTrial trial(canvas);   // applied first, to see the lines it changes; undone unless every one of them is the writer's to change
+    TxResult done = canvas.apply(tx);
     if (!done.ok) return done;
-    const CanvasLogEntry& entry = trial.log().back();
+    const CanvasLogEntry& entry = canvas.log().back();
     std::vector<CanvasChangeSpan> spans = entry.spans;
     if (spans.empty()) spans.push_back({entry.from, entry.to, entry.delta});
-    const std::string before = canvas.text(tx.path);
     // The same reading a view makes (docs/FOLDING.md): a marker inside a function is no region to either.
     const Outline regions = markerOutline(tx.path, before);
     const auto& claimState = stateOf(store);
@@ -657,14 +657,14 @@ TxResult applyWithinClaims(Canvas& canvas, const Transaction& tx, const Store& s
         std::string why = std::format("lines {}-{} of {} are not in a region {}/{} holds", span.from, span.to, tx.path, writer.ns, writer.writer);
         return refuse(std::move(why));
     }
-    const Outline after = markerOutline(tx.path, trial.text(tx.path));
+    const Outline after = markerOutline(tx.path, canvas.text(tx.path));
     const auto count = [](const auto& self, const std::vector<OutlineNode>& nodes) -> std::size_t {
         std::size_t n = 0;
         for (const OutlineNode& node : nodes) n += (node.kind == "region" ? 1 : 0) + self(self, node.children);
         return n;
     };
     if ((after.markerPartial && !regions.markerPartial) || count(count, after.nodes) < count(count, regions.nodes)) return refuse("the change breaks the region markers of " + tx.path);
-    canvas = std::move(trial);
+    trial.keep();
     return done;
 }
 

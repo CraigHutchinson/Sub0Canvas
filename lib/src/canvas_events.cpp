@@ -113,9 +113,14 @@ void adoptText(Canvas& canvas, const std::string& path, const std::string& text,
     if (canvas.text(path) == text) return;
     std::vector<CanvasOp> ops;
     for (const LineHunk& hunk : diffLines(canvas.text(path), text)) ops.push_back(opFor(hunk));
-    Canvas trial = canvas;
-    if (!ops.empty() && trial.apply({path, trial.revision(path), by, ops}).ok && trial.text(path) == text) canvas = std::move(trial);
-    else (void)canvas.replaceText(path, text, by);
+    {
+        CanvasTrial trial(canvas);
+        if (!ops.empty() && canvas.apply({path, canvas.revision(path), by, ops}).ok && canvas.text(path) == text) {
+            trial.keep();
+            return;
+        }
+    }
+    (void)canvas.replaceText(path, text, by);
 }
 
 namespace {

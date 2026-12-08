@@ -175,8 +175,78 @@ ModelCheck check(int cases, unsigned seed)
 
 }  // namespace
 
+/// The edit as lines say it: split, replace the spans from the bottom up, join, keep a missing final newline missing; CR where the neighbouring line has it.
+std::string editedByLines(const std::string& previous, const std::vector<CanvasOp>& ops)   // ops sorted, not overlapping, in range
+{
+    const auto original = sub0canvas::scan::splitLines(previous);   // line endings are read here, never from what another op wrote
+    auto lines = original;
+    const std::size_t count = original.size();
+    if (count > 1 && !previous.ends_with('\n') && original[count - 2].ends_with('\r') && !lines.back().ends_with('\r'))
+        lines.back() += '\r';   // the unterminated last line of a CRLF file; taken off again below if it stays last
+    for (auto op = ops.rbegin(); op != ops.rend(); ++op) {
+        const bool insert = op->kind == CanvasOp::Kind::insertAfter;
+        const std::size_t first = static_cast<std::size_t>(insert ? op->from : op->from - 1);
+        const std::size_t end = static_cast<std::size_t>(insert ? op->from : op->to);
+        const std::size_t nearby = first < count ? first : (first == 0 ? 0 : first - 1);
+        const bool crlf = nearby < count && (original[nearby].ends_with('\r') ||
+                          (nearby + 1 == count && !previous.ends_with('\n') && nearby != 0 && original[nearby - 1].ends_with('\r')));
+        auto with = sub0canvas::scan::splitLines(op->text);
+        for (auto& line : with) {
+            if (line.ends_with('\r')) line.pop_back();
+            if (crlf) line += '\r';
+        }
+        lines.erase(lines.begin() + static_cast<std::ptrdiff_t>(first), lines.begin() + static_cast<std::ptrdiff_t>(end));
+        lines.insert(lines.begin() + static_cast<std::ptrdiff_t>(first), with.begin(), with.end());
+    }
+    auto out = sub0canvas::scan::joinLines(lines);
+    if (!out.empty() && !previous.empty() && !previous.ends_with('\n')) {
+        out.pop_back();
+        if (out.ends_with('\r')) out.pop_back();
+    }
+    return out;
+}
+
+void checkEditsAgainstLines()
+{
+    std::uint32_t state = 20261208;
+    const auto pick = [&](std::uint32_t n) { state ^= state << 13; state ^= state >> 17; state ^= state << 5; return static_cast<int>(state % n); };
+    const char* const pieces[] = {"a", "", "  b", "c\r", "\r", "dd"};
+    const auto textOf = [&](int count, bool final) {
+        std::string out;
+        for (int i = 0; i < count; ++i) out += std::string(pieces[pick(6)]) + (i + 1 < count || final ? "\n" : "");
+        return out;
+    };
+    int differing = 0;
+    for (int run = 0; run < 20000; ++run) {
+        const std::string before = textOf(pick(6), pick(2) == 0);
+        const int count = static_cast<int>(sub0canvas::scan::splitLines(before).size());
+        std::vector<CanvasOp> ops;
+        for (int line = 0; line <= count && ops.size() < 3; ++line) {
+            const int what = pick(5);
+            if (what == 0) ops.push_back({CanvasOp::Kind::insertAfter, line, 0, {}, textOf(1 + pick(2), true)});
+            else if (what == 1 && line < count) {
+                const int to = std::min(count, line + 1 + pick(2));
+                ops.push_back({CanvasOp::Kind::replaceLines, line + 1, to, {}, textOf(pick(3), pick(2) == 0)});
+                line = to;
+            }
+        }
+        if (ops.empty()) continue;
+        Canvas canvas;
+        canvas.addFile("a.txt", before);
+        const TxResult done = canvas.apply({"a.txt", 1, "w", ops});
+        if (!done.ok || canvas.text("a.txt") != editedByLines(before, ops)) ++differing;
+    }
+    CHECK_EQ(differing, 0);
+
+    Canvas dos;   // a CRLF file stays CRLF: several insertions near an unterminated last line
+    dos.addFile("a.txt", "a\r\nb\r\nc");
+    CHECK(dos.apply({"a.txt", 1, "w", {{CanvasOp::Kind::insertAfter, 2, 0, {}, "x\n"}, {CanvasOp::Kind::insertAfter, 3, 0, {}, "y\n"}}}).ok);
+    CHECK_EQ(dos.text("a.txt"), std::string("a\r\nb\r\nx\r\nc\r\ny"));
+}
+
 int main()
 {
+    checkEditsAgainstLines();
     {   // rewind returns to a mark: later revisions, log entries and files are gone, marks nest, and the canvas goes on as before
         Canvas canvas;
         canvas.addFile("a.cpp", "a\nb\n");
