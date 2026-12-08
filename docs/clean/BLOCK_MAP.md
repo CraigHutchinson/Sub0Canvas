@@ -37,7 +37,7 @@ Written bottom-up, so a block cites only blocks above it. `Docs today` names the
 | B1 | **foundations**: hashing, JSON helpers, scanning, reply framing; the request/response envelope | `support`, `envelope` | [../BACKBONE.md](../BACKBONE.md) (envelope), `AGENTS.md` | small | not started |
 | B2 | [**layer item**](layer-item/README.md): the item (identity, number, anchors, state, tags, links, data), its JSON forms and the viewer's reading | `layers`; item types in `store`; item writers in `snapshot.cpp`; item reading in `src/model.js` | [../LAYERED_DOCUMENT.md](../LAYERED_DOCUMENT.md) | small | **captured** |
 | B3 | **block discovery**: finding the blocks of a file behind the provider seam, region markers, outline targets, declared and used names, and the identity setting (which blocks carry identity) | `blocks`, `treesitter/`, `app/document_config`, `app/names` | [block-discovery/](block-discovery/README.md) | medium | accepted |
-| B4 | **block identity**: stable ids across revisions, hunks, content ids, body store | `identity` | [../LAYERED_DOCUMENT.md](../LAYERED_DOCUMENT.md), [../SCALE.md](../SCALE.md), [../BLOCK_DISCOVERY.md](../BLOCK_DISCOVERY.md) | medium | not started |
+| B4 | [**block identity**](block-identity/README.md): stable ids across revisions and changed lines | `identity` | [block-identity/](block-identity/README.md) | medium | captured |
 | B5 | **canvas and replies**: the revisioned document, transactions, edits, skeletons, turn control | `replies` | [../CANVAS.md](../CANVAS.md), [../AGENT_REVIEW.md](../AGENT_REVIEW.md) | medium | not started |
 | B6 | **folding**: targets, detail levels, budget, annotations, region views; saved views | `folding`, `view_definition`, `src/saved-views.mjs`, `src/fold-lab*` | [../FOLDING.md](../FOLDING.md) (924 lines), [../VIEWS.md](../VIEWS.md) | large | not started |
 | B7 | **log and store**: the event envelope, the log seam, the store folded from events, inboxes, activity | `log`, `store` | [../BACKBONE.md](../BACKBONE.md) (756 lines) | large | not started |
@@ -85,7 +85,7 @@ Principle: **bottom-up so blocks cite blocks, small ones first to prove the temp
 | 1 | B2 layer item | smallest; every later block uses items; the pilot (B18) already assumed its vocabulary. **Done** |
 | 2 | B17 viewer shell and provider seam | the pilot depends on it; the front-door milestone is live; M3 benefits from the spec first |
 | 3 | B3 block discovery | feeds identity, folding and Sub0Squad's main use. **Done** |
-| 4 | B4 block identity | next layer up; the 319 B per block gap and the open migration fault are already known |
+| 4 | B4 block identity | next layer up. **Done** |
 | 5 | B5 canvas and replies | Sub0Squad's other main use |
 | 6 | B7 log and store, then B11 to B14 | the backbone; written after M1 is decided so they are not redone |
 
@@ -112,6 +112,7 @@ Marks as in section 1.
 | N10 | `support` | a grab bag: hash, JSON, scan (including block-name splitting) and reply framing (a replies rule) | split by concern, or accept as foundations (B1) and document each part |
 | N11 | `source` | three meanings: the document source seam, an item's `source` field (the adapter), and a source publication (a body of source text) | *document source* for the seam; keep the other two as named |
 | N12 | `history` | the per-scope revision index and block tables, while `history` is also a CLI command and per-block history | `revision_index` |
+| N13 | `textId` | a 64-bit hash in `BlockIndex::textId`, a git blob id in a snapshot's `textId` and `texts` (read) | `textKey` for the first (a public change: owner); the second is a content id |
 
 ## 6. Legacy, duplication and consolidation candidates
 
@@ -131,6 +132,8 @@ A register for **follow-up reviews**, not instructions. Each needs its own revie
 | D10 | same file name, two roles: `src/saved-views.mjs` (215 lines, the client) and `tools/saved-views.mjs` (661 lines, a local server) | `src/`, `tools/` | measured | rename by role; check for shared logic |
 | D11 | the native block table is read by C++ (`table_reader`), three Wasm decoders and JavaScript | `lib/src/read_native_block_table.cpp`, `wasm/` | read in MODULES section 3 and NATIVE_PROTOCOL | **parity by design**: keep, and keep the parity check; not debt |
 | D12 | `view.js` is over 2,000 lines in one file | `src/view.js` | measured | split (M3) |
+| D13 | the order a change's files are applied in (removals, then by growth) is written twice | `app/sub0canvas.cpp`, `lib/src/revision_index.cpp` | read | one library call ([block identity plan](block-identity/plan.md) P5) |
+| D14 | the coverage report sits in the block index and has nothing to do with ids | `lib/include/sub0canvas/block_index.hpp`, `lib/src/block_index.cpp` | read | move to the `blocks` module |
 
 ## 7. Changing this map
 

@@ -286,7 +286,16 @@ int snapshot(const Options& o)
         };
         for (const auto& path : removed) remove(path);
         auto changed = read(fetch);
-        for (const auto& path : fetch) {
+        // By growth, smallest first, so a function moved to another file is retired before the revive rule looks for it (as the history replay orders it).
+        const auto growth = [&](const std::string& path) {
+            const auto found = changed.find(path);
+            const std::size_t now = found == changed.end() ? 0 : found->second.size();
+            return static_cast<std::ptrdiff_t>(now) - static_cast<std::ptrdiff_t>(files.at(path).size());
+        };
+        std::vector<std::pair<std::ptrdiff_t, std::string>> ordered;
+        for (const auto& path : fetch) ordered.emplace_back(growth(path), path);
+        std::ranges::stable_sort(ordered, {}, [](const auto& item) { return item.first; });
+        for (const auto& path : ordered | std::views::values) {
             const auto found = changed.find(path);
             if (found == changed.end()) {
                 remove(path);

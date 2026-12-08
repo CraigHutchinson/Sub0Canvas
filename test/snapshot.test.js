@@ -274,3 +274,29 @@ test('a snapshot follows the identity policy each commit holds', { skip: !exe &&
         fs.rmSync(dir, { recursive: true, force: true });
     }
 });
+
+test('a function moved to a file read first keeps its id', { skip: !exe && 'sub0canvas is not built' }, () => {
+    const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'sub0canvas-moved-'));
+    try {
+        const git = (...args) => assert.equal(spawnSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args]).status, 0, args.join(' '));
+        const commit = (files, subject) => {
+            for (const [name, text] of Object.entries(files)) fs.writeFileSync(path.join(dir, name), text);
+            git('add', '-A');
+            git('commit', '-qm', subject);
+        };
+        const one = 'int one(int a)\n{\n    return a;\n}\n';
+        const keep = 'int keep(int a)\n{\n    return a + 1;\n}\n';
+        const moved = 'int moved(int q)\n{\n    int total = q * 7;\n    return total - q;\n}\n';
+        git('init', '-q');
+        commit({ 'a.cpp': one, 'b.cpp': keep + moved }, 'base');
+        commit({ 'a.cpp': one + moved, 'b.cpp': keep }, 'move');
+        const run = spawnSync(exe, ['snapshot', '--repo', dir, '--history', '2', '--', '.'], { encoding: 'utf8' });
+        assert.equal(run.status, 0, run.stderr);
+        const turns = JSON.parse(run.stdout).filter((e) => e.path.startsWith('layers/turn-')).map((e) => JSON.parse(e.text));
+        const id = (turn, file) => turn.blocks.find((b) => b.path === file && b.name === 'moved').id;
+        assert.equal(id(turns[1], 'a.cpp'), id(turns[0], 'b.cpp'));
+        assert.deepEqual(turns[1].events.map((e) => e.carry), ['retired', 'revived']);
+    } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
+});

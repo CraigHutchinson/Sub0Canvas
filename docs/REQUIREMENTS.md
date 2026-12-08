@@ -78,6 +78,8 @@ Status: living (2026-11-18). The catalogue the tests check. Use cases are in [US
 
 ### Block identity (R-ID)
 
+The promise, rule by rule, is the [block identity spec](clean/block-identity/spec.md): sections 2 and 3.
+
 | id | requirement | status | check |
 |---|---|---|---|
 | R-ID-1 | Every function-like block has an identity; a line resolves to the innermost block holding it; text outside every block resolves to none. | built | `test_doc_layers` |
@@ -88,7 +90,7 @@ Status: living (2026-11-18). The catalogue the tests check. Use cases are in [US
 | R-ID-6 | A merge sends the merged identity to the survivor, and the survivor's history includes the merged block's. | built | `test_doc_layers` |
 | R-ID-7 | A deleted block's items are orphans, and every rendering says the function no longer exists. | built | `test_doc_layers` |
 | R-ID-8 | A block written again gets its identity back (`revived`). | built | `test_doc_layers` |
-| R-ID-9 | A block moved to another file keeps its identity there. | built | `test_doc_layers` |
+| R-ID-9 | A block moved to another file keeps its identity there (when the old file is updated first: [spec](clean/block-identity/spec.md) S14). | built | `test_doc_layers` |
 | R-ID-10 | Indentation-based languages get identities by the same rules. | built (Python) | `test_doc_layers` |
 | R-ID-11 | Identities are opaque: consumers compare them and never derive meaning from their spelling. | built (as a test rule) | the driver; `test_attempt_replay` maps ids one to one rather than comparing spellings |
 

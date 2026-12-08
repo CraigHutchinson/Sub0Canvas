@@ -2,7 +2,7 @@
 
 Copy the directory `views-and-extensions/` as a model; keep the file names and the order of sections. Replace the content, not the shape.
 
-**README.md**: one paragraph of purpose; a status line (*specified*, *built*, *planned* counts); a table of the other five files; the code and test paths the block owns.
+**README.md**: one paragraph of purpose; a rules line (*specified*, *built*, *planned* counts); a table of the other five files; the code and test paths the block owns; a **Known issues** section ([WORKFLOW.md](WORKFLOW.md) 1.2).
 
 **spec.md**: normative. Numbered rules (`S1`, `S2`, ...) so a test or review can cite one. Each rule carries a mark: `[specified]`, `[built: <test>]` or `[planned]`.
 Sections: vocabulary, data forms, behaviour, limits and budgets, errors and refusals, compatibility. No rationale.

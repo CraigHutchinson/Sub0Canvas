@@ -46,7 +46,7 @@ operation. A new block takes, in order:
 1. the id of an unmatched old block of the same file with the **same signature and name**;
 2. the id of the old block with the **same name**, when that name is unique on both sides (a changed signature: `resigned`);
 3. the id of the old block with the **most similar body** (token Jaccard >= 0.5; a rename);
-4. a **retired** id from any file with the same signature or a near-identical body (Jaccard >= 0.8): a block deleted and written again, or moved to another
+4. a **retired** id from any file with the same signature and name, or a near-identical body (Jaccard >= 0.8): a block deleted and written again, or moved to another
    file (`revived`);
 5. otherwise a new id (`added`).
 

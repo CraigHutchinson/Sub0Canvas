@@ -125,6 +125,11 @@ int main()
         CHECK(index.outlinerReconciliations().back().unplaced == std::vector<std::string>{second});
         CHECK(index.unplaced(second) && !index.resolve(second));
         CHECK(!index.unplaced(index.blocks(path).at(0)->id));
+        // Held only while its declaration is written: deleting the code retires it, as it does an id the identity policy holds.
+        index.setTurn(3);
+        index.update(path, "first()\n\nthird()\n");
+        CHECK(!index.unplaced(second));
+        CHECK(std::ranges::any_of(index.events(), [&](const BlockEvent& e) { return e.id == second && e.carry == Carry::retired && e.turn == 3; }));
     }
     CorpusSpec spec;
     spec.seed = 5;
