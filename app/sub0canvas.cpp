@@ -16,6 +16,7 @@
 
 #include "cli_util.hpp"
 #include "git_source.hpp"
+#include "worktree_tip.hpp"
 #include "temp_file.hpp"
 #include "json_util.hpp"
 #include "scan.hpp"
@@ -133,16 +134,15 @@ std::map<std::string, std::string> readWorktree(const Options& o, const std::fil
     return out;
 }
 
-/// The paths the worktree changes against HEAD, untracked files as additions, narrowed to those a snapshot can show.
-std::vector<PathChange> worktreeChanges(const Options& o)
+/// The worktree's changes under the pathspec, narrowed to those a snapshot can show.
+std::vector<PathChange> uncommittedChanges(const Options& o, const std::string& top)
 {
-    auto changes = gitplumbing::parseNameStatus(git(o, std::format("diff --name-status -z --no-renames HEAD{}", pathspecArgs(o))));
-    if (!changes) fail(changes.error());
-    const std::string untracked = git(o, std::format("ls-files --others --exclude-standard --full-name -z{}", pathspecArgs(o)));
-    for (const auto part : std::views::split(untracked, '\0'))
-        if (!part.empty()) changes->push_back({ChangeKind::added, std::string(part.begin(), part.end()), {}});
-    std::erase_if(*changes, [](const auto& change) { return !isSupportedPath(change.path); });
-    return std::move(*changes);
+    const auto changed = app::worktreeChanges(o.repo, top, pathspecArgs(o));
+    if (!changed) fail("git status failed");
+    std::vector<PathChange> out;
+    for (const auto& [path, kind] : *changed)
+        if (isSupportedPath(path)) out.push_back({kind, path, {}, 0});
+    return out;
 }
 
 /// What a merge brought in: the title its message carries (a forge puts the pull request's there), else the subject of the commit it merged.
@@ -182,10 +182,10 @@ int snapshot(const Options& o)
     std::vector<PathChange> uncommitted;
     std::filesystem::path top;
     if (o.worktree) {
-        uncommitted = worktreeChanges(o);
         const auto toplevel = lines(git(o, "rev-parse --show-toplevel"));
         if (toplevel.empty()) fail("--worktree needs a repository with a worktree");
         top = std::u8string(toplevel.front().begin(), toplevel.front().end());
+        uncommitted = uncommittedChanges(o, toplevel.front());
     }
     const std::size_t committed = revs.size();
     if (!uncommitted.empty()) {

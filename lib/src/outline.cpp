@@ -1080,7 +1080,8 @@ std::string blockReference(std::string_view path, std::string_view target, int f
     out += first == last ? std::format(" (line {}", first) : std::format(" (lines {}-{}", first, last);
     const bool objectId = (revision.size() == 40 || revision.size() == 64) &&
                           std::ranges::all_of(revision, [](unsigned char c) { return std::isxdigit(c) != 0; });
-    if (!revision.empty()) out += std::format(", rev {}", objectId ? revision.substr(0, 12) : revision);
+    // `worktree` is no revision to name: what it holds is committed nowhere.
+    if (!revision.empty() && revision != "worktree") out += std::format(", rev {}", objectId ? revision.substr(0, 12) : revision);
     return out + ")";
 }
 

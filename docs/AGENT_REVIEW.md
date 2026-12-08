@@ -60,17 +60,18 @@ The handler is built with the **actor** it acts as (`person/<name>`, `agent/<nam
 * **Item numbers are display only**: a late event from another writer can renumber a layer, so every command addresses items by key.
 * **Anchors** (R-AUTH-3): a `SourceAnchor` (anchor.hpp: path, revision, quote with context, block id) is kept whole in `ItemInput.data` under `anchor`; the item's
   `anchors` holds the matching `Anchor{blockId, path, line}` so `paths` and `blocks` subscriptions match it. A line number is never the only address. The command line
-  builds the anchor from `path:line` with `makeLineAnchor` at `HEAD`, takes the block id from the revision index, and refuses a path with uncommitted changes (the
-  worktree revision is not built yet, V0).
+  builds the anchor from `path:line` with `makeLineAnchor` at `HEAD`, takes the block id from the revision index, and refuses a path with uncommitted changes (an
+  anchor names a commit, and no commit holds those lines).
 
 **As built:** `Store::putItem`; keys are `rv-` and the first 12 hex digits of that content id (short enough to retype; a clash within one document is not
 expected, and a request's `key` overrides it). The command line takes the anchor's block id from a revision index of the file at `HEAD`, so a `blocks`
 subscription matches; that replay took about 0.15 s on this repository's files with up to 57 commits (2026-12-07, Linux, GCC 15). A round on a clone of
 this repository (comment, inbox, edit and commit, reply, state, acknowledge) worked. Its one finding, that `inbox` and `list` reported the line the anchor was
-made at, is fixed: on the command line both place each anchor at `HEAD` through the shared resolver (`ReviewCommands::placeWith`). `at` and the summary
+made at, is fixed: on the command line both place each anchor in the [worktree](GIT_SOURCE.md#the-worktree-view) (`HEAD` where there is none) through
+the shared resolver (`ReviewCommands::placeWith`). `at` and the summary
 line move with the text (`(text gone)` when nothing of it is left, with the made line), a detailed item adds the resolution as `placement`
 ([resolver.hpp](../lib/include/sub0canvas/resolver.hpp)), and `anchor` stays as made. Placement replays each anchored file once per command, so a page
-that spans many files costs that much per file; it reads commits only, not the working tree.
+that spans many files costs that much per file.
 
 ## 4. Writers
 

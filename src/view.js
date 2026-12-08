@@ -146,8 +146,8 @@ function mountCanvasViewer(host, options = {}) {
             pending: new Map(), failed: new Map(), folds: new Map(), message: 'Opening the repository…' };
         render();
         repoOpening = (async () => {
-            const { revisionId } = await source.open({ signal: lifetime.signal });
-            const doc = M.lazyDoc(revisionId.slice(0, 12), revisionId);
+            const { revisionId, at } = await source.open({ signal: lifetime.signal });
+            const doc = M.lazyDoc(revisionId.slice(0, 12), revisionId, { worktree: Boolean(at?.worktree) });
             M.addFolder(doc, '', await mine.reader.folder(''));
             if (repo !== mine) return;
             state.docs = [doc];
@@ -1438,8 +1438,8 @@ function mountCanvasViewer(host, options = {}) {
         const turns = state.doc.turnNumbers;
         const i = turns.indexOf(state.turn);
         if (state.doc.lazy) {
-            const { revisionId } = state.doc.lazy;
-            put(part('turns'), h('span', { class: 'muted', title: revisionId }, `commit ${revisionId.slice(0, 12)}`));
+            const { revisionId, worktree } = state.doc.lazy;
+            put(part('turns'), h('span', { class: 'muted', title: revisionId }, `${worktree ? 'working tree on' : 'commit'} ${revisionId.slice(0, 12)}`));
             return;
         }
         put(part('turns'),

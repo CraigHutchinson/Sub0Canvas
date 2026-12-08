@@ -73,7 +73,12 @@ int main(int argc, char** argv)
     // what a view cannot be opened on
     CHECK_HAS(ask(R"({"schema":"session-1","op":"view.open","session":"s1","repo":"elsewhere"})"), R"("code":"not-found","field":"repo")");
     CHECK_HAS(ask(R"({"schema":"session-1","op":"view.open","session":"s1","repo":"self","pin":"no-such"})"), R"("code":"not-available","field":"pin")");
-    CHECK_HAS(ask(R"({"schema":"session-1","op":"view.open","session":"s1","repo":"self","pin":"worktree"})"), R"("code":"not-available","field":"pin")");
+    {   // the working tree is a pin like any other
+        io::ServeHost live({.repos = {{"self", repo.path()}}});
+        (void)live.handle(R"({"schema":"session-1","op":"open"})");
+        CHECK_HAS(live.handle(R"({"schema":"session-1","op":"view.open","session":"s1","repo":"self","pin":"worktree"})"),
+                  std::format(R"("at":{{"revisionId":"{}","worktree":true}},"view":"v1")", head));
+    }
     CHECK_HAS(ask(R"({"schema":"session-1","op":"view.open","session":"s1","repo":"self","backend":"other"})"), R"("code":"bad-request","field":"backend")");
 
     // the view used least recently makes room, then the session used least recently

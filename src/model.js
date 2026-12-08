@@ -262,13 +262,13 @@
     // ---- a document read on demand ------------------------------------------------------------------------------------------------------------------
 
     /**
-     * A pinned repository as a document of one turn that starts empty: folders and texts are added as they are read (docs/QUERY.md section 10). It has no
+     * A repository (a commit, or with `worktree` the working tree on it) as a document of one turn that starts empty: folders and texts are added as they are read (docs/QUERY.md section 10). It has no
      * layers and no history, and its files carry no `revision` number.
      */
-    function lazyDoc(name, revisionId) {
+    function lazyDoc(name, revisionId, { worktree = false } = {}) {
         const turn = { turn: 0, files: {}, blocks: [], retired: [], events: [], layers: {}, layerMeta: {} };
         const doc = { name, turns: [turn], turnNumbers: [0], log: [], layerMeta: {}, policies: {}, events: [], revisions: {}, paths: [],
-            lazy: { revisionId, folders: new Map() } };
+            lazy: { revisionId, worktree, folders: new Map() } };
         doc.index = buildIndex(doc);
         return doc;
     }

@@ -4,6 +4,7 @@
 #include "cli_util.hpp"
 #include "git_ref_document.hpp"
 #include "git_source.hpp"
+#include "worktree_tip.hpp"
 
 #include "json_util.hpp"
 
@@ -169,22 +170,23 @@ void print(const std::string& response)
     std::fflush(stdout);
 }
 
-/// Places anchors at `HEAD`: one replay of each anchored file's history, shared by the anchors in it. Nothing is read until an anchor is asked about.
-class HeadPlacer
+/// Places anchors against what the reader has open: the working tree on its `HEAD` (`WorktreeTip`), or `HEAD` itself where there is none (a bare
+/// repository). One replay of each anchored file's history, shared by the anchors in it. Nothing is read until an anchor is asked about.
+class TipPlacer
 {
 public:
-    explicit HeadPlacer(std::string repo) : repo_(std::move(repo)) {}
+    explicit TipPlacer(std::string repo) : repo_(std::move(repo)) {}
 
     std::optional<Resolution> operator()(const SourceAnchor& anchor)
     {
         if (!source_) {
-            // Anchor paths are from the root; a bare repository has no working tree to find it from, and needs none.
-            const auto top = runGit(repo_, "rev-parse --show-toplevel");
-            source_.emplace(top ? trimmedRight(*top) : repo_);
+            tip_ = WorktreeTip::open(repo_);
+            if (!tip_) bare_.emplace(repo_);
+            source_ = tip_ ? static_cast<const DocumentSource*>(tip_.get()) : &*bare_;
             index_.emplace(*source_);
         }
         auto& file = files_[anchor.path];
-        if (!file) file = std::make_unique<File>(*index_, *source_, anchor.path);
+        if (!file) file = std::make_unique<File>(*index_, *source_, anchor.path, tip_ ? std::string(kWorktreeRevision) : std::string("HEAD"));
         Resolution now = file->resolver.resolve(anchor);
         if (now.reason == Reason::textUnavailable) return {};
         return now;
@@ -193,12 +195,17 @@ public:
 private:
     struct File
     {
-        File(RevisionIndex& index, const GitSource& source, const std::string& path) : document(index, source, {path}, "HEAD"), resolver(document) {}
+        File(RevisionIndex& index, const DocumentSource& source, const std::string& path, const std::string& revision)
+            : document(index, source, {path}, revision), resolver(document)
+        {
+        }
         HistoryDocument document;
         AnchorResolver resolver;
     };
     std::string repo_;
-    std::optional<GitSource> source_;
+    std::unique_ptr<WorktreeTip> tip_;
+    std::optional<GitSource> bare_;
+    const DocumentSource* source_ = nullptr;
     std::optional<RevisionIndex> index_;
     std::map<std::string, std::unique_ptr<File>> files_;
 };
@@ -230,7 +237,7 @@ int run(const std::string& request, const Common& common, std::string* answer = 
     Store store(std::move(options));
     store.merge(std::move(*events));
     ReviewCommands commands(store, common.actor);
-    HeadPlacer placer(common.repo);
+    TipPlacer placer(common.repo);
     commands.placeWith(std::ref(placer));
     const std::string response = commands.handle(request);
     if (!batch.events().empty()) {

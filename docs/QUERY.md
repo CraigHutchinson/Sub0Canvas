@@ -306,7 +306,8 @@ and render a page is V1a-page's to measure against K0.
 ## 10. The Git-backed source
 
 Status: decided (2026-12-07, [VC4](sessions/viewer-consolidation.md)). The pinned Git browse session answers `query-1` from a repository without loading
-it: one commit per session, resolved when the transport opens it. It differs from the in-memory document only where reading less demands it.
+it: one pin per view, a commit resolved when the view opens or the [worktree](GIT_SOURCE.md#the-worktree-view). It differs from the in-memory document
+only where reading less demands it. The table says what a commit's view answers.
 
 | | answer |
 |---|---|
@@ -329,7 +330,7 @@ with, and a client names one, never a path. The local server passes it the repos
 | `session-1` | request | answer |
 |---|---|---|
 | `open` | | `session`, `repos` (the names) |
-| `view.open` | `session`, `repo`, `pin` (a revision, default `HEAD`), `backend` (`cli`, the default, or `libgit2`) | `at`, `view`, `info` (the view's `info` answer). `not-found` for an unknown repository, `not-available` when it cannot be read at that pin |
+| `view.open` | `session`, `repo`, `pin` (a revision, default `HEAD`, or `worktree`), `backend` (`cli`, the default, or `libgit2`) | `at`, `view`, `info` (the view's `info` answer). `not-found` for an unknown repository, `not-available` when it cannot be read at that pin |
 | `view.close` | `session`, `view` | |
 | `close` | `session` | its views close with it |
 | `fold` | `request`: one folding request ([FOLDING.md](FOLDING.md)) | `result`. Reads and writes no files; needs no session |
