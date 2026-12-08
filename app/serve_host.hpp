@@ -7,6 +7,7 @@
 #include "browse_query.hpp"
 #include "catalog_host.hpp"
 #include "document_editor.hpp"
+#include "review_host.hpp"
 #include "event_provider.hpp"
 
 #include "sub0canvas/presence.hpp"
@@ -86,6 +87,7 @@ private:
     std::list<std::string> sessions_;   ///< most recently used first
     std::list<View> views_;             ///< most recently used first
     std::map<std::string, PresenceTable> presence_;   ///< by repository directory
+    std::map<std::string, app::ClaimReader> claims_;  ///< by repository directory
     std::uint64_t nextSession_ = 1, nextView_ = 1;
 };
 

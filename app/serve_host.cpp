@@ -237,7 +237,10 @@ std::string ServeHost::presenceRequest(const Request& r)
         if (path.empty()) table.withdraw(r.session);
         else w.kv("expires", static_cast<std::int64_t>(table.put(r.session, {{{}, options_.actor}, path, static_cast<int>(r.from), static_cast<int>(r.to)}, r.ttl, at)));
     } else {
-        const auto claims = app::liveClaimsOf({view->repo, options_.document, options_.actor, false, options_.clock}, at);
+        auto reader = claims_.find(view->repo);
+        if (reader == claims_.end())
+            reader = claims_.emplace(view->repo, app::ClaimReader({view->repo, options_.document, options_.actor, false, options_.clock})).first;
+        const auto claims = reader->second.live(at);
         if (!claims) throw Failure{"not-available", "", claims.error()};
         w.key("peers").beginArray();
         for (const PresenceEntry& entry : table.others(r.session, at)) {

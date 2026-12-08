@@ -150,17 +150,35 @@ std::expected<std::string, std::string> lineAnchor(const std::string& repo, cons
     return sourceAnchorJson(anchor);
 }
 
-std::expected<std::vector<Claim>, std::string> liveClaimsOf(const ReviewHost& host, Instant now)
+struct ClaimReader::Read
 {
-    auto document = GitRefDocument::open(host.repo, host.document);
+    GitRefDocument document;
+    Store store;
+};
+
+ClaimReader::ClaimReader(ReviewHost host) : host_(std::move(host)) {}
+ClaimReader::ClaimReader(ClaimReader&&) noexcept = default;
+ClaimReader& ClaimReader::operator=(ClaimReader&&) noexcept = default;
+ClaimReader::~ClaimReader() = default;
+
+std::expected<std::vector<Claim>, std::string> ClaimReader::live(Instant now)
+{
+    if (read_) {
+        if (auto news = read_->document.refresh()) {
+            read_->store.merge(std::move(*news));
+            return liveClaims(read_->store, now);
+        }
+        read_.reset();
+    }
+    auto document = GitRefDocument::open(host_.repo, host_.document);
     if (!document) return std::unexpected(document.error());
     auto events = document->replay();
     if (!events) return std::unexpected(events.error());
     StoreOptions options;
     (void)registerClaimReducers(options.registry);
-    Store store(std::move(options));
-    store.merge(std::move(*events));
-    return liveClaims(store, now);
+    read_.reset(new Read{std::move(*document), Store(std::move(options))});
+    read_->store.merge(std::move(*events));
+    return liveClaims(read_->store, now);
 }
 
 }  // namespace sub0canvas::app

@@ -96,17 +96,8 @@ void removeLeftovers(const fs::path& file, std::string_view text)
 std::expected<std::string, CommandRefusal> listedText(const WorktreeTip& tip, const std::string& path)
 {
     if (path.empty() || !io::BrowseSession::validPath(path)) return refuse("bad-request", "path", "a file path from the repository's root");
-    std::size_t from = 0;
-    for (;;) {
-        const std::size_t slash = path.find('/', from);
-        const std::string folder = from == 0 ? std::string{} : path.substr(0, from - 1);
-        const std::string name = path.substr(from, slash == std::string::npos ? std::string::npos : slash - from);
-        const auto listed = tip.children(folder);
-        const bool there = listed && std::ranges::any_of(*listed, [&](const GitEntry& e) { return e.name == name && e.folder == (slash != std::string::npos); });
-        if (!there) return refuse("not-found", "path", std::format("the working tree has no file {}", path));
-        if (slash == std::string::npos) break;
-        from = slash + 1;
-    }
+    const auto listed = tip.entry(path);
+    if (!listed || listed->folder) return refuse("not-found", "path", std::format("the working tree has no file {}", path));
     std::error_code error;
     if (fs::file_size(utf8Path(tip.root()) / utf8Path(path), error) > io::BrowseSession::kMaxFileBytes && !error)
         return refuse("not-editable", "path", "too large to edit here");
@@ -247,7 +238,7 @@ std::expected<EditAnswer, CommandRefusal> DocumentEditor::edit(CommandGate& gate
         answer.written = holds(utf8Path(tip->root()) / utf8Path(path), textId);
         return answer;
     }
-    if (!tip->refresh()) return unavailable("the working tree cannot be read");
+    if (!tip->refresh(wanted.path)) return unavailable("the working tree cannot be read");
     const fs::path file = utf8Path(tip->root()) / utf8Path(wanted.path);
     const std::string stamp = stampOf(file);   // before the read: a write in between is then not taken for the text read
     const auto now = listedText(*tip, wanted.path);
