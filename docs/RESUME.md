@@ -18,7 +18,7 @@ Released: **v0.5.0**. Sub0Squad builds from `main` while both are in development
 | store-backed layers in snapshots, queries and scoped live/archive/replay, typed backlinks, and viewer layer metadata and links | [LAYERED_DOCUMENT.md](LAYERED_DOCUMENT.md), [scoped layer cuts](QUERY.md#scoped-document-layers) |
 | semantic link receipts, policy audits and bounded link-health reads | [BACKBONE.md](BACKBONE.md#link-receipts-and-policy), [QUERY.md](QUERY.md) |
 | views and sessions: pinned and tip workers, four refresh forms, containment | [VIEWS.md](VIEWS.md) section 8 |
-| the one Web viewer: layered documents, a repository read on demand, followed, pinned and replayed event sources, a mountable shell, interactive demo | [VIEWER.md](VIEWER.md), [README.md](../README.md#web-viewer-for-layered-documents), [K0.md](K0.md) |
+| the one Web viewer: layered documents, a repository read on demand, followed, pinned and replayed event sources, a mountable shell, interactive demo | [VIEWER.md](VIEWER.md), [provider seam](clean/provider-seam/README.md), [README.md](../README.md#web-viewer-for-layered-documents), [K0.md](K0.md) |
 | one server, `sub0canvas serve`: browsing, folding, events, a confirmed edit of the working tree, presence and peers | [QUERY.md](QUERY.md#the-server-and-its-sessions) |
 | the saved-view catalog: owned, versioned definitions with readers, in the C++ store | [VIEWS.md](VIEWS.md#9-saved-definitions-composition-and-catalog-review) |
 | scope capture, sealing, archives and offline replay | [sessions/capture-and-lifetime.md](sessions/capture-and-lifetime.md), [QUERY.md](QUERY.md#offline-archive-replay) |

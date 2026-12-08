@@ -28,7 +28,7 @@
     return {
         /** `fetch`, with the token on a request to this page's own origin. */
         fetch(input, init = {}) {
-            if (!token || new URL(input, root.location.href).origin !== root.location.origin) return root.fetch(input, init);
+            if (!token || new URL(input?.url ?? input, root.location.href).origin !== root.location.origin) return root.fetch(input, init);
             const headers = new root.Headers(init.headers);
             headers.set('x-sub0canvas-token', token);
             return root.fetch(input, { ...init, headers });
