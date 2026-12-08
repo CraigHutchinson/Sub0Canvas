@@ -80,8 +80,9 @@ neither this repository's runner nor Sub0Platform's offers yet.
 
 ## Level against journey
 
-Readings of every `Sub0Canvas_Bench` row on this host, one run each. **Open** marks a cell the pass has not answered. No profile was taken:
-`perf_event_paranoid` is 4 here, so the code level rests on ratios alone. The viewer in a browser is not timed: K0 needs a Chromium and none is installed.
+Readings of every `Sub0Canvas_Bench` row on this host, one run each. **Open** marks a cell the pass has not answered. `perf` cannot sample here
+(`perf_event_paranoid` is 4), so the code level comes from a `-pg` build and `gprof`, whose samples include each run's fixtures: only a workload far larger
+than them can be read. The viewer in a browser is not timed: K0 needs a Chromium and none is installed.
 
 | journey | level | finding, or what was looked at |
 |---|---|---|
@@ -89,27 +90,27 @@ Readings of every `Sub0Canvas_Bench` row on this host, one run each. **Open** ma
 | browse | system | a git process per question, about 100 times a reader kept running (next target) |
 | browse | file or class | **Open**: `serve` answers one request at a time, not measured under two callers |
 | browse | function | outlining is 1.2 times the parse; one walk for both outlines would save about 5% (left for pass 2) |
-| browse | code | **Open** |
+| browse | code | the grammar's lexer (`ts_lex`, `ts_lex_keywords`) is 31% of a served file; grammars are already built `-O3` |
 | fold | helicopter | every fold view parses again: planning 1e5 pinned lines is 489 ms, the parse alone 338 ms |
 | fold | system | no boundary is crossed in the library; **Open** for the browser's rendering |
 | fold | file or class | **Open**: a stack of 64 saved layers takes 4.7 ms and has no reference |
 | fold | function | reading markers is 2.2 ms of a 480 ms region view: nothing found |
-| fold | code | **Open** |
+| fold | code | the lexer is 41% of planning a fold view, tree walking about 10%; none of this project's functions shows above 2% |
 | edit | helicopter | the whole canvas was copied for each reply (fixed, section 1) |
 | edit | system | a working-tree request asked git about the whole tree (fixed, section 2) |
 | edit | file or class | `apply` finds every line of the file before the edit, 14 times a copy of it (pass 2) |
 | edit | function | the stream guard splits the whole reply again at every chunk, so a reply costs the square of its length (pass 2) |
-| edit | code | **Open** |
+| edit | code | **Open**: an applied edit is too small beside the fixtures to profile this way |
 | follow a run | helicopter | each poll replayed the review log (fixed, section 2) |
 | follow a run | system | polled once a second; pushing waits for Fabric W4 |
 | follow a run | file or class | a store poll is 1 us and a session refresh 114 us: nothing found |
 | follow a run | function | checking 1e3 targets against 1e5 claims is 410 us: nothing found |
-| follow a run | code | **Open** |
+| follow a run | code | **Open**: the same |
 | replay a cut | helicopter | 200 commits over 2e4 lines take 1.1 s, a parse of each changed file at each commit; `at()` from a checkpoint is 128 ms |
 | replay a cut | system | texts come in one `cat-file` batch (asserted by the history test): nothing found |
 | replay a cut | file or class | **Open**: the cost of copying a checkpoint is not separated from the replay |
 | replay a cut | function | replaying an event is 1 us (store, session) and a claim 2.9 us: no reference row yet |
-| replay a cut | code | **Open** |
+| replay a cut | code | the lexer is 37% of replaying 200 commits; comparing block bodies (`tokensOfBlock`) 3%, the largest of this project's own |
 
 Parsing is the largest cost in three of the five journeys (browse, fold, replay). Pass 2's system question is therefore whether to parse less: keep trees
 for unchanged text, or re-parse incrementally from the edit.
