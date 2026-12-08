@@ -11,6 +11,8 @@
 #include "sub0canvas/outline.hpp"
 
 #include <algorithm>
+#include <limits>
+#include <optional>
 #include <span>
 #include <cctype>
 #include <cstdlib>
@@ -144,6 +146,43 @@ int namespaceEnd(const std::vector<OutlineNode>& nodes, const std::vector<std::s
     return otherwise;
 }
 
+/// The lines of a text as `scan::splitViews` gives them, found only as far as they are asked for: an edit near the top of a long file reads no further.
+class Lines
+{
+public:
+    explicit Lines(std::string_view text) : text_(text) {}
+    /// Whether there is a line `line`, counted from 0.
+    [[nodiscard]] bool has(std::size_t line)
+    {
+        while (starts_.size() <= line) {
+            const std::size_t newline = text_.find('\n', starts_.back());
+            if (newline == text_.npos || newline + 1 >= text_.size()) return false;
+            starts_.push_back(newline + 1);
+        }
+        return !text_.empty();
+    }
+    /// How many there are, which reads the whole text.
+    [[nodiscard]] int count()
+    {
+        std::size_t line = starts_.size();
+        while (has(line)) ++line;
+        return text_.empty() ? 0 : static_cast<int>(starts_.size());
+    }
+    /// Where line `line` begins; the text's end when there is none.
+    [[nodiscard]] std::size_t start(std::size_t line) { return has(line) ? starts_[line] : text_.size(); }
+    /// The line, which there must be, without its newline.
+    [[nodiscard]] std::string_view operator[](std::size_t line)
+    {
+        const std::size_t from = start(line);
+        const std::size_t end = text_.find('\n', from);
+        return text_.substr(from, (end == text_.npos ? text_.size() : end) - from);
+    }
+
+private:
+    std::string_view text_;
+    std::vector<std::size_t> starts_{0};
+};
+
 }  // namespace
 
 TxResult Canvas::apply(const Transaction& tx)
@@ -159,8 +198,9 @@ TxResult Canvas::apply(const Transaction& tx)
 
     // 1. Resolve every operation to a span in the numbering of the BASE revision.
     const std::string& baseText = file.revisions[static_cast<std::size_t>(tx.baseRevision) - 1];
-    const auto baseLines = scan::splitViews(baseText);
-    const int baseCount = static_cast<int>(baseLines.size());
+    Lines baseLines(baseText);
+    // Whether the base has a line, counted from 1. The count itself is asked for only by a refusal and by what appends to the file.
+    const auto inBase = [&](int line) { return baseLines.has(static_cast<std::size_t>(line) - 1); };
     std::vector<Span> spans;
     for (const auto& op : tx.ops) {
         Span s;
@@ -191,7 +231,8 @@ TxResult Canvas::apply(const Transaction& tx)
                 // A function the file does not have yet is ADDED (SYMBOL means replace or create): in C++ before the line that closes the namespace the file
                 // ends with, else at the end of the file, after a blank line. Refused, a worker that needed a helper had no simple way to write it (10
                 // refusals in the 35B runs of 2026-11-17).
-                const int at = outline.language == "cpp" ? namespaceEnd(outline.nodes, baseLines, baseCount + 1) : baseCount + 1;
+                const int baseCount = baseLines.count();
+                const int at = outline.language == "cpp" ? namespaceEnd(outline.nodes, scan::splitViews(baseText), baseCount + 1) : baseCount + 1;
                 s.from = at; s.to = at - 1; s.insert = true;
                 s.repl = splitLines(op.text);
                 const bool blankBefore = at > 1 && trimmedEmpty(baseLines[static_cast<std::size_t>(at) - 2]);
@@ -201,10 +242,10 @@ TxResult Canvas::apply(const Transaction& tx)
                 continue;
             }
         } else if (op.kind == CanvasOp::Kind::insertAfter) {
-            if (op.from < 0 || op.from > baseCount) { r.error = "insert after line " + std::to_string(op.from) + ": the file has " + std::to_string(baseCount) + " lines"; return r; }
+            if (op.from < 0 || (op.from > 0 && !inBase(op.from))) { r.error = "insert after line " + std::to_string(op.from) + ": the file has " + std::to_string(baseLines.count()) + " lines"; return r; }
             s.from = op.from + 1; s.to = op.from; s.insert = true;
         } else {
-            if (op.from < 1 || op.to < op.from || op.to > baseCount) { r.error = "lines " + std::to_string(op.from) + "-" + std::to_string(op.to) + ": the file has " + std::to_string(baseCount) + " lines"; return r; }
+            if (op.from < 1 || op.to < op.from || !inBase(op.to)) { r.error = "lines " + std::to_string(op.from) + "-" + std::to_string(op.to) + ": the file has " + std::to_string(baseLines.count()) + " lines"; return r; }
             s.from = op.from; s.to = op.to;
         }
         s.repl = splitLines(op.text);
@@ -230,7 +271,8 @@ TxResult Canvas::apply(const Transaction& tx)
         }
         spans.push_back(std::move(s));
     }
-    std::ranges::stable_sort(spans, [](const Span& a, const Span& b) { return a.from < b.from || (a.from == b.from && a.to < b.to); });   // stable: two insertions after the same line keep the order they were given in
+    if (spans.size() > 1)   // stable: two insertions after the same line keep the order they were given in (and one edit needs no buffer for it)
+        std::ranges::stable_sort(spans, [](const Span& a, const Span& b) { return a.from < b.from || (a.from == b.from && a.to < b.to); });
     for (std::size_t i = 1; i < spans.size(); ++i)
         if (spans[i].from <= spans[i - 1].to) { r.error = "two operations overlap at line " + std::to_string(spans[i].from); return r; }
 
@@ -256,24 +298,24 @@ TxResult Canvas::apply(const Transaction& tx)
     // 3. Splice the current text, all or nothing: what lies between the spans is copied in one piece, and only the new lines are handled one at a time.
     // A new line ends as the current text does at its place, whatever else the transaction changes.
     const std::string& previous = file.revisions.back();
-    const std::vector<std::string_view> rebased = tx.baseRevision == current ? std::vector<std::string_view>{} : scan::splitViews(previous);
-    const auto& lines = tx.baseRevision == current ? baseLines : rebased;
-    const int curCount = static_cast<int>(lines.size());
-    int firstLine = curCount + 1, lastLine = 0, delta = 0;
+    std::optional<Lines> rebased;
+    if (tx.baseRevision != current) rebased.emplace(previous);
+    Lines& lines = rebased ? *rebased : baseLines;
+    int firstLine = std::numeric_limits<int>::max(), lastLine = 0, delta = 0;
     std::size_t added = 0;
     for (const Span& span : spans) {
-        if (span.from < 1 || span.to > curCount || span.to < span.from - 1) { r.error = "internal: the rebased span is outside the file"; return r; }
+        if (span.from < 1 || (span.to > 0 && !lines.has(static_cast<std::size_t>(span.to) - 1)) || span.to < span.from - 1) { r.error = "internal: the rebased span is outside the file"; return r; }
         for (const std::string& line : span.repl) added += line.size() + 2;
     }
-    const auto startOf = [&](std::size_t line) { return line < lines.size() ? static_cast<std::size_t>(lines[line].data() - previous.data()) : previous.size(); };
+    const auto startOf = [&](std::size_t line) { return lines.start(line); };
     std::string updated;
     updated.reserve(previous.size() + added);
     std::size_t done = 0;   // lines of `previous` already dealt with
     for (const Span& span : spans) {
         const auto first = static_cast<std::size_t>(span.from - 1);
-        const auto nearby = first < lines.size() ? first : (first == 0 ? 0 : first - 1);
-        const bool crlf = nearby < lines.size() && (lines[nearby].ends_with('\r') ||
-                          (nearby + 1 == lines.size() && !previous.ends_with('\n') && nearby != 0 && lines[nearby - 1].ends_with('\r')));
+        const auto nearby = lines.has(first) ? first : (first == 0 ? 0 : first - 1);
+        const bool crlf = lines.has(nearby) && (lines[nearby].ends_with('\r') ||
+                          (!lines.has(nearby + 1) && !previous.ends_with('\n') && nearby != 0 && lines[nearby - 1].ends_with('\r')));
         updated.append(previous, startOf(done), startOf(first) - startOf(done));
         if (!span.repl.empty() && !updated.empty() && updated.back() != '\n')   // the last line had no ending, and now needs one
             updated += crlf && updated.back() != '\r' ? "\r\n" : "\n";
