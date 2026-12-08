@@ -158,13 +158,12 @@ std::expected<std::vector<Event>, std::string> GitRefDocument::replay(const std:
 
 std::expected<std::vector<Event>, std::string> GitRefDocument::refresh()
 {
-    auto shared = shared_.tips();
-    if (!shared) return std::unexpected(shared.error());
-    auto local = local_.tips();
-    if (!local) return std::unexpected(local.error());
-    auto fromShared = shared_.readSince(*shared, sharedRead_);
+    auto tips = shared_.tipsWith(local_);
+    if (!tips) return std::unexpected(tips.error());
+    auto& [shared, local] = *tips;
+    auto fromShared = shared_.readSince(shared, sharedRead_);
     if (!fromShared) return std::unexpected(fromShared.error());
-    auto fromLocal = local_.readSince(*local, localRead_);
+    auto fromLocal = local_.readSince(local, localRead_);
     if (!fromLocal) return std::unexpected(fromLocal.error());
     std::vector<Event> events;
     for (StreamRecord& r : *fromShared) events.push_back(std::move(r.event));
@@ -173,8 +172,8 @@ std::expected<std::vector<Event>, std::string> GitRefDocument::refresh()
         events.push_back(std::move(r.event));
     }
     std::ranges::stable_sort(events, [](const Event& a, const Event& b) { return eventOrder(a, b) < 0; });
-    sharedRead_ = std::move(*shared);
-    localRead_ = std::move(*local);
+    sharedRead_ = std::move(shared);
+    localRead_ = std::move(local);
     return events;
 }
 

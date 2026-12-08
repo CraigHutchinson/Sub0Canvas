@@ -49,6 +49,8 @@ public:
 
     /// The store's tips now.
     [[nodiscard]] std::expected<RefTips, std::string> tips() const;
+    /// The tips of this store and of `other`, of the same repository, from one reading.
+    [[nodiscard]] std::expected<std::pair<RefTips, RefTips>, std::string> tipsWith(const GitRefLog& other) const;
     /// Every record up to `tips` that `cursor` has not consumed, merged by `(lamport, writer)`. A cursor ahead of the store is an error (L8); so is damage.
     [[nodiscard]] std::expected<std::vector<StreamRecord>, std::string> readAt(const RefTips& tips, const StreamCursor& cursor = {}) const;
     [[nodiscard]] std::expected<std::vector<StreamRecord>, std::string> read(const StreamCursor& cursor = {}) const;

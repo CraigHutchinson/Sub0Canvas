@@ -140,23 +140,44 @@ std::string encodeRefName(std::string_view id)
     return out;
 }
 
+namespace {
+
+/// The streams under `prefix` among `for-each-ref`'s lines.
+std::expected<RefTips, std::string> tipsUnder(std::string_view listing, const std::string& prefix)
+{
+    RefTips tips;
+    for (const std::string_view line : lines(listing)) {   // `<oid> <type>\t<ref>`
+        const std::size_t space = line.find(' '), tab = line.find('\t');
+        if (space == std::string_view::npos || tab == std::string_view::npos) return std::unexpected("git for-each-ref: an unexpected line");
+        const std::string_view ref = line.substr(tab + 1);
+        if (!ref.starts_with(prefix + "/")) continue;
+        const std::string_view below = ref.substr(prefix.size() + 1);
+        if (std::ranges::count(below, '/') != 1) continue;   // a stream is at exactly <namespace>/<writer>
+        tips.emplace(std::string{ref}, std::string{line.substr(0, space)});
+    }
+    return tips;
+}
+
+}  // namespace
+
 std::string GitRefLog::refOf(const WriterId& writer) const { return prefix_ + "/" + encodeRefName(writer.ns) + "/" + encodeRefName(writer.writer); }
 
 std::expected<RefTips, std::string> GitRefLog::tips() const
 {
     const auto out = runGit(repo_, "for-each-ref \"" + prefix_ + "/\"");
     if (!out) return std::unexpected("git for-each-ref failed: is this a git repository?");
-    RefTips tips;
-    for (const std::string_view line : lines(*out)) {   // `<oid> <type>\t<ref>`
-        const std::size_t space = line.find(' '), tab = line.find('\t');
-        if (space == std::string_view::npos || tab == std::string_view::npos) return std::unexpected("git for-each-ref: an unexpected line");
-        const std::string_view ref = line.substr(tab + 1);
-        if (!ref.starts_with(prefix_ + "/")) continue;
-        const std::string_view below = ref.substr(prefix_.size() + 1);
-        if (std::ranges::count(below, '/') != 1) continue;   // a stream is at exactly <namespace>/<writer>
-        tips.emplace(std::string{ref}, std::string{line.substr(0, space)});
-    }
-    return tips;
+    return tipsUnder(*out, prefix_);
+}
+
+std::expected<std::pair<RefTips, RefTips>, std::string> GitRefLog::tipsWith(const GitRefLog& other) const
+{
+    const auto out = runGit(repo_, "for-each-ref \"" + prefix_ + "/\" \"" + other.prefix_ + "/\"");
+    if (!out) return std::unexpected("git for-each-ref failed: is this a git repository?");
+    auto mine = tipsUnder(*out, prefix_);
+    if (!mine) return std::unexpected(mine.error());
+    auto theirs = tipsUnder(*out, other.prefix_);
+    if (!theirs) return std::unexpected(theirs.error());
+    return std::pair{std::move(*mine), std::move(*theirs)};
 }
 
 std::expected<void, std::string> GitRefLog::append(const WriterId& writer, std::span<const Event> batch, const std::set<std::string>& blobs)
