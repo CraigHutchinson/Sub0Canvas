@@ -66,6 +66,31 @@ void answerFrom(Queue& queue, std::ostream& output, std::mutex& writing, ServeHo
     }
 }
 
+/// Restores what the stream was tied to, however the loop is left.
+struct Untied
+{
+    explicit Untied(std::istream& stream) : input(stream), tied(stream.tie(nullptr)) {}
+    ~Untied() { input.tie(tied); }
+    Untied(const Untied&) = delete;
+    Untied& operator=(const Untied&) = delete;
+    std::istream& input;
+    std::ostream* tied;
+};
+
+/// Tells the workers that nothing more will come, also when reading threw: they would otherwise wait for ever, and joining them with it.
+struct Ending
+{
+    Queue& queue;
+    ~Ending()
+    {
+        {
+            const std::scoped_lock lock(queue.mutex);
+            queue.ended = true;
+        }
+        queue.work.notify_all();
+    }
+};
+
 }  // namespace
 
 void serveLoop(std::istream& input, std::ostream& output, ServeHost& host, unsigned workers)
@@ -76,11 +101,12 @@ void serveLoop(std::istream& input, std::ostream& output, ServeHost& host, unsig
         return;
     }
     // `std::cin` flushes `std::cout` before it reads, which would be a write of the reading thread's beside a worker's.
-    std::ostream* const tied = input.tie(nullptr);
+    const Untied untied(input);
     Queue queue;
     std::mutex writing;
     std::vector<std::jthread> pool;
     pool.reserve(workers);
+    const Ending ending{queue};   // destroyed before `pool`, whose destruction joins the workers once they have answered everything read
     for (unsigned i = 0; i < workers; ++i) pool.emplace_back([&] { answerFrom(queue, output, writing, host); });
     for (std::size_t number = 1; readRequestLine(input, line, host.maxRequestBytes()); ++number) {
         Waiting request{number, host.laneOf(line), line};
@@ -90,13 +116,6 @@ void serveLoop(std::istream& input, std::ostream& output, ServeHost& host, unsig
         queue.waiting.push_back(std::move(request));
         queue.work.notify_one();
     }
-    {
-        const std::scoped_lock lock(queue.mutex);
-        queue.ended = true;
-    }
-    queue.work.notify_all();
-    pool.clear();   // joins: everything read has been answered
-    input.tie(tied);
 }
 
 }  // namespace sub0canvas::io

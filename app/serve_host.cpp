@@ -166,7 +166,7 @@ std::string ServeHost::laneOf(std::string_view line) const
                 if (into && !field.value().get_string().get(text)) *into = text;
             }
         });
-    } catch (const simdjson::simdjson_error&) {
+    } catch (const std::exception&) {
         return "host";   // `handle` refuses it; until then it is treated as what may change something
     }
     if (schema == kSessionSchema && op == "fold") return {};
@@ -192,11 +192,24 @@ ServeHost::View ServeHost::useView(const Request& request)
     return views_.front();
 }
 
+template <class Which>
+std::list<ServeHost::View> ServeHost::takeViews(Which&& which)
+{
+    std::list<View> taken;
+    for (auto at = views_.begin(); at != views_.end();) {
+        const auto next = std::next(at);
+        if (which(*at)) taken.splice(taken.end(), views_, at);
+        at = next;
+    }
+    return taken;
+}
+
 void ServeHost::closeSession(const std::string& id)
 {
     for (auto& [repo, table] : presence_) table.withdraw(id);
+    std::list<View> closed;   // outlives the lock: ending a view may wait for its git process
     const std::scoped_lock lock(tables_);
-    views_.remove_if([&](const View& v) { return v.session == id; });
+    closed = takeViews([&](const View& v) { return v.session == id; });
     sessions_.remove(id);
 }
 
@@ -376,7 +389,7 @@ std::string ServeHost::sessionRequest(Request& r, std::string_view line)
 
     if (r.op == "open") {
         const std::string id = "s" + std::to_string(nextSession_++);
-        // Only the `host` lane opens and closes sessions, so what is least recently used is still there when it is closed.
+        // The least recently used is taken from the table as it is chosen, so that no question can make it the newest in between.
         for (;;) {
             std::string oldest;
             {
@@ -385,7 +398,8 @@ std::string ServeHost::sessionRequest(Request& r, std::string_view line)
                     sessions_.push_front(id);
                     break;
                 }
-                oldest = sessions_.back();
+                oldest = std::move(sessions_.back());
+                sessions_.pop_back();
             }
             closeSession(oldest);
         }
@@ -414,11 +428,13 @@ std::string ServeHost::sessionRequest(Request& r, std::string_view line)
         View view{"v" + std::to_string(nextView_++), r.session, repo->second, r.pin == kWorktreeRevision,
                   std::make_shared<BrowseQuery>(std::move(*opened), r.backend)};
         const std::string id = view.id, hello = view.query->hello();   // before any other lane can reach it
+        std::list<View> crowded;
         {
             const std::scoped_lock lock(tables_);
-            while (views_.size() >= std::max<std::size_t>(1, options_.maxViews)) views_.pop_back();
+            while (views_.size() >= std::max<std::size_t>(1, options_.maxViews)) crowded.splice(crowded.end(), views_, std::prev(views_.end()));
             views_.push_front(std::move(view));
         }
+        crowded.clear();
         envelope::open(w, kSessionSchema, r);
         w.key("at").beginObject().kv("revisionId", revision);
         if (r.pin == kWorktreeRevision) w.kvBool("worktree", true);
@@ -428,10 +444,12 @@ std::string ServeHost::sessionRequest(Request& r, std::string_view line)
     }
     if (r.op == "view.close") {
         const std::string closing = useView(r).id;
+        std::list<View> closed;
         {
             const std::scoped_lock lock(tables_);
-            views_.remove_if([&](const View& v) { return v.id == closing; });
+            closed = takeViews([&](const View& v) { return v.id == closing; });
         }
+        closed.clear();
         envelope::open(w, kSessionSchema, r);
         return finish();
     }

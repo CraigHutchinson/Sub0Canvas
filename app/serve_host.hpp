@@ -89,6 +89,9 @@ private:
     /// The view named by `request` in its session, now the one used most recently. Throws the protocol's refusal.
     [[nodiscard]] View useView(const Request& request);
     void closeSession(const std::string& id);
+    /// Removes the views `which` names and gives them to the caller, to end them after it unlocks `tables_`, which it holds.
+    template <class Which>
+    [[nodiscard]] std::list<View> takeViews(Which&& which);
 
     ServeOptions options_;
     CommandGate gate_;
