@@ -120,7 +120,6 @@ The Canvas shell (`index.html`) is the one Web viewer: it loads whole documents,
 
 Each is its own piece of work; none waits for the owner unless it says so.
 
-* The viewer does not show presence or peers, though `serve` answers them (FD10).
 * Presence and commands speak for the server's one `--as` actor. Several actors on one server need a transport that authenticates each (Fabric W4).
 * `serve` answers one request at a time; concurrent Git readers need a reader per thread.
 * `sub0canvas review` opens the log itself rather than forwarding to a running server; the log's lock keeps the two consistent.

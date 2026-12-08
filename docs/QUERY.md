@@ -362,6 +362,7 @@ server reads and changes nothing, and answers a command and a review `not-offere
 
 Presence is what each session last said, held in the server's memory: it ends after its time to live or with its session, and is never an event of a log
 (a store takes no `presence@1`). It reaches the sessions of one server; claims are how an actor elsewhere is seen. Both need a server started `--as`.
+The viewer of a working tree tells its open file (and the lines being edited) and lists who else is here.
 
 `edit` changes one file of the worktree. `base` is the `textId` the client read. `ops` are all of one kind: `{op: "replaceLines", from, to, with}`
 (lines of the base text; `to` one below `from` inserts) or `{op: "replaceText", quote, with}` (a text that occurs once). When the file has changed since

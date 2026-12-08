@@ -1777,6 +1777,51 @@ test('a Markdown file shows rendered on request, and a click there selects its s
     viewer.destroy();
 });
 
+test('a working tree says where the reader is and shows who else is here', async () => {
+    const browser = loadViewer();
+    const { host, part } = makeHost(browser);
+    const told = [];
+    let others = [{ actor: 'agent/b', source: 'presence', path: 'a.md', from: 2, to: 3, expires: 30 },
+        { actor: 'agent/c', source: 'claim', kind: 'file', target: 'a.md', path: 'a.md', mode: 'write', expires: 60 }];
+    const viewer = browser.S0CanvasViewer.mount(host, { presenceMs: 0, repository: {
+        open: async () => ({ revisionId: 'f'.repeat(40), at: { worktree: true } }),
+        tree: async () => ({ entries: [{ name: 'a.md', kind: 'file', textId: 't' }], next: null }),
+        file: async () => ({ textId: 't', text: 'one\ntwo\nthree\n', next: null }),
+        blocks: async () => ({ textId: 't', entries: [], next: null }),
+        presence: async (where) => { told.push(where); },
+        peers: async () => others,
+    } });
+    await viewer.settled();
+    assert.equal(JSON.stringify(told), '[{}]');
+    assert.match(part('centre').textContent, /agent\/b · a\.md:2-3/);
+    assert.match(part('centre').textContent, /agent\/c · a\.md · claimed to write/);
+    others = [];
+    part('centre').querySelector('button[title="a.md"]').click();
+    await viewer.settled();
+    assert.equal(JSON.stringify(told.at(-1)), '{"path":"a.md"}');
+    assert.doesNotMatch(part('centre').textContent, /Also here/);
+    viewer.destroy();
+});
+
+test('a server started for nobody is asked for presence once', async () => {
+    const browser = loadViewer();
+    const { host, part } = makeHost(browser);
+    let asked = 0;
+    const viewer = browser.S0CanvasViewer.mount(host, { repository: {
+        open: async () => ({ revisionId: 'f'.repeat(40), at: { worktree: true } }),
+        tree: async () => ({ entries: [{ name: 'a.md', kind: 'file', textId: 't' }], next: null }),
+        file: async () => ({ textId: 't', text: 'one\n', next: null }),
+        blocks: async () => ({ textId: 't', entries: [], next: null }),
+        presence: async () => { ++asked; throw Object.assign(new Error('nobody'), { code: 'not-offered' }); },
+        peers: async () => [],
+    } });
+    await viewer.settled();
+    part('centre').querySelector('button[title="a.md"]').click();
+    await viewer.settled();
+    assert.equal(asked, 1);
+    viewer.destroy();
+});
+
 test('every folding lab scenario shows in the shell', { skip: !foldTool && 'build the native CLI' }, async () => {
     const { scenarios } = require('../fixtures/fold-lab/capabilities.json');
     const sample = path.join(__dirname, '../fixtures/fold-lab/sample');

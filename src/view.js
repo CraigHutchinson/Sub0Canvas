@@ -7,7 +7,7 @@
 'use strict';
 
 function mountCanvasViewer(host, options = {}) {
-    const { demo, route, bundle, provider, repository, providerPollMs = 1000, activity = false, followDwellMs = 1000 } = options;
+    const { demo, route, bundle, provider, repository, providerPollMs = 1000, presenceMs = 10000, activity = false, followDwellMs = 1000 } = options;
     const request = options.fetch ?? ((...args) => browser.fetch(...args));
     const document = host.ownerDocument;
     const browser = document.defaultView;
@@ -153,6 +153,11 @@ function mountCanvasViewer(host, options = {}) {
             state.docs = [doc];
             readHash();
             render();
+            // Others may be working in the same tree.
+            if (at?.worktree && source.peers) {
+                mine.peers = [];
+                lookAround(mine);
+            }
             // A working tree's server may offer to change it.
             if (at?.worktree && source.commands) {
                 const offered = await source.commands();
@@ -167,7 +172,54 @@ function mountCanvasViewer(host, options = {}) {
         });
     }
 
+    // Presence: says where this reader is and asks who else is here, again every `presenceMs` and soon after the open file changes. Nothing of it is
+    // recorded, and closing the source withdraws it.
+    const whereAmI = () => {
+        const edit = repo?.editing;
+        if (edit) return edit.to < edit.from ? { path: edit.path } : { path: edit.path, from: edit.from, to: edit.to };
+        return state.file ? { path: state.file } : {};
+    };
+
+    function lookAround(mine) {
+        if (repo !== mine || !mine.peers || mine.looking) return;
+        browser.clearTimeout(mine.lookTimer);
+        const where = whereAmI();
+        mine.told = JSON.stringify(where);
+        mine.looking = (async () => {
+            try {
+                await mine.source.presence(where);
+                const peers = await mine.source.peers();
+                if (repo !== mine) return;
+                const changed = JSON.stringify(peers) !== JSON.stringify(mine.peers);
+                mine.peers = peers;
+                if (changed) render();
+            } catch (error) {
+                if (repo !== mine) return;
+                const shown = mine.peers.length;
+                mine.peers = error.code === 'not-offered' ? undefined : [];   // a server started for nobody is not asked again
+                if (shown) render();
+            }
+        })().finally(() => {
+            mine.looking = undefined;
+            if (repo !== mine || !mine.peers) return;
+            if (mine.told !== JSON.stringify(whereAmI())) lookAround(mine);
+            else if (presenceMs > 0) mine.lookTimer = browser.setTimeout(() => lookAround(mine), presenceMs);
+        });
+    }
+
+    function peerBar() {
+        if (!repo?.peers?.length) return null;
+        return h('div', { key: 'peers', class: 'foldbar peers' }, h('span', { class: 'muted' }, 'Also here: '),
+            repo.peers.map((peer) => {
+                const lines = peer.from ? `:${peer.from}${peer.to > peer.from ? `-${peer.to}` : ''}` : '';
+                const what = `${peer.actor} · ${peer.path ?? peer.target}${lines}${peer.source === 'claim' ? ` · claimed to ${peer.mode}` : ''}`;
+                return h('button', { class: 'btn small', disabled: !peer.path, title: peer.source === 'claim' ? 'A live claim in the review log' : 'Open in another session now',
+                    onclick: () => set({ file: peer.path, reading: false }) }, what);
+            }));
+    }
+
     function disconnectRepository() {
+        browser.clearTimeout(repo?.lookTimer);
         repo?.source.close?.();
         repo = undefined;
     }
@@ -266,7 +318,7 @@ function mountCanvasViewer(host, options = {}) {
     /** Resolves when the repository is open and nothing it was asked for is still being read. */
     async function settled() {
         await repoOpening;
-        while (repo?.pending.size) await Promise.all(repo.pending.values());
+        while (repo?.pending.size || repo?.looking) await Promise.all([...repo.pending.values(), repo.looking]);
     }
 
     // Folding (src/fold-model.js): the source plans the view; `state.folds` is the reader's actions on it, per file. A level of '' is the plain source.
@@ -1780,6 +1832,10 @@ function mountCanvasViewer(host, options = {}) {
             shown = edit ? [editPanel(edit)] : [h('div', { key: 'editbar', class: 'foldbar' },
                 h('button', { class: 'btn small', onclick: () => startEdit(path, 1, lines.length) }, 'Edit file'),
                 repo.saved === path ? h('span', { class: 'muted', role: 'status' }, 'Saved.') : null), shown];
+        }
+        if (doc.lazy && repo?.peers) {
+            shown = [peerBar(), shown];
+            if (repo.told !== JSON.stringify(whereAmI())) lookAround(repo);
         }
         const centre = part('centre');
         const prev = centre.querySelector('.code');

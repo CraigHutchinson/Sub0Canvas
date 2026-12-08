@@ -555,6 +555,9 @@ function createBrowseProvider({ repo = 'self', rev = 'HEAD', backend = 'cli', fe
         commands: async () => (await onView((at) => ({ schema: 'session-1', op: 'commands', session: at.session }))).commands,
         prepare: (command, requestId, request) => onView((at) => ({ schema: 'session-1', op: 'prepare', ...at, command, requestId, request })),
         run: (requestId, confirmation, request) => onView((at) => ({ ...request, ...at, requestId, confirmation })),
+        // Where this reader is, told for at most half a minute at a time, and who else is here. A server started for nobody refuses both.
+        presence: (where) => onView((at) => ({ schema: 'session-1', op: 'presence', ...at, ...where })),
+        peers: async () => (await onView((at) => ({ schema: 'session-1', op: 'peers', ...at }))).peers,
         fold: async ({ signal, ...params }) => (await exchange({ schema: 'session-1', op: 'fold', request: params }, signal)).result,
         close() {
             connected?.then(({ session }) => end(session), () => {});
