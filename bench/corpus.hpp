@@ -134,7 +134,7 @@ inline constexpr std::size_t kMaterialiseLimitLines = 1'000'000;
 
 // ---- the edit stream: a commit-like sequence of changes with the identity truth ----------------------------------------------------------------------------
 
-/// What an edit did to one block (the truth `BlockIndex` is checked against; docs/LAYERED_DOCUMENT.md, `Carry`).
+/// What an edit did to one block (the truth `BlockIndex` is checked against; docs/clean/block-identity/spec.md section 3).
 ///   edited:    a body change, same signature: kept (id unchanged).
 ///   resigned:  a new signature, same name and body: resigned.
 ///   renamed:   a new name, same body (a few lines touched): renamed.

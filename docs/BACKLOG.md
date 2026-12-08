@@ -35,7 +35,6 @@ already in the findings table above (graph pixel bound, item identity name, `det
 | task | plan | needs |
 |---|---|---|
 | Grow the requirement trace with each capture, and move it to a shared library | [brief](sessions/requirement-trace.md) | none |
-| Accept the captured layer item, block identity and views blocks, so their old text can go ([workflow](clean/WORKFLOW.md) steps 13, 14) | [map](clean/BLOCK_MAP.md) | **owner** |
 | Choose how far ids agree across replays, and what may revive or move one | [identity modes](sessions/identity-modes.md); [block identity](clean/block-identity/plan.md) P1, P10 | a dedicated review |
 | Put the ordered update of a change in the library, so a move is never lost | [block identity](clean/block-identity/plan.md) P5 | none |
 | Compare bodies without any language's comments | [block identity](clean/block-identity/plan.md) P6 | none |

@@ -118,7 +118,7 @@ person/yourname` lets the page change files of the working tree, join a review a
 | `src/view.js` | The page: plain DOM, re-rendered from one state object kept in the URL hash. |
 | `src/boot.js`, `src/local-session.js` | What `index.html` opens from its address, and the local server's token in a page. |
 | `tools/serve.mjs`, `tools/guard.mjs` | The local server, and what it answers to whom. |
-| `src/extensions.js` | [Data-only viewer extensions](docs/EXTENSIONS.md) for pages and panels. |
+| `src/extensions.js` | [Data-only viewer extensions](docs/clean/views-and-extensions/README.md) for pages and panels. |
 | `src/commands.js` | A page's half of a command: prepare, confirm, run once. The edit of a working tree uses it. |
 | `tools/gen-fixtures.mjs` | The demo story in four turns, with block lines computed from the source text: a SYMBOL edit, a batch regex fix, a rename, a whole-file rewrite with a signature change, a merge, an orphan, a revival, a 1-N issue (8 anchors, 2 files), duplicate review notes, and prose and decision layers. |
 | `tools/mirror/` | The synthetic mirror: a seeded, invented project with real-world repository shape, a topic of pull requests and its exact truth, as a git repository, a canvas, a data source or a forge plan ([docs/MIRROR.md](docs/MIRROR.md)). `npm run mirror -- <mode>`. |

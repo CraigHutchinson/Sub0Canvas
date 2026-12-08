@@ -34,10 +34,5 @@ Not read: the remainder of `store.cpp` (events, reducers), `claims`, `resolver`,
 
 ## 4. Removal ledger
 
-Nothing is removed by this change. Once accepted:
-
-| old text | action | replaced by |
-|---|---|---|
-| `docs/LAYERED_DOCUMENT.md` "Formats" paragraph on the item and `layerMeta` | replace with a link | spec.md sections 3 to 5 |
-| `layer.hpp` file comment pointing to LAYERED_DOCUMENT | keep; add a link to this block | |
-| the `doc_layers.hpp` umbrella's file comment | none here (belongs to the layered-document block) | |
+Carried out on the block's acceptance: the paragraphs of `docs/LAYERED_DOCUMENT.md` "Formats" on the item and `layerMeta` are a link to the [spec](spec.md),
+and `layer.hpp` names this block. The `doc_layers.hpp` file comment is the layered-document block's.

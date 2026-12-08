@@ -108,6 +108,8 @@ An old block no new block took is:
 * **S44** `total` is the hunks of the diff and `outside` those in no block. [built: T4]
 * **S45** A path git quotes in its patch header is skipped, so it has no spans and no count. [built, no test]
 
+* **S52** The viewer's block history reads an event's spans as `hunks` and `edit`: `rewrite` when a span covers the whole block, `partial` otherwise, nothing where not measured. [built, no test]
+
 ## 9. Bodies by content
 
 Held here until their blocks are captured: `contentId` belongs to the foundations block, `BodyStore` to capture and lifetime.
