@@ -9,7 +9,8 @@ Released: **v0.5.0**. Sub0Squad builds from `main` while both are in development
 | area | design doc |
 |---|---|
 | canvas: revisions, transactions, rebase, revert, tolerant edits, atomic `applyReply`, turn control, folded views | [CANVAS.md](CANVAS.md) |
-| block index (compact and lazy, deterministic birth ids), identity rules, the issues layer, `layered-doc-1` | [LAYERED_DOCUMENT.md](LAYERED_DOCUMENT.md), [SCALE.md](SCALE.md) 6.3 |
+| block index (compact and lazy, deterministic birth ids) and its identity rules | [block identity](clean/block-identity/README.md); costs in [SCALE.md](SCALE.md) 6.3 |
+| the issues layer, `layered-doc-1` | [LAYERED_DOCUMENT.md](LAYERED_DOCUMENT.md) |
 | block discovery behind a provider seam (Tree-sitter for every language read: Python, CMake, C, C++, JavaScript, TypeScript, Go, Rust, Java, C#, Kotlin, Swift, Objective-C, Bash, PowerShell, HTML, CSS, JSON, YAML, TOML, XML and Markdown), the language decided by content, embedded languages included; which kinds carry identity set per document | [block discovery](clean/block-discovery/README.md) |
 | store core, event log (`FileLog`), inboxes, claims and notes, source anchors and the resolver | [BACKBONE.md](BACKBONE.md) (the "As built" paragraphs of sections 3 to 5) |
 | git document source, per-scope `RevisionIndex`, `sub0canvas history`, `sub0canvas snapshot` | [BACKBONE.md](BACKBONE.md) section 6, [SCALE.md](SCALE.md) 6.2 |
@@ -21,7 +22,7 @@ Released: **v0.5.0**. Sub0Squad builds from `main` while both are in development
 | one server, `sub0canvas serve`: browsing, folding, events, a confirmed edit of the working tree, presence and peers | [QUERY.md](QUERY.md#the-server-and-its-sessions) |
 | the saved-view catalog: owned, versioned definitions with readers, in the C++ store | [VIEWS.md](VIEWS.md#9-saved-definitions-composition-and-catalog-review) |
 | scope capture, sealing, archives and offline replay | [sessions/capture-and-lifetime.md](sessions/capture-and-lifetime.md), [QUERY.md](QUERY.md#offline-archive-replay) |
-| versioned extension views with bounded list, table and compound graph renderers | [EXTENSIONS.md](EXTENSIONS.md) |
+| versioned extension views with bounded list, table and compound graph renderers | [views and extensions](clean/views-and-extensions/README.md) |
 | a local repository in the Web viewer, and C++ Qt and Python Qt viewers, each for a pinned Git revision | [GIT_SOURCE.md](GIT_SOURCE.md#views-pinned-at-a-commit), [desktop walkthrough](../README.md#optional-native-desktop-viewer) |
 | the native block-table protocol (`sub0canvas_protocol`), the Wasm reader proof, the opt-in C++26 verifier | [NATIVE_PROTOCOL.md](NATIVE_PROTOCOL.md) |
 | the mock squad: a consumer project over the public API, 22 scenarios, the consumer contract | [MOCK_SQUAD.md](MOCK_SQUAD.md) |

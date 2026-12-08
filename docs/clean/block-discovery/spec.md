@@ -182,3 +182,26 @@ The `history` and `review` rows of the "unusable" column are `[built, no test]`.
 ## 12. Not provided
 
 Incremental reparsing or a content-keyed cache; discovery that arrives in pieces; running a grammar's own queries (`injections.scm`); resolving a name to its definition; readers for languages not in section 5; outlining in the WebAssembly reader; `zsh`; inline `style=` and `on*=` attributes, tagged template literals and single-file component formats as regions. [planned or out of scope; see [plan.md](plan.md)]
+
+## Requirements
+
+Which rules meet each need of [REQUIREMENTS.md](../../REQUIREMENTS.md); `open` names what is not met. Checked by `tools/trace/`.
+
+| requirement | rules | open |
+|---|---|---|
+| R-BLK-1 | S1, S2, S7 |  |
+| R-BLK-2 |  | plan P3: no linearity rule or test |
+| R-BLK-3 | S3, S39 |  |
+| R-BLK-4 | S4 |  |
+| R-BLK-5 | S5, S40 | a damaged Python file may read inside a later string |
+| R-BLK-6 | S26 | plan P4 |
+| R-BLK-7 |  | plan P1 |
+| R-BLK-8 | S11 to S24 |  |
+| R-BLK-9 | S48 | plan P10 |
+| R-BLK-11 | S1, S6 |  |
+| R-BLK-12 | S43 to S59 |  |
+| R-BLK-13 | S60 | plan P5 |
+| R-BLK-14 | S61 to S63 | plan P5 |
+| R-BLK-15 | S8 |  |
+| R-BLK-16 |  | plan P13 |
+| R-BLK-17 | S10 |  |

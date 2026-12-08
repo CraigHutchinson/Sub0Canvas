@@ -37,62 +37,14 @@ code it is about, not to a line.
 
 ## Block identity
 
-### How an id survives edits
-
-After any change to a file, the index reconciles the file's new blocks with its old ones (`BlockIndex::update`). The same reconciliation handles a SYMBOL
-replace, a SEARCH/REPLACE snippet, line operations and a whole-file rewrite, because it looks only at the before and after texts and never at the
-operation. A new block takes, in order:
-
-1. the id of an unmatched old block of the same file with the **same signature and name**;
-2. the id of the old block with the **same name**, when that name is unique on both sides (a changed signature: `resigned`);
-3. the id of the old block with the **most similar body** (token Jaccard >= 0.5; a rename);
-4. a **retired** id from any file with the same signature or a near-identical body (Jaccard >= 0.8): a block deleted and written again, or moved to another
-   file (`revived`);
-5. otherwise a new id (`added`).
-
-An old block left unmatched is **retired**. If most of its body now lives in one live block (token containment >= 0.6), it is recorded as **merged** into
-that block, and its items follow the survivor. Otherwise its items become orphans.
-
-| edit | rule that carries the id | what happens to items |
-|---|---|---|
-| SYMBOL replace, body edit, a move within the file | 1 (signature) | unchanged; lines re-resolved |
-| parameters changed | 2 (unique name) | unchanged |
-| rename, same body | 3 (similarity) | unchanged |
-| split (`f` becomes `f` + `helper`) | `f` keeps its id by 1 or 2; `helper` is added | stay on `f` |
-| merge (`g` folded into `f`) | `g` retired, merged into `f` | `g`'s items resolve to `f` |
-| delete | retired, no successor | orphaned (see below) |
-| delete, then written again (FILE first, SYMBOL each function later) | 4 (revived) | come back |
-| move to another file | 4, once both files are updated | come back |
-| whole-file rewrite | 1 to 4 per block: signatures first, then names, then bodies | as above, block by block |
-
-Only a kept block whose text changed is logged (`kept`, detail `edited`), so the history of an id is what happened to it, not every re-index.
-
-### Recovery after a whole-file rewrite
-
-A whole-file rewrite is not a special case. Signatures carry most blocks; names carry re-signed ones; body similarity carries renames. The tests cover a
-rewrite that moves `factorial` to the top, changes `call`'s parameters and renames `term` to `multiplicative` in one step: every id survives.
-
-The order is deliberate. A signature is exact and cheap. A unique name is next best, because a model rarely renames and re-signs at once. Similarity is last,
-because two short functions can look alike. The thresholds are named constants in `lib/src/block_index.cpp`, and bodies of fewer than three tokens are never
-compared.
-
-### Orphans
-
-An item whose block was retired without a successor is an **orphan**. It is never silently re-pointed. Its summary says "a function that no longer exists",
-and its detail says the issue may be stale. For the issues layer this rarely lasts: issues are re-derived from each verdict, so an orphan lives one turn at
-most. For a persistent layer (review, prose), an orphan is shown to whoever owns the layer: a review note on a deleted function is resolved or re-anchored by
-a person or a workflow, never by a guess.
+Every item is bound to a block id that follows the block through edits, renames and moves, and an item whose block is gone is an orphan, never re-pointed.
+How that works is the [block identity](clean/block-identity/README.md) block.
 
 ### Line ranges are the fallback
 
 Loose text (includes, globals, a stray statement after a cut-off file) has no block. An item there is anchored by **path and line** in the revision it was
 found in (`At src/calc.cpp:2 (outside any function)`). That is exact for issues, which are re-derived each turn. For a persistent layer, a line anchor should
 also keep the **text of its line** (a quote selector, see "Prior art"), so it can be re-found after edits by search rather than by number. That is not built.
-
-### Scope of an index
-
-Today an index lives for one attempt, and each turn's state is written to `layers/turn-N.json`. Carrying ids across attempts (and across sessions) needs the
-index persisted next to the canvas and reloaded with the draft it describes. The JSON has everything needed for that; the loader is not built.
 
 ## How a worker addresses an edit (and alternatives)
 
@@ -233,7 +185,7 @@ There are two audiences, and they get two formats:
 
 `index.outliners` maps each language to the sorted provider versions in use. `index.reconciliations` reports the carried, added and unplaced block
 IDs for each file reindexed under a different provider or identity policy (then with `identityFrom` and `identityTo`, kinds by language). The migration
-rules are in [Block discovery §4.6](BLOCK_DISCOVERY.md#46-what-a-change-of-provider-does-to-identity). `index.identity` maps each language to the kinds that
+rules are in [block identity spec](clean/block-identity/spec.md#4-a-change-of-reader-or-of-setting). `index.identity` maps each language to the kinds that
 carry identity (with `index.identityDepth` for the languages whose depth is limited), and is present only when the document sets a policy ([block discovery](clean/block-discovery/spec.md#7-identity-policy)).
 
 A file that no tree-sitter grammar reads says so in its `files` entry (`"support":"legacy"` for a hand-written reader, `"none"` for no reader), and
@@ -245,11 +197,7 @@ first snapshot that holds it, once per attempt.
 `retired` is the set retired as of this turn. An item's `id` is stable across turns while its `number` is not: `issues/test/<name>` for a failing test,
 `issues/<kind>/<hash of the message without numbers>` for a diagnostic. An anchor's `line` is in the revision given in `files` for that turn.
 
-`layerMeta` supplies a display label, description and producer per layer. A snapshot given a store projects its selected items into `layers` using the same
-writer as `query-1`. Store layers own their names in the snapshot and keep their whole-layer numbering, including through item filtering. Explicit flat
-layers with distinct names still render. Stored items carry `source`, `state`, `tags`, and when present typed `links`, producer `data` and `detailFormat`.
-The store's hidden-tag policy applies to outgoing link targets. The viewer resolves links by exact item ID in the current turn and displays unresolved
-or ambiguous IDs as text. The separate `store-snapshot-1` member still carries authorship and transitions for existing consumers.
+The item's members, its stability across turns, `layerMeta` and how a store layer projects are in the [layer item spec](clean/layer-item/spec.md).
 
 Considered: **YAML** (more readable, fewer tokens, but its indentation and implicit typing make it error-prone, and that matters only if a model writes it);
 **BAML** (a typed schema-and-prompt language: worth it if a model is ever asked to *produce* layer items, such as a reviewer writing notes, because the parser
@@ -260,14 +208,7 @@ step for CI viewers.
 
 ### Hunk ranges
 
-An event may carry `hunks`: `[[oldStart, oldLen, newStart, newLen], ...]`, the changed lines of its block in that turn, block-relative (line 1 is the block's
-first line at the old revision for the old pair and at the new revision for the new pair; a zero length is a pure insertion or deletion, and the start is
-the block line it follows, as in git's `-U0` headers). A hunk that crosses a block boundary is clipped to each block it touches. The span covering the whole
-block marks a rewrite; any shorter span is a partial edit. A turn that measured its diff also carries `diffHunks: {total, outside}`: the hunks of the
-turn's `git diff -U0` and those that touch no block present at both revisions (between blocks, inside an added block, in an added or deleted file), so
-`total - outside` hunks are placed in at least one block and the totals reconcile with the diff. The producer is `sub0canvas snapshot`, which runs one
-diff per turn for the whole scope; `hunks.hpp` maps them. Both fields are absent where a producer did not measure them, and the viewer's `blockHistory`
-reads them as `hunks` and `edit` (`'rewrite'`, `'partial'` or null) on each timeline entry.
+An event may carry `hunks`, and a turn `diffHunks`: the changed lines of each block ([block identity spec](clean/block-identity/spec.md#8-changed-lines-of-a-block)).
 
 ## Prior art
 

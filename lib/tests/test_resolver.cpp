@@ -600,6 +600,11 @@ void testMock(const fs::path& fixtures)
             const Resolution h = resolveAnchor(loose, hdoc);
             checkMock(m, h, "history");
             checkInvariants(rp.doc.files, h, a, std::string(scenario) + " history");
+            // An id this history never gave (stored before ids were seeded by commit) is found again from the anchor's revision and line.
+            SourceAnchor stale = a;
+            stale.blockId = "b000000000000";
+            const Resolution again = resolveAnchor(stale, hdoc);
+            CHECK_EQ(resolutionJson(again), resolutionJson(h));
             if (h.outcome != r.outcome || h.line != r.line || h.path != r.path || h.confidence != r.confidence || h.reason != r.reason) {
                 std::fprintf(stderr, "%s %s:%d: the canvas and the history disagree: %s vs %s\n", scenario.c_str(), m.path, m.line, resolutionJson(r).c_str(),
                              resolutionJson(h).c_str());

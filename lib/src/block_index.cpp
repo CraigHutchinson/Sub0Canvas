@@ -1,4 +1,4 @@
-// The block index that gives every function a stable id (docs/LAYERED_DOCUMENT.md), and the JSON of a block and its history.
+// The block index that gives every function a stable id (docs/clean/block-identity/), and the JSON of a block and its history.
 #include "sub0canvas/block_index.hpp"
 
 #include "block_json.hpp"
@@ -549,6 +549,9 @@ struct BlockIndex::State
             const Retired& r = retired.at(b->second);
             if (r.path != fresh.path && (r.unplaced || (samePathOnly && !(sameDeclarationOnly && r.held)))) continue;
             if (r.signature != fresh.signature || r.name != fresh.name) continue;
+            // From another file a name and signature are not enough (any `int main()`): the bodies must be alike, or the same where too small to compare.
+            // An empty set is a body never read or with nothing in it: no evidence either way, so no match.
+            if (r.path != fresh.path && (r.tokens.empty() || !(r.tokens == tokensOf() || jaccardOf(r.tokens, tokensOf()) >= kRenameJaccard))) continue;
             if (lowest == 0 || b->second < lowest) lowest = b->second;
             if (r.held && r.path == fresh.path && (r.line < firstLine || (r.line == firstLine && b->second < first))) {
                 first = b->second;
@@ -1100,11 +1103,12 @@ void BlockIndex::update(const std::string& path, const std::string& text)
             if (const auto seen = unclaimed.find(b.signature); seen != unclaimed.end()) unclaimed.erase(seen);
         return unclaimed;
     };
-    // A block an identity policy holds is retired once its declaration is no longer written: removed, renamed or moved, as a carried block would be.
+    // A block held without a place (by an identity policy or a change of reader) is retired once its declaration is no longer written: removed, renamed or
+    // moved, as a carried block would be.
     if (!sameText && S.unplacedCount != 0) {
         std::vector<std::pair<std::uint32_t, Hash>> held;   // by declaration line
         for (const auto& [key, r] : S.retired)
-            if (r.held && r.unplaced && r.path == pathView) held.emplace_back(r.line, key);
+            if (r.unplaced && r.path == pathView) held.emplace_back(r.line, key);
         if (!held.empty()) {
             std::ranges::sort(held);
             // Counted, not only found: of two identical declarations one may be gone.

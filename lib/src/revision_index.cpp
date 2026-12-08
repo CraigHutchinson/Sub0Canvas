@@ -168,6 +168,7 @@ void RevisionIndex::applyBaseline(Line& line, State& state)
     ++stats_.readCalls;
     stats_.filesRead += refs.size();
     state.view.index.setTurn(0);
+    state.view.index.setBirthRevision(kStartRevision);
     const bool follows = followsPolicy(options_);
     for (std::size_t i = 0; follows && i < refs.size() && i < texts.size(); ++i)
         if (refs[i].path == options_.policyPath) applyPolicy(state.view.index, options_, &texts[i]);
@@ -187,6 +188,7 @@ void applyCommit(BlockIndex& index, std::map<std::string, std::size_t>& sizes, s
                  int ordinal, const std::vector<FileText>& texts, std::size_t& cursor, const RevisionIndex::Options& options)
 {
     index.setTurn(ordinal);
+    index.setBirthRevision(commit.info.parents.empty() ? kStartRevision : std::string_view{commit.info.id});
     struct Item
     {
         const PathChange* change;

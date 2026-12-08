@@ -1,0 +1,8 @@
+{
+  "root": "../..",
+  "requirements": "docs/REQUIREMENTS.md",
+  "areas": "docs/clean",
+  "sources": ["lib", "app", "src", "test", "consumer", "bench"],
+  "extensions": [".cpp", ".hpp", ".js", ".mjs", ".py"],
+  "covered": ["R-BLK", "R-ID", "R-ITEM", "R-EXT"]
+}

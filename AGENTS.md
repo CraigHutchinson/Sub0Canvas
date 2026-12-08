@@ -20,8 +20,11 @@ hold up on codebases of billions of lines.
 | [docs/DIRECTION.md](docs/DIRECTION.md) | the owner's direction, verbatim, that BACKBONE answers |
 | [docs/BACKBONE.md](docs/BACKBONE.md) | the design: items, anchors, events, subscriptions, claims, the store, sources, the revision-aware index, the format, the slices; section 14: later use cases, amendments, open decisions, policies as data |
 | [docs/CANVAS.md](docs/CANVAS.md) | the revisioned document: transactions, folded views, reads |
-| [docs/LAYERED_DOCUMENT.md](docs/LAYERED_DOCUMENT.md) | block identity, layers, the issues layer, `layered-doc-1`, prior art |
+| [docs/LAYERED_DOCUMENT.md](docs/LAYERED_DOCUMENT.md) | layers, the issues layer, `layered-doc-1`, prior art |
 | [docs/clean/block-discovery/](docs/clean/block-discovery/README.md) | finding blocks in any language: what is promised, how to use and extend it, the identity setting |
+| [docs/clean/block-identity/](docs/clean/block-identity/README.md) | how a block's id follows edits and moves, changed lines, bodies by content |
+| [docs/clean/layer-item/](docs/clean/layer-item/README.md) | the layer item and its JSON forms |
+| [docs/clean/views-and-extensions/](docs/clean/views-and-extensions/README.md) | pages, panels and drawn views a consumer adds as data |
 | [docs/FOLDING.md](docs/FOLDING.md) | folding as one model: targets, detail levels, policy, requests, budget, annotations, the elision syntax; the `regionView` review |
 | [docs/QUERY.md](docs/QUERY.md) | the `query-1` protocol: operations, bounds, cursors, the policy as data |
 | [docs/VIEWS.md](docs/VIEWS.md) | pinned and unpinned views, refresh forms, R-PIN-1..13 |
@@ -57,7 +60,7 @@ hold up on codebases of billions of lines.
   repository on demand through the server. Other pages are not products: `fold-lab.html` (the folding lab), `wasm/outline.html` (the opt-in Wasm experiment).
   `test/*.test.js`: the node tests of the viewer and the tools (ctest `test_viewer`).
 * `tools/`: the viewer's tools (`gen-fixtures`, `serve` and its routes `rpc`, `fold-lab`, `saved-views` with `view-catalog`; `vscode-fold`, `screenshots`, `scale-check`); `git-fixture.mjs` (the invented 200-commit repository, captured in
-  `fixtures/git`); `check_modules.cmake` and `area_gate.cmake` (module boundaries and area gates, [docs/TESTING.md](docs/TESTING.md)); `mirror/` ([docs/MIRROR.md](docs/MIRROR.md), `npm run mirror -- <mode>`); `k0/` ([docs/K0.md](docs/K0.md), label `timing`, budgets and baselines in
+  `fixtures/git`); `check_modules.cmake` and `area_gate.cmake` (module boundaries and area gates, [docs/TESTING.md](docs/TESTING.md)); `trace/` (needs against rules, code and tests, [its README](tools/trace/README.md)); `mirror/` ([docs/MIRROR.md](docs/MIRROR.md), `npm run mirror -- <mode>`); `k0/` ([docs/K0.md](docs/K0.md), label `timing`, budgets and baselines in
   `perf/k0/`); `gold/` (the local-only extraction, output under `out/gold/`); `format/` (the format's content ids); `check_*.cmake` (the quick-tier rule checks).
 * `wasm/`: the opt-in Wasm reader experiment, built when `SUB0CANVAS_WASM_COMPILER` is set (NATIVE_PROTOCOL.md).
 * `bench/`: the scale harness ([docs/SCALE.md](docs/SCALE.md) 6.0; [docs/TESTING.md](docs/TESTING.md), "Performance"): `corpus.*` (the seeded corpus and edit stream,
@@ -222,5 +225,7 @@ assistant's local memory, a chat, a session card). When the owner gives a new st
 * **Changes the squad consumes** go here first, are tagged, then reach Sub0Squad through a pull request there ([docs/INTEGRATION.md](docs/INTEGRATION.md)).
 * **Sub0Squad integration is parked** (owner, 2026-12-07) until the major Sub0Canvas work is in place, so that neither side reworks or churns: "we prefer full and
   proper implementation". Do not open adoption work there. Sub0Squad builds from `main`, so list every breaking public change in INTEGRATION.md as it lands.
+* **A change updates its block.** Code or a contract owned by a captured block ([docs/clean/](docs/clean/README.md)) changes with that block's spec and known
+  issues ([workflow](docs/clean/WORKFLOW.md) section 7).
 * **Docs**: each fact has one home, and a brief links to it rather than copying it. Status lives only in RESUME and BACKLOG, never in a brief or in the
   document table above. Retire a document once its content is integrated; git keeps it.

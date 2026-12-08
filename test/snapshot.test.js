@@ -274,3 +274,70 @@ test('a snapshot follows the identity policy each commit holds', { skip: !exe &&
         fs.rmSync(dir, { recursive: true, force: true });
     }
 });
+
+test('a function moved to a file read first keeps its id', { skip: !exe && 'sub0canvas is not built' }, () => {
+    const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'sub0canvas-moved-'));
+    try {
+        const git = (...args) => assert.equal(spawnSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args]).status, 0, args.join(' '));
+        const commit = (files, subject) => {
+            for (const [name, text] of Object.entries(files)) fs.writeFileSync(path.join(dir, name), text);
+            git('add', '-A');
+            git('commit', '-qm', subject);
+        };
+        const one = 'int one(int a)\n{\n    return a;\n}\n';
+        const keep = 'int keep(int a)\n{\n    return a + 1;\n}\n';
+        const moved = 'int moved(int q)\n{\n    int total = q * 7;\n    return total - q;\n}\n';
+        git('init', '-q');
+        commit({ 'a.cpp': one, 'b.cpp': keep + moved }, 'base');
+        commit({ 'a.cpp': one + moved, 'b.cpp': keep }, 'move');
+        const run = spawnSync(exe, ['snapshot', '--repo', dir, '--history', '2', '--', '.'], { encoding: 'utf8' });
+        assert.equal(run.status, 0, run.stderr);
+        const turns = JSON.parse(run.stdout).filter((e) => e.path.startsWith('layers/turn-')).map((e) => JSON.parse(e.text));
+        const id = (turn, file) => turn.blocks.find((b) => b.path === file && b.name === 'moved').id;
+        assert.equal(id(turns[1], 'a.cpp'), id(turns[0], 'b.cpp'));
+        assert.deepEqual(turns[1].events.map((e) => e.carry), ['retired', 'revived']);
+    } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
+});
+
+// R-ID-12.
+test('a commit gives the same block ids however the replay reaches it', { skip: !exe && 'sub0canvas is not built' }, () => {
+    const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'sub0canvas-ids-'));
+    try {
+        const git = (...args) => assert.equal(spawnSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args]).status, 0, args.join(' '));
+        const fn = (name) => 'int ' + name + '(int a)\n{\n    return a + 1;\n}\n';
+        const commit = (text, subject) => { fs.writeFileSync(path.join(dir, 'a.cpp'), text); git('add', '-A'); git('commit', '-qm', subject); };
+        git('init', '-q');
+        commit(fn('one'), 'root');
+        commit(fn('one') + fn('two'), 'second');
+        commit(fn('one') + fn('two') + fn('three'), 'third');
+        const run = (...args) => {
+            const r = spawnSync(exe, [...args, '--', '.'], { encoding: 'utf8' });
+            assert.equal(r.status, 0, r.stderr);
+            return JSON.parse(r.stdout);
+        };
+        const ids = (blocks) => Object.fromEntries(blocks.map((b) => [b.name, b.id]));
+        const tip = (bundle) => ids(JSON.parse(bundle.filter((e) => e.path.startsWith('layers/turn-')).at(-1).text).blocks);
+        const whole = tip(run('snapshot', '--repo', dir, '--history', '3'));
+        const part = tip(run('snapshot', '--repo', dir, '--history', '2'));
+        const replay = ids(run('history', '--repo', dir, '--blocks-json').blocks);
+        assert.deepEqual(whole, replay);
+        // Present at both starts or born after both: the same. `two` is born before the shorter window starts, so there it is a starting block.
+        assert.equal(part.one, replay.one);
+        assert.equal(part.three, replay.three);
+        // A path that first appears after the root: its first commit is not a window's start, in either command.
+        fs.mkdirSync(path.join(dir, 'src'));
+        fs.writeFileSync(path.join(dir, 'src', 'b.cpp'), fn('late'));
+        git('add', '-A');
+        git('commit', '-qm', 'late');
+        const scoped = (...args) => {
+            const r = spawnSync(exe, [...args, '--', 'src'], { encoding: 'utf8' });
+            assert.equal(r.status, 0, r.stderr);
+            return JSON.parse(r.stdout);
+        };
+        assert.deepEqual(tip(scoped('snapshot', '--repo', dir, '--history', '8')), ids(scoped('history', '--repo', dir, '--blocks-json').blocks));
+    } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
+});

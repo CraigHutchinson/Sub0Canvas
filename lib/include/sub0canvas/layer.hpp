@@ -1,6 +1,6 @@
 #pragma once
 /// @file layer.hpp
-/// Layer data (docs/LAYERED_DOCUMENT.md): an item of any layer and the places it belongs. A place names a block by id or a path and line; resolving it needs the
+/// Layer data (docs/LAYERED_DOCUMENT.md; the item's rules: docs/clean/layer-item/): an item of any layer and the places it belongs. A place names a block by id or a path and line; resolving it needs the
 /// block index (block_index.hpp), holding it does not. Pure data, no I/O.
 
 #include <string>
