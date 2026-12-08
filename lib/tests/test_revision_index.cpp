@@ -517,9 +517,9 @@ int main(int argc, char** argv)
         CHECK_EQ(count("deps.cmake", "notes"), std::size_t{0});
         CHECK_EQ(count("service.py", "run"), std::size_t{1});
         CHECK_EQ(count("service.py", "Service.run"), std::size_t{1});
-        const auto regions = foldRegionsFor("deps.cmake", "function(release.notes)\n  message(Ready)\nendfunction()\n", true);
-        CHECK(matchingFoldRegions(regions, "notes").empty());
-        CHECK_EQ(matchingFoldRegions(regions, "release.notes").size(), std::size_t{1});
+        const auto deps = defaultLanguages().outline("deps.cmake", "function(release.notes)\n  message(Ready)\nendfunction()\n", OutlineDetail::foldTargets);
+        CHECK(symbolTargets(deps, "deps.cmake", "notes").empty());
+        CHECK_EQ(symbolTargets(deps, "deps.cmake", "release.notes").size(), std::size_t{1});
     }
 
     // ---- R-SRC-5: revision ids are opaque strings; a canvas's revisions are one kind among others (the second DocumentSource) -----------------------------

@@ -54,7 +54,7 @@ Status: living (2026-11-18). The catalogue the tests check. Use cases are in [US
 | R-TURN-4 | A runaway reply is detected while it streams (a long SEARCH, a repeated cycle, a run of comments, a restated draft or echoed view), and a normal reply is left alone. | built | `test_turn_control` |
 | R-TURN-5 | An edit overrun is detected: a SEARCH covering most of an existing file (a rewrite in disguise) or one edit past the size limit; a stub or new file is not judged. | built | `test_turn_control` |
 | R-TURN-6 | A runaway that is a loop says what repeated (`Runaway::detail`, for example the same lines some times over), so a caller can write a message of its own; other runaways leave it empty. | built | `test_turn_control` |
-| R-TURN-7 | A C-like source file cut off part way through a block is recognised (`endsInsideBlock`): braces still open at its end, ignoring braces in strings, characters and comments and counting an unfinished last line; a closed file and empty text are not. | built | `test_turn_control` |
+| R-TURN-7 | A C-like source file cut off part way through a block is recognised (`endsInsideBlock`; never Python): braces still open at its end, ignoring braces in strings, characters and comments and counting an unfinished last line; a closed file and empty text are not. | built | `test_turn_control` |
 
 ### Views and reads (R-VIEW)
 
@@ -66,7 +66,7 @@ Status: living (2026-11-18). The catalogue the tests check. Use cases are in [US
 | R-VIEW-4 | Addressing by name reaches every function, down to one line. | built | `test_views` |
 | R-VIEW-5 | A section view opens the owner's function and folds its neighbours, naming each fold. | built | `test_views` |
 | R-VIEW-6 | A read names lines or a symbol and gets numbered lines; a read of a path alone gets the outline, never the whole file; a read of what does not exist gets a short message. | built | `test_edits`, `test_views` |
-| R-VIEW-7 | The language of a file is chosen from its path. | built (`.py` only; `isPythonPath` stays for callers that choose themselves) | `test_views`. Detection from file name, extension and `#!` is R-BLK-8 (`Languages::detect`, `test_outline`). |
+| R-VIEW-7 | The language of a file is chosen from its path. | built | `test_views`. Detection from file name, extension and `#!` is R-BLK-8 (`Languages::detect`, `test_outline`). |
 
 ### Skeletons (R-SKEL)
 
@@ -161,7 +161,7 @@ Sub0Squad is a gap here.
 | `canvas_agent.cpp`, `llm_agent.cpp`: `joinContinuation`, `continuationText`, `continuationPrompt`, `detectRunaway`, `detectEditOverrun` (turn control, moved here) | R-TURN-1..7 | yes (moved here 2026-11-18; a Sub0Squad PR adopts it) |
 | `fork.cpp`, `contract.cpp`, `test_mends`: `expandSkeleton`, `sectionView`, `foldRegions(…, all)` | R-SKEL-1..3, R-VIEW-4, R-VIEW-5 | yes (moved here from Sub0Squad's `test_blocks`) |
 | `agent_card.cpp`, `fork.cpp`: `foldedView` | R-VIEW-1, R-VIEW-2 | yes |
-| 19 calls of `isPythonPath` to choose the language | R-VIEW-7 | yes (and replaced by R-BLK-8 at D0) |
+| the language of a file (`Languages::detect`) | R-VIEW-7, R-BLK-8 | yes |
 | the adaptive threshold, clipping, the `SUB0SQUAD_ISSUE_*` switches | squad policy, not library behaviour | stays in Sub0Squad |
 
 ## The consumer contract (R-CONS; MOCK_SQUAD.md section 3)

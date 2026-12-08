@@ -385,7 +385,7 @@ Owner, same day: keep a clean ship and remove tech debt as the backbone improves
 | replaced | by | slice |
 |---|---|---|
 | `foldedView`, `sectionView`, `regionView` as separate renderers | presets of `foldView`, then the callers move and the three functions go | F3, removed once Sub0Squad has moved |
-| the `bool python` parameters and `isPythonPath` callers | the language chosen from the path | F3 |
+| the `bool python` parameters | the language chosen from the path | F3 |
 | Sub0Squad's regex over the fold line (`compactFolds`) | folds returned as data | F1 |
 
 ### 11.1 What exists (verified in code at `4a17ff0`)
@@ -563,7 +563,7 @@ What is tangled:
 | then | F2, F3 (one `foldView` over a list of files), after which `foldedView`, `sectionView`, `regionView` and the `bool python` calls go once Sub0Squad has moved | section 11.0 |
 
 Skeletons (`expandSkeleton`) stay in `replies`. **Maintenance to plan in:** Sub0Squad builds against this checkout and calls `foldRegions`, `sectionView`,
-`answerRead`, `isPythonPath` and the marker reader (its `canvas_agent.cpp`, `fork.cpp`, `shared_page.cpp`), so M1 and M2 keep the public headers' names until
+`answerRead`, the marker reader (its `canvas_agent.cpp`, `fork.cpp`, `shared_page.cpp`), so M1 and M2 keep the public headers' names until
 it has moved, and each step is checked against its suite.
 
 ## 13. Where the text comes from, and layers in a view
@@ -762,7 +762,7 @@ one disagree, this one is the proposal and the earlier text is amended when its 
 | row | source rows carry the number column, derived rows six spaces and a sigil; all are data, strings only at the edge | the string presets return no rows |
 | echo | a reply line is an echo when it matches a derived row sent for that path in the session's window and is not in the file at the edit's base; echoes are removed and counted | matching is exact and ignores the file, so real source equal to a fold row is removed; **two number-column strippers**, `canvas.cpp` all or nothing, `edits.cpp` line by line (a Markdown line `1\|2` in a SEARCH loses `1\|`); a copied changed row keeps its `+` |
 
-**Remove or rename as the slices allow:** `FoldRegion`, `foldRegions*`, `bool python` and `isPythonPath` (one target tree); an `OutlineNode::closer` line in place of
+**Remove or rename as the slices allow:** `FoldRegion`, `foldRegions*`, `bool python` (one target tree); an `OutlineNode::closer` line in place of
 `bodyTo` meaning two things; one `worthFolding()` for the several minimum-fold rules; `Hidden` into `FoldRecord`; the function `foldView` and the type `FoldView`
 no longer sharing a name; `regionFoldView` once the command uses `foldView`; `answerRead` as an expand request through the one planner, with a line cap; one stripper.
 

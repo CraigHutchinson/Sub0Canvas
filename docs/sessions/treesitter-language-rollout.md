@@ -1,4 +1,4 @@
-# Follow-up session: one outliner, the last of the old readers
+# Follow-up session: one outliner, further languages
 
 Backlog [Robust outlining](../BACKLOG.md#robust-outlining-one-outliner). Decided: [DECISIONS.md](../DECISIONS.md) 12. Design:
 [BLOCK_DISCOVERY.md](../BLOCK_DISCOVERY.md) 4.5; what was measured on Python is in its 7.9 and 7.10.
@@ -7,25 +7,20 @@ Backlog [Robust outlining](../BACKLOG.md#robust-outlining-one-outliner). Decided
 
 tree-sitter is the one way Canvas reads the structure of a file: one provider engine, with each language as data (its pinned grammar and a mapping from syntax
 nodes to block kinds, names and spans). Every language with a provider is read this way ([BLOCK_DISCOVERY.md](../BLOCK_DISCOVERY.md) 4.5 and 4.9). The hand-written
-line scanners that remain beside the providers (`scan.hpp`, the places that branch on "is it Python") go as their last user goes.
+line scanners left beside the providers (`scan.hpp`) read single lines: markers, `@@` skeleton lines and cut-off text.
 
 The owner decided **whether**. Measurements decide **the order, and what has to be fixed**; a language that falls short is improved, not given a second mechanism.
 
-## Work left, in order
+## Work left
 
-1. **The consumers of the old readers.** `isPythonPath` and `endsInsideBlock` are public and used by Sub0Squad (`contract.cpp`, `fork.cpp`,
-   `canvas_agent.cpp`) and the mock squad: give them a replacement and move both consumers first. Squad's section ownership still picks symbols with
-   `matchingFoldRegions` (move it to `symbolTargets`), and its `callAt` can become `usesOf`.
-2. **Remove** `trackMultiline` (now used for the marker scan beside the tree and the Python damage cutter), `nameBefore`, `matchingFoldRegions` and the
-   `bool python` overloads once step 1 has moved their users; add each removed name to `check_one_account` and [INTEGRATION.md](../INTEGRATION.md).
-3. **More languages** as a use appears: PHP, Ruby, Lua, SQL, Dockerfile, diff, zsh.
+**More languages** as a use appears: PHP, Ruby, Lua, SQL, Dockerfile, diff, zsh.
 
-   A new language is a provider and its extensions; a format that holds others lists `EmbeddedRegion`s and needs nothing else. JSON, YAML, TOML and XML
-   are read for folding only and are not snapshot candidates. A templating grammar whose host text is split across a file, or a grammar that ships a useful `injections.scm`,
-   is the case for running that query through the C query API (BLOCK_DISCOVERY.md 4.2, "What tree-sitter gives").
-   Each new language sets `OutlineNode::separator`, adds its rows to the R-BLK-17 table (`test_folding.cpp`), and reads the identity migration report
-   if it replaces another reader (R-BLK-10, [BLOCK_DISCOVERY.md](../BLOCK_DISCOVERY.md) 4.6). Data and markup need their own block kinds and a rule for which
-   are worth showing, so a large file is not thousands of blocks.
+A new language is a provider and its extensions; a format that holds others lists `EmbeddedRegion`s and needs nothing else. JSON, YAML, TOML and XML
+are read for folding only and are not snapshot candidates. A templating grammar whose host text is split across a file, or a grammar that ships a useful `injections.scm`,
+is the case for running that query through the C query API (BLOCK_DISCOVERY.md 4.2, "What tree-sitter gives").
+Each new language sets `OutlineNode::separator`, adds its rows to the R-BLK-17 table (`test_folding.cpp`), and reads the identity migration report
+if it replaces another reader (R-BLK-10, [BLOCK_DISCOVERY.md](../BLOCK_DISCOVERY.md) 4.6). Data and markup need their own block kinds and a rule for which
+are worth showing, so a large file is not thousands of blocks.
 
 ## Limits met by content detection and embedded regions
 
@@ -44,7 +39,7 @@ The owner decided **whether**. Measurements decide **the order, and what has to 
 
 ## Done means
 
-Both consumers are off the old readers and those are removed; no hand-written reader of structure remains (the damage cutters apart); both CI runs are green.
+A language with a use has a provider, its R-BLK-17 rows and its notice; both CI runs are green.
 
 ## Needs the owner
 

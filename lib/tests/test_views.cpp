@@ -75,8 +75,9 @@ int main()
         const Skeleton sk = expandSkeleton("@@ double f(const std::string& name, std::vector<std::pair<int, int>> pairs, int n = 2, double)\n", "a.cpp");
         CHECK(sk.text.contains("{\n    (void)name;\n    (void)pairs;\n    (void)n;\n    throw std::logic_error"));
     }
-    {   // R-VIEW-7: the language is chosen by extension.
-        CHECK(isPythonPath("calc/engine.py") && !isPythonPath("src/a.cpp") && !isPythonPath("src/a.js"));
+    {   // R-VIEW-7: the language is chosen from the path.
+        CHECK(defaultLanguages().detect("calc/engine.py") == "python" && defaultLanguages().detect("src/a.cpp") == "cpp" &&
+              defaultLanguages().detect("src/a.js") == "javascript");
     }
     return finish();
 }
