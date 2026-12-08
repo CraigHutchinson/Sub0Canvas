@@ -271,7 +271,7 @@ link pulls them only when the provider is referenced. The Sub0Perf rows (`C++ ou
 constructor `calc::Parser::Parser`, and one `added` event, and no issue or anchor moved. The benchmark byte and allocation rows grew by the longer names
 (block counts are unchanged).
 
-#### Declared and used names (owner, 2026-12-03; reviewed 2026-12-04, not built)
+#### Declared and used names (owner, 2026-12-03; reviewed 2026-12-04, built 2026-12-08)
 
 The owner's words:
 
@@ -293,9 +293,11 @@ Two lists from the same parse, derived and never stored as truth (R-BLK-13 and 1
 macro, a string, reflection or a function pointer can all hide a use. The answer names the files not read reliably, and the limits are stated with it.
 Resolving a name to its definition is not part of this; a compiler index could be a later provider.
 
-**What it needs first.** In the engine: a second projection
-beside the outline (`syntax::Language::project` writes only an `Outline`), a doc summary field, and a cache that does not reparse a whole scope on each query,
-with its cost bound stated. It then replaces the text scans that do this job today (`suspects` in `layer_text.cpp`, `callAt` in Sub0Squad's `contract.cpp`).
+**As built.** `names.hpp` (`declarationsOf`, `usesOf`) over `OutlineProvider::names`, a second walk of the tree in the engine that finds name nodes, comments
+and docstrings; embedded languages are read too. There is no cache: a file that does not hold the name is not parsed, so a query over a scope costs one
+parse (two walks) per file that does, linear in those files. A use's class is decided by the node kinds around it, so an unusual construct may be reported
+as a `reference` where it is a call or a type; it is still reported. Not done: a query for one block alone, and replacing the text scans that did this job
+(`suspects` in `layer_text.cpp`, which also weighs string literals, and `callAt` in Sub0Squad's `contract.cpp`).
 
 ### 4.6 What a change of provider does to identity
 

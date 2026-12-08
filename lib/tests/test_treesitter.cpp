@@ -1,6 +1,7 @@
 // The tree-sitter providers (docs/BLOCK_DISCOVERY.md 4.5 and 7.10): Python spans and recovery from half-written text, CMake commands, and the C-family
 // conformance cases that the default C and C++ outlines must meet.
 #include "sub0platform/testing/check.hpp"
+#include "sub0canvas/names.hpp"
 #include "sub0canvas/blocks.hpp"
 #include "sub0canvas/markers.hpp"
 #include "treesitter_engine.hpp"
@@ -575,6 +576,45 @@ def route(path):
             CHECK_EQ(regions, std::string("yes;"));
             CHECK(!outline.markerPartial);
         }
+    }
+    {   // R-BLK-14 (call-of-name-reported-over-eagerly): every written use, of any receiver, classed and placed; strings, comments and declarations are not uses.
+        const auto uses = [](const char* path, const char* text, const char* name) {
+            std::string out;
+            for (const auto& use : usesOf(path, text, name).sites)
+                out += std::to_string(use.line) + " " + std::string(useKindName(use.kind)) + (use.qualifier.empty() ? "" : " " + use.qualifier) +
+                       (use.within.empty() ? "" : " @" + use.within) + ";";
+            return out;
+        };
+        CHECK_EQ(uses("a.py", "from m import run as r\n\ndef run():\n    pass\n\ndef go(x):\n    x.run()\n    apply(run)  # run\n    return \"run\", f\"{run()}\"\n", "run"),
+                 std::string("1 import;7 call x @go;8 reference @go;9 call @go;"));
+        CHECK_EQ(uses("a.cpp", "using ns::run;\nint run();\nvoid f(S* s) {\n  a::run();\n  b::run();\n  s->run<int>();\n  auto p = &run;\n}\n", "run"),
+                 std::string("1 import ns;4 call a @f;5 call b @f;6 call s @f;7 reference @f;"));
+        CHECK_EQ(uses("a.cpp", "void f() {\n  a::run();\n  b::run();\n  x.run();\n}\n", "a::run"), std::string("2 call a @f;4 call x @f;"));
+        CHECK_EQ(uses("A.java", "class A {\n  Box make(Box b) {\n    b.open();\n    return new Box();\n  }\n}\n", "Box"),
+                 std::string("2 type @A.make;2 type @A.make;4 type @A.make;"));
+        CHECK_EQ(uses("A.java", "class A {\n  void f(Box b) {\n    b.open();\n  }\n}\n", "open"), std::string("3 call b @A.f;"));
+        CHECK_EQ(uses("a.go", "func f() {\n\tpkg.Run()\n}\n", "Run"), std::string("2 call pkg @f;"));
+        CHECK_EQ(uses("a.rs", "use m::run;\nfn f(s: S) {\n    s.run();\n    m::run();\n}\n", "run"), std::string("1 import m;3 call s @f;4 call m @f;"));
+        CHECK_EQ(uses("a.ts", "import { run } from 'm';\nfunction f() {\n  run();\n}\n", "run"), std::string("1 import;3 call @f;"));
+        CHECK_EQ(uses("a.sh", "run() { :; }\nrun now\n", "run"), std::string("2 call;"));
+        CHECK_EQ(uses("CMakeLists.txt", "function(add_thing)\nendfunction()\nADD_THING(x)\n", "add_thing"), std::string("3 call;"));
+        CHECK_EQ(uses("a.html", "<p>run</p>\n<script>\n  run();\n</script>\n", "run"), std::string("3 call;"));
+        // "None found" is honest: what could not be read is said, and only when the name is written there.
+        CHECK(!usesOf("a.zig", "run();\n", "run").unread.empty());
+        CHECK(usesOf("a.zig", "go();\n", "run").unread.empty());
+        CHECK(!usesOf("a.cpp", "void f() { run( \n", "run").unread.empty());
+    }
+    {   // R-BLK-13 (declared-symbols-scoped-list): functions and types with scoped names, signatures and the first line that describes them.
+        const auto list = [](const char* path, const char* text) {
+            std::string out;
+            for (const auto& d : declarationsOf(path, text)) out += d.kind + " " + d.qualifiedName + (d.summary.empty() ? "" : " \"" + d.summary + "\"") + ";";
+            return out;
+        };
+        CHECK_EQ(list("a.cpp", "namespace n {\n/// A box.\n/// More.\nstruct Box {\n  /** Opens it. */\n  void open() {}\n};\n}\n"),
+                 std::string("struct n::Box \"A box.\";function n::Box::open \"Opens it.\";"));
+        CHECK_EQ(list("a.py", "# Runs.\n@wrap\ndef run():\n    pass\n\nclass C:\n    \"\"\"Holds things.\"\"\"\n    def f(self):\n        pass\n"),
+                 std::string("function run \"Runs.\";class C \"Holds things.\";function C.f;"));
+        CHECK_EQ(list("a.md", "text\n\n```go\n// Go goes.\nfunc Go() {}\n```\n"), std::string("function Go \"Go goes.\";"));
     }
     return finish();
 }

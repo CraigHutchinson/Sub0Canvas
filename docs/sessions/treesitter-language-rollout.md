@@ -38,9 +38,6 @@ The owner decided **whether**. Measurements decide **the order, and what has to 
 
 Each language is one change: grammar, mapping, conformance cases, identity fixtures and its numbers.
 
-**Then declared and used names** (R-BLK-13 and 14; design in [BLOCK_DISCOVERY.md](../BLOCK_DISCOVERY.md) 4.5, reviewed; it needs C and C++ promoted first).
-Make the engine's language description able to carry the queries for them from step 1, using each grammar's `tags.scm` where it is good enough.
-
 ## Limits met by content detection and embedded regions
 
 * Only the outer provider's language is recorded per file; a region's language is in the provider name only.

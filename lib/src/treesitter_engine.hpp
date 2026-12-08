@@ -11,6 +11,7 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace sub0canvas::detail::syntax {
 
@@ -156,6 +157,118 @@ inline void listQuotedLines(const Tree& tree, Outline& out)
     });
 }
 
+/// The words of a page or document, which use nothing.
+inline bool prose(std::string_view kind) { return kind == "text" || kind == "CharData" || kind == "inline" || kind == "raw_text"; }
+
+/// The grammars' nodes for a member or scoped access, whose last part is the name used.
+inline bool accesses(std::string_view kind)
+{
+    for (const std::string_view access : {"attribute", "member_expression", "nested_identifier", "nested_type_identifier", "field_expression",
+                                          "qualified_identifier", "template_function", "template_method", "selector_expression", "qualified_type",
+                                          "scoped_identifier", "scoped_type_identifier", "generic_function", "field_access", "member_access_expression",
+                                          "qualified_name", "generic_name", "member_binding_expression", "navigation_expression", "navigation_suffix",
+                                          "member_access", "command_name"})
+        if (kind == access) return true;
+    return false;
+}
+
+struct Ancestor { TSNode node; std::string_view field; };
+
+/// What the place of the name node says it is used as. `path` runs from the root to it.
+inline NameUse useAt(const std::vector<Ancestor>& path, std::string_view text, bool powershell)
+{
+    NameUse use;
+    const TSNode leaf = path.back().node;
+    use.line = lineOf(ts_node_start_point(leaf));
+    use.column = static_cast<int>(ts_node_start_point(leaf).column) + 1;
+    std::size_t top = path.size() - 1;   // the whole access the name ends
+    while (top > 0) {
+        const TSNode parent = path[top - 1].node, node = path[top].node;
+        const auto kind = kindOf(parent);
+        const bool last = ts_node_end_byte(node) == ts_node_end_byte(parent);
+        const bool beforeArguments = (kind.starts_with("template_") || kind.starts_with("generic_")) && ts_node_start_byte(node) == ts_node_start_byte(parent);
+        if (!accesses(kind) || !(last || beforeArguments)) break;
+        --top;
+    }
+    const TSNode whole = path[top].node;
+    std::string_view qualifier = text.substr(ts_node_start_byte(whole), ts_node_start_byte(leaf) - ts_node_start_byte(whole));
+    const TSNode object = top > 0 ? field(path[top - 1].node, "object") : TSNode{};
+    if (qualifier.empty() && !ts_node_is_null(object) && !ts_node_eq(object, whole) && path[top].field == "name") qualifier = sourceOf(object, text);
+    for (bool cut = true; cut && !qualifier.empty();) {
+        cut = false;
+        for (const std::string_view separator : {"::", "->", "?.", ".", " ", "\n", "\t"})
+            if (qualifier.ends_with(separator)) {
+                use.scoped = use.scoped || separator == "::";
+                qualifier.remove_suffix(separator.size());
+                cut = true;
+                break;
+            }
+    }
+    use.qualifier = std::string(qualifier);
+
+    for (const auto& ancestor : path) {
+        const auto kind = kindOf(ancestor.node);
+        if (kind.contains("import") || kind.contains("using_") || kind == "use_declaration" || kind == "alias_declaration" || kind == "preproc_include") {
+            use.kind = NameUse::Kind::import;
+            return use;
+        }
+    }
+    const auto parent = top > 0 ? kindOf(path[top - 1].node) : std::string_view{};
+    const auto role = path[top].field;
+    const bool callee = role == "function" || role == "name" || role == "method" || role == "macro" || role == "command_name" ||
+                        (role.empty() && top > 0 && ts_node_start_byte(path[top - 1].node) == ts_node_start_byte(whole));
+    if (callee && (parent.contains("call") || parent.contains("invocation") || parent == "invokation_expression" || parent == "normal_command" ||
+                   parent == "command" || (powershell && parent == "command_name_expr"))) {
+        use.kind = NameUse::Kind::call;
+    } else if (kindOf(leaf).contains("type") || role == "type" || parent == "type" || parent.contains("_type") || parent.contains("type_") ||
+               parent == "new_expression" || parent == "object_creation_expression" || parent == "base_class_clause" || parent == "superclass") {
+        use.kind = NameUse::Kind::type;
+    }
+    return use;
+}
+
+/// Walks the tree once for the comments, docstrings and places `name` is written. Strings are entered, for the code interpolated in them.
+inline void readNames(const Tree& tree, std::string_view text, std::string_view name, bool foldCase, SyntaxNames& out)
+{
+    if (!tree) return;
+    Cursor cursor(tree);
+    std::vector<Ancestor> path;
+    const auto same = [&](std::string_view written) {
+        return written.size() == name.size() && std::ranges::equal(written, name, [foldCase](char a, char b) {
+            if (!foldCase) return a == b;
+            const auto lower = [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; };
+            return lower(a) == lower(b);
+        });
+    };
+    const auto startsLine = [&](TSNode node) {
+        auto at = ts_node_start_byte(node);
+        while (at > 0 && (text[at - 1] == ' ' || text[at - 1] == '\t')) --at;
+        return at == 0 || text[at - 1] == '\n';
+    };
+    for (;;) {
+        const TSNode node = ts_tree_cursor_current_node(&cursor.at);
+        const char* role = ts_tree_cursor_current_field_name(&cursor.at);
+        path.push_back({node, role ? role : ""});
+        const auto kind = kindOf(node);
+        const bool comment = ts_node_is_named(node) && (kind.contains("comment") || kind == "Comment");
+        const int from = lineOf(ts_node_start_point(node));
+        const auto end = ts_node_end_point(node);
+        const int to = end.column > 0 ? lineOf(end) : lineOf(end) - 1;   // some grammars give a line comment its newline
+        if (comment && startsLine(node)) out.comments.emplace_back(from, std::max(from, to));
+        if (kind == "string" && path.size() > 3 && kindOf(path[path.size() - 2].node) == "expression_statement" &&
+            kindOf(path[path.size() - 3].node) == "block" && startsLine(node))
+            out.docstrings.emplace_back(from, std::max(from, to));
+        if (!name.empty() && !comment && ts_node_is_named(node) && ts_node_child_count(node) == 0 && !quotes(kind) && !prose(kind) && same(sourceOf(node, text)))
+            out.uses.push_back(useAt(path, text, foldCase));
+        if (!comment && ts_tree_cursor_goto_first_child(&cursor.at)) continue;
+        path.pop_back();
+        while (!ts_tree_cursor_goto_next_sibling(&cursor.at)) {
+            if (!ts_tree_cursor_goto_parent(&cursor.at)) return;
+            path.pop_back();
+        }
+    }
+}
+
 struct Language
 {
     std::string_view version;
@@ -168,6 +281,14 @@ class Provider final : public OutlineProvider
 {
 public:
     explicit Provider(Language language) : language_(language) {}
+    bool names(std::string_view text, std::string_view name, SyntaxNames& out) const override
+    {
+        auto* parser = parserFor(language_.grammar());
+        if (!parser || !fitsOffsets(text)) return false;
+        const bool foldCase = language_.version.starts_with("treesitter-cmake@") || language_.version.starts_with("treesitter-powershell@");
+        readNames(parse(parser, text), text, name, foldCase, out);
+        return true;
+    }
     std::string name() const override { return std::string(language_.version); }
     Outline outline(std::string_view text) const override { return outline(text, OutlineDetail::blocks); }
     Outline outline(std::string_view text, OutlineDetail detail) const override

@@ -235,3 +235,9 @@ No function, type or behaviour is removed, and output is byte for byte the same.
 
 * When an edit also changes a file's language or reader, a block whose declaration line is still written is held unplaced instead of retired, and layer
   summaries place its items by path and line. New public `BlockIndex::unplaced(id)`.
+
+## Next release: declared and used names (2026-12-08)
+
+* Additive: `sub0canvas/names.hpp` with `declarationsOf(path, text)` and `usesOf(path, text, name)` (R-BLK-13 and 14), the commands `sub0canvas declared`
+  and `sub0canvas uses`, and `OutlineProvider::names` (a provider that does not override it reports no names, and its files are listed as unread).
+
