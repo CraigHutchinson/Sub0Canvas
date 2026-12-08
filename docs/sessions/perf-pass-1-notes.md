@@ -88,7 +88,7 @@ than them can be read. The viewer in a browser is not timed: K0 needs a Chromium
 |---|---|---|
 | browse | helicopter | a first open parsed the file twice (fixed, section 4) |
 | browse | system | a git process per question, about 100 times a reader kept running (next target) |
-| browse | file or class | **Open**: `serve` answers one request at a time, not measured under two callers |
+| browse | file or class | `serve` reads one line and answers it before the next (`app/serve.cpp`), so a fold view of 1e5 lines holds a poll for 489 ms (pass 2) |
 | browse | function | outlining is 1.2 times the parse; one walk for both outlines would save about 5% (left for pass 2) |
 | browse | code | the grammar's lexer (`ts_lex`, `ts_lex_keywords`) is 31% of a served file; grammars are already built `-O3` |
 | fold | helicopter | every fold view parses again: planning 1e5 pinned lines is 489 ms, the parse alone 338 ms |
@@ -108,7 +108,7 @@ than them can be read. The viewer in a browser is not timed: K0 needs a Chromium
 | follow a run | code | **Open**: the same |
 | replay a cut | helicopter | 200 commits over 2e4 lines take 1.1 s, a parse of each changed file at each commit; `at()` from a checkpoint is 128 ms |
 | replay a cut | system | texts come in one `cat-file` batch (asserted by the history test): nothing found |
-| replay a cut | file or class | **Open**: the cost of copying a checkpoint is not separated from the replay |
+| replay a cut | file or class | copying an index is 0.14 ms at 1e4 lines and a checkpoint is taken every 50 commits, under 1% of a replay: nothing found |
 | replay a cut | function | replaying an event is 1 us (store, session) and a claim 2.9 us: no reference row yet |
 | replay a cut | code | the lexer is 37% of replaying 200 commits; comparing block bodies (`tokensOfBlock`) 3%, the largest of this project's own |
 
