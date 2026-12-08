@@ -16,7 +16,7 @@
 #include <sub0canvas/native_block_table.hpp>
 
 #include "json_util.hpp"
-#include "projection.hpp"
+#include "block_json.hpp"
 
 #include <cstdio>
 #include <cstdlib>

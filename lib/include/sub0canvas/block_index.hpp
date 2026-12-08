@@ -63,7 +63,7 @@ public:
     [[nodiscard]] virtual std::optional<std::string_view> text(std::string_view path, std::uint64_t textId) const = 0;
 };
 
-namespace json { class Writer; }   // lib/src/json_util.hpp: internal, only named here
+namespace json { class Writer; }   // lib/internal/json_util.hpp: internal, only named here
 class BlockIndex;
 struct SnapshotSpec;
 [[nodiscard]] std::string layeredJson(const SnapshotSpec& spec, const BlockIndex& index);

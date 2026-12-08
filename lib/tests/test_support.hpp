@@ -1,6 +1,6 @@
 #pragma once
 /// @file test_support.hpp
-/// The helpers the C++ tests share, once (tests only; the library's own text helpers are lib/src/scan.hpp).
+/// The helpers the C++ tests share, once (tests only; the library's own text helpers are lib/internal/scan.hpp).
 #include "sub0canvas/doc_layers.hpp"
 #include "sub0canvas/event.hpp"
 

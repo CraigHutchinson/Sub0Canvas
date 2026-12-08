@@ -46,9 +46,10 @@ unchanged.
 
 | rule | enforced by |
 |---|---|
-| Every file under `lib/src` and `lib/include` is in exactly one module | `check_modules` (quick tier) |
+| Every file under `lib/src`, `lib/internal` and `lib/include` is in exactly one module | `check_modules` (quick tier) |
 | A module includes only its own headers and those of what it declares; a public header includes no private one | `check_modules` |
 | A module's objects need no symbol outside what it declares, also behind a forward declaration | the build: one `sub0canvas_closure_<module>` program each, linked with the whole module and nothing undeclared |
+| The tools in `app/` can include only the public headers and `lib/internal`, and `app/`'s own headers, which consumers include, only public ones | the build's include directories; `check_modules` |
 | Dependencies have no cycle | a module is declared after what it depends on; both readers of the list refuse otherwise |
 | A library test links its module alone, plus the module's declared `TEST_DEPENDS` | the build |
 | Every test has an area, and every benchmark row belongs to exactly one module | `check_modules`, `check_bench_areas` (quick tier) |
@@ -62,7 +63,9 @@ source). It widens what a test may use and nothing the module itself may use: th
 
 **Changing the shape.** A new file goes into a module in the change that adds it. A new `DEPENDS` is a design change: the commit says why, and a
 dependency that would point upwards means the code is in the wrong module or a seam is missing. A new module gets a row above, its tests and its
-benchmark rows. `app/` still includes private headers of `lib/src` (BACKLOG item 17c).
+benchmark rows. A header goes to `lib/internal` only when a
+tool in `app/` needs it and it is no part of the library's interface (the JSON writer and reader, the request envelope, a block as JSON, line and UTF-8
+scanning). A tool that needs a rule of the library, such as what a reader may see, calls a public function.
 
 ## 3. Outside the library
 

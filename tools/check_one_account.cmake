@@ -69,14 +69,14 @@ set(removedPattern "(^|[^A-Za-z0-9_])(${publicPattern}|${privatePattern})([^A-Za
 set(homes
   "eprintln@void eprintln[ ]*[(]@app/cli_util.hpp"
   "fail@noreturn<RB><RB> void fail[ ]*[(]@app/cli_util.hpp,app/cli_util.cpp"
-  "carryName@(string|string_view|char[ ]*[*])[ ]+(projection::)?carryName[ ]*[(]@lib/src/block_index.cpp,lib/src/block_json.hpp,lib/tests/test_support.hpp"
+  "carryName@(string|string_view|char[ ]*[*])[ ]+(projection::)?carryName[ ]*[(]@lib/src/block_index.cpp,lib/internal/block_json.hpp,lib/tests/test_support.hpp"
   "confidenceName@(string|string_view|char[ ]*[*])[ ]+(projection::)?confidenceName[ ]*[(]@lib/src/layer.cpp,lib/src/layer_json.hpp,lib/tests/test_support.hpp"
   "namedChild@TSNode namedChild[ ]*[(]@lib/src/treesitter_engine.hpp"
   "leadingTargets@void leadingTargets[ ]*[(]@lib/src/outline_targets.hpp"
-  "splitViews@(vector<[A-Za-z:_]+>|Strings)[ ]+splitViews[ ]*[(]@lib/src/scan.hpp"
-  "splitLines@(vector<[A-Za-z:_]+>|Strings)[ ]+splitLines[ ]*[(]@lib/src/scan.hpp,lib/tests/test_support.hpp"
-  "joinLines@string[ ]+joinLines[ ]*[(]@lib/src/scan.hpp,lib/tests/test_support.hpp"
-  "readStrings@void readStrings[ ]*[(]@lib/src/json_util.hpp"
+  "splitViews@(vector<[A-Za-z:_]+>|Strings)[ ]+splitViews[ ]*[(]@lib/internal/scan.hpp"
+  "splitLines@(vector<[A-Za-z:_]+>|Strings)[ ]+splitLines[ ]*[(]@lib/internal/scan.hpp,lib/tests/test_support.hpp"
+  "joinLines@string[ ]+joinLines[ ]*[(]@lib/internal/scan.hpp,lib/tests/test_support.hpp"
+  "readStrings@void readStrings[ ]*[(]@lib/internal/json_util.hpp"
   "Once@struct Once([^A-Za-z0-9_]|$)@bench/bench_support.hpp"
   "slurp@string slurp[ ]*[(]@lib/tests/test_support.hpp,consumer/mock_squad/tests/test_consumer_contract.cpp"
   "repositories@^@(export )?function repositories[ ]*[(]@tools/repos.mjs"
@@ -219,7 +219,7 @@ foreach(setting IN LISTS settings ITEMS "${REPO}/CMakePresets.json")
   endforeach()
 endforeach()
 
-file(GLOB_RECURSE outlineSources "${REPO}/lib/src/*.cpp" "${REPO}/lib/include/*.hpp")
+file(GLOB_RECURSE outlineSources "${REPO}/lib/src/*.cpp" "${REPO}/lib/internal/*.hpp" "${REPO}/lib/include/*.hpp")
 foreach(source IN LISTS outlineSources)
   file(READ "${source}" contents)
   if(contents MATCHES "IndentProvider|indentProvider|indentTargets")

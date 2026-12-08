@@ -247,8 +247,6 @@ own piece of work, none waiting for the owner unless it says so:
     through `github --execute`, [MIRROR.md](MIRROR.md)); E1 an editor served by the same `serve`; C1 collaborative review; a SARIF export of the issues layer (R-EXP-1); the policy registry and loader (BACKBONE.md 14.4) when the first policy needs a second arm.
 16. **One unbounded extraction and its anonymised mirror (low priority)** ([sessions/scale-extraction.md](sessions/scale-extraction.md)): a month of one active area of the private monorepo with its pull requests, comments and reviews, as the scale stress for the history and the viewer (a block's commits, the changed sub-ranges, compacted unchanged turns, a scope that reaches back in time); a seeded anonymiser that keeps the organisation of the work and replaces its content with placeholder text, so a representative mirror can be stored. S3-private's measurement, numbers only. Adapters design: [ADAPTERS.md](ADAPTERS.md).
 17. **Consolidation, from the 2026-11-30 review** (each its own change, in this order):
-    c. `app/` stops including the private `lib/src` headers. **Needs a design first:** it shares the JSON writer and reader, the request envelope and the
-    projections, and the library links simdjson privately, so publishing those headers would change what a consumer builds against.
     d. The process runner (`app/process.cpp`) moves to Sub0Platform's, once that one can give a child its standard input from memory and change single
     variables of its environment, with standard error left inherited. Raise it there first.
     e. Retire `cmake/platform_msvc.cmake`: raise the Sub0Platform issue (item 3 names the `strerror` half), bump the pin, delete the adapter.
@@ -298,8 +296,6 @@ Not done, and each its own change.
 * **A second reader** for what only its own tests and use have checked: the single server and its sessions, the worktree view, and presence in the viewer.
   Reviewed and fixed: the Git-backed source, the edit path, pins, presence on the server, the saved-view catalog and the outline providers.
 * **`src/view.js`** is over 2,000 lines; split it by pane ([block map](clean/BLOCK_MAP.md) D12).
-* **The event provider** lives in the I/O library (`app/event_provider.cpp`); its projection of a cut is pure and belongs beside `query-1`.
-* **Needs a design:** item 17c (`app/` and the private `lib/src` headers).
 * **Needs another repository:** 17d and 17e (Sub0Platform's process runner and MSVC support), 18 (Sub0Perf), and listing `FileLog`'s batch append in
   Sub0Fabric's contract section 8.
 * **Needs the owner:** the decisions in the [findings table](#open-review-findings) (graph pixel bound, item identity name, `detailFormat`, the
