@@ -112,6 +112,10 @@ struct IdentityKinds
 struct IdentityPolicy
 {
     std::map<std::string, std::vector<std::string>, std::less<>> kinds;
+    /// How deep a language's identities go, at least 1; a language not here has no limit. A block's level is one more than the blocks around it whose
+    /// kinds its provider offers, carried or not, so the choice of kinds does not move it.
+    std::map<std::string, std::uint32_t, std::less<>> depth{};
+    [[nodiscard]] bool empty() const { return kinds.empty() && depth.empty(); }
     bool operator==(const IdentityPolicy&) const = default;
 };
 

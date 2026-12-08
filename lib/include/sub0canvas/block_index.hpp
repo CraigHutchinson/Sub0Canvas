@@ -123,6 +123,7 @@ struct OutlinerReconciliation
     std::vector<std::string> carried, added, unplaced;
     /// The identity kinds of the languages whose kinds changed (empty when only the reader did).
     std::map<std::string, std::vector<std::string>> identityFrom{}, identityTo{};
+    std::map<std::string, std::uint32_t> depthFrom{}, depthTo{};   ///< the depth limits of those languages, where they had or have one
 };
 
 /// The `identity` member of a document's configuration, `{"python":["class","function"]}`; a refusal names what is wrong. `Languages::validate` checks the

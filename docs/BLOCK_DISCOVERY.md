@@ -332,6 +332,17 @@ may add); a language or kind it does not offer is refused. Code defaults to what
 headings and elements; JSON, YAML, TOML and XML carry nothing unless asked, and a data node's name is its path (`jobs/build`). Data therefore carries
 identity only where a document says so. Python has no `method` kind: a method is a function with a qualified name.
 
+A language may also limit how deep its identities go; with no `depth` there is no limit. In place of the list, give an object, in which `kinds` may be left
+out to keep the defaults:
+
+```json
+{"identity": {"yaml": {"kinds": ["property"], "depth": 2}, "python": {"depth": 1}}}
+```
+
+A block's level is one more than the named blocks around it whose kinds its provider offers, carried or not, so choosing other kinds does not move it: a
+method is at level 2 under its class. An embedded region counts from its own start. `index.identityDepth` records the limits, and a reconciliation that
+changes one reports `identityDepthFrom` and `identityDepthTo`. A block that an edit moves below the limit is retired, as a removed one is.
+
 A change of policy is a reconciliation (4.6), reported in `index.reconciliations` with `identityFrom` and `identityTo`: a block of a kind still carried keeps
 its id; a kind added is born, or comes back with the id it had; a kind dropped is **held unplaced**, not retired, so its items are not
 orphaned and a viewer shows them at their lines. A held id returns only for its own declaration, in file order among identical ones, never for a similar
