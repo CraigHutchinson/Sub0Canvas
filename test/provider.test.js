@@ -1020,3 +1020,69 @@ test('a completed feed is not read again while another still grows', async () =>
     await reader.refresh();
     assert.deepEqual(read, ['done', 'open', 'open']);
 });
+
+test('a source that names no content id is never answered with another file', async () => {
+    const { createRepositoryReader } = require('../src/provider.js');
+    const texts = { a: 'AAA', b: 'BBB' };
+    for (const blocksId of [undefined, 'known']) {
+        const reader = createRepositoryReader({
+            file: async ({ path }) => ({ text: texts[path] }),
+            blocks: async () => ({ textId: blocksId, entries: [], next: null }),
+        });
+        assert.equal((await reader.file('a')).text, 'AAA');
+        assert.equal((await reader.file('b')).text, 'BBB');
+    }
+});
+
+test('a page the changed file no longer has starts the file again', async () => {
+    const { createRepositoryReader } = require('../src/provider.js');
+    const gone = {
+        blocks: Object.assign(new Error('past the end of the blocks'), { code: 'bad-cursor', field: 'cursor' }),
+        file: Object.assign(new Error('past the end of the text'), { code: 'bad-request', field: 'offset' }),
+    };
+    for (const op of ['file', 'blocks']) {
+        let refused = false;
+        const answer = (name, first, second, resumed) => {
+            if (name === op && resumed && !refused) {
+                refused = true;
+                throw gone[op];
+            }
+            return resumed ? second : first;
+        };
+        const reader = createRepositoryReader({
+            file: async ({ offset }) => answer('file', { textId: 't', text: 'ab', next: 2 }, { textId: 't', text: 'cd' }, offset !== undefined),
+            blocks: async ({ cursor }) => answer('blocks', { entries: [1], next: '1' }, { entries: [2], next: null }, cursor !== undefined),
+        });
+        const read = await reader.file('a', 't');
+        assert.deepEqual([read.text, read.blocks], ['abcd', [1, 2]], op);
+        assert.equal(refused, true);
+    }
+});
+
+test('a manifest read again after a refusal replaces what the source contributes', async () => {
+    const commits = [];
+    let step = 0;
+    const reader = createProviderReader({
+        manifest: async () => ({ documents: [], ...(step === 0 ? { extensions: [{ id: 'x' }] } : {}) }),
+        changes: async () => {
+            if (step === 1) throw Object.assign(new Error('access denied'), { status: 403 });
+            return page(frontier(), []);
+        },
+        document: async () => [],
+    }, { commit: (cut) => commits.push(cut) });
+    await reader.refresh();
+    step = 1;
+    await assert.rejects(reader.refresh(), /access denied/);
+    step = 2;
+    await reader.refresh();
+    assert.deepEqual(commits.at(-1).extensions, []);
+});
+
+test('a refusal outside the protocol still carries its HTTP status', async () => {
+    const { createHttpProvider } = require('../src/provider.js');
+    const provider = createHttpProvider('/rpc', {
+        schema: 's',
+        fetch: async () => ({ ok: false, status: 401, json: async () => ({ ok: false, error: { code: 'not-authorized', field: '', message: 'Open the link.' } }) }),
+    });
+    await assert.rejects(provider.manifest(), { status: 401 });
+});

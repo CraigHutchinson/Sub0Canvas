@@ -295,7 +295,7 @@ function createProviderReader(provider, { commit, updateFeeds = () => {}, pin })
         let extensions = changes.extensions;
         if (extensions === undefined && manifest) {
             extensions = manifest.extensions;
-            if (extensions === undefined && reset && hasExtensions) extensions = [];
+            if (extensions === undefined && hasExtensions) extensions = [];
         }
         if (feedRefs !== undefined) reconcileFeeds(feedRefs, reset);
 
@@ -417,7 +417,11 @@ function createHttpProvider(url, { schema, members, fetch: request = globalThis.
         let reply;
         try { reply = await response.json(); }
         catch { throw Object.assign(new Error(`Provider HTTP ${response.status} returned no JSON response.`), { status: response.status }); }
-        if (reply?.schema !== schema || reply.id !== id || reply.op !== op) throw new Error('Provider response does not match the request.');
+        if (reply?.schema !== schema || reply.id !== id || reply.op !== op) {
+            // A server may refuse before it reads the request (its guard): the status still says so.
+            if (!response.ok) throw Object.assign(new Error(reply?.error?.message ?? `Provider HTTP ${response.status}.`), { status: response.status });
+            throw new Error('Provider response does not match the request.');
+        }
         if (reply.ok === false && reply.error && typeof reply.error.message === 'string') {
             const { code, field, message } = reply.error;
             throw Object.assign(new Error(message), { code, field, status: response.status });
@@ -453,12 +457,19 @@ const maxFileReads = 3;
 
 function createRepositoryReader(source, { signal } = {}) {
     const texts = new Map();
-    /** Every page of `op` on `path`, or null when a page is of another text than `textId`. */
+    // A later page that the file no longer reaches: it is shorter, or a character now spans the offset.
+    const outgrown = (error) => error.code === 'bad-cursor' || (error.code === 'bad-request' && error.field === 'offset');
+    /** Every page of `op` on `path`, or null when the blocks changed under it: a page of another text than `textId`, or none where one was. */
     async function pages(op, path, textId) {
         const entries = [];
         let first, cursor;
         do {
-            const reply = await source[op]({ path, signal, ...(cursor === undefined ? {} : { cursor }) });
+            let reply;
+            try { reply = await source[op]({ path, signal, ...(cursor === undefined ? {} : { cursor }) }); }
+            catch (error) {
+                if (op === 'blocks' && cursor !== undefined && outgrown(error)) return null;
+                throw error;
+            }
             if (textId !== undefined && reply.textId !== undefined && reply.textId !== textId) return null;
             first ??= reply;
             entries.push(...reply.entries);
@@ -468,19 +479,24 @@ function createRepositoryReader(source, { signal } = {}) {
     }
     /** The text of `path`, or null when the file changed between its pages. */
     async function content(path, textId) {
-        if (texts.has(textId)) return texts.get(textId);
+        if (textId !== undefined && texts.has(textId)) return texts.get(textId);
         const reply = await source.file({ path, signal });
         // `textId` is the id of what was read: a working tree's file may have changed since it was listed.
         const id = reply.textId ?? textId;
         let text = reply.text ?? '';
         for (let offset = reply.next; offset !== undefined && offset !== null;) {
-            const more = await source.file({ path, offset, signal });
+            let more;
+            try { more = await source.file({ path, offset, signal }); }
+            catch (error) {
+                if (outgrown(error)) return null;
+                throw error;
+            }
             if (more.textId !== undefined && more.textId !== id) return null;
             text += more.text;
             offset = more.next;
         }
         const read = { text, textId: id, binary: Boolean(reply.binary), oversized: Boolean(reply.oversized) };
-        texts.set(id, read);
+        if (id !== undefined) texts.set(id, read);
         return read;
     }
     // The tree and a file being opened below it may ask for one folder at once.

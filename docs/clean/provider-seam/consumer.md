@@ -29,7 +29,8 @@ Mounting, the page slots and the route are the viewer shell's ([VIEWER.md](../..
 
 ## 3. An event provider
 
-The smallest one is two functions; the page shows the document and does not poll.
+The smallest one is two functions; the page shows the document and does not poll. `snapshot` is the text of one `layered-doc-1`
+turn ([LAYERED_DOCUMENT.md](../../LAYERED_DOCUMENT.md)).
 
 ```js
 const provider = {
@@ -51,7 +52,8 @@ const page = (final, documents, entries = []) => ({ next: null, frontier: final,
 * A thrown error with `code`, `field` and `status` members is how you refuse (S12).
 
 A server that speaks the family's request envelope needs no code:
-`S0CanvasProviders.createHttpProvider('/rpc', { schema: 'canvas-event-provider-1', members: { source: 'live' } })`.
+`S0CanvasProviders.createHttpProvider('/rpc', { schema: 'canvas-event-provider-1', members: { source: 'live' }, fetch: S0Session.fetch })`.
+`S0Session.fetch` adds the local server's token; without it that server answers 401.
 
 ## 4. Growing text
 
@@ -69,11 +71,11 @@ Declare each feed in `manifest.feeds`, and again in `changes` when the set chang
 Implement `open`, `tree`, `file` and `blocks` (spec section 5), or use the local server's:
 
 ```js
-const source = S0CanvasProviders.createBrowseProvider({ repo: 'self', rev: 'worktree' });
+const source = S0CanvasProviders.createBrowseProvider({ repo: 'self', rev: 'worktree', fetch: S0Session.fetch });
 S0CanvasViewer.mount(document.body, { repository: source });
 ```
 
-Give `textId` on `file` and `blocks` replies if your files can change: it is how a mixed read is caught (S27).
+Give `textId` on `file` and `blocks` replies if your files can change: it is how a mixed read is caught (S27), and what lets a text be kept (S26).
 
 ## 6. Commands
 
