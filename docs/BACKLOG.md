@@ -118,7 +118,7 @@ exact lookup path and defer it until similarity results show where it would help
 **The backbone is not complete until a timing baseline is recorded and three performance and optimization passes are done** (owner, 2026-12-08). The passes run
 one after another, each over what the one before left.
 
-Pass 2 is planned: [sessions/perf-pass-2.md](sessions/perf-pass-2.md).
+Pass 2 is under way: [sessions/perf-pass-2-notes.md](sessions/perf-pass-2-notes.md).
 
 ### The baseline
 

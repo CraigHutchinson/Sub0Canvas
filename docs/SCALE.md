@@ -241,6 +241,15 @@ about 4 minutes over a 371-file set; one snapshot per file took over a minute ea
 
 A second sample through the library (20 files, 60 turns) did not finish inside its 200 second budget and was stopped, so the cause of each outside hunk is still open. The slice runs of 56 to 93 files and 150 turns take minutes each; whole-bundle growth (files times turns) is the cost, which is what compact turns remove.
 
+### 6.5 Measured: the server's requests and parses (2026-12-08)
+
+Linux, GCC 15, Release, one machine, medians of 41 requests to one `sub0canvas serve` over its pipes.
+
+| what | before | after |
+|---|---|---|
+| a `peers` request sent just after a 62 ms fold | 62 ms, 16 times the idle server's | 4.9 ms, 1.13 times ([`--workers`](QUERY.md#order-of-answers)) |
+| tree-sitter parses for the `file`, `blocks` and `fold` of one file | one an operation or more | 1 |
+
 ## 7. Proving at scale
 
 | rung | data | what it proves |
