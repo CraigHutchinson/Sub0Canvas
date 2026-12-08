@@ -11,6 +11,7 @@ by their content. Rules are marked `[built: T]` (code and a test), `[built, no t
 | T4 | `lib/tests/test_hunks.cpp` |
 | T5 | `lib/tests/test_body_store.cpp` |
 | T6 | `test/snapshot.test.js` |
+| T7 | `lib/tests/test_resolver.cpp` |
 
 ## 1. Vocabulary
 
@@ -24,7 +25,8 @@ by their content. Rules are marked `[built: T]` (code and a test), `[built, no t
 
 * **S1** An id is `b` and 12 hex digits. It is opaque: compare it, never read it. [built: T2]
 * **S2** A new block's id is a hash of the birth revision, the path, the signature and the place among identical births in that update. The same inputs give the same id on every machine. [built: T2]
-* **S3** With no birth revision, the turn number stands in. Neither `sub0canvas snapshot` nor the history replay gives one. Two replays agree on a block present where both start; one born later in either, and any block of a different scope or `--max-files` choice read at a later turn, may differ (plan P1). [built, no test]
+* **S3** `sub0canvas snapshot` and the history replay give `kStartRevision` for the state they start from (a commit with no parent included) and then each commit's id. With no birth revision at all, the turn number stands in. [built: T6]
+* **S50** Two such replays give a block the same id when it is present where both start, or born in a commit both replay. A block born before one replay's start and after the other's gets two ids, and `--max-files` can admit a file late (plan P1). [built: T6]
 * **S4** Identical declarations born together get different ids. [built: T2]
 * **S5** An id, live or retired, is never given to another block. [built, no test]
 
@@ -41,7 +43,7 @@ A block of the new text takes, in this order:
 | **S7** | an old block of the file with the same name and signature | `kept`, detail `edited`, only when its text changed | [built: T1] |
 | **S8** | the old block of the same name, when that name is on one unmatched block on each side | `resigned`, detail the old signature | [built: T1; detail: built, no test] |
 | **S9** | the old block of the file with the most similar body, 0.5 or more; the best pairs first | `renamed`, detail the old name | [built: T1, T2; detail: built, no test] |
-| **S10** | a retired id: same signature and name (this file's held ids first), from any file; else a body 0.8 or more similar. An unplaced id comes back only in its own file, one held by a setting never by similarity, and a change of reader or setting looks only in the same file | `revived`, detail the file it left | [built: T1, T2; the restrictions: built, no test] |
+| **S10** | a retired id with the same signature and name (this file's held ids first): from its own file with any body, from another only with a body 0.5 or more similar, or the same tokens; else a body 0.8 or more similar. An unplaced id comes back only in its own file, one held by a setting never by similarity, and a change of reader or setting looks only in the same file | `revived`, detail the file it left | [built: T1, T2; the restrictions: built, no test] |
 | **S11** | none: a new id | `added` | [new id: T1; the event: built, no test] |
 
 An old block no new block took is:
@@ -77,6 +79,8 @@ An old block no new block took is:
 * **S31** `named(name)` matches a block's qualified or local name exactly. [built, no test]
 * **S32** `events()` is every event in order. `blockHistory(index, id)` adds the events of ids merged into it. [built: T1]
 * **S33** `literals(path)` is the string literals of each live block, read from the text; empty when the text cannot be had. [the literals: T2; the empty case: built, no test]
+
+* **S51** A stored anchor whose block id the replay never gave is found again from its revision and line. [built: T7]
 
 ## 6. Text the index reads back
 

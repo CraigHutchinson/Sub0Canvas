@@ -15,10 +15,11 @@ Gives each block of a document an id that follows it through edits, renames and 
 
 ## Known issues
 
-* **The same function can have different ids** in two outputs of the same repository: the id depends on the revision the replay starts at ([plan](plan.md) P1).
+* **Replays of different depth can give a block different ids:** one added before a short replay starts gets another id than in the whole history, and so does one in a file `--max-files` admits late ([plan](plan.md) P1).
+* **Ids stored before this seeding differ.** A review anchor is found again by its revision and line; other stored ids are not (P1).
 * **Ids do not outlive the process.** An index cannot be saved and loaded (P2).
 * **A move can be lost** when the destination file is updated first, or grows less than the one the block left (P5).
-* **A new function can take a deleted one's id**, and its items, by name and signature alone (P10).
+* **A new function in the same file can take a deleted one's id**, and its items, by name and signature alone; across files a move whose body changed more than half is a new block. Neither can be told otherwise (P10).
 * **Comments count as code** when bodies are compared, except `//` comments (P6).
 * **Memory and scale:** 319 B a block against an aim of 200 B, and a merge check passes over every live block (P3).
 * **Retired records and stored bodies only grow** (P4).

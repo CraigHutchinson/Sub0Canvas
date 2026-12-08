@@ -40,6 +40,7 @@ Backlog: <item>. Design: <BACKBONE.md section and slice>.
 
 | Brief | Task |
 |---|---|
+| [identity-modes.md](identity-modes.md) | Review and make configurable how far block ids agree across replays, and what revives or moves one |
 | [write-tooling.md](write-tooling.md) | Virtual draft files, safe writes, cursor reads, ordered batches and Unix-style CLI operations |
 | [canvas-front-door.md](canvas-front-door.md) | **Part of the Canvas backbone:** what is left of the viewer as the portal's front door: windowing, a pushed channel, replay by frontier, capture |
 | [capture-and-lifetime.md](capture-and-lifetime.md) | Finish producer capture, general body reachability and Windows directory durability |

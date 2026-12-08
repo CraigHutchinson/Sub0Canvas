@@ -47,6 +47,9 @@ struct BlockEvent
     int turn = 0;                         ///< the turn it happened in (`setTurn`)
 };
 
+/// The birth revision of what is already there where a replay starts: replays that begin at different revisions then agree on the blocks they both find.
+inline constexpr std::string_view kStartRevision = "start";
+
 /// Where a `BlockIndex` reads text back when a rule needs text it does not hold (docs/SCALE.md section 4: "texts fetched from the document source when needed, never
 /// held"). The index asks by path AND content id: `BlockIndex::textId(text)` of the text the index was given for that path, so a source keyed by object id (a git
 /// blob) keeps its own map from `textId` to object and answers for the VERSION asked about, including the version a path had before the update in progress. The index never holds what a source returns beyond
@@ -180,7 +183,7 @@ public:
     ///   1. the same signature and name (a SYMBOL replace, a body edit, a move within the file),
     ///   2. the same name, when that name is unique on both sides (a signature change),
     ///   3. a body similar enough (token Jaccard >= 0.5; a rename),
-    /// or else revives a RETIRED id of any file with the same signature and name or a near-identical body (a block deleted and written again, a move across files);
+    /// or else revives a RETIRED id with the same signature and name (from another file only with a similar body) or a near-identical body (a block deleted and written again, a move across files);
     /// or else gets a new id. An old block left unmatched is retired: when most of its body now lives in one block (token containment >= 0.6) it is
     /// recorded as MERGED into that block, whose id its layer items follow; otherwise its items are orphans.
     /// The old text a rule needs is read through the `TextSource` (`setTextSource`); one it cannot supply makes those blocks unknown to the similarity rules (they are retired, never merged
@@ -200,6 +203,7 @@ public:
     void setTurn(int turn) { turn_ = turn; }
     /// The revision a block born now is born in, for its birth id (A16, DECISIONS.md section 3): an id is a hash of (this, path, signature, ordinal among identical
     /// births), so replays given the same revisions derive the same ids with no counter. Empty (the default): the turn number stands in.
+    /// A replay of commits gives `kStartRevision` for the state it starts from (a commit with no parent included) and then each commit's id.
     void setBirthRevision(std::string_view revision);
 
     /// Where old text is read back (see `TextSource`), or nullptr: the index then retains each path's current text itself. The source is not owned, must outlive the

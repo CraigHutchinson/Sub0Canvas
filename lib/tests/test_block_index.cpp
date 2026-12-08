@@ -279,6 +279,24 @@ int main()
         CHECK_EQ(orphaned, trials / 2);
     }
 
+    // Across files a name and signature are not enough: the body must be alike, so an unrelated `main` does not take a deleted one's id (and its items).
+    {
+        const std::string first = "int main()\n{\n    load(config);\n    serve(port);\n    return status;\n}\n";
+        const std::string other = "int main()\n{\n    parse(arguments);\n    print(report);\n    return 0;\n}\n";
+        const std::string moved = "int main()\n{\n    load(config);\n    serve(port);\n    flush(log);\n    return status;\n}\n";
+        const auto idAfter = [&](const std::string& path, const std::string& text) {
+            BlockIndex x;
+            x.update("a.cpp", first);
+            const std::string before = x.blocks("a.cpp").at(0)->id;
+            x.update("a.cpp", "");
+            x.update(path, text);
+            return x.blocks(path).at(0)->id == before;
+        };
+        CHECK(!idAfter("b.cpp", other));
+        CHECK(idAfter("b.cpp", moved));
+        CHECK(idAfter("a.cpp", other));   // written again in its own file: as before
+    }
+
     // Literals are read back from the text, per block, in file order.
     {
         BlockIndex x;

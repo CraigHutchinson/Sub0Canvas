@@ -227,6 +227,7 @@ int snapshot(const Options& o)
 
     for (std::size_t t = 0; t < revs.size(); ++t) {
         index.setTurn(static_cast<int>(t));
+        index.setBirthRevision(t == 0 ? kStartRevision : std::string_view{commits[t].sha});
         std::vector<std::string> fetch, removed;
         // A commit whose policy cannot be used keeps the one before it.
         const IdentityPolicy previous = identity;

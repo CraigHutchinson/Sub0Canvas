@@ -35,8 +35,7 @@ already in the findings table above (graph pixel bound, item identity name, `det
 | task | plan | needs |
 |---|---|---|
 | Accept the captured layer item, block identity and views blocks, so their old text can go ([workflow](clean/WORKFLOW.md) steps 13, 14) | [map](clean/BLOCK_MAP.md) | **owner** |
-| Give a commit the same block ids however it is reached | [block identity](clean/block-identity/plan.md) P1 | **owner decision** |
-| Decide what may revive a retired id by name alone | [block identity](clean/block-identity/plan.md) P10 | **owner decision** |
+| Choose how far ids agree across replays, and what may revive or move one | [identity modes](sessions/identity-modes.md); [block identity](clean/block-identity/plan.md) P1, P10 | a dedicated review |
 | Put the ordered update of a change in the library, so a move is never lost | [block identity](clean/block-identity/plan.md) P5 | none |
 | Compare bodies without any language's comments | [block identity](clean/block-identity/plan.md) P6 | none |
 | Changed lines for quoted paths and spacing-only edits; merge chains of any length | [block identity](clean/block-identity/plan.md) P8, P9, P11 | none |

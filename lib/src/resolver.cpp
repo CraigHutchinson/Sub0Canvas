@@ -215,17 +215,29 @@ AnchorDocument::Identity HistoryDocument::identity(const SourceAnchor& anchor) c
     id.madeId = anchor.blockId;
     const Replayed* now = target();
     if (!now) return id;
-    if (id.madeId.empty()) {
-        if (anchor.line <= 0) return id;
+    const auto fromLine = [&]() -> std::string {
+        if (anchor.line <= 0) return {};
         auto made = index_.at(scope_, anchor.revision);
-        if (!made) return id;
+        if (!made) return {};
         const Block* b = (*made)->index.at(anchor.path, anchor.line);
-        if (!b) return id;
-        id.madeId = b->id;
+        return b ? b->id : std::string{};
+    };
+    const auto carriedFrom = [&](const std::string& made) -> const Block* {
+        if (made.empty()) return nullptr;
+        auto carried = index_.carry(scope_, anchor.revision, made, revision_);
+        return carried && *carried ? now->index.resolve(**carried) : nullptr;
+    };
+    if (id.madeId.empty()) id.madeId = fromLine();
+    id.block = carriedFrom(id.madeId);
+    // An id this replay never gave (stored before ids were seeded by commit) names nothing: the anchor's revision and line still do.
+    if (!id.block && !anchor.blockId.empty()) {
+        auto made = index_.at(scope_, anchor.revision);
+        if (made && !(*made)->index.resolve(anchor.blockId) && !(*made)->index.unplaced(anchor.blockId))
+            if (const std::string again = fromLine(); !again.empty()) {
+                id.madeId = again;
+                id.block = carriedFrom(again);
+            }
     }
-    auto carried = index_.carry(scope_, anchor.revision, id.madeId, revision_);
-    if (!carried || !*carried) return id;
-    id.block = now->index.resolve(**carried);
     return id;
 }
 
