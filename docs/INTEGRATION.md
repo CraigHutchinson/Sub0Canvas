@@ -24,6 +24,12 @@ Python uses the pinned tree-sitter grammar through `defaultLanguages()`. Consume
 standalone tree-sitter provider target were C++ API breaks. Use the language registry and path-based fold and read entry points. The older `bool python` entry points and `regionFoldView` are removed. A
 custom provider can implement the one-argument `outline` and opt into the richer overload when it has fold-specific targets.
 
+## Event provider pins
+
+**Breaking:** a `canvas-event-provider-1` pin is now the [base64url of the cut](QUERY.md#pins), for live and archived sources alike; the JSON pin an
+archive offered before no longer opens. `changes`, `state`, `document` and `transcript` take `pin`, and the last page of `changes` carries the pin of
+its cut. `ScopedLayerProjection` is unchanged. JavaScript: `pinnedProvider(provider, pin)`.
+
 ## Sessions: pins name texts
 
 `Pin` is now `{texts: path -> {textId, revision}}`: `base`, `overrides`, `sealed` and `revisionOf` are gone (`revisionAtPin`, `pin.texts`). `Position`

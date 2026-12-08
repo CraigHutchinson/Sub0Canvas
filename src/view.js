@@ -353,7 +353,7 @@ function mountCanvasViewer(host, options = {}) {
         if (hasContextRoute() && state.doc) p.set('document', state.doc.name);
         else if (state.docIdx) p.set('doc', state.docIdx);
         p.set('turn', state.turn);
-        if (focusMode === 'pinned' && archivedPin) p.set('pin', archivedPin);
+        if (focusMode === 'pinned' && cutPin) p.set('pin', cutPin);
         const exactSource = focusSource ?? pendingFocusSource;
         if (exactSource && (focusMode === 'held' || focusMode === 'pinned')) {
             p.set('sourceDocument', exactSource.id);
@@ -385,8 +385,8 @@ function mountCanvasViewer(host, options = {}) {
         // A repository's document holds what has been read, so its link names the file and block, not a document to check it against.
         if (state.doc.lazy) return '#' + new URLSearchParams({ turn: 0, ...(state.file ? { file: state.file } : {}), ...(state.block ? { block: state.block } : {}) });
         const p = new URLSearchParams({ document: state.doc.name, turn: state.turn });
-        if (focusMode === 'pinned' && archivedPin) {
-            p.set('pin', archivedPin);
+        if (focusMode === 'pinned' && cutPin) {
+            p.set('pin', cutPin);
             if (focusSource) {
                 p.set('sourceDocument', focusSource.id);
                 p.set('sourceVersion', focusSource.version);
@@ -407,7 +407,7 @@ function mountCanvasViewer(host, options = {}) {
 
     function validateContext(p) {
         const pin = p.get('pin');
-        if (p.has('frontier') || (p.has('pin') && (!pin || pin !== archivedPin))) return 'Archive frontier unavailable';
+        if (p.has('frontier') || (p.has('pin') && (!pin || pin !== cutPin))) return 'Pin unavailable';
         if (p.has('sourceDocument') || p.has('sourceVersion')) {
             const source = sourceReceipt(p.get('sourceDocument'), p.get('sourceVersion'));
             const current = pendingFocusSource ?? focusSource;
@@ -627,9 +627,12 @@ function mountCanvasViewer(host, options = {}) {
     let focusSource;
     let pendingFocusSource;
     let currentFrontier;
-    let archivedPin;
+    let cutPin;
     const pinFromRoute = () => new URLSearchParams(routeHash().slice(1)).get('pin');
     let requestedPin;
+    // What is read: the provider, or one pinned cut of it (`readerPin`).
+    let source = provider;
+    let readerPin = null;
     let stagedCut;
     let stagedStreams;
     let pinnedUpdates = 0;
@@ -689,6 +692,14 @@ function mountCanvasViewer(host, options = {}) {
 
     function unpinFocus() {
         requestedPin = null;
+        if (readerPin) {   // only the cut was read: join the source again
+            disconnectProvider();
+            providerEverOpened = false;
+            Object.assign(state, documentView(), { docs: [], doc: null, docIdx: 0, page: '' });
+            route?.replace('#');
+            connectProvider(null);
+            return;
+        }
         const cut = stagedCut;
         const streams = stagedStreams;
         const updates = pinnedUpdates;
@@ -717,7 +728,7 @@ function mountCanvasViewer(host, options = {}) {
         const action = (id, label, run) => h('button', { key: id, class: 'btn small', 'data-action': id, onclick: run }, label);
         put(activityPart,
             h('span', { role: 'status' }, focusMode === 'held' ? `Held · ${focusLabel}${focusUpdates ? ` · ${focusUpdates} focus update${focusUpdates === 1 ? '' : 's'}` : ''}`
-                : focusMode === 'following' ? `Following · ${focusLabel}` : focusMode === 'pinned' ? archivedPin ? 'Pinned archive' : 'Pinned for this session' : ''),
+                : focusMode === 'following' ? `Following · ${focusLabel}` : focusMode === 'pinned' ? cutPin ? 'Pinned' : 'Pinned for this session' : ''),
             focusMode === 'pinned' ? action('unpin-focus', 'Unpin', unpinFocus) :
                 focusRows.length || focusMode !== 'free' ? action('follow-latest', 'Latest', () => { setFocus({}, 'Latest'); requestActivity(); }) : null,
             focusMode === 'pinned' ? action('pinned-changes', 'Check changes', () => { showPinnedUpdates = true; renderActivity(); })
@@ -1064,8 +1075,8 @@ function mountCanvasViewer(host, options = {}) {
                 const selector = focusSelector;
                 const options = { name: 'activity', signal: lifetime.signal };
                 const [rows, filtered] = await Promise.all([
-                    provider.state(options),
-                    selector && Object.keys(selector).length ? provider.state({ ...options, selector }) : null,
+                    source.state(options),
+                    selector && Object.keys(selector).length ? source.state({ ...options, selector }) : null,
                 ]);
                 if (providerReader !== reader || epoch !== activityEpoch) return;
                 focusRows = activityRows(rows);
@@ -1127,7 +1138,7 @@ function mountCanvasViewer(host, options = {}) {
         renderStreams();
     }
 
-    const transcriptProvider = () => replay ? replay.transcripts : provider;
+    const transcriptProvider = () => replay ? replay.transcripts : source;
 
     function readTranscriptRoute() {
         if (!route || !streamsPart || !transcriptProvider()?.transcript) return;
@@ -1162,7 +1173,7 @@ function mountCanvasViewer(host, options = {}) {
         if (replay || !transcriptNeedsProbe) return;
         transcriptNeedsProbe = false;
         try {
-            const current = await provider.transcript({ key: opened.key, signal: lifetime.signal });
+            const current = await source.transcript({ key: opened.key, signal: lifetime.signal });
             if (savedTranscript !== opened) return;
             if (current.key !== opened.key || current.version !== opened.version)
                 savedTranscript = { key: opened.key, error: 'Saved transcript changed. Reopen it to read the new version.' };
@@ -1282,7 +1293,7 @@ function mountCanvasViewer(host, options = {}) {
         if (entries?.length && !loaded.docs.length) throw new Error('The provider snapshot has no Canvas document.');
         if (nextExtensions) extensions = nextExtensions;
         currentFrontier = frontier;
-        archivedPin = pin;
+        cutPin = pin;
         activityDirty = true;
         const viewChanged = entries !== undefined || layerCut !== undefined;
         if (loaded) {
@@ -1337,7 +1348,7 @@ function mountCanvasViewer(host, options = {}) {
             },
             (error) => {
                 if (providerReader === reader) state.connection = {
-                    status: requestedPin ? 'Pinned archive unavailable' : 'Provider unavailable', error: error.message,
+                    status: requestedPin ? 'Pinned cut unavailable' : 'Provider unavailable', error: error.message,
                 };
             },
         ).finally(() => {
@@ -1363,8 +1374,9 @@ function mountCanvasViewer(host, options = {}) {
         tipLayerCut = undefined;
         layerProblem = '';
         focusSource = pendingFocusSource = undefined;
-        currentFrontier = stagedCut = stagedStreams = archivedPin = undefined;
-        requestedPin = null;
+        currentFrontier = stagedCut = stagedStreams = cutPin = undefined;
+        requestedPin = readerPin = null;
+        source = provider;
         setFocus(null, '', 'free', false);
         savedTranscript = undefined;
         transcriptNeedsProbe = false;
@@ -2149,9 +2161,10 @@ function mountCanvasViewer(host, options = {}) {
     });
 
     function connectProvider(pin) {
-        requestedPin = pin;
+        requestedPin = readerPin = pin;
+        source = pin ? browser.S0CanvasProviders.pinnedProvider(provider, pin) : provider;
         state.connection = { status: 'Connecting' };
-        providerReader = browser.S0CanvasProviders.createProviderReader(provider, {
+        providerReader = browser.S0CanvasProviders.createProviderReader(source, {
             commit: acceptProviderCut, updateFeeds: acceptStreams, pin,
         });
         extensions = compileExtensions([]);
@@ -2174,7 +2187,7 @@ function mountCanvasViewer(host, options = {}) {
             return;
         }
         const pin = providerReader ? pinFromRoute() : null;
-        if (pin && (focusMode !== 'pinned' || pin !== archivedPin) && pin !== requestedPin) {
+        if (pin && (focusMode !== 'pinned' || pin !== cutPin) && pin !== requestedPin) {
             disconnectProvider();
             providerEverOpened = false;
             Object.assign(state, documentView(), { docs: [], doc: null, docIdx: 0, page: '' });
