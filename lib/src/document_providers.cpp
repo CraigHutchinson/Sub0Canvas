@@ -1,5 +1,5 @@
 /// Markup, style, data and prose: HTML, CSS, JSON, YAML, TOML, XML and Markdown. A format that carries other languages only says where each stretch is and what the
-/// source calls it (`EmbeddedRegion`); `Languages` decides what it really is and reads it (docs/BLOCK_DISCOVERY.md 4.2 and 4.8).
+/// source calls it (`EmbeddedRegion`); `Languages` decides what it really is and reads it (docs/clean/block-discovery/spec.md section 4).
 #include "outline_targets.hpp"
 #include "treesitter_engine.hpp"
 

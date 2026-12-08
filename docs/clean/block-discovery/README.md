@@ -4,7 +4,7 @@ Finds the blocks of a file in any language, using Tree-sitter grammars behind on
 carry identity.
 
 **Contracts:** `Languages` and `OutlineProvider` (`blocks.hpp`), provider names with versions, the `identity` setting of `.sub0canvas/config.json`.
-**Status:** every rule in the [spec](spec.md) is built; those marked `built, no test` are listed in [plan](plan.md) P2.
+**Status:** accepted. Every rule in the [spec](spec.md) is built; those marked `built, no test` are listed in [plan](plan.md) P2.
 
 | file | what it holds |
 |---|---|

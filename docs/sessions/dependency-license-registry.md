@@ -26,7 +26,7 @@ Run a CI check that brings new or changed license evidence to review.
    data for source packages, including `DOWNLOAD_ONLY` packages. Add evidence for `find_package` imports, vendored code and viewer packages resolved
    outside CMake where they form part of a build or distribution. Keep declared references consistent with the repository's dependency policy.
 2. Generate the registry, SPDX SBOM and per-release notices from that inventory. Check the generated Tree-sitter attributions against the
-   [current notices](../../treesitter/NOTICES.md) and reuse the generator for the [grammar rollout](treesitter-language-rollout.md) once parity is proved.
+   [current notices](../../treesitter/NOTICES.md) and reuse the generator for the [further grammars](../clean/block-discovery/plan.md) once parity is proved.
    Preserve each upstream attribution if identical license text is emitted once.
 3. Gate missing evidence, unknown or conflicting SPDX expressions, changes to approved evidence and omissions from distribution notices. Keep any reviewed
    exceptions in version control, tied to the package revision or evidence hash and the relevant distribution.

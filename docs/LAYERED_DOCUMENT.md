@@ -234,7 +234,7 @@ There are two audiences, and they get two formats:
 `index.outliners` maps each language to the sorted provider versions in use. `index.reconciliations` reports the carried, added and unplaced block
 IDs for each file reindexed under a different provider or identity policy (then with `identityFrom` and `identityTo`, kinds by language). The migration
 rules are in [Block discovery §4.6](BLOCK_DISCOVERY.md#46-what-a-change-of-provider-does-to-identity). `index.identity` maps each language to the kinds that
-carry identity (with `index.identityDepth` for the languages whose depth is limited), and is present only when the document sets a policy ([§4.7](BLOCK_DISCOVERY.md#47-who-decides-structure-is-derived-identity-granularity-is-the-documents-folding-is-the-callers)).
+carry identity (with `index.identityDepth` for the languages whose depth is limited), and is present only when the document sets a policy ([block discovery](clean/block-discovery/spec.md#7-identity-policy)).
 
 A file that no tree-sitter grammar reads says so in its `files` entry (`"support":"legacy"` for a hand-written reader, `"none"` for no reader), and
 `index.coverage` counts those files: `[{language, extension?, provider, support, files}]`, sorted, with `extension` only when the language is unknown.
@@ -316,5 +316,5 @@ tier 0"). What they mean for this library:
 * following calls in localisation (a defect in a callee of the suspect);
 * the batch-fix transaction for 1-N items, and workflows that merge items;
 * nested blocks: `foldRegions` returns outermost function-like regions only;
-* languages beyond brace-delimited and Python, and their measured faults: [BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) (a provider per language, prior art,
+* languages beyond brace-delimited and Python, and their measured faults: [block discovery](clean/block-discovery/README.md) (a provider per language,
   who decides structure and folding).

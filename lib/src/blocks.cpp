@@ -19,7 +19,7 @@ using View = std::string_view;
 
 struct BuiltinExtension { View extension, language; };
 
-// The hint only; content signs may overrule it (docs/BLOCK_DISCOVERY.md 4.2). `.h` starts as C++: C++ headers do not parse as C, and the C++ grammar
+// The hint only; content signs may overrule it (docs/clean/block-discovery/spec.md section 3). `.h` starts as C++: C++ headers do not parse as C, and the C++ grammar
 // reads C declarations. Matching is case-sensitive, so `.C` and `.H` are listed.
 constexpr BuiltinExtension kBuiltinExtensions[] = {
     {".py", "python"}, {".cmake", "cmake"}, {".md", "markdown"}, {".markdown", "markdown"}, {".c", "c"},

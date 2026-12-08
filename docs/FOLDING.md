@@ -2,7 +2,7 @@
 
 Status: design, partly built (F0, M1-M3, F2; M4, F3 and O1 in part: [BACKLOG.md](BACKLOG.md) lists what is open). Section 2 reviews the code before F0. Requirements: R-FOLD in [REQUIREMENTS.md](REQUIREMENTS.md). Order of work:
 section 9 and [BACKLOG.md](BACKLOG.md). The views it generalises are in [CANVAS.md](CANVAS.md) ("Folded views and reads"); the outline it reads is
-[BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md); who decides what is shown is BLOCK_DISCOVERY 4.7 and R-BLK-12. Where texts come from (the source seam) and other
+[block discovery](clean/block-discovery/README.md); who decides what is shown is its design D6 and R-BLK-12. Where texts come from (the source seam) and other
 layers in a view (overlays inline): section 13.
 
 ## 1. The owner's words (2026-12-02, verbatim)
@@ -38,7 +38,7 @@ one test (`region-fold-full-file`, `lib/tests/test_outline.cpp:277-296`), which 
 | 8 | **Folds that save nothing.** A one-line body becomes a one-line fold marker, longer than the line it hides; the test pins it (`(1 lines folded: 7-7; stopLoop)`). An empty region (its two marker lines) folds to one line. R-VIEW-2 says bodies of one or two lines never fold. Also "1 lines". | `outline.cpp:259,265,283`; `test_outline.cpp:294` | `region-view-never-folds-short-bodies` |
 | 9 | **Python bodies lose their last line.** The view hides `bodyFrom..bodyTo-1` for every language; for `indent@2` `bodyTo` is the last body line, which must be hidden too. Latent until defect 4 lets Python have regions. | `outline.cpp:259` | `region-view-python-folds-whole-body` |
 | 10 | **`partial` is dropped.** An unbalanced, mismatched or cut marker makes the outline partial, and the view shows the file as if nothing were wrong (a region whose end sits inside a function is silently not a region). Separately, `nestInMarkerRegions` drops a node a region boundary cuts (`if (!placeInRegion(...)) partial = true`), so it is neither listed nor openable; unreachable from the view today, reachable for any outline whose nodes overlap markers. | `outline.cpp:275-289`, `blocks.cpp:610-612` | `region-view-reports-partial` |
-| 11 | **Markers in comments and strings count.** A `// #region` line inside a `/* */` comment or a multi-line string is a marker (R-BLK-5 not met for markers; BLOCK_DISCOVERY 4.7 records it). | `blocks.cpp:578-586` | `region-marker-in-comment-or-string-ignored` |
+| 11 | **Markers in comments and strings count.** A `// #region` line inside a `/* */` comment or a multi-line string is a marker (R-BLK-5 not met for markers). | `blocks.cpp:578-586` | `region-marker-in-comment-or-string-ignored` |
 | 12 | **The name is the whole rest of the line.** `// #region app.core loop and timers` names the region `app.core loop and timers`, so claims by dotted name and opening by name break as soon as an author adds a description (the usual editor convention is free text after the marker). Trailing tabs stay in the name (only blanks and CR are trimmed). | `blocks.cpp:584,590` | `region-name-first-word-rest-description` |
 | 13 | **The fold label is unbounded and flat.** A folded region lists every function name of every nested region in one line, with no cap and without the nested regions' own names; an unnamed function folds with an empty label (`; )`). | `outline.cpp:246-252,259,265` | `region-label-capped-and-nested` |
 | 14 | **A region cannot be read by name.** `answerRead` resolves `SYMBOL` over `foldRegions` (functions only), so `=== READ: a.js SYMBOL app.core ===` answers "no function named"; and `regionView` has no footer saying how to ask (`foldedView` has one, `outline.cpp:219`). | `outline.cpp:219,329` | `read-symbol-opens-region` |
@@ -58,7 +58,7 @@ The default projection contains the blocks used for identity and replay. Ask the
 larger regions and declarations without changing the base block names and ranges. Markdown fold targets nest by heading
 depth. Markdown identity blocks keep their existing flat headings and anchors. Marker regions have their own nesting pass.
 
-| Fold target or detail | `treesitter-cpp` and `treesitter-c` (C, C++); the grammars of 4.9 of BLOCK_DISCOVERY.md (other brace languages) | `treesitter-python@3` (Python) | `markdown@2` fold targets |
+| Fold target or detail | `treesitter-cpp` and `treesitter-c` (C, C++); the other brace languages (block discovery spec, section 5) | `treesitter-python@3` (Python) | `markdown@2` fold targets |
 |---|---|---|---|
 | Functions and methods | Existing function blocks and their signatures | `def` and `async def`, with decorators | |
 | Containers | Named class, struct, namespace, interface and enum headers | Nested class headers | Headings |
@@ -124,7 +124,7 @@ or "the task's targets". `floor` is the lowest level the budget may push a targe
 1. the agent's requests in this session (4.4);
 2. the task: what the consumer passes (a plan item's region at L4, the regions it calls into at L2, the rest at L1);
 3. annotations, store records before in-text markers (4.6);
-4. the document's default policy (a store record or `.sub0canvas/config.json`, as identity granularity is, BLOCK_DISCOVERY 4.7);
+4. the document's default policy (a store record or `.sub0canvas/config.json`, as identity granularity is, block discovery spec section 7);
 5. the built-in default: regions and containers L1, functions L1, boilerplate L0, the focus L4.
 
 The owner's example is a rule `{match: region core.math, level: L2, floor: L1, priority: high}`: the 3D game's maths always shows its signatures and never
@@ -294,8 +294,7 @@ syntax experiment") changed the marker and the read command together and saw nei
 
 ## 7. Not decided here
 
-The tokenizer used by the offline count (the engine's own, recorded with the numbers); whether the boilerplate classifier is data (a declarative rule set,
-BLOCK_DISCOVERY 4.3) or code first; how a tree-sitter provider (D3) maps its container and access nodes onto the same targets (it should be a provider change
+The tokenizer used by the offline count (the engine's own, recorded with the numbers); whether the boilerplate classifier is data (a declarative rule set) or code first; how a tree-sitter provider (D3) maps its container and access nodes onto the same targets (it should be a provider change
 only).
 
 ## 8. Owner choices (default in bold)
@@ -800,7 +799,7 @@ no longer sharing a name; `regionFoldView` once the command uses `foldView`; `an
 | many writers | another writer commits between view and request: say what changed since | `since-you-looked-notice` |
 | many writers | another writer commits between view and line edit: the edit names its base; an overlap is refused | `lines-edit-stale-base-refused` |
 
-Language cases are provider changes, each behind the byte-identical dump, or the tree-sitter provider's job (BLOCK_DISCOVERY.md D3).
+Language cases are provider changes, each behind the byte-identical dump, or the tree-sitter provider's job.
 
 ### 14.3 Coherence before F4
 

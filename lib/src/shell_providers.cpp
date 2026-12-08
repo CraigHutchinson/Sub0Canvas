@@ -1,4 +1,4 @@
-// Shell scripts, Bash and PowerShell (docs/BLOCK_DISCOVERY.md 4.10): functions and class methods are identity blocks; classes and multi-line control
+// Shell scripts, Bash and PowerShell (docs/clean/block-discovery/spec.md S33): functions and class methods are identity blocks; classes and multi-line control
 // blocks are only things to fold. A control block opens no scope, as in CMake.
 #include "outline_targets.hpp"
 #include "treesitter_engine.hpp"

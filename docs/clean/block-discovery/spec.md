@@ -82,7 +82,7 @@ Every built-in provider is a Tree-sitter grammar. [built: T1, T2] "Blocks" is wh
 * **S28 C and C++.** A definition is named by its declarator and its enclosing scopes (`io::Reader::Reader`); template arguments are left out of scopes. An assigned lambda is a block; `TEST(Suite,Name)` is named by the whole call. Export macros before a class or a declarator, and directives the grammar cannot place, are read past. Definitions in both branches of a conditional are separate blocks. [built: T2]
 * **S29 C and C++ damage.** `partial` is reported only where an error can change which blocks exist or end: a missing or stray brace, or damage in a definition's header. An error inside a body leaves the outline complete. [built: T2]
 * **S30 JavaScript family.** A function takes its name from the variable, property or assignment holding it; a callback of a call that opens with a string is named `test(adds)`. [built: T2, T3]
-* **S31 Declared languages** (Go, Rust, Java, C#, Kotlin, Swift, Objective-C). Only a function with a body is a block; types, members and bodiless declarations are fold targets. A Go receiver and a Rust `impl` qualify the name; an Objective-C method is named by its selector. [built: T2]
+* **S31 Declared languages** (Go, Rust, Java, C#, Kotlin, Swift, Objective-C). Only a function with a body is a block; types, members and bodiless declarations are fold targets. A Go receiver and a Rust `impl` qualify the name; an Objective-C method is named by its selector. C# namespaces qualify a name; Java and Kotlin packages do not. A property with accessor bodies is a fold target. [built: T2, except accessor bodies: built, no test]
 * **S32 CMake.** Function and macro definitions are blocks. Commands over three lines or more, and control blocks, are fold targets (`add_library(core)`, `CPMAddPackage(Name)`). [built: T2, T3]
 * **S33 Shells.** Functions (and PowerShell class methods) are blocks; control blocks of three lines or more only fold. [built: T2]
 * **S34 Data.** JSON, YAML, TOML and XML give fold targets for what spans more than one line under a name. A YAML list item takes its `name` or `id`; an XML element below the root takes `id` or `name`, else its tag. [built: T2]
@@ -133,7 +133,7 @@ Which nodes carry identity is **one setting of the document**, never a caller's 
 * **S51** `snapshot` follows the setting of each commit. [built: T7]
 * **S52** A replay follows the setting each commit wrote, though no commit of the asked paths changed with it. [built: T5, T6]
 * **S53** A browse session follows the setting of what it shows. [built: T5]
-* **S54** A file with no blocks by default is read into a snapshot only when the policy takes its language in. [built: T7]
+* **S54** A file with no blocks by default is read into a snapshot only when the policy takes its language in. [built: T7] A snapshot chooses its files by path, so a language only the content shows is not taken in; a scoped history read also recognises it from the text. [built, no test]
 
 The `history` and `review` rows of the "unusable" column are `[built, no test]`.
 
@@ -152,7 +152,7 @@ The `history` and `review` rows of the "unusable" column are `[built, no test]`.
 
 * **S60** Declarations are functions and types with scoped name, signature, span and the first line of their doc comment or docstring, embedded languages included. A Rust `impl` and a Swift `extension` use a type rather than declare it. [built: T2, T8]
 * **S61** A use is each written occurrence in code, classed `call`, `reference`, `type` or `import`, with its qualifier and enclosing declaration. Comments and plain string text are not code; interpolations, macro bodies and HTML event handlers are. A declaration of the name is not a use. [built: T2, T8]
-* **S62** It errs towards reporting and never says which definition is meant. A qualified query matches the last part and drops only uses whose written `::` scope contradicts the rest. CMake and PowerShell names compare without case. [built: T2]
+* **S62** It errs towards reporting and never says which definition is meant. A qualified query matches the last part and drops only uses whose written `::` scope contradicts the rest. CMake and PowerShell names compare without case. A call made by a macro, a string, reflection or a function pointer is not seen, nor an operator applied as a symbol (`a + b` for `operator+`). [built: T2, T8; the operator symbol: built, no test]
 * **S63** Where a file could hide a use (damage, no grammar, an unread region) the answer says so. [built: T2, T8]
 
 ## 9. Providers of a consumer
@@ -175,6 +175,8 @@ The `history` and `review` rows of the "unusable" column are `[built, no test]`.
 | Python recovery | 256 KiB |
 | text the engine will parse | under 2 GiB; larger is `partial` |
 | fold-target parse retained per thread | one, texts to 256 KiB |
+| Kotlin type body | the grammar needs a line break before its `}`; `class C { val x = 1 }` reads as damaged [built, no test] |
+| `.mm` files | read by the Objective-C grammar, which does not read C++ [built, no test] |
 | XML open tag names | about 1 KB, past which the file is damaged and nothing folds (grammar limit) [built, no test] |
 
 ## 12. Not provided

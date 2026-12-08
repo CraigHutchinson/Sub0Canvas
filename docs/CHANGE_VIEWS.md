@@ -174,7 +174,7 @@ checkable on the fixture once designed (`truth.edgeCases`, `today: gap`):
 | a force-pushed rebase under a stack | a change's history is a sequence of heads, not a line; a change based on a superseded head is a **stale stack**, reported |
 | an evil merge | content in a merge commit from neither parent is attributed to the merge itself, and shown, not lost |
 | an assets-only change | a footprint includes files without blocks (binaries, sidecars), so R-CHG-1 widens from blocks to blocks and files |
-| a block inside `#if` | whether the guard is part of the block's span (BLOCK_DISCOVERY.md) |
+| a block inside `#if` | whether the guard is part of the block's span ([block discovery](clean/block-discovery/spec.md)) |
 | CRLF, a BOM, tabs, non-ASCII | anchor line and column units (bytes, code points, display columns) stated once for every source |
 | a case-only rename | path identity on case-insensitive file systems |
 | wholesale regeneration of a generated file | identity when every block changes at once (generated files may be classified out of identity entirely: `kinds@1`) |
