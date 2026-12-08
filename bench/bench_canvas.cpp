@@ -392,16 +392,17 @@ Replies makeReplies()
 
 Replies& replies() { static Replies r = makeReplies(); return r; }
 
-/// One corpus file with `depth` revisions, and a one-line reply to it.
+/// One corpus file with `depth` revisions among `width` files, and a one-line reply to it.
 struct Deep
 {
     Canvas canvas;
     std::string path;
     CanvasReply reply;
+    CanvasReply search;   ///< the same one-line change as a SEARCH/REPLACE edit
     ApplyOptions options;
 };
 
-Deep makeHistory(int depth)
+Deep makeHistory(int depth, int width)
 {
     Deep h;
     Replies& r = replies();
@@ -410,17 +411,33 @@ Deep makeHistory(int depth)
     const std::string text = h.canvas.text(h.path);
     while (h.canvas.revision(h.path) < depth)
         (void)h.canvas.replaceText(h.path, text, "bench");
+    for (int other = 1; other < width; ++other)
+        h.canvas.addFile("beside/file" + std::to_string(other) + ".cpp", "int value();\n");
     h.reply = parseCanvasReply("=== EDIT: " + h.path + " LINES 5-5 ===\n    // edited\n=== END EDIT ===\n");
     h.options.allowed = r.allowed;
     h.options.by = "bench";
+    std::size_t from = 0;   // the first line of some length that occurs once
+    for (std::size_t to = text.find('\n'); to != std::string::npos; from = to + 1, to = text.find('\n', from))
+    {
+        const std::string line = text.substr(from, to - from + 1);
+        if (line.size() < 20 || text.find(line) != from || text.find(line, to) != std::string::npos) continue;
+        h.search = parseCanvasReply("=== EDIT: " + h.path + " ===\n<<<<<<< SEARCH\n" + line + "=======\n    // edited\n>>>>>>> REPLACE\n=== END EDIT ===\n");
+        break;
+    }
+    Canvas check = h.canvas;
+    if (h.search.searchEdits.empty() || !applyReply(check, h.search, h.options))
+    {
+        std::println(stderr, "the SEARCH reply of the history rows did not apply");
+        std::exit(1);
+    }
     return h;
 }
 
-Deep& history(int depth)
+Deep& history(int depth, int width = 1)
 {
-    static std::map<int, Deep> all;
-    const auto found = all.find(depth);
-    return found != all.end() ? found->second : all.emplace(depth, makeHistory(depth)).first->second;
+    static std::map<std::pair<int, int>, Deep> all;
+    const auto found = all.find({depth, width});
+    return found != all.end() ? found->second : all.emplace(std::pair{depth, width}, makeHistory(depth, width)).first->second;
 }
 
 void metricsOf(sub0bench::BenchRunner& runner, const std::string& prefix, std::size_t allocations)
@@ -913,22 +930,40 @@ int main(int argc, char** argv)
         });
     }
 
-    // applyReply as history grows: one single-line operation on a file with this many revisions behind it, rewound each time. The reference is a copy of
-    // the file, the least an accepted edit that keeps whole revisions can do.
-    for (const int depth : {10, 1000})
+    // applyReply as the canvas grows: one single-line operation on a file with this many revisions behind it or this many files beside it, rewound each time.
+    // The reference is a copy of the file, the least an accepted edit that keeps whole revisions can do.
+    for (const auto& [depth, width] : {std::pair{10, 1}, std::pair{1000, 1}, std::pair{10, 1000}})
     {
         light();
         bench.minEpochIterations(5);
-        const std::string group = "applyReply 1 op over " + std::to_string(depth) + " revisions, ";
-        runner.run((group + "hand-written copy of the file").c_str(), [&, depth] {
-            Deep& h = history(depth);
+        const std::string group = width == 1 ? "applyReply 1 op over " + std::to_string(depth) + " revisions, "
+                                             : "applyReply 1 op beside " + std::to_string(width) + " files, ";
+        runner.run((group + "hand-written copy of the file").c_str(), [&, depth, width] {
+            Deep& h = history(depth, width);
             std::string copy = h.canvas.text(h.path);
             ankerl::nanobench::doNotOptimizeAway(copy);
         });
-        runner.run((group + "applyReply()").c_str(), [&, depth] {
-            Deep& h = history(depth);
+        runner.run((group + "applyReply()").c_str(), [&, depth, width] {
+            Deep& h = history(depth, width);
             const Canvas::Mark mark = h.canvas.mark();
             auto applied = applyReply(h.canvas, h.reply, h.options);
+            ankerl::nanobench::doNotOptimizeAway(applied);
+            h.canvas.rewind(mark);
+        });
+    }
+
+    {
+        light();
+        bench.minEpochIterations(5);
+        runner.run("applyReply 1 SEARCH beside 1000 files, hand-written copy of the file", [&] {
+            Deep& h = history(10, 1000);
+            std::string copy = h.canvas.text(h.path);
+            ankerl::nanobench::doNotOptimizeAway(copy);
+        });
+        runner.run("applyReply 1 SEARCH beside 1000 files, applyReply()", [&] {
+            Deep& h = history(10, 1000);
+            const Canvas::Mark mark = h.canvas.mark();
+            auto applied = applyReply(h.canvas, h.search, h.options);
             ankerl::nanobench::doNotOptimizeAway(applied);
             h.canvas.rewind(mark);
         });

@@ -1,6 +1,7 @@
 #include "sub0canvas/edits.hpp"
 #include "sub0canvas/canvas.hpp"
 
+#include "edit_apply.hpp"
 #include "reply_rows.hpp"
 #include "reply_framing.hpp"
 #include "scan.hpp"
@@ -163,9 +164,12 @@ std::string replacementOfMarkedBlock(const std::string& body)
 // Edits instead of whole files: `=== EDIT: path ===` holding one or more `<<<<<<< SEARCH` / `=======` / `>>>>>>> REPLACE` blocks, applied to the files of the
 // previous turn. Each SEARCH must match the current text exactly once. On success the result is the complete updated set of files; on failure the error
 // says which edit did not apply, so the next turn can fix that or fall back to whole files.
-std::expected<std::map<std::string, std::string>, std::string> applyEdits(const std::string& original, std::map<std::string, std::string> files, const std::set<std::string>& allowed,
+namespace detail {
+
+std::expected<std::map<std::string, std::string>, std::string> applyEditsFrom(const std::string& original, const TextOf& textOf, const std::set<std::string>& allowed,
            const FoldEchoes& echoes, std::size_t* echoesRemoved)
 {
+    std::map<std::string, std::string> files;   // the ones edited, as they stand
     auto frames = detail::frameReply(original);
     if (!frames) return std::unexpected(frames.error());
     if (std::ranges::any_of(*frames, [](const auto& frame) { return frame.kind == detail::ReplyKind::file; }))
@@ -184,7 +188,11 @@ std::expected<std::map<std::string, std::string>, std::string> applyEdits(const 
         const bool byLines = *lineSpec;
         if (!allowed.count(path)) { return std::unexpected(std::string{"'" + path + "' is not one of the files you may write"}); }
         auto it = files.find(path);
-        if (it == files.end()) { return std::unexpected(std::string{"there is no earlier version of '" + path + "' to edit: write the complete file"}); }
+        if (it == files.end()) {
+            const std::string* current = textOf(path);
+            if (current == nullptr) { return std::unexpected(std::string{"there is no earlier version of '" + path + "' to edit: write the complete file"}); }
+            it = files.emplace(path, *current).first;
+        }
         const auto filtered = detail::filterReplyRows(frame.body, echoes, it->second, true);
         if (echoesRemoved != nullptr) *echoesRemoved += filtered.removed;
         if (filtered.echoOnlySection) return std::unexpected(std::string{"an edit section contains only copied view rows"});
@@ -257,6 +265,20 @@ std::expected<std::map<std::string, std::string>, std::string> applyEdits(const 
         text = canvas.text(path);
     }
     if (!applied) { return std::unexpected(std::string{"the reply holds no edit blocks"}); }
+    return files;
+}
+
+}  // namespace detail
+
+std::expected<std::map<std::string, std::string>, std::string> applyEdits(const std::string& reply, std::map<std::string, std::string> files,
+                                                                          const std::set<std::string>& allowed, const FoldEchoes& echoes, std::size_t* echoesRemoved)
+{
+    auto edited = detail::applyEditsFrom(reply, [&](const std::string& path) {
+        const auto it = files.find(path);
+        return it == files.end() ? nullptr : &it->second;
+    }, allowed, echoes, echoesRemoved);
+    if (!edited) return std::unexpected(std::move(edited.error()));
+    for (auto& [path, text] : *edited) files[path] = std::move(text);
     return files;
 }
 

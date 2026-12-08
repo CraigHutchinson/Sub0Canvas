@@ -5,6 +5,7 @@
 #include "reply_rows.hpp"
 #include "reply_framing.hpp"
 #include "scan.hpp"
+#include "edit_apply.hpp"
 #include "sub0canvas/edits.hpp"
 #include "sub0canvas/markers.hpp"
 #include "sub0canvas/outline.hpp"
@@ -235,9 +236,13 @@ TxResult Canvas::apply(const Transaction& tx)
 
     // 2. Rebase through the edits made since the base revision. Each logged edit is in the numbering of the revision before it, which is where our span is
     // by then: an edit wholly before the span shifts it, one wholly after leaves it, anything else touched our lines and is a conflict.
+    std::size_t since = log_.size();   // the first logged edit of this file after the base, found from the newest: an edit of the current text looks at none
+    for (std::size_t i = log_.size(), left = static_cast<std::size_t>(current - tx.baseRevision); left > 0 && i > 0; --i)
+        if (log_[i - 1].path == tx.path) { since = i - 1; --left; }
     for (auto& s : spans) {
         const int from = s.from, to = s.to;
-        for (const auto& e : log_) {
+        for (std::size_t i = since; i < log_.size(); ++i) {
+            const CanvasLogEntry& e = log_[i];
             if (e.path != tx.path || e.revision <= tx.baseRevision) continue;
             if (const auto conflict = e.rebase(s.from, s.to)) {
                 r.error = "lines " + std::to_string(from) + "-" + std::to_string(to) + " were changed by " +
@@ -498,8 +503,9 @@ std::vector<std::string> splitSnippets(const std::string& edits)
 std::string applyInPlace(Canvas& canvas, const CanvasReply& reply, const ApplyOptions& o, std::vector<std::string>* skipped)
 {
     const auto fail = [&](const std::string& why) { if (skipped) skipped->push_back(why); return !skipped; };   // true: stop with this refusal
-    std::map<std::string, int> shown;   // the revision each file was at when the author saw it: every operation's line numbers are in that view
-    for (const auto& path : canvas.paths()) shown[path] = o.baseRevision > 0 ? o.baseRevision : canvas.revision(path);
+    std::map<std::string, int> shown;   // the revision each edited file was at when the author saw it: every operation's line numbers are in that view
+    for (const Transaction& tx : reply.transactions)   // before the whole files are written: a file the reply creates was not shown
+        if (canvas.has(tx.path)) shown.try_emplace(tx.path, o.baseRevision > 0 ? o.baseRevision : canvas.revision(tx.path));
     for (const auto& [path, text] : reply.wholeFiles) {
         if (!o.allowed.count(path)) { const std::string why = "'" + path + "' is not one of the files you may write"; if (fail(why)) return why; continue; }
         const int base = canvas.has(path) ? o.baseRevision : 0;
@@ -524,11 +530,10 @@ std::string applyInPlace(Canvas& canvas, const CanvasReply& reply, const ApplyOp
         }
     }
     const auto applySnippets = [&](const std::string& edits) {
-        const auto before = canvas.files();
-        const auto merged = applyEdits(edits, before, o.allowed);
-        if (!merged) return merged.error();
-        for (const auto& [path, text] : *merged)
-            if (!before.count(path) || before.at(path) != text) (void)canvas.replaceText(path, text, o.by);
+        const auto edited = detail::applyEditsFrom(edits, [&](const std::string& path) { return canvas.has(path) ? &canvas.text(path) : nullptr; }, o.allowed);
+        if (!edited) return edited.error();
+        for (const auto& [path, text] : *edited)
+            if (canvas.text(path) != text) (void)canvas.replaceText(path, text, o.by);
         return std::string{};
     };
     if (!reply.searchEdits.empty()) {
