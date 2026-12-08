@@ -346,6 +346,8 @@ struct Language
     std::string_view version;
     const TSLanguage* (*grammar)();
     void (*project)(TSParser*, const Tree&, std::string_view, OutlineDetail, Outline&);
+    /// Parse a text that does not end its last line as if it did, for a grammar that is slow at the end of such a text.
+    bool closeLastLine = false;
 };
 
 /// The registry adapter shared by Tree-sitter languages. Each projection owns its recovery and node mapping.
@@ -355,6 +357,8 @@ public:
     explicit Provider(Language language) : language_(language) {}
     bool names(std::string_view text, std::string_view name, SyntaxNames& out) const override
     {
+        std::string closed;
+        text = whole(text, closed);
         auto* parser = parserFor(language_.grammar());
         if (!parser || !fitsOffsets(text)) return false;
         auto language = language_.version.substr(0, language_.version.find('@'));
@@ -366,6 +370,8 @@ public:
     Outline outline(std::string_view text) const override { return outline(text, OutlineDetail::blocks); }
     Outline outline(std::string_view text, OutlineDetail detail) const override
     {
+        std::string closed;
+        text = whole(text, closed);
         Outline out;
         out.provider = name();
         auto* parser = parserFor(language_.grammar());
@@ -392,6 +398,14 @@ public:
     }
 
 private:
+    std::string_view whole(std::string_view text, std::string& closed) const
+    {
+        if (!language_.closeLastLine || text.empty() || text.back() == '\n') return text;
+        closed.assign(text);
+        closed += '\n';
+        return closed;
+    }
+
     Language language_;
 };
 

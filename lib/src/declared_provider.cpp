@@ -383,7 +383,7 @@ const OutlineProvider& detail::treeSitterKotlinProvider()
 
 const OutlineProvider& detail::treeSitterSwiftProvider()
 {
-    static const syntax::Provider provider({"treesitter-swift@1", tree_sitter_swift, projectDeclarations<kSwiftDeclarations>});
+    static const syntax::Provider provider({"treesitter-swift@1", tree_sitter_swift, projectDeclarations<kSwiftDeclarations>, true});
     return provider;
 }
 

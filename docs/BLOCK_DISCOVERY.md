@@ -393,7 +393,8 @@ The grammar objects are about 2.5 MB at `-O2` (Bash 1.3 MB, PowerShell 0.9 MB). 
 
 **Upstream limits found by review.** The YAML grammar overran its saved state at about 250 levels of nesting and crashed; the build corrects its check
 (`treesitter/CMakeLists.txt`). The XML grammar cannot save more than about 1 KB of open tag names, past which the whole file is damaged and nothing folds.
-The Swift grammar takes cubic time on unclosed block comment openers on one line (800 of them took 7 s).
+The Swift grammar took cubic time on unclosed block comment openers at the end of a text with no final newline (800 of them took 7 s); it is parsed
+with that newline.
 
 **Cost (2026-12-08).** A full fold parse is about 0.25 to 0.3 ms per KiB of C++ (a 60 KiB file: 18 ms; the same text again, from the one retained tree: 5 ms;
 a 56 KiB Markdown file: 8 ms, 1 ms again), GCC `-O2`, one machine. A page whose embedded regions are parsed evicts that tree, so it does not gain. No
