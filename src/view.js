@@ -51,7 +51,7 @@ function mountCanvasViewer(host, options = {}) {
     function setAttribute(node, name, value) {
         if (name === 'key') return;
         if (name.startsWith('on')) node[name] = value ?? null;
-        else if (name === 'value' && node.tagName === 'INPUT') {
+        else if (name === 'value' && (node.tagName === 'INPUT' || node.tagName === 'TEXTAREA')) {
             const next = String(value ?? '');
             if (node.value !== next) node.value = next;
         } else if (present(value)) node.setAttribute(name, value === true ? '' : String(value));
@@ -153,6 +153,13 @@ function mountCanvasViewer(host, options = {}) {
             state.docs = [doc];
             readHash();
             render();
+            // A working tree's server may offer to change it.
+            if (at?.worktree && source.commands) {
+                const offered = await source.commands();
+                if (repo !== mine) return;
+                mine.editable = offered.some((command) => command.id === 'document.edit' && command.available);
+                render();
+            }
         })().catch((error) => {
             if (repo !== mine) return;
             mine.message = error.message;
@@ -190,6 +197,69 @@ function mountCanvasViewer(host, options = {}) {
             if (!file) throw new Error(`The commit has no file ${path}`);
             if (file.text === undefined) M.addContent(doc, path, await reader.file(path, file.textId));
         });
+    }
+
+    // Editing a working tree (src/commands.js). `repo.editing` is the one change being written: its lines and the text typed, the confirmation the server
+    // asks for while there is one, and what it answered.
+    function startEdit(path, from, to) {
+        const lines = M.fileLines(state.doc, state.turn, path);
+        const original = lines.slice(from - 1, to).map((line) => line.replace(/\r$/, '')).join('\n');
+        repo.editing = { path, from, to, textId: turn().files[path].textId, original, draft: original, asked: null, busy: false, message: '' };
+        set({ file: path, reading: false });
+    }
+
+    async function reviewEdit() {
+        const mine = repo, edit = mine.editing, doc = state.doc;
+        edit.busy = true;
+        edit.message = '';
+        render();
+        const request = browser.S0Commands.replaceLines(edit.path, edit.textId, edit.from, edit.to, edit.draft);
+        try {
+            const answer = await browser.S0Commands.perform(mine.source, 'document.edit', request, (summary) => new Promise((answered) => {
+                edit.asked = { title: summary.title, answer: (yes) => { edit.asked = null; answered(yes); render(); } };
+                render();
+            }));
+            if (repo !== mine || mine.editing !== edit) return;
+            if (answer?.written === false) {
+                edit.message = 'Recorded, but the file changed before it could be written, and was left as it is. Reload to see it.';
+            } else if (answer) {
+                M.forgetContent(doc, answer.path, answer.textId);
+                mine.folds.clear();
+                mine.editing = null;
+                mine.saved = answer.path;
+            }
+        } catch (error) {
+            edit.message = error.message;
+        } finally {
+            edit.busy = false;
+            if (repo === mine) render();
+        }
+    }
+
+    function editPanel(edit) {
+        const where = edit.to < edit.from ? `before line ${edit.from}` : edit.from === edit.to ? `line ${edit.from}` : `lines ${edit.from}-${edit.to}`;
+        const cancel = () => {
+            edit.asked?.answer(false);
+            repo.editing = null;
+            render();
+        };
+        const parts = [h('h3', { key: 'what' }, `Change ${where} of ${edit.path}`)];
+        if (edit.asked) {
+            parts.push(h('p', { key: 'ask', role: 'alert' }, edit.asked.title),
+                h('p', { key: 'was', class: 'muted' }, 'It holds:'), h('pre', { key: 'before' }, edit.original),
+                h('p', { key: 'will', class: 'muted' }, 'It will hold:'), h('pre', { key: 'after' }, edit.draft),
+                h('div', { key: 'confirm', class: 'foldbar' },
+                    h('button', { class: 'btn', onclick: () => edit.asked.answer(true) }, 'Apply'),
+                    h('button', { class: 'btn', onclick: () => edit.asked.answer(false) }, 'Back')));
+        } else {
+            parts.push(h('textarea', { key: 'draft', 'aria-label': `New text of ${where}`, spellcheck: 'false', rows: Math.min(30, edit.draft.split('\n').length + 1),
+                    value: edit.draft, oninput: (e) => { edit.draft = e.currentTarget.value; } }),
+                h('div', { key: 'actions', class: 'foldbar' },
+                    h('button', { class: 'btn', disabled: edit.busy, onclick: reviewEdit }, 'Review change'),
+                    h('button', { class: 'btn', onclick: cancel }, 'Cancel')));
+        }
+        if (edit.message) parts.push(h('p', { key: 'message', role: 'status' }, edit.message));
+        return h('section', { key: 'edit', class: 'editpanel' }, parts);
     }
 
     /** Resolves when the repository is open and nothing it was asked for is still being read. */
@@ -411,6 +481,7 @@ function mountCanvasViewer(host, options = {}) {
         const items = [{ label: 'Copy block reference', run: () => Ref.copy(block.reference ?? Ref.reference(path, target, block.first, block.last, turn().files[path]?.revisionId)) }];
         const link = new URLSearchParams({ ...(state.doc.lazy ? {} : { document: state.doc.name }), turn: state.turn, block: block.id, file: path });
         if (route) items.push({ label: 'Copy link to block', run: () => Ref.copy(new URL('#' + link, window.location.href).href) });
+        if (state.doc.lazy && repo?.editable) items.push({ label: 'Edit these lines…', run: () => startEdit(path, block.first, block.last) });
         Ref.menu(event, items);
     }
 
@@ -1690,6 +1761,12 @@ function mountCanvasViewer(host, options = {}) {
         if (markdown) {
             shown = [h('div', { key: 'mdbar', class: 'foldbar' }, h('button', { class: 'btn small', title: 'Show this Markdown file rendered',
                 'aria-pressed': String(state.reading), onclick: () => set({ reading: !state.reading }) }, state.reading ? 'Source' : 'Rendered')), shown];
+        }
+        if (doc.lazy && repo?.editable && path && !note && t.files[path]?.text !== undefined) {
+            const edit = repo.editing?.path === path ? repo.editing : null;
+            shown = edit ? [editPanel(edit)] : [h('div', { key: 'editbar', class: 'foldbar' },
+                h('button', { class: 'btn small', onclick: () => startEdit(path, 1, lines.length) }, 'Edit file'),
+                repo.saved === path ? h('span', { class: 'muted', role: 'status' }, 'Saved.') : null), shown];
         }
         const centre = part('centre');
         const prev = centre.querySelector('.code');

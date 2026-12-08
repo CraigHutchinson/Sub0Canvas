@@ -18,7 +18,7 @@ first view. Whether the cost is Git CLI process start or session work is not yet
 ## Left
 
 VC9 (the saved-view catalog's store) is step S8 of the [owner-process brief](serve-backbone.md), which also merges the workers below. VC10 (a typed
-edit) is on the server; the page does not offer it yet (the brief's S4).
+edit) is built: a worktree view offers it when the server acts for someone.
 
 ### Remove, merge, keep, build
 

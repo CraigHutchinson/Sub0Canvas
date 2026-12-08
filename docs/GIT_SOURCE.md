@@ -77,7 +77,9 @@ source: the commits of `HEAD`, and what is not committed as one more revision, `
   names no commit. A `textId` is the content id of the bytes on disk; a listing names an unchanged file by its committed blob, which differs only where
   a checkout converts line endings.
 * An uncommitted rename is a rename only when the bytes are the same; otherwise it is a deletion and an addition until it is committed.
-* The page reads each folder and file once: reload it to see later changes.
+* The page reads each folder and file once: reload it to see later changes (a file it edited itself is read again).
+* When the server acts for someone (`--as`), a block's menu offers **Edit these lines** and the file **Edit file**. The change is shown for
+  confirmation before it is made ([the edit command](QUERY.md#the-server-and-its-sessions); `src/commands.js`).
 
 `sub0canvas snapshot --worktree` and the review commands' anchor placement read the same changes.
 

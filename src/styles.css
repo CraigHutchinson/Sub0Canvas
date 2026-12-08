@@ -142,6 +142,11 @@ h3 { font-size: 13px; margin: 18px 0 6px; }
 .code { padding: 8px 0 40px; background: var(--code-bg); overflow: auto; }
 .code > p { margin: 4px 16px; }
 .foldbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 16px 6px; font-size: 12px; color: var(--muted); }
+.editpanel { padding: 0 16px 12px; }
+.editpanel h3 { font-size: 13px; margin: 4px 0 8px; }
+.editpanel textarea { box-sizing: border-box; width: 100%; resize: vertical; font: 12.5px ui-monospace, monospace; background: var(--panel); color: inherit; border: 1px solid var(--line); border-radius: 6px; padding: 8px; white-space: pre; }
+.editpanel pre { margin: 4px 0 8px; padding: 8px; border: 1px solid var(--line); border-radius: 6px; overflow: auto; max-height: 30vh; font: 12.5px ui-monospace, monospace; }
+.editpanel .foldbar { padding: 8px 0; }
 .foldrow { border: 0; padding: 0; background: transparent; color: var(--muted); cursor: pointer; text-align: left; font: inherit; }
 .foldrow:hover { background: var(--hover); }
 .md { padding: 4px 24px 32px; max-width: 80ch; line-height: 1.55; }

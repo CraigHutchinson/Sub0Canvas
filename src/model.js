@@ -302,6 +302,19 @@
         entry.byPath.set(path, added);
     }
 
+    /** Drops a file's content, so that it is read again: it changed to the text `textId`. */
+    function forgetContent(doc, path, textId) {
+        const entry = doc.index.perTurn.get(0);
+        const file = entry.turn.files[path];
+        if (!file) return;
+        for (const name of ['text', 'binary', 'oversized', 'language', 'support']) delete file[name];
+        file.textId = textId;
+        file.revisionId = 'worktree';
+        entry.turn.blocks = entry.turn.blocks.filter((block) => block.path !== path);
+        for (const block of entry.byPath.get(path) ?? []) entry.live.delete(block.id);
+        entry.byPath.delete(path);
+    }
+
     /** Apply the authorized store cut to the tip while sharing source text and block indexes. */
     function overlayLayers(doc, layers) {
         const sourceTurn = doc.turns.at(-1);
@@ -638,7 +651,7 @@
     return {
         outlinerNote,
         SCHEMA, pickTurn,
-        validateTurn, loadEntries, overlayLayers, splitLines, lazyDoc, addFolder, addContent,
+        validateTurn, loadEntries, overlayLayers, splitLines, lazyDoc, addFolder, addContent, forgetContent,
         layerNames, turnOf, itemAt, resolveId, blockAt, blocksOf, fileLines,
         attachedTo, orphans, lineAnchored, attachmentCounts, fanOut, itemKey, itemTrace, blockHistory, findBlocks,
         duplicateGroups, unify, previewFix,

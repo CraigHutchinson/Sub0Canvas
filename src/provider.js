@@ -461,8 +461,9 @@ function createRepositoryReader(source, { signal } = {}) {
             text += more.text;
             offset = more.next;
         }
-        const read = { text, binary: Boolean(reply.binary), oversized: Boolean(reply.oversized) };
-        texts.set(textId, read);
+        // `textId` is the id of what was read: a working tree's file may have changed since it was listed.
+        const read = { text, textId: reply.textId ?? textId, binary: Boolean(reply.binary), oversized: Boolean(reply.oversized) };
+        texts.set(read.textId, read);
         return read;
     }
     // The tree and a file being opened below it may ask for one folder at once.
@@ -522,11 +523,12 @@ function createBrowseProvider({ repo = 'self', rev = 'HEAD', backend = 'cli', fe
         }).catch((error) => { connected = undefined; throw error; });
         return connected;
     }
-    const operation = (op) => async ({ signal, ...params } = {}) => {
+    /** Sends what `message` makes of the session and view, opening another when the server has closed them. */
+    const onView = async (message, signal) => {
         for (let attempt = 0; ; ++attempt) {
             const current = connect();
             const at = await current;
-            try { return await exchange({ schema: 'query-1', op, ...at, ...params }, signal); }
+            try { return await exchange(message(at), signal); }
             catch (error) {
                 if (attempt || error.code !== 'not-found' || (error.field !== 'view' && error.field !== 'session')) throw error;
                 if (connected === current) {
@@ -536,9 +538,14 @@ function createBrowseProvider({ repo = 'self', rev = 'HEAD', backend = 'cli', fe
             }
         }
     };
+    const operation = (op) => ({ signal, ...params } = {}) => onView((at) => ({ schema: 'query-1', op, ...at, ...params }), signal);
     return {
         open: async () => { await connect(); return info; },
         info: operation('info'), tree: operation('tree'), file: operation('file'), blocks: operation('blocks'),
+        // The commands the server offers on this view (src/commands.js does one). A confirmation is for the session it was prepared in.
+        commands: async () => (await onView((at) => ({ schema: 'session-1', op: 'commands', session: at.session }))).commands,
+        prepare: (command, requestId, request) => onView((at) => ({ schema: 'session-1', op: 'prepare', ...at, command, requestId, request })),
+        run: (requestId, confirmation, request) => onView((at) => ({ ...request, ...at, requestId, confirmation })),
         fold: async ({ signal, ...params }) => (await exchange({ schema: 'session-1', op: 'fold', request: params }, signal)).result,
         close() {
             connected?.then(({ session }) => end(session), () => {});
