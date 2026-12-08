@@ -1877,3 +1877,44 @@ test('the walk source reads ahead and replays a walk without a request', async (
     assert.deepEqual(asked, []);
     await assert.rejects(source.file({ path: 'copy.cpp' }), /missing captured/);
 });
+
+// R-SEAM-4
+test('a source that is refused stays on the page marked as no longer readable', async () => {
+    const browser = loadViewer();
+    const { host, part } = makeHost(browser);
+    let failure;
+    const viewer = browser.S0CanvasViewer.mount(host, {
+        providerPollMs: 0,
+        provider: {
+            manifest: async () => { if (failure) throw failure; return { documents: [{ id: 'sample', sequence: 1 }] }; },
+            document: async () => extensionEntries(),
+            changes: async () => { if (failure) throw failure; return { next: null, entries: [], frontier: '{"format":"frontier-1","writers":[]}' }; },
+        },
+    });
+    await viewer.refreshProvider();
+    const marked = () => [part('app').getAttribute('data-stale') !== null, /no longer readable/i.test(part('provider').textContent)];
+    const shown = part('nav').textContent;
+
+    failure = new Error('connection lost');
+    await viewer.refreshProvider();
+    assert.deepEqual(marked(), [false, false], 'a lost connection is not a refusal');
+
+    failure = Object.assign(new Error('access denied'), { status: 403 });
+    await viewer.refreshProvider();
+    assert.deepEqual(marked(), [true, true]);
+    assert.equal(part('nav').textContent, shown);
+
+    failure = new Error('connection lost');
+    await viewer.refreshProvider();
+    assert.deepEqual(marked(), [true, true], 'it stays marked until the source is read again');
+
+    failure = undefined;
+    await viewer.refreshProvider();
+    assert.deepEqual(marked(), [false, false]);
+
+    failure = Object.assign(new Error('access denied'), { status: 403 });
+    await viewer.refreshProvider();
+    viewer.load(extensionEntries());
+    assert.deepEqual(marked(), [false, false], 'a local source replaces it');
+    viewer.destroy();
+});

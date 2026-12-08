@@ -46,6 +46,8 @@ h3 { font-size: 13px; margin: 18px 0 6px; }
 .turn { border: 1px solid var(--line); background: transparent; border-radius: 999px; padding: 3px 10px; cursor: pointer; }
 .turn.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
 .problems { background: #fff4e6; color: #862e00; padding: 6px 14px; font-size: 12.5px; border-bottom: 1px solid var(--line); max-height: 120px; overflow: auto; }
+.stale { background: #fff4e6; color: #862e00; padding: 2px 8px; }
+.layout[data-stale] { outline: 3px dashed #d9480f; outline-offset: -3px; }
 
 .activity { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px; }
 .activity summary { cursor: pointer; }

@@ -13,7 +13,7 @@ implements them needs no other part of the viewer.
 
 ## Known issues
 
-* **A source the reader may no longer see stays on the page** until it is reloaded, unless the view was pinned; its layers and live text are withdrawn ([plan](plan.md) P1).
+* **A source the reader may no longer see stays readable on the page**, marked as such, until it is read again or replaced; removing it at once is not offered ([plan](plan.md) P1).
 * **The page's memory only grows** with the files opened and the live text received (P2).
 * **Without `changes` a source is read once** (S9, by design), and with neither `changes` nor `live` a first read that fails is not tried again until the page is reloaded (P4).
 * **An edit whose answer was lost can be reported as refused** though it was made, when the server also closed the session in between (P5).

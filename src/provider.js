@@ -28,6 +28,11 @@ function hiddenFeed(error) {
     return ['not-found', 'forbidden'].includes(error?.code) || [401, 403, 404].includes(error?.status);
 }
 
+/** Whether a source answered that what was read may not be read now: refused, or a snapshot it no longer serves. A lost connection is not one. */
+function isRefusal(error) {
+    return hiddenFeed(error) || error?.field === 'pin' || (error?.code === 'gone' && error.field === 'sequence');
+}
+
 async function readLiveText(provider, stream, signal) {
     if (stream.complete) return stream;
     try {
@@ -370,7 +375,7 @@ function createProviderReader(provider, { commit, updateFeeds = () => {}, pin })
         if (signal.aborted) return Promise.resolve();
         pending ??= read().catch((error) => {
             if (signal.aborted) return;
-            if (hiddenFeed(error) || error.field === 'pin' || (error.code === 'gone' && error.field === 'sequence')) {
+            if (isRefusal(error)) {
                 documents = null;
                 publishFeeds([]);
                 if (layerCut) {
@@ -635,6 +640,6 @@ function createWalkProvider(source, { capture = false, prefetch = false } = {}) 
     };
 }
 
-const canvasProviders = { createWalkProvider, createRepositoryReader, createBrowseProvider, createProviderReader, pinnedProvider, validateLayerCut, createHttpProvider, readTranscriptPage, createReplayTranscriptProvider };
+const canvasProviders = { createWalkProvider, createRepositoryReader, createBrowseProvider, createProviderReader, pinnedProvider, isRefusal, validateLayerCut, createHttpProvider, readTranscriptPage, createReplayTranscriptProvider };
 if (typeof module === 'object' && module.exports) module.exports = canvasProviders;
 else window.S0CanvasProviders = canvasProviders;

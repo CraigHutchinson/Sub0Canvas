@@ -18,7 +18,7 @@ Not read: `tools/serve.mjs` and the C++ providers (the server's half), `src/save
 | # | where | conflict | settled |
 |---|---|---|---|
 | C1 | `createRepositoryReader` | `textId` is "the id of what was read", and a working tree's file changed mid-read gave one version's text with another's blocks | fixed in this change: S27, T1 |
-| C2 | `docs/VIEWER.md` "Growing text" | "Revoking a declaration or refusing access discards that live text": true of live text, and a refused source stays on the page | spec S12; plan P1 |
+| C2 | `docs/VIEWER.md` "Growing text" | "Revoking a declaration or refusing access discards that live text": true of live text, and a refused source stays on the page | spec S12: the owner chose to keep it, marked (DECISIONS section 6); removal as an option is plan P1 |
 | C3 | `createRepositoryReader` | a source that gave no content id was answered with the first file it had read | fixed in this change: S26, T1 |
 | C4 | `createRepositoryReader` | a file that grew shorter between pages showed the server's page error until clicked again | fixed in this change: S27, T1 |
 | C5 | `createProviderReader` | after a refusal, a manifest that named no extensions left the old ones | fixed in this change: S11, T1 |
@@ -28,7 +28,6 @@ Not read: `tools/serve.mjs` and the C++ providers (the server's half), `src/save
 ## 3. Gaps no source covers
 
 * The shapes of the event provider and the repository source in one place.
-* Whether a refused source should leave the page (plan P1).
 * Limits on what the page keeps (plan P2).
 
 ## 4. Removal ledger
