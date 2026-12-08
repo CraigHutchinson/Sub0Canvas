@@ -1,9 +1,11 @@
 #include "sub0canvas/canvas_events.hpp"
 
 #include "json_util.hpp"
+#include "scan.hpp"
 #include "sub0canvas/content_id.hpp"
 #include "sub0canvas/view.hpp"
 
+#include <algorithm>
 #include <format>
 
 namespace sub0canvas {
@@ -102,6 +104,113 @@ std::expected<CanvasEdit, std::string> recordEdit(const std::string& path, const
     return edit;
 }
 
+void adoptText(Canvas& canvas, const std::string& path, const std::string& text, const std::string& by)
+{
+    if (!canvas.has(path)) {
+        canvas.addFile(path, text);
+        return;
+    }
+    if (canvas.text(path) == text) return;
+    std::vector<CanvasOp> ops;
+    for (const LineHunk& hunk : diffLines(canvas.text(path), text)) ops.push_back(opFor(hunk));
+    Canvas trial = canvas;
+    if (!ops.empty() && trial.apply({path, trial.revision(path), by, ops}).ok && trial.text(path) == text) canvas = std::move(trial);
+    else (void)canvas.replaceText(path, text, by);
+}
+
+namespace {
+
+/// `text` with the line endings of `base`: CRLF where the base has it.
+std::string endingsOf(const std::string& base, std::string_view text)
+{
+    if (base.find("\r\n") == std::string::npos) return std::string(text);
+    std::string out;
+    for (const char c : text) {
+        if (c == '\n' && !out.ends_with('\r')) out += '\r';
+        out += c;
+    }
+    return out;
+}
+
+std::expected<std::string, EditRefusal> replacedLines(const std::string& base, std::vector<TextChange> changes)
+{
+    const auto lines = scan::splitViews(base);
+    const int count = static_cast<int>(lines.size());
+    std::ranges::stable_sort(changes, {}, &TextChange::from);
+    std::string out;
+    int next = 1;   // the first line of the base not yet written or replaced
+    const auto keep = [&](int until) {
+        for (; next < until; ++next) {
+            out += lines[static_cast<std::size_t>(next) - 1];
+            out += '\n';
+        }
+    };
+    for (const TextChange& change : changes) {
+        if (change.from < next || change.to < change.from - 1 || change.to > count || change.from > count + 1)
+            return std::unexpected(EditRefusal{"bad-request", "ops",
+                                              std::format("lines {}-{}: not a range of the {} lines, or it overlaps another", change.from, change.to, count)});
+        keep(change.from);
+        if (!change.with.empty()) {
+            out += endingsOf(base, change.with);
+            if (!out.ends_with('\n')) out += endingsOf(base, "\n");
+        }
+        next = change.to + 1;
+    }
+    keep(count + 1);
+    if (!base.empty() && !base.ends_with('\n') && out.ends_with('\n')) out.pop_back();
+    return out;
+}
+
+std::expected<std::string, EditRefusal> replacedText(const std::string& base, const std::vector<TextChange>& changes)
+{
+    std::string out = base;
+    for (const TextChange& change : changes) {
+        const std::string quote = endingsOf(base, change.quote);
+        if (quote.empty()) return std::unexpected(EditRefusal{"bad-request", "ops", "an empty quote names no place"});
+        const std::size_t at = out.find(quote);
+        if (at == std::string::npos) return std::unexpected(EditRefusal{"not-found", "ops", std::format("the text does not hold: {}", change.quote)});
+        if (out.find(quote, at + 1) != std::string::npos)
+            return std::unexpected(EditRefusal{"ambiguous-address", "ops", std::format("the text holds more than one of: {}", change.quote)});
+        out.replace(at, quote.size(), endingsOf(base, change.with));
+    }
+    return out;
+}
+
+}  // namespace
+
+std::expected<EditPlan, EditRefusal> planEdit(const Canvas& canvas, const std::string& path, std::string_view base, const std::vector<TextChange>& changes,
+                                              const std::string& by)
+{
+    if (changes.empty()) return std::unexpected(EditRefusal{"bad-request", "ops", "no change"});
+    const TextChange::Kind kind = changes.front().kind;
+    if (std::ranges::any_of(changes, [&](const TextChange& c) { return c.kind != kind; }))
+        return std::unexpected(EditRefusal{"bad-request", "ops", "one kind of change a request"});
+    const int revision = canvas.revisionWith(path, base);
+    if (revision == 0) return std::unexpected(EditRefusal{"stale-base", "base", "that text is not one this document knows: read the file again"});
+
+    const std::string read = canvas.textAt(path, revision);
+    auto wanted = kind == TextChange::Kind::replaceLines ? replacedLines(read, changes) : replacedText(read, changes);
+    if (!wanted) return std::unexpected(wanted.error());
+    if (*wanted == read) return std::unexpected(EditRefusal{"bad-request", "ops", "the changes leave the text as it is"});
+
+    EditPlan plan;
+    plan.before = canvas.text(path);
+    if (revision == canvas.revision(path)) {
+        plan.after = std::move(*wanted);
+        return plan;
+    }
+    std::vector<CanvasOp> ops;
+    for (const LineHunk& hunk : diffLines(read, *wanted)) ops.push_back(opFor(hunk));
+    if (ops.empty()) return std::unexpected(EditRefusal{"conflict", "ops", "only the final newline would change, in a text that has since changed"});
+    Canvas trial = canvas;
+    const TxResult applied = trial.apply({path, revision, by, ops});
+    if (!applied.ok) return std::unexpected(EditRefusal{"conflict", "ops", applied.error});
+    plan.after = trial.text(path);
+    if (!plan.before.empty() && !plan.before.ends_with('\n') && plan.after.ends_with('\n')) plan.after.pop_back();
+    plan.rebased = true;
+    return plan;
+}
+
 bool registerCanvasReducers(ReducerRegistry& registry)
 {
     return registry.add(std::string{kCanvasEditKind}, [](StoreState& s, const Event& e) {
@@ -122,8 +231,7 @@ std::expected<void, std::string> replayEdits(Canvas& canvas, const CanvasEditsSt
         if (!edit.base.empty() && tip() != edit.base) {
             auto base = body(edit.base);
             if (!base) return std::unexpected(base.error());
-            if (canvas.has(edit.path)) (void)canvas.replaceText(edit.path, *base, std::string{kExternal});
-            else canvas.addFile(edit.path, std::move(*base));
+            adoptText(canvas, edit.path, *base, std::string{kExternal});
         }
         if (edit.ops.empty()) {
             auto result = body(edit.result);

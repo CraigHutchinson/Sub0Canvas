@@ -1,12 +1,15 @@
 #pragma once
 // What `sub0canvas serve` answers (docs/QUERY.md section 10): one process, one request line in, one response out, routed by the request's `schema`.
-// `session-1` holds the sessions and their views; `query-1` reads through a view; `canvas-event-provider-1` reads an event source. No transport here: a loop or a test feeds `handle`.
+// `session-1` holds the sessions and their views and takes the commands that change something; `query-1` reads through a view; `review-1` reads and adds to
+// the review of a view's repository; `canvas-event-provider-1` reads an event source. No transport here: a loop or a test feeds `handle`.
 
 #include "browse_query.hpp"
+#include "document_editor.hpp"
 #include "event_provider.hpp"
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <list>
 #include <map>
 #include <memory>
@@ -26,6 +29,11 @@ struct ServeOptions
     std::size_t maxSessions = 16;                            ///< past it the session used least recently is closed
     std::size_t maxViews = 8;                                ///< over all sessions; past it the view used least recently is closed
     std::size_t maxRequestBytes = 2 * 1024 * 1024;
+    std::string actor{};      ///< who the transport vouches for (`person/<name>`, `agent/<name>`); empty: nothing may be changed and no review is served
+    std::string document{};   ///< the log's name in each repository; empty: the repository's default
+    std::function<Instant()> clock{};         ///< seconds since 1970; empty: the system's
+    std::function<std::string()> nonce{};     ///< names confirmations; empty: 128 random bits
+    CommandPolicy commands{};
 };
 
 /// Call it from one thread at a time. Every failure is a structured error in the schema of the request; a client that finds its session or view gone
@@ -33,7 +41,7 @@ struct ServeOptions
 class ServeHost
 {
 public:
-    explicit ServeHost(ServeOptions options) : options_(std::move(options)) {}
+    explicit ServeHost(ServeOptions options);
 
     [[nodiscard]] std::string handle(std::string_view request);
     [[nodiscard]] std::size_t maxRequestBytes() const { return options_.maxRequestBytes; }
@@ -41,12 +49,17 @@ public:
 private:
     struct View
     {
-        std::string id, session;
+        std::string id, session, repo;   ///< `repo`: its directory
+        bool worktree = false;
         std::unique_ptr<BrowseQuery> query;
     };
     struct Request;
 
-    [[nodiscard]] std::string sessionRequest(Request& request);
+    [[nodiscard]] std::string sessionRequest(Request& request, std::string_view line);
+    /// `prepare` and `edit`, and the `commands` list.
+    [[nodiscard]] std::string commandRequest(Request& request, std::string_view line);
+    [[nodiscard]] std::string reviewRequest(const Request& request, std::string_view line);
+    [[nodiscard]] app::DocumentEditor editor(const View& view) const;
     /// The event source a request names, opened at its first use. Throws the protocol's refusal.
     [[nodiscard]] EventProvider& events(const std::string& source);
     /// The session named by `request`, now the one used most recently. Throws the protocol's refusal.
@@ -56,6 +69,7 @@ private:
     void closeSession(const std::string& id);
 
     ServeOptions options_;
+    CommandGate gate_;
     std::unique_ptr<EventProvider> archive_, live_;
     std::list<std::string> sessions_;   ///< most recently used first
     std::list<View> views_;             ///< most recently used first

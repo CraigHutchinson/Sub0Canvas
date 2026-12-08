@@ -17,11 +17,11 @@ The bridge only forwards (stdio is the worker's contract; HTTP is the bridge unt
 `query-1`, `review-1`, `session-1`, `canvas-event-provider-1`, `saved-view-1`, all in the shared envelope. A lock keeps one owner per document;
 `sub0canvas review` forwards to a running server, which it finds in a mode-0600 file in the user's state directory ([DECISIONS.md](../DECISIONS.md) section 2).
 
-`serve` answers `session-1`, `query-1` and `canvas-event-provider-1` today ([the server](../QUERY.md#the-server-and-its-sessions)); its views are of a commit or
-of the [worktree](../GIT_SOURCE.md#the-worktree-view). The library's session layer is not hosted yet (`session.hpp`, `view.hpp`: stage and land against a base revision, quotas,
-`view.put@1`, `PresenceProvider`): S5b puts a `Workspace` behind the same `session-1` sessions, and `serve` then takes `--as person/<name>`, who the
-transport vouches for. Build the final shape, and delete what each step replaces. A step may break the viewer on its
-branch; what merges is whole.
+`serve` answers `session-1`, `query-1`, `review-1` and `canvas-event-provider-1` ([the server](../QUERY.md#the-server-and-its-sessions)); its views are
+of a commit or of the [worktree](../GIT_SOURCE.md#the-worktree-view), and `--as` names who may change things. The library's session layer is not hosted
+(`session.hpp`, `view.hpp`: pinned views with pending edits, quotas, `view.put@1`, `PresenceProvider`): S7 needs its presence half. `sub0canvas review`
+still opens the log itself rather than forwarding to a running server; the log's lock keeps the two consistent. Build the final shape, and delete what
+each step replaces. A step may break the viewer on its branch; what merges is whole.
 
 ## Left
 
@@ -31,8 +31,7 @@ is open.
 
 | # | step | the check that proves it |
 |---|---|---|
-| S4 | **Commands (FD6), the host's half.** The gate, the receipts and the request digest are in the library ([AUTHORING.md](../AUTHORING.md) section 3). Left: `serve` lists `{id, schema, op, class, input, confirm: {title, show}, available}`, takes `prepare` before a steer or spend command and answers `{confirmation, summary, expires}`; the codes `not-offered` and `capability`; the shell draws them (`src/commands.js`); a fixture spend command proves the path. The idempotency clause is owed to Fabric's `CONTRACTS.md` | `test_serve`, `test/commands.test.js` |
-| S5b | **A typed edit (VC10)**: stage and land, store the blob, append `canvas.edit@1` to the actor's local, never-pushed store (the commit point), then write the file atomically only if it still holds the base; on start, finish or leave an interrupted write. `session-1 edit {requestId, confirmation, view, path, base: {textId}, ops: replaceLines or replaceText}` returns `{at, path, textId, rebased, event}`; non-overlapping edits rebase. Refusals: `stale-base`, `conflict`, `not-editable`, `ambiguous-address`, `not-found`, `out-of-scope`, `quota` | the [`comment-survives-edit` scenario](../AUTHORING.md#6-scripted-scenarios-the-tests-and-the-way-to-multi-user) over `serve --stdio` with a fixed clock and seed, from a generated fixture |
+| S4 | **Commands (FD6), the page's half.** `serve` lists its commands, confirms and does `document.edit` ([the server](../QUERY.md#the-server-and-its-sessions)). Left: the shell lists and confirms them (`src/commands.js`) and offers the edit on a worktree view. The idempotency clause is owed to Fabric's `CONTRACTS.md` | `test/commands.test.js` |
 | S6 | **Live pins that last (FD4)**: `serve` is the persistent producer writer (`scope publish-source` forwards to it or goes). A pin is the base64url of `{v, scope, document, sequence, version, frontier}`; reopening (`Store::cut(frontier)`) checks retention and the frontier, else `gone` or `not-available` | pin live, append, restart, byte-compare |
 | S7 | **Presence (FD10)**: a pure `lib/src/presence.cpp` table implementing `PresenceProvider`, entries with a time to live of at most 30 s, withdrawn with their session; peers are presence and live claims. `presence@1` is ephemeral: `Store::append` and `merge` refuse it. `session-1 presence` and `peers` | `test_views_sessions`, `test_store`, `test_serve` |
 | S8 | **The saved-view catalog moves (VC9)**: `view.catalog@1` store events with a C++ reducer (`lib/src/view_catalog.cpp`), served with the envelope's `at` and `field` and `frontier-1` cursors; published heads in the shared store, drafts in the local one. **Delete** `tools/view-catalog.mjs` and the catalog half of `tools/saved-views.mjs` | `test_view_catalog`; the lab's node test over `/rpc` |

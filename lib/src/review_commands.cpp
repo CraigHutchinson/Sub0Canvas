@@ -69,6 +69,7 @@ Request parseRequest(std::string_view text, std::vector<std::string>& named)
         else if (key == "frontier") object(r.frontier);
         else if (key == "limit") r.limit = envelope::wholeValue(v, key);
         else if (key == "detail") r.detail = envelope::boolValue(v, key);
+        else if (key == "session" || key == "view") { (void)envelope::stringValue(v, key); return true; }   // how a server found this log
         else return false;
         named.push_back(key);
         return true;

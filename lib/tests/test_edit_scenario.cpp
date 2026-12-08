@@ -1,0 +1,234 @@
+// The `comment-survives-edit` scenario (docs/AUTHORING.md section 6) on the server's protocols, with a fixed clock and confirmation names: a person
+// comments on a line, an agent reads the file, changes it, replies and settles the comment, and the comment is found at the changed text. Then what an
+// edit refuses, that asking twice does it once (after a restart too), and what happens when the file or the process moves under it.
+#include "document_editor.hpp"
+#include "review_host.hpp"
+#include "serve_host.hpp"
+#include "sub0canvas/content_id.hpp"
+#include "sub0platform/testing/check.hpp"
+#include "temp_repo.hpp"
+
+#include <filesystem>
+#include <format>
+#include <fstream>
+#include <iterator>
+#include <string>
+
+using namespace sub0canvas;
+namespace fs = std::filesystem;
+
+namespace {
+
+#define CHECK_HAS(answer, part)                                                                                                   \
+    do {                                                                                                                          \
+        const std::string _a = (answer), _p = (part);                                                                             \
+        if (_a.find(_p) == std::string::npos) { std::fprintf(stderr, "%s:%d: missing %s\n in %s\n", __FILE__, __LINE__, _p.c_str(), _a.c_str()); ++gFailures; } \
+    } while (0)
+
+std::string member(const std::string& json, const std::string& name)
+{
+    const auto key = '"' + name + "\":\"";
+    const auto at = json.find(key);
+    if (at == json.npos) return {};
+    const auto from = at + key.size();
+    return json.substr(from, json.find('"', from) - from);
+}
+
+std::string read(const fs::path& file)
+{
+    std::ifstream in(file, std::ios::binary);
+    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+}
+
+/// One person's or agent's connection: its own server over the same repository, a session and a view of the working tree.
+struct Client
+{
+    Client(const std::string& repo, const std::string& actor, Instant& clock)
+        : host({.repos = {{"self", repo}}, .actor = actor, .clock = [&clock] { return clock; },
+                .nonce = [actor, n = 0]() mutable { return std::format("{}-{}", actor, ++n); }})
+    {
+        session = member(host.handle(R"({"schema":"session-1","op":"open"})"), "session");
+        view = open("worktree");
+    }
+    std::string open(const std::string& pin)
+    {
+        return member(host.handle(std::format(R"({{"schema":"session-1","op":"view.open","session":"{}","repo":"self","pin":"{}"}})", session, pin)), "view");
+    }
+    /// `members` after the schema, session and view.
+    std::string ask(const std::string& schema, const std::string& members)
+    {
+        return host.handle(std::format(R"({{"schema":"{}","session":"{}","view":"{}",{}}})", schema, session, view, members));
+    }
+    std::string textId(const std::string& path) { return member(ask("query-1", std::format(R"("op":"file","path":"{}")", path)), "textId"); }
+    /// Prepares and makes one edit, as a client does.
+    std::string edit(const std::string& requestId, const std::string& command)
+    {
+        const std::string prepared = ask("session-1", std::format(R"("op":"prepare","command":"document.edit","requestId":"{}","request":{{"schema":"session-1","op":"edit",{}}})",
+                                                                  requestId, command));
+        if (prepared.find(R"("ok":true)") == std::string::npos) return prepared;
+        return ask("session-1", std::format(R"("op":"edit","requestId":"{}","confirmation":"{}",{})", requestId, member(prepared, "confirmation"), command));
+    }
+
+    io::ServeHost host;
+    std::string session, view;
+};
+
+std::string replacing(const std::string& path, const std::string& base, const std::string& quote, const std::string& with)
+{
+    return std::format(R"("path":"{}","base":{{"textId":"{}"}},"ops":[{{"op":"replaceText","quote":"{}","with":"{}"}}])", path, base, quote, with);
+}
+
+std::string lines(const std::string& base, int line, const std::string& with)
+{
+    return std::format(R"("path":"docs/X.md","base":{{"textId":"{}"}},"ops":[{{"op":"replaceLines","from":{},"to":{},"with":"{}"}}])", base, line, line, with);
+}
+
+}  // namespace
+
+int main(int argc, char** argv)
+{
+    if (argc != 2) return 2;
+    const fs::path root = fs::absolute(argv[1]);
+    const testsupport::TempRepo repo(root);
+    CHECK(repo.git("config core.autocrlf false"));
+    const fs::path file = root / "docs" / "X.md";
+    fs::create_directories(file.parent_path());
+    const std::string first = "# Design\n\nText.\n\n## Open questions\n\nThere are five open questions.\n\n## Next\n\nMore.\n";
+    std::ofstream(file, std::ios::binary) << first;
+    std::ofstream(root / ".gitignore", std::ios::binary) << "secret.env\n";
+    std::ofstream(root / "secret.env", std::ios::binary) << "KEY=1\n";
+    CHECK(repo.git("add -A"));
+    CHECK(repo.git("-c user.name=t -c user.email=t@example.test commit --quiet -m one"));
+    const std::string head = repo.out("rev-parse HEAD");
+
+    Instant clock = 1'900'000'000;
+    Client owner(repo.path(), "person/owner", clock), agent(repo.path(), "agent/a", clock);
+    CHECK(!owner.view.empty() && !agent.view.empty());
+
+    // the manifest says what may be done, and how it is confirmed
+    CHECK_HAS(agent.ask("session-1", R"("op":"commands")"),
+              R"("commands":[{"id":"document.edit","schema":"session-1","op":"edit","class":"steer","confirm":{"title":"Change this file?","show":["path","ops"]},"available":true}])");
+
+    // a person comments on the line; the agent's inbox has it
+    const auto anchor = app::lineAnchor(repo.path(), "docs/X.md", 7);
+    CHECK(anchor.has_value());
+    if (!anchor) return finish();
+    CHECK_HAS(agent.ask("review-1", R"("op":"subscribe","sub":"a")"), R"("ok":true)");
+    const std::string commented = owner.ask("review-1", std::format(R"("op":"comment","body":"Answer question 2 here.","anchor":{})", *anchor));
+    CHECK_HAS(commented, R"("ok":true)");
+    const std::string key = member(commented, "key");
+    CHECK_HAS(agent.ask("review-1", R"("op":"inbox","sub":"a")"), R"("counts":{"items":1,)");
+
+    // the agent reads the file and changes it: asked for, confirmed, recorded, written
+    const std::string base = agent.textId("docs/X.md");
+    CHECK_EQ(base, contentId(first));
+    const std::string change = replacing("docs/X.md", base, "five open questions", "six open questions");
+    CHECK_HAS(agent.ask("session-1", R"("op":"edit","requestId":"scenario-edit-0001",)" + change), R"("code":"confirmation-required")");
+    CHECK_EQ(read(file), first);
+    const std::string edited = agent.edit("scenario-edit-0001", change);
+    const std::string second = "# Design\n\nText.\n\n## Open questions\n\nThere are six open questions.\n\n## Next\n\nMore.\n";
+    CHECK_EQ(read(file), second);
+    CHECK_HAS(edited, std::format(R"("at":{{"revisionId":"{}","worktree":true}},"path":"docs/X.md","textId":"{}","rebased":false,"event":{{"writer":"agent/a")",
+                                  head, contentId(second)));
+    CHECK_HAS(agent.ask("review-1", std::format(R"("op":"reply","to":"{}","body":"Added question 6.")", key)), R"("ok":true)");
+    CHECK_HAS(agent.ask("review-1", std::format(R"("op":"state","key":"{}","state":"done","reason":"answered")", key)), R"("ok":true)");
+
+    // the person finds the comment done, and placed at the text as it is now
+    const std::string listed = owner.ask("review-1", R"("op":"list")");
+    CHECK_HAS(listed, R"("state":"done")");
+    CHECK_HAS(listed, R"("at":"docs/X.md:7")");
+    CHECK_HAS(listed, R"("placement":)");
+    CHECK(listed.find("text gone") == std::string::npos);
+
+    // what is edited is private: the shared log holds the review, never the file's text
+    CHECK_HAS(repo.out("for-each-ref refs/sub0canvas-local"), "agent");
+    CHECK(!repo.out("log --glob=refs/sub0canvas --format=%H -S\"Answer question 2\"").empty());
+    CHECK(repo.out("log --glob=refs/sub0canvas --format=%H -S\"six open questions\"").empty());
+
+    // asked again, it answers what it did, and does nothing, in this server and in a new one
+    const std::string again = agent.ask("session-1", R"("op":"edit","requestId":"scenario-edit-0001",)" + change);
+    CHECK_HAS(again, R"("rebased":false)");
+    CHECK_HAS(again, R"("replayed":true)");
+    Client restarted(repo.path(), "agent/a", clock);
+    CHECK_HAS(restarted.ask("session-1", R"("op":"edit","requestId":"scenario-edit-0001",)" + change), R"("replayed":true)");
+    CHECK_HAS(restarted.ask("session-1", R"("op":"edit","requestId":"scenario-edit-0001",)" + replacing("docs/X.md", base, "Text.", "Other.")),
+              R"("code":"request-id-reused")");
+    CHECK_EQ(read(file), second);
+
+    // an edit made against the earlier text is carried over what changed since, unless they meet
+    CHECK_HAS(restarted.edit("scenario-edit-0002", replacing("docs/X.md", base, "More.", "Much more.")), R"("rebased":true)");
+    CHECK_HAS(read(file), "six open questions.\n\n## Next\n\nMuch more.\n");
+    CHECK_HAS(restarted.edit("scenario-edit-0003", lines(base, 7, "Seven.")), R"("code":"conflict")");
+    // and over a change made outside the server
+    const std::string third = read(file);
+    std::ofstream(file, std::ios::binary) << "# The design" << third.substr(third.find('\n'));
+    CHECK_HAS(restarted.edit("scenario-edit-0004", replacing("docs/X.md", contentId(third), "Text.", "Prose.")), R"("rebased":true)");
+    CHECK_HAS(read(file), "# The design\n\nProse.\n");
+
+    // refusals change nothing
+    const std::string now = restarted.textId("docs/X.md"), kept = read(file);
+    CHECK_HAS(restarted.edit("scenario-edit-0005", replacing("docs/X.md", now, "o", "0")), R"("code":"ambiguous-address")");
+    CHECK_HAS(restarted.edit("scenario-edit-0006", replacing("docs/X.md", now, "absent", "0")), R"("code":"not-found","field":"ops")");
+    CHECK_HAS(restarted.edit("scenario-edit-0007", replacing("docs/X.md", contentId("never"), "Prose.", "0")), R"("code":"stale-base")");
+    CHECK_HAS(restarted.edit("scenario-edit-0008", replacing("secret.env", contentId("KEY=1\n"), "1", "2")), R"("code":"not-found","field":"path")");
+    CHECK_HAS(restarted.edit("scenario-edit-0009", replacing("../outside", now, "a", "b")), R"("code":"bad-request","field":"path")");
+    CHECK_HAS(restarted.edit("short", replacing("docs/X.md", now, "Prose.", "0")), R"("code":"bad-request","field":"requestId")");
+    CHECK_EQ(read(file), kept);
+    CHECK_EQ(read(root / "secret.env"), std::string("KEY=1\n"));
+    // a confirmation is for one request
+    const std::string prepared = restarted.ask("session-1", std::format(
+        R"("op":"prepare","command":"document.edit","requestId":"scenario-edit-0010","request":{{"schema":"session-1","op":"edit",{}}})",
+        replacing("docs/X.md", now, "Prose.", "Verse.")));
+    CHECK_HAS(prepared, R"("summary":{"title":"Change this file?","show":{"path":"docs/X.md","ops":[{"op":"replaceText")");
+    CHECK_HAS(restarted.ask("session-1", std::format(R"("op":"edit","requestId":"scenario-edit-0010","confirmation":"{}",{})",
+                                                     member(prepared, "confirmation"), replacing("docs/X.md", now, "Prose.", "Song."))),
+              R"("code":"confirmation-stale")");
+    // a commit is not editable, and a server for nobody changes nothing
+    const std::string worktree = restarted.view;
+    restarted.view = restarted.open("HEAD");
+    CHECK_HAS(restarted.edit("scenario-edit-0011", replacing("docs/X.md", now, "Prose.", "0")), R"("code":"not-editable","field":"view")");
+    restarted.view = worktree;
+    Client nobody(repo.path(), "", clock);
+    CHECK_HAS(nobody.ask("session-1", R"("op":"commands")"), R"("available":false)");
+    CHECK_HAS(nobody.edit("scenario-edit-0012", replacing("docs/X.md", now, "Prose.", "0")), R"("code":"not-offered")");
+    CHECK_HAS(nobody.ask("review-1", R"("op":"list")"), R"("code":"not-offered")");
+
+    // under the editor: the file changes between the record and the write, or the process ends there
+    {
+        int names = 0;
+        CommandGate gate({}, [&] { return "n" + std::to_string(++names); });
+        app::DocumentEditor editor({repo.path(), "agent/a", {}, [&] { return clock; }});
+        const auto run = [&](const std::string& requestId, const app::EditAsked& wanted) {
+            const CommandAsked asked = editor.bound("s", requestId, "digest-" + requestId);
+            const auto confirmation = editor.prepare(gate, asked);
+            CHECK(confirmation.has_value());
+            return editor.edit(gate, asked, confirmation ? confirmation->name : std::string{}, wanted);
+        };
+        const auto quote = [&](const std::string& from, const std::string& to) {
+            return app::EditAsked{"docs/X.md", contentId(read(file)), {{TextChange::Kind::replaceText, 0, 0, from, to}}};
+        };
+        editor.beforeWrite([&] { std::ofstream(file, std::ios::binary) << "someone else's\n"; });
+        const auto beaten = run("under-edit-00000001", quote("Prose.", "Verse."));
+        CHECK(beaten.has_value() && !beaten->written);
+        CHECK_EQ(read(file), std::string("someone else's\n"));
+
+        std::ofstream(file, std::ios::binary) << kept;
+        struct Ended {};
+        editor.beforeWrite([] { throw Ended{}; });
+        bool ended = false;
+        try {
+            (void)run("under-edit-00000002", quote("Prose.", "Verse."));
+        } catch (const Ended&) {
+            ended = true;
+        }
+        CHECK(ended);
+        CHECK_EQ(read(file), kept);   // recorded, not written
+        editor.beforeWrite({});
+        const auto next = run("under-edit-00000003", app::EditAsked{"docs/X.md", contentId(kept), {{TextChange::Kind::replaceText, 0, 0, "Much more.", "Less."}}});
+        CHECK(next.has_value());
+        CHECK_HAS(read(file), "Verse.");   // the earlier write was made first
+        CHECK_HAS(read(file), "Less.");
+        CHECK(fs::is_empty(root / ".git" / "sub0canvas" / "pending"));
+    }
+    return finish();
+}

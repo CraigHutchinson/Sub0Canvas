@@ -27,13 +27,13 @@ import { repositories } from './repos.mjs';
 import { createGuard, dataRoute, fileOf } from './guard.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-// `serve.mjs [PORT] [--archive DIR] [--live ROOT [--source-scope SCOPE] [--feeds DIR]]`: the options are `sub0canvas serve`'s event sources.
+// `serve.mjs [PORT] [--as ACTOR] [--doc NAME] [--archive DIR] [--live ROOT [--source-scope SCOPE] [--feeds DIR]]`: the options are `sub0canvas serve`'s.
 const first = process.argv[2];
 const portGiven = first !== undefined && !first.startsWith('--');
 const port = Number(process.env.PORT ?? (portGiven ? first : 8765));
 const events = process.argv.slice(portGiven ? 3 : 2);
-if (events.length % 2 || events.some((value, i) => i % 2 === 0 && !['--archive', '--live', '--source-scope', '--feeds'].includes(value))) {
-    console.error('usage: node tools/serve.mjs [PORT] [--archive DIR] [--live ROOT [--source-scope SCOPE] [--feeds DIR]]');
+if (events.length % 2 || events.some((value, i) => i % 2 === 0 && !['--as', '--doc', '--archive', '--live', '--source-scope', '--feeds'].includes(value))) {
+    console.error('usage: node tools/serve.mjs [PORT] [--as person/<name>|agent/<name>] [--doc NAME] [--archive DIR] [--live ROOT [--source-scope SCOPE] [--feeds DIR]]');
     process.exit(2);
 }
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.wasm': 'application/wasm', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml' };
