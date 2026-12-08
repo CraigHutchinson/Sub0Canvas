@@ -153,7 +153,8 @@ TxResult Canvas::apply(const Transaction& tx)
             }
             if (matches.size() == 1) {
                 s.from = matches.front().node->nameLine;
-                s.to = matches.front().node->bodyTo;
+                const auto& found = *matches.front().node;
+                s.to = found.bodyTo > 0 ? found.bodyTo : found.last;   // `=> value` has no body lines of its own
             } else {
                 const auto declares = [&](const auto& self, const std::vector<OutlineNode>& nodes) -> bool {
                     return std::ranges::any_of(nodes, [&](const OutlineNode& node) {

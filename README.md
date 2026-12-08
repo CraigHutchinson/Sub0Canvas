@@ -247,6 +247,20 @@ See [native desktop browsing](docs/GIT_SOURCE.md#native-desktop-viewer) for shor
 build/default/sub0canvas coverage --repo ../SomeRepo
 ```
 
+## What is declared, and where a name is used
+
+`declared` lists the functions and types of a revision with their signatures and the first line that describes each. `uses` reports every place a name is
+written as a call, a reference, a type or an import. It errs towards reporting and does not say which definition is meant, and it names the files it could
+not read reliably, so "no uses" can be judged.
+
+```bash
+build/default/sub0canvas declared --repo ../SomeRepo -- src
+```
+
+```bash
+build/default/sub0canvas uses Parser::term --repo ../SomeRepo
+```
+
 ## Agent review from the command line
 
 `sub0canvas review` lets a person or an agent take part in a review round in one repository, with no server: comment on a committed line, read what is new,

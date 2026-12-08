@@ -99,9 +99,10 @@ std::string scopesOf(TSNode node, std::string_view text)
         const auto kind = kindOf(parent);
         const bool callable = functionValue(kind) || kind == "function_declaration" || kind == "generator_function_declaration" || kind == "method_definition";
         const bool type = kind == "class_declaration" || kind == "class" || !typeScriptType(kind).empty();
-        const bool object = kind == "object" && kindOf(ts_node_parent(parent)) == "variable_declarator";
+        const auto holder = kind == "object" ? kindOf(ts_node_parent(parent)) : std::string_view{};
+        const bool object = holder == "variable_declarator" || holder == "pair";   // `a = { b: { c() {} } }` is `a.b.c`
         if (!callable && !type && !object) continue;
-        auto name = nameOf(parent, text).path;
+        auto name = holder == "pair" ? std::string(sourceOf(field(ts_node_parent(parent), "key"), text)) : nameOf(parent, text).path;
         if (!name.empty()) scopes.push_back(std::move(name));
     }
     std::string out;
@@ -121,7 +122,9 @@ TSNode statementOf(TSNode node)
         const bool wraps = kind == "variable_declarator" || kind == "lexical_declaration" || kind == "variable_declaration" ||
                            kind == "export_statement" || kind == "assignment_expression" || kind == "expression_statement" || kind == "pair" ||
                            kind == "field_definition" || kind == "public_field_definition" || kind == "ambient_declaration";
-        if (!wraps || ts_node_start_point(parent).row != ts_node_start_point(node).row) return node;
+        // One `const` holding several values is none of theirs.
+        const bool shared = (kind == "lexical_declaration" || kind == "variable_declaration") && ts_node_named_child_count(parent) > 1;
+        if (!wraps || shared || ts_node_start_point(parent).row != ts_node_start_point(node).row) return node;
         node = parent;
     }
 }
@@ -159,7 +162,7 @@ void projectJavaScript(TSParser*, const Tree& tree, std::string_view text, Outli
         (function ? out.nodes : extras).push_back({.kind = std::string(outline), .name = name.leaf,
                          .qualifiedName = scopesOf(node, text) + name.path, .first = first, .last = last, .nameLine = nameLine,
                          .bodyFrom = bodyFrom, .bodyTo = bodyFrom ? closer : 0,
-                         .signature = scan::collapse(lines[static_cast<std::size_t>(nameLine - 1)]), .children = {}, .closer = closer, .separator = "."});
+                         .signature = scan::signatureOf(lines[static_cast<std::size_t>(nameLine - 1)]), .children = {}, .closer = closer, .separator = "."});
     });
     const auto order = [](const OutlineNode& a, const OutlineNode& b) { return a.first != b.first ? a.first < b.first : a.last > b.last; };
     detail::keepFirstOfSharedLines(out.nodes);

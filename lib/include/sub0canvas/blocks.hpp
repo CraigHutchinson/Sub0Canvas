@@ -76,6 +76,24 @@ struct Outline
     std::vector<std::pair<int, int>> quoted{};
 };
 
+/// One place a name is written outside strings and comments.
+struct NameUse
+{
+    enum class Kind { call, reference, type, import };
+    Kind kind = Kind::reference;
+    int line = 0, column = 0;   ///< 1-based, the column in bytes
+    std::string qualifier;      ///< what is written before it (`ns::Parser`, `x`), "" when nothing is
+    bool scoped = false;        ///< the qualifier names a scope (`::`), not a value
+    std::string within;         ///< the qualified name of the innermost declaration holding it, "" at the top of the file
+};
+
+/// What a grammar sees beside the outline: where a name is written, and the comments and docstrings that describe declarations.
+struct SyntaxNames
+{
+    std::vector<NameUse> uses;
+    std::vector<std::pair<int, int>> comments, docstrings;   ///< the first and last line of each that starts its line
+};
+
 /// Select the base blocks used by identity, or add targets for a richer folded view.
 enum class OutlineDetail { blocks, foldTargets };
 
@@ -90,6 +108,8 @@ public:
     [[nodiscard]] virtual Outline outline(std::string_view text) const = 0;
     /// Providers may add fold targets without changing their identity blocks.
     [[nodiscard]] virtual Outline outline(std::string_view text, OutlineDetail) const { return outline(text); }
+    /// Fills `out` for `text`; with an empty `name`, only the comments and docstrings. False when this provider has no grammar to say with.
+    [[nodiscard]] virtual bool names(std::string_view, std::string_view, SyntaxNames&) const { return false; }
     /// Whether this is a hand-written reader that a grammar is to replace.
     [[nodiscard]] virtual bool legacy() const { return false; }
 };

@@ -332,7 +332,7 @@ void project(const Declarations& language, const Tree& tree, std::string_view te
         const std::string_view kind = function ? rule->kind : rule->role == Role::function ? std::string_view("declaration") : refinedKind(node, rule->kind);
         (function ? out.nodes : extras).push_back({.kind = std::string(kind), .name = name.leaf, .qualifiedName = std::move(qualified), .first = std::min(firstLine(whole, language), nameLine),
                          .last = last, .nameLine = nameLine, .bodyFrom = bodyFrom, .bodyTo = bodyFrom ? closer : 0,
-                         .signature = scan::collapse(lines[static_cast<std::size_t>(nameLine - 1)]), .children = {}, .closer = closer,
+                         .signature = scan::signatureOf(lines[static_cast<std::size_t>(nameLine - 1)]), .children = {}, .closer = closer,
                          .separator = language.separator});
     });
     const auto order = [](const OutlineNode& a, const OutlineNode& b) { return a.first != b.first ? a.first < b.first : a.last > b.last; };

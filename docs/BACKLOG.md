@@ -28,19 +28,14 @@ Every finding a review left open, in one place; a fixed one leaves this list. Fi
 | The no-lost-commit check cannot be written as worded for whole-text revisions (`replaceText`, `revertTo`, SEARCH edits): the log says they touched every line, so a stale overwrite passes | [folding and K4](#folding-a-core-feature-to-make-solid-a-no-lost-commit-check-needed-now-volatile-regions-later-owner-2026-12-02) | **owner decision**: require the shown revision on every whole-text write (refuses the overwrite at its source), or report a whole-text revision that removes another author's lines |
 | The store accepts any `detailFormat` | [layer item plan](clean/layer-item/plan.md) P9 | **owner decision**: refuse, or declare the value open |
 
-**Not yet reviewed:** the outline providers in depth (the tree-sitter work changes them; review after it settles).
-
 The remaining folding and outlining work is one package, in order: [sessions/folding/](sessions/folding/README.md).
 
 ## Robust outlining: one outliner
 
 Tree-sitter reads every language Canvas outlines (BLOCK_DISCOVERY.md 2.1 and 4.9), and the content of a file or region decides which
-([BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 4.2). **Next:** the readers beside the providers (marker regions, skeletons, symbol edits, cut-reply checks), then further
-languages as a use appears; the [rollout brief](sessions/treesitter-language-rollout.md) has the order and the limits met so far. Golden fixtures are retired: a future reference fixture is a generator and
-harness in this repository (AGENTS.md).
-
-**Declared and used names** (owner, 2026-12-03): list what a block declares, and report where a call of a name occurs, for API audits and integration checks
-(R-BLK-13 and 14), on the one engine.
+([BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 4.2). **Left:** moving Sub0Squad and the mock squad off the old public readers, then removing them, and further
+languages as a use appears: the [rollout brief](sessions/treesitter-language-rollout.md). Golden fixtures are retired: a future reference fixture is a
+generator and harness in this repository (AGENTS.md).
 
 ## Approximate block and text discovery
 
@@ -161,8 +156,8 @@ None waits for the owner.
    on demand come from the lazy browse source through the shell's repository source ([one viewer](#one-viewer-what-is-left-of-item-1s-viewer-work)), not from the snapshot executable; the block list in its chosen shape, scoped and windowed), until `node tools/k0/run.mjs` reports PASS and its baseline is re-recorded; a store-side index so a selective layer filter costs its matches; a text backing from git. The [Wasm outline experiment](NATIVE_PROTOCOL.md#webassembly-viewer-proving-ground) proved native/Wasm reader parity and stays opt-in after the browser comparison. Then **V1 comments** (comment, reply and resolve from the page, over the review command handler) and the rest of **V2**; acceptance is a real review round on this repository's docs, recorded as a scenario (the scenario runner of [AUTHORING.md](AUTHORING.md) section 6 is part of it).
    **First, and alongside V1a: the rest of the [agent review work](sessions/agent-review/README.md)** ([AGENT_REVIEW.md](AGENT_REVIEW.md); `sub0canvas review` is built): the round across two clones (with the owner).
 8. **V0 completion** ([sessions/v0-worktree-snapshot.md](sessions/v0-worktree-snapshot.md)): a hand-checked Markdown corpus and a screenshot of the docs in the viewer. Markdown renders on request, sections as blocks.
-9. **Block discovery D1, D2** ([BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 2.1 lists the open D0 faults): the conformance corpus per language with hand-checked outlines; data formats (YAML, JSON, XML, Markdown) through the one outliner; the policy that skips unnamed nodes; `index.outliners` in the snapshot, one reviewed batch
-   with the format change.
+9. **Block discovery, what is left** ([BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 4.7): identity granularity as a recorded per-document policy
+   (`index.identity`, R-BLK-12), which also settles whether any data node carries identity; one reviewed batch with the format change.
 10. **S1's last 120 bytes and S2** ([SCALE.md](SCALE.md) 6.3): 319 B per block against the 200 B target (an expected failure in `perf/metrics.json`): the event log behind a cursor, the public `Block`'s id and signature strings; the merge pass over live blocks; sketches and per-path checkpoints; the per-user
     cache shared across clones (A19); expiry of retired blocks; `layeredJson` and the query `events` page are a few percent slower since the id width grew. **S0's rest** ([sessions/s0-scale-harness.md](sessions/s0-scale-harness.md)): 10^7 and streamed 10^9 lines, profile B in the benchmarks, change sets with known lineage, the index's identities against the truth.
     B1's rest: compact the item itself (interned writers, sources and layers; an out-of-line transition; ~200 B needs a columnar layout), extension-state checkpoints for the B2/B3 reducers, a lamport-keyed tail for a merged multi-writer log.

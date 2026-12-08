@@ -134,7 +134,7 @@ void projectCMake(TSParser*, const Tree& tree, std::string_view text, OutlineDet
         }
         if (name.empty()) return;
         OutlineNode target{command ? "command" : "function", name, name, first, last, first, bodyFrom, last,
-                           scan::collapse(lines[static_cast<std::size_t>(first - 1)]), {}, last, ""};
+                           scan::signatureOf(lines[static_cast<std::size_t>(first - 1)]), {}, last, ""};
         auto& nodes = command ? commands : out.nodes;
         if (!nodes.empty() && nodes.back().last >= first) return;
         nodes.push_back(std::move(target));
