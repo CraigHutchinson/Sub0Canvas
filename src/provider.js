@@ -447,32 +447,40 @@ function createHttpProvider(url, { schema, members, fetch: request = globalThis.
 // A repository source answers `open()` with `{revisionId}` and the paged operations `tree({path, cursor})`, `file({path, offset})` and
 // `blocks({path, cursor})`; `close()` is optional, and so is `fold({path, text, level, requests})`, one file folded as `sub0canvas fold --request` does.
 
-// What the shell reads of one: every page of a folder or a file, and each text once by its content id.
+// What the shell reads of one: every page of a folder or a file, and each text once by its content id. A working tree may change while a file is read:
+// a reply that names another content id starts the file again, so a text and its blocks are always of one version.
+const maxFileReads = 3;
+
 function createRepositoryReader(source, { signal } = {}) {
     const texts = new Map();
-    async function pages(op, path) {
+    /** Every page of `op` on `path`, or null when a page is of another text than `textId`. */
+    async function pages(op, path, textId) {
         const entries = [];
         let first, cursor;
         do {
             const reply = await source[op]({ path, signal, ...(cursor === undefined ? {} : { cursor }) });
+            if (textId !== undefined && reply.textId !== undefined && reply.textId !== textId) return null;
             first ??= reply;
             entries.push(...reply.entries);
             cursor = reply.next ?? undefined;
         } while (cursor !== undefined);
         return { ...first, entries };
     }
+    /** The text of `path`, or null when the file changed between its pages. */
     async function content(path, textId) {
         if (texts.has(textId)) return texts.get(textId);
         const reply = await source.file({ path, signal });
+        // `textId` is the id of what was read: a working tree's file may have changed since it was listed.
+        const id = reply.textId ?? textId;
         let text = reply.text ?? '';
         for (let offset = reply.next; offset !== undefined && offset !== null;) {
             const more = await source.file({ path, offset, signal });
+            if (more.textId !== undefined && more.textId !== id) return null;
             text += more.text;
             offset = more.next;
         }
-        // `textId` is the id of what was read: a working tree's file may have changed since it was listed.
-        const read = { text, textId: reply.textId ?? textId, binary: Boolean(reply.binary), oversized: Boolean(reply.oversized) };
-        texts.set(read.textId, read);
+        const read = { text, textId: id, binary: Boolean(reply.binary), oversized: Boolean(reply.oversized) };
+        texts.set(id, read);
         return read;
     }
     // The tree and a file being opened below it may ask for one folder at once.
@@ -483,9 +491,13 @@ function createRepositoryReader(source, { signal } = {}) {
             return listing.get(path);
         },
         async file(path, textId) {
-            const read = await content(path, textId);
-            const list = read.binary || read.oversized ? { entries: [] } : await pages('blocks', path);
-            return { ...read, language: list.language, support: list.support, blocks: list.entries };
+            for (let attempt = 0; attempt < maxFileReads; ++attempt) {
+                const read = await content(path, attempt ? undefined : textId);
+                if (!read) continue;
+                const list = read.binary || read.oversized ? { entries: [] } : await pages('blocks', path, read.textId);
+                if (list) return { ...read, language: list.language, support: list.support, blocks: list.entries };
+            }
+            throw new Error(`${path} kept changing while it was read.`);
         },
     };
 }

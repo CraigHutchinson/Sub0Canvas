@@ -935,3 +935,39 @@ test('a provider pin reopens the exact archived snapshot and refuses a different
     assert.deepEqual(alternatePin.frontier, JSON.parse(decoded(offered.pin)).frontier);
     await assert.rejects(competing.manifest({ pin: offered.pin }), (error) => error.code === 'gone');
 });
+
+test('a repository file is read as one version while a working tree changes under it', async () => {
+    const { createRepositoryReader } = require('../src/provider.js');
+    const versions = [{ textId: 'one', pages: ['old ', 'text'] }, { textId: 'two', pages: ['new ', 'text'] }];
+    let now = 0;
+    let reads = 0;
+    // The tree is edited after the first reply named by `edit`, once.
+    const source = (edit) => {
+        let edited = false;
+        now = 0;
+        reads = 0;
+        const answer = (op, reply) => {
+            if (!edited && op === edit) { edited = true; now = 1; }
+            return reply;
+        };
+        return {
+            async file({ offset = 0 }) {
+                ++reads;
+                const { textId, pages } = versions[now];
+                return answer('file', { textId, text: pages[offset], next: offset === 0 ? 1 : undefined });
+            },
+            async blocks() {
+                if (edit === 'before-blocks' && !edited) { edited = true; now = 1; }
+                const { textId } = versions[now];
+                return { textId, entries: [{ name: textId }], next: null };
+            },
+        };
+    };
+    for (const edit of ['file', 'before-blocks']) {
+        const read = await createRepositoryReader(source(edit)).file('a', 'one');
+        assert.deepEqual([read.textId, read.text, read.blocks], ['two', 'new text', [{ name: 'two' }]], edit);
+    }
+    let turn = 0;
+    const restless = { file: async () => ({ textId: String(++turn), text: 'x' }), blocks: async () => ({ textId: 'other', entries: [], next: null }) };
+    await assert.rejects(createRepositoryReader(restless).file('a', '0'), /^Error: a kept changing/);
+});
