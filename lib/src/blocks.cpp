@@ -396,7 +396,7 @@ void Languages::readEmbedded(Outline& outline, std::string_view text, OutlineDet
                 usable = false;
                 break;
             }
-            atLine += static_cast<int>(std::ranges::count(text.substr(at, range.from - at), '\n'));
+            atLine += static_cast<int>(scan::countNewlines(text.substr(at, range.from - at)));
             for (const char c : text.substr(range.from, range.to - range.from)) {
                 if (opensLine) lineOf.push_back(atLine);
                 opensLine = c == '\n';

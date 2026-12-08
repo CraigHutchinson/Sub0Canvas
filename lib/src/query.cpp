@@ -1,4 +1,5 @@
 // The query layer (docs/QUERY.md): parse a request, answer one bounded page, write the response through the shared projection (projection.hpp).
+#include "scan.hpp"
 #include "sub0canvas/query.hpp"
 
 #include "envelope.hpp"
@@ -162,7 +163,7 @@ bool QueryDocument::addRevision(const std::string& path, int revision, std::stri
     r.id = revisionId.empty() ? "r" + std::to_string(revision) : std::move(revisionId);
     r.textId = contentId(text);
     r.bytes = text.size();
-    r.lines = static_cast<std::size_t>(std::count(text.begin(), text.end(), '\n')) + (!text.empty() && text.back() != '\n' ? 1 : 0);
+    r.lines = scan::countNewlines(text) + (!text.empty() && text.back() != '\n' ? 1 : 0);
     texts_.try_emplace(r.textId, text);
     if (isNew) {
         file = folder->files.emplace(std::string{segs->back()}, std::vector<FileRevision>{}).first;

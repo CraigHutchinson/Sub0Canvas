@@ -24,6 +24,20 @@ inline std::size_t numberColumn(std::string_view line)
     return line.npos;
 }
 
+/// How many '\n' are in `text`. Counted in bytes, 255 at a time, which the compiler does many bytes at once; `std::ranges::count`, into a wide integer,
+/// goes one byte at a time and was most of an edit's time.
+inline std::size_t countNewlines(std::string_view text)
+{
+    std::size_t newlines = 0;
+    for (std::size_t at = 0; at < text.size();) {
+        const std::size_t end = text.size() - at > 255 ? at + 255 : text.size();
+        unsigned char here = 0;
+        for (; at < end; ++at) here = static_cast<unsigned char>(here + (text[at] == '\n'));
+        newlines += here;
+    }
+    return newlines;
+}
+
 /// The same lines as `splitLines`, as views into `text` (which must outlive them): no copy, no stream, one memchr per line. A CR stays; a final
 /// newline gives no empty last line; an empty text gives no line.
 inline std::vector<std::string_view> splitViews(std::string_view text)
