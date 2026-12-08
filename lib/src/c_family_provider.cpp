@@ -377,13 +377,13 @@ void projectC(TSParser* parser, const Tree& parsed, std::string_view original, O
 
 const OutlineProvider& detail::treeSitterCProvider()
 {
-    static const syntax::Provider provider({"treesitter-c@2", tree_sitter_c, projectC});
+    static const syntax::Provider provider({"treesitter-c@2", tree_sitter_c, projectC, false, {syntax::kinds::kFunction, syntax::kinds::kContainers}});
     return provider;
 }
 
 const OutlineProvider& detail::treeSitterCppProvider()
 {
-    static const syntax::Provider provider({"treesitter-cpp@2", tree_sitter_cpp, projectC});
+    static const syntax::Provider provider({"treesitter-cpp@2", tree_sitter_cpp, projectC, false, {syntax::kinds::kFunction, syntax::kinds::kContainers}});
     return provider;
 }
 

@@ -1,6 +1,7 @@
 #include "sub0canvas/blocks.hpp"
 
 #include <algorithm>
+#include <iterator>
 #include <cctype>
 #include <set>
 
@@ -298,9 +299,71 @@ void place(std::vector<OutlineNode>& siblings, OutlineNode node)
 
 constexpr int kEmbeddingDepth = 3;   ///< a page in a fence in a page: further nesting is left as text
 
+/// Keeps the nodes of `kinds`; the children of a node that is dropped take its place.
+void keepKinds(std::vector<OutlineNode>& nodes, const std::vector<std::string>& kinds)
+{
+    std::vector<OutlineNode> kept;
+    kept.reserve(nodes.size());
+    for (auto& node : nodes) {
+        keepKinds(node.children, kinds);
+        if (std::ranges::binary_search(kinds, node.kind)) kept.push_back(std::move(node));
+        else std::ranges::move(node.children, std::back_inserter(kept));
+    }
+    nodes = std::move(kept);
+}
+
+/// Puts a container among identity blocks: under a block that holds more than it, else around the blocks it holds. One that crosses a block is left out.
+void adopt(std::vector<OutlineNode>& siblings, OutlineNode node)
+{
+    auto from = std::ranges::find_if(siblings, [&](const OutlineNode& s) { return s.last >= node.first; });
+    if (from != siblings.end() && from->first <= node.first && from->last >= node.last && (from->first < node.first || from->last > node.last))
+        return adopt(from->children, std::move(node));
+    auto to = from;
+    while (to != siblings.end() && to->first <= node.last) {
+        if (to->first < node.first || to->last > node.last) return;
+        ++to;
+    }
+    for (auto it = from; it != to; ++it) node.children.push_back(std::move(*it));
+    std::ranges::sort(node.children, {}, &OutlineNode::first);
+    siblings.insert(siblings.erase(from, to), std::move(node));
+}
+
+/// Adds the named nodes of `kinds` among `targets` to `blocks`. A node of data, whose names have no scopes of their own, is named by its path.
+void addContainers(std::vector<OutlineNode>& blocks, const std::vector<OutlineNode>& targets, const std::vector<std::string>& kinds, const std::string& path)
+{
+    for (const auto& target : targets) {
+        const bool data = target.separator.empty() && (target.kind == "property" || target.kind == "element");
+        const std::string here = !data || path.empty() ? target.name : path + "/" + target.name;
+        if (!target.name.empty() && std::ranges::binary_search(kinds, target.kind)) {
+            OutlineNode node = target;
+            node.children.clear();
+            if (data) node.qualifiedName = here;
+            adopt(blocks, std::move(node));
+        }
+        addContainers(blocks, target.children, kinds, data ? here : path);
+    }
+}
+
+/// One provider's outline of a text: its own, or under a policy that names its language, the blocks of the kinds the policy carries.
+Outline outlineOf(const OutlineProvider& provider, std::string_view language, std::string_view text, OutlineDetail detail, const IdentityPolicy* policy)
+{
+    const auto named = policy ? policy->kinds.find(language) : std::map<std::string, std::vector<std::string>, std::less<>>::const_iterator{};
+    if (!policy || named == policy->kinds.end()) return provider.outline(text, detail);
+    auto kinds = named->second;
+    std::ranges::sort(kinds);
+    Outline out = provider.outline(text, OutlineDetail::blocks);
+    keepKinds(out.nodes, kinds);
+    const auto offered = provider.identityKinds().optional;
+    std::vector<std::string> added;
+    for (const auto& kind : kinds)
+        if (std::ranges::find(offered, std::string_view(kind)) != offered.end()) added.push_back(kind);
+    if (!added.empty()) addContainers(out.nodes, provider.outline(text, OutlineDetail::foldTargets).nodes, added, {});
+    return out;
+}
+
 }  // namespace
 
-void Languages::readEmbedded(Outline& outline, std::string_view text, OutlineDetail detail, int depth) const
+void Languages::readEmbedded(Outline& outline, std::string_view text, OutlineDetail detail, int depth, const IdentityPolicy* policy) const
 {
     if (depth >= kEmbeddingDepth || outline.embedded.empty()) return;
     const auto start = [](const EmbeddedRegion& r) { return r.ranges.empty() ? 0 : r.ranges.front().from; };
@@ -337,11 +400,11 @@ void Languages::readEmbedded(Outline& outline, std::string_view text, OutlineDet
         region.language = detectRegion(region.hint, body);
         const OutlineProvider* p = provider(region.language);
         if (!p || (!region.identities && detail == OutlineDetail::blocks)) continue;
-        Outline inner = p->outline(body, detail);
+        Outline inner = outlineOf(*p, region.language, body, detail, region.identities ? policy : nullptr);
         region.provider = inner.provider;
         if (region.identities) readers.insert(inner.provider);
         inner.support = p->legacy() ? OutlineSupport::legacy : OutlineSupport::tree;
-        readEmbedded(inner, body, detail, depth + 1);
+        readEmbedded(inner, body, detail, depth + 1, policy);
         outline.partial = outline.partial || inner.partial;
         outline.support = std::max(outline.support, inner.support);
         for (const auto& [from, to] : inner.quoted)
@@ -368,14 +431,50 @@ const OutlineProvider* Languages::provider(std::string_view language) const
 
 Outline Languages::outline(std::string_view path, std::string_view text, OutlineDetail detail) const
 {
+    return read(path, text, detail, nullptr);
+}
+
+Outline Languages::identityOutline(std::string_view path, std::string_view text, const IdentityPolicy& policy) const
+{
+    return read(path, text, OutlineDetail::blocks, policy.kinds.empty() ? nullptr : &policy);
+}
+
+std::vector<std::string> Languages::identityKinds(std::string_view language, const IdentityPolicy& policy) const
+{
+    std::vector<std::string> kinds;
+    if (const auto named = policy.kinds.find(language); named != policy.kinds.end()) kinds = named->second;
+    else if (const auto* p = provider(language)) {
+        for (const auto kind : p->identityKinds().defaults) kinds.emplace_back(kind);
+    }
+    std::ranges::sort(kinds);
+    kinds.erase(std::ranges::unique(kinds).begin(), kinds.end());
+    return kinds;
+}
+
+std::expected<void, std::string> Languages::validate(const IdentityPolicy& policy) const
+{
+    for (const auto& [language, kinds] : policy.kinds) {
+        const auto* p = provider(language);
+        const auto offered = p ? p->identityKinds() : IdentityKinds{};
+        if (offered.defaults.empty() && offered.optional.empty()) return std::unexpected("identity." + language + ": no such language to configure");
+        for (const auto& kind : kinds) {
+            const auto is = [&](std::span<const std::string_view> list) { return std::ranges::find(list, std::string_view(kind)) != list.end(); };
+            if (!is(offered.defaults) && !is(offered.optional)) return std::unexpected("identity." + language + ": '" + kind + "' is not a kind it offers");
+        }
+    }
+    return {};
+}
+
+Outline Languages::read(std::string_view path, std::string_view text, OutlineDetail detail, const IdentityPolicy* policy) const
+{
     if (text.starts_with("\xef\xbb\xbf")) text.remove_prefix(3);
     const std::string language = detect(path, text);
     const OutlineProvider* p = provider(language);
     if (!p) return {language, {}, {}, false, false, OutlineSupport::none, {}};
-    Outline o = p->outline(text, detail);
+    Outline o = outlineOf(*p, language, text, detail, policy);
     o.language = language;
     o.support = p->legacy() ? OutlineSupport::legacy : OutlineSupport::tree;
-    readEmbedded(o, text, detail, 0);
+    readEmbedded(o, text, detail, 0, policy);
     return o;
 }
 
