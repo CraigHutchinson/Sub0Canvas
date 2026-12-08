@@ -520,6 +520,11 @@ bool endsInsideBlock(std::string_view text)
     return depth > 0;
 }
 
+bool endsInsideBlock(std::string_view path, std::string_view text)
+{
+    return defaultLanguages().detect(path, text) != "python" && endsInsideBlock(text);
+}
+
 std::string finishRolledBackFile(std::string_view kept, std::string_view next,
     const std::function<const std::string&(const std::string&)>& previousText)
 {
