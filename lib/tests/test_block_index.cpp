@@ -380,5 +380,53 @@ int main()
         CHECK_EQ(index.blocks("a.py").size(), std::size_t{1});
         CHECK_EQ(index.retiredCount(), std::size_t{0});
     }
+    // A held block comes back for its own declaration only (R-BLK-12).
+    {
+        const auto policy = [](std::initializer_list<const char*> kinds) {
+            IdentityPolicy p;
+            p.kinds["python"] = std::vector<std::string>(kinds.begin(), kinds.end());
+            return p;
+        };
+        const auto idOf = [](const BlockIndex& index, const std::string& path, std::string_view name, std::size_t nth = 0) {
+            for (const Block* b : index.blocks(path))
+                if (b->name == name && nth-- == 0) return std::string{b->id};
+            return std::string{};
+        };
+        const std::string body = "    def run(self):\n        total = first + second + third\n        return total * fourth\n";
+        const std::string holder = "class Holder:\n" + body;
+
+        BlockIndex index;
+        CHECK(index.setIdentityPolicy(policy({"class", "function"})).has_value());
+        index.update("a.py", holder);
+        const std::string kept = idOf(index, "a.py", "Holder");
+        CHECK(index.setIdentityPolicy(policy({"function"})).has_value());
+        index.update("a.py", holder + "class Copy:\n" + body);
+        CHECK(idOf(index, "a.py", "Copy.run") != kept);   // a similar body is not the held block
+        CHECK(index.unplaced(kept));
+        CHECK(index.setIdentityPolicy(policy({"class", "function"})).has_value());
+        CHECK_EQ(idOf(index, "a.py", "Holder"), kept);
+
+        // Identical declarations come back in file order.
+        for (int round = 0; round < 8; ++round) {
+            const std::string path = "same" + std::to_string(round) + ".py";
+            index.update(path, "if x:\n    class C:\n        a = 1\nelse:\n    class C:\n        a = 2\n");
+            const std::string upper = idOf(index, path, "C", 0), lower = idOf(index, path, "C", 1);
+            CHECK(!upper.empty() && !lower.empty() && upper != lower);
+            CHECK(index.setIdentityPolicy(policy({"function"})).has_value());
+            CHECK(index.setIdentityPolicy(policy({"class", "function"})).has_value());
+            CHECK_EQ(idOf(index, path, "C", 0), upper);
+            CHECK_EQ(idOf(index, path, "C", 1), lower);
+        }
+
+        // Deleting the declaration retires a held id; written in another file, it comes back there.
+        CHECK(index.setIdentityPolicy(policy({"function"})).has_value());
+        CHECK(index.unplaced(kept));
+        index.update("a.py", "");
+        CHECK(!index.unplaced(kept));
+        index.update("moved.py", holder);
+        CHECK(index.setIdentityPolicy(policy({"class", "function"})).has_value());
+        CHECK_EQ(idOf(index, "moved.py", "Holder"), kept);
+    }
+
     return finish();
 }

@@ -407,7 +407,9 @@ struct Retired
 {
     std::string_view path, name, signature;
     Hash mergedInto = 0;               ///< a block key; 0: none (an orphan)
-    bool unplaced = false;              ///< a new provider could not place the identity
+    bool unplaced = false;              ///< a new provider or identity policy could not place the identity
+    bool held = false;                  ///< dropped by an identity policy: only its own declaration brings it back, never a similar body
+    std::uint32_t line = 0;             ///< of a held one: its declaration line, which orders identical declarations
     Tokens tokens;                     ///< exact, kept because the old text is gone by the time the rule asks (a revival after the file changed)
 };
 
@@ -525,17 +527,26 @@ struct BlockIndex::State
     /// The retired id a new block brings back, or 0. The rule of the scan it replaces, in its order: a retired block with the same signature and name (the lowest
     /// id first), else the retired block of the highest Jaccard of at least 0.8 (the highest id among equals). Only retired blocks that can reach 0.8 are compared:
     /// those sharing a token with the probe's revive prefix, within the size bound `5 min >= 4 max` that J >= 4/5 implies.
+    /// One an identity policy holds comes back only for its own declaration, in file order among identical ones; `sameDeclarationOnly` (a change of kinds)
+    /// also takes one whose declaration left its file while held (a move).
     template <class TokensOf>
     [[nodiscard]] Hash reviveProbe(const LiveBlock& fresh, TokensOf&& tokensOf, bool samePathOnly, bool sameDeclarationOnly)
     {
         if (retired.empty()) return 0;
-        Hash lowest = 0;
+        Hash lowest = 0, first = 0;
+        std::uint32_t firstLine = std::numeric_limits<std::uint32_t>::max();
         const auto range = bySignature.equal_range(signatureKey(fresh.signature, fresh.name));
         for (auto b = range.first; b != range.second; ++b) {
             const Retired& r = retired.at(b->second);
-            if ((samePathOnly || r.unplaced) && r.path != fresh.path) continue;
-            if (r.signature == fresh.signature && r.name == fresh.name && (lowest == 0 || b->second < lowest)) lowest = b->second;
+            if (r.path != fresh.path && (r.unplaced || (samePathOnly && !(sameDeclarationOnly && r.held)))) continue;
+            if (r.signature != fresh.signature || r.name != fresh.name) continue;
+            if (lowest == 0 || b->second < lowest) lowest = b->second;
+            if (r.held && r.path == fresh.path && (r.line < firstLine || (r.line == firstLine && b->second < first))) {
+                first = b->second;
+                firstLine = r.line;
+            }
         }
+        if (first != 0) return first;
         if (lowest != 0 || sameDeclarationOnly) return lowest;
         const Tokens& tokens = tokensOf();
         if (tokens.size() < kMinTokensToCompare) return 0;
@@ -550,7 +561,7 @@ struct BlockIndex::State
         Hash pick = 0;
         for (const Hash key : candidates) {
             const Retired& r = retired.at(key);
-            if ((samePathOnly || r.unplaced) && r.path != fresh.path) continue;
+            if ((r.held && r.unplaced) || ((samePathOnly || r.unplaced) && r.path != fresh.path)) continue;
             const std::size_t lo = std::min(r.tokens.size(), tokens.size()), hi = std::max(r.tokens.size(), tokens.size());
             if (5 * lo < 4 * hi) continue;
             ++stats.reviveCandidates;
@@ -1030,25 +1041,58 @@ void BlockIndex::update(const std::string& path, const std::string& text)
     S.files[f].textSize = text.size();
     S.files[f].indexed = true;
 
+    // The lines of the new text that no block of it declares.
+    const auto unclaimedLines = [&] {
+        std::set<std::string, std::less<>> unclaimed;
+        for (int k = 1; k <= static_cast<int>(lines.size()); ++k) {
+            collapseLines(lines, k, k, scratch);
+            unclaimed.insert(scratch);
+        }
+        for (const auto& b : blocks)
+            if (const auto seen = unclaimed.find(b.signature); seen != unclaimed.end()) unclaimed.erase(seen);
+        return unclaimed;
+    };
+    // A block an identity policy holds is retired once its declaration is no longer written: removed, renamed or moved, as a carried block would be.
+    if (!sameText && S.unplacedCount != 0) {
+        std::vector<std::pair<std::uint32_t, Hash>> held;   // by declaration line
+        for (const auto& [key, r] : S.retired)
+            if (r.held && r.unplaced && r.path == pathView) held.emplace_back(r.line, key);
+        if (!held.empty()) {
+            std::ranges::sort(held);
+            // Counted, not only found: of two identical declarations one may be gone.
+            std::map<std::string, std::size_t, std::less<>> written;
+            for (int k = 1; k <= static_cast<int>(lines.size()); ++k) {
+                collapseLines(lines, k, k, scratch);
+                ++written[scratch];
+            }
+            for (const auto& b : blocks)
+                if (const auto seen = written.find(b.signature); seen != written.end() && seen->second != 0) --seen->second;
+            for (const auto& [line, key] : held) {
+                Retired& r = S.retired.at(key);
+                if (const auto seen = written.find(r.signature); seen != written.end() && seen->second != 0) {
+                    --seen->second;
+                    continue;
+                }
+                r.unplaced = false;
+                --S.unplacedCount;
+                event(Carry::retired, key, pool.intern(r.name), 0, 0);
+            }
+        }
+    }
+
     // Old blocks left over are retired; one whose body now mostly lives in a single live block was merged into it.
     if (anyLeft(used)) {
         ensureOldTokens();
         // Across a change of reader, a block whose declaration is still written and that no new block has was lost by the reader, not removed by the
         // edit: held, not retired.
         std::set<std::string, std::less<>> written;
-        if (migration && !sameText) {
-            for (int k = 1; k <= static_cast<int>(lines.size()); ++k) {
-                collapseLines(lines, k, k, scratch);
-                written.insert(scratch);
-            }
-            for (const auto& b : blocks)
-                if (const auto seen = written.find(b.signature); seen != written.end()) written.erase(seen);
-        }
+        if (migration && !sameText) written = unclaimedLines();
         for (std::size_t o = 0; o < old.size(); ++o) {
             if (used[o]) continue;
             if (migration && (sameText || written.contains(old[o].signature))) {
                 migration->unplaced.push_back(old[o].id);
-                S.addRetired(idKey(old[o].id), Retired{old[o].path, old[o].name, old[o].signature, 0, true, std::move(oldTokens[o])});
+                S.addRetired(idKey(old[o].id), Retired{old[o].path, old[o].name, old[o].signature, 0, true, regrain && !changedProvider,
+                                                       static_cast<std::uint32_t>(old[o].sigLine), std::move(oldTokens[o])});
                 continue;
             }
             Hash into = 0;
@@ -1079,7 +1123,7 @@ void BlockIndex::update(const std::string& path, const std::string& text)
             }
             const Hash key = idKey(old[o].id);
             event(into == 0 ? Carry::retired : Carry::merged, key, pool.intern(old[o].name), into == 0 ? std::uint8_t{0} : std::uint8_t{2}, into);
-            S.addRetired(key, Retired{old[o].path, old[o].name, old[o].signature, into, false, std::move(oldTokens[o])});
+            S.addRetired(key, Retired{old[o].path, old[o].name, old[o].signature, into, false, false, 0, std::move(oldTokens[o])});
         }
     }
     if (S.source == nullptr) S.files[f].retainedText = text;

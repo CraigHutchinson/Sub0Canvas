@@ -336,7 +336,7 @@ int snapshot(const Options& o)
         if (t > 0) {
             std::size_t total = 0, outside = 0;
             for (const auto& [p, list] : hunks) {
-                if (!(isSupportedPath(p, identity) || isSupportedPath(p, previous)) || !(files.contains(p) || std::ranges::contains(removed, p))) continue;
+                if (!(files.contains(p) || std::ranges::contains(removed, p))) continue;
                 const auto before = spansBefore.find(p);
                 const HunkMapping m = mapHunks(list, before == spansBefore.end() ? std::vector<BlockSpan>{} : before->second, spansOf(p));
                 total += m.total;

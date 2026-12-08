@@ -333,9 +333,12 @@ headings and elements; JSON, YAML, TOML and XML carry nothing unless asked, and 
 identity only where a document says so. Python has no `method` kind: a method is a function with a qualified name.
 
 A change of policy is a reconciliation (4.6), reported in `index.reconciliations` with `identityFrom` and `identityTo`: a block of a kind still carried keeps
-its id; a kind added is born, or comes back with the id it had at the same place; a kind dropped is **held unplaced**, not retired, so its items are not
-orphaned and a viewer shows them at their lines. `index.identity` is written only when a policy is set. `snapshot` follows the config of each commit (and of
-the working tree), `history` and `review` the revision they replay, a browse session the revision it shows. A policy that cannot be used fails at the tip and
+its id; a kind added is born, or comes back with the id it had; a kind dropped is **held unplaced**, not retired, so its items are not
+orphaned and a viewer shows them at their lines. A held id returns only for its own declaration, in file order among identical ones, never for a similar
+body. It is retired when that declaration is no longer written in its file (removed, renamed or moved); written again elsewhere, it comes back when the
+kind is carried again. `index.identity` is written only when a policy is set. `snapshot` follows the config of each commit (and of
+the working tree), a browse session the revision it shows. `history` and `review` replay the whole line under the policy of the revision asked for, so
+there a kind dropped since is not held: an anchor on it is placed by its quote. A policy that cannot be used fails at the tip and
 is passed over, with a message, at an earlier commit of a snapshot.
 
 ### 4.8 One file, several languages; and discovery that arrives in pieces (owner, 2026-12-01; mixed languages built as 4.2 says, discovery in pieces not built)

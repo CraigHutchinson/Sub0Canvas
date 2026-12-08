@@ -30,6 +30,10 @@ Every finding a review left open, in one place; a fixed one leaves this list. Fi
 
 The remaining folding and outlining work is one package, in order: [sessions/folding/](sessions/folding/README.md).
 
+**Identity policy in replayed history** (2026-12-08). `RevisionIndex` takes one policy for a whole line, so `history` and `review` never hold a dropped
+kind as `snapshot` does ([BLOCK_DISCOVERY.md](BLOCK_DISCOVERY.md) 4.7). Apply each commit's config during the replay, and the asked revision's at the tip
+(a config change need not touch the replayed scope).
+
 ## Robust outlining: one outliner
 
 Tree-sitter reads every language Canvas outlines (BLOCK_DISCOVERY.md 2.1 and 4.9), and the content of a file or region decides which
