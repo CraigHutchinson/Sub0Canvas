@@ -20,7 +20,7 @@ namespace sub0canvas {
 /// One block of a file. Lines are 1-based and inclusive.
 struct OutlineNode
 {
-    std::string kind;            ///< the LSP symbol-kind vocabulary, lower-case ("function", "method", "class", "namespace", ...); the heuristic providers emit "function"
+    std::string kind;            ///< the LSP symbol-kind vocabulary, lower-case ("function", "method", "class", "namespace", ...)
     std::string name;            ///< the leaf name (`term` of `Parser::term`); empty when the provider could not name it, which never carries an identity (R-BLK-4)
     std::string qualifiedName;   ///< the path to it as the source writes it (`Parser::term`); equals `name` when unqualified
     int first = 0, last = 0;     ///< the whole span: signature (decorators and doc comments included, R-BLK-6) to the closing line

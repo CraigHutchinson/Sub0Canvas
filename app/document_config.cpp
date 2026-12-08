@@ -11,7 +11,11 @@ DocumentConfig parseDocumentConfig(std::string_view text)
     DocumentConfig config;
     simdjson::dom::parser parser;
     simdjson::dom::object object;
-    if (parser.parse(text.data(), text.size()).get(object) != simdjson::SUCCESS) return config;
+    if (text.find_first_not_of(" \t\r\n") == std::string_view::npos) return config;
+    if (parser.parse(text.data(), text.size()).get(object) != simdjson::SUCCESS) {
+        config.error = "not a JSON object";
+        return config;
+    }
     if (std::string_view name; object["document"].get(name) == simdjson::SUCCESS) config.document = name;
     simdjson::dom::element identity;
     if (object["identity"].get(identity) != simdjson::SUCCESS) return config;
