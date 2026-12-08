@@ -9,3 +9,4 @@ build-local-*/
 # Machine-specific CMake presets
 CMakeUserPresets.json
 sub0perf-last-run.log
+gmon.out
