@@ -175,7 +175,7 @@ turn when the publication contains one document, sharing its source and block in
 old layer projection when the cut changes. Historical activity source reads retain their original source receipt and source-only contents.
 
 Offline export carries the same projection for the verified archive tip. The replay reader checks its source reference and can display it offline.
-Layer ownership across multiple documents belongs to FD11. Windowed large layer delivery remains with the large-view work.
+Layer ownership across multiple documents needs an explicit binding, and large layers are not delivered in windows yet ([front-door brief](sessions/canvas-front-door.md)).
 
 ### Live scoped event provider
 
@@ -322,7 +322,7 @@ and render a page is V1a-page's to measure against K0.
 
 ## 10. The Git-backed source
 
-Status: decided (2026-12-07, [VC4](sessions/viewer-consolidation.md)). The pinned Git browse session answers `query-1` from a repository without loading
+Status: decided (2026-12-07). The pinned Git browse session answers `query-1` from a repository without loading
 it: one pin per view, a commit resolved when the view opens or the [worktree](GIT_SOURCE.md#the-worktree-view). It differs from the in-memory document
 only where reading less demands it. The table says what a commit's view answers.
 

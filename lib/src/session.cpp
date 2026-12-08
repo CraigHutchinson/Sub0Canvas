@@ -419,9 +419,9 @@ LandReport Session::landImpl(const ViewRecord& rec, Runtime& rt, bool atomic)
     std::map<int, std::vector<const Work*>> groups;
     for (const Work& w : works)
         if (!w.blocked) groups[w.base ? w.baseRev : 0].push_back(&w);
-    std::optional<Canvas> backup;
+    std::optional<CanvasTrial> allGroups;   // one refused group undoes those applied before it
     std::vector<Refusal> extra;
-    if (atomic && groups.size() > 1) backup = canvas;
+    if (atomic && groups.size() > 1) allGroups.emplace(canvas);
     const std::string by = actorName(who_.actor);
     for (const auto& [rev, members] : groups) {
         CanvasReply reply;
@@ -449,7 +449,7 @@ LandReport Session::landImpl(const ViewRecord& rec, Runtime& rt, bool atomic)
         if (!applied) {
             rep.refused.push_back({{}, 0, 0, {}, 0, applied.error(), {}});
             if (atomic) {
-                if (backup) canvas = std::move(*backup);
+                allGroups.reset();
                 rep.rolledBack = true;
                 return rep;
             }
@@ -458,6 +458,8 @@ LandReport Session::landImpl(const ViewRecord& rec, Runtime& rt, bool atomic)
         if (applied->skipped.size() != expectedSkips)   // the canvas disagreed with the prediction: say what it said
             for (const std::string& s : applied->skipped) extra.push_back({{}, 0, 0, {}, 0, s, {}});
     }
+
+    if (allGroups) allGroups->keep();
 
     // The books: what landed, what was refused, and what stays pending.
     for (const Refusal& r : predicted) rep.refused.push_back(r);
