@@ -22,7 +22,7 @@ Released: **v0.5.0**. Sub0Squad builds from `main` while both are in development
 | one server, `sub0canvas serve`: browsing, folding, events, a confirmed edit of the working tree, presence and peers | [QUERY.md](QUERY.md#the-server-and-its-sessions) |
 | the saved-view catalog: owned, versioned definitions with readers, in the C++ store | [VIEWS.md](VIEWS.md#9-saved-definitions-composition-and-catalog-review) |
 | scope capture, sealing, archives and offline replay | [sessions/capture-and-lifetime.md](sessions/capture-and-lifetime.md), [QUERY.md](QUERY.md#offline-archive-replay) |
-| versioned extension views with bounded list, table and compound graph renderers | [EXTENSIONS.md](EXTENSIONS.md) |
+| versioned extension views with bounded list, table and compound graph renderers | [views and extensions](clean/views-and-extensions/README.md) |
 | a local repository in the Web viewer, and C++ Qt and Python Qt viewers, each for a pinned Git revision | [GIT_SOURCE.md](GIT_SOURCE.md#views-pinned-at-a-commit), [desktop walkthrough](../README.md#optional-native-desktop-viewer) |
 | the native block-table protocol (`sub0canvas_protocol`), the Wasm reader proof, the opt-in C++26 verifier | [NATIVE_PROTOCOL.md](NATIVE_PROTOCOL.md) |
 | the mock squad: a consumer project over the public API, 22 scenarios, the consumer contract | [MOCK_SQUAD.md](MOCK_SQUAD.md) |

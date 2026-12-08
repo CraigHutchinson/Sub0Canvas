@@ -1,4 +1,4 @@
-// The block index that gives every function a stable id (docs/LAYERED_DOCUMENT.md), and the JSON of a block and its history.
+// The block index that gives every function a stable id (docs/clean/block-identity/), and the JSON of a block and its history.
 #include "sub0canvas/block_index.hpp"
 
 #include "block_json.hpp"

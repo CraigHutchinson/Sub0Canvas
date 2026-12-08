@@ -36,14 +36,11 @@ Not read: the provider seam's own code beyond the cut handling, `docs/VIEWS.md` 
 
 ## 4. Removal ledger
 
-Nothing is removed by this change. Once the block is **accepted** (clean-room README, "Acceptance"), each of these becomes removable, in a separate reviewed change:
+Carried out on the block's acceptance: `docs/EXTENSIONS.md` is deleted, and `docs/MODULES.md`, `docs/RESUME.md`, `docs/VIEWER.md`, `README.md` and
+`fixtures/README.md` point here.
 
-| old text | action | replaced by |
+| old text still standing | remove when | replaced by |
 |---|---|---|
-| `docs/EXTENSIONS.md` (whole file) | delete | this block; fix inbound links (`RESUME.md`, `MODULES.md`, `fixtures/README.md`, front-door brief, INTEGRATION) |
-| `docs/MODULES.md` lines 72–74 (extensions, view and graph responsibility prose) | replace with one line and a link to [design.md](design.md) | design.md "Parts" |
-| `docs/INTEGRATION.md` "Next release breaking: viewer declarations" | keep until the release that carries it is cut, then delete | consumer.md section 8 (until release, both) |
-| `docs/RESUME.md` rows for "versioned extension views..." | replace with a link | README.md |
-| `fixtures/README.md` rows 9–10 "hand-written from ..." | retarget to spec.md | spec.md |
-| `docs/DECISIONS.md` section 9 W7 row | **keep** until D1 settles with Fabric (P8); then move the outcome to design D1 | design.md D1 |
-| `docs/reviews/2026-12-05-view-specs-and-graph.md` | delete once P3 and P9 are closed or declined (its findings 1 and 2 are closed) | plan.md |
+| `docs/INTEGRATION.md` "Next release breaking: viewer declarations" | the release that carries it is cut | consumer.md section 8 |
+| `docs/DECISIONS.md` section 9, the Fabric W7 row | design D1 settles with Fabric (plan P8) | design.md D1 |
+| `docs/reviews/2026-12-05-view-specs-and-graph.md` | plan P3 and P9 are closed or declined | plan.md |

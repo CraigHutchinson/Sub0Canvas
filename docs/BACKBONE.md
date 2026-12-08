@@ -718,7 +718,7 @@ closing of the question.
 |---|---|---|
 | the caller decides everything, structure included | maximum flexibility | identities would depend on who asked; layers made by one caller would not land for another; R-BLK-11 cannot hold |
 | the library decides everything, folding included | one behaviour, simplest | a model's prompt and a person's screen need different folds; the squad's A/Bs on folding become impossible |
-| **structure derived, granularity per document, folding per caller** (recommended) | identities are one per document; every reader folds as it needs; each part testable alone | three concepts to explain; granularity changes need a migration path (BLOCK_DISCOVERY.md 4.6) |
+| **structure derived, granularity per document, folding per caller** (recommended) | identities are one per document; every reader folds as it needs; each part testable alone | three concepts to explain; granularity changes need a migration path (block identity spec section 4) |
 
 **Policies: built in, data, or client-provided** (14.4)
 

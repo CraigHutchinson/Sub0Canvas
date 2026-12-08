@@ -1,7 +1,7 @@
 # The viewer shell
 
 Status: as built. What the Canvas Web viewer (`index.html`, `src/`) does for a host and from a provider. The protocols are in [QUERY.md](QUERY.md), the
-extension data it composes pages from in [EXTENSIONS.md](EXTENSIONS.md), its interaction budgets in [AUTHORING.md](AUTHORING.md) section 3.2, and what is
+extension data it composes pages from in [views and extensions](clean/views-and-extensions/README.md), its interaction budgets in [AUTHORING.md](AUTHORING.md) section 3.2, and what is
 left to build in the [front-door brief](sessions/canvas-front-door.md). It has no dependencies and no build step, and names no consumer.
 
 ## What it opens

@@ -36,10 +36,6 @@ Owners drawn by the Opus review: the coverage report is block discovery's; `Body
 
 ## 4. Removal ledger
 
-Nothing is removed until the block is accepted.
-
-| old text | remove when | replaced by |
-|---|---|---|
-| `docs/BLOCK_DISCOVERY.md` (all that is left of it, 4.6) | accepted | spec section 4 |
-| `docs/LAYERED_DOCUMENT.md` "Block identity" and "Hunk ranges" | accepted | spec sections 3 and 8, design D1, D2 |
-| `docs/SCALE.md` 6.3 "What changed" | accepted | design D4, D6; the measurements stay |
+Carried out on the block's acceptance. Removed: `docs/BLOCK_DISCOVERY.md` (its last section), `docs/LAYERED_DOCUMENT.md` "How an id survives edits" to
+"Scope of an index" except "Line ranges are the fallback" (an anchor rule, not yet captured) and the body of "Hunk ranges", and the "What changed" list of
+`docs/SCALE.md` 6.3; its measurements stay. Links and code comments point here.

@@ -70,9 +70,8 @@ benchmark rows. `app/` still includes private headers of `lib/src` (BACKLOG item
   also checks sizes before it asks for bodies. One reader with a size limit is enough.
 * **The shell command runner**: Sub0Platform has an argument-vector runner (BACKLOG item 17d).
 * **JavaScript** has no modules the build enforces. `src/model.js` is the one reader of the document format, shared by the viewer and the tools. The
-  three `wasm/` decoders answer the same `count` and `window` interface. `src/extensions.js` validates [viewer extension data](EXTENSIONS.md) and resolves
-  page, panel and view identities. It compiles `view-spec-1` field selectors and projects bounded rows. `src/view.js` owns route state, the retained DOM,
-  dock placement and the renderer registry. Extension pages and panels reuse the same renderers. `src/graph.js` owns bounded compound layout from links.
+  three `wasm/` decoders answer the same `count` and `window` interface. The extension, view and graph parts are in the
+  [views design](clean/views-and-extensions/design.md).
 * **Browser timing** (`tools/k0/env.mjs` for power and quietness, `tools/platform-id.mjs`): general measurement code with nothing of the Canvas format
   in the machine probes or the platform naming rule.
 

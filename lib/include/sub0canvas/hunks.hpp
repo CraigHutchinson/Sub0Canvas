@@ -1,6 +1,6 @@
 #pragma once
 /// @file hunks.hpp
-/// Which lines of a block a commit changed (docs/LAYERED_DOCUMENT.md, "Hunk ranges"): the hunks of a `git diff -U0` mapped into the spans the block had at the
+/// Which lines of a block a commit changed (docs/clean/block-identity/spec.md section 8): the hunks of a `git diff -U0` mapped into the spans the block had at the
 /// old revision and has at the new one. Pure data and text; the caller runs git.
 
 #include <cstddef>
