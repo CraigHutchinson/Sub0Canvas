@@ -827,11 +827,8 @@ int main()
         const CanvasEdit made = accept("new.txt", std::nullopt, "t/carol");
         CHECK(made.base.empty() && made.ops.empty());
 
-        CanvasEdit asked = one;
-        asked.requestId = "0123456789abcdef";
-        asked.requestDigest = contentId("the request");
-        const auto read = parseCanvasEdit(canvasEditJson(asked));
-        CHECK(read && *read == asked);
+        const auto read = parseCanvasEdit(canvasEditJson(one));
+        CHECK(read && *read == one);
         CHECK(!parseCanvasEdit(R"({"path":"a.cpp"})").has_value());              // no result: not an edit
 
         StoreOptions again;

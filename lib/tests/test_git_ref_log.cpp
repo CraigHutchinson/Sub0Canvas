@@ -99,6 +99,12 @@ int main(int argc, char** argv)
         CHECK(document->append(*writer, {event(*writer, 5, "private-4", "item.state@1"), event(*writer, 6, "shared-6")}, false).has_value());
         CHECK_EQ(subjects(*local.read()), (Strings{"me", "private-4", "private-4"}));
         CHECK_EQ(subjects(*shared.read()), (Strings{"shared-1", "shared-3", "shared-6"}));
+        // A receipt goes where all it records goes, else it stays private; alone, private.
+        CHECK(document->append(*writer, {event(*writer, 7, "shared-7"), event(*writer, 8, "did-7", "command.receipt@1")}, false).has_value());
+        CHECK(document->append(*writer, {event(*writer, 9, "private-4", "item.state@1"), event(*writer, 10, "did-9", "command.receipt@1")}, false).has_value());
+        CHECK(document->append(*writer, {event(*writer, 11, "did-alone", "command.receipt@1")}, false).has_value());
+        CHECK_EQ(subjects(*local.read()), (Strings{"me", "private-4", "private-4", "private-4", "did-9", "did-alone"}));
+        CHECK_EQ(subjects(*shared.read()), (Strings{"shared-1", "shared-3", "shared-6", "shared-7", "did-7"}));
     }
     {   // the writer's lock: a second holder waits and then fails naming the lock file
         auto document = app::GitRefDocument::open(repo.path(), "cut");

@@ -64,7 +64,8 @@ public:
     [[nodiscard]] std::expected<std::vector<Event>, std::string> refresh();
 
     /// Appends a command's events, at most one commit a store. `sub.*` events (a reader's own state) and `canvas.*` events (source text) always go to the private store, as does everything when
-    /// `keepLocal`, and anything about an item the private store holds (so a reply to a private comment is not published). A `canvas.edit` keeps the
+    /// `keepLocal`, and anything about an item the private store holds (so a reply to a private comment is not published). A `command.*` receipt goes
+    /// with the events it records, and to the private store when any of them does or there are none. A `canvas.edit` keeps the
     /// texts it names (`bodies()`) with it; one whose text is not held is refused. Call it holding the lock, after `replay`.
     [[nodiscard]] std::expected<void, std::string> append(const WriterId& writer, const std::vector<Event>& batch, bool keepLocal);
 

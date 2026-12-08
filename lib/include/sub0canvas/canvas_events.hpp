@@ -24,7 +24,6 @@ struct CanvasEdit
     std::string base;                  ///< the content id of the text edited; empty: the edit made the file
     std::string result;                ///< the content id of the text it left
     std::vector<CanvasOp> ops;         ///< in `base`'s line numbers; empty: the whole text is the body `result`
-    std::string requestId, requestDigest;   ///< the command that asked for it, so the same command asked again finds this answer; empty: none
 };
 [[nodiscard]] bool operator==(const CanvasEdit& a, const CanvasEdit& b);
 
