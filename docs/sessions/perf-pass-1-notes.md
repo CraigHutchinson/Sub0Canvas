@@ -129,7 +129,7 @@ than them can be read. A row soaked for 20 s (`--soak`) makes the fixtures small
 |---|---|---|
 | browse | helicopter | a first open parsed the file twice (fixed, section 4) |
 | browse | system | a git process per question, about 55 times a reader kept running (fixed, section 7) |
-| browse | file or class | `serve` reads one line and answers it before the next (`app/serve.cpp`), so a fold view of 1e5 lines holds a poll for 489 ms (pass 2) |
+| browse | file or class | `serve` reads one line and answers it before the next (`app/serve.cpp`), so a slow request holds the quick ones (pass 2, [brief](perf-pass-2.md)) |
 | browse | function | outlining is 1.2 times the parse; one walk for both outlines would save about 5% (left for pass 2) |
 | browse | code | the grammar's lexer (`ts_lex`, `ts_lex_keywords`) is 31% of a served file; grammars are already built `-O3` |
 | fold | helicopter | every fold view parses again: planning 1e5 pinned lines is 489 ms, the parse alone 338 ms |
