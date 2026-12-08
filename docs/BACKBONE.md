@@ -663,7 +663,7 @@ cheap. The pattern for each:
 | decision | arms | default now | resolved by | where it is kept open |
 |---|---|---|---|---|
 | fold policy: which bodies a view folds | worth folding (bodies of three lines or more) / by depth / by budget only / focus first | worth folding, focus open | Sub0Squad A/B on what the worker sees; the owner's use of the authoring tool (V2) | the view's fold policy (`ViewSpec`) |
-| identity granularity per language | functions only / functions and methods / classes too; YAML depth; Markdown heading depth | functions and methods; Markdown headings to `###` | attempt replay and G1 history under each arm: fewer orphans and fewer false merges win | the document's identity policy |
+| identity granularity per language | by kind (built); a depth bound for YAML or Markdown headings (not built) | what is function-like; every Markdown heading; nothing in data | attempt replay and G1 history under each arm: fewer orphans and fewer false merges win | the document's identity policy |
 | block discovery per language | heuristic / declarative / tree-sitter / LSP | tree-sitter for every language (DECISIONS.md section 12) | the conformance corpus (D1) and S3's repositories | the provider registry (BLOCK_DISCOVERY.md 4.2) |
 | reconciliation thresholds | Jaccard 0.5 and containment 0.6 / other values / sketch-estimated | today's | S0's corpus truth and G1's hand-checked history | an identity-rules policy |
 | issue localisation | name, then literals / plus the call graph / none | name, then literals | Sub0Squad tier 0: a wrong pointer costs more than none | the issues producer's policy |
@@ -692,6 +692,7 @@ constant equal to the default file, a few parameterised executors in code; "exte
 the old by A/B) and **client-provided** where an integration needs its own (Sub0Squad supplies its fold policy for its worker's prompt; the authoring
 tool supplies another for a person's screen).
 
+* **A persisted checkpoint's key** (not built) must include the provider versions and the effective identity kinds: both change what an index holds.
 * **A policy is a versioned JSON object** with a name (`fold@1`, `identity-granularity@1`, `outline-cpp@1`, `reconcile@1`, `localise@1`,
   `render-verdict@1`), validated on load, with a refusal that names the field. The library ships each default **twice, identical**: as a constant in
   code (so the pure core needs no file) and as `registry/policies/<name>@<n>.json` (so it can be read, diffed and copied). A test proves the two are

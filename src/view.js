@@ -1536,6 +1536,7 @@ function mountCanvasViewer(host, options = {}) {
         if (r.status === 'merged') return h('span', { class: 'note merged' }, `${anchor.blockId} merged into ${r.block.id}`);
         if (r.status === 'orphan') return h('span', { class: 'note orphan' }, `orphan: ${r.orphanId} retired without a successor`);
         if (r.status === 'unknown') return h('span', { class: 'note orphan' }, `unknown block ${anchor.blockId}`);
+        if (r.held) return h('span', { class: 'note line' }, `${anchor.blockId} is held: its kind carries no identity under this document's policy`);
         if (r.status === 'line') return h('span', { class: 'note line' }, r.within ? `outside the block index (line in ${r.within.name}?)` : 'outside every block');
         return null;
     }

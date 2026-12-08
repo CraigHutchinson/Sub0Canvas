@@ -41,7 +41,7 @@ built-in reader is a tree-sitter grammar behind `treesitter_engine.hpp` (4.5, 4.
 faults found in them are in git history. Canvas SYMBOL, the block index and test localisation pass a path, so the content of a file chooses its reader.
 
 No reader makes a nameless block (R-BLK-4, asserted over damaged text in `test_treesitter`): one would break identity's second rule (same name, new
-signature) and `SYMBOL name` editing. Open: identity granularity is not yet a recorded per-document policy (4.7).
+signature) and `SYMBOL name` editing. Which kinds carry identity is the document's policy (4.7).
 
 ### 2.2 Language registration in Git replay
 
@@ -102,8 +102,8 @@ struct Outline { std::string language, provider; std::vector<OutlineNode> nodes;
 ```
 
 Folding and identity are **two policies over one outline**: a fold policy picks the nodes whose bodies may be hidden (today: outermost functions,
-bodies of three lines or more); an **identity policy** per language picks the nodes that carry identities (today: function-like nodes at any depth
-that `all` reaches; for YAML, perhaps mappings two levels deep; for Markdown, headings). The canvas's `SYMBOL name` resolves against the qualified
+bodies of three lines or more); an **identity policy** per language picks the kinds of node that carry identities (4.7; by default what is function-like in code, headings in
+Markdown, and nothing in a data file). The canvas's `SYMBOL name` resolves against the qualified
 name, so `Parser::term` and a free `term` can no longer be confused.
 
 ### 4.2 Providers, chosen per file
@@ -302,7 +302,7 @@ different owners, and mixing them is what would make identities depend on who as
 | question | decided by | why | where it lives |
 |---|---|---|---|
 | **What exists**: the blocks and sub-blocks of a text (the outline) | **derived** from the content by the language's provider; never a caller's choice | identities attach to blocks; if a caller could change what a block is, two callers would see two documents with different ids, and every layer would anchor differently depending on who wrote it | a pure function of (text, language, provider version); the provider is recorded in the snapshot (4.6) |
-| **What carries an identity**: which outline nodes are blocks in the index (functions only, or methods too; YAML mappings to depth 2; Markdown headings to `###`) | **the document's policy**, per language, set once in the document's configuration | one document must have one identity space; changing granularity is a migration, reconciled and reported like a change of provider (4.6), never a per-request option | the document configuration (`.sub0canvas/config.json` or the store's first events), recorded in the snapshot (`index.identity: {"python": ["function", "method"]}`) |
+| **What carries an identity**: which outline nodes are blocks in the index (functions only, or classes too; the properties of a YAML file) | **the document's policy**, per language, set once in the document's configuration | one document must have one identity space; changing granularity is a migration, reconciled and reported like a change of provider (4.6), never a per-request option | the document configuration (`.sub0canvas/config.json` or the store's first events), recorded in the snapshot (`index.identity: {"python": ["class", "function"]}`) |
 | **What is shown**: which nodes are folded or open, to what depth, within what budget | **the caller**, per view: a person clicking, an agent's READ request, a budget, the focus from layers (the anchors of the reader's inbox open their blocks) | presentation must never change the document; two readers looking differently at one document is normal | a parameter of the view (`ViewSpec`: open nodes, depth, budget, focus query); remembered, if at all, as a reader's view state, never as an event on the document |
 
 Two consequences:
@@ -320,6 +320,26 @@ Two consequences:
 
 R-BLK-11 and R-BLK-12 (REQUIREMENTS.md) state this as checks: the same text gives the same outline and the same identities whatever view is asked for,
 and no view request changes the document or its history.
+
+**As built (2026-12-08): the identity policy.** The committed `.sub0canvas/config.json` names, per language, the kinds that carry identity:
+
+```json
+{"identity": {"python": ["class", "function"], "yaml": ["property"]}}
+```
+
+A language it does not name keeps its default. Each provider declares what it offers (`OutlineProvider::identityKinds`: its defaults and the kinds a document
+may add); a language or kind it does not offer is refused. Code defaults to what is function-like, with containers optional; Markdown and HTML carry
+headings and elements; JSON, YAML, TOML and XML carry nothing unless asked, and a data node's name is its path (`jobs/build`). Data therefore carries
+identity only where a document says so. Python has no `method` kind: a method is a function with a qualified name.
+
+A change of policy is a reconciliation (4.6), reported in `index.reconciliations` with `identityFrom` and `identityTo`: a block of a kind still carried keeps
+its id; a kind added is born, or comes back with the id it had; a kind dropped is **held unplaced**, not retired, so its items are not
+orphaned and a viewer shows them at their lines. A held id returns only for its own declaration, in file order among identical ones, never for a similar
+body. It is retired when that declaration is no longer written in its file (removed, renamed or moved); written again elsewhere, it comes back when the
+kind is carried again. `index.identity` is written only when a policy is set. `snapshot` follows the config of each commit (and of
+the working tree), a browse session the revision it shows. `history` and `review` follow it commit by commit in their replay, reading the config
+along with whatever scope was asked (`RevisionIndex::Options::policyPath`). A policy that cannot be used fails at the tip and
+is passed over, with a message, at an earlier commit of a snapshot.
 
 ### 4.8 One file, several languages; and discovery that arrives in pieces (owner, 2026-12-01; mixed languages built as 4.2 says, discovery in pieces not built)
 
@@ -385,8 +405,8 @@ Bash (`.sh`, `.bash`, a `sh` or `bash` interpreter) and PowerShell (`.ps1`, `.ps
 
 YAML, TOML and XML have no identity blocks, as JSON: what spans more than one line under a name folds, and none of them is a snapshot candidate. YAML folds
 a mapping key with a block value, and a list entry that has a `name` or `id`, by that value (a workflow's steps). TOML folds tables, by their header, and
-multi-line values. XML folds every element below the root, by its `id` or `name` attribute and else its tag. Which data nodes should ever carry identity is
-the document's policy (4.7) and is not set. The same readers serve Markdown fences and front matter.
+multi-line values. XML folds every element below the root, by its `id` or `name` attribute and else its tag. A data node carries identity only where the
+document's policy asks (4.7), which also makes its files snapshot candidates. The same readers serve Markdown fences and front matter.
 
 The grammar objects are about 2.5 MB at `-O2` (Bash 1.3 MB, PowerShell 0.9 MB). No identities existed for these files, so there was nothing to migrate.
 `zsh` and other shells are not read.

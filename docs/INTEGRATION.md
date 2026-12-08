@@ -24,6 +24,12 @@ Python uses the pinned tree-sitter grammar through `defaultLanguages()`. Consume
 standalone tree-sitter provider target were C++ API breaks. Use the language registry and path-based fold and read entry points. The older `bool python` entry points and `regionFoldView` are removed. A
 custom provider can implement the one-argument `outline` and opt into the richer overload when it has fold-specific targets.
 
+## Identity policy
+
+Additive: `IdentityPolicy`, `OutlineProvider::identityKinds` (empty by default, so a custom provider offers no choice), `Languages::identityKinds`, `validate`
+and `identityOutline`, `BlockIndex::setIdentityPolicy`, `parseIdentityPolicy`, `identityPolicyJson`, `RevisionIndex::Options::identity`, `policyPath` and `readPolicy`, and
+`identityFrom` and `identityTo` on `OutlinerReconciliation`. Nothing changes for a document that sets no policy.
+
 ## The saved-view catalog
 
 New module `catalog` (`view_catalog.hpp`); `serve --views DIR [--vouched yes]` answers `saved-view-1`. **Breaking for the Folding Lab only:**

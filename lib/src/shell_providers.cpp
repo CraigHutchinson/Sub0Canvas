@@ -142,13 +142,13 @@ void projectPowerShell(TSParser*, const Tree& tree, std::string_view text, Outli
 
 const OutlineProvider& detail::treeSitterBashProvider()
 {
-    static const syntax::Provider provider({"treesitter-bash@1", tree_sitter_bash, projectBash});
+    static const syntax::Provider provider({"treesitter-bash@1", tree_sitter_bash, projectBash, false, {syntax::kinds::kFunction, {}}});
     return provider;
 }
 
 const OutlineProvider& detail::treeSitterPowerShellProvider()
 {
-    static const syntax::Provider provider({"treesitter-powershell@1", tree_sitter_powershell, projectPowerShell});
+    static const syntax::Provider provider({"treesitter-powershell@1", tree_sitter_powershell, projectPowerShell, false, {syntax::kinds::kCallable, syntax::kinds::kClass}});
     return provider;
 }
 

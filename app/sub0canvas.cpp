@@ -1,4 +1,5 @@
 #include <iostream>
+#include "document_config.hpp"
 #include "sub0canvas/view_definition.hpp"
 // sub0canvas: the library's command line. It does the I/O the pure library may not (running git, reading files, writing stdout).
 //
@@ -70,11 +71,13 @@ std::vector<std::string> lines(const std::string& text)
     return out;
 }
 
-/// Snapshot candidates use path detection before fetching blobs. Data files carry no identity blocks, so they are not candidates.
-bool isSupportedPath(std::string_view path)
+/// Snapshot candidates use path detection before fetching blobs. A data file is one only when the document's policy gives its language identities.
+bool isSupportedPath(std::string_view path, const IdentityPolicy& identity)
 {
     const auto language = defaultLanguages().detect(path);
-    return language != "json" && language != "yaml" && language != "toml" && language != "xml" && defaultLanguages().provider(language) != nullptr;
+    const auto* provider = defaultLanguages().provider(language);
+    if (provider == nullptr) return false;
+    return !provider->identityKinds().defaults.empty() || !defaultLanguages().identityKinds(language, identity).empty();
 }
 
 /// Blob texts of `paths` at `rev`: sizes are asked first, so a large blob never enters the snapshot buffer.
@@ -135,13 +138,13 @@ std::map<std::string, std::string> readWorktree(const Options& o, const std::fil
 }
 
 /// The worktree's changes under the pathspec, narrowed to those a snapshot can show.
-std::vector<PathChange> uncommittedChanges(const Options& o, const std::string& top)
+std::vector<PathChange> uncommittedChanges(const Options& o, const std::string& top, const IdentityPolicy& identity)
 {
     const auto changed = app::worktreeChanges(o.repo, top, pathspecArgs(o));
     if (!changed) fail("git status failed");
     std::vector<PathChange> out;
     for (const auto& [path, kind] : *changed)
-        if (isSupportedPath(path)) out.push_back({kind, path, {}, 0});
+        if (isSupportedPath(path, identity)) out.push_back({kind, path, {}, 0});
     return out;
 }
 
@@ -179,21 +182,36 @@ int snapshot(const Options& o)
     }
     if (commits.size() != revs.size()) fail("could not read the commits' headers");
 
+    // Each turn follows the identity policy committed at its commit (the last commit's at --rev itself, which the pathspec may not have reached).
+    std::vector<std::string> configRevs = revs;
+    configRevs.back() = o.rev;
+    auto configs = app::documentConfigs(o.repo, configRevs);
+
     std::vector<PathChange> uncommitted;
     std::filesystem::path top;
+    bool worktreeRegrains = false;
     if (o.worktree) {
         const auto toplevel = lines(git(o, "rev-parse --show-toplevel"));
         if (toplevel.empty()) fail("--worktree needs a repository with a worktree");
         top = std::u8string(toplevel.front().begin(), toplevel.front().end());
-        uncommitted = uncommittedChanges(o, toplevel.front());
+        const std::string configPath{app::kDocumentConfigPath};
+        const auto file = readWorktree(o, top, {configPath});
+        const auto config = file.empty() ? app::DocumentConfig{} : app::parseDocumentConfig(file.begin()->second);
+        uncommitted = uncommittedChanges(o, toplevel.front(), config.identity);
+        worktreeRegrains = !config.error.empty() || config.identity != configs.back().identity;
+        configs.push_back(config);
     }
     const std::size_t committed = revs.size();
-    if (!uncommitted.empty()) {
+    if (!uncommitted.empty() || worktreeRegrains) {
         revs.push_back("worktree");
         commits.push_back({"worktree", {}, {}, "Uncommitted changes"});
     }
 
+    configs.resize(revs.size());
+    if (!configs.back().error.empty()) fail(std::string(app::kDocumentConfigPath) + ": " + configs.back().error);
+
     BlockIndex index;
+    IdentityPolicy identity;
     std::map<std::string, std::string> files;
     std::map<std::string, int> revisions;
     std::map<std::string, std::string> revisionIds, textIds;   // by path: the commit a file was last read at (opaque, A1) and its content id (computed once per change)
@@ -210,11 +228,18 @@ int snapshot(const Options& o)
     for (std::size_t t = 0; t < revs.size(); ++t) {
         index.setTurn(static_cast<int>(t));
         std::vector<std::string> fetch, removed;
-        if (t == 0) {
-            const auto listing = source.list(revs[0], o.pathspecs);
+        // A commit whose policy cannot be used keeps the one before it.
+        const IdentityPolicy previous = identity;
+        if (const auto& config = configs[t]; config.error.empty()) identity = config.identity;
+        else eprintln("sub0canvas snapshot: {} at {}: {}; the policy before it stays", app::kDocumentConfigPath, revs[t].substr(0, 10), config.error);
+        // The scope is listed at the first turn, and again when a new policy may take in files that were no candidates.
+        if (t == 0 || identity != previous) {
+            const auto listing = source.list(revs[std::min(t, committed - 1)], o.pathspecs);
             if (!listing.known) fail("could not list the snapshot scope");
-            for (const auto& path : listing.paths) if (isSupportedPath(path)) pending.insert(path);
-        } else {
+            for (const auto& path : listing.paths)
+                if (isSupportedPath(path, identity) && !files.contains(path) && (t == 0 || !isSupportedPath(path, previous))) pending.insert(path);
+        }
+        if (t > 0) {
             std::expected<std::vector<PathChange>, std::string> changes = uncommitted;
             if (t < committed)
                 changes = gitplumbing::parseNameStatus(git(o, std::format("diff --name-status -z --no-renames {} {}{}", revs[t - 1], revs[t], pathspecArgs(o))));
@@ -225,7 +250,7 @@ int snapshot(const Options& o)
                     pending.erase(path);
                     if (files.contains(path)) removed.push_back(path);
                 } else if (files.contains(path)) fetch.push_back(path);
-                else if (isSupportedPath(path)) pending.insert(path);
+                else if (isSupportedPath(path, identity)) pending.insert(path);
             }
         }
         // The hunks of this turn: ONE `git diff -U0` between the two commits for the whole pathspec, mapped per file from the spans the blocks had before
@@ -242,6 +267,8 @@ int snapshot(const Options& o)
             return spans;
         };
         if (t > 0) for (const auto& p : fetch) if (hunks.contains(p)) spansBefore[p] = spansOf(p);
+        // Before the turn's own changes, so a file is first regrained on the text it had.
+        if (auto set = index.setIdentityPolicy(identity); !set) fail(set.error());
         const auto remove = [&](const std::string& path) {
             index.update(path, "");
             files.erase(path);
@@ -309,7 +336,7 @@ int snapshot(const Options& o)
         if (t > 0) {
             std::size_t total = 0, outside = 0;
             for (const auto& [p, list] : hunks) {
-                if (!isSupportedPath(p) || !(files.contains(p) || std::ranges::contains(removed, p))) continue;
+                if (!(files.contains(p) || std::ranges::contains(removed, p))) continue;
                 const auto before = spansBefore.find(p);
                 const HunkMapping m = mapHunks(list, before == spansBefore.end() ? std::vector<BlockSpan>{} : before->second, spansOf(p));
                 total += m.total;

@@ -371,5 +371,58 @@ int main()
         // region-marker-in-comment-or-string-ignored
         CHECK_EQ(names(read("a.js", "/*\n// #region c\n// #endregion\n*/\nconst s = `\n// #region t\n// #endregion\n`;\n")), std::string{});
     }
+    {   // R-BLK-12: what carries identity is a document's policy; with none, the outline is the provider's own.
+        const auto& l = defaultLanguages();
+        const auto names = [](const Outline& o) {
+            std::string out;
+            const auto walk = [&](auto&& self, const std::vector<OutlineNode>& nodes) -> void {
+                for (const auto& n : nodes) { out += n.kind + " " + n.qualifiedName + ";"; self(self, n.children); }
+            };
+            walk(walk, o.nodes);
+            return out;
+        };
+        const std::pair<std::string, std::string> files[] = {
+            {"a.py", "class C:\n    def m(self):\n        return 1\n\ndef f():\n    return 2\n"},
+            {"a.cpp", "namespace n {\nstruct S {\n    int get() { return 1; }\n};\nint f() { return 2; }\n}\n"},
+            {"a.ts", "class C {\n    m() { return 1; }\n}\nfunction f() { return 2; }\n"},
+            {"a.go", "package p\n\ntype T struct {\n    x int\n}\n\nfunc (t T) M() int { return t.x }\n"},
+            {"a.java", "class C {\n    int m() {\n        return 1;\n    }\n}\n"},
+            {"a.rs", "mod m {\n    fn f() -> i32 { 1 }\n}\n"},
+            {"CMakeLists.txt", "function(f)\n  message(x)\nendfunction()\n"},
+            {"a.sh", "f() {\n  echo\n}\n"},
+            {"a.ps1", "class C {\n    [int] M() { return 1 }\n}\nfunction f { 1 }\n"},
+            {"a.html", "<main id=\"app\">\n<script>\nfunction f() { return 1; }\n</script>\n<style>\n.a { color: red; }\n</style>\n</main>\n"},
+            {"a.css", "@media screen {\n  .a { color: red; }\n}\n"},
+            {"a.md", "# One\n\ntext\n\n## Two\n"},
+            {"a.json", "{\n  \"jobs\": {\n    \"build\": {\n      \"x\": 1\n    }\n  }\n}\n"},
+        };
+        for (const auto& [path, text] : files) {
+            const auto language = l.detect(path, text);
+            const auto plain = l.outline(path, text);
+            CHECK_EQ(names(l.identityOutline(path, text, {})), names(plain));
+            IdentityPolicy same;
+            same.kinds[language] = l.identityKinds(language, {});
+            CHECK(l.validate(same).has_value());
+            CHECK_EQ(names(l.identityOutline(path, text, same)), names(plain));
+            if (path == "a.html") continue;   // its regions are other languages
+            const auto kinds = l.identityKinds(language, {});
+            const auto walk = [&](auto&& self, const std::vector<OutlineNode>& nodes) -> void {
+                for (const auto& n : nodes) { CHECK(std::ranges::find(kinds, n.kind) != kinds.end()); self(self, n.children); }
+            };
+            walk(walk, plain.nodes);
+        }
+        CHECK_EQ(names(l.identityOutline("a.py", files[0].second, {{{"python", {"class", "function"}}}})), std::string("class C;function C.m;function f;"));
+        CHECK_EQ(names(l.identityOutline("a.py", files[0].second, {{{"python", {"class"}}}})), std::string("class C;"));
+        CHECK_EQ(names(l.identityOutline("a.py", files[0].second, {{{"python", {}}}})), std::string());
+        CHECK_EQ(names(l.identityOutline("a.cpp", files[1].second, {{{"cpp", {"function", "struct"}}}})),
+                 std::string("struct n::S;function n::S::get;function n::f;"));
+        CHECK_EQ(names(l.identityOutline("a.json", files[12].second, {{{"json", {"property"}}}})), std::string("property jobs;property jobs/build;") );
+        // A region is read under its own language's kinds.
+        const auto page = names(l.identityOutline("a.html", files[9].second, {{{"html", {}}}}));
+        CHECK(page.contains("function f;") && page.contains("rule .a;") && !page.contains("element"));
+        CHECK(!l.validate({{{"python", {"fuction"}}}}).has_value());
+        CHECK(!l.validate({{{"cobol", {}}}}).has_value());
+        CHECK(l.validate({{{"python", {}}, {"yaml", {"property"}}}}).has_value());
+    }
     return finish();
 }

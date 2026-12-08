@@ -164,7 +164,7 @@ std::vector<CpmDeclaration> cmakeCpmDeclarations(std::string_view text)
 
 const OutlineProvider& detail::treeSitterCMakeProvider()
 {
-    static const syntax::Provider provider({"treesitter-cmake@3", tree_sitter_cmake, projectCMake});
+    static const syntax::Provider provider({"treesitter-cmake@3", tree_sitter_cmake, projectCMake, false, {syntax::kinds::kFunction, {}}});
     return provider;
 }
 

@@ -341,6 +341,18 @@ inline void readNames(const Tree& tree, std::string_view text, std::string_view 
     }
 }
 
+/// The kind lists of `IdentityKinds`, in one place so that two languages of one shape cannot drift.
+namespace kinds {
+inline constexpr std::string_view kFunction[] = {"function"};
+inline constexpr std::string_view kCallable[] = {"function", "method"};
+inline constexpr std::string_view kClass[] = {"class"};
+inline constexpr std::string_view kContainers[] = {"class", "enum", "interface", "namespace", "struct", "union"};
+inline constexpr std::string_view kElement[] = {"element"};
+inline constexpr std::string_view kStyle[] = {"namespace", "rule"};
+inline constexpr std::string_view kHeading[] = {"heading"};
+inline constexpr std::string_view kProperty[] = {"property"};
+}  // namespace kinds
+
 struct Language
 {
     std::string_view version;
@@ -348,6 +360,7 @@ struct Language
     void (*project)(TSParser*, const Tree&, std::string_view, OutlineDetail, Outline&);
     /// Parse a text that does not end its last line as if it did, for a grammar that is slow at the end of such a text.
     bool closeLastLine = false;
+    IdentityKinds identity{};   ///< what a document's identity policy may name
 };
 
 /// The registry adapter shared by Tree-sitter languages. Each projection owns its recovery and node mapping.
@@ -367,6 +380,7 @@ public:
         return true;
     }
     std::string name() const override { return std::string(language_.version); }
+    IdentityKinds identityKinds() const override { return language_.identity; }
     Outline outline(std::string_view text) const override { return outline(text, OutlineDetail::blocks); }
     Outline outline(std::string_view text, OutlineDetail detail) const override
     {
