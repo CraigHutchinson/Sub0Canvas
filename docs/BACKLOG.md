@@ -5,7 +5,7 @@ Status: living. One ordered list of what is left; an item that is done leaves th
 [REQUIREMENTS.md](REQUIREMENTS.md). Why each choice was made: [DECISIONS.md](DECISIONS.md).
 
 ```
- now      backbone performance acceptance, then folding (F4 onward)
+ now      backbone performance acceptance (baseline, three passes), then folding (F4 onward)
  next     the viewer's front door (item 1), the agent review round with the owner
  parked   the squad's adoption (item 2)
  later    history and scale, widening
@@ -17,7 +17,7 @@ Every finding a review left open, in one place; a fixed one leaves this list. Fi
 
 | finding | source | next |
 |---|---|---|
-| The streaming guard recounts the file's lines for every SEARCH line on every network piece (`turn_control.cpp`; bench `bench-stream-guard-large-file`) | edit-path review | measure in the [performance milestone](#backbone-performance-acceptance) |
+| The streaming guard recounts the file's lines for every SEARCH line on every network piece (`turn_control.cpp`; no benchmark row yet) | edit-path review | measure in the [performance milestone](#backbone-performance-acceptance) |
 | `applyReply`, `applyWithinClaims` and the squad copy the whole canvas history on each reply, so long sessions slow down | edit-path review | the same milestone |
 | Sub0Squad has two copies of `leaf()` | review of 2026-12-04 | during adoption (item 2), use the provider's local names and the shared outline kind predicates |
 | A 100-deep containment chain draws a 3468 x 6200 px graph: the budget bounds nodes, not pixels | [view review](reviews/2026-12-05-view-specs-and-graph.md) 3, plan P3 | **owner decision**: a cap in `view-spec-1`, or the author's choice |
@@ -97,14 +97,64 @@ exact lookup path and defer it until similarity results show where it would help
 
 ## Backbone performance acceptance
 
-After completing the core Canvas backbone backlog, capture this machine's timing baseline from the optimized main build. Record the commit,
-toolchain and host profile and run on mains power using Sub0Perf's local lease and calibration. Capture the timing rows in the host baseline and
-verify them through the normal Sub0Perf timing gate with the deterministic metrics still enabled. Record any rows without applicable measurements.
+**The backbone is not complete until a timing baseline is recorded and three performance and optimization passes are done** (owner, 2026-12-08). The passes run
+one after another, each over what the one before left.
 
-Use interleaved before/after runs for optimization decisions. Include primitive edit, fold and wire operations, large-store replay and queries,
-and the end-to-end local Git viewer walk from opening a session through folding and reading every folder and file. Include JSON and native/Wasm
-measurements along the actual viewer path where both modes apply. Verify that the optimized build preserves results, and record latency, bytes,
-allocations and work counters where measured. Withhold milestone sign-off until the resulting baseline and optimization evidence are checked.
+### The baseline
+
+Capture this machine's timing baseline from the optimized main build: `perf/baselines/<platform>.json` and `perf/k0/<platform>.json`, with the commit and
+toolchain in the accepted reason. It covers the primitive edit, fold and wire operations, large-store replay and queries, and the end-to-end walk of a local
+repository in the viewer, from opening a session through folding and reading every folder and file. Run on mains power under Sub0Perf's lease and
+calibration, verify it through the normal timing gate with the deterministic metrics enabled, and list the rows and journeys it does not judge. Nothing in the
+I/O library (`app/`) has a row yet, so the first pass adds them.
+
+### What each pass covers
+
+**Several axes**, not time alone: latency (median and tail), throughput, live memory and allocations, bytes read, written and sent, work counted
+(deterministic), cold against warm, and how each grows with the size of the input.
+
+**Five levels**, each reviewed on its own, since what one level hides another shows:
+
+| level | the question | looks at |
+|---|---|---|
+| helicopter | is this the right work to be doing at all? | whole journeys: open a repository and read every folder and file, fold, edit, follow a run, reopen and replay a cut |
+| system | where does the work cross a boundary or happen twice? | browser, bridge, `serve`, git, the store and its log; processes, encodings, copies, round trips, caches, threads |
+| file or class | does the structure fit the access? | data layout, ownership and lifetime, indexes, interfaces that force a copy or a rescan |
+| function | is the algorithm right for the sizes met? | complexity, repeated passes, early exits, batching |
+| code | what does the machine do? | hot loops, branches, allocations, vectorization, the compiler's output and the profile |
+
+Each pass starts with a fresh measurement at its own starting commit, and leaves a table of level against journey whose every cell holds a finding, or
+"nothing found" with the evidence for it (a profile, a counter, a ratio). A target reports each axis or says why one does not apply; memory of a whole process
+is its peak resident size, and cold means a new process.
+
+Include the JSON, native and Wasm forms on the viewer's path where more than one applies, and the [open review findings](#open-review-findings) that wait for
+measurement.
+
+### The bar
+
+Each target is measured against its theoretical roofline, stated as a formula (the bytes that must move over a bandwidth measured on this host in the same run,
+or the work count times the reference's cost per unit). Where a roofline is not viable, measure a representative reference: the least code that does the same
+work. Either way the reference is a benchmark row that runs beside what it judges, so progress is a ratio that can be followed from round to round. The first
+pass adds the rows that do not exist: memory copy and byte search, the parser alone, git's long-lived batch read, a bare loopback round trip, and the bytes an
+update must change. The best result so far is a fallback, recorded as one, where no reference can be built.
+
+### Working an optimization
+
+* A finding is **viable** when its ratio to the reference is at least 1.5, or it is at least a twentieth of a journey's time (provisional thresholds), and a
+  profile or counter puts the cost there.
+* A viable optimization gets **at least three rounds** on the code. A first cut may show nothing before it is refined, so one flat round does not reject it.
+  A round is a change to the code with its own interleaved before and after run on a quiet machine, the output unchanged; measuring again is not a round.
+* **At break even**, keep a change that has an architectural benefit (name it) or enables a further optimization (name it, and measure the combination):
+  several often have to be combined before any of them pays. One with neither is removed.
+
+### What closes a pass, and the milestone
+
+* Each pass takes at least its three largest ratios through their rounds. A finding deferred twice is worked or closed with a reason, and the third pass
+  lists anything it leaves, with the reason, for the owner.
+* While a pass runs its record is `docs/sessions/perf-pass-<n>-notes.md`. At its close the targets, references and current ratios move to
+  [SCALE.md](SCALE.md), the rounds are in the commit messages and the baseline's accepted log, and the notes are deleted.
+* After the third, run the full timing tier against the first baseline, name every row that moved, and have an Opus review check the three tables before the
+  owner signs the backbone off.
 
 ## The viewer and its server: what is left
 
