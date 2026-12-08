@@ -50,7 +50,7 @@ int serveCommand(int argc, char** argv)
     const auto& live = options.live;
     if (live.root.empty() && (!live.feeds.empty() || !live.sourceScope.empty())) return usage();
     io::ServeHost host(std::move(options));
-    for (std::string line; std::getline(std::cin, line);) std::cout << host.handle(line) << '\n' << std::flush;
+    for (std::string line; io::readRequestLine(std::cin, line, host.maxRequestBytes());) std::cout << host.handle(line) << '\n' << std::flush;
     return 0;
 }
 

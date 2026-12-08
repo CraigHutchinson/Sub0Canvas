@@ -152,6 +152,8 @@ std::expected<RefTips, std::string> tipsUnder(std::string_view listing, const st
         if (!ref.starts_with(prefix + "/")) continue;
         const std::string_view below = ref.substr(prefix.size() + 1);
         if (std::ranges::count(below, '/') != 1) continue;   // a stream is at exactly <namespace>/<writer>
+        // `rev-list` of anything but a commit succeeds and lists nothing: a damaged stream would read as one that holds nothing.
+        if (line.substr(space + 1, tab - space - 1) != "commit") return std::unexpected(std::format("damaged: {}: it does not name a commit", ref));
         tips.emplace(std::string{ref}, std::string{line.substr(0, space)});
     }
     return tips;

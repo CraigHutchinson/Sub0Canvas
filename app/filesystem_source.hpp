@@ -2,15 +2,27 @@
 
 #include "sub0canvas/source.hpp"
 
+#include <cstdint>
 #include <filesystem>
 
 namespace sub0canvas::app {
+
+/// What is at a path, without its bytes.
+struct FileStat
+{
+    Presence presence = Presence::unknown;
+    std::uintmax_t size = 0;        ///< of a present file
+    std::int64_t modified = 0;      ///< of a present file: its time of last change, in the filesystem clock's own units
+};
 
 /// A read-only live directory with the single revision worktree. Repo paths use forward slashes.
 class FileSystemSource final : public DocumentSource
 {
 public:
     explicit FileSystemSource(const std::filesystem::path& root);
+
+    /// The `Presence` that `read` would report, with a present file's size and time.
+    [[nodiscard]] FileStat stat(std::string_view path) const;
 
     [[nodiscard]] History history(const std::string& to, const Scope& scope, std::size_t limit) const override;
     [[nodiscard]] std::optional<std::vector<PathChange>> changes(const std::string&, const std::string&) const override;

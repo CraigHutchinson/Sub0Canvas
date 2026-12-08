@@ -136,6 +136,20 @@ std::string ServeHost::handle(std::string_view line)
         return refuse(f);
     } catch (const simdjson::simdjson_error& e) {
         return refuse({"bad-request", "", std::string{"not a JSON object: "} + simdjson::error_message(e.error())});
+    } catch (const std::exception& e) {   // out of memory, or a filesystem error: this request fails, the server and its sessions stay
+        return refuse({"not-available", "", std::string{"the request could not be answered: "} + e.what()});
+    }
+}
+
+bool readRequestLine(std::istream& input, std::string& line, std::size_t maxBytes)
+{
+    line.clear();
+    std::streambuf& from = *input.rdbuf();
+    for (;;) {
+        const int next = from.sbumpc();
+        if (next == std::char_traits<char>::eof()) return !line.empty();
+        if (next == '\n') return true;
+        if (line.size() <= maxBytes) line.push_back(static_cast<char>(next));   // one byte past the bound says it was too long
     }
 }
 
@@ -233,7 +247,7 @@ std::string ServeHost::presenceRequest(const Request& r)
     envelope::open(w, kSessionSchema, r);
     if (r.op == "presence") {
         constexpr std::int64_t kLast = 1 << 30;
-        if (r.from < 0 || r.from > kLast || r.to < 0 || r.to > kLast || (r.to != 0 && r.to < r.from))
+        if (r.from < 0 || r.from > kLast || r.to < 0 || r.to > kLast || (r.to != 0 && (r.from == 0 || r.to < r.from)))
             throw Failure{"bad-request", "from", "lines from 1, or neither for the whole file"};
         if (path.empty()) table.withdraw(r.session);
         else w.kv("expires", static_cast<std::int64_t>(table.put(r.session, {{{}, options_.actor}, path, static_cast<int>(r.from), static_cast<int>(r.to)}, r.ttl, at)));
@@ -242,7 +256,7 @@ std::string ServeHost::presenceRequest(const Request& r)
         if (reader == claims_.end())
             reader = claims_.emplace(view->repo, app::ClaimReader({view->repo, options_.document, options_.actor, false, options_.clock})).first;
         const auto claims = reader->second.live(at);
-        if (!claims) throw Failure{"not-available", "", claims.error()};
+        if (!claims) w.kv("claimsProblem", claims.error());   // the sessions of this server are still known
         w.key("peers").beginArray();
         for (const PresenceEntry& entry : table.others(r.session, at)) {
             if (!path.empty() && entry.path != path) continue;
@@ -250,7 +264,7 @@ std::string ServeHost::presenceRequest(const Request& r)
             if (entry.from != 0) w.kv("from", entry.from).kv("to", entry.to == 0 ? entry.from : entry.to);
             w.kv("expires", static_cast<std::int64_t>(entry.expires)).endObject();
         }
-        for (const Claim& claim : *claims) {
+        for (const Claim& claim : claims ? *claims : std::vector<Claim>{}) {
             const std::string in = claim.kind == TargetKind::file ? claim.target : claim.kind == TargetKind::region
                 ? claim.target.substr(0, claim.target.find('#')) : claim.path;
             if (claim.holder.writer == options_.actor || (!path.empty() && in != path)) continue;

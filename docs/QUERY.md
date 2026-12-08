@@ -336,7 +336,8 @@ only where reading less demands it. The table says what a commit's view answers.
 
 A path the commit does not have is `not-found`; an object this clone does not hold is `not-available`; a request that names a `revision` is `bad-request`;
 every other operation is `not-available`. The worker keeps a few parsed files by `textId`, so `file` then `blocks` reads once. A client may cache a text by
-`textId` and blocks by path and `textId`. `textId` is the repository's own blob id, which for a SHA-1 repository is what `contentId` computes.
+`textId` and blocks by path and `textId`. `textId` is the repository's own blob id, which for a SHA-1 repository is what `contentId` computes. A working tree's file past `maxFileBytes` is
+never read: its `textId` is `unread-<size>-<time>`.
 
 ### The server and its sessions
 
@@ -357,7 +358,7 @@ server reads and changes nothing, and answers a command and a review `not-offere
 | `close` | `session` | its views close with it |
 | `fold` | `request`: one folding request ([FOLDING.md](FOLDING.md)) | `result`. Reads and writes no files; needs no session |
 | `presence` | `session`, `view`, and where this session is: `path`, optionally `from`, `to` (lines) and `ttl` (seconds, at most 30). No `path`: nowhere | `expires` |
-| `peers` | `session`, `view`, optionally `path` | `peers`: each `{actor, source, path, expires}`; `source` `presence` (another session of this server, with `from` and `to` when it gave lines) or `claim` (a live [claim](BACKBONE.md) in the review log by another actor, with `kind`, `target`, `mode`) |
+| `peers` | `session`, `view`, optionally `path` | `peers`: each `{actor, source, path, expires}`; `source` `presence` (another session of this server, with `from` and `to` when it gave lines) or `claim` (a live [claim](BACKBONE.md) in the review log by another actor, with `kind`, `target`, `mode`; none on a hidden item). `claimsProblem`: why the log could not be read, `peers` then holding the sessions alone |
 | `commands` | `session` | `commands`: each `{id, schema, op, class, confirm: {title, show}, available}` |
 | `prepare` | `session`, `view`, `command`, `requestId`, `request` (the request about to be made) | `confirmation`, `expires`, `summary: {title, show}` ([AUTHORING.md](AUTHORING.md) section 3) |
 | `edit` | `session`, `view` (of the worktree), `requestId`, `confirmation`, `path`, `base: {textId}`, `ops` | `at`, `path`, `textId`, `rebased`, `event: {writer, lamport}` |

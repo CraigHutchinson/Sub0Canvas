@@ -55,6 +55,9 @@ its cut. `ScopedLayerProjection` is unchanged. JavaScript: `pinnedProvider(provi
 Additive: `presence.hpp` (`PresenceTable`), `liveClaims`, `kPresenceKind` and `isEphemeral`. **Behaviour change:** `Store::append` and `merge` drop an
 ephemeral event (`presence@1`) without counting it.
 
+**Breaking, the viewer's repository source:** `peers()` answers `{peers, problem}` (it answered the array), `problem` being why the review log's claims
+could not be read.
+
 ## Sessions: pins name texts
 
 `Pin` is now `{texts: path -> {textId, revision}}`: `base`, `overrides`, `sealed` and `revisionOf` are gone (`revisionAtPin`, `pin.texts`). `Position`
