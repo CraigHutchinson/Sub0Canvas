@@ -14,6 +14,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <tuple>
 #include <unordered_map>
 
 namespace sub0canvas {
@@ -609,6 +610,44 @@ std::string coverageJson(const Coverage& coverage)
     return std::string{w.view()};
 }
 
+namespace {
+
+/// The positions of blocks sorted by one of their strings, then by position: the blocks of one key, in file order, from a single allocation.
+class BlockKeys
+{
+public:
+    struct Entry
+    {
+        std::string_view key;
+        std::uint32_t position = 0;
+        std::uint32_t births = 0;   ///< in the first entry of a run: how many of its key have been born
+    };
+
+    template <class Item, class Keep>
+    BlockKeys(const std::vector<Item>& blocks, std::string_view Block::* key, Keep keep)
+    {
+        entries_.reserve(blocks.size());
+        for (std::size_t i = 0; i < blocks.size(); ++i)
+            if (keep(i)) entries_.push_back({blocks[i].*key, static_cast<std::uint32_t>(i), 0});
+        std::ranges::sort(entries_, [](const Entry& a, const Entry& b) { return std::tie(a.key, a.position) < std::tie(b.key, b.position); });
+    }
+    template <class Item>
+    BlockKeys(const std::vector<Item>& blocks, std::string_view Block::* key) : BlockKeys(blocks, key, [](std::size_t) { return true; }) {}
+
+    [[nodiscard]] std::span<const Entry> of(std::string_view key) const
+    {
+        const auto found = std::ranges::equal_range(entries_, key, {}, &Entry::key);
+        return {found.begin(), found.end()};
+    }
+    /// The count of births of `key`, which is one of the keys indexed.
+    [[nodiscard]] std::uint32_t& births(std::string_view key) { return std::ranges::lower_bound(entries_, key, {}, &Entry::key)->births; }
+
+private:
+    std::vector<Entry> entries_;
+};
+
+}  // namespace
+
 void BlockIndex::update(const std::string& path, const std::string& text)
 {
     State& S = *s_;
@@ -746,43 +785,42 @@ void BlockIndex::update(const std::string& path, const std::string& text)
     const auto comparable = [&](std::size_t n, std::size_t o) {
         return !changedProvider || !sameText || (old[o].first <= fresh[n].last && fresh[n].first <= old[o].last);
     };
+    // Old blocks by signature and by name, in file order, so that a file of thousands of blocks is not compared pair by pair.
+    const BlockKeys oldBySignature(old, &LiveBlock::signature), oldByName(old, &LiveBlock::name);
+    // Takes the first block of `candidates` that is free and passes `fits`.
+    const auto takeFirst = [&](std::size_t n, std::span<const BlockKeys::Entry> candidates, const auto& fits) {
+        for (const auto& [key, o, births] : candidates)
+            if (!used[o] && fits(o)) { take(n, o, Carry::kept); return; }
+    };
     // The unchanged declaration line disambiguates identical signatures during a provider-only migration.
     if (changedProvider && sameText) {
         for (std::size_t n = 0; n < fresh.size(); ++n)
-            for (std::size_t o = 0; o < old.size(); ++o)
-                if (!used[o] && old[o].sigLine == fresh[n].sigLine && same(old[o].signature, fresh[n].signature)) {
-                    take(n, o, Carry::kept);
-                    break;
-                }
+            takeFirst(n, oldBySignature.of(fresh[n].signature), [&](std::size_t o) { return old[o].sigLine == fresh[n].sigLine; });
     }
     // Across a change of reader with an edit, a declaration line that is one block's on each side is that block, however the new reader qualifies it.
     if (changedProvider && !sameText) {
+        const BlockKeys written(fresh, &LiveBlock::signature);
         for (std::size_t n = 0; n < fresh.size(); ++n) {
-            int oldCount = 0, newCount = 0;
-            std::size_t at = 0;
-            for (std::size_t o = 0; o < old.size(); ++o) if (same(old[o].signature, fresh[n].signature)) { ++oldCount; at = o; }
-            for (const auto& other : fresh) newCount += same(other.signature, fresh[n].signature);
-            if (oldCount == 1 && newCount == 1) take(n, at, Carry::kept);
+            const auto candidates = oldBySignature.of(fresh[n].signature);
+            if (candidates.size() == 1 && written.of(fresh[n].signature).size() == 1) take(n, candidates.front().position, Carry::kept);
         }
     }
     // 1. the same signature and name
     for (std::size_t n = 0; n < fresh.size(); ++n) {
         if (match[n] >= 0) continue;
-        for (std::size_t o = 0; o < old.size(); ++o) {
-            if (!used[o] && comparable(n, o) && same(old[o].signature, fresh[n].signature) && same(old[o].name, fresh[n].name)) {
-                take(n, o, Carry::kept);
-                break;
-            }
-        }
+        takeFirst(n, oldByName.of(fresh[n].name), [&](std::size_t o) { return comparable(n, o) && same(old[o].signature, fresh[n].signature); });
     }
-    // 2. the same name, unique on both sides
-    for (std::size_t n = 0; n < fresh.size(); ++n) {
-        if (match[n] >= 0) continue;
-        int oldCount = 0, newCount = 0;
-        std::size_t at = 0;
-        for (std::size_t o = 0; o < old.size(); ++o) if (!used[o] && comparable(n, o) && same(old[o].name, fresh[n].name)) { ++oldCount; at = o; }
-        for (std::size_t m = 0; m < fresh.size(); ++m) if (match[m] < 0 && same(fresh[m].name, fresh[n].name)) ++newCount;
-        if (oldCount == 1 && newCount == 1) take(n, at, Carry::resigned);
+    // 2. the same name, unique on both sides (a name taken here has no other unmatched block, so the count made before holds)
+    if (!old.empty()) {
+        const BlockKeys unmatched(fresh, &LiveBlock::name, [&](std::size_t n) { return match[n] < 0; });
+        for (std::size_t n = 0; n < fresh.size(); ++n) {
+            if (match[n] >= 0 || unmatched.of(fresh[n].name).size() != 1) continue;
+            int oldCount = 0;
+            std::size_t at = 0;
+            for (const auto& [key, o, births] : oldByName.of(fresh[n].name))
+                if (!used[o] && comparable(n, o)) { ++oldCount; at = o; }
+            if (oldCount == 1) take(n, at, Carry::resigned);
+        }
     }
     // 3. a similar body: the best pairs first (only when both sides have a block left: the old text is read only then)
     const auto anyLeft = [&](const std::vector<bool>& u) { return std::find(u.begin(), u.end(), false) != u.end(); };
@@ -808,7 +846,7 @@ void BlockIndex::update(const std::string& path, const std::string& text)
         S.events.push_back(Ev{id, detail, pathId, nameId, turn, carry, detailKind});
     };
     std::vector<Hash> keys(fresh.size(), 0);
-    std::vector<char> born(fresh.size(), 0);   // blocks of this update that got a new id: the ordinal of A16 counts the identical ones before a birth
+    BlockKeys bySignature(fresh, &LiveBlock::signature);   // counts births: the ordinal of A16 is the identical ones born before
     for (std::size_t n = 0; n < fresh.size(); ++n) {
         if (match[n] >= 0) {
             const LiveBlock& o = old[static_cast<std::size_t>(match[n])];
@@ -835,14 +873,12 @@ void BlockIndex::update(const std::string& path, const std::string& text)
         }
         // 5. a block not seen before: its birth id (A16), a hash of the revision it was born in, its path, its signature and the ordinal among identical births
         const Hash base = hashView(fresh[n].signature, hashView(pathView, S.birthRevision.empty() ? mix64(static_cast<Hash>(turn) ^ 0xA16) : hashView(S.birthRevision, 0xA16)));
-        Hash ordinal = 0;
-        for (std::size_t m = 0; m < n; ++m) ordinal += born[m] && same(fresh[m].signature, fresh[n].signature);
+        Hash ordinal = bySignature.births(fresh[n].signature)++;
         Hash key;
         for (;; ++ordinal) {   // a clash (48 bits) takes the next ordinal: deterministic as well
             key = mix64(base ^ (ordinal * kMul)) & kIdMask;
             if (key != 0 && S.live.find(key) == nullptr && S.retired.find(key) == S.retired.end()) break;
         }
-        born[n] = 1;
         S.live.put(key, f, static_cast<std::uint32_t>(n));   // taken now, so a later birth of this update cannot choose it
         keys[n] = key;
         fresh[n].id = idText(key);
