@@ -69,6 +69,7 @@ no automated test says how it was checked.
 * **Not-provided is stated.** A consumer must be told what the block does not do and where to go instead.
 * **Decisions carry the rejected alternative and the reason**, in `design.md`, with the open ones marked and their settling evidence named.
 * **Size.** A block that cannot be read in one sitting is too big: split it in the map first.
+* **Size budget.** Size is a number: `spec.md` is 200 lines or fewer and `consumer.md` 120 lines or fewer. A file over its budget is split in the block map before capture: the split is settled at step 0, not found during the capture. The capture PR (step 10) states the block's total lines and the total lines of its removal ledger (`provenance.md` section 4), so the compaction the block makes is a number in the PR. `test/docs.test.js` checks the two budgets.
 
 ## 4. Lessons from the pilot
 
