@@ -355,6 +355,34 @@ int main(int argc, char** argv)
         const auto later = run("under-edit-00000005", app::EditAsked{"docs/X.md", contentId(before), {{TextChange::Kind::replaceText, 0, 0, "Verse.", "Ode."}}});
         CHECK(later.has_value() && later->recovered.empty());
         CHECK_HAS(read(file), "Less.");
+
+        // An editor kept between requests reads only what is new: another's edits of the same file, a change on disk, and a log that no longer continues
+        // what it read.
+        app::DocumentEditor second({repo.path(), "agent/a", {}, [&] { return clock; }});
+        const auto by = [&](app::DocumentEditor& who, const std::string& requestId, const std::string& base, const std::string& from, const std::string& to) {
+            clock += 61;   // past the gate's rate window
+            const CommandAsked asked = who.bound("s", requestId, "digest-" + requestId);
+            const auto confirmation = who.prepare(gate, asked);
+            CHECK(confirmation.has_value());
+            return who.edit(gate, asked, confirmation ? confirmation->name : std::string{},
+                            app::EditAsked{"docs/X.md", base, {{TextChange::Kind::replaceText, 0, 0, from, to}}});
+        };
+        std::ofstream(file, std::ios::binary) << "one\ntwo\nthree\nfour\nfive\n";
+        const std::string start = contentId(read(file));
+        CHECK(by(editor, "kept-edit-0000000001", start, "one", "ONE").has_value());
+        CHECK(by(second, "kept-edit-0000000002", contentId(read(file)), "three", "THREE").has_value());
+        // the first editor's next one is made against the text before both, and is carried over them
+        const auto carried = by(editor, "kept-edit-0000000003", start, "five", "FIVE");
+        CHECK(carried.has_value() && carried->written);
+        CHECK_EQ(read(file), std::string("ONE\ntwo\nTHREE\nfour\nFIVE\n"));
+        std::ofstream(file, std::ios::binary) << "ONE\nTWO outside\nTHREE\nfour\nFIVE\n";
+        CHECK(by(second, "kept-edit-0000000004", contentId(read(file)), "four", "FOUR").has_value());
+        CHECK(by(editor, "kept-edit-0000000005", contentId(read(file)), "TWO outside", "TWO").has_value());
+        CHECK_EQ(read(file), std::string("ONE\nTWO\nTHREE\nFOUR\nFIVE\n"));
+        CHECK(fs::remove_all(root / ".git" / "refs" / "sub0canvas-local") > 0);   // the private log is gone: nothing continues what was read
+        const auto afresh = by(editor, "kept-edit-0000000006", contentId(read(file)), "FOUR", "4");
+        CHECK(afresh.has_value() && afresh->written);
+        CHECK_EQ(read(file), std::string("ONE\nTWO\nTHREE\n4\nFIVE\n"));
     }
     return finish();
 }

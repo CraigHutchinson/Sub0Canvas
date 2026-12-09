@@ -252,9 +252,11 @@ std::string ServeHost::catalog(Request& r, std::string_view line)
     return catalogRequest(options_.views.string(), actor, line);
 }
 
-app::DocumentEditor ServeHost::editor(const View& view) const
+app::DocumentEditor& ServeHost::editor(const View& view)
 {
-    return app::DocumentEditor({view.repo, options_.actor, options_.document, options_.clock});
+    const auto found = editors_.find(view.repo);
+    if (found != editors_.end()) return found->second;
+    return editors_.emplace(view.repo, app::DocumentEditor({view.repo, options_.actor, options_.document, options_.clock})).first->second;
 }
 
 std::string ServeHost::reviewRequest(const Request& r, std::string_view line)
@@ -335,7 +337,7 @@ std::string ServeHost::commandRequest(Request& r, std::string_view line)
     const auto view = useView(r);
     if (options_.actor.empty()) throw Failure{"not-offered", "op", "this server was started for nobody: serve --as person/<name>"};
     if (!view.worktree) throw Failure{"not-editable", "view", "a commit cannot be changed: open the worktree"};
-    app::DocumentEditor editing = editor(view);
+    app::DocumentEditor& editing = editor(view);
     const auto refused = [](const CommandRefusal& refusal) { return Failure{refusal.code, refusal.field, refusal.message}; };
 
     if (r.op == "prepare") {
@@ -360,9 +362,8 @@ std::string ServeHost::commandRequest(Request& r, std::string_view line)
     const std::string digest = envelope::requestDigest(line, kAsking);
     const auto done = editing.edit(gate_, editing.bound(r.session, r.requestId, digest), r.confirmation, r.edit);
     if (!done) throw refused(done.error());
-    const auto head = app::runGit(view.repo, {"rev-parse", "--verify", "HEAD"});
     envelope::open(w, kSessionSchema, r);
-    if (head) w.key("at").beginObject().kv("revisionId", head->substr(0, head->find_first_of("\r\n"))).kvBool("worktree", true).endObject();
+    if (!done->head.empty()) w.key("at").beginObject().kv("revisionId", done->head).kvBool("worktree", true).endObject();
     json::withObject(done->result, [&](simdjson::ondemand::object& object) {
         for (auto field : object) {
             const std::string name(json::keyOf(field));

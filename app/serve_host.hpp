@@ -81,7 +81,8 @@ private:
     /// `presence` and `peers`.
     [[nodiscard]] std::string presenceRequest(const Request& request);
     [[nodiscard]] Instant now() const;
-    [[nodiscard]] app::DocumentEditor editor(const View& view) const;
+    /// The editor of `view`'s repository, kept so that it reads only what is new of the log. For the host's lane alone.
+    [[nodiscard]] app::DocumentEditor& editor(const View& view);
     /// The event source a request names, opened at its first use. Throws the protocol's refusal.
     [[nodiscard]] EventProvider& events(const std::string& source);
     /// The session named by `request`, now the one used most recently. Throws the protocol's refusal.
@@ -101,6 +102,7 @@ private:
     std::list<View> views_;             ///< most recently used first
     std::map<std::string, PresenceTable> presence_;   ///< by repository directory
     std::map<std::string, app::ClaimReader> claims_;  ///< by repository directory
+    std::map<std::string, app::DocumentEditor> editors_;   ///< by repository directory
     std::uint64_t nextSession_ = 1, nextView_ = 1;
 };
 

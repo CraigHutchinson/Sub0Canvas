@@ -14,6 +14,7 @@
 #include <chrono>
 #include <filesystem>
 #include <format>
+#include <map>
 
 namespace sub0canvas::app {
 namespace {
@@ -130,18 +131,134 @@ CommandAsked DocumentEditor::bound(const std::string& session, const std::string
     return {session, options_.actor, options_.repo + '\n' + options_.document, requestId, digest};
 }
 
+namespace {
+
+/// A file's recorded edits replayed, kept for the next edit of it.
+struct ReplayedFile
+{
+    Canvas canvas;
+    std::size_t applied = 0;   ///< how many of the file's recorded edits `canvas` holds
+    CanvasEdit last{};         ///< the last of them
+};
+
+/// A canvas holds every revision's text: past this many bytes of them (counted roughly) one is built again for each edit and not held between.
+constexpr std::size_t kKeptRevisionBytes = std::size_t{64} << 20;
+
+}  // namespace
+
+struct DocumentEditor::Opened
+{
+    GitRefDocument document;
+    WriterId writer;
+    Instant at = 0;             ///< the time of the request being done, for what the store stamps
+    MemoryLog batch{};          ///< what the store has emitted for it
+    std::optional<Store> store{};
+    bool read = false;          ///< whether the store holds the log
+    std::unique_ptr<WorktreeTip> tip{};
+    std::map<std::string, ReplayedFile, std::less<>> files{};   ///< by path
+    std::size_t kept = 0;                                       ///< the revision bytes `files` holds, roughly
+
+    /// The canvas of `path`'s recorded edits, brought up to date; null when none are recorded.
+    [[nodiscard]] std::expected<ReplayedFile*, std::string> replayed(const std::string& path)
+    {
+        const CanvasEditsState* all = store->state().extIf<CanvasEditsState>();
+        if (!all) return nullptr;
+        if (kept > kKeptRevisionBytes) {
+            files.clear();
+            kept = 0;
+        }
+        ReplayedFile& file = files[path];
+        CanvasEditsState news;
+        std::size_t seen = 0;
+        bool continues = true;
+        for (const CanvasEdit& edit : all->edits) {
+            if (edit.path != path) continue;
+            if (++seen == file.applied) continues = edit == file.last;
+            else if (seen > file.applied) news.edits.push_back(edit);
+        }
+        if (!continues || seen < file.applied) {   // not what was replayed with more after it: another writer's edit came before some of it
+            file = {};
+            news.edits.clear();
+            for (const CanvasEdit& edit : all->edits)
+                if (edit.path == path) news.edits.push_back(edit);
+        }
+        if (seen == 0) {
+            files.erase(path);
+            return nullptr;
+        }
+        if (auto done = replayEdits(file.canvas, news, document.bodies()); !done) {
+            files.erase(path);
+            return std::unexpected(done.error());
+        }
+        file.applied = seen;
+        if (!news.edits.empty()) file.last = news.edits.back();
+        kept += news.edits.size() * file.canvas.text(path).size();
+        return &file;
+    }
+
+    /// An empty store: the log is read into it by `catchUp`.
+    void forgetEvents()
+    {
+        StoreOptions storeOptions;
+        storeOptions.writer = writer;
+        storeOptions.sink = &batch;
+        storeOptions.clock = [this] { return std::format("{:%FT%TZ}", std::chrono::sys_seconds{std::chrono::seconds{at}}); };
+        (void)registerCanvasReducers(storeOptions.registry);
+        (void)registerCommandReducers(storeOptions.registry);
+        store.emplace(std::move(storeOptions));
+        read = false;
+        files.clear();
+        kept = 0;
+    }
+
+    [[nodiscard]] const CommandReceiptsState& receipts() const
+    {
+        static const CommandReceiptsState none;
+        const CommandReceiptsState* held = store->state().extIf<CommandReceiptsState>();
+        return held ? *held : none;
+    }
+};
+
+DocumentEditor::DocumentEditor(EditorOptions options) : options_(std::move(options)) {}
+DocumentEditor::DocumentEditor(DocumentEditor&&) noexcept = default;
+DocumentEditor& DocumentEditor::operator=(DocumentEditor&&) noexcept = default;
+DocumentEditor::~DocumentEditor() = default;
+
+std::expected<DocumentEditor::Opened*, std::string> DocumentEditor::openLog(bool write)
+{
+    if (opened_ && write && opened_->writer.ns.empty()) opened_.reset();   // opened to read only, in a clone with no writer id yet
+    if (opened_) return opened_.get();
+    auto document = GitRefDocument::open(options_.repo, options_.document);
+    if (!document) return std::unexpected(document.error());
+    auto writer = document->writer(options_.actor, write);
+    if (!writer) return std::unexpected(writer.error());
+    opened_.reset(new Opened{std::move(*document), std::move(*writer)});
+    opened_->forgetEvents();
+    return opened_.get();
+}
+
+std::expected<void, std::string> DocumentEditor::catchUp()
+{
+    if (opened_->read) {
+        if (auto news = opened_->document.refresh()) {
+            opened_->store->merge(std::move(*news));
+            return {};
+        }
+        opened_->forgetEvents();
+    }
+    auto events = opened_->document.replay();
+    if (!events) return std::unexpected(events.error());
+    opened_->store->merge(std::move(*events));
+    opened_->read = true;
+    return {};
+}
+
 std::expected<Confirmation, CommandRefusal> DocumentEditor::prepare(CommandGate& gate, const CommandAsked& asked)
 {
-    auto document = GitRefDocument::open(options_.repo, options_.document);
-    if (!document) return refuse("not-available", "", document.error());
-    auto events = document->replay();
-    if (!events) return refuse("not-available", "", events.error());
-    StoreOptions storeOptions;
-    (void)registerCommandReducers(storeOptions.registry);
-    Store store(std::move(storeOptions));
-    store.merge(std::move(*events));
-    const CommandReceiptsState* done = store.state().extIf<CommandReceiptsState>();
-    return gate.prepare(documentEditCommand(), asked, done ? *done : CommandReceiptsState{}, now());
+    const auto log = openLog(false);
+    if (!log) return refuse("not-available", "", log.error());
+    if (const auto read = catchUp(); !read) return refuse("not-available", "", read.error());
+    return gate.prepare(documentEditCommand(), asked, (*log)->receipts(), now());
 }
 
 std::vector<std::string> DocumentEditor::recover(const std::string& root, const std::string& journals, const std::string& log,
@@ -190,34 +307,23 @@ std::expected<EditAnswer, CommandRefusal> DocumentEditor::edit(CommandGate& gate
                                                               const EditAsked& wanted)
 {
     const auto unavailable = [](std::string message) { return refuse("not-available", "", std::move(message)); };
-    auto document = GitRefDocument::open(options_.repo, options_.document);
-    if (!document) return unavailable(document.error());
-    const auto writer = document->writer(options_.actor);
-    if (!writer) return unavailable(writer.error());
+    const auto log = openLog(true);
+    if (!log) return unavailable(log.error());
+    Opened& opened = **log;
+    GitRefDocument* const document = &opened.document;
     const auto writing = document->lockWorktree();
     if (!writing) return unavailable(writing.error());
     const auto held = document->lock(options_.actor);
     if (!held) return unavailable(held.error());
-    const auto tip = WorktreeTip::open(options_.repo);
+    if (!opened.tip) opened.tip = WorktreeTip::open(options_.repo);
+    WorktreeTip* const tip = opened.tip.get();
     if (!tip) return unavailable("not a working tree with a commit");
-    const auto common = gitCommonDir(options_.repo);
-    if (!common) return unavailable(common.error());
-    const std::string journals = *common + "/sub0canvas/pending";
+    const std::string journals = document->commonDir() + "/sub0canvas/pending";
 
-    auto events = document->replay();
-    if (!events) return unavailable(events.error());
-    MemoryLog batch;
-    StoreOptions storeOptions;
-    storeOptions.writer = *writer;
-    storeOptions.sink = &batch;
-    const Instant at = now();
-    storeOptions.clock = [at] { return std::format("{:%FT%TZ}", std::chrono::sys_seconds{std::chrono::seconds{at}}); };
-    (void)registerCanvasReducers(storeOptions.registry);
-    (void)registerCommandReducers(storeOptions.registry);
-    Store store(std::move(storeOptions));
-    store.merge(std::move(*events));
-    const CommandReceiptsState* receipts = store.state().extIf<CommandReceiptsState>();
-    const CommandReceiptsState done = receipts ? *receipts : CommandReceiptsState{};
+    if (const auto read = catchUp(); !read) return unavailable(read.error());
+    Store& store = *opened.store;
+    const Instant at = opened.at = now();
+    const CommandReceiptsState& done = opened.receipts();
     std::vector<std::string> recovered = recover(tip->root(), journals, document->name(), done);
 
     const CommandSpec& command = documentEditCommand();
@@ -239,6 +345,7 @@ std::expected<EditAnswer, CommandRefusal> DocumentEditor::edit(CommandGate& gate
             return unavailable("the receipt of this request cannot be read");
         }
         answer.written = holds(utf8Path(tip->root()) / utf8Path(path), textId);
+        if (tip->refresh(path)) answer.head = tip->head();
         return answer;
     }
     if (!tip->refresh(wanted.path)) return unavailable("the working tree cannot be read");
@@ -249,45 +356,56 @@ std::expected<EditAnswer, CommandRefusal> DocumentEditor::edit(CommandGate& gate
 
     // The canvas of this one file: its recorded edits, then what it holds now. A file never edited here starts at `HEAD`'s text, so that a client that
     // read the committed file can still be carried over an uncommitted change.
-    Canvas canvas;
-    CanvasEditsState recorded;
-    if (const CanvasEditsState* all = store.state().extIf<CanvasEditsState>())
-        for (const CanvasEdit& edit : all->edits)
-            if (edit.path == wanted.path) recorded.edits.push_back(edit);
-    if (recorded.edits.empty()) {
+    const auto recorded = opened.replayed(wanted.path);
+    if (!recorded) return unavailable(recorded.error());
+    Canvas fresh;
+    if (!*recorded) {
         const auto committed = tip->read({{tip->head(), wanted.path}});
-        if (committed.front().presence == Presence::present) canvas.addFile(wanted.path, committed.front().text);
-    } else if (auto replayed = replayEdits(canvas, recorded, document->bodies()); !replayed) {
-        return unavailable(replayed.error());
+        if (committed.front().presence == Presence::present) fresh.addFile(wanted.path, committed.front().text);
     }
-    adoptText(canvas, wanted.path, *now, "external");
+    const auto plan = [&] {   // a scope of its own: the canvas is back as it was before anything can drop it
+        Canvas& canvas = *recorded ? (*recorded)->canvas : fresh;
+        CanvasTrial trial(canvas);   // what is on disk now is this request's, and is taken off again
+        adoptText(canvas, wanted.path, *now, "external");
+        return planEdit(canvas, wanted.path, wanted.base, wanted.changes, options_.actor);
+    }();
 
-    const auto plan = planEdit(canvas, wanted.path, wanted.base, wanted.changes, options_.actor);
     if (!plan) return refuse(plan.error().code, plan.error().field, plan.error().message);
     if (plan->after.size() > io::BrowseSession::kMaxFileBytes) return refuse("quota", "ops", "the file would be too large to edit here");
     if (const auto admitted = gate.admit(command, asked, confirmation, done, at); !admitted) return std::unexpected(admitted.error());
 
     const auto record = recordEdit(wanted.path, plan->before, plan->after, options_.actor, document->bodies());
     if (!record) return unavailable(record.error());
+    // From here the store holds events the log does not: unless the log takes them, what was read is dropped and read again.
+    struct Forget
+    {
+        std::unique_ptr<Opened>& opened;
+        bool keep = false;
+        ~Forget() { if (!keep) opened.reset(); }
+    } unrecorded{opened_};
+    const std::string head = tip->head(), root = tip->root();
+    opened.batch = {};
     const std::uint64_t lamport = store.emit(std::string(kCanvasEditKind), wanted.path, canvasEditJson(*record)).lamport;
     json::Writer result;
     result.beginObject().kv("path", wanted.path).kv("textId", record->result).kvBool("rebased", plan->rebased);
-    result.key("event").beginObject().kv("writer", writer->writer).kv("lamport", static_cast<std::int64_t>(lamport)).endObject().endObject();
-    EditAnswer answer{result.take(), false, true, std::move(recovered)};
+    result.key("event").beginObject().kv("writer", opened.writer.writer).kv("lamport", static_cast<std::int64_t>(lamport)).endObject().endObject();
+    EditAnswer answer{result.take(), false, true, std::move(recovered), head};
     (void)store.emit(std::string(kCommandReceiptKind), command.id,
                      commandReceiptJson({asked.actor, asked.requestId, asked.digest, command.id, answer.result}));
 
     json::Writer journal;
-    journal.beginObject().kv("root", tip->root()).kv("document", document->name()).kv("path", wanted.path).kv("base", contentId(plan->before))
+    journal.beginObject().kv("root", root).kv("document", document->name()).kv("path", wanted.path).kv("base", contentId(plan->before))
         .kv("stamp", stamp).kv("text", plan->after).kv("actor", asked.actor).kv("requestId", asked.requestId).endObject();
     const fs::path entry = utf8Path(journals) / (contentId(document->name() + '\n' + asked.actor + '\n' + asked.requestId) + ".json");
     std::error_code error;
     fs::create_directories(entry.parent_path(), error);
     if (!sub0platform::writeFileAtomic(entry, journal.view(), true)) return unavailable("cannot write the journal in the git directory");
-    if (auto appended = document->append(*writer, batch.events(), true); !appended) {
+    if (auto appended = document->append(opened.writer, opened.batch.events(), true); !appended) {
         fs::remove(entry, error);
         return unavailable("nothing was written: " + appended.error());
     }
+    unrecorded.keep = true;
+    document->holdAppended();
 
     if (beforeWrite_) beforeWrite_();
     const Wrote wrote = replaceFile(file, contentId(plan->before), plan->after);

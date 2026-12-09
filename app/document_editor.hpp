@@ -9,6 +9,7 @@
 
 #include <expected>
 #include <functional>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -40,14 +41,21 @@ struct EditAnswer
     /// that text.
     bool written = true;
     std::vector<std::string> recovered{};   ///< files whose earlier recorded edit was written by this call
+    std::string head{};                     ///< the commit the working tree was on
 };
 
 /// Call it from one thread at a time. Several processes may edit one repository: one lock of the clone orders their writes. Another program saving the
 /// file in the instant between the last look at it and the rename that replaces it is not seen.
+///
+/// An editor kept for several requests keeps the log it has read and reads only what is new, so an edit costs the same however long the log is. A log that
+/// no longer continues what was read, or a write that failed, makes it read the log afresh. The log's name is settled at its first request.
 class DocumentEditor
 {
 public:
-    explicit DocumentEditor(EditorOptions options) : options_(std::move(options)) {}
+    explicit DocumentEditor(EditorOptions options);
+    DocumentEditor(DocumentEditor&&) noexcept;
+    DocumentEditor& operator=(DocumentEditor&&) noexcept;
+    ~DocumentEditor();
 
     /// What a confirmation of `asked` is bound to: this repository and log, as well as who asks and what.
     [[nodiscard]] CommandAsked bound(const std::string& session, const std::string& requestId, const std::string& digest) const;
@@ -60,13 +68,19 @@ public:
     void beforeWrite(std::function<void()> seam) { beforeWrite_ = std::move(seam); }
 
 private:
+    struct Opened;   ///< the open log, the store of its events and the working tree's reader
     [[nodiscard]] Instant now() const;
+    /// The log, opened if it is not; `write` when a writer id must exist. What it holds is brought up to date by `catchUp`.
+    [[nodiscard]] std::expected<Opened*, std::string> openLog(bool write);
+    /// Reads what the log holds and has not been read; with the writer's lock held, that is everything.
+    [[nodiscard]] std::expected<void, std::string> catchUp();
     /// Makes the writes of this log and actor that were recorded and never made, of files nothing has touched since. Returns their paths.
     [[nodiscard]] std::vector<std::string> recover(const std::string& root, const std::string& journals, const std::string& log,
                                                    const CommandReceiptsState& done) const;
 
     EditorOptions options_;
     std::function<void()> beforeWrite_;
+    std::unique_ptr<Opened> opened_;
 };
 
 }  // namespace sub0canvas::app

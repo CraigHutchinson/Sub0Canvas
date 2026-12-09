@@ -34,6 +34,13 @@ using StreamCursor = std::map<WriterId, std::uint64_t>;
 /// Where each stream of a store ends: ref name to commit id. The contents at given tips never change, so tips are a cut of one store.
 using RefTips = std::map<std::string, std::string>;
 
+/// The last commit a `GitRefLog` wrote: the ref, the commit it moved from (empty: the ref was made), the commit, and the records its stream then holds.
+struct Appended
+{
+    std::string ref, parent, commit;
+    std::uint64_t records = 0;
+};
+
 class GitRefLog
 {
 public:
@@ -46,6 +53,9 @@ public:
     /// read) writes none of the batch, then or later; read again and stamp again before retrying (L7). An empty batch changes nothing (L1).
     [[nodiscard]] std::expected<void, std::string> append(const WriterId& writer, std::span<const Event> batch,
                                                           const std::set<std::string>& blobs = {});
+
+    /// What the last `append` of a batch wrote; all empty before one.
+    [[nodiscard]] const Appended& appended() const { return appended_; }
 
     /// The store's tips now.
     [[nodiscard]] std::expected<RefTips, std::string> tips() const;
@@ -65,6 +75,7 @@ public:
 private:
     std::string repo_, prefix_, meta_;
     std::function<void()> beforeSwap_;
+    Appended appended_;   ///< also: while the ref is still at this commit, the next batch's position is known without reading it
 };
 
 }  // namespace sub0canvas::app

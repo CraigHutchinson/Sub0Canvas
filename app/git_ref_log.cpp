@@ -196,7 +196,10 @@ std::expected<void, std::string> GitRefLog::append(const WriterId& writer, std::
     if (!now) return std::unexpected(now.error());
     std::string parent;
     std::uint64_t first = 0;
-    if (const auto it = now->find(ref); it != now->end()) {
+    if (const auto it = now->find(ref); it != now->end() && it->second == appended_.commit && appended_.ref == ref) {
+        parent = it->second;   // as this left it, and a commit never changes
+        first = appended_.records;
+    } else if (it != now->end()) {
         parent = it->second;
         const auto held = catFiles(repo_, {parent + ":segment.json", parent + ":records.ndjson"});
         if (!held) return std::unexpected(held.error());
@@ -240,6 +243,7 @@ std::expected<void, std::string> GitRefLog::append(const WriterId& writer, std::
     const std::string expected = parent.empty() ? std::string(commit->size(), '0') : parent;
     if (!runGit(repo_, {"update-ref", ref, *commit, expected}))
         return std::unexpected(std::format("refused: {} moved while this batch was written: read again and retry", ref));
+    appended_ = {ref, parent, *commit, first + batch.size()};
     return {};
 }
 
