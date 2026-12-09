@@ -165,6 +165,25 @@ int main()
         CHECK(!index.unplaced(second));
         CHECK(std::ranges::any_of(index.events(), [&](const BlockEvent& e) { return e.id == second && e.carry == Carry::retired && e.turn == 3; }));
     }
+    {   // S10: an id a change of reader left unplaced comes back only in its own file, never to a block of another file with the same declaration
+        BlockIndex index(testRegistry(false));
+        index.update("a.fixture", "first()\nsecond()\n");
+        const std::string second = index.blocks("a.fixture").at(1)->id;
+        index.setLanguages(testRegistry(true));
+        index.setTurn(2);
+        index.update("a.fixture", "first()\nsecond()\n");
+        CHECK(index.unplaced(second));
+        index.setLanguages(testRegistry(false));
+        index.setTurn(3);
+        index.update("b.fixture", "first()\nsecond()\n");
+        CHECK_EQ(index.blocks("b.fixture").size(), std::size_t{2});
+        CHECK(index.blocks("b.fixture").at(1)->id != second);
+        CHECK(index.unplaced(second));
+        // In its own file it does come back.
+        index.setTurn(4);
+        index.update("a.fixture", "first()\nsecond()\n");
+        CHECK(index.resolve(second) && !index.unplaced(second));
+    }
     CorpusSpec spec;
     spec.seed = 5;
     spec.targetLines = 8'000;
