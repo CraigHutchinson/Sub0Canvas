@@ -41,6 +41,25 @@ inline std::string_view kindOf(TSNode node)
     return ts_node_is_null(node) ? std::string_view{} : ts_node_type(node);
 }
 
+/// The first line of a declaration whose first node is `node`, which starts on line `first`, with the comment lines directly above it: a run of comments each
+/// on lines of its own and no blank line between them and the declaration (R-BLK-6, DECISIONS.md section 9). A comment that ends a line of earlier code is that code's.
+inline int withDocComments(TSNode node, int first, const std::vector<std::string_view>& lines)
+{
+    for (auto previous = ts_node_prev_sibling(node); !ts_node_is_null(previous); previous = ts_node_prev_sibling(previous)) {
+        if (!kindOf(previous).contains("comment")) break;
+        const auto begin = ts_node_start_point(previous);
+        int to = lineOf(ts_node_end_point(previous));
+        const int from = lineOf(begin);
+        if (ts_node_end_point(previous).column == 0 && to > from) --to;   // a line comment some grammars end after its newline
+        if (to + 1 != first || static_cast<std::size_t>(from) > lines.size()) break;
+        const auto written = lines[static_cast<std::size_t>(from - 1)];
+        if (written.substr(0, begin.column).find_first_not_of(" \t") != std::string_view::npos) break;
+        if (written.contains("#region") || written.contains("#endregion") || written.contains("# region") || written.contains("# endregion")) break;   // a marker is no doc comment
+        first = from;
+    }
+    return first;
+}
+
 inline std::string_view sourceOf(TSNode node, std::string_view text)
 {
     if (ts_node_is_null(node)) return {};

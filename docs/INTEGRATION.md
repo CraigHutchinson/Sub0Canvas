@@ -129,6 +129,10 @@ v0.5.0 is a breaking tag for Sub0Squad. This is what changed since v0.4.0; Sub0S
 
 ## Next release: edit and search performance (2026-12-09)
 
+* **Behaviour, breaking for stored spans:** a block's `first` now includes the comment lines directly above its declaration (S73, owner 2026-12-09). Ids, signatures
+  and bodies do not move. A change to such a comment is now an edit of its block (an `edited` event), where it was none. Recorded layers that hold spans differ
+  from a fresh run on the same text, so regenerate them (`mock_squad <scenarios> <mock> --update`), as Canvas's own did.
+
 * Additive: `BlockIndex::update(std::span<const FileUpdate>)` takes one change of several files and orders them so a moved block keeps its id. Use it
   instead of ordering single updates.
 * `SnapshotSpec::hunkCounts` is a `HunkCounts {total, outside, unshown}`, not a pair; `mapHunks` can be given the blocks that show spans. A turn's

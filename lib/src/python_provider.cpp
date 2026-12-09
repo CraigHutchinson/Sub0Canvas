@@ -279,6 +279,17 @@ void projectPython(TSParser* parser, const Tree& tree, std::string_view text, Ou
     if (!out.partial) collect(tree, text, 0, found);
     else if (text.size() <= kMaxRecovered) recover(parser, lines, 0, 0, found);
     else unreadable(tree, text, 0, found);
+    for (Declaration& d : found) {   // the comment lines directly above a definition and its decorators are part of it (R-BLK-6), a region marker is not
+        while (d.first > 1 && static_cast<std::size_t>(d.first) <= lines.size()) {
+            const auto above = lines[static_cast<std::size_t>(d.first - 2)];
+            const auto from = above.find_first_not_of(" \t");
+            if (from == above.npos || above[from] != '#') break;
+            const auto word = above.substr(from + 1).find_first_not_of(" \t");
+            if (word != above.npos && above.substr(from + 1 + word).starts_with("region")) break;
+            if (word != above.npos && above.substr(from + 1 + word).starts_with("endregion")) break;
+            --d.first;
+        }
+    }
     std::ranges::stable_sort(found, [](const Declaration& a, const Declaration& b) { return a.first != b.first ? a.first < b.first : a.last > b.last; });
 
     const bool targets = detail == OutlineDetail::foldTargets;

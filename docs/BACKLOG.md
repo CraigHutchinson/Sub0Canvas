@@ -5,7 +5,7 @@ Status: living. One ordered list of what is left; an item that is done leaves th
 [REQUIREMENTS.md](REQUIREMENTS.md). Why each choice was made: [DECISIONS.md](DECISIONS.md).
 
 ```
- now      folding (F4 onward); doc comments inside blocks (block discovery P4)
+ now      folding (F4 onward)
  next     the viewer's front door (item 1), the agent review round with the owner
  parked   the squad's adoption (item 2)
  later    history and scale, widening
@@ -39,7 +39,7 @@ already in the findings table above (graph pixel bound, item identity name, `det
 | Reach the memory aim and bound what only grows | [block identity](clean/block-identity/plan.md) P3, P4 | a public `Block` change; capture and lifetime CL3 |
 | Pin the untested rules of block identity and block discovery | [identity](clean/block-identity/plan.md) P7, [discovery](clean/block-discovery/plan.md) P2 | none |
 | Prove the outliners: a conformance corpus per language, then linearity | [block discovery](clean/block-discovery/plan.md) P1, P3 | parked as documented gaps (owner, 2026-12-09) |
-| Doc comments inside the block by default, with a setting; the brief line in a folded one-line form; doc comments as a canvas layer; a setting for content-detected languages in snapshots (off by default) | [block discovery](clean/block-discovery/plan.md) P4, P12 | none (owner, 2026-12-09) |
+| A setting for doc comments in the block (inside is built); the brief line in a folded one-line form; doc comments as a canvas layer; a setting for content-detected languages in snapshots (off by default) | [block discovery](clean/block-discovery/plan.md) P4, P12 | none (owner, 2026-12-09) |
 | A budget for outlining, then caching and reading in pieces | [block discovery](clean/block-discovery/plan.md) P8, P9 | a stated budget |
 | Item numbers: check them or state the duty | [layer item](clean/layer-item/plan.md) P10 | **owner decision** |
 | Offer removing a refused source at once; bound what the page keeps | [provider seam](clean/provider-seam/plan.md) P1, P2 | a consumer that needs removal; a stated limit |

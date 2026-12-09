@@ -16,7 +16,6 @@ carry identity.
 
 ## Known issues
 
-* **Doc comments** fall outside a block's lines in every language; decorators and attributes are inside ([plan](plan.md) P4).
 * **Two grammar limits:** a one-line Kotlin type body reads as damaged, and `.mm` files are read without their C++ ([spec](spec.md) section 11).
 * **A snapshot chooses files by path**, so a language that only the content shows is not taken in by an identity setting (spec S54; P12).
 * **No size or time budget** is stated for outlining a file, and nothing is cached by content, so long histories read slowly (P8).

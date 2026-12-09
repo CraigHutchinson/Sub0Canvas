@@ -170,6 +170,7 @@ The `history` row of the "unusable" column is `[built: test/history.test.js ("bl
 * **S70** A row's `extension` is set only where the language is unknown: the text from the last dot of the file name, empty when the name has no dot or starts with it. [built: `test/coverage-cli.test.js` (`.zig`, `.lua`, no extension); a dotfile: built, no test]
 * **S71** Rows come in the order of their key and carry whole file counts, so the same files give the same report however they were read. [built: `test/coverage-cli.test.js` (`.lua` before `.zig`), `lib/tests/test_query.cpp`]
 * **S72** `sub0canvas coverage` prints one line per row and `N of M files are read by no tree-sitter grammar`; `--json` gives `{files, coverage}` with `files` the count of all the files of the scope, read or not, and `coverage` the rows as `{language, extension?, provider, support, files}`. A snapshot and a query carry the same rows. [built: `test/coverage-cli.test.js`, `lib/tests/test_query.cpp`; the viewers showing them: built, no test of its own]
+* **S73** The comment lines directly above a declaration (and its decorators or attributes) are part of its block: each on lines of its own, with no blank line between a comment and the next, and none ending a line of earlier code. A region marker is no doc comment. The span grows, so `first` moves up; the signature line, the body and every id keep their place. [built: `test_treesitter` (R-BLK-6 cases, including a trailing comment, a block comment of several lines, a blank line and a marker); the C, Java, C#, Kotlin, Swift, TypeScript, Rust and Python readers share one rule for the grammar languages, and Python reads it from lines]
 
 ## 11. Limits
 
@@ -199,7 +200,7 @@ Which rules meet each need of [REQUIREMENTS.md](../../REQUIREMENTS.md); `open` n
 | R-BLK-3 | S3, S39 |  |
 | R-BLK-4 | S4 |  |
 | R-BLK-5 | S5, S40 | a damaged Python file may read inside a later string |
-| R-BLK-6 | S26 | plan P4 |
+| R-BLK-6 | S26, S73 |  |
 | R-BLK-7 |  | plan P1 |
 | R-BLK-8 | S11 to S24 |  |
 | R-BLK-9 | S48 | plan P10 |
