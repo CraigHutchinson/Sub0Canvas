@@ -86,6 +86,30 @@ std::shared_ptr<const Languages> twinRegistry(bool newer)
     return registry;
 }
 
+/// One `dup` on line 1; the newer reader finds a second on line 3 as well.
+struct GrowOutliner final : OutlineProvider
+{
+    explicit GrowOutliner(bool newer) : newer(newer) {}
+    std::string name() const override { return newer ? "grow@2" : "grow@1"; }
+    Outline outline(std::string_view text) const override
+    {
+        const auto node = [](int line) { return OutlineNode{"function", "dup", "dup", line, line, line, line, line, {}, {}}; };
+        std::vector<OutlineNode> nodes;
+        if (text.starts_with("dup()")) nodes.push_back(node(1));
+        if (newer && text.starts_with("dup()\nx\ndup()")) nodes.push_back(node(3));
+        return {{}, name(), nodes};
+    }
+    bool newer;
+};
+
+std::shared_ptr<const Languages> growRegistry(bool newer)
+{
+    auto registry = std::make_shared<Languages>();
+    registry->detects("grow", {".grow"});
+    registry->add("grow", std::make_shared<GrowOutliner>(newer), 0);
+    return registry;
+}
+
 std::shared_ptr<const Languages> testRegistry(bool newer)
 {
     auto registry = std::make_shared<Languages>();
@@ -183,6 +207,22 @@ int main()
         index.setTurn(4);
         index.update("a.fixture", "first()\nsecond()\n");
         CHECK(index.resolve(second) && !index.unplaced(second));
+    }
+    {   // S10: after a change of reader a block looks for a retired id only in its own file, so a new block does not take the id of a same-looking block that left another file
+        BlockIndex index(growRegistry(false));
+        index.update("a.grow", "dup()\nx\ndup()\n");
+        CHECK_EQ(index.blocks("a.grow").size(), std::size_t{1});
+        index.update("b.grow", "dup()\n");
+        const std::string left = index.blocks("b.grow").at(0)->id;
+        index.setTurn(2);
+        index.update("b.grow", "x\n");
+        CHECK(!index.resolve(left));
+        index.setLanguages(growRegistry(true));
+        index.setTurn(3);
+        index.update("a.grow", "dup()\nx\ndup()\n");
+        CHECK_EQ(index.blocks("a.grow").size(), std::size_t{2});
+        CHECK(index.blocks("a.grow").at(1)->id != left);
+        CHECK(!index.resolve(left));
     }
     CorpusSpec spec;
     spec.seed = 5;
