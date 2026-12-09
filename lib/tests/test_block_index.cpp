@@ -5,6 +5,7 @@
 #include "bench/corpus.hpp"
 #include "sub0canvas/doc_layers.hpp"
 
+#include <array>
 #include <format>
 #include <algorithm>
 #include <cstdint>
@@ -107,6 +108,37 @@ std::shared_ptr<const Languages> growRegistry(bool newer)
     auto registry = std::make_shared<Languages>();
     registry->detects("grow", {".grow"});
     registry->add("grow", std::make_shared<GrowOutliner>(newer), 0);
+    return registry;
+}
+
+/// The whole text is one block: the second word of its first line names it, a first word `class` makes it a class and any other a function.
+struct SimOutliner final : OutlineProvider
+{
+    explicit SimOutliner(bool newer) : newer(newer) {}
+    std::string name() const override { return newer ? "sim@2" : "sim@1"; }
+    IdentityKinds identityKinds() const override
+    {
+        static constexpr std::array<std::string_view, 1> defaults{"function"}, optional{"class"};
+        return {defaults, optional};
+    }
+    Outline outline(std::string_view text) const override
+    {
+        if (text.empty()) return {{}, name(), {}};
+        const auto firstLine = text.substr(0, text.find('\n'));
+        const auto space = firstLine.find(' ');
+        const std::string kind = firstLine.starts_with("class") ? "class" : "function";
+        const std::string leaf(firstLine.substr(space + 1));
+        const int last = static_cast<int>(std::ranges::count(text, '\n'));
+        return {{}, name(), {OutlineNode{kind, leaf, leaf, 1, last, 1, 1, last, std::string(firstLine), {}}}};
+    }
+    bool newer;
+};
+
+std::shared_ptr<const Languages> simRegistry(bool newer)
+{
+    auto registry = std::make_shared<Languages>();
+    registry->detects("python", {".sim"});   // a language the policy knows, so that its kinds can be set
+    registry->add("python", std::make_shared<SimOutliner>(newer), 0);
     return registry;
 }
 
@@ -223,6 +255,46 @@ int main()
         CHECK_EQ(index.blocks("a.grow").size(), std::size_t{2});
         CHECK(index.blocks("a.grow").at(1)->id != left);
         CHECK(!index.resolve(left));
+    }
+    {   // S10 on the similarity path: after a change of reader a block of another name looks only in its own file, whatever body a retired block of another file had
+        const std::string body = "alpha beta gamma delta\nepsilon zeta eta theta\niota kappa lambda mu\nnu xi omicron pi\n";
+        BlockIndex index(simRegistry(false));
+        index.update("a.sim", "other\n");
+        index.update("b.sim", "func f\n" + body);
+        const std::string left = index.blocks("b.sim").at(0)->id;
+        index.setTurn(2);
+        index.update("b.sim", "");
+        CHECK(!index.resolve(left));
+        index.setLanguages(simRegistry(true));
+        index.setTurn(3);
+        index.update("a.sim", "func g\n" + body);
+        CHECK_EQ(index.blocks("a.sim").size(), std::size_t{1});
+        CHECK(index.blocks("a.sim").at(0)->id != left);
+        CHECK(!index.resolve(left));
+        // Control: with no change of reader the same body does bring the id back from another file.
+        BlockIndex plain(simRegistry(false));
+        plain.update("a.sim", "other\n");
+        plain.update("b.sim", "func f\n" + body);
+        const std::string moved = plain.blocks("b.sim").at(0)->id;
+        plain.setTurn(2);
+        plain.update("b.sim", "");
+        plain.setTurn(3);
+        plain.update("a.sim", "func g\n" + body);
+        CHECK_EQ(plain.blocks("a.sim").at(0)->id, moved);
+    }
+    {   // S10: an id an identity policy holds is never brought back by a similar body alone, in its file or another
+        const std::string body = "alpha beta gamma delta\nepsilon zeta eta theta\niota kappa lambda mu\nnu xi omicron pi\n";
+        BlockIndex index(simRegistry(false));
+        CHECK(index.setIdentityPolicy({{{"python", {"class", "function"}}}}).has_value());
+        index.update("a.sim", "class C\n" + body);
+        const std::string held = index.blocks("a.sim").at(0)->id;
+        CHECK(index.setIdentityPolicy({{{"python", {"function"}}}}).has_value());
+        CHECK(index.unplaced(held));
+        index.setTurn(2);
+        index.update("a.sim", "func g\n" + body);
+        CHECK(index.blocks("a.sim").at(0)->id != held);
+        index.update("b.sim", "func h\n" + body);
+        CHECK(index.blocks("b.sim").at(0)->id != held);
     }
     CorpusSpec spec;
     spec.seed = 5;

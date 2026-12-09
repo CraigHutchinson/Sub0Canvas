@@ -189,6 +189,34 @@ test('a separate C++ process reads native Git history from a pinned Sub0Canvas c
     }
 });
 
+test('review: a commit whose policy cannot be used keeps the policy before it, so an anchor names the same block (block discovery 7.2)', { skip }, () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sub0canvas-review-policy-'));
+    try {
+        const g = (...args) => assert.equal(git(dir, ['-c', 'user.name=t', '-c', 'user.email=t@example.test', '-c', 'commit.gpgsign=false', ...args]).status, 0, args.join(' '));
+        const write = (name, text) => { fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true }); fs.writeFileSync(path.join(dir, name), text); };
+        const commit = (message) => { g('add', '-A'); g('commit', '-qm', message); };
+        const anchored = (config) => {
+            // One repository per setting at its tip; a comment on the line inside the class, and the block the review gave it.
+            write('.sub0canvas/config.json', config);
+            commit('the setting');
+            const run = spawnSync(exe, ['review', 'comment', '--as', 'person/t', '--repo', dir, '--local', '--body', 'x', '--anchor', 'a.py:2'], { encoding: 'utf8' });
+            assert.equal(run.status, 0, run.stderr);
+            const list = spawnSync(exe, ['review', 'list', '--as', 'person/t', '--repo', dir], { encoding: 'utf8' });
+            return JSON.parse(list.stdout).items.at(-1).anchor.blockId;
+        };
+        g('init', '-q', '-b', 'main');
+        write('a.py', 'class C:\n    x = 1\n    def m(self):\n        return 1\n');
+        const withClasses = anchored(JSON.stringify({ identity: { python: ['class', 'function'] } }));
+        assert.ok(withClasses, 'with classes in the policy the line is in a block');
+        const kept = anchored('{ not json');
+        assert.equal(kept, withClasses, 'the unusable setting keeps the policy before it');
+        const defaults = anchored('{}');
+        assert.ok(defaults !== withClasses, 'a usable setting that names no classes does change the block');
+    } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
+});
+
 test('history: a commit whose policy cannot be used keeps the policy before it, and an unusable one at the asked revision fails (block discovery 7.2)', { skip }, () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sub0canvas-history-policy-'));
     try {
