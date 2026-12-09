@@ -51,7 +51,7 @@ hold up on codebases of billions of lines.
 * `lib/include/sub0canvas/*.hpp`, `lib/src/*.cpp`: the C++23 library, namespace `sub0canvas`. Pure: no I/O, no threads, no clock reads, no environment.
   `lib/src/*.hpp` are private, and `lib/internal/*.hpp` are shared with `app/` only. It is a set of modules, one target each ([docs/MODULES.md](docs/MODULES.md); the list is `cmake/modules.cmake`);
   `sub0canvas::sub0canvas`, what a consumer links, is all of them.
-* `treesitter/`: pinned private C sources for the tree-sitter outliners (Python, CMake, C and C++) in the blocks module, with their MIT notices.
+* `treesitter/`: pinned private C sources for the tree-sitter outliners in the blocks module (the grammars are the CPM pins in `treesitter/CMakeLists.txt`), with their MIT notices.
 * `protocol/`: `sub0canvas_protocol`, the transport-independent record and frame codec ([docs/NATIVE_PROTOCOL.md](docs/NATIVE_PROTOCOL.md); its own MIT `LICENSE`).
 * `lib/tests/`: C++ tests, one executable per area, those of `app/` included. Requirement tests go through `doc_driver.hpp` so they survive architectural change
   (TESTING.md). The helper is Sub0Platform's `sub0platform/testing/check.hpp`, fetched for the tests only.
@@ -166,7 +166,7 @@ assistant's local memory, a chat, a session card). When the owner gives a new st
   technical debt, fix it within the active scope or record the owning backlog item or brief for follow-up.
 * **Plans and reviews get a strong model** (owner, 2026-12-02): a new decision, requirement or aspect outside the plan is planned by an Opus agent, or written and
   then reviewed by one, before it is treated as settled. This is standing permission to start that agent.
-* **The one gate that may be skipped, for now:** the timing gate, as [RESUME.md](docs/RESUME.md) "Performance gate" says; never the others.
+* **The one gate that may be skipped, for now:** the timing gate, deferred as [TESTING.md](docs/TESTING.md#performance) says; never the others.
 * **The backbone is C++** (owner, 2026-12-03). Sub0Canvas and Sub0Squad are built as a C++ backbone: outlining, folding, edits and claims have one
   implementation, in C++. The Python viewer is wanted and stays, as a client of the C++ browse API; it implements none of the backbone.
 * **Keep terminal and agent actions direct** (owner, 2026-12-04). A local operation that takes ordinary arguments should be usable as a short command with readable text output.
@@ -228,7 +228,7 @@ assistant's local memory, a chat, a session card). When the owner gives a new st
 * **The name**: the project is **Sub0Canvas** in prose, docs, commit messages and URLs (`https://github.com/CraigHutchinson/Sub0Canvas.git`). Code and
   build identifiers stay lower-case: namespace `sub0canvas`, target `sub0canvas::sub0canvas`, headers `sub0canvas/*.hpp`, the CMake project name
   `sub0canvas`, `SUB0CANVAS_*` options, the npm package name. Do not rename those without the owner.
-* **Changes the squad consumes** go here first, are tagged, then reach Sub0Squad through a pull request there ([docs/INTEGRATION.md](docs/INTEGRATION.md)).
+* **Changes the squad consumes** go here first, then reach Sub0Squad: it follows `main` during development and a production release pins a tag ([docs/INTEGRATION.md](docs/INTEGRATION.md)).
 * **Sub0Squad integration is parked** (owner, 2026-12-07) until the major Sub0Canvas work is in place, so that neither side reworks or churns: "we prefer full and
   proper implementation". Do not open adoption work there. Sub0Squad builds from `main`, so list every breaking public change in INTEGRATION.md as it lands.
 * **A change updates its block.** Code or a contract owned by a captured block ([docs/clean/](docs/clean/README.md)) changes with that block's spec and known

@@ -83,10 +83,7 @@ exact lookup path and defer it until similarity results show where it would help
 * **One surface, the project as a flattened view** (owner, 2026-12-02, "now or later"): folder and file as fold targets, runs of untouched files as one line,
   path-qualified addresses with per-file line numbers, file summaries ([FOLDING.md](FOLDING.md) section 11, R-FOLD-15..21). Recommended later, as slice F8 after
   F4; what F0 to F3 must keep so it stays additive is its 11.8 (R-FOLD-21).
-  **The root is the missing piece** (owner, 2026-12-09). The viewer's whole-project view is a presentation toggle, not this: `foldedProject` and `rawScopes`
-  in `src/view.js` fold the files the turn has read so far, at one global level, at most 64 files and 700 KiB per request, with no folder rows, summaries,
-  runs or per-region level choice. The fold engine has no folder, file or run target and no root on a request, so nothing can anchor a folded canvas at the
-  project, a folder or a file. The root ([FOLDING.md](FOLDING.md) 11.2a) makes any of the three the anchor, with per-region levels. The owner's example: an
+  **The root** (owner, 2026-12-09). The root ([FOLDING.md](FOLDING.md) 11.2a) makes any of the three the anchor, with per-region levels. The owner's example: an
   agent working on one module asks for the whole project with several core modules unfolded to declarations (no function bodies) and everything else folded
   to names, any file unfoldable. Order: (1) the library slice, **built** (folder, file and run targets, path-qualified addresses, tree order, the root on
   `sub0canvas fold --request`; 11.2 to 11.5); (2) the viewer's Canvas-mode root, **a proof of concept is built** (the same request behind the Canvas presentation; `foldedProject` and its caps are gone; [VIEWER.md](VIEWER.md#canvas-or-raw)); left: the server reading the repository itself so the page sends no listing or texts (provider-seam P6), a root in a view definition, expanding a run, a per-declaration level control (a level menu on fold rows, reusing `setRootLevel`), a viewer test over a real repository (the model is tested over the real tool; the page is tested over a fake), saying when the 64-setting cap drops the oldest of the reader's levels; (3) summaries (11.7) and the picker's tree-distance key (11.6).
@@ -238,6 +235,22 @@ own piece of work, none waiting for the owner unless it says so:
 * `/outline` stays while the [Wasm delivery comparison](NATIVE_PROTOCOL.md) is open; its only clients are `wasm/browser.mjs` and its test.
 * **Not measured** (owner's machine only): first paint and per-action p95 on the private monorepo, CLI and libgit2 arms (item 11). Each browse operation
   took about 250 ms there and opening a file is two.
+
+## Documentation passes
+
+The open tasks of [issue 112](https://github.com/CraigHutchinson/Sub0Canvas/issues/112) (accuracy and gaps) and
+[issue 113](https://github.com/CraigHutchinson/Sub0Canvas/issues/113) (compaction and findability); each issue holds the evidence and the task text.
+
+* **Any time:** D7 to D10 (status lines and dates, the agent summary's API map, status in a brief), C2 and C3 (one home for the root account; the numbering of
+  the list below), C5, C7, G1 (a CLI reference), G5 to G8 (issue 5's panel contract, issue 17's receiving work, a per-header API map, a changelog), P2-A6 (a
+  documentation index).
+* **Compaction, one change each:** C1 and P2-A3 (INTEGRATION's release sections), C4, P2-A2 (the ledgered retirements), P2-A4 before the folding capture,
+  P2-A5.
+* **The clean-room workflow:** P2-B2 to P2-B6, and the rest of P2-B1 (block-discovery's `spec.md` and `consumer.md` are over budget, held as exceptions in
+  `test/docs.test.js`).
+* **Owner decision:** P2-C1 (the end shape of the top-level documents), which the other P2-C tasks follow.
+* **Not checked:** the README's prerequisites table on a clean Linux machine and a clean Windows one, the `PATH` and old-compiler failures included. No CMake
+  code checks the GCC 14 floor.
 
 ## Ordered list
 
