@@ -49,8 +49,8 @@ The extension table is `kBuiltinExtensions` in `lib/src/blocks.cpp`; section 5 l
 
 * **S19** A provider reports regions as byte ranges and the word the source uses (a `type` or `lang` attribute, a fence's info string). Several ranges make one region when the container interrupts it. [built: T1]
 * **S20** A region's language comes from its word (an alias, else read as an extension) and its content, by the rules of section 3. Where script is expected, the body is `json` only if all of it parses as JSON. An unknown media type is left unread. [built: T1]
-* **S21** A region's nodes are placed inside the node that holds it, with the outer file's lines. [built: T1] A node that would overlap a sibling is dropped. [built, no test]
-* **S22** Regions nest to three levels. [built, no test]
+* **S21** A region's nodes are placed inside the node that holds it, with the outer file's lines. [built: T1] A node that would overlap a sibling is dropped. [built: `test_treesitter` (two scripts sharing a line)]
+* **S22** Regions nest to three levels. [built: `test_treesitter` (fences nested three and four deep)]
 * **S23** A provider says whether a region's nodes are blocks. HTML scripts and styles are; Markdown fences and front matter are fold targets only. [built: T1]
 * **S24** The outline's provider name appends the readers of its identity-carrying regions, so a change in any of them is visible: `notebook@1+treesitter-cpp@2+treesitter-python@4`. [built: T1]
 
@@ -82,7 +82,7 @@ Every built-in provider is a Tree-sitter grammar. [built: T1, T2] "Blocks" is wh
 * **S28 C and C++.** A definition is named by its declarator and its enclosing scopes (`io::Reader::Reader`); template arguments are left out of scopes. An assigned lambda is a block; `TEST(Suite,Name)` is named by the whole call. Export macros before a class or a declarator, and directives the grammar cannot place, are read past. Definitions in both branches of a conditional are separate blocks. [built: T2]
 * **S29 C and C++ damage.** `partial` is reported only where an error can change which blocks exist or end: a missing or stray brace, or damage in a definition's header. An error inside a body leaves the outline complete. [built: T2]
 * **S30 JavaScript family.** A function takes its name from the variable, property or assignment holding it; a callback of a call that opens with a string is named `test(adds)`. [built: T2, T3]
-* **S31 Declared languages** (Go, Rust, Java, C#, Kotlin, Swift, Objective-C). Only a function with a body is a block; types, members and bodiless declarations are fold targets. A Go receiver and a Rust `impl` qualify the name; an Objective-C method is named by its selector. C# namespaces qualify a name; Java and Kotlin packages do not. A property with accessor bodies is a fold target. [built: T2, except accessor bodies: built, no test]
+* **S31 Declared languages** (Go, Rust, Java, C#, Kotlin, Swift, Objective-C). Only a function with a body is a block; types, members and bodiless declarations are fold targets. A Go receiver and a Rust `impl` qualify the name; an Objective-C method is named by its selector. C# namespaces qualify a name; Java and Kotlin packages do not. A property with accessor bodies is a fold target. [built: T2; accessor bodies: `test_treesitter` (no line of code implements it: a property has no body of the kind a block needs, so the test shows the outcome, and removing a mapping cannot fail it)]
 * **S32 CMake.** Function and macro definitions are blocks. Commands over three lines or more, and control blocks, are fold targets (`add_library(core)`, `CPMAddPackage(Name)`). [built: T2, T3]
 * **S33 Shells.** Functions (and PowerShell class methods) are blocks; control blocks of three lines or more only fold. [built: T2]
 * **S34 Data.** JSON, YAML, TOML and XML give fold targets for what spans more than one line under a name. A YAML list item takes its `name` or `id`; an XML element below the root takes `id` or `name`, else its tag. [built: T2]
@@ -133,7 +133,7 @@ Which nodes carry identity is **one setting of the document**, never a caller's 
 * **S51** `snapshot` follows the setting of each commit. [built: T7]
 * **S52** A replay follows the setting each commit wrote, though no commit of the asked paths changed with it. [built: T5, T6]
 * **S53** A browse session follows the setting of what it shows. [built: T5]
-* **S54** A file with no blocks by default is read into a snapshot only when the policy takes its language in. [built: T7] A snapshot chooses its files by path, so a language only the content shows is not taken in; a scoped history read also recognises it from the text. [built, no test]
+* **S54** A file with no blocks by default is read into a snapshot only when the policy takes its language in. [built: T7] A snapshot chooses its files by path, so a language only the content shows is not taken in; a scoped history read also recognises it from the text. [built: `test/snapshot.test.js` ("block discovery S54")]
 
 The `history` row of the "unusable" column is `[built: test/history.test.js ("block discovery 7.2")]`. `review` reads the policy through the same function (`followCommittedPolicy`), so the keep-the-one-before half is shown by that test too; its own run has no test of it. [built, no test of its own]
 
@@ -152,7 +152,7 @@ The `history` row of the "unusable" column is `[built: test/history.test.js ("bl
 
 * **S60** Declarations are functions and types with scoped name, signature, span and the first line of their doc comment or docstring, embedded languages included. A Rust `impl` and a Swift `extension` use a type rather than declare it. [built: T2, T8]
 * **S61** A use is each written occurrence in code, classed `call`, `reference`, `type` or `import`, with its qualifier and enclosing declaration. Comments and plain string text are not code; interpolations, macro bodies and HTML event handlers are. A declaration of the name is not a use. [built: T2, T8]
-* **S62** It errs towards reporting and never says which definition is meant. A qualified query matches the last part and drops only uses whose written `::` scope contradicts the rest. CMake and PowerShell names compare without case. A call made by a macro, a string, reflection or a function pointer is not seen, nor an operator applied as a symbol (`a + b` for `operator+`). [built: T2, T8; the operator symbol: built, no test]
+* **S62** It errs towards reporting and never says which definition is meant. A qualified query matches the last part and drops only uses whose written `::` scope contradicts the rest. CMake and PowerShell names compare without case. A call made by a macro, a string, reflection or a function pointer is not seen, nor an operator applied as a symbol (`a + b` for `operator+`). [built: T2, T8; the operator symbol: `test_treesitter` (an outcome of reading calls from the tree, with no code of its own)]
 * **S63** Where a file could hide a use (damage, no grammar, an unread region) the answer says so. [built: T2, T8]
 
 ## 9. Providers of a consumer
@@ -175,9 +175,9 @@ The `history` row of the "unusable" column is `[built: test/history.test.js ("bl
 | Python recovery | 256 KiB |
 | text the engine will parse | under 2 GiB; larger is `partial` |
 | fold-target parse retained per thread | one, texts to 256 KiB |
-| Kotlin type body | the grammar needs a line break before its `}`; `class C { val x = 1 }` reads as damaged [built, no test] |
-| `.mm` files | read by the Objective-C grammar, which does not read C++ [built, no test] |
-| XML open tag names | about 1 KB, past which the file is damaged and nothing folds (grammar limit) [built, no test] |
+| Kotlin type body | the grammar needs a line break before its `}`; `class C { val x = 1 }` reads as damaged [built: `test_treesitter` (section 11 limits)] |
+| `.mm` files | read by the Objective-C grammar, which does not read C++ [built: `test_treesitter` (section 11 limits)] |
+| XML open tag names | about 1 KB, past which the file is damaged and nothing folds (grammar limit) [built: `test_treesitter` (section 11 limits)] |
 
 ## 12. Not provided
 

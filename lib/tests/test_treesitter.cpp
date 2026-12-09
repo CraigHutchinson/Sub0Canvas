@@ -588,7 +588,16 @@ def route(path):
             CHECK_EQ(regions, std::string("yes;"));
             CHECK(!outline.markerPartial);
         }
-        {   // S42: a marker inside a block is left to the block: it makes no region, and an unpaired one there is not a fault of the file
+        {   // Section 11, grammar limits: each is a text the grammar reads as damaged, and the outline says so rather than guessing
+        const auto partial = [](const char* path, const std::string& text) { return defaultLanguages().outline(path, text, OutlineDetail::blocks).partial; };
+        CHECK(partial("a.kt", "class C { val x = 1 }\n"));        // a Kotlin type body needs a line break before its `}`
+        CHECK(!partial("a.kt", "class C {\n    val x = 1\n}\n"));
+        CHECK(partial("a.mm", "template <class T> struct S { void f() {} };\n"));   // `.mm` is read by the Objective-C grammar, which does not read C++
+        CHECK(!partial("a.mm", "@interface A\n- (void)f;\n@end\n"));
+        CHECK(partial("a.xml", "<" + std::string(2000, 'a') + ">\n</" + std::string(2000, 'a') + ">\n"));   // an open tag name past about 1 KB
+        CHECK(!partial("a.xml", "<ab>\n</ab>\n"));
+    }
+    {   // S42: a marker inside a block is left to the block: it makes no region, and an unpaired one there is not a fault of the file
             const std::string text = "void f()\n{\n    //#region inside\n    g();\n    //#endregion\n    //#region never closed\n}\n";
             const auto outline = nestInMarkerRegions(defaultLanguages().outline("a.cpp", text), text, "a.cpp");
             CHECK_EQ(outline.nodes.size(), std::size_t{1});
@@ -619,6 +628,43 @@ def route(path):
         CHECK_EQ(uses("CMakeLists.txt", "function(add_thing)\nendfunction()\nADD_THING(x)\n", "add_thing"), std::string("3 call;"));
         CHECK_EQ(uses("a.html", "<p>run</p>\n<script>\n  run();\n</script>\n", "run"), std::string("3 call;"));
         // "None found" is honest: what could not be read is said, and only when the name is written there.
+        {   // S22: regions nest to three levels (a fence in a fence in a fence); a fourth is left as text, and a node keeps the outer file's lines
+            const auto names = [](const std::string& text) {
+                std::string out;
+                const auto walk = [&](const auto& self, const std::vector<OutlineNode>& nodes) -> void {
+                    for (const auto& n : nodes) { out += n.name + " " + std::to_string(n.first) + "-" + std::to_string(n.last) + ";"; self(self, n.children); }
+                };
+                walk(walk, defaultLanguages().outline("a.md", text, OutlineDetail::foldTargets).nodes);
+                return out;
+            };
+            CHECK_EQ(names("```go\nfunc A() {}\n```\n"), std::string("code 1-3;A 2-2;"));
+            CHECK_EQ(names("`````md\n````md\n```go\nfunc A() {}\n```\n````\n`````\n"), std::string("code 1-7;code 2-6;code 3-5;A 4-4;"));
+            CHECK_EQ(names("``````md\n`````md\n````md\n```go\nfunc A() {}\n```\n````\n`````\n``````\n"), std::string("code 1-9;code 2-8;code 3-7;code 4-6;"));
+        }
+        {   // S21: a node that would overlap a sibling is dropped (the second script starts on the line where the first ends, so neither it nor its function is placed)
+            std::string out;
+            const auto walk = [&](const auto& self, const std::vector<OutlineNode>& nodes) -> void {
+                for (const auto& n : nodes) { out += n.name + " " + std::to_string(n.first) + "-" + std::to_string(n.last) + ";"; self(self, n.children); }
+            };
+            walk(walk, defaultLanguages().outline("a.html", "<script>function a() {\n}</script><script>function b() {\n}</script>\n", OutlineDetail::foldTargets).nodes);
+            CHECK_EQ(out, std::string("script 1-2;a 1-2;"));
+        }
+        {   // S62: an operator applied as a symbol is not a use of `operator+`; a call that names it is
+            const std::string applied = "struct W { W operator+(const W&) const { return *this; } };\nvoid g(W a, W b) { a + b; }\n";
+            CHECK(usesOf("a.cpp", applied, "operator+").sites.empty());
+            const std::string named = "struct W { W operator+(const W&) const { return *this; } };\nvoid g(W a, W b) { a.operator+(b); }\n";
+            CHECK_EQ(usesOf("a.cpp", named, "operator+").sites.size(), std::size_t{1});
+        }
+        {   // S31: a property with accessor bodies is a fold target, never a block, and its accessors are none
+            const std::string cs = "class C {\n    int P { get { return 1; } set { } }\n    void F() {\n    }\n}\n";
+            const auto blocks = defaultLanguages().outline("a.cs", cs, OutlineDetail::blocks).nodes;
+            CHECK_EQ(blocks.size(), std::size_t{1});
+            CHECK(blocks.at(0).name.ends_with("F"));
+            std::string targets;
+            for (const auto& n : defaultLanguages().outline("a.cs", cs, OutlineDetail::foldTargets).nodes)
+                for (const auto& child : n.children) targets += child.kind + "/" + child.name + ";";
+            CHECK(targets.contains("declaration/P;"));
+        }
         CHECK(!usesOf("a.zig", "run();\n", "run").unread.empty());
         CHECK(usesOf("a.zig", "go();\n", "run").unread.empty());
         CHECK(!usesOf("a.cpp", "void f() { run( \n", "run").unread.empty());
