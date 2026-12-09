@@ -106,15 +106,15 @@ Which nodes carry identity is **one setting of the document**, never a caller's 
 
 ### 7.1 The configuration file
 
-* **S43** The setting is `identity` in the committed `.sub0canvas/config.json`: per language, a list of kinds, or an object with `kinds`, `depth` or both. [built: T4, T7]
+* **S43** The setting is `identity` in the committed `.sub0canvas/config.json`: per language, a list of kinds, or an object with `kinds`, `depth`, `docComments` or any of them. [built: T4, T7]
 
 ```json
-{"identity": {"python": ["class", "function"], "yaml": {"kinds": ["property"], "depth": 2}}}
+{"identity": {"python": ["class", "function"], "yaml": {"kinds": ["property"], "depth": 2}, "rust": {"docComments": "outside"}}}
 ```
 
 * **S44** A language not named keeps its defaults. An empty list gives its files no identities. [built: T1, T4]
 * **S45** `depth` is at least 1; without it there is no limit. A node's level is one more than the named nodes around it whose kinds the provider offers, carried or not, so choosing kinds does not move a level. An embedded region counts from its own start. [built: T4, except the region count: built, no test]
-* **S46** Refused, naming the fault: a language that declares no kinds, a kind its provider does not offer, a depth below 1, an unknown member of the object form, a value of the wrong type. [built: T1, T4]
+* **S46** Refused, naming the fault: a language that declares no kinds, a kind its provider does not offer, a depth below 1, a `docComments` that is not `inside` or `outside`, an unknown member of the object form, a value of the wrong type. [built: T1, T4]
 * **S47** A blank file holds no settings. Other text that is not a JSON object is an error, never "no policy". [built: T7 for the error; the blank case: `test_browse_query` (blank and non-object texts)]
 * **S48** A data node carried by a policy is named by its path (`jobs/build`). [built: T1]
 * **S49** A region is read under the policy of its own language. [built: T1, T4]
@@ -144,7 +144,7 @@ The `history` row of the "unusable" column is `[built: test/history.test.js ("bl
 * **S57** A block the new setting drops is **held unplaced**, not retired: its items are not orphaned, and a viewer shows them at their line. [built: T4, T7]
 * **S58** A held id returns only for its own declaration, in file order among identical ones, never for a similar body. It is retired once that declaration is no longer written in its file; written elsewhere, it comes back when the kind is carried again. [built: T4]
 * **S58a** A block that an edit, not a change of setting, moves below the depth limit is retired, as a removed one is. [built: T4]
-* **S59** A change is reported per file as a reconciliation with `identityFrom`, `identityTo`, and `identityDepthFrom`, `identityDepthTo` when a limit changed. `index.identity` and `index.identityDepth` appear in a snapshot only when set. [built: T4, T7; the two index fields' absence: built, no test]
+* **S59** A change is reported per file as a reconciliation with `identityFrom`, `identityTo`, and `identityDepthFrom`, `identityDepthTo` when a limit changed, and `identityDocComments` (the language and `inside` or `outside`) when that setting changed. `index.identity`, `index.identityDepth` and `index.identityDocComments` (the languages set to `outside`) appear in a snapshot only when set. [built: T4, T7; the two index fields' absence: built, no test]
 
 ## 8. Declared and used names
 
@@ -170,7 +170,7 @@ The `history` row of the "unusable" column is `[built: test/history.test.js ("bl
 * **S70** A row's `extension` is set only where the language is unknown: the text from the last dot of the file name, empty when the name has no dot or starts with it. [built: `test/coverage-cli.test.js` (`.zig`, `.lua`, no extension); a dotfile: built, no test]
 * **S71** Rows come in the order of their key and carry whole file counts, so the same files give the same report however they were read. [built: `test/coverage-cli.test.js` (`.lua` before `.zig`), `lib/tests/test_query.cpp`]
 * **S72** `sub0canvas coverage` prints one line per row and `N of M files are read by no tree-sitter grammar`; `--json` gives `{files, coverage}` with `files` the count of all the files of the scope, read or not, and `coverage` the rows as `{language, extension?, provider, support, files}`. A snapshot and a query carry the same rows. [built: `test/coverage-cli.test.js`, `lib/tests/test_query.cpp`; the viewers showing them: built, no test of its own]
-* **S73** The comment lines directly above a declaration (and its decorators or attributes) are part of its block: each on lines of its own, with no blank line between a comment and the next, and none ending a line of earlier code. A region marker is no doc comment. The span grows, so `first` moves up; the signature line, the body and every id keep their place. [built: `test_treesitter` (R-BLK-6 cases, including a trailing comment, a block comment of several lines, a blank line and a marker); the C, Java, C#, Kotlin, Swift, TypeScript, Rust and Python readers share one rule for the grammar languages, and Python reads it from lines]
+* **S73** The comment lines directly above a declaration (and its decorators or attributes) are part of its block: each on lines of its own, with no blank line between a comment and the next, and none ending a line of earlier code. A region marker is no doc comment. The span grows, so `first` moves up; the signature line, the body and every id keep their place. [built: `test_treesitter` (R-BLK-6 cases, including a trailing comment, a block comment of several lines, a blank line and a marker); the C, Java, C#, Kotlin, Swift, TypeScript, Rust and Python readers share one rule for the grammar languages, and Python reads it from lines] `docComments: outside` for a language (`identity.<language>.docComments`, default `inside`) leaves those comment lines out of its spans: `first` is the first line of an attribute or decorator, else the signature; decorators stay inside, and only comments that start their own lines move, so a comment on the signature's line stays. The setting moves spans and never an id, and a change of it is a change of policy with a reconciliation (S59). [built: `test_treesitter` (the outside cases per language and a language not named), `test_block_index` (read, written back, a change of policy keeps ids), `test/snapshot.test.js` ("block discovery S73")]
 
 ## 11. Limits
 

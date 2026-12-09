@@ -128,6 +128,7 @@ struct OutlinerReconciliation
     std::vector<std::string> carried, added, unplaced;
     /// The identity kinds of the languages whose kinds changed (empty when only the reader did).
     std::map<std::string, std::vector<std::string>> identityFrom{}, identityTo{};
+    std::map<std::string, std::string> docCommentsTo{};   ///< `inside` or `outside`, for the languages whose setting for the comments above a declaration changed
     std::map<std::string, std::uint32_t> depthFrom{}, depthTo{};   ///< the depth limits of those languages, where they had or have one
 };
 

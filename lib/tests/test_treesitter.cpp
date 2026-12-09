@@ -668,6 +668,41 @@ def route(path):
                 CHECK_EQ(out, std::string(expect));
             }
         }
+        {   // S73 set to outside (plan P4): the comments above a declaration leave its span, an attribute stays, and a language the setting does not name keeps them
+            struct Case { const char *path, *text, *expect; };
+            const Case cases[] = {
+                {"a.cpp", "int g() { return 0; }\n\n/// Doc.\n[[nodiscard]]\nint f()\n{\n    return 1;\n}\n", "g 1-1;f 4-8;"},
+                {"a.java", "class A {\n    /** Doc. */\n    @Override\n    public String toString() {\n        return \"\";\n    }\n}\n", "toString 3-6;"},
+                {"a.cpp", "int g() { return 0; }\n/* a\n   b */\nint f()\n{\n}\n", "g 1-1;f 4-6;"},
+                {"a.cpp", "/* c */ int f()\n{\n}\n", "f 1-3;"},   // a comment that shares the signature's line is not moved past
+                {"a.cpp", "/* a\n   b */ int f()\n{\n}\n", "f 2-4;"},   // a block comment that ends on the signature's line leaves that line to the block
+                {"a.rs", "fn z() {}\n\n/// Doc.\n/// More.\nfn a() {\n}\n", "z 1-1;a 5-6;"},
+                {"a.ts", "class A {\n  /** Doc. */\n  m() {\n  }\n}\n", "m 3-4;"},
+                {"a.py", "def z():\n    pass\n\n# note\n@dec\ndef f():\n    pass\n", "z 1-2;f 5-7;"},
+            };
+            for (const auto& [path, text, expect] : cases) {
+                const std::string language(defaultLanguages().detect(path));
+                IdentityPolicy outside;
+                outside.docCommentsOutside.insert(language);
+                std::string out;
+                const auto walk = [&](const auto& self, const std::vector<OutlineNode>& nodes) -> void {
+                    for (const auto& n : nodes) { out += n.name + " " + std::to_string(n.first) + "-" + std::to_string(n.last) + ";"; self(self, n.children); }
+                };
+                walk(walk, defaultLanguages().identityOutline(path, text, outside).nodes);
+                CHECK_EQ(out, std::string(expect));
+                IdentityPolicy other;   // another language's setting leaves this one's comments inside
+                other.docCommentsOutside.insert(language == "rust" ? "go" : "rust");
+                out.clear();
+                walk(walk, defaultLanguages().identityOutline(path, text, other).nodes);
+                std::string inside;
+                const auto walkInside = [&](const auto& self, const std::vector<OutlineNode>& nodes) -> void {
+                    for (const auto& n : nodes) { inside += n.name + " " + std::to_string(n.first) + "-" + std::to_string(n.last) + ";"; self(self, n.children); }
+                };
+                walkInside(walkInside, defaultLanguages().identityOutline(path, text, {}).nodes);
+                CHECK_EQ(out, inside);
+            }
+            CHECK(!defaultLanguages().validate(IdentityPolicy{{}, {}, {"nolanguage"}}).has_value());
+        }
         {   // S21: a node that would overlap a sibling is dropped (the second script starts on the line where the first ends, so neither it nor its function is placed)
             std::string out;
             const auto walk = [&](const auto& self, const std::vector<OutlineNode>& nodes) -> void {

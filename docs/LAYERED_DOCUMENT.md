@@ -186,7 +186,7 @@ There are two audiences, and they get two formats:
 `index.outliners` maps each language to the sorted provider versions in use. `index.reconciliations` reports the carried, added and unplaced block
 IDs for each file reindexed under a different provider or identity policy (then with `identityFrom` and `identityTo`, kinds by language). The migration
 rules are in [block identity spec](clean/block-identity/spec.md#4-a-change-of-reader-or-of-setting). `index.identity` maps each language to the kinds that
-carry identity (with `index.identityDepth` for the languages whose depth is limited), and is present only when the document sets a policy ([block discovery](clean/block-discovery/spec.md#7-identity-policy)).
+carry identity (with `index.identityDepth` for the languages whose depth is limited and `index.identityDocComments` for those whose doc comments are outside their spans), and is present only when the document sets a policy ([block discovery](clean/block-discovery/spec.md#7-identity-policy)).
 
 A file that no tree-sitter grammar reads says so in its `files` entry (`"support":"legacy"` for a hand-written reader, `"none"` for no reader), and
 `index.coverage` counts those files: `[{language, extension?, provider, support, files}]`, sorted, with `extension` only when the language is unknown.

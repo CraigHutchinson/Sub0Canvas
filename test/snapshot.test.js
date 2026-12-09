@@ -384,6 +384,39 @@ test('a commit gives the same block ids however the replay reaches it', { skip: 
     }
 });
 
+test('a setting puts the comments above a declaration outside its block, and a snapshot then holds the spans without them (block discovery S73)', { skip: !exe && 'sub0canvas is not built' }, () => {
+    const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'sub0canvas-s73-'));
+    try {
+        const g = (...args) => assert.equal(spawnSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@example.test', '-c', 'commit.gpgsign=false', ...args]).status, 0, args.join(' '));
+        const setting = (value) => fs.writeFileSync(path.join(dir, '.sub0canvas', 'config.json'), JSON.stringify({ identity: { python: { docComments: value } } }));
+        g('init', '-q', '-b', 'main');
+        fs.mkdirSync(path.join(dir, '.sub0canvas'));
+        fs.writeFileSync(path.join(dir, 'a.py'), '# note\ndef f():\n    return 1\n');
+        const first = () => {
+            const run = spawnSync(exe, ['snapshot', '--repo', dir, '--', '.'], { encoding: 'utf8' });
+            assert.equal(run.status, 0, run.stderr);
+            return M.loadEntries(JSON.parse(run.stdout)).docs[0].turns.at(-1).blocks.find((b) => b.name === 'f');
+        };
+        setting('inside');
+        g('add', '-A');
+        g('commit', '-qm', 'inside');
+        const inside = first();
+        assert.equal(inside.first, 1, 'inside is the default: the comment is part of the block');
+        setting('outside');
+        g('add', '-A');
+        g('commit', '-qm', 'outside');
+        const outside = first();
+        assert.equal(outside.first, 2, 'outside: the block starts at its signature');
+        assert.equal(outside.id, inside.id, 'the setting moves a span, never an id');
+        setting('sideways');
+        const bad = spawnSync(exe, ['snapshot', '--repo', dir, '--worktree', '--', '.'], { encoding: 'utf8' });
+        assert.equal(bad.status, 2);
+        assert.match(bad.stderr, /docComments/);
+    } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
+});
+
 test('a snapshot chooses its files by path; a scoped history read also recognises a language from the text (block discovery S54)', { skip: !exe && 'sub0canvas is not built' }, () => {
     const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'sub0canvas-s54-'));
     try {
