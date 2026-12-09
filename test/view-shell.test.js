@@ -82,6 +82,24 @@ class Element extends EventTarget {
         }
         return null;
     }
+    /** Every descendant a selector matches, in document order; a space between simple selectors means "inside". */
+    querySelectorAll(selector) {
+        const parts = selector.trim().split(/\s+/);
+        const found = [];
+        const walk = (node) => {
+            for (const child of node.childNodes) {
+                if (child.nodeType !== 1) continue;
+                if (child.matches(parts.at(-1))) {
+                    let up = child.parentNode, index = parts.length - 2;
+                    for (; index >= 0 && up; up = up.parentNode) if (up.nodeType === 1 && up.matches(parts[index])) --index;
+                    if (index < 0) found.push(child);
+                }
+                walk(child);
+            }
+        };
+        walk(this);
+        return found;
+    }
     matches(selector) {
         const [, tag, classes, attr, expected] =
             /^(\w+)?((?:\.[\w-]+)*)(?:\[([\w-]+)="([^"]*)"\])?$/.exec(selector);
@@ -1789,6 +1807,59 @@ test('a repository file folds through its source: a fold row opens it, a scope t
     await choose('select[aria-label="Folding level"]', '');
     assert.match(part('centre').textContent, /int add\(\)/);
     assert.equal(part('centre').querySelector('button.foldrow'), null);
+    viewer.destroy();
+});
+
+test('the raw canvas view swaps the pane to the text an agent reads, for a file and for the whole project', async () => {
+    const browser = loadViewer();
+    const copied = [];
+    browser.navigator = { clipboard: { writeText: (text) => copied.push(text) } };
+    const { host, part } = makeHost(browser);
+    const asked = [], folded = [];
+    const source = { ...repositorySource(asked), fold: async ({ path, level }) => {
+        folded.push([path, level]);
+        return { path, structure: { lines: 3, scopes: [] }, rows: [], rendered: '[' + level + '] ' + path };
+    } };
+    const viewer = browser.S0CanvasViewer.mount(host, { repository: source });
+    await viewer.settled();
+    part('centre').querySelector('button[title="copy.cpp"]').click();
+    await viewer.settled();
+    const press = async (selector) => { part('centre').querySelector(selector).click(); await viewer.settled(); };
+    const raw = () => [...part('centre').querySelectorAll('.rawfile')].map((section) => section.textContent);
+    assert.equal(part('centre').querySelector('.rawcanvas'), null, 'the canvas is the default presentation');
+    assert.ok(part('centre').querySelector('.line'));
+
+    // A file: the folded view's rendered text at the chosen level, in place of the rows.
+    await press('button[title="The canvas as text, as an agent reads it"]');
+    assert.deepEqual(raw(), ['[full] copy.cpp']);
+    assert.equal(part('centre').querySelector('.line'), null);
+    part('centre').querySelector('select[aria-label="Folding level"]').onchange({ currentTarget: { value: 'declarations' } });
+    await viewer.settled();
+    assert.deepEqual(raw(), ['[declarations] copy.cpp']);
+
+    // The whole project: every file the listing holds, those not read yet said so, and a bounded step reads on.
+    const scope = (label) => [...part('centre').querySelectorAll('.viewbar button')].find((b) => b.textContent === label);
+    scope('Whole project').click();
+    await viewer.settled();
+    assert.match(part('centre').textContent, /1 folders not listed/);
+    assert.match(part('centre').textContent, /copy\.cpp/);
+    for (let step = 0; step < 4 && /not (read yet|listed)/.test(part('centre').textContent); ++step) {
+        [...part('centre').querySelectorAll('button')].find((b) => b.textContent === 'Read more').click();
+        await viewer.settled();
+    }
+    const headings = [...part('centre').querySelectorAll('.rawhead')].map((h) => h.textContent);
+    assert.deepEqual(headings, ['copy.cpp', 'logo.bin', 'src/add.cpp', 'src/notes.txt']);
+    assert.match(part('centre').textContent, /Binary file/);
+    assert.match(part('centre').textContent, /\[declarations\] src\/add\.cpp/);
+
+    scope('Copy').click();
+    assert.equal(copied[0], '=== copy.cpp ===\n[declarations] copy.cpp\n\n=== src/add.cpp ===\n[declarations] src/add.cpp\n\n=== src/notes.txt ===\n[declarations] src/notes.txt');
+
+    // Back to the canvas: the rows return, and the choice of file is kept.
+    scope('Canvas').click();
+    await viewer.settled();
+    assert.equal(part('centre').querySelector('.rawcanvas'), null);
+    assert.equal(part('centre').querySelector('.code').dataset.file, 'copy.cpp');
     viewer.destroy();
 });
 

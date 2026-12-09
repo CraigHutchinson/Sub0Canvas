@@ -217,6 +217,7 @@ own piece of work, none waiting for the owner unless it says so:
 * The library's session layer (`session.hpp`, `view.hpp`: pinned views with pending edits, quotas, `view.put@1`) is not hosted.
 * Commands create, delete and rename no file; no host offers a `spend` command (the squad's, parked).
 * A comment cannot be anchored on uncommitted lines. `comment-survives-edit` is a C++ test, not a scenario file.
+* The raw canvas view ([VIEWER.md](VIEWER.md#canvas-or-raw)) is not in the URL, so a shared link opens the canvas; and its whole-project form joins files one by one rather than planning one budget across them (the folding planner's combined workspace budget, [FOLDING.md](FOLDING.md) 4.5).
 * The worktree view runs `git status` on each request and follows an uncommitted rename only when the bytes are the same.
 * The lab's change feed is woken only by publications made through the same lab server.
 * The idempotency clause (`requestId`, digest, `replayed`) and the contracts `session-1`, `canvas-event-provider-1` and `saved-view-1` are owed to Sub0Fabric.

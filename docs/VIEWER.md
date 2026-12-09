@@ -43,6 +43,16 @@ range, keeps the reader's held scroll, and offers the durable item when its matc
 resolves an authorized control item to its captured text in both live and archived stores. Offline export includes visible saved transcripts from the same
 archive. Nothing writes captured text into this binding yet.
 
+## Canvas or raw
+
+The bar at the top of the code pane swaps how the same files are presented (a presentation option, kept while the reader changes file or turn, and not a
+route): **Canvas** is the blocks, folds and layers; **Raw** is the text of the canvas as an agent reads it. For a repository the raw text is the folding
+source's rendered view at the chosen level (`full` when none is chosen) with the reader's own folds, so the folding bar stays and drives it; a document with no
+folding source shows its file text. **This file** shows the open file; **Whole project** shows every file the turn lists, each under its path, in path order.
+A project that is read lazily says how many files are not read and how many folders are not listed, and **Read more** takes a bounded step (25 folders, 50
+files) so a large repository is never read at once. **Copy** puts the shown raw text on the clipboard, a file with no text (binary, unread) left out.
+Tested by `test/view-shell.test.js` ("the raw canvas view"). Not yet: the raw view in the URL, or a raw project view that follows a budget across files.
+
 ## Follow, hold and pin
 
 The viewer reads the native activity projection and uses its opaque touch identities. Clicking a lane selects its exact writer
