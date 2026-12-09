@@ -370,6 +370,15 @@ test('a commit gives the same block ids however the replay reaches it', { skip: 
             return JSON.parse(r.stdout);
         };
         assert.deepEqual(tip(scoped('snapshot', '--repo', dir, '--history', '8')), ids(scoped('history', '--repo', dir, '--blocks-json').blocks));
+        // S50: a block not yet committed has another id once it is committed.
+        fs.appendFileSync(path.join(dir, 'a.cpp'), fn('fresh'));
+        const uncommitted = tip(run('snapshot', '--repo', dir, '--history', '2', '--worktree'));
+        git('add', '-A');
+        git('commit', '-qm', 'fresh');
+        const committed = tip(run('snapshot', '--repo', dir, '--history', '2'));
+        assert.ok(uncommitted.fresh && committed.fresh);
+        assert.notEqual(uncommitted.fresh, committed.fresh);
+        assert.equal(uncommitted.one, committed.one, 'a block that was committed keeps its id');
     } finally {
         fs.rmSync(dir, { recursive: true, force: true });
     }
