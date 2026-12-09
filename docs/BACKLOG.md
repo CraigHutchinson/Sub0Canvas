@@ -129,9 +129,17 @@ Left, each with its measurement:
 | an edit, past four rounds | 10.8 ms against 3.3 ms (3.3 times a reference without the reads) | the rest is git processes for the reads and the ref; fewer needs a git process left running for refs, or writing in process |
 | parse a changed file from its last tree | parsing is 78% of a replay | block ids must not depend on what was parsed before ([DECISIONS.md](DECISIONS.md) section 9) |
 | one projection for fold targets and blocks | the second walk is about 90 ms of 1.17 s over this repository | changes every provider's interface for about 8% |
+| the doc-comment check of every declaration (S73, `withDocComments`) | the warm fold view of 1k lines went from 0.735 ms to 0.86 ms (+17%) and a cold outline by 4% in C++, 19% in JavaScript and none in Python; measured against the commit before S73 on 2026-12-09; the cost stays linear (4 times the declarations, 4 times the time) | the comment can be found without a sibling lookup per declaration, by noting comments as the walk meets them; that needs the same answer on every grammar and a test of each |
 | edit by SEARCH, edit by lines | 4.5 and 1.6 times a copy of the file (2 and 0.7 us) | had their rounds |
 | a `fold` that names a `view` and a `path` | would save re-sending at most 256 KiB over loopback | a second fold request shape in the viewer, provider and protocol |
 | time the viewer (K0) and compare its JSON, native and Wasm forms | not measured | needs a host with a browser to drive |
+
+The timing run of 2026-12-09 after the rounds (`ctest --preset timing`, twice, quiet machine, the same two verdicts both times) fails on eight rows against the
+baseline of the morning. One is real and explained above: the warm fold view, +18%, from S73. The other seven are the git-process rows (+17% to +44%), and the
+hand-written reference rows of the same operations moved the same way (an edit: +38% against +32% for its reference), so the code did not slow down; a direct
+`Sub0Canvas_Bench --filter "git resolve HEAD"` outside the lease run measures 1.32 ms, the baseline's 1.30 ms. What differs inside the lease run is not found. Before the
+baseline is recorded again, find it (the git configuration or hooks the run sees, the git version) rather than accept the rows. The timing gate is the one gate
+AGENTS.md allows to be skipped, so nothing waits on this. K0 (browser timings) was skipped by its own test: no host with a browser to drive.
 
 ### The baseline
 
