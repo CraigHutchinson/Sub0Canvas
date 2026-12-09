@@ -55,6 +55,10 @@ out says so. A project that is read lazily says how many files are not read and 
 folders, 50 files) so a large repository is never read at once. **Copy** puts the shown text on the clipboard, a file with no text (binary, unread) left out. A
 document with no folding source (a static bundle) shows its file text.
 The raw view is in the route (`raw=file|project`, with `level` and, for the project, `budget`), so a shared link reopens it; values the viewer does not offer are no setting.
+**Whole project is a presentation toggle over the files read so far, not a project fold.** It has one global level, at most 64 files and 700 KiB per request, and no
+folder rows, runs, summaries or per-region level choice; the source's fold call takes only a list of documents with their texts. What the viewer lacks is the
+**root** ([FOLDING.md](FOLDING.md) 11.2a): the project, a folder or a file as the anchor of a folded canvas, listed from the source and not from files already
+read. The viewer's Canvas-mode root is the slice after the library's ([BACKLOG.md](BACKLOG.md)); it replaces `foldedProject` and these caps.
 Tested by `test/view-shell.test.js` ("the raw canvas view", "the raw view is in the route"). Not yet: a static bundle's raw view as the agent's ([BACKLOG.md](BACKLOG.md#the-viewer-and-its-server-what-is-left)).
 
 ## Follow, hold and pin
