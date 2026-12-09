@@ -588,6 +588,13 @@ def route(path):
             CHECK_EQ(regions, std::string("yes;"));
             CHECK(!outline.markerPartial);
         }
+        {   // S42: a marker inside a block is left to the block: it makes no region, and an unpaired one there is not a fault of the file
+            const std::string text = "void f()\n{\n    //#region inside\n    g();\n    //#endregion\n    //#region never closed\n}\n";
+            const auto outline = nestInMarkerRegions(defaultLanguages().outline("a.cpp", text), text, "a.cpp");
+            CHECK_EQ(outline.nodes.size(), std::size_t{1});
+            CHECK(outline.nodes.at(0).kind != "region" && outline.nodes.at(0).children.empty());
+            CHECK(!outline.markerPartial);
+        }
     }
     {   // R-BLK-14 (call-of-name-reported-over-eagerly): every written use, of any receiver, classed and placed; strings, comments and declarations are not uses.
         const auto uses = [](const char* path, const char* text, const char* name) {
