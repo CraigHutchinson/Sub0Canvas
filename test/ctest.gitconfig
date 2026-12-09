@@ -1,0 +1,4 @@
+# The global git configuration every ctest run is given (CMakePresets.json), in place of the developer's own: Git for Windows' line-ending default, so
+# that a test or benchmark which expects a checkout to hold the bytes it committed fails on Linux too. A repository that needs them says so itself.
+[core]
+	autocrlf = true

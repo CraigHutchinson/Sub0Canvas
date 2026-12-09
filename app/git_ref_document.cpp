@@ -174,6 +174,18 @@ std::expected<std::vector<Event>, std::string> GitRefDocument::refresh()
     return events;
 }
 
+void GitRefDocument::holdAppended()
+{
+    const auto advance = [](RefTips& read, const Appended& wrote) {
+        if (wrote.commit.empty()) return;
+        // Only straight on from what was read: anything between would be skipped.
+        const auto at = read.find(wrote.ref);
+        if (at == read.end() ? wrote.parent.empty() : at->second == wrote.parent) read[wrote.ref] = wrote.commit;
+    };
+    advance(sharedRead_, shared_.appended());
+    advance(localRead_, local_.appended());
+}
+
 std::expected<void, std::string> GitRefDocument::append(const WriterId& writer, const std::vector<Event>& batch, bool keepLocal)
 {
     std::vector<Event> toShared, toLocal;

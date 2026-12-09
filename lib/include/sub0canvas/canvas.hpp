@@ -79,8 +79,9 @@ public:
     [[nodiscard]] int revisionWith(const std::string& path, std::string_view textId, int hint = 0) const;
     /// Apply a transaction: all operations or none. An edit made against an older revision is rebased when it does not overlap what changed since.
     [[nodiscard]] TxResult apply(const Transaction& tx);
-    /// Replace the whole text as a new revision: the deliberate whole-file operation (a file not yet on the canvas is added at revision 1).
-    [[nodiscard]] TxResult replaceText(const std::string& path, const std::string& text, const std::string& by, int baseRevision = 0);
+    /// Replace the whole text as a new revision: the deliberate whole-file operation (a file not yet on the canvas is added at revision 1). The canvas
+    /// keeps `text`: a caller done with it moves it in.
+    [[nodiscard]] TxResult replaceText(const std::string& path, std::string text, const std::string& by, int baseRevision = 0);
     /// Restore an earlier revision as a new revision (history is never rewritten).
     [[nodiscard]] TxResult revertTo(const std::string& path, int revision, const std::string& by);
     /// Where the history stands. `rewind` returns the canvas to it, dropping every revision, log entry and file added since, at the cost of what is

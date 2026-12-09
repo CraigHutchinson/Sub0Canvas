@@ -280,6 +280,26 @@ int main()
             CHECK(!stale.ok && stale.error.contains("revision 3") && canvas.text("a.cpp") == "a\nb\n");
         }
     }
+    {   // scan::findText and countNewlines answer as the standard library does: over short alphabets, where needles recur and overlap, and over lengths
+        // around the counter's block.
+        std::uint32_t state = 1;
+        const auto pick = [&](std::size_t bound) {
+            state = state * 1103515245u + 12345u;
+            return static_cast<std::size_t>(state >> 16) % bound;
+        };
+        const std::string_view alphabet = " \tae\n;x1{";
+        for (int trial = 0; trial < 4000; ++trial) {
+            std::string text;
+            for (std::size_t i = pick(trial % 8 == 0 ? 900 : 40); i > 0; --i) text += alphabet[pick(1 + static_cast<std::size_t>(trial) % alphabet.size())];
+            std::string needle = text.substr(pick(text.size() + 1), pick(8));
+            if (trial % 5 == 0) needle += alphabet[pick(alphabet.size())];
+            const std::size_t from = pick(text.size() + 3);
+            CHECK_EQ(sub0canvas::scan::findText(text, needle, from), std::string_view{text}.find(needle, from));
+            CHECK_EQ(sub0canvas::scan::countNewlines(text), static_cast<std::size_t>(std::ranges::count(text, '\n')));
+        }
+        for (const std::size_t size : {std::size_t{191}, std::size_t{192}, std::size_t{193}, std::size_t{384}, std::size_t{10000}})
+            CHECK_EQ(sub0canvas::scan::countNewlines(std::string(size, '\n')), size);
+    }
     {   // scan::splitLines and joinLines agree with the getline reading on the edge texts: empty, one newline, a blank last line, no final newline, a CR
         for (const std::string& text : {std::string{}, std::string{"\n"}, std::string{"a\n\n"}, std::string{"a\nb"}, std::string{"a\nb\n"}, std::string{"a\r\nb"}, std::string{"\n\n\nx"}}) {
             const auto viaScan = sub0canvas::scan::splitLines(text);

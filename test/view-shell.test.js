@@ -203,6 +203,32 @@ test('an extension from a provider manifest appears with the document and leaves
     viewer.destroy();
 });
 
+test('a first read that fails is tried again where nothing is polled, a refused one is not', async () => {
+    for (const refused of [false, true]) {
+        const browser = loadViewer();
+        const { host, part } = makeHost(browser);
+        let reads = 0;
+        const viewer = browser.S0CanvasViewer.mount(host, {
+            providerPollMs: 2,
+            provider: {
+                manifest: async () => {
+                    if (reads++ === 0) throw refused ? Object.assign(new Error('not for you'), { code: 'forbidden' }) : new Error('disconnected');
+                    return { documents: [{ id: 'sample', sequence: 1 }], extensions: [fixtureExtension] };
+                },
+                document: async () => extensionEntries(),
+            },
+        });
+        await viewer.refreshProvider();
+        assert.equal(viewer.state.connection.status, 'Provider unavailable');
+        for (let turn = 0; turn < 100 && !viewer.state.doc; turn++) await new Promise((done) => setTimeout(done, 2));
+        await new Promise((done) => setTimeout(done, 20));
+        assert.equal(Boolean(viewer.state.doc), !refused);
+        assert.equal(reads, refused ? 1 : 2, 'once shown, nothing is read again');
+        if (!refused) assert.match(part('inspector').textContent, /Review queue/);
+        viewer.destroy();
+    }
+});
+
 test('incomplete provider pages never change the registry and a complete cut can revoke it', async () => {
     const browser = loadViewer();
     const { host, part } = makeHost(browser);

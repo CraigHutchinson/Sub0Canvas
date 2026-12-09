@@ -17,8 +17,6 @@ Every finding a review left open, in one place; a fixed one leaves this list. Fi
 
 | finding | source | next |
 |---|---|---|
-| The streaming guard recounts the file's lines for every SEARCH line on every network piece (`turn_control.cpp`; no benchmark row yet) | edit-path review | measure in the [performance milestone](#backbone-performance-acceptance) |
-| `applyReply`, `applyWithinClaims` and the squad copy the whole canvas history on each reply, so long sessions slow down | edit-path review | the same milestone |
 | Sub0Squad has two copies of `leaf()` | review of 2026-12-04 | during adoption (item 2), use the provider's local names and the shared outline kind predicates |
 | A 100-deep containment chain draws a 3468 x 6200 px graph: the budget bounds nodes, not pixels | [view review](reviews/2026-12-05-view-specs-and-graph.md) 3, plan P3 | **owner decision**: a cap in `view-spec-1`, or the author's choice |
 | One item identity has two names (`id`, `key`) across projections; five writers repeat the item's members | [layer item plan](clean/layer-item/plan.md) P1, P2 | **owner decision** on the name, then consolidate |
@@ -36,9 +34,7 @@ already in the findings table above (graph pixel bound, item identity name, `det
 |---|---|---|
 | Grow the requirement trace with each capture, and move it to a shared library | [brief](sessions/requirement-trace.md) | none |
 | Choose how far ids agree across replays, and what may revive or move one | [identity modes](sessions/identity-modes.md); [block identity](clean/block-identity/plan.md) P1, P10 | a dedicated review |
-| Put the ordered update of a change in the library, so a move is never lost | [block identity](clean/block-identity/plan.md) P5 | none |
 | Compare bodies without any language's comments | [block identity](clean/block-identity/plan.md) P6 | none |
-| Changed lines for quoted paths and spacing-only edits; merge chains of any length | [block identity](clean/block-identity/plan.md) P8, P9, P11 | none |
 | Save and load a block index | [block identity](clean/block-identity/plan.md) P2 | a format decision |
 | Reach the memory aim and bound what only grows | [block identity](clean/block-identity/plan.md) P3, P4 | a public `Block` change; capture and lifetime CL3 |
 | Pin the untested rules of block identity and block discovery | [identity](clean/block-identity/plan.md) P7, [discovery](clean/block-discovery/plan.md) P2 | none |
@@ -49,7 +45,7 @@ already in the findings table above (graph pixel bound, item identity name, `det
 | The views brief's restated rules, and the pin test | [views](clean/views-and-extensions/plan.md) P5, P9 | none |
 | Offer removing a refused source at once; bound what the page keeps | [provider seam](clean/provider-seam/plan.md) P1, P2 | a consumer that needs removal; a stated limit |
 | Pin the provider seam's untested refusals | [provider seam](clean/provider-seam/plan.md) P3 | none |
-| Retry a failed first read; report a lost edit as unknown | [provider seam](clean/provider-seam/plan.md) P4, P5 | none |
+| Report a lost edit as unknown | [provider seam](clean/provider-seam/plan.md) P5 | what the server can say of a request made in another session |
 | Manifest validity across versions; the contract's home | [views](clean/views-and-extensions/plan.md) P10, P8 | **owner decision**; Fabric W7 |
 
 ## Approximate block and text discovery
@@ -118,8 +114,24 @@ exact lookup path and defer it until similarity results show where it would help
 **The backbone is not complete until a timing baseline is recorded and three performance and optimization passes are done** (owner, 2026-12-08). The passes run
 one after another, each over what the one before left.
 
-Pass 1 is closed ([SCALE.md](SCALE.md) section 6.6). The work of passes 2 and 3 is done, and what each left is in
-[sessions/perf-pass-2-notes.md](sessions/perf-pass-2-notes.md) and [sessions/perf-pass-3-notes.md](sessions/perf-pass-3-notes.md) for the owner.
+The three passes are done ([SCALE.md](SCALE.md) sections 6.5 to 6.8) and an Opus review has checked their records (2026-12-09). **The owner's acceptance is
+pending**, with these departures from the rules below to accept or reopen:
+passes 1 and 2 left no level-by-journey table of their own (section 6.8 is the one table, after all three); pass 2 took no fresh measurement of its own
+(it started from pass 1's closing readings, the same day) and stopped its third ratio, a request held behind a slow one, after one round, at 1.13; a
+poll's answer is 1.7 times the bytes of the
+event it carries and had no rounds (the rest is the `query-1` envelope and the resume frontier, so shrinking it changes the protocol); and the viewer was
+never timed.
+
+Left, each with its measurement:
+
+| target | measured | why it waits |
+|---|---|---|
+| an edit, past four rounds | 10.8 ms against 3.3 ms (3.3 times a reference without the reads) | the rest is git processes for the reads and the ref; fewer needs a git process left running for refs, or writing in process |
+| parse a changed file from its last tree | parsing is 78% of a replay | block ids must not depend on what was parsed before ([DECISIONS.md](DECISIONS.md) section 9) |
+| one projection for fold targets and blocks | the second walk is about 90 ms of 1.17 s over this repository | changes every provider's interface for about 8% |
+| edit by SEARCH, edit by lines | 4.5 and 1.6 times a copy of the file (2 and 0.7 us) | had their rounds |
+| a `fold` that names a `view` and a `path` | would save re-sending at most 256 KiB over loopback | a second fold request shape in the viewer, provider and protocol |
+| time the viewer (K0) and compare its JSON, native and Wasm forms | not measured | needs a host with a browser to drive |
 
 ### The baseline
 
@@ -198,7 +210,7 @@ views ([QUERY.md](QUERY.md#the-server-and-its-sessions)). The shell's own list i
 own piece of work, none waiting for the owner unless it says so:
 
 * Presence and commands speak for the server's one `--as` actor. Several actors on one server need a transport that authenticates each (Fabric W4).
-* `serve` answers one request at a time, and a `GitSource` one thread at a time; answering concurrently takes a reader per thread. The lab's view
+* `serve --workers` answers requests beside a slow one, but requests of one lane still queue (a `GitSource` is for one thread at a time). The lab's view
   evaluation and the snapshot are still a process per request.
 * `sub0canvas review` opens the log itself rather than forwarding to a running server; the log's lock keeps the two consistent.
 * The library's session layer (`session.hpp`, `view.hpp`: pinned views with pending edits, quotas, `view.put@1`) is not hosted.

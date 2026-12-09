@@ -273,14 +273,7 @@ int snapshot(const Options& o)
         if (t > 0) for (const auto& p : fetch) if (hunks.contains(p)) spansBefore[p] = spansOf(p);
         // Before the turn's own changes, so a file is first regrained on the text it had.
         if (auto set = index.setIdentityPolicy(identity); !set) fail(set.error());
-        const auto remove = [&](const std::string& path) {
-            index.update(path, "");
-            files.erase(path);
-            textIds.erase(path);
-            revisionIds.erase(path);
-        };
-        const auto publish = [&](const std::string& p, std::string text) {
-            index.update(p, text);
+        const auto published = [&](const std::string& p, std::string text) {   // once the index holds it
             ++revisions[p];
             revisionIds[p] = commits[t].sha;
             textIds[p] = contentId(text);
@@ -288,25 +281,34 @@ int snapshot(const Options& o)
                 .kv("base", revisions[p] - 1).kv("from", 1).kv("to", static_cast<int>(std::ranges::count(text, '\n'))).kv("delta", 0).endObject();
             files[p] = std::move(text);
         };
-        for (const auto& path : removed) remove(path);
-        auto changed = read(fetch);
-        // By growth, smallest first, so a function moved to another file is retired before the revive rule looks for it (as the history replay orders it).
-        const auto growth = [&](const std::string& path) {
-            const auto found = changed.find(path);
-            const std::size_t now = found == changed.end() ? 0 : found->second.size();
-            return static_cast<std::ptrdiff_t>(now) - static_cast<std::ptrdiff_t>(files.at(path).size());
+        const auto publish = [&](const std::string& p, std::string text) {
+            index.update(p, text);
+            published(p, std::move(text));
         };
-        std::vector<std::pair<std::ptrdiff_t, std::string>> ordered;
-        for (const auto& path : fetch) ordered.emplace_back(growth(path), path);
-        std::ranges::stable_sort(ordered, {}, [](const auto& item) { return item.first; });
-        for (const auto& path : ordered | std::views::values) {
+        auto changed = read(fetch);
+        // One change of the index, so that a block moved between its files keeps its id. A file that can no longer be read is left as an empty text, which
+        // takes it out of the view where its growth puts it.
+        std::vector<FileUpdate> updates;
+        for (const auto& path : removed) updates.push_back({path, std::nullopt});
+        const std::size_t gone = updates.size();
+        for (const auto& path : fetch) {
             const auto found = changed.find(path);
-            if (found == changed.end()) {
-                remove(path);
-                removed.push_back(path);
-                ++unavailable;
-            } else publish(path, std::move(found->second));
+            updates.push_back({path, found == changed.end() ? std::string_view{} : std::string_view{found->second}});
         }
+        std::vector<std::string> unreadable;
+        index.update(updates, [&](std::size_t i) {
+            const std::string& path = updates[i].path;
+            const auto found = i < gone ? changed.end() : changed.find(path);
+            if (found != changed.end()) return published(path, std::move(found->second));
+            files.erase(path);
+            textIds.erase(path);
+            revisionIds.erase(path);
+            if (i >= gone) {
+                unreadable.push_back(path);
+                ++unavailable;
+            }
+        });
+        removed.insert(removed.end(), unreadable.begin(), unreadable.end());
         while (!pending.empty() && files.size() < o.maxFiles) {
             std::vector<std::string> candidates;
             const std::size_t free = o.maxFiles - files.size();
@@ -348,10 +350,19 @@ int snapshot(const Options& o)
         spec.turn = static_cast<int>(t);
         if (t > 0) {
             std::size_t total = 0, outside = 0;
+            // Spans are shown on this turn's events, so a block with none (a spacing-only edit) takes none: its hunks count as outside.
+            std::set<std::string> reported;
+            for (const auto& e : index.events().from(eventsCarried))
+                if (e.turn == static_cast<int>(t)) reported.insert(e.id);
+            const auto reportedSpans = [&](const std::string& path) {
+                auto spans = spansOf(path);
+                std::erase_if(spans, [&](const BlockSpan& span) { return !reported.contains(span.id); });
+                return spans;
+            };
             for (const auto& [p, list] : hunks) {
                 if (!(files.contains(p) || std::ranges::contains(removed, p))) continue;
                 const auto before = spansBefore.find(p);
-                const HunkMapping m = mapHunks(list, before == spansBefore.end() ? std::vector<BlockSpan>{} : before->second, spansOf(p));
+                const HunkMapping m = mapHunks(list, before == spansBefore.end() ? std::vector<BlockSpan>{} : before->second, reportedSpans(p));
                 total += m.total;
                 outside += m.outside;
                 for (const auto& [id, spans] : m.byBlock) spec.blockHunks[id] = spans;

@@ -3,12 +3,15 @@
 // The repository is generated here from the seeded corpus, in the system's temporary directory, so the rows measure git and our use of it, not a volume.
 #include "bench/corpus.hpp"
 #include "browse_session.hpp"
+#include "document_editor.hpp"
+#include "sub0canvas/content_id.hpp"
 #include "treesitter_engine.hpp"
 #include "git_ref_log.hpp"
 #include "git_source.hpp"
 #include "worktree_tip.hpp"
 
 #include "bench_runner.hpp"
+#include <sub0platform/file.hpp>
 
 #ifdef SUB0CANVAS_HAS_LIBGIT2
 #include <git2.h>
@@ -24,6 +27,7 @@ extern char** environ;
 
 #include <algorithm>
 #include <chrono>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -52,6 +56,14 @@ void require(bool ok, const char* what)
 }
 
 /// A working tree with history, three review streams and nothing uncommitted but one edit.
+/// The 200-line file the edit rows change, its first line saying which change it holds.
+std::string editText(std::uint64_t change)
+{
+    std::string text = std::format("// {}\n", change);
+    for (int line = 2; line <= 200; ++line) text += std::format("int value{}() {{ return {}; }}\n", line, line);
+    return text;
+}
+
 struct Repository
 {
     fs::path root;
@@ -66,6 +78,8 @@ struct Repository
         root = fs::temp_directory_path() / std::format("sub0canvas-bench-git-{}", std::chrono::steady_clock::now().time_since_epoch().count());
         fs::create_directories(root);
         require(app::runGit(root.string(), {"init", "--quiet"}).has_value(), "git init");
+        // The edit rows name the file by the bytes they committed, which Git for Windows would otherwise check out with other line endings.
+        require(app::runGit(root.string(), {"config", "core.autocrlf", "false"}).has_value(), "git config");
 
         const auto corpus = bench::generateCorpus({.seed = 3, .targetLines = 20'000});
         require(corpus.has_value(), "the corpus");
@@ -88,6 +102,7 @@ struct Repository
             large[i] = std::format("served/large{}.cpp", i);
             put(large[i], largeText + std::format("int other{}();\n", i));
         }
+        put("zz/edit.cpp", editText(0));
         bench::EditStream edits(*corpus, 11);
         for (std::size_t n = 1; n <= kCommits; ++n) {
             commit(n);
@@ -324,8 +339,29 @@ public:
 
     std::size_t blob(const std::string& id)
     {
-        const std::string request = id + "\n";
-        require(::write(to_, request.data(), request.size()) == static_cast<ssize_t>(request.size()), "a request");
+        send(id + "\n");
+        return answer();
+    }
+
+    /// Every id asked before the first answer is read: a few KiB, which the pipe to git holds.
+    std::size_t blobs(const std::vector<std::string>& ids)
+    {
+        std::string requests;
+        for (const std::string& id : ids) requests.append(id).push_back('\n');
+        send(requests);
+        std::size_t bytes = 0;
+        for (std::size_t i = 0; i < ids.size(); ++i) bytes += answer();
+        return bytes;
+    }
+
+private:
+    void send(const std::string& requests)
+    {
+        require(::write(to_, requests.data(), requests.size()) == static_cast<ssize_t>(requests.size()), "a request");
+    }
+
+    std::size_t answer()
+    {
         char header[128];
         require(std::fgets(header, sizeof header, from_) != nullptr, "an answer");
         const char* size = std::strrchr(header, ' ');
@@ -335,12 +371,31 @@ public:
         return text_.size() - 1;
     }
 
-private:
     pid_t child_ = -1;
     int to_ = -1;
     std::FILE* from_ = nullptr;
     std::string text_;
 };
+#endif
+
+#if defined(SUB0CANVAS_HAS_LIBGIT2) || !defined(_WIN32)   // else neither 100-file reference is built
+/// The blob ids of the files the 100-file rows read.
+const std::vector<std::string>& batchIds()
+{
+    static const std::vector<std::string> ids = [] {
+        const app::GitSource& listed = source(app::GitAccess::cli);
+        std::vector<std::string> found;
+        for (const FileRef& ref : repository().batch) {
+            const auto slash = ref.path.rfind('/');
+            const auto children = listed.children(ref.revision, slash == std::string::npos ? "" : ref.path.substr(0, slash));
+            for (const auto& entry : children.value_or(std::vector<app::GitEntry>{}))
+                if (entry.name == ref.path.substr(slash + 1)) found.push_back(entry.oid);
+        }
+        require(found.size() == repository().batch.size(), "an id for every file");
+        return found;
+    }();
+    return ids;
+}
 #endif
 
 }  // namespace
@@ -364,19 +419,8 @@ void gitBenchmarks(sub0bench::BenchRunner& runner)
     row("git list a folder, hand-written libgit2", [&] { done(native().list(repository().head + ":" + repository().folder)); });
     row("git read a file, hand-written libgit2", [&] { done(native().blob(repository().fileId)); });
     row("git read 100 files, hand-written libgit2", [&] {
-        const app::GitSource& listed = source(app::GitAccess::cli);
-        static const std::vector<std::string> ids = [&] {
-            std::vector<std::string> found;
-            for (const FileRef& ref : repository().batch) {
-                const auto slash = ref.path.rfind('/');
-                const auto children = listed.children(ref.revision, slash == std::string::npos ? "" : ref.path.substr(0, slash));
-                for (const auto& entry : children.value_or(std::vector<app::GitEntry>{}))
-                    if (entry.name == ref.path.substr(slash + 1)) found.push_back(entry.oid);
-            }
-            return found;
-        }();
         std::size_t bytes = 0;
-        for (const std::string& id : ids) bytes += native().blob(id).size();
+        for (const std::string& id : batchIds()) bytes += native().blob(id).size();
         done(bytes);
     });
     row("git log of a folder, hand-written libgit2", [&] { done(native().log(repository().folder)); });
@@ -402,6 +446,12 @@ void gitBenchmarks(sub0bench::BenchRunner& runner)
         static OpenReader reader(repository().root.string());
         done(reader.blob(repository().fileId));
     });
+#ifndef SUB0CANVAS_HAS_LIBGIT2   // there the group's hand-written row is libgit2's, and a group has one
+    row("git read 100 files, hand-written cat-file by id", [&] {
+        static OpenReader reader(repository().root.string());
+        done(reader.blobs(batchIds()));
+    });
+#endif
 #endif
     // Opening a file in the viewer for the first time: read it and outline it, against the least an outline needs, one parse of the same bytes.
     row("git served file of 3000 lines, hand-written tree-sitter parse", [&] {
@@ -447,5 +497,34 @@ void gitBenchmarks(sub0bench::BenchRunner& runner)
         const auto tips = log.tips();
         require(tips && tips->size() == 3, "three streams");
         done(tips->size());
+    });
+
+    // One edit as `serve` takes it (`prepare`, then `edit`: recorded in the review log, then written), against the least git that keeps what the log
+    // keeps (the record and the two texts) on a ref that only moves forwards: one `fast-import`, and a write of the file.
+    row("git edit a file, hand-written fast-import and write", [&] {
+        static std::uint64_t n = 0;
+        const std::string before = editText(n), after = editText(n + 1);
+        std::string stream = std::format("commit refs/bench/edit\ncommitter bench <bench@example.test> {} +0000\ndata 1\nc\n", 1'700'000'000 + n);
+        if (n++ > 0) stream += "from refs/bench/edit^0\n";
+        for (const auto& [name, text] : {std::pair<const char*, const std::string&>{"record", after.substr(0, 400)}, {"before", before}, {"after", after}})
+            stream += std::format("M 100644 inline {}\ndata {}\n{}\n", name, text.size(), text);
+        require(app::runGit(repository().root.string(), {"fast-import", "--quiet"}, stream).has_value(), "fast-import");
+        require(sub0platform::writeFileAtomic(repository().root / "zz" / "written.cpp", after, true).has_value(), "the write");
+    });
+    row("git edit a file, DocumentEditor cli", [&] {
+        static Instant clock = 1'700'000'000;
+        static int names = 0;
+        static CommandGate gate({}, [] { return std::format("n{}", ++names); });
+        static app::DocumentEditor editor({repository().root.string(), "agent/bench", "edits", [] { return clock; }});   // main's streams here are branch tips, not batches
+        static std::uint64_t n = 0;
+        clock += 61;   // past the gate's rate window
+        const std::string id = std::format("bench-edit-{:012}", n);
+        const CommandAsked asked = editor.bound("bench", id, id);
+        const auto allowed = editor.prepare(gate, asked);
+        require(allowed.has_value(), "the confirmation");
+        const auto answer = editor.edit(gate, asked, allowed->name,
+                                        {"zz/edit.cpp", contentId(editText(n)), {{TextChange::Kind::replaceLines, 1, 1, {}, std::format("// {}", n + 1)}}});
+        require(answer.has_value() && answer->written, "the edit");
+        ++n;
     });
 }

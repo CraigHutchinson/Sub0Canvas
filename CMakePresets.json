@@ -70,6 +70,7 @@
   "testPresets": [
     {
       "name": "default",
+      "environment": { "GIT_CONFIG_GLOBAL": "${sourceDir}/test/ctest.gitconfig" },
       "configurePreset": "default",
       "configuration": "Release",
       "output": {
@@ -114,6 +115,7 @@
     },
     {
       "name": "debug",
+      "environment": { "GIT_CONFIG_GLOBAL": "${sourceDir}/test/ctest.gitconfig" },
       "configurePreset": "debug",
       "configuration": "Debug",
       "output": {

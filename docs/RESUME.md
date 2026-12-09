@@ -36,10 +36,8 @@ Designed, not built: the authoring tool beyond the snapshot ([AUTHORING.md](AUTH
 
 ## Next
 
-1. **The backbone's performance acceptance.** Its planned features are built; it is not complete until **three
-   performance and optimization passes** are done (owner, 2026-12-08): [what each pass covers](BACKLOG.md#backbone-performance-acceptance). The Linux
-   timing baseline is recorded (without the viewer: K0 has no browser here), pass 1 is closed ([SCALE.md](SCALE.md) section 6.6). The work of passes 2
-   and 3 is done; what they leave is for the owner ([pass 2](sessions/perf-pass-2-notes.md), [pass 3](sessions/perf-pass-3-notes.md)). Until then a push whose only failure is the timing gate may skip **that gate only**
+1. **The backbone's performance acceptance:** three passes are done; the owner accepts or reopens
+   [their departures](BACKLOG.md#backbone-performance-acceptance). Until then a push whose only failure is the timing gate may skip **that gate only**
    (move `build/default/sub0perf_tooling_dir.txt` aside for the push, put it back, and say so).
 2. **Folding**, a core feature being made solid (owner, 2026-12-02): [FOLDING.md](FOLDING.md), requirements R-FOLD. F4's shared budget picker, then the
    consumer's move off the string presets, O2 and F5 to F8 ([work packages](sessions/folding/README.md)). Watch the C and C++ cold parse on large histories

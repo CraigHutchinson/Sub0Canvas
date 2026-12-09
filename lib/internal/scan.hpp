@@ -24,18 +24,51 @@ inline std::size_t numberColumn(std::string_view line)
     return line.npos;
 }
 
-/// How many '\n' are in `text`. Counted in bytes, 255 at a time, which the compiler does many bytes at once; `std::ranges::count`, into a wide integer,
-/// goes one byte at a time and was most of an edit's time.
+/// How many '\n' are in `text`. Counted in bytes, a block at a time, which the compiler does many bytes at once; `std::ranges::count`, into a wide
+/// integer, goes one byte at a time and was most of an edit's time. The block's length is fixed, so that no block ends in bytes counted one by one.
 inline std::size_t countNewlines(std::string_view text)
 {
-    std::size_t newlines = 0;
-    for (std::size_t at = 0; at < text.size();) {
-        const std::size_t end = text.size() - at > 255 ? at + 255 : text.size();
+    constexpr std::size_t kBlock = 192;   // under 256, which a byte can count, and whole vectors of 16, 32 or 64
+    std::size_t newlines = 0, at = 0;
+    for (; text.size() - at >= kBlock; at += kBlock) {
+        const char* const block = text.data() + at;
         unsigned char here = 0;
-        for (; at < end; ++at) here = static_cast<unsigned char>(here + (text[at] == '\n'));
+        for (std::size_t i = 0; i < kBlock; ++i) here = static_cast<unsigned char>(here + (block[i] == '\n'));
         newlines += here;
     }
+    for (; at < text.size(); ++at) newlines += text[at] == '\n';
     return newlines;
+}
+
+/// How often a byte turns up in source text, roughly: a higher number is a worse byte to look for.
+inline int commonness(unsigned char c)
+{
+    if (c == ' ') return 4;
+    if (c == '\t' || c == '\n' || std::string_view{"etaoinsr"}.find(static_cast<char>(c)) != std::string_view::npos) return 3;
+    if ((c >= 'a' && c <= 'z') || std::string_view{"(),;_.=*/-\""}.find(static_cast<char>(c)) != std::string_view::npos) return 2;
+    return 1;
+}
+
+/// `text.find(needle, from)`, looking for the needle's least common byte and not its first. Code to be found starts with indentation, and the standard
+/// search then stops to compare at nearly every space, which was most of a SEARCH edit's time.
+inline std::size_t findText(std::string_view text, std::string_view needle, std::size_t from = 0)
+{
+    if (needle.empty() || needle.size() > text.size()) return text.find(needle, from);
+    std::size_t anchor = 0;
+    for (std::size_t i = 1, best = static_cast<std::size_t>(commonness(static_cast<unsigned char>(needle[0]))); i < needle.size() && i < 64 && best > 1; ++i)
+        if (const auto here = static_cast<std::size_t>(commonness(static_cast<unsigned char>(needle[i]))); here < best) {
+            anchor = i;
+            best = here;
+        }
+    const std::size_t last = text.size() - needle.size();
+    for (std::size_t start = from; start <= last;) {
+        const std::size_t at = text.find(needle[anchor], start + anchor);
+        if (at == std::string_view::npos || at - anchor > last) break;
+        start = at - anchor;
+        if (std::memcmp(text.data() + start, needle.data(), needle.size()) == 0) return start;
+        ++start;
+    }
+    return std::string_view::npos;
 }
 
 /// The same lines as `splitLines`, as views into `text` (which must outlive them): no copy, no stream, one memchr per line. A CR stays; a final

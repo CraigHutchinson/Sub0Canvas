@@ -1400,6 +1400,7 @@ function mountCanvasViewer(host, options = {}) {
         if (providerPending) return providerPending;
         const reader = providerReader;
         if (providerTimer !== undefined) browser.clearTimeout(providerTimer);
+        let again = false;   // nothing has been shown yet and the read may succeed later: tried again though nothing is polled
         providerPending = reader.refresh().then(
             async () => {
                 if (providerReader !== reader) return;
@@ -1409,6 +1410,7 @@ function mountCanvasViewer(host, options = {}) {
             (error) => {
                 if (providerReader !== reader) return;
                 if (readerPin && error.field === 'pin') withdrawCut();
+                again = !providerEverOpened && !browser.S0CanvasProviders.isRefusal(error);
                 // A source refused after it was shown stays on the page, marked, until it is read again or replaced.
                 const stale = Boolean(state.docs.length && (state.connection?.stale || browser.S0CanvasProviders.isRefusal(error)));
                 state.connection = {
@@ -1419,7 +1421,7 @@ function mountCanvasViewer(host, options = {}) {
             if (providerReader !== reader) return;
             providerPending = undefined;
             renderProvider();
-            if ((provider.changes || provider.live) && providerPollMs > 0) providerTimer = browser.setTimeout(refreshProvider, providerPollMs);
+            if ((provider.changes || provider.live || again) && providerPollMs > 0) providerTimer = browser.setTimeout(refreshProvider, providerPollMs);
         });
         return providerPending;
     }

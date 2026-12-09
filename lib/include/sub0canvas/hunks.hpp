@@ -33,7 +33,7 @@ struct HunkSpan
     [[nodiscard]] bool operator==(const HunkSpan&) const = default;
 };
 
-/// The hunks of a patch by path, from `git diff -U0 --no-renames` output (`diff --git a/P b/P` headers; a path git quotes is skipped), in patch order.
+/// The hunks of a patch by path, from `git diff -U0 --no-renames` output (`diff --git a/P b/P` headers, a path git quotes read back), in patch order.
 /// Hunks of binary files do not exist, so they are not counted.
 [[nodiscard]] std::map<std::string, std::vector<DiffHunk>> parseHunks(std::string_view patch);
 

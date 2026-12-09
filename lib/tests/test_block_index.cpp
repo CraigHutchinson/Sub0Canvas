@@ -5,6 +5,7 @@
 #include "bench/corpus.hpp"
 #include "sub0canvas/doc_layers.hpp"
 
+#include <format>
 #include <algorithm>
 #include <cstdint>
 #include <map>
@@ -280,6 +281,31 @@ int main()
         CHECK_EQ(orphaned, trials / 2);
     }
 
+    // A chain of merges of any length resolves to the block at its end (spec section 10).
+    {
+        constexpr int kLinks = 20;
+        const auto body = [](int k) {
+            std::string out;
+            for (int line = 0; line < 4; ++line) out += std::format("    take{}_{}(from{}_{});\n", k, line, k, line);
+            return out;
+        };
+        BlockIndex x;
+        std::string grown;
+        std::string first;
+        for (int step = 0; step <= kLinks; ++step) {
+            grown += body(step);   // the block of this step holds everything merged before it
+            std::string text = std::format("int f{}()\n{{\n{}}}\n", step, grown);
+            for (int later = step + 1; later <= kLinks; ++later) text += std::format("int f{}()\n{{\n{}}}\n", later, body(later));
+            x.setTurn(step);
+            x.update("chain.cpp", text);
+            if (step == 0) first = x.blocks("chain.cpp").at(0)->id;
+        }
+        const Block* end = x.resolve(first);
+        CHECK(end != nullptr);
+        CHECK(end != nullptr && end->name == std::format("f{}", kLinks));
+        CHECK(!x.unplaced(first));
+    }
+
     // R-ID-13.
     // Across files a name and signature are not enough: the body must be alike, so an unrelated `main` does not take a deleted one's id (and its items).
     {
@@ -297,6 +323,18 @@ int main()
         CHECK(!idAfter("b.cpp", other));
         CHECK(idAfter("b.cpp", moved));
         CHECK(idAfter("a.cpp", other));   // written again in its own file: as before
+        // One change of several files keeps a moved block its id whatever order they are listed in: here the destination first (R-ID-9).
+        for (const bool deleted : {true, false}) {
+            BlockIndex x;
+            x.update("a.cpp", first);
+            const std::string before = x.blocks("a.cpp").at(0)->id;
+            const std::vector<FileUpdate> change{{"b.cpp", std::string_view{moved}},
+                                                 {"a.cpp", deleted ? std::optional<std::string_view>{} : std::optional<std::string_view>{"int kept;\n"}}};
+            std::vector<std::size_t> order;
+            x.update(change, [&](std::size_t i) { order.push_back(i); });
+            CHECK_EQ(x.blocks("b.cpp").at(0)->id, before);
+            CHECK((order == std::vector<std::size_t>{1, 0}));
+        }
         // A body that could not be read is unknown, not equal to an empty one.
         History none;
         BlockIndex blind;

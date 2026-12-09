@@ -2,6 +2,7 @@
 // comments on a line, an agent reads the file, changes it, replies and settles the comment, and the comment is found at the changed text. Then what an
 // edit refuses, that asking twice does it once (after a restart too), and what happens when the file or the process moves under it.
 #include "document_editor.hpp"
+#include "git_ref_document.hpp"
 #include "review_host.hpp"
 #include "serve_host.hpp"
 #include "sub0canvas/content_id.hpp"
@@ -355,6 +356,73 @@ int main(int argc, char** argv)
         const auto later = run("under-edit-00000005", app::EditAsked{"docs/X.md", contentId(before), {{TextChange::Kind::replaceText, 0, 0, "Verse.", "Ode."}}});
         CHECK(later.has_value() && later->recovered.empty());
         CHECK_HAS(read(file), "Less.");
+
+        // An editor kept between requests reads only what is new: another's edits of the same file, a change on disk, and a log that no longer continues
+        // what it read.
+        app::DocumentEditor second({repo.path(), "agent/a", {}, [&] { return clock; }});
+        const auto by = [&](app::DocumentEditor& who, const std::string& requestId, const std::string& base, const std::string& from, const std::string& to) {
+            clock += 61;   // past the gate's rate window
+            const CommandAsked asked = who.bound("s", requestId, "digest-" + requestId);
+            const auto confirmation = who.prepare(gate, asked);
+            CHECK(confirmation.has_value());
+            return who.edit(gate, asked, confirmation ? confirmation->name : std::string{},
+                            app::EditAsked{"docs/X.md", base, {{TextChange::Kind::replaceText, 0, 0, from, to}}});
+        };
+        std::ofstream(file, std::ios::binary) << "one\ntwo\nthree\nfour\nfive\n";
+        const std::string start = contentId(read(file));
+        CHECK(by(editor, "kept-edit-0000000001", start, "one", "ONE").has_value());
+        CHECK(by(second, "kept-edit-0000000002", contentId(read(file)), "three", "THREE").has_value());
+        // the first editor's next one is made against the text before both, and is carried over them
+        const auto carried = by(editor, "kept-edit-0000000003", start, "five", "FIVE");
+        CHECK(carried.has_value() && carried->written);
+        CHECK_EQ(read(file), std::string("ONE\ntwo\nTHREE\nfour\nFIVE\n"));
+        std::ofstream(file, std::ios::binary) << "ONE\nTWO outside\nTHREE\nfour\nFIVE\n";
+        CHECK(by(second, "kept-edit-0000000004", contentId(read(file)), "four", "FOUR").has_value());
+        CHECK(by(editor, "kept-edit-0000000005", contentId(read(file)), "TWO outside", "TWO").has_value());
+        CHECK_EQ(read(file), std::string("ONE\nTWO\nTHREE\nFOUR\nFIVE\n"));
+        CHECK(fs::remove_all(root / ".git" / "refs" / "sub0canvas-local") > 0);   // the private log is gone: nothing continues what was read
+        const auto afresh = by(editor, "kept-edit-0000000006", contentId(read(file)), "FOUR", "4");
+        CHECK(afresh.has_value() && afresh->written);
+        CHECK_EQ(read(file), std::string("ONE\nTWO\nTHREE\n4\nFIVE\n"));
+
+        // another writer's edit that sorts among those already read (it was made without seeing them): the log is read again, and carries over it
+        const fs::path late = root / "docs" / "Late.md";
+        const auto lateBy = [&](const std::string& requestId, const std::string& base, const std::string& from, const std::string& to) {
+            clock += 61;
+            const CommandAsked asked = editor.bound("s", requestId, "digest-" + requestId);
+            const auto confirmation = editor.prepare(gate, asked);
+            CHECK(confirmation.has_value());
+            return editor.edit(gate, asked, confirmation ? confirmation->name : std::string{},
+                               app::EditAsked{"docs/Late.md", base, {{TextChange::Kind::replaceText, 0, 0, from, to}}});
+        };
+        std::ofstream(late, std::ios::binary) << "a\nb\nc\n";
+        CHECK(lateBy("late-edit-0000000001", contentId(read(late)), "a", "A").has_value());
+        auto log = app::GitRefDocument::open(repo.path());
+        CHECK(log.has_value());
+        if (log) {
+            const auto writer = log->writer("agent/c");
+            const auto record = recordEdit("docs/Late.md", std::string("a\nb\nc\n"), "a\nb\nC\n", "agent/c", log->bodies());
+            CHECK(writer.has_value() && record.has_value() && log->replay().has_value());
+            Event event;
+            event.kind = std::string(kCanvasEditKind);
+            event.writer = *writer;
+            event.lamport = 1;
+            event.subject = "docs/Late.md";
+            event.payload = canvasEditJson(*record);
+            CHECK(log->append(*writer, {event}, true).has_value());
+            const auto over = lateBy("late-edit-0000000002", contentId("a\nb\nC\n"), "b", "B");   // a text only that edit made
+            CHECK(over.has_value() && over->written);
+            CHECK_EQ(read(late), std::string("A\nB\nc\n"));
+        }
+
+        // a log not named in the options is the one HEAD commits to: it is followed when HEAD moves
+        fs::create_directories(root / ".sub0canvas");
+        std::ofstream(root / ".sub0canvas" / "config.json", std::ios::binary) << R"({"document":"moved"})";
+        CHECK(repo.git("add .sub0canvas/config.json"));
+        CHECK(repo.git("-c user.name=t -c user.email=t@example.test commit --quiet -m moved"));
+        CHECK(!fs::exists(root / ".git" / "refs" / "sub0canvas-local" / "moved"));
+        CHECK(lateBy("moved-edit-000000001", contentId(read(late)), "B", "b").has_value());
+        CHECK(fs::exists(root / ".git" / "refs" / "sub0canvas-local" / "moved"));
     }
     return finish();
 }

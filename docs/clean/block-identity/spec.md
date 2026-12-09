@@ -50,8 +50,8 @@ An old block no new block took is:
 
 * **S12** **merged** into a live block of any file that holds 0.6 or more of its tokens; its id then resolves to that block. [built: T1, T2]
 * **S13** otherwise **retired**; what is attached to it is an orphan, never re-pointed. [built: T1]
-* **S14** A block moved to another file keeps its id only when the old file is updated before the new one. The other order gives it a new id; the old one is recorded as merged or retired. [built, no test]
-* **S15** `snapshot` and the history replay update removed files first, then changed files by whole-file growth, the one that shrank most first. A move keeps its id when the file that gave the block grew less than the one that took it. [snapshot built: T6; the history replay: built, no test]
+* **S14** A block moved to another file keeps its id only when the old file is updated before the new one. The other order gives it a new id; the old one is recorded as merged or retired. A change of several files is given as one `update`, which orders them itself. [built: T2]
+* **S15** The `update` of a change, which `snapshot` and the history replay use, takes removed files first, then changed files by whole-file growth, the one that shrank most first. A move keeps its id when the file that gave the block grew less than the one that took it. [built: T6, T2]
 * **S16** A split keeps the original's id and the new part gets its own. [built: T1]
 * **S17** There is no call to remove or rename a file: update the old path with empty text. [built: T3]
 
@@ -105,8 +105,8 @@ An old block no new block took is:
 
 * **S42** A span is `[oldStart, oldLen, newStart, newLen]`, with line 1 the block's first line at that revision. A length of 0 is an insertion or deletion after the start line. [built: T4]
 * **S43** Only a block present at both revisions takes spans; a hunk crossing two blocks is clipped to each and counted once. [built: T4]
-* **S44** `total` is the hunks of the diff and `outside` those in no block. [built: T4]
-* **S45** A path git quotes in its patch header is skipped, so it has no spans and no count. [built, no test]
+* **S44** `total` is the hunks of the diff and `outside` those in no block. A snapshot gives a block spans only when the turn has an event for it, so the hunks of a spacing-only edit count as outside. [built: T4, T6]
+* **S45** A path git quotes in its patch header (a tab, a quote, a backslash or a control byte in it) is read back, so it has its spans. [built: T4]
 
 * **S52** The viewer's block history reads an event's spans as `hunks` and `edit`: `rewrite` when a span covers the whole block, `partial` otherwise, nothing where not measured. [built, no test]
 
@@ -126,7 +126,7 @@ Held here until their blocks are captured: `contentId` belongs to the foundation
 | similarity to rename, to revive, to merge | 0.5, 0.8, 0.6 |
 | smallest body compared | 3 tokens |
 | id | 48 bits |
-| merges followed from one id | 15; a longer chain resolves to nothing |
+| merges followed from one id | no limit short of the number of retired ids |
 | distinct identity settings in one index | 65,535 |
 
 ## 11. Not provided
@@ -150,12 +150,12 @@ Which rules meet each need of [REQUIREMENTS.md](../../REQUIREMENTS.md); `open` n
 | R-ID-6 | S12, S32 |  |
 | R-ID-7 | S13 |  |
 | R-ID-8 | S10 |  |
-| R-ID-9 | S10, S14, S15 | plan P5 |
+| R-ID-9 | S10, S14, S15 | |
 | R-ID-10 | S7 |  |
 | R-ID-11 | S1 |  |
 | R-ID-12 | S2, S3, S50, S51 | plan P1 |
 | R-ID-13 | S10 | plan P10: the same file |
-| R-ID-14 | S42 to S45 | plan P8, P11 |
+| R-ID-14 | S42 to S45 | |
 | R-BLK-10 | S21 to S25 |  |
 | R-FMT-4 | S39 |  |
 | R-SCALE-3 | S2 |  |

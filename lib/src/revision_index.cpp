@@ -74,15 +74,10 @@ void applyPolicy(BlockIndex& index, const RevisionIndex::Options& options, const
     if (policy) static_cast<void>(index.setIdentityPolicy(*policy));
 }
 
-/// Indexes one file's text: unknown keeps the last known blocks and is recorded, binary and non-documents are indexed as empty.
-void applyText(BlockIndex& index, std::map<std::string, std::size_t>& sizes, std::size_t& updates, const std::string& path, const FileText& text)
+/// What of a read text is indexed: binary and non-documents are indexed as empty. An unknown one is not given to the index: it keeps the last known blocks.
+std::string_view indexed(const FileText& text)
 {
-    const std::string empty;
-    const std::string& body = text.presence == Presence::present && !isBinary(text.text) ? text.text : empty;
-    index.update(path, body);
-    ++updates;
-    if (body.empty()) sizes.erase(path);
-    else sizes[path] = body.size();
+    return text.presence == Presence::present && !isBinary(text.text) ? std::string_view{text.text} : std::string_view{};
 }
 
 }  // namespace
@@ -174,17 +169,19 @@ void RevisionIndex::applyBaseline(Line& line, State& state)
         if (refs[i].path == options_.policyPath) applyPolicy(state.view.index, options_, &texts[i]);
     for (std::size_t i = 0; i < refs.size(); ++i) {
         if (follows && refs[i].path == options_.policyPath) continue;
-        if (i < texts.size() && texts[i].presence != Presence::unknown) applyText(state.view.index, state.sizes, stats_.updates, refs[i].path, texts[i]);
+        if (i < texts.size() && texts[i].presence != Presence::unknown) {
+            state.view.index.update(refs[i].path, std::string{indexed(texts[i])});
+            ++stats_.updates;
+        }
         else state.view.unknown.push_back({line.baseRevision, refs[i].path});
     }
 }
 
 namespace {
 
-/// One revision's changes into `state`, `texts` holding the answers for its non-deleted changes from `cursor` on, in order. Order matters for identity: removals
-/// and renames' old names first (so their blocks are retired), then the other files by growth, smallest first, so a function moved from a file that shrinks
-/// to one that grows is retired before the revive rule looks for it.
-void applyCommit(BlockIndex& index, std::map<std::string, std::size_t>& sizes, std::vector<Unknown>& unknown, std::size_t& updates, const Commit& commit,
+/// One revision's changes into the index, `texts` holding the answers for its non-deleted changes from `cursor` on, in order. Removals and renames' old
+/// names are removed files of the change, so a block moved out of them keeps its id (`BlockIndex::update` of a change).
+void applyCommit(BlockIndex& index, std::vector<Unknown>& unknown, std::size_t& updates, const Commit& commit,
                  int ordinal, const std::vector<FileText>& texts, std::size_t& cursor, const RevisionIndex::Options& options)
 {
     index.setTurn(ordinal);
@@ -204,31 +201,21 @@ void applyCommit(BlockIndex& index, std::map<std::string, std::size_t>& sizes, s
         else if (it.change->kind == ChangeKind::renamed && setsPolicy(it.change->from)) applyPolicy(index, options, nullptr);
     }
     std::erase_if(items, [&](const Item& it) { return setsPolicy(it.change->path); });
+    std::vector<FileUpdate> changes;
     for (const Item& it : items) {
         const bool gone = it.change->kind == ChangeKind::deleted;
         const bool renamedAway = it.change->kind == ChangeKind::renamed && it.text->presence != Presence::unknown;
         if (!gone && !renamedAway) continue;
         const std::string& old = gone ? it.change->path : it.change->from;
-        if (setsPolicy(old)) continue;
-        index.update(old, {});
-        ++updates;
-        sizes.erase(old);
+        if (!setsPolicy(old)) changes.push_back({old, std::nullopt});
     }
-    std::vector<const Item*> todo;
-    for (const Item& it : items) if (it.text != nullptr) todo.push_back(&it);
-    const auto growth = [&](const Item* it) {
-        const std::size_t now = it->text->presence == Presence::present && !isBinary(it->text->text) ? it->text->text.size() : 0;
-        const auto before = sizes.find(it->change->path);
-        return static_cast<std::ptrdiff_t>(now) - static_cast<std::ptrdiff_t>(before == sizes.end() ? 0 : before->second);
-    };
-    std::stable_sort(todo.begin(), todo.end(), [&](const Item* a, const Item* b) {
-        const auto ga = growth(a), gb = growth(b);
-        return ga != gb ? ga < gb : a->change->path < b->change->path;
-    });
-    for (const Item* it : todo) {
-        if (it->text->presence == Presence::unknown) { unknown.push_back({commit.info.id, it->change->path}); continue; }
-        applyText(index, sizes, updates, it->change->path, *it->text);
+    for (const Item& it : items) {
+        if (it.text == nullptr) continue;
+        if (it.text->presence == Presence::unknown) unknown.push_back({commit.info.id, it.change->path});
+        else changes.push_back({it.change->path, indexed(*it.text)});
     }
+    index.update(changes);
+    updates += changes.size();
 }
 
 }  // namespace
@@ -256,7 +243,7 @@ void RevisionIndex::advance(Line& line, std::shared_ptr<State>& holder, int to, 
         for (int ord = from + 1; ord <= chunkEnd; ++ord) {
             if (holder.use_count() > 1) holder = std::make_shared<State>(*holder);   // a retained checkpoint or a caller's answer is never mutated
             State& s = *holder;
-            applyCommit(s.view.index, s.sizes, s.view.unknown, stats_.updates, line.commits[static_cast<std::size_t>(ord) - 1], ord, texts, cursor, options_);
+            applyCommit(s.view.index, s.view.unknown, stats_.updates, line.commits[static_cast<std::size_t>(ord) - 1], ord, texts, cursor, options_);
             s.view.revision = line.commits[static_cast<std::size_t>(ord) - 1].info.id;
             s.view.ordinal = ord;
             ++stats_.commitsReplayed;

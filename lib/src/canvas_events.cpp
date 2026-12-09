@@ -197,7 +197,7 @@ std::expected<std::string, EditRefusal> replacedText(const std::string& base, co
 
 }  // namespace
 
-std::expected<EditPlan, EditRefusal> planEdit(const Canvas& canvas, const std::string& path, std::string_view base, const std::vector<TextChange>& changes,
+std::expected<EditPlan, EditRefusal> planEdit(Canvas& canvas, const std::string& path, std::string_view base, const std::vector<TextChange>& changes,
                                               const std::string& by)
 {
     if (changes.empty()) return std::unexpected(EditRefusal{"bad-request", "ops", "no change"});
@@ -221,10 +221,10 @@ std::expected<EditPlan, EditRefusal> planEdit(const Canvas& canvas, const std::s
     std::vector<CanvasOp> ops;
     for (const LineHunk& hunk : diffLines(read, *wanted)) ops.push_back(opFor(hunk));
     if (ops.empty()) return std::unexpected(EditRefusal{"conflict", "ops", "only the final newline would change, in a text that has since changed"});
-    Canvas trial = canvas;
-    const TxResult applied = trial.apply({path, revision, by, ops});
+    const CanvasTrial trial(canvas);   // on the canvas itself, then taken off: a copy would cost every revision it holds
+    const TxResult applied = canvas.apply({path, revision, by, ops});
     if (!applied.ok) return std::unexpected(EditRefusal{"conflict", "ops", applied.error});
-    plan.after = trial.text(path);
+    plan.after = canvas.text(path);
     if (!plan.before.empty() && !plan.before.ends_with('\n')) dropFinalEnding(plan.after);
     plan.rebased = true;
     return plan;
@@ -255,7 +255,7 @@ std::expected<void, std::string> replayEdits(Canvas& canvas, const CanvasEditsSt
         if (edit.ops.empty()) {
             auto result = body(edit.result);
             if (!result) return std::unexpected(result.error());
-            if (canvas.has(edit.path)) (void)canvas.replaceText(edit.path, *result, edit.by);
+            if (canvas.has(edit.path)) (void)canvas.replaceText(edit.path, std::move(*result), edit.by);
             else canvas.addFile(edit.path, std::move(*result));
         } else {
             const TxResult applied = canvas.apply({edit.path, canvas.revision(edit.path), edit.by, edit.ops});

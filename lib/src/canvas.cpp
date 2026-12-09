@@ -349,7 +349,7 @@ TxResult Canvas::apply(const Transaction& tx)
     return r;
 }
 
-TxResult Canvas::replaceText(const std::string& path, const std::string& text, const std::string& by, int baseRevision)
+TxResult Canvas::replaceText(const std::string& path, std::string text, const std::string& by, int baseRevision)
 {
     TxResult r;
     if (path.ends_with('/')) { r.error = "cannot write folder bound '" + path + "' as a file"; return r; }
@@ -361,9 +361,9 @@ TxResult Canvas::replaceText(const std::string& path, const std::string& text, c
                   std::to_string(baseRevision) + ", current revision " + std::to_string(current);
         return r;
     }
-    if (it == files_.end()) { addFile(path, text); r.ok = true; r.revision = 1; return r; }
+    if (it == files_.end()) { addFile(path, std::move(text)); r.ok = true; r.revision = 1; return r; }
     const int oldCount = lineCount(it->second.revisions.back()), newCount = lineCount(text);
-    it->second.revisions.push_back(text);
+    it->second.revisions.push_back(std::move(text));
     log_.push_back({path, by, current + 1, current, 1, std::max(1, oldCount), newCount - oldCount, {}, true});
     r.ok = true;
     r.revision = current + 1;
@@ -572,10 +572,10 @@ std::string applyInPlace(Canvas& canvas, const CanvasReply& reply, const ApplyOp
         }
     }
     const auto applySnippets = [&](const std::string& edits) {
-        const auto edited = detail::applyEditsFrom(edits, [&](const std::string& path) { return canvas.has(path) ? &canvas.text(path) : nullptr; }, o.allowed);
+        auto edited = detail::applyEditsFrom(edits, [&](const std::string& path) { return canvas.has(path) ? &canvas.text(path) : nullptr; }, o.allowed);
         if (!edited) return edited.error();
-        for (const auto& [path, text] : *edited)
-            if (canvas.text(path) != text) (void)canvas.replaceText(path, text, o.by);
+        for (auto& [path, text] : *edited)
+            if (canvas.text(path) != text) (void)canvas.replaceText(path, std::move(text), o.by);
         return std::string{};
     };
     if (!reply.searchEdits.empty()) {
