@@ -39,7 +39,7 @@ already in the findings table above (graph pixel bound, item identity name, `det
 | Reach the memory aim and bound what only grows | [block identity](clean/block-identity/plan.md) P3, P4 | a public `Block` change; capture and lifetime CL3 |
 | Pin the untested rules of block identity and block discovery | [identity](clean/block-identity/plan.md) P7, [discovery](clean/block-discovery/plan.md) P2 | none |
 | Prove the outliners: a conformance corpus per language, then linearity | [block discovery](clean/block-discovery/plan.md) P1, P3 | none |
-| Doc comments inside the block (provisionally outside); content-detected languages in snapshots | [block discovery](clean/block-discovery/plan.md) P4, P12 | P4: the use that settles DECISIONS section 9 |
+| Doc comments inside the block by default, with a setting; the brief line in a folded one-line form; doc comments as a canvas layer; a setting for content-detected languages in snapshots (off by default) | [block discovery](clean/block-discovery/plan.md) P4, P12 | none (owner, 2026-12-09) |
 | A budget for outlining, then caching and reading in pieces | [block discovery](clean/block-discovery/plan.md) P8, P9 | a stated budget |
 | Item numbers: check them or state the duty | [layer item](clean/layer-item/plan.md) P10 | **owner decision** |
 | Offer removing a refused source at once; bound what the page keeps | [provider seam](clean/provider-seam/plan.md) P1, P2 | a consumer that needs removal; a stated limit |
