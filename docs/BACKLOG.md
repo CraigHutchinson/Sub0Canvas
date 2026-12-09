@@ -46,7 +46,7 @@ already in the findings table above (graph pixel bound, item identity name, `det
 | The views brief's restated rules, and the pin test | [views](clean/views-and-extensions/plan.md) P5, P9 | none |
 | Offer removing a refused source at once; bound what the page keeps | [provider seam](clean/provider-seam/plan.md) P1, P2 | a consumer that needs removal; a stated limit |
 | Pin the provider seam's untested refusals | [provider seam](clean/provider-seam/plan.md) P3 | none |
-| Retry a failed first read; report a lost edit as unknown | [provider seam](clean/provider-seam/plan.md) P4, P5 | none |
+| Report a lost edit as unknown | [provider seam](clean/provider-seam/plan.md) P5 | what the server can say of a request made in another session |
 | Manifest validity across versions; the contract's home | [views](clean/views-and-extensions/plan.md) P10, P8 | **owner decision**; Fabric W7 |
 
 ## Approximate block and text discovery
