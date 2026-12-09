@@ -46,12 +46,12 @@ archive. Nothing writes captured text into this binding yet.
 ## Canvas or raw
 
 The bar at the top of the code pane swaps how the same files are presented (a presentation option, kept while the reader changes file or turn, and not a
-route): **Canvas** is the blocks, folds and layers; **Raw** is the text of the canvas as an agent reads it. For a repository the raw text is the folding
+route): **Canvas** is the blocks, folds and layers; **Raw** is the folded view an agent or consumer gets from the CLI and SDK (`sub0canvas fold FILE LEVEL`: the one function, shown, not a copy of it). For a repository the raw text is the folding
 source's rendered view at the chosen level (`full` when none is chosen) with the reader's own folds, so the folding bar stays and drives it; a document with no
 folding source shows its file text. **This file** shows the open file; **Whole project** shows every file the turn lists, each under its path, in path order.
 A project that is read lazily says how many files are not read and how many folders are not listed, and **Read more** takes a bounded step (25 folders, 50
 files) so a large repository is never read at once. **Copy** puts the shown raw text on the clipboard, a file with no text (binary, unread) left out.
-Tested by `test/view-shell.test.js` ("the raw canvas view"). Not yet: the raw view in the URL, or a raw project view that follows a budget across files.
+Tested by `test/view-shell.test.js` ("the raw canvas view"). Not yet: the project form as one workspace fold with a combined budget (it joins files one by one), and the raw view in the URL; both in [BACKLOG.md](BACKLOG.md#the-viewer-and-its-server-what-is-left).
 
 ## Follow, hold and pin
 
