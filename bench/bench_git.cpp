@@ -3,12 +3,15 @@
 // The repository is generated here from the seeded corpus, in the system's temporary directory, so the rows measure git and our use of it, not a volume.
 #include "bench/corpus.hpp"
 #include "browse_session.hpp"
+#include "document_editor.hpp"
+#include "sub0canvas/content_id.hpp"
 #include "treesitter_engine.hpp"
 #include "git_ref_log.hpp"
 #include "git_source.hpp"
 #include "worktree_tip.hpp"
 
 #include "bench_runner.hpp"
+#include <sub0platform/file.hpp>
 
 #ifdef SUB0CANVAS_HAS_LIBGIT2
 #include <git2.h>
@@ -24,6 +27,7 @@ extern char** environ;
 
 #include <algorithm>
 #include <chrono>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -52,6 +56,14 @@ void require(bool ok, const char* what)
 }
 
 /// A working tree with history, three review streams and nothing uncommitted but one edit.
+/// The 200-line file the edit rows change, its first line saying which change it holds.
+std::string editText(std::uint64_t change)
+{
+    std::string text = std::format("// {}\n", change);
+    for (int line = 2; line <= 200; ++line) text += std::format("int value{}() {{ return {}; }}\n", line, line);
+    return text;
+}
+
 struct Repository
 {
     fs::path root;
@@ -88,6 +100,7 @@ struct Repository
             large[i] = std::format("served/large{}.cpp", i);
             put(large[i], largeText + std::format("int other{}();\n", i));
         }
+        put("zz/edit.cpp", editText(0));
         bench::EditStream edits(*corpus, 11);
         for (std::size_t n = 1; n <= kCommits; ++n) {
             commit(n);
@@ -480,5 +493,34 @@ void gitBenchmarks(sub0bench::BenchRunner& runner)
         const auto tips = log.tips();
         require(tips && tips->size() == 3, "three streams");
         done(tips->size());
+    });
+
+    // One edit as `serve` takes it (`prepare`, then `edit`: recorded in the review log, then written), against the least git that keeps what the log
+    // keeps (the record and the two texts) on a ref that only moves forwards: one `fast-import`, and a write of the file.
+    row("git edit a file, hand-written fast-import and write", [&] {
+        static std::uint64_t n = 0;
+        const std::string before = editText(n), after = editText(n + 1);
+        std::string stream = std::format("commit refs/bench/edit\ncommitter bench <bench@example.test> {} +0000\ndata 1\nc\n", 1'700'000'000 + n);
+        if (n++ > 0) stream += "from refs/bench/edit^0\n";
+        for (const auto& [name, text] : {std::pair<const char*, const std::string&>{"record", after.substr(0, 400)}, {"before", before}, {"after", after}})
+            stream += std::format("M 100644 inline {}\ndata {}\n{}\n", name, text.size(), text);
+        require(app::runGit(repository().root.string(), {"fast-import", "--quiet"}, stream).has_value(), "fast-import");
+        require(sub0platform::writeFileAtomic(repository().root / "zz" / "written.cpp", after, true).has_value(), "the write");
+    });
+    row("git edit a file, DocumentEditor cli", [&] {
+        static Instant clock = 1'700'000'000;
+        static int names = 0;
+        static CommandGate gate({}, [] { return std::format("n{}", ++names); });
+        static app::DocumentEditor editor({repository().root.string(), "agent/bench", "edits", [] { return clock; }});   // main's streams here are branch tips, not batches
+        static std::uint64_t n = 0;
+        clock += 61;   // past the gate's rate window
+        const std::string id = std::format("bench-edit-{:012}", n);
+        const CommandAsked asked = editor.bound("bench", id, id);
+        const auto allowed = editor.prepare(gate, asked);
+        require(allowed.has_value(), "the confirmation");
+        const auto answer = editor.edit(gate, asked, allowed->name,
+                                        {"zz/edit.cpp", contentId(editText(n)), {{TextChange::Kind::replaceLines, 1, 1, {}, std::format("// {}", n + 1)}}});
+        require(answer.has_value() && answer->written, "the edit");
+        ++n;
     });
 }

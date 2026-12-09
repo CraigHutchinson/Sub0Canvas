@@ -259,7 +259,7 @@ resident, 9.3 MB received. `file` 0.40 ms at the median, 7.1 ms at the 95th perc
 | by line numbers | 5.9 us, 14 times | 0.67 us, 1.6 times |
 | by SEARCH and REPLACE | 9.4 us, 20 times | 2.15 us, 4.5 times |
 
-Outlining the 954 text files of this repository (parse 815 ms), on the same host: fold targets 242 to 175 ms and the index update 243 to 179 ms (pass 3).
+Outlining the 954 text files of this repository (parse 815 ms), on the same host: fold targets 242 to 175 ms and the index update 243 to 179 ms (pass 3; not read again after the later marker check).
 Replaying 200 commits over 2e4 lines is 1.03 s, of which parsing the changed texts is 0.8 s ([DECISIONS.md](DECISIONS.md) section 9: why they are parsed
 whole).
 
@@ -310,6 +310,38 @@ Tails and the server's peak resident size by journey, through one `serve` over t
 
 What remains of an edit is git: two `for-each-ref` of the log's refs (one to answer `prepare`'s reading, one under the lock), `status` of the one path, a third
 `for-each-ref` before the commit, three `hash-object`, two `mktree`, `commit-tree` and `update-ref`.
+
+An edit is judged in `Sub0Canvas_Bench` by `git edit a file`: `prepare` and `edit` take 11.6 ms against 2.9 ms for one `git fast-import` of the same
+three blobs onto a ref that only moves forwards, and a write of the file (4.0 times). It writes 6 loose objects, about 24 KiB of disk blocks for a file
+of 6.4 KB, which git's collector packs.
+
+### 6.8 Level against journey after the three passes (2026-12-09)
+
+Each cell is what was found, or "nothing found" with its evidence. Figures are in sections 6.4 to 6.7; what is left is in
+[BACKLOG.md](BACKLOG.md#backbone-performance-acceptance).
+
+**Browse and fold**
+
+| level | browse | fold |
+|---|---|---|
+| helicopter: the right work? | the viewer asks for a folder or a file as it is opened; the whole repository through one `serve` is 1.6 s | folding every source file: median 1.1 ms, 95th 8.2 ms; one parse an opened file |
+| system: boundaries | git processes replaced by a reader left running; a slow request no longer holds others (`--workers`, 16 to 1.13 times) | `file`, `blocks` and `fold` parsed one text each: now one parse |
+| file or class | a first open is 1.29 times one parse | one projection for both outlines would save 8%: left |
+| function | C and C++ trees walked up to three times: walked less, outputs unchanged | `foldRegions` 1.23 to 1.14 times the parse |
+| code | nothing found in our code: the grammar's lexer is 31% of a served file | the lexer is 41% of planning a view; a marker test pushed the line reader out of line (19% slower), fixed |
+
+**Edit, follow a run, replay**
+
+| level | edit | follow a run | replay a cut |
+|---|---|---|---|
+| helicopter | each edit replayed the whole log: 122 ms after 720 edits, now 14 ms and flat | `presence` and `peers` 1.2 ms median, 1.6 ms 95th | 200 commits over `lib` and `app` 6.3 s on one core, from 7.0 |
+| system | 26 git processes a request, now 10 for the edit itself | claims held and only what is new read; one `for-each-ref` a request | a changed file is parsed whole, 78% of a replay ([DECISIONS.md](DECISIONS.md) section 9) |
+| file or class | the log, working tree and each edited file's canvas are held (3 MiB more at peak) | a reply copied the whole canvas history: only the edited files now | parsers pooled; a cache of tokens by line was tried and dropped (flat, 44% more allocations) |
+| function | by lines 14 to 1.6 times a copy; by SEARCH 20 to 4.5 times | the stream guard was quadratic: 1.18 times the least code that does it | revived blocks matched through sorted indexes (63 to 87% faster) |
+| code | 87% of the server's CPU re-hashed old revisions, gone; newlines counted many at once | line fingerprints compared many at once | a byte table and a stack set for tokens (7.0 to 6.3 s); tree-sitter is over half |
+
+Not covered by any pass: the viewer's own timing (K0 has no browser to drive on this host), and so the JSON, native and Wasm forms on its path.
+Reference bars outside `Sub0Canvas_Bench`: the server walk's and the journeys' tails, from scripts that were not kept.
 
 ## 7. Proving at scale
 

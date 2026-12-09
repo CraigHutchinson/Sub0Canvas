@@ -118,8 +118,21 @@ exact lookup path and defer it until similarity results show where it would help
 **The backbone is not complete until a timing baseline is recorded and three performance and optimization passes are done** (owner, 2026-12-08). The passes run
 one after another, each over what the one before left.
 
-Pass 1 is closed ([SCALE.md](SCALE.md) section 6.6). The work of passes 2 and 3 is done, and what each left is in
-[sessions/perf-pass-2-notes.md](sessions/perf-pass-2-notes.md) and [sessions/perf-pass-3-notes.md](sessions/perf-pass-3-notes.md) for the owner.
+The three passes are done ([SCALE.md](SCALE.md) sections 6.5 to 6.8), with these departures from the rules below, for the owner to accept or reopen:
+pass 2 took no fresh measurement of its own (it started from pass 1's closing readings, the same day); a poll's answer is 1.7 times the bytes of the
+event it carries and had no rounds (the rest is the `query-1` envelope and the resume frontier, so shrinking it changes the protocol); and the viewer was
+never timed.
+
+Left, each with its measurement:
+
+| target | measured | why it waits |
+|---|---|---|
+| write an edit's log batch in one git process | 11.6 ms against 2.9 ms (4.0 times) | changes how the log is written; [DECISIONS.md](DECISIONS.md) section 9 |
+| parse a changed file from its last tree | parsing is 78% of a replay | block ids must not depend on what was parsed before ([DECISIONS.md](DECISIONS.md) section 9) |
+| one projection for fold targets and blocks | the second walk is about 90 ms of 1.17 s over this repository | changes every provider's interface for about 8% |
+| edit by SEARCH | 4.5 times a copy of the file, 2 us | under a twentieth of any journey it is in |
+| edit by lines | 1.6 times a copy, 0.7 us | the same |
+| time the viewer (K0) and compare its JSON, native and Wasm forms | not measured | needs a host with a browser to drive |
 
 ### The baseline
 
