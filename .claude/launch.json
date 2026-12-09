@@ -3,8 +3,8 @@
   "configurations": [
     {
       "name": "viewer",
-      "runtimeExecutable": "node",
-      "runtimeArgs": ["tools/serve.mjs", "8765"],
+      "runtimeExecutable": "powershell",
+      "runtimeArgs": ["-NoProfile", "-Command", "$env:PATH='C:/msys64/ucrt64/bin;'+$env:PATH; node tools/serve.mjs 8765"],
       "port": 8765
     }
   ]
