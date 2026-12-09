@@ -5,7 +5,6 @@ Open work only. Each item names the test to see failing first.
 | # | item | test first | depends on |
 |---|---|---|---|
 | P1 | A conformance corpus per language (R-BLK-7): small hand-checked files with their expected outlines, run against any provider | a corpus file whose expected block the provider misses fails | none |
-| P2 | Pin the rules marked `built, no test`: unusable setting in a `review` run (section 7.2) | one assertion per rule that fails when the rule is removed | none |
 | P3 | A linearity check per provider (R-BLK-2 rests on construction and benchmarks) | doubling a generated file more than doubles the time by a stated factor | P1 |
 | P4 | A setting that turns doc comments in the span off (a per-language `docComments`, inside by default and built so: S73); whether the brief line belongs to a folded one-line form; doc comments as a canvas layer that can be shown, merged and held apart from the code | the setting set to outside gives the spans of before; a folded one-line form states what it does with the brief line | none |
 | P5 | A query for the names declared or used in one block (R-BLK-13, R-BLK-14) | asking by block id returns that block's sites only | block identity |
@@ -16,4 +15,4 @@ Open work only. Each item names the test to see failing first.
 | P10 | Blocks named by standard paths for data formats and Markdown (JSON Pointer, heading paths; R-BLK-9) | a duplicate Markdown heading gets two names | a naming decision |
 | P11 | Run a grammar's own `injections.scm` through the C query API, for a templating grammar whose host text is split across a file | such a file's guest blocks are found | a language that needs it |
 
-Order: P2, then P1 and P3. The rest wait for a use.
+Order: P1, then P3. The rest wait for a use.

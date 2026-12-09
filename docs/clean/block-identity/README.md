@@ -3,7 +3,7 @@
 Gives each block of a document an id that follows it through edits, renames and moves, records what happened to it, and says which of its lines a change touched.
 
 **Contracts:** `BlockIndex` (`block_index.hpp`), `parseHunks` and `mapHunks`, `BodyStore`; the `blocks`, `retired` and `events` members of `layered-doc-1`.
-**Rules:** those of the [spec](spec.md) are built; those marked `built, no test` are in [plan](plan.md) P7.
+**Rules:** those of the [spec](spec.md) are built and tested.
 
 | file | what it holds |
 |---|---|

@@ -37,7 +37,6 @@ already in the findings table above (graph pixel bound, item identity name, `det
 | Compare bodies without any language's comments | [block identity](clean/block-identity/plan.md) P6 | parked as a documented gap (owner, 2026-12-09): needs a contract by which a provider tells the index where its comments are |
 | Save and load a block index | [block identity](clean/block-identity/plan.md) P2 | a format decision |
 | Reach the memory aim and bound what only grows | [block identity](clean/block-identity/plan.md) P3, P4 | a public `Block` change; capture and lifetime CL3 |
-| Pin the untested rules of block identity and block discovery | [identity](clean/block-identity/plan.md) P7, [discovery](clean/block-discovery/plan.md) P2 | none |
 | Prove the outliners: a conformance corpus per language, then linearity | [block discovery](clean/block-discovery/plan.md) P1, P3 | parked as documented gaps (owner, 2026-12-09) |
 | A setting for doc comments in the block (inside is built); the brief line in a folded one-line form; doc comments as a canvas layer; a further mode of the content-languages setting (the setting and its `extensionless` mode are built) | [block discovery](clean/block-discovery/plan.md) P4, P12 | none (owner, 2026-12-09) |
 | A budget for outlining, then caching and reading in pieces | [block discovery](clean/block-discovery/plan.md) P8, P9 | a stated budget |
