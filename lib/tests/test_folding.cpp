@@ -622,5 +622,104 @@ int main(int argc, char** argv)
         CHECK_EQ(sections.size(), std::size_t{2});
         if (sections.size() == 2) CHECK(sections[0].name == "Title" && sections[0].last == 15 && sections[1].name == "Real" && sections[1].first == 13);
     }
+
+    {   // project folds (FOLDING.md 11.2 to 11.6): tree order, runs, per-region levels, per-file numbers, cost, determinism.
+        struct CountingSource final : DocumentSource
+        {
+            explicit CountingSource(const MemorySource& inner) : inner(inner) {}
+            const MemorySource& inner;
+            mutable std::vector<std::string> reads;
+            History history(const std::string& to, const Scope& scope, std::size_t limit) const override { return inner.history(to, scope, limit); }
+            std::optional<std::vector<PathChange>> changes(const std::string& a, const std::string& b) const override { return inner.changes(a, b); }
+            std::vector<FileText> read(const std::vector<FileRef>& refs) const override
+            {
+                for (const auto& ref : refs) reads.push_back(ref.path);
+                return inner.read(refs);
+            }
+            Listing list(const std::string& revision, const Scope& scope) const override { return inner.list(revision, scope); }
+            std::optional<std::string> resolve(const std::string& name) const override { return inner.resolve(name); }
+        };
+        const auto body = [](const std::string& name) {
+            return "int " + name + "(int a)\n{\n    one();\n    two();\n    three();\n    return a;\n}\n";
+        };
+        const MemorySource::Files texts{
+            {"README.md", "# project\n"}, {"a.txt", "plain\n"}, {"a/inner.cpp", body("inner")},
+            {"src/core/math.cpp", body("dot")}, {"src/core/vec.cpp", body("cross")},
+            {"src/net/a.cpp", body("a")}, {"src/net/b.cpp", body("b")}, {"src/net/c.cpp", body("c")}, {"src/net/http.cpp", body("serve")},
+            {"src/net/z.cpp", body("z")}, {"src/ui/button.cpp", body("click")}, {"src/util/x.cpp", body("x")},
+        };
+        const MemorySource memory(texts);
+        const auto rowsOf = [](const FoldProjectView& view) {
+            std::vector<std::string> out;
+            for (const auto& row : view.view.rows) out.push_back(row.text);
+            return out;
+        };
+        const auto at = [&](const std::vector<std::string>& rows, const std::string& text) {
+            return std::ranges::find(rows, text) - rows.begin();
+        };
+
+        // The tree order is subfolders first, then files, by bytes: `a/` before `a.txt`, unlike the plain path order.
+        FoldSpec names;
+        names.level = FoldLevel::names;
+        const auto overview = foldProject(memory, "worktree", "", names);
+        const auto order = rowsOf(overview);
+        CHECK(order.front() == "./  12 files");
+        CHECK(at(order, "a/  1 file") < at(order, "README.md") && at(order, "README.md") < at(order, "a.txt"));
+        CHECK(at(order, "src/  9 files") < at(order, "README.md"));
+        CHECK(overview.read == 0);   // names of a folder, a closed project: no file body is read
+
+        // The owner's module request: core at declarations (each child file at signatures), net's files untouched, everything else names.
+        const CountingSource counting(memory);
+        FoldSpec module;
+        module.level = FoldLevel::names;
+        module.requests.push_back({"src/core/", "src/core/", FoldRequestKind::summary, FoldLevel::declarations, "worktree", {}, 0, {}, FoldApply::target});
+        module.requests.push_back({"src/net/http.cpp", "src/net/http.cpp", FoldRequestKind::summary, FoldLevel::full, "worktree", {}, 0, {}, FoldApply::target});
+        const auto focused = foldProject(counting, "worktree", "", module);
+        const auto lines = rowsOf(focused);
+        CHECK(std::ranges::find(lines, "src/core/  2 files") != lines.end());
+        CHECK(std::ranges::find(lines, "=== src/core/math.cpp worktree ===") != lines.end());
+        const auto rendered = renderFoldView(focused.view);
+        CHECK(rendered.contains("int dot(int a)") && rendered.contains("lines folded"));   // signature kept, body folded
+        CHECK(rendered.contains("three();"));                                              // the requested file is full
+        // Runs: the untouched net files before and after http.cpp collapse; a folder whose files are all untouched is one row.
+        CHECK(std::ranges::find(lines, "... 3 files: a.cpp .. c.cpp (src/net/)") != lines.end());
+        CHECK(std::ranges::find(lines, "src/net/z.cpp") != lines.end());   // one file is under the run minimum, so it is named
+        CHECK(std::ranges::find(lines, "src/ui/  1 file") != lines.end());
+        // Cost: only the shown files were read, never the closed folders' bodies.
+        CHECK(focused.read == 3);
+        auto reads = counting.reads;
+        std::ranges::sort(reads);
+        CHECK((reads == std::vector<std::string>{"src/core/math.cpp", "src/core/vec.cpp", "src/net/http.cpp"}));
+        // Per-file line numbers: the second file's lines start at 1 again.
+        CHECK(rendered.contains("=== src/core/vec.cpp worktree ===\n   1| int cross(int a)"));
+
+        // A folder root and a file root are the same walk over less; a file root is the single-file view under its header.
+        FoldSpec signatures;
+        signatures.level = FoldLevel::signatures;
+        const auto folder = foldProject(memory, "worktree", "src/core/", signatures);
+        CHECK(rowsOf(folder).front() == "src/core/  2 files");
+        CHECK(folder.files == 2);
+        const auto single = foldProject(memory, "worktree", "src/core/math.cpp", signatures);
+        CHECK(single.files == 1 && single.read == 1);
+        CHECK(rowsOf(single).front() == "=== src/core/math.cpp worktree ===");
+        CHECK(single.rowPath.front() == "src/core/math.cpp");
+        const auto direct = foldView(memory, {{"worktree", "src/core/math.cpp"}}, signatures);
+        CHECK(renderFoldView(single.view) == "=== src/core/math.cpp worktree ===\n" + renderFoldView(direct.front().view));
+
+        // An ancestor of a request shows its line and its files; a request naming no folder is reported.
+        FoldSpec deep;
+        deep.level = FoldLevel::line;
+        deep.requests.push_back({"src/ui/button.cpp", "src/ui/button.cpp", FoldRequestKind::summary, FoldLevel::signatures, "worktree", {}, 0, {}, FoldApply::target});
+        deep.requests.push_back({"src/missing/", "src/missing/", FoldRequestKind::summary, FoldLevel::names, "worktree", {}, 0, {}, FoldApply::target});
+        const auto shape = rowsOf(foldProject(memory, "worktree", "", deep));
+        CHECK(std::ranges::find(shape, "src/  9 files") != shape.end());
+        CHECK(std::ranges::find(shape, "src/ui/  1 file") != shape.end());
+        CHECK(std::ranges::find(shape, "=== src/ui/button.cpp worktree ===") != shape.end());
+        CHECK(std::ranges::find(shape, "(src/missing/ is not in the view)") != shape.end());
+
+        // The same inputs give the same bytes.
+        CHECK(renderFoldView(foldProject(memory, "worktree", "", module).view) == rendered);
+        CHECK(foldProject(memory, "other", "", module).view.rows.front().text == "(the tree at other is not available)");
+    }
     return finish();
 }

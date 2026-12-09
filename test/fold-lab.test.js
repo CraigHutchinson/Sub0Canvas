@@ -480,3 +480,21 @@ test('level drag samples signed steps on independent level and application axes'
     assert.deepEqual(levelDrag(2, 1, -32, 200, 5, 3), { level: 1, apply: 2 });
     assert.deepEqual(levelDrag(4, 0, 400, -400, 5, 3), { level: 4, apply: 0 });
 });
+
+test('a root on the fold request folds a project, a folder or a file as the anchor', { skip: !exe && 'build the native CLI' }, () => {
+    const body = (name) => `int ${name}(int a)\n{\n    one();\n    two();\n    three();\n    return a;\n}\n`;
+    const documents = ['src/core/math.cpp', 'src/core/vec.cpp', 'src/net/http.cpp', 'src/ui/button.cpp', 'README.md']
+        .map((path) => ({ path, text: path.endsWith('.md') ? '# project\n' : body(path.replace(/\W/g, '_')) }));
+    const fold = (fields) => JSON.parse(execFileSync(exe, ['fold', '--request'], { input: JSON.stringify({ documents, ...fields }) }));
+    const project = fold({ root: '', level: 'names', requests: [{ target: 'src/core/', fold: 'declarations' }, { target: 'src/net/http.cpp', fold: 'full' }] });
+    assert.equal(project.files, 5);
+    assert.equal(project.read, 3, 'only the shown files are read');
+    assert.ok(project.rows.some((row) => row.kind === 'tree' && row.text === 'src/ui/  1 file'), 'a closed folder is one row');
+    assert.ok(project.rows.some((row) => row.kind === 'source' && row.path === 'src/net/http.cpp' && row.text.includes('three();')));
+    assert.ok(!project.rows.some((row) => row.kind === 'source' && row.path === 'src/core/math.cpp' && row.text.includes('three();')));
+    assert.equal(fold({ root: 'src/core/', level: 'signatures' }).rows[0].text, 'src/core/  2 files');
+    const single = fold({ root: 'src/net/http.cpp', level: 'signatures' });
+    assert.equal(single.rows[0].text, '=== src/net/http.cpp worktree ===');
+    assert.equal(single.files, 1);
+    assert.equal(spawnSync(exe, ['fold', '--request'], { input: JSON.stringify({ root: '', documents, level: 'nope' }), encoding: 'utf8' }).status !== 0, true);
+});

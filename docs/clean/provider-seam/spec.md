@@ -73,7 +73,7 @@ An object of async functions. `manifest` and `document` are required; `changes`,
 | `file` | `path`, `offset?` | `text`, `textId`, `next?`, `binary?`, `oversized?` |
 | `blocks` | `path`, `cursor?` | `entries`, `next`, `textId?`, `language?`, `support?` |
 
-Optional: `close`; `fold` (a file folded by the source); `commands`, `prepare`, `run`; `presence`, `peers`.
+Optional: `close`; `fold` (a file folded by the source; a root fold is [planned](plan.md) P6); `commands`, `prepare`, `run`; `presence`, `peers`.
 
 * **S25** A folder or a file's blocks are read page by page until `next` is absent or null, and two askers of one folder share the read. [built: T1, T3]
 * **S26** A text with a content id is kept by it and not fetched again for it; one without is not kept. A binary or oversized file has no blocks. [built: T1, T3]

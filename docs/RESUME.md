@@ -39,6 +39,8 @@ Designed, not built: the authoring tool beyond the snapshot ([AUTHORING.md](AUTH
 1. **Folding**, a core feature being made solid (owner, 2026-12-02): [FOLDING.md](FOLDING.md), requirements R-FOLD. F4's shared budget picker, then the
    consumer's move off the string presets, O2 and F5 to F8 ([work packages](sessions/folding/README.md)). Watch the C and C++ cold parse on large histories
    ([block discovery](clean/block-discovery/README.md), costs).
+   **The root** (owner, 2026-12-09): the project, a folder or a file as the anchor of a folded canvas is the missing piece of F8; the viewer's Whole project view is a
+   stand-in over files already read ([BACKLOG.md](BACKLOG.md), [FOLDING.md](FOLDING.md) 11.1 and 11.2a).
 2. **The viewer's front door** ([brief](sessions/canvas-front-door.md)) and [the server's list](BACKLOG.md#the-viewer-and-its-server-what-is-left).
 
 Sub0Squad's adoption is parked (owner, 2026-12-07) until the major Sub0Canvas work is in place; it builds from `main`, and
@@ -57,6 +59,7 @@ Sub0Squad's adoption is parked (owner, 2026-12-07) until the major Sub0Canvas wo
   arms in Firefox; the folding lab in a browser since its catalog moved. Sub0Squad's full tier has not passed against the new outline providers (what still fails is in its own backlog).
 * Not run on the 2026-12-09 changes: any timing since the committed baseline (the grouped index update, the longer merge chains and the hunk counting have no
   figure); the viewer's retry of a failed first read in a browser (node tests only; a bundle with the new hunk count was opened); the private-name check.
+* **A crash, unexplained (2026-12-09):** `Sub0Canvas_Bench_smoke` ended with exit code `0xc0000409` (a fail-fast abort) in one parallel quick-tier run inside the pre-push hook (Release, MinGW UCRT64 GCC 15.2). It passed alone (41 s) and in an earlier parallel run on the same sources; no output was kept. Record any recurrence here with its log, the load and the commit; run the hook's ctest with `--output-on-failure`.
 * The Windows toolchain needs `C:/msys64/ucrt64/bin` first on PATH: without it the build stops at `sub0canvas_toolchain_check` ([toolchain gate](../cmake/toolchain_gate.cmake)), which names the directory; `test_review_cli` can time out under
   load and passes alone.
 * Agent review is proved on temporary repositories locally on one Windows machine and by the Linux CI smoke, whose first run (2026-12-01, `7ec88b3`) failed only `check_deps_policy`, which scanned the dependencies fetched inside the checkout (since fixed in the check); one round on a clone of this repository ran (2026-12-07); none with the owner or across two clones.

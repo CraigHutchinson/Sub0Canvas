@@ -67,7 +67,8 @@ struct FoldRecord
     std::vector<FoldOverlayCount> overlayCounts{};
 };
 
-enum class FoldRowKind { source, changed, fold, unchanged, removed, notice, request, overlay, overlayFooter };
+/// `tree` is a derived row of a project fold (a folder line, a file header, a run): it has no source coordinates and is never editable (docs/FOLDING.md 11.3).
+enum class FoldRowKind { source, changed, fold, unchanged, removed, notice, request, overlay, overlayFooter, tree };
 
 /// Structured annotation carried by an overlay or its footer.
 struct FoldAnnotation
@@ -208,6 +209,13 @@ struct FoldStructure
 /// What a person pastes into a chat to point at a block (FOLDING.md 14.5): `path#target` in code ticks, its lines and, when given, the revision.
 [[nodiscard]] std::string blockReference(std::string_view path, std::string_view target, int first, int last, std::string_view revision = {});
 
+/// How a project fold lists a folder (docs/FOLDING.md 11.3, 11.6). Data, so a client may supply it.
+struct FoldProjectPolicy
+{
+    std::size_t minRun = 3;       ///< the fewest untouched sibling files that collapse into one run line; fewer are listed by name
+    std::size_t maxFolders = 64;  ///< the most closed subfolder lines one folder lists; the rest are counted in one line
+};
+
 /// The initial detail level and ordered requests applied to the pinned files.
 struct FoldSpec
 {
@@ -222,6 +230,7 @@ struct FoldSpec
     std::optional<std::size_t> workspaceBudget{}; ///< combined content bytes across this batch of pinned files
     bool includeBudgetDemands = false;     ///< retain resolved demands for later projection
     FoldBudgetPolicy budgetPolicy{};
+    FoldProjectPolicy project{};
 };
 
 /// A view at one requested source revision. Missing and unknown files keep their status.
@@ -236,6 +245,22 @@ struct FoldFileView
 
 /// Fetch one batch from the source and build each pinned view in request order.
 [[nodiscard]] std::vector<FoldFileView> foldView(const DocumentSource& source, const std::vector<FileRef>& files, const FoldSpec& spec = {}, FoldBudgetAudit* audit = nullptr);
+
+/// A folded project, folder or file: the rows of every folder line, file header, run and shown file in the single tree order (docs/FOLDING.md 11.5), as one
+/// `FoldView` the one renderer prints. Line numbers and fold records are each file's own.
+struct FoldProjectView
+{
+    FoldView view;
+    std::vector<std::string> rowPath;   ///< the path each row belongs to (a folder ends in `/`, the project is `./`), parallel to `view.rows`
+    std::size_t files = 0;              ///< files the listing holds under the root
+    std::size_t read = 0;               ///< files whose text was read: the cost of the view, never more than the files shown above their name line
+};
+
+/// Fold the tree under `root` (`""` or `.` the project, `src/net/` a folder, `src/net/http.cpp` a file) at `revision`. `spec.level` is the root's level; requests whose path
+/// ends in `/` set a folder (`apply` target, children or subtree) and the others go to the file they name. A folder at a level shows each child file one level
+/// lower and each child folder at names at most (a folder at full: files at signatures, folders at names); ancestors of any request show at least names; runs of
+/// untouched files at the line level collapse (`spec.project`). A closed folder is one listing row: it reads no file body.
+[[nodiscard]] FoldProjectView foldProject(const DocumentSource& source, const std::string& revision, std::string_view root, const FoldSpec& spec = {});
 
 /// Fit resolved file or projected rows to a shared budget, keeping later demands ahead of unrelated context.
 [[nodiscard]] FoldBudgetFit budgetFoldViews(std::span<FoldFileView> views, std::size_t limit, FoldTextOptions options = {},

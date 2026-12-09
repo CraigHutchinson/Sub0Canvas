@@ -179,6 +179,7 @@ void writeFoldRow(const FoldView& view, const FoldRow& row, Write write, FoldTex
         break;
     case FoldRowKind::notice:
     case FoldRowKind::request:
+    case FoldRowKind::tree:
         write("{}\n", row.text);
         break;
     case FoldRowKind::overlay:

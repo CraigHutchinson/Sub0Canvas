@@ -19,6 +19,9 @@ which layer of a document to read and how to draw it; the viewer does all readin
 * **A drawn graph has no pixel bound:** a deeply nested one is very large ([spec](spec.md) S24; [plan](plan.md) P3).
 * **The contract's home is provisional**, so its files may move ([design](design.md) D1; P8).
 * **A manifest written for one viewer version** has no stated validity in a later one (P10).
+* **A view has no root.** A view definition names a layer and how to draw it; the pane's code data is the files read so far. A folded canvas anchored at the
+  project, a folder or a file (a root, [FOLDING.md](../../FOLDING.md) 11.2a) is neither: it is a view definition plus the data of one fold request. The viewer's
+  Whole project toggle (`foldedProject` in `src/view.js`) stands in for it (P11).
 
 **Owns (code):** `src/extensions.js` (validation, selectors, bounded row projection), `src/graph.js` (compound layout), the renderer registry and dock in `src/view.js`.
 **Owns (data):** `fixtures/front-door/extension.json`, `fixtures/front-door/graph.json`.

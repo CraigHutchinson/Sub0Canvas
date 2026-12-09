@@ -398,9 +398,13 @@ Owner, same day: keep a clean ship and remove tech debt as the backbone improves
 | reads | one path at a time (`Session::read`); a READ of a path alone answers the outline | `session.hpp:204`, `outline.hpp:46-52` |
 | folded views | one file each (`foldedView`, `sectionView`, `regionView`) | `outline.hpp:35`, `:39`, `:44` |
 | claims | on a file or `path#region`; `applyWithinClaims` checks one transaction, one file | `claims.hpp:39-41`, `:122` |
-| a view over many files | **not built** (CANVAS.md "Not built": a cross-file outline) | |
+| a view over many files | built for a list of files: `foldView(source, files, spec)` plans each pinned file and `workspaceBudget` shares one allowance across them (4.5) | `outline.hpp` `foldView` |
+| ranked workspace budget and picker | built (4.5): recent requests ahead of background context, byte-ranked reductions, audit | `fold_budget.hpp`, `budgetFoldViews` |
+| folder, file and run targets, a root on a request | built in the library and `sub0canvas fold --request` (`root`, `documents`, `requests`): `foldProject` over `DocumentSource::list`, one batch read for the files shown. Not built: file summaries (11.7), the picker's tree-distance key (11.6), expanding a run by address, the viewer | `fold_project.cpp`, `fold_tool.cpp`, `test_folding` |
+| the viewer's whole-project view | a stand-in, still the viewer's only project view: `foldedProject` and `rawScopes` in `src/view.js` fold the files read so far at one global level (64 files, 700 KiB per request) as a presentation toggle; no folder rows, runs, summaries or per-region level | [VIEWER.md](VIEWER.md#canvas-or-raw) |
 
-So the tree, the per-file pins and the per-file views exist; what is missing is one rendering that walks the tree and calls the per-file view for each open file.
+So the tree, the per-file pins, the per-file views and the shared budget exist; what is missing is one rendering that walks the tree from a root and calls the
+per-file view for each open file. The folder listing a closed folder needs (11.6) is `DocumentSource::list` over a scope, which reads no file bodies.
 
 ### 11.2 Folder and file as targets
 
@@ -408,14 +412,29 @@ They nest above the targets of 4.1: folder, then file, then region, namespace an
 
 | level | folder | file |
 |---|---|---|
-| **L0 line** | `src/net/  14 files` | `src/net/http.cpp  412 lines` |
+| **L0 line** | `src/net/  14 files` (the count is the listing's) | `src/net/http.cpp` (the name alone: a line count needs the text, and an L0 file reads none, 11.6) |
 | **L1 names** | L0 plus its children's names, subfolders first, capped (`+12 more`) | L0 plus its summary (11.7) and its top-level targets' names, capped: the outline as one line |
 | **L2 signatures** | each child at L1 | the top-level targets at L2 (today's `sectionView` with nothing open) |
 | **L3 declarations** | each child file at L2, subfolders at L1 | every line that is not a function body |
 | **L4 full** | opened: each child at its own policy level | the text |
 
+**As built (`foldProject`, `lib/src/fold_project.cpp`):** a folder at a level shows each child file one level lower and each child folder at names at most; a folder at
+full shows its files at signatures and its folders at names (the policy default, since full must never pull a subtree's text in). A request on a folder (a path
+ending in `/`, `apply` target, children or subtree) or on a file sets that node; the nearest request wins and a later one beats an earlier. An ancestor of any
+request is raised to at least names, so the surface keeps the tree's shape. `FoldProjectPolicy` (data) sets the shortest run (3) and the most closed subfolder lines
+a folder lists (64, the rest counted in one line).
+
 Opening a folder opens **one level**: its files take their own levels, so a folder at L4 never pulls a subtree's text into the view. Every ancestor folder
 of a shown file shows at least its L0 line, so the surface keeps the shape of the tree. A file header names its revision (`=== src/net/http.cpp r7 ===`).
+
+### 11.2a The root: the project, a folder or a file as the anchor
+
+A fold request names a **root**: the path whose subtree the canvas shows (`""` for the project, `src/net/` for a folder, `src/net/http.cpp` for a file). The
+root is the top of the one view; everything is addressed under it and its ancestors show their name line (11.2). Levels are then set per region with the
+requests of 4.4, so one request says what the owner asked for: an agent working on a module asks for the project with `core/` and `net/` at declarations
+(no function bodies), the module's own files at full, and every other folder at names; any file under the root can be unfolded by a later request. A file root
+is today's single-file view; a folder root is the same walk over less. The viewer's Raw whole-project view is a stand-in that has no root: it folds whatever has
+been read at one level (11.1).
 
 ### 11.3 Runs: the files in between
 

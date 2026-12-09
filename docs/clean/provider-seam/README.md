@@ -16,6 +16,8 @@ implements them needs no other part of the viewer.
 * **A source the reader may no longer see stays readable on the page**, marked as such, until it is read again or replaced; removing it at once is not offered ([plan](plan.md) P1).
 * **The page's memory only grows** with the files opened and the live text received (P2).
 * **Without `changes` a source is read once** (S9, by design).
+* **The source's fold call takes documents with their texts, not a root** (S25 reads folders and blocks page by page; `fold` is for a file already read). A project
+  fold must list a folder, never read the bodies of a closed one ([FOLDING.md](../../FOLDING.md) 11.6); the call has no field for it yet (P6).
 * **An edit whose answer was lost can be reported as refused** though it was made, when the server also closed the session in between (P5).
 
 **Owns (code):** `src/provider.js`, `src/commands.js`, `src/local-session.js`, `src/boot.js`.
