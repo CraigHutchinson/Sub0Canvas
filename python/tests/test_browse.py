@@ -60,15 +60,15 @@ class BrowseContract(unittest.TestCase):
                 file = session.file(Path("src/math.cpp"))
                 self.assertEqual(file.status, FileStatus.TEXT)
                 self.assertEqual(file.text, "// café\r\nint f() { return 1; }\r\n")
-                self.assertEqual([(block.first, block.last) for block in file.blocks], [(2, 2)])
-                self.assertEqual(file.blocks[0].reference, f"`src/math.cpp#f` (line 2, rev {revision[:12]})")
+                self.assertEqual([(block.first, block.last) for block in file.blocks], [(1, 2)])
+                self.assertEqual(file.blocks[0].reference, f"`src/math.cpp#f` (lines 1-2, rev {revision[:12]})")
                 self.assertEqual(len(list(walk(session))), 133)
                 if session.backend == "libgit2":
                     self.assertEqual(session.stats().git_commands, 0)
             with self.assertRaises(BrowseError):
                 session.tree()
             self.assertIn("return 1", file.text)
-            self.assertEqual(file.blocks[0].first, 2)
+            self.assertEqual(file.blocks[0].first, 1)
             with self.assertRaises(BrowseError):
                 BrowseSession(repo, "missing")
             with BrowseSession(repo) as cli:

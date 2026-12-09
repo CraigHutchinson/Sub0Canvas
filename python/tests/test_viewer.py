@@ -63,12 +63,12 @@ def main():
             assert window.source.toPlainText().startswith("// café\n")
             block = window.outline.topLevelItem(0)
             window.outline.setCurrentItem(block)
-            assert window.source.textCursor().blockNumber() == 1
+            assert window.source.textCursor().blockNumber() == 0
             assert window.source.extraSelections()
             QTest.keyClick(window.outline, Qt.Key.Key_Right)
             assert block.isExpanded()
             dock = window.findChild(QDockWidget)
-            assert dock is not None and "Lines 2–2" in dock.findChild(QLabel).text()
+            assert dock is not None and "Lines 1–2" in dock.findChild(QLabel).text()
             replies = []
             window.context.read_file("src/notes.md", replies.append)
             wait_for(lambda: bool(replies))
