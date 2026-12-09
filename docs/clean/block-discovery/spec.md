@@ -175,9 +175,9 @@ The `history` row of the "unusable" column is `[built: test/history.test.js ("bl
 | Python recovery | 256 KiB |
 | text the engine will parse | under 2 GiB; larger is `partial` |
 | fold-target parse retained per thread | one, texts to 256 KiB |
-| Kotlin type body | the grammar needs a line break before its `}`; `class C { val x = 1 }` reads as damaged [built, no test] |
-| `.mm` files | read by the Objective-C grammar, which does not read C++ [built, no test] |
-| XML open tag names | about 1 KB, past which the file is damaged and nothing folds (grammar limit) [built, no test] |
+| Kotlin type body | the grammar needs a line break before its `}`; `class C { val x = 1 }` reads as damaged [built: `test_treesitter` (section 11 limits)] |
+| `.mm` files | read by the Objective-C grammar, which does not read C++ [built: `test_treesitter` (section 11 limits)] |
+| XML open tag names | about 1 KB, past which the file is damaged and nothing folds (grammar limit) [built: `test_treesitter` (section 11 limits)] |
 
 ## 12. Not provided
 

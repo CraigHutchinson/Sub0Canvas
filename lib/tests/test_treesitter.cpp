@@ -588,7 +588,16 @@ def route(path):
             CHECK_EQ(regions, std::string("yes;"));
             CHECK(!outline.markerPartial);
         }
-        {   // S42: a marker inside a block is left to the block: it makes no region, and an unpaired one there is not a fault of the file
+        {   // Section 11, grammar limits: each is a text the grammar reads as damaged, and the outline says so rather than guessing
+        const auto partial = [](const char* path, const std::string& text) { return defaultLanguages().outline(path, text, OutlineDetail::blocks).partial; };
+        CHECK(partial("a.kt", "class C { val x = 1 }\n"));        // a Kotlin type body needs a line break before its `}`
+        CHECK(!partial("a.kt", "class C {\n    val x = 1\n}\n"));
+        CHECK(partial("a.mm", "template <class T> struct S { void f() {} };\n"));   // `.mm` is read by the Objective-C grammar, which does not read C++
+        CHECK(!partial("a.mm", "@interface A\n- (void)f;\n@end\n"));
+        CHECK(partial("a.xml", "<" + std::string(2000, 'a') + ">\n</" + std::string(2000, 'a') + ">\n"));   // an open tag name past about 1 KB
+        CHECK(!partial("a.xml", "<ab>\n</ab>\n"));
+    }
+    {   // S42: a marker inside a block is left to the block: it makes no region, and an unpaired one there is not a fault of the file
             const std::string text = "void f()\n{\n    //#region inside\n    g();\n    //#endregion\n    //#region never closed\n}\n";
             const auto outline = nestInMarkerRegions(defaultLanguages().outline("a.cpp", text), text, "a.cpp");
             CHECK_EQ(outline.nodes.size(), std::size_t{1});
