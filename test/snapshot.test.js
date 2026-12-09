@@ -401,6 +401,22 @@ test('a snapshot chooses its files by path; a scoped history read also recognise
         assert.deepEqual(Object.keys(docs[0].turns.at(-1).files), [], 'a snapshot picks its files by path, and `tool` has no language there');
         assert.equal(hist.status, 0, hist.stderr);
         assert.equal(JSON.parse(hist.stdout).functions.find((x) => x.name === 'Tool').blocks.length, 1, 'a scoped history read recognises the script from its text');
+
+        // The setting `snapshot.contentLanguages: extensionless` (off by default) takes such files in; the turn that sets it is where they appear.
+        const setting = (value) => fs.writeFileSync(path.join(dir, '.sub0canvas', 'config.json'), JSON.stringify({ identity: { python: ['class'] }, snapshot: { contentLanguages: value } }));
+        setting('extensionless');
+        g('add', '-A');
+        g('commit', '-qm', 'read extensionless files by their content');
+        const on = spawnSync(exe, ['snapshot', '--repo', dir, '--', '.'], { encoding: 'utf8' });
+        assert.equal(on.status, 0, on.stderr);
+        const turns = M.loadEntries(JSON.parse(on.stdout)).docs[0].turns;
+        assert.deepEqual(Object.keys(turns.at(-2).files), [], 'before the setting, the script is no candidate');
+        assert.deepEqual(Object.keys(turns.at(-1).files), ['tool'], 'with the setting, it is read, and its text shows what it is');
+        assert.ok(turns.at(-1).blocks.some((b) => b.path === 'tool' && b.name === 'Tool'));
+        setting('everything');
+        const bad = spawnSync(exe, ['snapshot', '--repo', dir, '--worktree', '--', '.'], { encoding: 'utf8' });
+        assert.equal(bad.status, 2);
+        assert.match(bad.stderr, /contentLanguages/);
     } finally {
         fs.rmSync(dir, { recursive: true, force: true });
     }
