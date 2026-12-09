@@ -98,7 +98,7 @@ Asked for with `nestInMarkerRegions(outline, text, path)` or `markerOutline(path
 * **S39** A marker becomes a `region` node, nested as written, holding the nodes wholly inside it. [built: T1]
 * **S40** A marker inside a string or comment is text. [built: T1, T2]
 * **S41** An unnamed, repeated, mismatched, unclosed or stray marker, or a dotted name that disagrees with its position, sets `markerPartial`. [built: T1]
-* **S42** A marker inside a block is left to the block. [built, no test]
+* **S42** A marker inside a block is left to the block. [built: `test_treesitter` (a region and an unpaired marker inside a function)]
 
 ## 7. Identity policy
 
@@ -115,7 +115,7 @@ Which nodes carry identity is **one setting of the document**, never a caller's 
 * **S44** A language not named keeps its defaults. An empty list gives its files no identities. [built: T1, T4]
 * **S45** `depth` is at least 1; without it there is no limit. A node's level is one more than the named nodes around it whose kinds the provider offers, carried or not, so choosing kinds does not move a level. An embedded region counts from its own start. [built: T4, except the region count: built, no test]
 * **S46** Refused, naming the fault: a language that declares no kinds, a kind its provider does not offer, a depth below 1, an unknown member of the object form, a value of the wrong type. [built: T1, T4]
-* **S47** A blank file holds no settings. Other text that is not a JSON object is an error, never "no policy". [built: T7 for the error; the blank case: built, no test]
+* **S47** A blank file holds no settings. Other text that is not a JSON object is an error, never "no policy". [built: T7 for the error; the blank case: `test_browse_query` (blank and non-object texts)]
 * **S48** A data node carried by a policy is named by its path (`jobs/build`). [built: T1]
 * **S49** A region is read under the policy of its own language. [built: T1, T4]
 * **S50** With an empty policy, `identityOutline(path, text, {})` equals `outline(path, text)`. [built: T1]
@@ -135,7 +135,7 @@ Which nodes carry identity is **one setting of the document**, never a caller's 
 * **S53** A browse session follows the setting of what it shows. [built: T5]
 * **S54** A file with no blocks by default is read into a snapshot only when the policy takes its language in. [built: T7] A snapshot chooses its files by path, so a language only the content shows is not taken in; a scoped history read also recognises it from the text. [built, no test]
 
-The `history` and `review` rows of the "unusable" column are `[built, no test]`.
+The `history` row of the "unusable" column is `[built: test/history.test.js ("block discovery 7.2")]`. `review` reads the policy through the same function (`followCommittedPolicy`), so the keep-the-one-before half is shown by that test too; its own run has no test of it. [built, no test of its own]
 
 ### 7.3 What a change of setting does
 

@@ -188,3 +188,33 @@ test('a separate C++ process reads native Git history from a pinned Sub0Canvas c
         assert.match(conflict.stderr.toString(), /--blocks-native cannot be combined/);
     }
 });
+
+test('history: a commit whose policy cannot be used keeps the policy before it, and an unusable one at the asked revision fails (block discovery 7.2)', { skip }, () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sub0canvas-history-policy-'));
+    try {
+        const g = (...args) => assert.equal(git(dir, ['-c', 'user.name=t', '-c', 'user.email=t@example.test', '-c', 'commit.gpgsign=false', ...args]).status, 0, args.join(' '));
+        const write = (name, text) => { fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true }); fs.writeFileSync(path.join(dir, name), text); };
+        const commit = (message) => { g('add', '-A'); g('commit', '-qm', message); return git(dir, ['rev-parse', 'HEAD']).stdout.trim(); };
+        g('init', '-q', '-b', 'main');
+        write('.sub0canvas/config.json', JSON.stringify({ identity: { python: ['class'] } }));
+        write('a.py', 'class C:\n    def m(self):\n        return 1\n');
+        commit('classes only');
+        write('.sub0canvas/config.json', JSON.stringify({ identity: { python: ['method'] } }));   // not a kind of Python
+        write('a.py', 'class C:\n    def m(self):\n        return 1\n\ndef f():\n    return 2\n');
+        const unusable = commit('an unusable policy and a new function');
+        write('.sub0canvas/config.json', JSON.stringify({ identity: { python: ['function'] } }));
+        const tip = commit('usable again');
+        const ask = (rev, ...names) => spawnSync(exe, ['history', '--repo', dir, '--rev', rev, ...names.flatMap((n) => ['--name', n]), '--', 'a.py'], { encoding: 'utf8', maxBuffer: 1 << 24 });
+        const failed = ask(unusable, 'f');
+        assert.equal(failed.status, 2);
+        assert.match(failed.stderr, /config\.json/);
+        const passed = ask(tip, 'f');
+        assert.equal(passed.status, 0, passed.stderr);
+        // The unusable commit kept 'classes only', so the function f is no block there: it is born at the commit that takes functions in (`usable again`), not at the unusable one.
+        const f = JSON.parse(passed.stdout).functions.find((x) => x.name === 'f');
+        assert.equal(f.blocks.length, 1);
+        assert.match(f.blocks[0].events[0].message, /^usable again/);
+    } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
+});

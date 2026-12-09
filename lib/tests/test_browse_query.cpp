@@ -1,6 +1,7 @@
 // `query-1` over a pinned Git revision (docs/QUERY.md section 10). The vectors are written from the contract: the repository is made here, so every name, id,
 // line and byte count is known before the source is asked.
 #include "browse_query.hpp"
+#include "document_config.hpp"
 #include "sub0canvas/block_index.hpp"
 #include "sub0canvas/content_id.hpp"
 #include "sub0canvas/revision_index.hpp"
@@ -114,6 +115,11 @@ int main(int argc, char** argv)
         CHECK_HAS(query.handle(R"({"schema":"query-2","op":"info"})"), R"("code":"unsupported-schema")");
         CHECK_HAS(query.handle("{"), R"("code":"bad-request")");
         CHECK_HAS(query.handle(R"({"op":"tree","colour":1})"), R"("unknownFields":["colour"])");
+    }
+    {   // S47 (block discovery): a blank file holds no settings; other text that is not a JSON object is an error, never "no policy"
+        for (const char* blank : {"", " ", "\n", " \t\r\n  "}) CHECK(app::parseDocumentConfig(blank).error.empty());
+        for (const char* bad : {"identity", "[]", "{", "null", "7"}) CHECK(!app::parseDocumentConfig(bad).error.empty());
+        CHECK(app::parseDocumentConfig("{}").error.empty());
     }
     {   // S3 (block identity): one revision read on its own gives its blocks the ids a replay starting there gives (kStartRevision), not ids of another birth
         auto alone = io::BrowseSession::open(repo.path(), head);
