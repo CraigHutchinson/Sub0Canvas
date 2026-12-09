@@ -49,8 +49,8 @@ The extension table is `kBuiltinExtensions` in `lib/src/blocks.cpp`; section 5 l
 
 * **S19** A provider reports regions as byte ranges and the word the source uses (a `type` or `lang` attribute, a fence's info string). Several ranges make one region when the container interrupts it. [built: T1]
 * **S20** A region's language comes from its word (an alias, else read as an extension) and its content, by the rules of section 3. Where script is expected, the body is `json` only if all of it parses as JSON. An unknown media type is left unread. [built: T1]
-* **S21** A region's nodes are placed inside the node that holds it, with the outer file's lines. [built: T1] A node that would overlap a sibling is dropped. [built, no test]
-* **S22** Regions nest to three levels. [built, no test]
+* **S21** A region's nodes are placed inside the node that holds it, with the outer file's lines. [built: T1] A node that would overlap a sibling is dropped. [built: `test_treesitter` (two scripts sharing a line)]
+* **S22** Regions nest to three levels. [built: `test_treesitter` (fences nested three and four deep)]
 * **S23** A provider says whether a region's nodes are blocks. HTML scripts and styles are; Markdown fences and front matter are fold targets only. [built: T1]
 * **S24** The outline's provider name appends the readers of its identity-carrying regions, so a change in any of them is visible: `notebook@1+treesitter-cpp@2+treesitter-python@4`. [built: T1]
 

@@ -628,6 +628,27 @@ def route(path):
         CHECK_EQ(uses("CMakeLists.txt", "function(add_thing)\nendfunction()\nADD_THING(x)\n", "add_thing"), std::string("3 call;"));
         CHECK_EQ(uses("a.html", "<p>run</p>\n<script>\n  run();\n</script>\n", "run"), std::string("3 call;"));
         // "None found" is honest: what could not be read is said, and only when the name is written there.
+        {   // S22: regions nest to three levels (a fence in a fence in a fence); a fourth is left as text, and a node keeps the outer file's lines
+            const auto names = [](const std::string& text) {
+                std::string out;
+                const auto walk = [&](const auto& self, const std::vector<OutlineNode>& nodes) -> void {
+                    for (const auto& n : nodes) { out += n.name + " " + std::to_string(n.first) + "-" + std::to_string(n.last) + ";"; self(self, n.children); }
+                };
+                walk(walk, defaultLanguages().outline("a.md", text, OutlineDetail::foldTargets).nodes);
+                return out;
+            };
+            CHECK_EQ(names("```go\nfunc A() {}\n```\n"), std::string("code 1-3;A 2-2;"));
+            CHECK_EQ(names("`````md\n````md\n```go\nfunc A() {}\n```\n````\n`````\n"), std::string("code 1-7;code 2-6;code 3-5;A 4-4;"));
+            CHECK_EQ(names("``````md\n`````md\n````md\n```go\nfunc A() {}\n```\n````\n`````\n``````\n"), std::string("code 1-9;code 2-8;code 3-7;code 4-6;"));
+        }
+        {   // S21: a node that would overlap a sibling is dropped (the second script starts on the line where the first ends, so neither it nor its function is placed)
+            std::string out;
+            const auto walk = [&](const auto& self, const std::vector<OutlineNode>& nodes) -> void {
+                for (const auto& n : nodes) { out += n.name + " " + std::to_string(n.first) + "-" + std::to_string(n.last) + ";"; self(self, n.children); }
+            };
+            walk(walk, defaultLanguages().outline("a.html", "<script>function a() {\n}</script><script>function b() {\n}</script>\n", OutlineDetail::foldTargets).nodes);
+            CHECK_EQ(out, std::string("script 1-2;a 1-2;"));
+        }
         {   // S62: an operator applied as a symbol is not a use of `operator+`; a call that names it is
             const std::string applied = "struct W { W operator+(const W&) const { return *this; } };\nvoid g(W a, W b) { a + b; }\n";
             CHECK(usesOf("a.cpp", applied, "operator+").sites.empty());
