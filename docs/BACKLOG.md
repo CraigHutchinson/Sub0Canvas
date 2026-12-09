@@ -35,7 +35,6 @@ already in the findings table above (graph pixel bound, item identity name, `det
 | Grow the requirement trace with each capture, and move it to a shared library | [brief](sessions/requirement-trace.md) | none |
 | Choose how far ids agree across replays, and what may revive or move one | [identity modes](sessions/identity-modes.md); [block identity](clean/block-identity/plan.md) P1, P10 | a dedicated review |
 | Compare bodies without any language's comments | [block identity](clean/block-identity/plan.md) P6 | none |
-| Changed lines for quoted paths and spacing-only edits; merge chains of any length | [block identity](clean/block-identity/plan.md) P8, P9, P11 | none |
 | Save and load a block index | [block identity](clean/block-identity/plan.md) P2 | a format decision |
 | Reach the memory aim and bound what only grows | [block identity](clean/block-identity/plan.md) P3, P4 | a public `Block` change; capture and lifetime CL3 |
 | Pin the untested rules of block identity and block discovery | [identity](clean/block-identity/plan.md) P7, [discovery](clean/block-discovery/plan.md) P2 | none |

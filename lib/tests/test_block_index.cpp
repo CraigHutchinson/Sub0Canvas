@@ -5,6 +5,7 @@
 #include "bench/corpus.hpp"
 #include "sub0canvas/doc_layers.hpp"
 
+#include <format>
 #include <algorithm>
 #include <cstdint>
 #include <map>
@@ -278,6 +279,31 @@ int main()
         }
         CHECK_EQ(merged, trials / 2);
         CHECK_EQ(orphaned, trials / 2);
+    }
+
+    // A chain of merges of any length resolves to the block at its end (spec section 10).
+    {
+        constexpr int kLinks = 20;
+        const auto body = [](int k) {
+            std::string out;
+            for (int line = 0; line < 4; ++line) out += std::format("    take{}_{}(from{}_{});\n", k, line, k, line);
+            return out;
+        };
+        BlockIndex x;
+        std::string grown;
+        std::string first;
+        for (int step = 0; step <= kLinks; ++step) {
+            grown += body(step);   // the block of this step holds everything merged before it
+            std::string text = std::format("int f{}()\n{{\n{}}}\n", step, grown);
+            for (int later = step + 1; later <= kLinks; ++later) text += std::format("int f{}()\n{{\n{}}}\n", later, body(later));
+            x.setTurn(step);
+            x.update("chain.cpp", text);
+            if (step == 0) first = x.blocks("chain.cpp").at(0)->id;
+        }
+        const Block* end = x.resolve(first);
+        CHECK(end != nullptr);
+        CHECK(end != nullptr && end->name == std::format("f{}", kLinks));
+        CHECK(!x.unplaced(first));
     }
 
     // R-ID-13.

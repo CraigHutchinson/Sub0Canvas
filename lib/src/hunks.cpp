@@ -27,6 +27,53 @@ bool readRange(std::string_view& s, int& start, int& len)
     return true;
 }
 
+/// The path git wrote in double quotes at the front of `s`, escapes undone as C writes them, taken off `s`; nullopt when it is not closed or not so written.
+std::optional<std::string> unquoted(std::string_view& s)
+{
+    if (!s.starts_with('"')) return std::nullopt;
+    constexpr std::string_view kEscapes = "abfnrtv\"\\", kBytes = "\a\b\f\n\r\t\v\"\\";
+    std::string out;
+    for (std::size_t i = 1; i < s.size(); ++i) {
+        if (s[i] == '"') {
+            s.remove_prefix(i + 1);
+            return out;
+        }
+        if (s[i] != '\\') {
+            out += s[i];
+            continue;
+        }
+        if (++i == s.size()) break;
+        if (const auto known = kEscapes.find(s[i]); known != std::string_view::npos) out += kBytes[known];
+        else {   // three octal digits: a byte
+            int byte = 0;
+            if (i + 3 > s.size()) return std::nullopt;
+            for (const char digit : s.substr(i, 3)) {
+                if (digit < '0' || digit > '7') return std::nullopt;
+                byte = byte * 8 + (digit - '0');
+            }
+            out += static_cast<char>(byte);
+            i += 2;
+        }
+    }
+    return std::nullopt;
+}
+
+/// The path of a `diff --git a/P b/P` header's rest; the two are equal (no renames). Empty for any other shape.
+std::string headerPath(std::string_view rest)
+{
+    if (rest.starts_with('"')) {
+        const auto a = unquoted(rest);
+        if (!a || !a->starts_with("a/") || !rest.starts_with(' ')) return {};
+        rest.remove_prefix(1);
+        const auto b = unquoted(rest);
+        return b && rest.empty() && b->starts_with("b/") && b->substr(2) == a->substr(2) ? a->substr(2) : std::string{};
+    }
+    // P is the half left after the two prefixes and the separator.
+    if (!rest.starts_with("a/") || rest.size() < 7 || (rest.size() - 5) % 2 != 0) return {};
+    const std::string_view path = rest.substr(2, (rest.size() - 5) / 2);
+    return rest.substr(2 + path.size()) == std::string{" b/"}.append(path) ? std::string{path} : std::string{};
+}
+
 std::optional<DiffHunk> parseHeader(std::string_view line)
 {
     if (!line.starts_with("@@ -")) return std::nullopt;
@@ -67,13 +114,8 @@ std::map<std::string, std::vector<DiffHunk>> parseHunks(std::string_view patch)
         at = eol + 1;
         if (!line.empty() && line.back() == '\r') line.remove_suffix(1);
         if (line.starts_with("diff --git ")) {
-            // `a/P b/P` with equal paths (no renames): P is the half left after the two prefixes and the separator.
-            std::string_view rest = line.substr(11);
-            current = nullptr;
-            if (!rest.starts_with("a/") || rest.size() < 7 || (rest.size() - 5) % 2 != 0) continue;   // quoted paths and odd shapes are skipped
-            const std::string_view path = rest.substr(2, (rest.size() - 5) / 2);
-            if (rest.substr(2 + path.size()) != std::string{" b/"}.append(path)) continue;
-            current = &out[std::string{path}];
+            const std::string path = headerPath(line.substr(11));
+            current = path.empty() ? nullptr : &out[path];
         } else if (current != nullptr && line.starts_with("@@ ")) {
             if (const auto h = parseHeader(line)) current->push_back(*h);
         }

@@ -26,9 +26,6 @@ Gives each block of a document an id that follows it through edits, renames and 
 * **Comments count as code** when bodies are compared, except `//` comments (P6).
 * **Memory and scale:** 319 B a block against an aim of 200 B, and a merge check passes over every live block (P3).
 * **Retired records and stored bodies only grow** (P4).
-* **A changed file whose path git quotes** shows no changed lines (P8).
-* **An id merged 16 times over** no longer resolves (P9).
-* **A spacing-only change** is counted among the changed lines but shown on no block (P11).
 
 **Owns (code):** the `identity` module (`lib/src/block_index.cpp`, `hunks.cpp`, `body_store.cpp`, `block_json.hpp` and their headers).
 **Tests:** `test_block_index`, `test_corpus`, `test_hunks`, `test_body_store`, and the identity cases of `test_doc_layers` and `test/snapshot.test.js`.

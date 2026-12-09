@@ -99,6 +99,33 @@ test('edited events carry block-relative hunk ranges and the turn reconciles wit
     }
 });
 
+test('a spacing-only edit is counted outside every block, as no event shows it', { skip: (!exe && 'sub0canvas is not built') || (spawnSync('git', ['--version']).status !== 0 && 'git is not installed') }, () => {
+    const os = require('node:os');
+    const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'sub0canvas-spacing-'));
+    try {
+        const git = (...args) => {
+            const done = spawnSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t.invalid', ...args], { encoding: 'utf8' });
+            assert.equal(done.status, 0, done.stderr);
+        };
+        const commit = (text) => {
+            fs.writeFileSync(path.join(repo, 'a.cpp'), text);
+            git('add', 'a.cpp');
+            git('commit', '-qm', 'c');
+        };
+        git('init', '-q');
+        commit('int one()\n{\n    return 1;\n}\n\nint two()\n{\n    return 2;\n}\n');
+        commit('int one()\n{\n        return 1;\n}\n\nint two()\n{\n    return 3;\n}\n');
+        const r = spawnSync(exe, ['snapshot', '--repo', repo, '--history', '2', '--', 'a.cpp'], { encoding: 'utf8' });
+        assert.equal(r.status, 0, r.stderr);
+        const turn = M.loadEntries(JSON.parse(r.stdout)).docs[0].turns[1];
+        const spans = turn.events.flatMap((e) => e.hunks || []);
+        assert.equal(spans.length, 1, 'the edit of two() is on its event');
+        assert.deepEqual(turn.diffHunks, { total: 2, outside: 1 });
+    } finally {
+        fs.rmSync(repo, { recursive: true, force: true });
+    }
+});
+
 test('the snapshot discovers Markdown through the same registry as Git history', { skip: !exe && 'sub0canvas is not built' }, () => {
     const snapshot = spawnSync(exe, ['snapshot', '--repo', root, '--history', '1', '--', 'docs/BACKBONE.md'], { encoding: 'utf8' });
     const history = spawnSync(exe, ['history', '--repo', root, '--max', '1', '--blocks', '--', 'docs/BACKBONE.md'], { encoding: 'utf8' });

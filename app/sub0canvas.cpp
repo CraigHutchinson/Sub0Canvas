@@ -350,10 +350,19 @@ int snapshot(const Options& o)
         spec.turn = static_cast<int>(t);
         if (t > 0) {
             std::size_t total = 0, outside = 0;
+            // Spans are shown on this turn's events, so a block with none (a spacing-only edit) takes none: its hunks count as outside.
+            std::set<std::string> reported;
+            for (const auto& e : index.events().from(eventsCarried))
+                if (e.turn == static_cast<int>(t)) reported.insert(e.id);
+            const auto reportedSpans = [&](const std::string& path) {
+                auto spans = spansOf(path);
+                std::erase_if(spans, [&](const BlockSpan& span) { return !reported.contains(span.id); });
+                return spans;
+            };
             for (const auto& [p, list] : hunks) {
                 if (!(files.contains(p) || std::ranges::contains(removed, p))) continue;
                 const auto before = spansBefore.find(p);
-                const HunkMapping m = mapHunks(list, before == spansBefore.end() ? std::vector<BlockSpan>{} : before->second, spansOf(p));
+                const HunkMapping m = mapHunks(list, before == spansBefore.end() ? std::vector<BlockSpan>{} : before->second, reportedSpans(p));
                 total += m.total;
                 outside += m.outside;
                 for (const auto& [id, spans] : m.byBlock) spec.blockHunks[id] = spans;

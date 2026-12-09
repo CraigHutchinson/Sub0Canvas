@@ -1250,7 +1250,8 @@ std::string_view BlockIndex::leafName(std::string_view id) const
 const Block* BlockIndex::resolve(const std::string& id) const
 {
     Hash at = idKey(id);
-    for (int hops = 0; hops < 16 && at != 0; ++hops) {
+    // A chain ends at a live block or an orphan; the bound is every retired id, so no chain is cut short.
+    for (std::size_t hops = 0; hops <= s_->retired.size() && at != 0; ++hops) {
         if (const auto* slot = s_->live.find(at)) return &s_->files[slot->file].blocks[slot->pos];
         const auto r = s_->retired.find(at);
         if (r == s_->retired.end()) return nullptr;
@@ -1263,7 +1264,7 @@ bool BlockIndex::unplaced(const std::string& id) const
 {
     // An id that was merged into a block is unplaced when that block is.
     Hash at = idKey(id);
-    for (int hops = 0; hops < 16 && at != 0 && s_->live.find(at) == nullptr; ++hops) {
+    for (std::size_t hops = 0; hops <= s_->retired.size() && at != 0 && s_->live.find(at) == nullptr; ++hops) {
         const auto r = s_->retired.find(at);
         if (r == s_->retired.end()) return false;
         if (r->second.unplaced) return true;
