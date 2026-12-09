@@ -272,11 +272,11 @@ the rounds that got each ratio are in the commit messages ([the passes](BACKLOG.
 |---|---|---:|---:|---|
 | apply a reply, 1000 revisions of history (0.67 us) | a copy of the edited file (0.42 us) | 6,700 | 1.6 | |
 | a file request on a working tree (12.8 ms, a FUSE volume) | `git status` of the one path (10.5 ms) | 7.0 | 1.2 | the git process |
-| read 100 files at a revision, by id (1.05 ms) | the same ids from a `git cat-file --batch` left running (0.82 ms), 2 cores | 1.27 | 1.27 | below the bar |
+| read 100 files at a revision, by id (1.05 ms) | the same ids from a `git cat-file --batch` left running (0.82 ms), 2 cores | 1.27 | 1.27 | below the bar. Read by path it was 3.5 times libgit2 by id, which compared two different questions |
 | a blob read (24 us) | one from a `git cat-file --batch` left running (20 us) | 55 | 1.2 | |
 | a first open of a served file of 3000 lines (17.7 ms) | one tree-sitter parse (13.7 ms) | 2.84 | 1.29 | the git process, and a second walk of the tree |
 | stack 64 saved layers of 8192 spans (1.46 ms) | sort the spans' ends and sweep once (1.82 ms) | 4.3 | 0.8 | |
-| judge a streamed reply of 1000 lines in 64 B pieces (93 us) | the least code that counts cycles (79 us) | 2.7 | 1.18 | |
+| judge a streamed reply of 1000 lines in 64 B pieces (93 us) | the least code that counts cycles (79 us) | 2.7 | 1.18 | against the floor first used, counting newlines, it was 55 times |
 | `foldRegions` of 1e5 lines (383 ms C++) | the parse alone (335 ms) | 1.23 | 1.14 | parsing |
 | a poll that finds one new event (658 B) | the event itself (382 B) | 1.7 | 1.7 | the envelope and the frontier |
 
@@ -295,25 +295,25 @@ One `edit` of a file through `serve`, on the same host; the review log starts em
 
 | edits already in the log | before | now |
 |---|---:|---:|
-| 0 to 60 | 34 to 40 ms | 14 ms |
-| 240 | 62 ms | 14 ms |
-| 720 | 122 ms | 14 ms |
+| 0 to 60 | 34 to 40 ms | 10.8 ms |
+| 240 | 62 ms | 10.8 ms |
+| 720 | 122 ms | 10.9 ms |
 
 Tails and the server's peak resident size by journey, through one `serve` over this repository:
 
 | journey | requests | median | 95th | worst | peak |
 |---|---:|---:|---:|---:|---:|
 | fold every source file | 464 | 1.1 ms | 8.2 ms | 18 ms | 23 MiB |
-| edit, `prepare` and write | 50 | 15.7 ms | 18 ms | 40 ms (the first, which reads the log) | 16 MiB (13 before the log was held) |
+| edit, `prepare` and write | 50 | 12.4 ms | 14 ms | 36 ms (the first, which reads the log) | 16 MiB (13 before the log was held) |
 | follow, `presence` and `peers` | 600 | 1.2 ms | 1.6 ms | 14 ms | 17 MiB |
 | replay, 200 commits | 11 | 7.3 s | 7.4 s | 7.4 s | 34 MiB |
 
-What remains of an edit is git: two `for-each-ref` of the log's refs (one to answer `prepare`'s reading, one under the lock), `status` of the one path, a third
-`for-each-ref` before the commit, three `hash-object`, two `mktree`, `commit-tree` and `update-ref`.
+What remains of an edit is git, seven processes: `status` of the one path, a `for-each-ref` of the log's refs under the lock and another before the
+commit, `hash-object` of a body, `fast-import` (which starts `unpack-objects`) and `update-ref`; `prepare` adds one `for-each-ref`.
 
-An edit is judged in `Sub0Canvas_Bench` by `git edit a file`: `prepare` and `edit` take 11.6 ms against 2.9 ms for one `git fast-import` of the same
-three blobs onto a ref that only moves forwards, and a write of the file (4.0 times). It writes 6 loose objects, about 24 KiB of disk blocks for a file
-of 6.4 KB, which git's collector packs.
+An edit is judged in `Sub0Canvas_Bench` by `git edit a file`: `prepare` and `edit` take 9.0 ms on its small repository against 2.9 ms for one
+`git fast-import` of three blobs and a write of the file (3.0 times). The reference leaves out the reads and the ref's compare-and-swap. An edit writes
+6 loose objects, about 24 KiB of disk blocks for a file of 6.4 KB, which git's collector packs.
 
 ### 6.8 Level against journey after the three passes (2026-12-09)
 
@@ -327,18 +327,18 @@ Each cell is what was found, or "nothing found" with its evidence. Figures are i
 | helicopter: the right work? | the viewer asks for a folder or a file as it is opened; the whole repository through one `serve` is 1.6 s | folding every source file: median 1.1 ms, 95th 8.2 ms; one parse an opened file |
 | system: boundaries | git processes replaced by a reader left running; a slow request no longer holds others (`--workers`, 16 to 1.13 times) | `file`, `blocks` and `fold` parsed one text each: now one parse |
 | file or class | a first open is 1.29 times one parse | one projection for both outlines would save 8%: left |
-| function | C and C++ trees walked up to three times: walked less, outputs unchanged | `foldRegions` 1.23 to 1.14 times the parse |
+| function | C and C++ trees walked up to three times: walked less, outputs unchanged | `foldRegions` 1.23 to 1.14 times the parse on generated C++ (real files outline at 1.3 to 1.8 times theirs) |
 | code | nothing found in our code: the grammar's lexer is 31% of a served file | the lexer is 41% of planning a view; a marker test pushed the line reader out of line (19% slower), fixed |
 
 **Edit, follow a run, replay**
 
 | level | edit | follow a run | replay a cut |
 |---|---|---|---|
-| helicopter | each edit replayed the whole log: 122 ms after 720 edits, now 14 ms and flat | `presence` and `peers` 1.2 ms median, 1.6 ms 95th | 200 commits over `lib` and `app` 6.3 s on one core, from 7.0 |
-| system | 26 git processes a request, now 10 for the edit itself | claims held and only what is new read; one `for-each-ref` a request | a changed file is parsed whole, 78% of a replay ([DECISIONS.md](DECISIONS.md) section 9) |
+| helicopter | each edit replayed the whole log: 122 ms after 720 edits, now 11 ms and flat | `presence` and `peers` 1.2 ms median, 1.6 ms 95th (no reference row) | 200 commits over `lib` and `app`: 6.3 s pinned to one core, from 7.0 (7.3 s unpinned, as in 6.7) |
+| system | 26 git processes a request, now 7 for the edit itself and 1 for `prepare` | claims held and only what is new read; one `for-each-ref` a request | a changed file is parsed whole, 78% of a replay ([DECISIONS.md](DECISIONS.md) section 9) |
 | file or class | the log, working tree and each edited file's canvas are held (3 MiB more at peak) | a reply copied the whole canvas history: only the edited files now | parsers pooled; a cache of tokens by line was tried and dropped (flat, 44% more allocations) |
 | function | by lines 14 to 1.6 times a copy; by SEARCH 20 to 4.5 times | the stream guard was quadratic: 1.18 times the least code that does it | revived blocks matched through sorted indexes (63 to 87% faster) |
-| code | 87% of the server's CPU re-hashed old revisions, gone; newlines counted many at once | line fingerprints compared many at once | a byte table and a stack set for tokens (7.0 to 6.3 s); tree-sitter is over half |
+| code | 87% of the server's CPU re-hashed old revisions, gone; newlines counted many at once | line fingerprints compared many at once | a byte table and a stack set for tokens (7.0 to 6.3 s); tree-sitter is over half of this replay's CPU |
 
 Not covered by any pass: the viewer's own timing (K0 has no browser to drive on this host), and so the JSON, native and Wasm forms on its path.
 Reference bars outside `Sub0Canvas_Bench`: the server walk's and the journeys' tails, from scripts that were not kept.
