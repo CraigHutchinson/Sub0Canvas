@@ -18,7 +18,6 @@ The item exists in five writers and under two names for identity; that is the bl
 ## Known issues
 
 * **One identity has two names:** `id` in the interchange and `key` in the other four forms ([plan](plan.md) P1, P2).
-* **A key that changes between turns is not caught**; stability is the producer's duty alone (P6).
 * **The store accepts any `detailFormat`**, while only two values mean anything (P9).
 * **A flat layer's `number` is trusted** as supplied: nothing checks it is unique or ordered ([design](design.md); P10).
 

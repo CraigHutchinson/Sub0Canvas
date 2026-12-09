@@ -505,6 +505,11 @@ int main(int argc, char** argv)
             wrong = *sc;
             wrong.expectIds = {"id @1 src/calc.cpp safeDivide = d", "id @0 src/calc.cpp divide = other"};   // the renamed block must be the same identity as divide was
             CHECK(!checkIds(wrong, a).empty());
+            Attempt rekeyed = a;   // L5: a producer that changes an issue's key between turns is reported (the scenario holds the key under one label across four turns)
+            for (auto& [turn, layer] : rekeyed.layers)
+                if (turn == 2 && !layer.issues.empty()) layer.issues[0].key += "-changed";
+            CHECK(checkIds(*sc, a).empty());
+            CHECK(!checkIds(*sc, rekeyed).empty());
             Attempt altered = a;
             altered.record["canvas.json"] += " ";
             CHECK(!checkRecord(altered, fs::path(argv[2]) / sc->name).empty());

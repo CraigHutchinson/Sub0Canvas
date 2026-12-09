@@ -17,7 +17,7 @@ Marks: `[built: <test>]` names a test that passes and was seen failing with the 
 * **L2** The store refuses an item offered with an empty key or with `data` that is not a JSON object, and counts it as `rejected`. [built: store "R-EXP-2" (empty key, unparseable data) and the `putItem` block (`[1]` as data)]
 * **L3** `number` is the item's 1-based place in its layer. For a store layer it is derived and a producer's value is ignored; for a flat layer it is the producer's value. [built: store "A flat item keeps the number" and "A layered document carries the store"]
 * **L4** A store layer numbers the **whole** layer, including items a scoped projection leaves out: an item keeps its number when its neighbours are filtered. [built: store "A layered document carries the store"]
-* **L5** A key is stable across turns while the number changes. Producers choose keys to make it so (the issues layer uses `issues/test/<name>` for a failing test and `issues/<kind>/<hash of the message without numbers>` for a diagnostic). [planned: no producer in this repository enforces it; the convention is recorded in LAYERED_DOCUMENT]
+* **L5** A key is stable across turns while the number changes. Producers choose keys to make it so (the issues layer uses `issues/test/<name>` for a failing test and `issues/<kind>/<hash of the message without numbers>` for a diagnostic). The library cannot tell a changed key from a new item, so stability is the producer's duty; the mock squad checks it for the issues layer (the `issue` expectation of `g4-rename-resign-move`, which fails when a key differs between turns). [built: `test_consumer_contract` (the g4 identities hold, and a re-keyed issue is reported)]
 
 ## 3. Members
 
@@ -58,7 +58,7 @@ Which rules meet each need of [REQUIREMENTS.md](../../REQUIREMENTS.md); `open` n
 |---|---|---|
 | R-ITEM-1 | L3, L4 |  |
 | R-ISS-3 | L13 |  |
-| R-ISS-5 | L5 | plan P6 |
+| R-ISS-5 | L5 |  |
 | R-FMT-3 | L1, L6, L12, L14 | plan P1: two names |
 | R-VWR-1 | L16, L18 |  |
 | R-VWR-4 | L13 |  |
