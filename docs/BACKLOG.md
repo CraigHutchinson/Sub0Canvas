@@ -214,7 +214,7 @@ views ([QUERY.md](QUERY.md#the-server-and-its-sessions)). The shell's own list i
 own piece of work, none waiting for the owner unless it says so:
 
 * Presence and commands speak for the server's one `--as` actor. Several actors on one server need a transport that authenticates each (Fabric W4).
-* `serve` answers one request at a time, and a `GitSource` one thread at a time; answering concurrently takes a reader per thread. The lab's view
+* `serve --workers` answers requests beside a slow one, but requests of one lane still queue (a `GitSource` is for one thread at a time). The lab's view
   evaluation and the snapshot are still a process per request.
 * `sub0canvas review` opens the log itself rather than forwarding to a running server; the log's lock keeps the two consistent.
 * The library's session layer (`session.hpp`, `view.hpp`: pinned views with pending edits, quotas, `view.put@1`) is not hosted.

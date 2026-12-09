@@ -93,7 +93,8 @@ and the fixed commit identity are the contract's. Sub0Canvas's own part:
 * **One lock** per document and writer in the git common directory (`sub0canvas/`), using Sub0Platform's `FileLock` (released by the operating system if the
   process dies), held across both stores for a read, stamp and append (W1, W2). Reading takes no lock. A lost compare-and-swap is a refusal: replay, stamp again.
 * **Atomicity** is `whole` (L11): an item and its `repliesTo` link are one batch and arrive together.
-* **Git** is driven by `git hash-object -w`, `mktree`, `commit-tree` (the tool identity passed by `-c`) and `git update-ref <ref> <new> <old>`; reading is
+* **Git** is driven by one `git fast-import` for a batch's commit (under a fixed tool identity; it moves no ref), `git update-ref <ref> <new> <old>`
+  to move the stream, and `git hash-object -w` for a body; reading is
   `git for-each-ref` at the exact depth, `git rev-list`, and one `git cat-file --batch`.
 * **Per-reader state stays private**: `sub.*` events (subscriptions and acknowledgements) always go to the private store (A17).
 * **Source text stays private**: `canvas.*` events always go to the private store too. A `canvas.edit@1` names texts by content id, and its batch's
