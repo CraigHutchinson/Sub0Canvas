@@ -535,6 +535,11 @@ function mountCanvasViewer(host, options = {}) {
         if (state.fix) p.set('fix', state.fix);
         if (state.trace) p.set('trace', state.trace);
         if (state.unified) p.set('unified', state.unified);
+        if (state.raw) {   // the raw view with what shapes its text: the level, and for the project the budget
+            p.set('raw', state.raw);
+            if (state.fold) p.set('level', state.fold);
+            if (state.raw === 'project' && state.rawBudget) p.set('budget', state.rawBudget);
+        }
         const next = '#' + p.toString();
         if (routeHash() !== next) route.replace(next);
     }
@@ -613,6 +618,12 @@ function mountCanvasViewer(host, options = {}) {
         state.fix = p.get('fix') || '';
         state.trace = p.get('trace') || '';
         state.unified = named ? '' : p.get('unified') || '';
+        state.raw = rawScopes.some(([value]) => value === p.get('raw')) ? p.get('raw') : '';
+        if (state.raw) {
+            const level = p.get('level') || '';
+            state.fold = foldLevels.some(([value]) => value === level) ? level : '';
+        }
+        state.rawBudget = state.raw && rawBudgets.some(([value]) => value === p.get('budget')) ? Number(p.get('budget')) : 0;
         if (named) {
             contextProblem = state.docs.findLastIndex((doc) => doc.name === document) !== state.docIdx
                 ? 'Document ambiguous' : validateContext(p);
