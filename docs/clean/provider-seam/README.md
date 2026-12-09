@@ -17,7 +17,6 @@ implements them needs no other part of the viewer.
 * **The page's memory only grows** with the files opened and the live text received (P2).
 * **Without `changes` a source is read once** (S9, by design); a first read that fails is tried again every `providerPollMs`, unless it was refused.
 * **An edit whose answer was lost can be reported as refused** though it was made, when the server also closed the session in between (P5).
-* **Many refusals have no test**, so a change could drop one unnoticed (P3).
 
 **Owns (code):** `src/provider.js`, `src/commands.js`, `src/local-session.js`, `src/boot.js`.
 **Tests:** `test/provider.test.js`, `test/commands.test.js`, and the provider cases of `test/view-shell.test.js` and `test/serve.test.js`.
