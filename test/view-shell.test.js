@@ -611,6 +611,24 @@ test('the browser route preserves a deep link and unregisters on destroy', () =>
     assert.equal(viewer.state.turn, 2);
 });
 
+test('the raw view is in the route: a shared link reopens it, and leaving it takes it out', () => {
+    const browser = loadViewer();
+    browser.location = new URL('https://canvas.example/path#turn=1&raw=project&level=names&budget=65536');
+    browser.history = { replaceState(_state, _title, url) { browser.location = new URL(url, browser.location); } };
+    const { host } = makeHost(browser);
+    const viewer = browser.S0CanvasViewer.mount(host, { demo: makeEntries([1, 2]), route: browser.S0CanvasViewer.browserRoute(browser) });
+    assert.deepEqual([viewer.state.raw, viewer.state.fold, viewer.state.rawBudget], ['project', 'names', 65536]);
+    assert.match(browser.location.hash, /raw=project&level=names&budget=65536/);
+    browser.location.hash = 'turn=1&raw=sideways&level=nonsense&budget=7';   // values the viewer does not offer are no setting
+    browser.dispatchEvent(new Event('hashchange'));
+    assert.deepEqual([viewer.state.raw, viewer.state.rawBudget], ['', 0]);
+    browser.location.hash = 'turn=1&raw=file';
+    browser.dispatchEvent(new Event('hashchange'));
+    assert.deepEqual([viewer.state.raw, viewer.state.fold], ['file', '']);
+    assert.doesNotMatch(browser.location.hash, /budget=/);
+    viewer.destroy();
+});
+
 test('shared context opens the exact document, turn, block and item', () => {
     const browser = loadViewer();
     const { host, part } = makeHost(browser);

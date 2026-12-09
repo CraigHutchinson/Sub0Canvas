@@ -54,7 +54,8 @@ makes: every file of the turn that has been read, each under its path in path or
 out says so. A project that is read lazily says how many files are not read and how many folders are not listed, and **Read more** takes a bounded step (25
 folders, 50 files) so a large repository is never read at once. **Copy** puts the shown text on the clipboard, a file with no text (binary, unread) left out. A
 document with no folding source (a static bundle) shows its file text.
-Tested by `test/view-shell.test.js` ("the raw canvas view"). Not yet: the raw view in the URL ([BACKLOG.md](BACKLOG.md#the-viewer-and-its-server-what-is-left)).
+The raw view is in the route (`raw=file|project`, with `level` and, for the project, `budget`), so a shared link reopens it; values the viewer does not offer are no setting.
+Tested by `test/view-shell.test.js` ("the raw canvas view", "the raw view is in the route"). Not yet: a static bundle's raw view as the agent's ([BACKLOG.md](BACKLOG.md#the-viewer-and-its-server-what-is-left)).
 
 ## Follow, hold and pin
 

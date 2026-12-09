@@ -222,7 +222,7 @@ own piece of work, none waiting for the owner unless it says so:
 * The library's session layer (`session.hpp`, `view.hpp`: pinned views with pending edits, quotas, `view.put@1`) is not hosted.
 * Commands create, delete and rename no file; no host offers a `spend` command (the squad's, parked).
 * A comment cannot be anchored on uncommitted lines. `comment-survives-edit` is a C++ test, not a scenario file.
-* **The raw canvas view** ([VIEWER.md](VIEWER.md#canvas-or-raw); owner, 2026-12-09: the underlying function an agent or consumer reaches from the CLI or SDK, per file and over the project) is built, both forms through the same fold request. Left: it is not in the URL, so a shared link opens the canvas; and a document with no folding source (a static bundle) shows plain file text, not the agent's view.
+* **The raw canvas view** ([VIEWER.md](VIEWER.md#canvas-or-raw); owner, 2026-12-09: the underlying function an agent or consumer reaches from the CLI or SDK, per file and over the project) is built, both forms through the same fold request, and in the route. Left: a document with no folding source (a static bundle) shows plain file text, not the agent's view.
 * The worktree view runs `git status` on each request and follows an uncommitted rename only when the bytes are the same.
 * The lab's change feed is woken only by publications made through the same lab server.
 * The idempotency clause (`requestId`, digest, `replayed`) and the contracts `session-1`, `canvas-event-provider-1` and `saved-view-1` are owed to Sub0Fabric.
