@@ -324,8 +324,29 @@ public:
 
     std::size_t blob(const std::string& id)
     {
-        const std::string request = id + "\n";
-        require(::write(to_, request.data(), request.size()) == static_cast<ssize_t>(request.size()), "a request");
+        send(id + "\n");
+        return answer();
+    }
+
+    /// Every id asked before the first answer is read: a few KiB, which the pipe to git holds.
+    std::size_t blobs(const std::vector<std::string>& ids)
+    {
+        std::string requests;
+        for (const std::string& id : ids) requests.append(id).push_back('\n');
+        send(requests);
+        std::size_t bytes = 0;
+        for (std::size_t i = 0; i < ids.size(); ++i) bytes += answer();
+        return bytes;
+    }
+
+private:
+    void send(const std::string& requests)
+    {
+        require(::write(to_, requests.data(), requests.size()) == static_cast<ssize_t>(requests.size()), "a request");
+    }
+
+    std::size_t answer()
+    {
         char header[128];
         require(std::fgets(header, sizeof header, from_) != nullptr, "an answer");
         const char* size = std::strrchr(header, ' ');
@@ -335,13 +356,30 @@ public:
         return text_.size() - 1;
     }
 
-private:
     pid_t child_ = -1;
     int to_ = -1;
     std::FILE* from_ = nullptr;
     std::string text_;
 };
 #endif
+
+/// The blob ids of the files the 100-file rows read.
+const std::vector<std::string>& batchIds()
+{
+    static const std::vector<std::string> ids = [] {
+        const app::GitSource& listed = source(app::GitAccess::cli);
+        std::vector<std::string> found;
+        for (const FileRef& ref : repository().batch) {
+            const auto slash = ref.path.rfind('/');
+            const auto children = listed.children(ref.revision, slash == std::string::npos ? "" : ref.path.substr(0, slash));
+            for (const auto& entry : children.value_or(std::vector<app::GitEntry>{}))
+                if (entry.name == ref.path.substr(slash + 1)) found.push_back(entry.oid);
+        }
+        require(found.size() == repository().batch.size(), "an id for every file");
+        return found;
+    }();
+    return ids;
+}
 
 }  // namespace
 
@@ -364,19 +402,8 @@ void gitBenchmarks(sub0bench::BenchRunner& runner)
     row("git list a folder, hand-written libgit2", [&] { done(native().list(repository().head + ":" + repository().folder)); });
     row("git read a file, hand-written libgit2", [&] { done(native().blob(repository().fileId)); });
     row("git read 100 files, hand-written libgit2", [&] {
-        const app::GitSource& listed = source(app::GitAccess::cli);
-        static const std::vector<std::string> ids = [&] {
-            std::vector<std::string> found;
-            for (const FileRef& ref : repository().batch) {
-                const auto slash = ref.path.rfind('/');
-                const auto children = listed.children(ref.revision, slash == std::string::npos ? "" : ref.path.substr(0, slash));
-                for (const auto& entry : children.value_or(std::vector<app::GitEntry>{}))
-                    if (entry.name == ref.path.substr(slash + 1)) found.push_back(entry.oid);
-            }
-            return found;
-        }();
         std::size_t bytes = 0;
-        for (const std::string& id : ids) bytes += native().blob(id).size();
+        for (const std::string& id : batchIds()) bytes += native().blob(id).size();
         done(bytes);
     });
     row("git log of a folder, hand-written libgit2", [&] { done(native().log(repository().folder)); });
@@ -402,6 +429,12 @@ void gitBenchmarks(sub0bench::BenchRunner& runner)
         static OpenReader reader(repository().root.string());
         done(reader.blob(repository().fileId));
     });
+#ifndef SUB0CANVAS_HAS_LIBGIT2   // there the group's hand-written row is libgit2's, and a group has one
+    row("git read 100 files, hand-written cat-file by id", [&] {
+        static OpenReader reader(repository().root.string());
+        done(reader.blobs(batchIds()));
+    });
+#endif
 #endif
     // Opening a file in the viewer for the first time: read it and outline it, against the least an outline needs, one parse of the same bytes.
     row("git served file of 3000 lines, hand-written tree-sitter parse", [&] {
