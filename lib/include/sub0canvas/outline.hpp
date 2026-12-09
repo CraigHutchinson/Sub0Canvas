@@ -70,6 +70,10 @@ struct FoldRecord
 /// `tree` is a derived row of a project fold (a folder line, a file header, a run): it has no source coordinates and is never editable (docs/FOLDING.md 11.3).
 enum class FoldRowKind { source, changed, fold, unchanged, removed, notice, request, overlay, overlayFooter, tree };
 
+/// What a derived row of a project fold stands for, so a frontend draws it without reading its text (docs/FOLDING.md 11.3). `openFile` is a header whose
+/// file body follows, `file` a name only; `absent` says a requested folder or root is not there; `unavailable` marks a shown file whose text was not given.
+enum class FoldTreeRole { none, folder, openFile, file, run, moreFolders, absent, unavailable };
+
 /// Structured annotation carried by an overlay or its footer.
 struct FoldAnnotation
 {
@@ -88,6 +92,7 @@ struct FoldRow
     int number = 0, count = 0;
     std::size_t foldIndex = 0;
     std::optional<FoldAnnotation> annotation{};
+    FoldTreeRole role = FoldTreeRole::none;   ///< set on the rows `foldProject` derives
 };
 
 /// The ordered rows a frontend renders and the address of every folded range.

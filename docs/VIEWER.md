@@ -54,7 +54,7 @@ of it. **This file** is `sub0canvas fold FILE LEVEL` for the open file: the fold
 **Folder** and **Whole project** are the root ([FOLDING.md](FOLDING.md) 11.2a): one folded canvas anchored there, the library's root fold (`sub0canvas fold --request`
 with a `root`, through the source's `fold` call and `/rpc`). Canvas draws its answer as folder rows (`dir/  14 files`, opened or closed), file rows (a header and the
 file's own numbered lines, or its name alone), runs of untouched files, and each shown file's declaration rows, one view and not a pane per file. **Everything at**
-sets one level for all under the root (Auto leaves the library's default: closed folders and runs, nothing read). Each folder or file row has its own level
+sets one level for all under the root (Auto leaves the library's default: closed folders and runs, nothing read); the reader's own levels stay and beat it. Each folder or file row has its own level
 (Auto, Line, Names, Context, Decls, Full), a folder's for all inside it, so two core modules can sit at declarations while the rest is at names. Clicking a row
 opens it (a folder one level, a file to its full text, a declaration row its lines) and clicking it again folds it back, with what was opened inside it. **Root** on a
 row anchors the view there, and **Up** moves it to the folder above. **Budget** (none, 16, 64 or 256 KiB) is one combined allowance the planner shares out.
@@ -63,12 +63,17 @@ row anchors the view there, and **Up** moves it to the folder above. **Budget** 
 A repository need not be read to be shown. The page lists folders (a listing, no file bodies) and sends the listed files as the request's documents, a read file with
 its text and the rest by name alone; a file shown above its name line that has no text comes back as unavailable, and the page reads it and asks again, so only
 files the view opens are ever read. Listing and reading go on a step at a time (64 folders, 48 files); a bar says how many files are not read and folders not
-listed, and **Read more** takes the next step. A document with no folding source (a static bundle) has no root and shows its file text.
+listed, and **Read more** takes the next step. One request holds 4096 files and 600 KiB of text (counted as the bytes sent); the pane says how many listed files are
+left out past the first, and which shown file was left unread past the second. A request that fails shows its message, not the previous answer. A document with no folding source (a static bundle) has no root and shows its file text.
 
 The route carries `raw=1`, `root=folder|project`, `at=DIR`, `base=LEVEL`, `budget` and `sets` (the reader's levels as JSON, at most 64), and values the viewer does
 not offer are no setting.
 
-Tested by `test/view-shell.test.js` ("the raw canvas view", "the root view is in the route"), `test/fold-lab.test.js` ("a document with no text", "the root view model").
+Each derived row of the answer carries a `role` (folder, openFile, file, run, moreFolders, absent, unavailable), which is what the page draws from; the text is for
+reading only.
+
+Tested by `test/view-shell.test.js` ("the raw canvas view", "the root view is in the route"), `test/fold-lab.test.js` ("a document with no text", "the root view model",
+and the model over the real tool's answer).
 Not yet, as a proof of concept: see [BACKLOG.md](BACKLOG.md) for the known gaps; a static bundle's raw view as the agent's ([BACKLOG.md](BACKLOG.md#the-viewer-and-its-server-what-is-left)).
 
 ## Follow, hold and pin

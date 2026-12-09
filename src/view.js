@@ -424,18 +424,35 @@ function mountCanvasViewer(host, options = {}) {
     const parentOf = (path) => path.slice(0, Math.max(0, path.lastIndexOf('/')));
     const rootPrefix = () => (rootAt() ? rootAt() + '/' : '');
 
-    /** The listed files under the root, as the request's documents: a read file with its text (while the request has room), the rest by name alone. */
+    const utf8 = new TextEncoder();
+    const textStamps = new WeakMap();
+    let textSerial = 0;
+    /** What a file's text costs in a request (its JSON, in UTF-8 bytes) and a serial that changes with the text, so a cache key never mistakes one text for another. */
+    function textStamp(file) {
+        let stamp = textStamps.get(file);
+        if (stamp?.text !== file.text) textStamps.set(file, stamp = { text: file.text, bytes: utf8.encode(JSON.stringify(file.text)).length, serial: ++textSerial });
+        return stamp;
+    }
+
+    /** The listed files under the root, as the request's documents: a read file with its text (while the request has room), the rest by name alone.
+     *  `dropped` counts the listed files past what one request holds, `stamps` names the texts sent. */
     function rootDocuments(t) {
         const prefix = rootPrefix();
         let bytes = 0;
-        return Object.keys(t.files).filter((path) => path.startsWith(prefix)).sort().slice(0, rootMaxFiles).map((path) => {
+        const listed = Object.keys(t.files).filter((path) => path.startsWith(prefix)).sort();
+        const stamps = [];
+        const documents = listed.slice(0, rootMaxFiles).map((path) => {
             const file = t.files[path];
-            if (typeof file.text === 'string' && !file.binary && !file.oversized && bytes + file.text.length <= rootTextBytes) {
-                bytes += file.text.length;
+            const stamp = typeof file.text === 'string' && !file.binary && !file.oversized ? textStamp(file) : null;
+            if (stamp && bytes + stamp.bytes <= rootTextBytes) {
+                bytes += stamp.bytes;
+                stamps.push([path, stamp.serial]);
                 return { path, text: file.text };
             }
+            stamps.push([path]);
             return { path };
         });
+        return { documents, stamps, dropped: listed.length - documents.length };
     }
 
     /** The folders under the root that a listing named and this page has not listed yet. */
@@ -446,19 +463,20 @@ function mountCanvasViewer(host, options = {}) {
 
     /**
      * The root's folded answer, or the last one while files and folders it asked for are being read (so a burst of reads is one request after them, not one each).
-     * `rootLast` keeps what was drawn, for the same root only.
+     * `rootLast` keeps what was drawn, for the same root only; a request that failed shows its message, never the last answer.
      */
     function rootView(t) {
         const mine = repo, root = rootAt();
-        const documents = rootDocuments(t);
-        const key = 'root:' + JSON.stringify([root, state.rootBase, state.rootSets, state.rootBudget, documents.map((d) => d.path + (d.text === undefined ? '' : ':' + d.text.length))]);
-        if (mine.folds.has(key)) return { answer: (mine.rootLast = { root, answer: mine.folds.get(key) }).answer };
+        const { documents, stamps, dropped } = rootDocuments(t);
+        const key = 'root:' + JSON.stringify([root, state.rootBase, state.rootSets, state.rootBudget, stamps]);
+        if (mine.folds.has(key)) return { answer: (mine.rootLast = { root, answer: mine.folds.get(key) }).answer, dropped };
         const reading = [...mine.pending.keys()].some((name) => name.startsWith('file:') || name.startsWith('dir:'));
         if (!reading) {
             const request = Fold.rootRequest({ root, base: state.rootBase, sets: state.rootSets, documents, budget: state.rootBudget });
             readOnce(key, async () => { mine.folds.set(key, await mine.source.fold({ ...request, signal: lifetime.signal })); });
         }
-        return { answer: mine.rootLast?.root === root ? mine.rootLast.answer : null, message: mine.failed.get(key) ?? 'Folding…' };
+        const failed = mine.failed.get(key);
+        return { answer: !failed && mine.rootLast?.root === root ? mine.rootLast.answer : null, message: failed ?? 'Folding…', dropped };
     }
 
     /** Reads the listed files the answer asked for and lists the folders under the root, within what this page has so far allowed (a step more with Read more). Returns what is still held back. */
@@ -533,15 +551,17 @@ function mountCanvasViewer(host, options = {}) {
 
     /** The folded canvas of the root, or the text of the same request when the reader asked for the raw view. */
     function rootPane(t, sel) {
-        const { answer, message } = rootView(t);
+        const { answer, message, dropped } = rootView(t);
         if (!answer) return [h('p', { key: 'folding', class: 'muted', role: 'status' }, message)];
         const held = readForRoot(t, answer);
         const bar = held.files || held.folders ? h('div', { key: 'rootmore', class: 'foldbar' },
             h('span', { class: 'muted' }, `${held.files} files not read yet, ${held.folders} folders not listed.`),
             h('button', { class: 'btn small', onclick: moreForRoot }, 'Read more')) : null;
+        const over = dropped ? h('p', { key: 'rootover', class: 'muted', role: 'status' },
+            `${dropped} listed files are left out: one view holds ${rootMaxFiles}. Choose a folder as the root to see them.`) : null;
         const shown = state.raw ? [h('section', { key: 'rootraw', class: 'rawfile', 'data-root': rootAt() || '.' }, h('pre', { class: 'rawcanvas' }, answer.rendered ?? ''))]
             : rootRows(answer, t, sel);
-        return [bar, ...shown];
+        return [bar, over, ...shown];
     }
 
     /** What the Copy button puts on the clipboard: the text of what the view shows. */
@@ -570,7 +590,7 @@ function mountCanvasViewer(host, options = {}) {
             folderRoot && state.root === 'folder' ? [h('code', { key: 'at', class: 'muted', title: 'The folder the view is anchored at' }, rootAt() + '/'),
                 h('button', { key: 'up', class: 'btn small', title: 'Anchor at the folder above',
                     onclick: () => (parentOf(rootAt()) ? set({ rootPath: parentOf(rootAt()) }) : set({ root: 'project' })) }, 'Up')] : null,
-            folderRoot ? [h('label', { key: 'base', class: 'muted' }, ' Everything at ', choice('Level of everything under the root', rootBases, state.rootBase, (rootBase) => set({ rootBase, rootSets: [] }))),
+            folderRoot ? [h('label', { key: 'base', class: 'muted' }, ' Everything at ', choice('Level of everything under the root', rootBases, state.rootBase, (rootBase) => set({ rootBase }))),
                 h('label', { key: 'budget', class: 'muted' }, ' Budget ', choice('Project budget', rawBudgets, String(state.rootBudget), (value) => set({ rootBudget: Number(value) })))] : null,
             state.raw ? h('button', { class: 'btn small', title: 'Copy this text', onclick: () => browser.navigator?.clipboard?.writeText(rawText(t)) }, 'Copy') : null);
     }

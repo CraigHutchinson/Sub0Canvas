@@ -1840,7 +1840,9 @@ test('the raw canvas view is the text of the open file, and of the root view for
     browser.navigator = { clipboard: { writeText: (text) => copied.push(text) } };
     const { host, part } = makeHost(browser);
     const asked = [], folded = [];
+    let failing = false;
     const source = { ...repositorySource(asked), fold: async ({ path, level, root, documents, requests, budget }) => {
+        if (failing) throw new Error('the fold failed');
         if (root !== undefined) { folded.push(JSON.parse(JSON.stringify({ root, level, documents, requests, budget }))); return rootAnswer({ documents, requests }); }
         folded.push([path, level]);
         return { path, structure: { lines: 3, scopes: [] }, rows: [], rendered: '[' + level + '] ' + path };
@@ -1905,7 +1907,7 @@ test('the raw canvas view is the text of the open file, and of the root view for
 
     // The raw view of the same request, and the budget it was asked with.
     await choose('Level of everything under the root', 'names');
-    assert.deepEqual(last().requests, [{ target: './', fold: 'names', apply: 'subtree' }], 'a new base level starts the reader\'s levels again');
+    assert.deepEqual(last().requests, [{ target: './', fold: 'names', apply: 'subtree' }, { target: 'src/', fold: 'line' }, { target: 'copy.cpp', fold: 'line' }], 'a new base level keeps the reader\'s own levels, which beat it');
     await choose('Project budget', '65536');
     assert.equal(last().budget, 65536);
     await click(bar('Raw'));
@@ -1922,7 +1924,14 @@ test('the raw canvas view is the text of the open file, and of the root view for
     assert.equal(part('centre').querySelectorAll('.viewbar code')[0].textContent, 'src/');
     await click(bar('Anchor at the folder above'));
     assert.equal(viewer.state.root, 'project');
-    assert.deepEqual([...new Set(rows())], ['./', 'src/', 'src/add.cpp', 'src/notes.txt', 'copy.cpp', 'logo.bin'], 'the answer for this root and request is kept, not asked for again');
+    assert.deepEqual([...new Set(rows())], ['./', 'src/', 'copy.cpp', 'logo.bin'], 'the reader\'s fold of src/ still holds under the project root');
+
+    // A request that fails says so, and never leaves the last answer standing as if it were this one's.
+    failing = true;
+    await choose('Project budget', '16384');
+    assert.match(part('centre').textContent, /the fold failed/);
+    assert.equal(part('centre').querySelector('.line.foldline'), null);
+    failing = false;
 
     // Back to a file: the file view returns, and the choice of file is kept.
     await click(bar('This file'));
@@ -1944,16 +1953,16 @@ function rootAnswer({ documents, requests }) {
         }
         return found;
     };
-    const rows = [{ path: './', kind: 'tree', text: `./  ${documents.length} files` }];
+    const rows = [{ path: './', kind: 'tree', role: 'folder', text: `./  ${documents.length} files` }];
     const file = (document) => {
-        if (level(document.path) === 'line') return rows.push({ path: document.path, kind: 'tree', text: document.path });
-        rows.push({ path: document.path, kind: 'tree', text: `=== ${document.path} worktree ===` });
-        rows.push(document.text === undefined ? { path: document.path, kind: 'notice', text: `(source unavailable for ${document.path})` }
+        if (level(document.path) === 'line') return rows.push({ path: document.path, kind: 'tree', role: 'file', text: document.path });
+        rows.push({ path: document.path, kind: 'tree', role: 'openFile', text: `=== ${document.path} worktree ===` });
+        rows.push(document.text === undefined ? { path: document.path, kind: 'notice', role: 'unavailable', text: `(source unavailable for ${document.path})` }
             : { path: document.path, kind: 'source', line: 1, text: `[${level(document.path)}] ${document.path}` });
     };
     for (const folder of [...new Set(documents.filter((d) => d.path.includes('/')).map((d) => d.path.slice(0, d.path.indexOf('/') + 1)))]) {
         const inside = documents.filter((d) => d.path.startsWith(folder));
-        rows.push({ path: folder, kind: 'tree', text: `${folder}  ${inside.length} files` });
+        rows.push({ path: folder, kind: 'tree', role: 'folder', text: `${folder}  ${inside.length} files` });
         if (!requests.some((r) => r.target === folder && r.fold === 'line')) inside.forEach(file);
     }
     documents.filter((d) => !d.path.includes('/')).forEach(file);

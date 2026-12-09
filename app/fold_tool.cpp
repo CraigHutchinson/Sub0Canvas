@@ -429,8 +429,12 @@ void writeDocument(json::Writer& out, const PlannedDocument& document, FoldTextO
 
 constexpr std::size_t kMaxProjectDocuments = 4096;
 
+/// `FoldTreeRole` as the tool's JSON names it, in the enum's order.
+constexpr std::array<std::string_view, 8> kRoles{"", "folder", "openFile", "file", "run", "moreFolders", "absent", "unavailable"};
+
 /// The request's documents as a source: those with a text are read, those listed without one are part of the tree and answer unknown, which the fold
 /// reports as "source unavailable" for that path. A caller that has listed a repository and read only some of its files names the rest without a text.
+/// Borrows both containers (as `MemorySource` borrows its own), so they must outlive it.
 class ListedSource final : public DocumentSource
 {
 public:
@@ -547,6 +551,7 @@ std::expected<std::string, std::string> projectJson(const simdjson::dom::object&
             out.kv("kind", "fold").kv("first", fold.first).kv("last", fold.last).kv("target", fold.target).kv("text", fold.label)
                 .kv("level", kLevels[static_cast<std::size_t>(fold.level)]);
         } else out.kv("kind", row.kind == FoldRowKind::tree ? "tree" : "notice").kv("text", row.text);
+        if (row.role != FoldTreeRole::none) out.kv("role", kRoles[static_cast<std::size_t>(row.role)]);
         out.endObject();
     }
     out.endArray().endObject();

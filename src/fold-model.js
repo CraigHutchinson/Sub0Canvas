@@ -228,31 +228,28 @@
     }
 
     /**
-     * The rows of a root's answer, classified for drawing: `folder` (with `open` when its children follow), `file` (`open` with a header, else a name only), `run`
-     * (files left out between named ones), `source` and `fold` (a file's own lines, numbered by the file), `unread` (a listed file whose text was not given:
-     * the host reads it and asks again) and `notice`. Each has the `path` it belongs to and a `depth` for indentation.
+     * The rows of a root's answer, classified for drawing by the `role` the library gives its derived rows: `folder` (with `open` when its children follow),
+     * `file` (`open` with a header, else a name only), `run` and `more` (files or folders left out), `source` and `fold` (a file's own lines, numbered by the
+     * file), `unread` (a listed file whose text was not given: the host reads it and asks again) and `notice`. Each has its `path` and an indentation `depth`.
      */
     function rootEntries(answer) {
         const rows = answer.rows ?? [];
         const depthOf = (path) => (path === './' ? 0 : path.split('/').filter(Boolean).length);
+        const nameOf = (path) => path.slice(path.lastIndexOf('/', path.length - 2) + 1);
         return rows.map((row, i) => {
             const path = row.path;
             const base = { row, path, depth: depthOf(path) };
             if (row.kind === 'source') return { ...base, kind: 'source', line: row.line, text: row.text };
             if (row.kind === 'fold') return { ...base, kind: 'fold', first: row.first, last: row.last, target: row.target, level: row.level, text: row.text };
-            if (row.kind === 'notice') {
-                const unread = /^\(source unavailable for (.+)\)$/.exec(row.text);
-                return unread ? { ...base, kind: 'unread', path: unread[1], text: row.text } : { ...base, kind: 'notice', text: row.text };
-            }
-            if (row.text.startsWith('(')) return { ...base, kind: 'notice', text: row.text };
-            if (row.text.startsWith('=== ')) return { ...base, kind: 'file', open: true, name: path.slice(path.lastIndexOf('/') + 1), text: row.text };
-            if (row.text.startsWith('... ')) return { ...base, kind: row.text.includes(' more folders') ? 'more' : 'run', text: row.text.replace(/\s*\([^)]*\)$/, '') };
-            if (path.endsWith('/')) {
+            if (row.role === 'folder') {
                 const next = rows[i + 1];
-                const open = Boolean(next && (path === './' || (next.path.startsWith(path) && (next.path !== path || next.text.startsWith('... ')))));
-                return { ...base, kind: 'folder', open, name: path === './' ? 'project' : path.slice(path.slice(0, -1).lastIndexOf('/') + 1), text: row.text };
+                const open = Boolean(next && (path === './' || (next.path.startsWith(path) && (next.path !== path || next.role === 'run' || next.role === 'moreFolders'))));
+                return { ...base, kind: 'folder', open, name: path === './' ? 'project' : nameOf(path), text: row.text };
             }
-            return { ...base, kind: 'file', open: false, name: path.slice(path.lastIndexOf('/') + 1), text: row.text };
+            if (row.role === 'openFile' || row.role === 'file') return { ...base, kind: 'file', open: row.role === 'openFile', name: nameOf(path), text: row.text };
+            if (row.role === 'run' || row.role === 'moreFolders') return { ...base, kind: row.role === 'run' ? 'run' : 'more', text: row.text.replace(/\s*\([^)]*\)$/, '') };
+            if (row.role === 'unavailable') return { ...base, kind: 'unread', text: row.text };
+            return { ...base, kind: 'notice', text: row.text };
         });
     }
 
@@ -273,11 +270,8 @@
             .map((entry) => (entry.reveal ? { reveal: entry.reveal } : { target: entry.target, fold: entry.fold, ...(entry.apply ? { apply: entry.apply } : {}) }));
     }
 
-    /** The folders and files a request would name: the paths of the unread files its answer asked for. */
-    const unreadPaths = (answer) => (answer?.rows ?? []).flatMap((row) => {
-        const unread = row.kind === 'notice' && /^\(source unavailable for (.+)\)$/.exec(row.text);
-        return unread ? [unread[1]] : [];
-    });
+    /** The paths of the unread files an answer asked for. */
+    const unreadPaths = (answer) => (answer?.rows ?? []).filter((row) => row.role === 'unavailable').map((row) => row.path);
 
     return {
         folderAddress, rootRequest, setRootLevel, rootEntries, unreadPaths, validFolder, parseRootSets,

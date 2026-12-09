@@ -56,6 +56,7 @@ struct Shown
 /// A row of the answer before the files are read: a finished line, or the place of a shown file.
 struct Unit
 {
+    FoldTreeRole role;
     std::string text, path;
     std::optional<std::size_t> shown;
 };
@@ -72,7 +73,7 @@ public:
     {
         folder(top, rootPath, folderLevel(rootPath, level, nullptr, std::nullopt), std::nullopt);
         for (const auto& path : folderRequests_)
-            if (!exists(tree, path)) units.push_back({std::format("({} is not in the view)", folderAddress(path)), folderAddress(path), std::nullopt});
+            if (!exists(tree, path)) units.push_back({FoldTreeRole::absent, std::format("({} is not in the view)", folderAddress(path)), folderAddress(path), std::nullopt});
     }
 
     void file(std::string_view path, FoldLevel fallback)
@@ -87,8 +88,9 @@ public:
         out.requests.clear();
         for (const auto& item : shown)
             out.requests.push_back({item.path, item.path, FoldRequestKind::summary, item.level, revision_, std::nullopt, 0, std::nullopt, FoldApply::target});
+        // A file left at its name line is listed, not read: its level is already applied, so passing the request on would report it as missing.
         for (const auto& request : spec_.requests)
-            if (!isFolderPath(request.path)) out.requests.push_back(request);
+            if (!isFolderPath(request.path) && !closed_.contains(request.path)) out.requests.push_back(request);
         return out;
     }
 
@@ -97,7 +99,7 @@ private:
     std::string revision_;
     std::map<std::string, FolderSetting, std::less<>> folders_;
     std::map<std::string, FoldLevel, std::less<>> fileLevels_;
-    std::set<std::string, std::less<>> named_, ancestors_, insideFile_, folderRequests_;
+    std::set<std::string, std::less<>> named_, ancestors_, insideFile_, folderRequests_, closed_;
 
     void readRequests()
     {
@@ -145,10 +147,11 @@ private:
     {
         if (level < FoldLevel::names && insideFile_.contains(path)) level = FoldLevel::names;
         if (level == FoldLevel::line) {
-            units.push_back({path, path, std::nullopt});
+            closed_.insert(path);
+            units.push_back({FoldTreeRole::file, path, path, std::nullopt});
             return;
         }
-        units.push_back({std::format("=== {} {} ===", path, revision_), path, shown.size()});
+        units.push_back({FoldTreeRole::openFile, std::format("=== {} {} ===", path, revision_), path, shown.size()});
         shown.push_back({std::move(path), level});
     }
 
@@ -156,9 +159,9 @@ private:
     {
         if (pending.empty()) return;
         if (pending.size() < spec_.project.minRun) {
-            for (const auto& name : pending) units.push_back({joined(folderPath, name), joined(folderPath, name), std::nullopt});
+            for (const auto& name : pending) units.push_back({FoldTreeRole::file, joined(folderPath, name), joined(folderPath, name), std::nullopt});
         } else {
-            units.push_back({std::format("... {} files: {} .. {} ({})", pending.size(), pending.front(), pending.back(), folderAddress(folderPath)),
+            units.push_back({FoldTreeRole::run, std::format("... {} files: {} .. {} ({})", pending.size(), pending.front(), pending.back(), folderAddress(folderPath)),
                              folderAddress(folderPath), std::nullopt});
         }
         pending.clear();
@@ -176,7 +179,7 @@ private:
 
     void folder(const Node& node, const std::string& path, FoldLevel level, std::optional<FoldLevel> inherited)
     {
-        units.push_back({std::format("{}  {} {}", folderAddress(path), node.filesBelow, node.filesBelow == 1 ? "file" : "files"), folderAddress(path), std::nullopt});
+        units.push_back({FoldTreeRole::folder, std::format("{}  {} {}", folderAddress(path), node.filesBelow, node.filesBelow == 1 ? "file" : "files"), folderAddress(path), std::nullopt});
         if (level == FoldLevel::line) return;
         const auto own = folders_.find(path);
         const FolderSetting* setting = own != folders_.end() ? &own->second : nullptr;
@@ -192,7 +195,7 @@ private:
             }
             folder(child, childPath, childLevel, subtree);
         }
-        if (skipped > 0) units.push_back({std::format("... {} more folders ({})", skipped, folderAddress(path)), folderAddress(path), std::nullopt});
+        if (skipped > 0) units.push_back({FoldTreeRole::moreFolders, std::format("... {} more folders ({})", skipped, folderAddress(path)), folderAddress(path), std::nullopt});
 
         std::vector<std::string> pending;
         for (const auto& name : node.files) {
@@ -243,6 +246,7 @@ FoldProjectView foldProject(const DocumentSource& source, const std::string& rev
     const auto listing = source.list(revision, root.empty() ? Scope{} : Scope{root});
     const auto notice = [&](std::string text) {
         out.view.rows.push_back({FoldRowKind::notice, std::move(text)});
+        out.view.rows.back().role = FoldTreeRole::absent;
         out.rowPath.push_back(folderAddress(root));
     };
     if (!listing.known) {
@@ -291,11 +295,13 @@ FoldProjectView foldProject(const DocumentSource& source, const std::string& rev
     };
     for (auto& unit : plan.units) {
         out.view.rows.push_back({FoldRowKind::tree, std::move(unit.text)});
+        out.view.rows.back().role = unit.role;
         out.rowPath.push_back(unit.path);
         if (!unit.shown) continue;
         auto& file = views[*unit.shown];
         if (file.presence != Presence::present) {
             out.view.rows.push_back({FoldRowKind::notice, std::format("(source unavailable for {})", unit.path)});
+            out.view.rows.back().role = FoldTreeRole::unavailable;
             out.rowPath.push_back(unit.path);
         } else append(file, unit.path);
     }

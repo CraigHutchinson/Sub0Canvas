@@ -40,7 +40,7 @@ Designed, not built: the authoring tool beyond the snapshot ([AUTHORING.md](AUTH
    consumer's move off the string presets, O2 and F5 to F8 ([work packages](sessions/folding/README.md)). Watch the C and C++ cold parse on large histories
    ([block discovery](clean/block-discovery/README.md), costs).
    **The root** (owner, 2026-12-09): the project, a folder or a file as the anchor of a folded canvas is the missing piece of F8; the viewer's Canvas-mode root is a proof of
-   concept (draft, with known gaps) ([BACKLOG.md](BACKLOG.md), [FOLDING.md](FOLDING.md) 11.1 and 11.2a).
+   concept, with known gaps ([BACKLOG.md](BACKLOG.md), [FOLDING.md](FOLDING.md) 11.1 and 11.2a).
 2. **The viewer's front door** ([brief](sessions/canvas-front-door.md)) and [the server's list](BACKLOG.md#the-viewer-and-its-server-what-is-left).
 
 Sub0Squad's adoption is parked (owner, 2026-12-07) until the major Sub0Canvas work is in place; it builds from `main`, and
