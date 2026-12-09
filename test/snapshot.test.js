@@ -113,14 +113,18 @@ test('a spacing-only edit is counted outside every block, as no event shows it',
             git('commit', '-qm', 'c');
         };
         git('init', '-q');
-        commit('int one()\n{\n    return 1;\n}\n\nint two()\n{\n    return 2;\n}\n');
-        commit('int one()\n{\n        return 1;\n}\n\nint two()\n{\n    return 3;\n}\n');
+        commit('int one()\n{\n    return 1;\n}\n\nint two()\n{\n    return 2;\n}\n\nint three() { return 3; }\n\nint four() // a\n{\n    return 4;\n}\n');
+        commit('int one()\n{\n        return 1;\n}\n\nint two()\n{\n    return 3;\n}\n\nint three() { return 4; }\n\nint four() // b\n{\n    return 4;\n}\n');
         const r = spawnSync(exe, ['snapshot', '--repo', repo, '--history', '2', '--', 'a.cpp'], { encoding: 'utf8' });
         assert.equal(r.status, 0, r.stderr);
-        const turn = M.loadEntries(JSON.parse(r.stdout)).docs[0].turns[1];
+        const doc = M.loadEntries(JSON.parse(r.stdout)).docs[0];
+        const turn = doc.turns[1];
         const spans = turn.events.flatMap((e) => e.hunks || []);
-        assert.equal(spans.length, 1, 'the edit of two() is on its event');
-        assert.deepEqual(turn.diffHunks, { total: 2, outside: 1 });
+        assert.equal(spans.length, 3, 'the edits of two(), three() and four() are on their events');
+        assert.deepEqual(turn.diffHunks, { total: 4, outside: 1 });
+        // The viewer's block history: part of a block, all of it, or not measured.
+        const edits = Object.fromEntries(turn.blocks.map((b) => [b.name, M.blockHistory(doc, b.id).timeline.at(-1).edit]));
+        assert.deepEqual(edits, { one: null, two: 'partial', three: 'rewrite', four: 'partial' });
     } finally {
         fs.rmSync(repo, { recursive: true, force: true });
     }

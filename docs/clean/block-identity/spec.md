@@ -108,7 +108,7 @@ An old block no new block took is:
 * **S44** `total` is the hunks of the diff and `outside` those in no block. A snapshot gives a block spans only when the turn has an event for it, so the hunks of a spacing-only edit count as outside. [built: T4, T6]
 * **S45** A path git quotes in its patch header (a tab, a quote, a backslash or a control byte in it) is read back, so it has its spans. [built: T4]
 
-* **S52** The viewer's block history reads an event's spans as `hunks` and `edit`: `rewrite` when a span covers the whole block, `partial` otherwise, nothing where not measured. [built, no test]
+* **S52** The viewer's block history reads an event's spans as `hunks` and `edit`: `rewrite` when a span covers the whole block, `partial` otherwise, nothing where not measured. [built: T6]
 
 ## 9. Bodies by content
 
