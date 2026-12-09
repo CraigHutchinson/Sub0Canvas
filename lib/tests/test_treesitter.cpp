@@ -641,6 +641,27 @@ def route(path):
             CHECK_EQ(names("`````md\n````md\n```go\nfunc A() {}\n```\n````\n`````\n"), std::string("code 1-7;code 2-6;code 3-5;A 4-4;"));
             CHECK_EQ(names("``````md\n`````md\n````md\n```go\nfunc A() {}\n```\n````\n`````\n``````\n"), std::string("code 1-9;code 2-8;code 3-7;code 4-6;"));
         }
+        {   // R-BLK-6, attributes: a decorator or attribute line written above a declaration is inside its block's span, in every language that has them; a doc comment above it is not
+            struct Case { const char *path, *text, *expect; };
+            const Case cases[] = {
+                {"a.cpp", "int g() { return 0; }\n\n/// Doc.\n[[nodiscard]]\nint f()\n{\n    return 1;\n}\n", "g 1-1;f 4-8;"},
+                {"a.java", "class A {\n    /** Doc. */\n    @Override\n    public String toString() {\n        return \"\";\n    }\n}\n", "A 1-7;toString 3-6;"},
+                {"a.cs", "class C {\n    /// Doc.\n    [Obsolete]\n    void F() {\n    }\n}\n", "C 1-6;F 3-5;"},
+                {"a.kt", "class C {\n    /** Doc. */\n    @Deprecated\n    fun f() {\n    }\n}\n", "C 1-6;f 3-5;"},
+                {"a.swift", "struct S {\n    /// Doc.\n    @discardableResult\n    func run() {\n    }\n}\n", "S 1-6;run 3-5;"},
+                {"a.ts", "class A {\n  /** Doc. */\n  @dec()\n  m() {\n  }\n}\n", "A 1-6;m 3-5;"},
+                {"a.rs", "fn z() {}\n\n/// Doc.\n#[inline]\nfn a() {\n}\n", "z 1-1;a 4-6;"},
+                {"a.py", "def z():\n    pass\n\n# note\n@dec\ndef f():\n    pass\n", "z 1-2;f 5-7;"},
+            };
+            for (const auto& [path, text, expect] : cases) {
+                std::string out;
+                const auto walk = [&](const auto& self, const std::vector<OutlineNode>& nodes) -> void {
+                    for (const auto& n : nodes) { out += n.name + " " + std::to_string(n.first) + "-" + std::to_string(n.last) + ";"; self(self, n.children); }
+                };
+                walk(walk, defaultLanguages().outline(path, text, OutlineDetail::foldTargets).nodes);
+                CHECK_EQ(out, std::string(expect));
+            }
+        }
         {   // S21: a node that would overlap a sibling is dropped (the second script starts on the line where the first ends, so neither it nor its function is placed)
             std::string out;
             const auto walk = [&](const auto& self, const std::vector<OutlineNode>& nodes) -> void {
