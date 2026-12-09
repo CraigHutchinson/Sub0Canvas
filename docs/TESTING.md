@@ -110,6 +110,8 @@ the ones it can reach, each in its own build directory.
 |---|---|---|---|
 | [Qt desktop viewer](GIT_SOURCE.md#native-desktop-viewer) | `-DSUB0CANVAS_BUILD_DESKTOP=ON -DCMAKE_PREFIX_PATH=<Qt>`, Qt's `bin` on `PATH` | `test_desktop`, offscreen; `SUB0CANVAS_DESKTOP_TEST_SCREENSHOT=<file.png>` saves what it drew | Qt 6.4 or later, built by the same compiler (an `msvc2022_64` kit with the Visual Studio generator) |
 | [libgit2 Git adapter](GIT_SOURCE.md#libgit2-split) | `-DSUB0CANVAS_USE_LIBGIT2=ON` | `test_git_source`, `test_viewer`, `test_desktop` | CPM downloads libgit2 the first time |
+
+The desktop and Python tests are in no CI tier (they need Qt), and they assert block spans: **a change to what a span holds (block discovery S73) needs `QT_QPA_PLATFORM=offscreen ctest --test-dir build/desktop -R "test_python|test_desktop"` before it merges.** The doc-comment change of 2026-12-09 broke them unseen until a later run, and no check can stand in for them where Qt is not installed.
 | [C++26 reflection verifier](NATIVE_PROTOCOL.md#c26-reflection-investigation) | `-DSUB0CANVAS_VERIFY_REFLECTION=ON` | compile-time assertions, `test_native_protocol_cxx26`, `test_native_protocol_parity` | a compiler with C++26 `<meta>` |
 | [Wasm reader](NATIVE_PROTOCOL.md#webassembly-viewer-proving-ground) | `-DSUB0CANVAS_WASM_COMPILER=<em++>` | the parity case in `test/wasm.test.js`, skipped while `out/wasm` lacks the module; `wasm/browser.mjs` by hand | Emscripten; Firefox and geckodriver for the browser harness |
 
