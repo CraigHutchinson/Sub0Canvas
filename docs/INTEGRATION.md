@@ -129,6 +129,8 @@ v0.5.0 is a breaking tag for Sub0Squad. This is what changed since v0.4.0; Sub0S
 
 ## Next release: edit and search performance (2026-12-09)
 
+* `planEdit` takes `Canvas&`: it tries a carried change on the canvas and leaves it as it was, where it used to copy the canvas. A caller holding a const
+  canvas must copy it itself.
 * `Canvas::replaceText` takes its text by value as `std::string`, so a caller that is done with it moves it in. Source compatible.
 * `app::DocumentEditor` keeps what it has read and is move-only: keep one for a repository and it reads only what is new of the log. `EditAnswer` gains
   `head`, the commit the working tree was on.
