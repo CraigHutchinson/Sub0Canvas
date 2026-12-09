@@ -376,6 +376,7 @@ private:
 };
 #endif
 
+#if defined(SUB0CANVAS_HAS_LIBGIT2) || !defined(_WIN32)   // else neither 100-file reference is built
 /// The blob ids of the files the 100-file rows read.
 const std::vector<std::string>& batchIds()
 {
@@ -393,6 +394,7 @@ const std::vector<std::string>& batchIds()
     }();
     return ids;
 }
+#endif
 
 }  // namespace
 

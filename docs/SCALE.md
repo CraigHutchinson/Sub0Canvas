@@ -289,6 +289,19 @@ replay. In a browser, folding a 1,476-line file takes 18 ms the first time (8.6 
 Not reported by pass 1: tail latency, and live memory or peak resident size for the targets above (the index's heap is gated by the metrics). Not judged by
 the timing baseline: the viewer (K0 has no browser to drive on this host), and rows added after the baseline was recorded.
 
+**What moved since the first baseline** (the timing run of 2026-12-09 against the one recorded before the passes, medians of 5 rounds):
+
+| rows | moved | from |
+|---|---|---|
+| `applyReply` 1, 10 and 50 ops | 97 to 98% faster | the log and canvas work of passes 1 and 2 |
+| revive scan, 1e3, 1e4 and 1e5 lines | 88, 84 and 63% faster | matching blocks through sorted indexes (`b2d57b4`), before the passes |
+| saved view stack, 64 layers | 72% faster | pass 1 |
+| C++ outliner, Tree-sitter: warm view; cold and index | 29%; 9% faster | the projection walk |
+| index update and history replay | 11 to 12% faster | the walk, pooled parsers and the token rounds, not separated |
+| session refresh of a tip view | 9% slower, inside its tolerance | not traced |
+
+Rows added during the passes have no earlier value; the other rows of the first baseline moved less than 9%.
+
 ### 6.7 Measured: an edit through the server (2026-12-09)
 
 One `edit` of a file through `serve`, on the same host; the review log starts empty and grows by one edit each time.
