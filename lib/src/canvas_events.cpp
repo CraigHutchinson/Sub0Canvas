@@ -255,7 +255,7 @@ std::expected<void, std::string> replayEdits(Canvas& canvas, const CanvasEditsSt
         if (edit.ops.empty()) {
             auto result = body(edit.result);
             if (!result) return std::unexpected(result.error());
-            if (canvas.has(edit.path)) (void)canvas.replaceText(edit.path, *result, edit.by);
+            if (canvas.has(edit.path)) (void)canvas.replaceText(edit.path, std::move(*result), edit.by);
             else canvas.addFile(edit.path, std::move(*result));
         } else {
             const TxResult applied = canvas.apply({edit.path, canvas.revision(edit.path), edit.by, edit.ops});
