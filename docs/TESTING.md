@@ -62,6 +62,9 @@ npm test                      # the viewer's tests alone
 python ../CraigHutchinson.github/tools/ci/local_ci.py --level quick   # the declared local checks (.ci/local.json), all local compilers
 ```
 
+The test presets run git with [test/ctest.gitconfig](../test/ctest.gitconfig) as the global configuration, not your own: it carries Git for Windows' line-ending
+default, so a test that expects a checkout to hold the bytes it committed fails on every platform. A test's own repository sets what it needs.
+
 ### Area gates
 
 The library's modules ([MODULES.md](MODULES.md); the list is `cmake/modules.cmake`) are also the areas of the tests and of the timing gate.

@@ -78,6 +78,8 @@ struct Repository
         root = fs::temp_directory_path() / std::format("sub0canvas-bench-git-{}", std::chrono::steady_clock::now().time_since_epoch().count());
         fs::create_directories(root);
         require(app::runGit(root.string(), {"init", "--quiet"}).has_value(), "git init");
+        // The edit rows name the file by the bytes they committed, which Git for Windows would otherwise check out with other line endings.
+        require(app::runGit(root.string(), {"config", "core.autocrlf", "false"}).has_value(), "git config");
 
         const auto corpus = bench::generateCorpus({.seed = 3, .targetLines = 20'000});
         require(corpus.has_value(), "the corpus");
