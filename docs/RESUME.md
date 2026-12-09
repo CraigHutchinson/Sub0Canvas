@@ -59,7 +59,7 @@ Sub0Squad's adoption is parked (owner, 2026-12-07) until the major Sub0Canvas wo
   it); the Wasm page, K0, the screenshot tools and the walk benchmark; a rebuild of the Qt and Python viewers; the shell walk's libgit2, prefetch and control
   arms in Firefox; the folding lab in a browser since its catalog moved. Sub0Squad's full tier has not passed against the new outline providers (what still fails is in its own backlog).
 * Not run on the 2026-12-09 changes: any timing since the committed baseline (the grouped index update, the longer merge chains and the hunk counting have no
-  figure); the viewer's retry and hunk counts in a browser (node tests only); the private-name check.
+  figure); the viewer's retry of a failed first read in a browser (node tests only; a bundle with the new hunk count was opened); the private-name check.
 * The Windows toolchain needs `C:/msys64/ucrt64/bin` on PATH in Git Bash or compiles and executables fail silently; `test_review_cli` can time out under
   load and passes alone.
 * Agent review is proved on temporary repositories locally on one Windows machine and by the Linux CI smoke, whose first run (2026-12-01, `7ec88b3`) failed only `check_deps_policy`, which scanned the dependencies fetched inside the checkout (since fixed in the check); one round on a clone of this repository ran (2026-12-07); none with the owner or across two clones.
