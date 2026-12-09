@@ -65,6 +65,27 @@ struct TestOutliner final : OutlineProvider
     bool newer;
 };
 
+/// Two blocks of one signature on lines 1 and 3; the newer reader finds only the second.
+struct TwinOutliner final : OutlineProvider
+{
+    explicit TwinOutliner(bool newer) : newer(newer) {}
+    std::string name() const override { return newer ? "twin@2" : "twin@1"; }
+    Outline outline(std::string_view) const override
+    {
+        const auto node = [](int line) { return OutlineNode{"function", "dup", "dup", line, line, line, line, line, {}, {}}; };
+        return {{}, name(), newer ? std::vector<OutlineNode>{node(3)} : std::vector<OutlineNode>{node(1), node(3)}};
+    }
+    bool newer;
+};
+
+std::shared_ptr<const Languages> twinRegistry(bool newer)
+{
+    auto registry = std::make_shared<Languages>();
+    registry->detects("twin", {".twin"});
+    registry->add("twin", std::make_shared<TwinOutliner>(newer), 0);
+    return registry;
+}
+
 std::shared_ptr<const Languages> testRegistry(bool newer)
 {
     auto registry = std::make_shared<Languages>();
@@ -115,6 +136,17 @@ int main()
         CHECK(std::ranges::any_of(index.events(), [&](const BlockEvent& e) {
             return e.id == removed && e.carry == Carry::retired && e.turn == 2;
         }));
+    }
+    {   // S22 (first step): when only the reader changes, blocks of one signature pair by the line of their declaration, so the block that is still found keeps its own id
+        BlockIndex index(twinRegistry(false));
+        index.update("a.twin", "dup()\nx\ndup()\n");
+        const std::string upper = index.blocks("a.twin").at(0)->id, lower = index.blocks("a.twin").at(1)->id;
+        CHECK(upper != lower);
+        index.setLanguages(twinRegistry(true));
+        index.setTurn(2);
+        index.update("a.twin", "dup()\nx\ndup()\n");
+        CHECK_EQ(index.blocks("a.twin").size(), std::size_t{1});
+        CHECK_EQ(index.blocks("a.twin").at(0)->id, lower);
     }
     {   // A reader changing with an edit: a declaration still written is held for its items, and one the edit removed is retired.
         const std::string path = "sample.fixture";

@@ -25,7 +25,7 @@ by their content. Rules are marked `[built: T]` (code and a test), `[built, no t
 
 * **S1** An id is `b` and 12 hex digits. It is opaque: compare it, never read it. [built: T2]
 * **S2** A new block's id is a hash of the birth revision, the path, the signature and the place among identical births in that update. The same inputs give the same id on every machine. [built: T2]
-* **S3** `sub0canvas snapshot` and the history replay give `kStartRevision` for what is there where they start (a window that cuts the path's history, or a commit with no parent) and each other commit's id. One revision read on its own gives `kStartRevision`. With no birth revision at all, the turn number stands in. [built: T6; the single revision: built, no test]
+* **S3** `sub0canvas snapshot` and the history replay give `kStartRevision` for what is there where they start (a window that cuts the path's history, or a commit with no parent) and each other commit's id. One revision read on its own gives `kStartRevision`. With no birth revision at all, the turn number stands in. [built: T6; the single revision: `test_browse_query` "S3"]
 * **S50** Two such replays give a block the same id when both replay the commit that adds it, or both start after it was added and its file path and signature did not change between the two starts. Otherwise its ids may differ (plan P1). A block not yet committed gets another id once committed. [built: T6; the path, signature and uncommitted cases: built, no test]
 * **S4** Identical declarations born together get different ids. [built: T2]
 * **S5** An id, live or retired, is never given to another block. [built: T2]
@@ -64,7 +64,7 @@ An old block no new block took is:
 ## 4. A change of reader or of setting
 
 * **S21** A path is read again at its next update after the language registry changes, even with the same text. [built: T2]
-* **S22** When the provider or language of an unchanged file changes, blocks pair by signature on the same declaration line, then by the rules of section 3 among blocks whose lines overlap. [by line: T2; the second step: built, no test]
+* **S22** When the provider or language of an unchanged file changes, blocks pair by signature on the same declaration line, then by the rules of section 3 among blocks whose lines overlap. [by line: T2 and `test_block_index` (a reader change keeps the twin on its own line); the second step: `test_block_index` (a renamed block carried by overlap)]
 * **S23** An old block the new reader does not make is **unplaced**: no live span, no retirement event, eligible to return in the same file. Once an edit removes its declaration it is retired, with an event. [built: T2]
 * **S24** When the text changes in the same update, a block whose declaration line is still written is held the same way; one whose line is gone is retired or merged. [built: T2]
 * **S25** Each such update adds a reconciliation record: path, language, old and new provider, turn, the ids carried, added and unplaced, and the identity kinds and depths before and after. [built: T2]

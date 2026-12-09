@@ -1,6 +1,7 @@
 // `query-1` over a pinned Git revision (docs/QUERY.md section 10). The vectors are written from the contract: the repository is made here, so every name, id,
 // line and byte count is known before the source is asked.
 #include "browse_query.hpp"
+#include "sub0canvas/block_index.hpp"
 #include "sub0canvas/content_id.hpp"
 #include "sub0canvas/revision_index.hpp"
 #include "worktree_tip.hpp"
@@ -113,6 +114,26 @@ int main(int argc, char** argv)
         CHECK_HAS(query.handle(R"({"schema":"query-2","op":"info"})"), R"("code":"unsupported-schema")");
         CHECK_HAS(query.handle("{"), R"("code":"bad-request")");
         CHECK_HAS(query.handle(R"({"op":"tree","colour":1})"), R"("unknownFields":["colour"])");
+    }
+    {   // S3 (block identity): one revision read on its own gives its blocks the ids a replay starting there gives (kStartRevision), not ids of another birth
+        auto alone = io::BrowseSession::open(repo.path(), head);
+        CHECK(alone.has_value());
+        if (alone) {
+            const auto file = alone->file("a.cpp");
+            CHECK(file.has_value() && !file->blocks.empty());
+            BlockIndex replay, other;
+            replay.setBirthRevision(kStartRevision);
+            other.setBirthRevision(head);
+            if (file) {
+                replay.update("a.cpp", file->text);
+                other.update("a.cpp", file->text);
+                CHECK_EQ(replay.blocks("a.cpp").size(), file->blocks.size());
+                for (std::size_t i = 0; i < file->blocks.size() && i < replay.blocks("a.cpp").size(); ++i) {
+                    CHECK_EQ(file->blocks[i].id, replay.blocks("a.cpp")[i]->id);
+                    CHECK(file->blocks[i].id != other.blocks("a.cpp")[i]->id);
+                }
+            }
+        }
     }
     {   // one read serves `file` then `blocks`
         auto again = io::BrowseSession::open(repo.path(), head);
