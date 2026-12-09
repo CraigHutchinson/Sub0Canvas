@@ -106,6 +106,16 @@ def route(path):
         CHECK(o.partial);
         CHECK_EQ(shape(o.nodes), kShape);
     }
+    {   // S27: past 256 KiB a damaged file is not recovered piece by piece: definitions are bounded by indentation, so a signature over two lines, a decorator and a def in a string read differently
+        const std::string damaged = "def f(a,\n      b):\n    return a\n\n@deco\ndef g():\n    return \"\"\"\ndef inside():\n    \"\"\"\n\ndef broken(:\n    pass\n";
+        const std::string filler = "def pad():\n    return 0\n\n";
+        std::string big = damaged;
+        while (big.size() <= 256 * 1024) big += filler;
+        const Outline small = outline(damaged), large = outline(big);
+        CHECK(small.partial && large.partial);
+        CHECK_EQ(shape(small.nodes), std::string("f 1-1-3-3;g 6-6-7-7;inside 8-8-9-9;broken 11-11-12-12;"));   // recovered: the signature's two lines, a def in a string kept out
+        CHECK(shape(large.nodes).starts_with("f 1-1-2-3;g 5-6-7-7;broken 11-11-12-12;pad 13-13-14-14;"));   // by indentation alone
+    }
     {   // the declaration being typed keeps its block, and one declaration never takes a whole damaged file
         const Outline typing = outline("def f(a, b\n    return a\n\ndef g():\n    return 1\n");
         CHECK(typing.partial);
@@ -617,6 +627,20 @@ def route(path):
         CHECK_EQ(list("a.py", "# Runs.\n@wrap\ndef run():\n    pass\n\nclass C:\n    \"\"\"Holds things.\"\"\"\n    def f(self):\n        pass\n"),
                  std::string("function run \"Runs.\";class C \"Holds things.\";function C.f;"));
         CHECK_EQ(list("a.md", "text\n\n```go\n// Go goes.\nfunc Go() {}\n```\n"), std::string("function Go \"Go goes.\";"));
+        {   // S35: a heading inside a quote or a list is not a block; a fence never closed makes the outline partial
+            const auto count = [](std::string_view text) {
+                std::size_t n = 0;
+                const auto walk = [&](const auto& self, const std::vector<OutlineNode>& nodes) -> void {
+                    for (const auto& node : nodes) { ++n; self(self, node.children); }
+                };
+                walk(walk, defaultLanguages().outline("a.md", text, OutlineDetail::foldTargets).nodes);
+                return n;
+            };
+            CHECK_EQ(count("# Real\n\ntext\n"), std::size_t{1});
+            CHECK_EQ(count("# Real\n\n> # Quoted\n\n- # Listed\n\ntext\n"), std::size_t{1});
+            CHECK(!defaultLanguages().outline("a.md", "# Real\n\n```go\nfunc A() {}\n```\n", OutlineDetail::foldTargets).partial);
+            CHECK(defaultLanguages().outline("a.md", "# Real\n\n```go\nfunc A() {}\n", OutlineDetail::foldTargets).partial);
+        }
     }
     {   // From review: names that grammars do not give as identifiers, scopes with arguments, and types that are added to rather than declared.
         const auto uses = [](const char* path, const char* text, const char* name) {
