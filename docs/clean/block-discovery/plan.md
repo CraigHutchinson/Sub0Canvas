@@ -15,7 +15,6 @@ Open work only. Each item names the test to see failing first.
 | P9 | Discovery in pieces for large repositories: nearest-first, with `pending`, `partial` and `complete` states | design first | a consumer that needs it |
 | P10 | Blocks named by standard paths for data formats and Markdown (JSON Pointer, heading paths; R-BLK-9) | a duplicate Markdown heading gets two names | a naming decision |
 | P11 | Run a grammar's own `injections.scm` through the C query API, for a templating grammar whose host text is split across a file | such a file's guest blocks are found | a language that needs it |
-| P13 | Specify the coverage report (R-BLK-16), which the spec does not cover | its rows for an unread language | none |
 | P12 | Take in files whose language only the content shows when a snapshot chooses its files (spec S54) | a snapshot under a policy holds an extensionless script's blocks | none |
 
 Order: P2, then P1 and P3. The rest wait for a use.

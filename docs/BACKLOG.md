@@ -38,7 +38,7 @@ already in the findings table above (graph pixel bound, item identity name, `det
 | Save and load a block index | [block identity](clean/block-identity/plan.md) P2 | a format decision |
 | Reach the memory aim and bound what only grows | [block identity](clean/block-identity/plan.md) P3, P4 | a public `Block` change; capture and lifetime CL3 |
 | Pin the untested rules of block identity and block discovery | [identity](clean/block-identity/plan.md) P7, [discovery](clean/block-discovery/plan.md) P2 | none |
-| Prove the outliners: a conformance corpus per language, then linearity | [block discovery](clean/block-discovery/plan.md) P1, P3, P13 | none |
+| Prove the outliners: a conformance corpus per language, then linearity | [block discovery](clean/block-discovery/plan.md) P1, P3 | none |
 | Doc comments inside the block (provisionally outside); content-detected languages in snapshots | [block discovery](clean/block-discovery/plan.md) P4, P12 | P4: the use that settles DECISIONS section 9 |
 | A budget for outlining, then caching and reading in pieces | [block discovery](clean/block-discovery/plan.md) P8, P9 | a stated budget |
 | Item numbers: check them or state the duty | [layer item](clean/layer-item/plan.md) P10 | **owner decision** |
