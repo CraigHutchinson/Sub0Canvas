@@ -7,6 +7,9 @@
 #include "scan.hpp"
 
 #include <algorithm>
+#include <array>
+#include <span>
+#include <cstdint>
 #include <stdexcept>
 #include <cctype>
 #include <cstring>
@@ -116,6 +119,16 @@ void collapseLines(const std::vector<std::string_view>& lines, int from, int to,
     while (!out.empty() && (out.back() == ' ' || out.back() == '{')) out.pop_back();
 }
 
+/// The bytes a token is made of: ASCII letters, digits and `_`, whatever the locale (ids come from tokens). `isalnum` asked of each byte was a tenth of
+/// replaying real history.
+constexpr std::array<bool, 256> kWordByte = [] {
+    std::array<bool, 256> word{};
+    for (int c = '0'; c <= '9'; ++c) word[static_cast<std::size_t>(c)] = true;
+    for (int c = 'a'; c <= 'z'; ++c) word[static_cast<std::size_t>(c)] = word[static_cast<std::size_t>(c - 'a' + 'A')] = true;
+    word['_'] = true;
+    return word;
+}();
+
 /// Calls `emit(token)` for each identifier or number of `line` outside string and character literals; `//` starts a comment. (One scanner for tokens, one for literals.)
 template <class Emit>
 void scanTokens(std::string_view line, Emit&& emit)
@@ -129,9 +142,9 @@ void scanTokens(std::string_view line, Emit&& emit)
             continue;
         }
         if (c == '/' && i + 1 < line.size() && line[i + 1] == '/') break;
-        if (std::isalnum(static_cast<unsigned char>(c)) || c == '_') {
+        if (kWordByte[static_cast<unsigned char>(c)]) {
             std::size_t j = i;
-            while (j < line.size() && (std::isalnum(static_cast<unsigned char>(line[j])) || line[j] == '_' || line[j] == '.')) ++j;
+            while (j < line.size() && (kWordByte[static_cast<unsigned char>(line[j])] || line[j] == '.')) ++j;
             emit(line.substr(i, j - i));
             i = j;
             continue;
@@ -157,9 +170,9 @@ void scanLiterals(std::string_view line, std::set<std::string>& literals)
             continue;
         }
         if (c == '/' && i + 1 < line.size() && line[i + 1] == '/') break;
-        if (std::isalnum(static_cast<unsigned char>(c)) || c == '_') {
+        if (kWordByte[static_cast<unsigned char>(c)]) {
             std::size_t j = i;
-            while (j < line.size() && (std::isalnum(static_cast<unsigned char>(line[j])) || line[j] == '_' || line[j] == '.')) ++j;
+            while (j < line.size() && (kWordByte[static_cast<unsigned char>(line[j])] || line[j] == '.')) ++j;
             i = j;
             continue;
         }
@@ -221,11 +234,36 @@ using Tokens = std::vector<Hash>;
 /// The tokens of block `b` from the lines of the text it was indexed at. The signature (and decorator) lines are not scanned unless the block is one line.
 [[nodiscard]] Tokens tokensOfBlock(const std::vector<std::string_view>& lines, const LiveBlock& b)
 {
+    // Each token once, then sorted: a body names the same few things over and over, and sorting every occurrence cost more than finding them. The set is
+    // open addressing in a power of two of slots, at most half full; 0 marks an empty slot, so a hash of 0 is noted apart.
     Tokens t;
+    std::array<Hash, 256> first{};   // most bodies fit here, and cost no allocation for it
+    std::vector<Hash> larger;
+    std::span<Hash> seen = first;
+    bool zero = false;
+    const auto put = [&seen](Hash h) {
+        const std::size_t mask = seen.size() - 1;
+        std::size_t at = static_cast<std::size_t>(h) & mask;
+        while (seen[at] != 0 && seen[at] != h) at = (at + 1) & mask;
+        if (seen[at] == h) return false;
+        seen[at] = h;
+        return true;
+    };
     for (int k = std::max(1, b.first); k <= b.last && static_cast<std::size_t>(k) <= lines.size(); ++k)
-        if (k > b.sigLine || b.first == b.last) scanTokens(lines[static_cast<std::size_t>(k) - 1], [&](std::string_view x) { t.push_back(hashView(x, kTokenSeed)); });
+        if (k > b.sigLine || b.first == b.last)
+            scanTokens(lines[static_cast<std::size_t>(k) - 1], [&](std::string_view x) {
+                const Hash h = hashView(x, kTokenSeed);
+                if (h == 0) { zero = true; return; }
+                if (!put(h)) return;
+                t.push_back(h);
+                if (2 * t.size() > seen.size()) {
+                    larger.assign(2 * seen.size(), 0);
+                    seen = larger;
+                    for (const Hash kept : t) static_cast<void>(put(kept));
+                }
+            });
+    if (zero) t.push_back(0);
     std::sort(t.begin(), t.end());
-    t.erase(std::unique(t.begin(), t.end()), t.end());
     return t;
 }
 
@@ -467,13 +505,15 @@ struct BlockIndex::State
                 return found == policy->depth.end() ? 0 : found->second;
             };
             const std::uint32_t deepWas = depthIn(before), deepIs = depthIn(after);
-            if (was == is && deepWas == deepIs) continue;
+            const bool outsideWas = before && before->docCommentsOutside.contains(language), outsideIs = after && after->docCommentsOutside.contains(language);
+            if (was == is && deepWas == deepIs && outsideWas == outsideIs) continue;
             changed = true;
             if (!report) continue;
             report->identityFrom.insert_or_assign(std::string(language), std::move(was));
             report->identityTo.insert_or_assign(std::string(language), std::move(is));
             if (deepWas) report->depthFrom.insert_or_assign(std::string(language), deepWas);
             if (deepIs) report->depthTo.insert_or_assign(std::string(language), deepIs);
+            if (outsideWas != outsideIs) report->docCommentsTo.insert_or_assign(std::string(language), outsideIs ? "outside" : "inside");
         }
         return changed;
     }
@@ -784,7 +824,11 @@ std::expected<IdentityPolicy, std::string> parseIdentityPolicy(std::string_view 
                 if (member.value.get(depth) != simdjson::SUCCESS || depth == 0 || depth > std::numeric_limits<std::uint32_t>::max())
                     return refuse("depth is a whole number from 1");
                 policy.depth[language] = static_cast<std::uint32_t>(depth);
-            } else return refuse("expected kinds or depth");
+            } else if (member.key == "docComments") {
+                std::string_view where;
+                if (member.value.get(where) != simdjson::SUCCESS || (where != "inside" && where != "outside")) return refuse("docComments is inside or outside");
+                if (where == "outside") policy.docCommentsOutside.insert(language);
+            } else return refuse("expected kinds, depth or docComments");
         }
     }
     return policy;
@@ -795,6 +839,7 @@ std::string identityPolicyJson(const IdentityPolicy& policy)
     std::set<std::string_view> languages;
     for (const auto& entry : policy.kinds) languages.insert(entry.first);
     for (const auto& entry : policy.depth) languages.insert(entry.first);
+    for (const auto& language : policy.docCommentsOutside) languages.insert(language);
     json::Writer w;
     w.beginObject();
     for (const auto language : languages) {
@@ -806,7 +851,8 @@ std::string identityPolicyJson(const IdentityPolicy& policy)
             for (const auto& kind : kinds->second) w.str(kind);
             w.endArray();
         };
-        if (depth == policy.depth.end()) {
+        const bool outside = policy.docCommentsOutside.contains(language);
+        if (depth == policy.depth.end() && !outside) {
             writeList();
             continue;
         }
@@ -815,10 +861,32 @@ std::string identityPolicyJson(const IdentityPolicy& policy)
             w.key("kinds");
             writeList();
         }
-        w.kv("depth", static_cast<std::int64_t>(depth->second)).endObject();
+        if (depth != policy.depth.end()) w.kv("depth", static_cast<std::int64_t>(depth->second));
+        if (outside) w.kv("docComments", "outside");
+        w.endObject();
     }
     w.endObject();
     return w.take();
+}
+
+void BlockIndex::update(std::span<const FileUpdate> changes, const std::function<void(std::size_t)>& updated)
+{
+    const auto one = [&](std::size_t i) {
+        update(changes[i].path, std::string{changes[i].text.value_or(std::string_view{})});
+        if (updated) updated(i);
+    };
+    for (std::size_t i = 0; i < changes.size(); ++i)
+        if (!changes[i].text) one(i);
+    // Measured after the removals: a path removed and written in one change grows from nothing.
+    std::vector<std::pair<std::ptrdiff_t, std::size_t>> rest;
+    for (std::size_t i = 0; i < changes.size(); ++i) {
+        if (!changes[i].text) continue;
+        const auto found = s_->byPath.find(std::string_view{changes[i].path});
+        const std::size_t before = found == s_->byPath.end() ? 0 : s_->files[found->second].textSize;
+        rest.emplace_back(static_cast<std::ptrdiff_t>(changes[i].text->size()) - static_cast<std::ptrdiff_t>(before), i);
+    }
+    std::ranges::stable_sort(rest, [&](const auto& a, const auto& b) { return a.first != b.first ? a.first < b.first : changes[a.second].path < changes[b.second].path; });
+    for (const auto& [growth, i] : rest) one(i);
 }
 
 void BlockIndex::update(const std::string& path, const std::string& text)
@@ -1192,7 +1260,8 @@ std::string_view BlockIndex::leafName(std::string_view id) const
 const Block* BlockIndex::resolve(const std::string& id) const
 {
     Hash at = idKey(id);
-    for (int hops = 0; hops < 16 && at != 0; ++hops) {
+    // A chain ends at a live block or an orphan; the bound is every retired id, so no chain is cut short.
+    for (std::size_t hops = 0; hops <= s_->retired.size() && at != 0; ++hops) {
         if (const auto* slot = s_->live.find(at)) return &s_->files[slot->file].blocks[slot->pos];
         const auto r = s_->retired.find(at);
         if (r == s_->retired.end()) return nullptr;
@@ -1205,7 +1274,7 @@ bool BlockIndex::unplaced(const std::string& id) const
 {
     // An id that was merged into a block is unplaced when that block is.
     Hash at = idKey(id);
-    for (int hops = 0; hops < 16 && at != 0 && s_->live.find(at) == nullptr; ++hops) {
+    for (std::size_t hops = 0; hops <= s_->retired.size() && at != 0 && s_->live.find(at) == nullptr; ++hops) {
         const auto r = s_->retired.find(at);
         if (r == s_->retired.end()) return false;
         if (r->second.unplaced) return true;
@@ -1370,6 +1439,14 @@ void BlockIndex::writeJsonMembers(json::Writer& w, std::size_t eventsFrom, const
         for (const auto& [language, kinds] : carried)
             if (const auto limit = set->depth.find(language); limit != set->depth.end()) limits.emplace(language, limit->second);
         if (!limits.empty()) writeDepths("identityDepth", limits);
+        std::map<std::string_view, std::string> outside;
+        for (const auto& [language, kinds] : carried)
+            if (set->docCommentsOutside.contains(language)) outside.emplace(language, "outside");
+        if (!outside.empty()) {
+            w.key("identityDocComments").beginObject();
+            for (const auto& [language, where] : outside) w.kv(language, where);
+            w.endObject();
+        }
     }
     w.key("reconciliations").beginArray();
     const auto writeIDs = [&](std::string_view key, const auto& ids) {
@@ -1388,6 +1465,11 @@ void BlockIndex::writeJsonMembers(json::Writer& w, std::size_t eventsFrom, const
             writeKinds("identityTo", migration.identityTo);
             if (!migration.depthFrom.empty()) writeDepths("identityDepthFrom", migration.depthFrom);
             if (!migration.depthTo.empty()) writeDepths("identityDepthTo", migration.depthTo);
+            if (!migration.docCommentsTo.empty()) {
+                w.key("identityDocComments").beginObject();
+                for (const auto& [language, where] : migration.docCommentsTo) w.kv(std::string_view(language), where);
+                w.endObject();
+            }
         }
         w.endObject();
     }

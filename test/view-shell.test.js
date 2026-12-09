@@ -82,6 +82,24 @@ class Element extends EventTarget {
         }
         return null;
     }
+    /** Every descendant a selector matches, in document order; a space between simple selectors means "inside". */
+    querySelectorAll(selector) {
+        const parts = selector.trim().split(/\s+/);
+        const found = [];
+        const walk = (node) => {
+            for (const child of node.childNodes) {
+                if (child.nodeType !== 1) continue;
+                if (child.matches(parts.at(-1))) {
+                    let up = child.parentNode, index = parts.length - 2;
+                    for (; index >= 0 && up; up = up.parentNode) if (up.nodeType === 1 && up.matches(parts[index])) --index;
+                    if (index < 0) found.push(child);
+                }
+                walk(child);
+            }
+        };
+        walk(this);
+        return found;
+    }
     matches(selector) {
         const [, tag, classes, attr, expected] =
             /^(\w+)?((?:\.[\w-]+)*)(?:\[([\w-]+)="([^"]*)"\])?$/.exec(selector);
@@ -201,6 +219,32 @@ test('an extension from a provider manifest appears with the document and leaves
     assert.equal(part('nav').querySelector('.extension-pages'), null);
     assert.equal(part('inspector').querySelector('.extension-panel'), null);
     viewer.destroy();
+});
+
+test('a first read that fails is tried again where nothing is polled, a refused one is not', async () => {
+    for (const refused of [false, true]) {
+        const browser = loadViewer();
+        const { host, part } = makeHost(browser);
+        let reads = 0;
+        const viewer = browser.S0CanvasViewer.mount(host, {
+            providerPollMs: 2,
+            provider: {
+                manifest: async () => {
+                    if (reads++ === 0) throw refused ? Object.assign(new Error('not for you'), { code: 'forbidden' }) : new Error('disconnected');
+                    return { documents: [{ id: 'sample', sequence: 1 }], extensions: [fixtureExtension] };
+                },
+                document: async () => extensionEntries(),
+            },
+        });
+        await viewer.refreshProvider();
+        assert.equal(viewer.state.connection.status, 'Provider unavailable');
+        for (let turn = 0; turn < 100 && !viewer.state.doc; turn++) await new Promise((done) => setTimeout(done, 2));
+        await new Promise((done) => setTimeout(done, 20));
+        assert.equal(Boolean(viewer.state.doc), !refused);
+        assert.equal(reads, refused ? 1 : 2, 'once shown, nothing is read again');
+        if (!refused) assert.match(part('inspector').textContent, /Review queue/);
+        viewer.destroy();
+    }
 });
 
 test('incomplete provider pages never change the registry and a complete cut can revoke it', async () => {
@@ -1766,6 +1810,59 @@ test('a repository file folds through its source: a fold row opens it, a scope t
     viewer.destroy();
 });
 
+test('the raw canvas view swaps the pane to the text an agent reads, for a file and for the whole project', async () => {
+    const browser = loadViewer();
+    const copied = [];
+    browser.navigator = { clipboard: { writeText: (text) => copied.push(text) } };
+    const { host, part } = makeHost(browser);
+    const asked = [], folded = [];
+    const source = { ...repositorySource(asked), fold: async ({ path, level }) => {
+        folded.push([path, level]);
+        return { path, structure: { lines: 3, scopes: [] }, rows: [], rendered: '[' + level + '] ' + path };
+    } };
+    const viewer = browser.S0CanvasViewer.mount(host, { repository: source });
+    await viewer.settled();
+    part('centre').querySelector('button[title="copy.cpp"]').click();
+    await viewer.settled();
+    const press = async (selector) => { part('centre').querySelector(selector).click(); await viewer.settled(); };
+    const raw = () => [...part('centre').querySelectorAll('.rawfile')].map((section) => section.textContent);
+    assert.equal(part('centre').querySelector('.rawcanvas'), null, 'the canvas is the default presentation');
+    assert.ok(part('centre').querySelector('.line'));
+
+    // A file: the folded view's rendered text at the chosen level, in place of the rows.
+    await press('button[title="The canvas as text, as an agent reads it"]');
+    assert.deepEqual(raw(), ['[full] copy.cpp']);
+    assert.equal(part('centre').querySelector('.line'), null);
+    part('centre').querySelector('select[aria-label="Folding level"]').onchange({ currentTarget: { value: 'declarations' } });
+    await viewer.settled();
+    assert.deepEqual(raw(), ['[declarations] copy.cpp']);
+
+    // The whole project: every file the listing holds, those not read yet said so, and a bounded step reads on.
+    const scope = (label) => [...part('centre').querySelectorAll('.viewbar button')].find((b) => b.textContent === label);
+    scope('Whole project').click();
+    await viewer.settled();
+    assert.match(part('centre').textContent, /1 folders not listed/);
+    assert.match(part('centre').textContent, /copy\.cpp/);
+    for (let step = 0; step < 4 && /not (read yet|listed)/.test(part('centre').textContent); ++step) {
+        [...part('centre').querySelectorAll('button')].find((b) => b.textContent === 'Read more').click();
+        await viewer.settled();
+    }
+    const headings = [...part('centre').querySelectorAll('.rawhead')].map((h) => h.textContent);
+    assert.deepEqual(headings, ['copy.cpp', 'logo.bin', 'src/add.cpp', 'src/notes.txt']);
+    assert.match(part('centre').textContent, /Binary file/);
+    assert.match(part('centre').textContent, /\[declarations\] src\/add\.cpp/);
+
+    scope('Copy').click();
+    assert.equal(copied[0], '=== copy.cpp ===\n[declarations] copy.cpp\n\n=== src/add.cpp ===\n[declarations] src/add.cpp\n\n=== src/notes.txt ===\n[declarations] src/notes.txt');
+
+    // Back to the canvas: the rows return, and the choice of file is kept.
+    scope('Canvas').click();
+    await viewer.settled();
+    assert.equal(part('centre').querySelector('.rawcanvas'), null);
+    assert.equal(part('centre').querySelector('.code').dataset.file, 'copy.cpp');
+    viewer.destroy();
+});
+
 test('a Markdown file shows rendered on request, and a click there selects its section', async () => {
     const browser = loadViewer();
     const { host, part } = makeHost(browser);
@@ -1804,7 +1901,7 @@ test('a working tree says where the reader is and shows who else is here', async
         file: async () => ({ textId: 't', text: 'one\ntwo\nthree\n', next: null }),
         blocks: async () => ({ textId: 't', entries: [], next: null }),
         presence: async (where) => { told.push(where); },
-        peers: async () => others,
+        peers: async () => ({ peers: others }),
     } });
     await viewer.settled();
     assert.equal(JSON.stringify(told), '[{}]');
@@ -1818,6 +1915,23 @@ test('a working tree says where the reader is and shows who else is here', async
     viewer.destroy();
 });
 
+test('a working tree whose claims cannot be read says so rather than showing nobody', async () => {
+    const browser = loadViewer();
+    const { host, part } = makeHost(browser);
+    const viewer = browser.S0CanvasViewer.mount(host, { presenceMs: 0, repository: {
+        open: async () => ({ revisionId: 'f'.repeat(40), at: { worktree: true } }),
+        tree: async () => ({ entries: [{ name: 'a.md', kind: 'file', textId: 't' }], next: null }),
+        file: async () => ({ textId: 't', text: 'one\n', next: null }),
+        blocks: async () => ({ textId: 't', entries: [], next: null }),
+        presence: async () => {},
+        peers: async () => ({ peers: [{ actor: 'agent/b', source: 'presence', path: 'a.md', expires: 30 }], problem: 'bad ref' }),
+    } });
+    await viewer.settled();
+    assert.match(part('centre').textContent, /Who else is here cannot be fully read/);
+    assert.match(part('centre').textContent, /agent\/b · a\.md/);
+    viewer.destroy();
+});
+
 test('a server started for nobody is asked for presence once', async () => {
     const browser = loadViewer();
     const { host, part } = makeHost(browser);
@@ -1828,7 +1942,7 @@ test('a server started for nobody is asked for presence once', async () => {
         file: async () => ({ textId: 't', text: 'one\n', next: null }),
         blocks: async () => ({ textId: 't', entries: [], next: null }),
         presence: async () => { ++asked; throw Object.assign(new Error('nobody'), { code: 'not-offered' }); },
-        peers: async () => [],
+        peers: async () => ({ peers: [] }),
     } });
     await viewer.settled();
     part('centre').querySelector('button[title="a.md"]').click();
@@ -1916,5 +2030,36 @@ test('a source that is refused stays on the page marked as no longer readable', 
     await viewer.refreshProvider();
     viewer.load(extensionEntries());
     assert.deepEqual(marked(), [false, false], 'a local source replaces it');
+    viewer.destroy();
+});
+
+test('the host sets how long the page waits before it asks again, and 0 stops it', async () => {
+    for (const [providerPollMs, expected] of [[undefined, 1000], [7, 7], [0, undefined]]) {
+        const browser = loadViewer();
+        const waits = [];
+        browser.setTimeout = (run, ms) => waits.push(ms);
+        const { host } = makeHost(browser);
+        const viewer = browser.S0CanvasViewer.mount(host, {
+            ...(providerPollMs === undefined ? {} : { providerPollMs }),
+            provider: {
+                manifest: async () => ({ documents: [] }),
+                document: async () => [],
+                changes: async () => ({ entries: [], next: null, frontier: JSON.stringify({ format: 'frontier-1', writers: [] }) }),
+            },
+        });
+        await viewer.refreshProvider();
+        assert.equal(waits.at(-1), expected, String(providerPollMs));
+        viewer.destroy();
+    }
+});
+
+test('a first read that keeps failing is tried less and less often', async () => {
+    const browser = loadViewer();
+    const waits = [];
+    browser.setTimeout = (run, ms) => waits.push(ms);
+    const { host } = makeHost(browser);
+    const viewer = browser.S0CanvasViewer.mount(host, { provider: { manifest: async () => ({}), document: async () => [] } });
+    for (let read = 0; read < 7; read++) await viewer.refreshProvider();
+    assert.deepEqual(waits.slice(-7), [1000, 2000, 4000, 8000, 16000, 30000, 30000]);
     viewer.destroy();
 });

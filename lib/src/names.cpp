@@ -175,7 +175,7 @@ void read(const Languages& languages, const OutlineProvider& provider, std::stri
         bool opensLine = true;
         for (const auto& range : region.ranges) {
             if (range.from < counted || range.to < range.from || range.to > text.size()) break;
-            line += static_cast<int>(std::ranges::count(text.substr(counted, range.from - counted), '\n'));
+            line += static_cast<int>(scan::countNewlines(text.substr(counted, range.from - counted)));
             auto column = range.from - (range.from == 0 ? 0 : text.rfind('\n', range.from - 1) + 1);
             for (const char c : text.substr(range.from, range.to - range.from)) {
                 if (opensLine) {

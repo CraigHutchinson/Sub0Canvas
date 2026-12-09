@@ -37,7 +37,7 @@ function mountCanvasViewer(host, options = {}) {
     part('load-demo').hidden = !demo;
     part('drop').hidden = true;
 
-    const documentView = () => ({ turn: 0, centre: 'code', file: '', block: '', item: '', a: 0, fix: '', trace: '', unified: '', fold: '', foldApply: 'target', folds: [], reading: false });
+    const documentView = () => ({ turn: 0, centre: 'code', file: '', block: '', item: '', a: 0, fix: '', trace: '', unified: '', fold: '', foldApply: 'target', folds: [], reading: false, raw: '' });
     let contextProblem = '';
     const state = { docs: [], doc: null, docIdx: 0, page: '', ...documentView(), open: new Set(), connection: null, events: [], streams: [] };
 
@@ -188,16 +188,19 @@ function mountCanvasViewer(host, options = {}) {
         mine.looking = (async () => {
             try {
                 await mine.source.presence(where);
-                const peers = await mine.source.peers();
+                const { peers, problem } = await mine.source.peers();
                 if (repo !== mine) return;
-                const changed = JSON.stringify(peers) !== JSON.stringify(mine.peers);
+                const changed = JSON.stringify(peers) !== JSON.stringify(mine.peers) || problem !== mine.peersProblem;
                 mine.peers = peers;
+                mine.peersProblem = problem;
                 if (changed) render();
             } catch (error) {
                 if (repo !== mine) return;
-                const shown = mine.peers.length;
+                const problem = error.code === 'not-offered' ? undefined : error.message;
+                const changed = mine.peers.length > 0 || problem !== mine.peersProblem;
                 mine.peers = error.code === 'not-offered' ? undefined : [];   // a server started for nobody is not asked again
-                if (shown) render();
+                mine.peersProblem = problem;
+                if (changed) render();
             }
         })().finally(() => {
             mine.looking = undefined;
@@ -208,8 +211,10 @@ function mountCanvasViewer(host, options = {}) {
     }
 
     function peerBar() {
-        if (!repo?.peers?.length) return null;
-        return h('div', { key: 'peers', class: 'foldbar peers' }, h('span', { class: 'muted' }, 'Also here: '),
+        const problem = repo?.peers && repo.peersProblem;
+        if (!repo?.peers?.length && !problem) return null;
+        return h('div', { key: 'peers', class: 'foldbar peers' }, problem && h('span', { class: 'muted', title: problem }, 'Who else is here cannot be fully read. '),
+            repo.peers.length > 0 && h('span', { class: 'muted' }, 'Also here: '),
             repo.peers.map((peer) => {
                 const lines = peer.from ? `:${peer.from}${peer.to > peer.from ? `-${peer.to}` : ''}` : '';
                 const what = `${peer.actor} · ${peer.path ?? peer.target}${lines}${peer.source === 'claim' ? ` · claimed to ${peer.mode}` : ''}`;
@@ -328,14 +333,14 @@ function mountCanvasViewer(host, options = {}) {
     const actionsOn = (path) => state.folds.filter((entry) => entry.path === path);
 
     /** The open file folded by the source, or null with what to say while there is none. */
-    function foldedView(path) {
+    function foldedView(path, level = state.fold) {
         const mine = repo;
         const actions = actionsOn(path).map((entry) => entry.action);
-        const key = `fold:${JSON.stringify([path, state.fold, actions])}`;
+        const key = `fold:${JSON.stringify([path, level, actions])}`;
         if (mine.folds.has(key)) return { view: mine.folds.get(key) };
         const { text } = turn().files[path];
         readOnce(key, async () => {
-            mine.folds.set(key, await mine.source.fold({ path, text, level: state.fold, structure: true,
+            mine.folds.set(key, await mine.source.fold({ path, text, level, structure: true,
                 requests: actions.map((action) => Fold.foldActionInput(path, action)), signal: lifetime.signal }));
         });
         return { view: null, message: mine.failed.get(key) ?? 'Folding…' };
@@ -386,6 +391,73 @@ function mountCanvasViewer(host, options = {}) {
                 control?.kind === 'level' ? choice(`Summary level for ${control.name}`, scopeLevels, control.level,
                     (level) => setLevel(control.target, level, state.foldApply)) : null);
         });
+    }
+
+    // The raw canvas view: the text of the canvas as an agent reads it (the folded view's rendered text at the chosen level, with the reader's own folds),
+    // as a swap of how the same pane is presented, for the open file or for every file read so far.
+    const rawScopes = [['file', 'This file'], ['project', 'Whole project']];
+
+    /** The text of one file as the agent reads it, or what to say instead while there is none. */
+    function rawFile(path, t) {
+        const file = t.files[path];
+        if (file?.binary) return { note: 'Binary file: no text to show.' };
+        if (file?.oversized) return { note: 'This file is too large to show.' };
+        if (repo?.failed.get(`file:${path}`)) return { note: repo.failed.get(`file:${path}`) };
+        if (file?.text === undefined) return { note: 'Not read yet.', unread: true };
+        if (state.doc.lazy && repo?.source.fold) {
+            const folded = foldedView(path, state.fold || 'full');
+            if (!folded.view) return { note: folded.message };
+            return { text: folded.view.rendered ?? M.fileLines(state.doc, state.turn, path).join('\n') };
+        }
+        return { text: M.fileLines(state.doc, state.turn, path).join('\n') };
+    }
+
+    /** The files the raw view of the whole project holds: those the turn lists, in path order. */
+    const rawPaths = (t) => Object.keys(t.files).sort();
+
+    /** The folders a repository's listing names and has not read yet. */
+    const unlistedFolders = () => (state.doc.lazy ? [...state.doc.lazy.folders.values()].flatMap((listing) => listing.dirs).filter((dir) => !state.doc.lazy.folders.has(dir)) : []);
+
+    /** Reads the next files and folders a project's raw view still lacks (a bounded step, so a large repository is never read at once). */
+    function readMoreRaw(t) {
+        let started = 0;
+        for (const dir of unlistedFolders()) if (started < 25) { needFolder(dir); ++started; }
+        for (const path of rawPaths(t)) if (t.files[path].text === undefined && !t.files[path].binary && started < 50) { needFile(path); ++started; }
+    }
+
+    /** The whole raw text: what the Copy button puts on the clipboard. A file with no text to give (binary, unread) is left out. */
+    function rawText(paths, t) {
+        return paths.flatMap((path) => { const text = rawFile(path, t).text; return text === undefined ? [] : [`=== ${path} ===\n${text}`]; }).join('\n\n');
+    }
+
+    /** Canvas or raw, and for raw this file or the whole project: one bar at the top of the code pane. */
+    function viewBar(paths, t) {
+        const pressed = (on) => ({ 'aria-pressed': String(on) });
+        return h('div', { key: 'viewbar', class: 'foldbar viewbar' },
+            h('span', { class: 'seg', role: 'group', 'aria-label': 'Presentation' },
+                h('button', { class: `btn small ${state.raw ? '' : 'on'}`, ...pressed(!state.raw), title: 'Blocks, folds and layers', onclick: () => set({ raw: '' }) }, 'Canvas'),
+                h('button', { class: `btn small ${state.raw ? 'on' : ''}`, ...pressed(Boolean(state.raw)), title: 'The canvas as text, as an agent reads it',
+                    onclick: () => set({ raw: state.raw || 'file' }) }, 'Raw')),
+            state.raw ? h('span', { class: 'seg', role: 'group', 'aria-label': 'Raw scope' }, rawScopes.map(([value, label]) =>
+                h('button', { key: value, class: `btn small ${state.raw === value ? 'on' : ''}`, ...pressed(state.raw === value), onclick: () => set({ raw: value }) }, label))) : null,
+            state.raw ? h('button', { class: 'btn small', title: 'Copy this text', onclick: () => browser.navigator?.clipboard?.writeText(rawText(state.raw === 'project' ? paths : [state.file], t)) }, 'Copy') : null);
+    }
+
+    /** The raw canvas text of the open file or of the whole project. */
+    function rawPane(path, paths, t) {
+        const shown = state.raw === 'project' ? paths : [path];
+        const unread = shown.filter((p) => rawFile(p, t).unread).length;
+        const unlisted = unlistedFolders().length;
+        return [
+            state.raw === 'project' && (unread || unlisted) ? h('div', { key: 'rawmore', class: 'foldbar' },
+                h('span', { class: 'muted' }, `${unread} files not read yet, ${unlisted} folders not listed.`),
+                h('button', { class: 'btn small', onclick: () => { readMoreRaw(t); render(); } }, 'Read more')) : null,
+            ...shown.map((p) => {
+                const one = rawFile(p, t);
+                return h('section', { key: `raw:${p}`, class: 'rawfile', 'data-file': p },
+                    state.raw === 'project' ? h('h3', { class: 'rawhead' }, p) : null,
+                    one.text !== undefined ? h('pre', { class: 'rawcanvas' }, one.text) : h('p', { class: 'muted', role: 'status' }, one.note));
+            })];
     }
 
     /** What the code pane says instead of lines, for a repository's file. */
@@ -639,6 +711,7 @@ function mountCanvasViewer(host, options = {}) {
     let providerTimer;
     let providerPending;
     let providerEverOpened = false;
+    let providerFailures = 0;   // reads in a row that failed, for a source nothing polls
     let savedTranscript;
     let transcriptNeedsProbe = false;
 
@@ -747,6 +820,7 @@ function mountCanvasViewer(host, options = {}) {
         if (readerPin) {   // only the cut was read: join the source again
             disconnectProvider();
             providerEverOpened = false;
+            providerFailures = 0;
             Object.assign(state, documentView(), { docs: [], doc: null, docIdx: 0, page: '' });
             route?.replace('#');
             connectProvider(null);
@@ -1395,15 +1469,18 @@ function mountCanvasViewer(host, options = {}) {
         if (providerPending) return providerPending;
         const reader = providerReader;
         if (providerTimer !== undefined) browser.clearTimeout(providerTimer);
+        let again = false;   // nothing has been shown yet and the read may succeed later: tried again though nothing is polled
         providerPending = reader.refresh().then(
             async () => {
                 if (providerReader !== reader) return;
+                providerFailures = 0;
                 state.connection = { status: 'Connected' };
                 await Promise.all([syncActivity(reader), syncTranscript()]);
             },
             (error) => {
                 if (providerReader !== reader) return;
                 if (readerPin && error.field === 'pin') withdrawCut();
+                again = !providerEverOpened && !browser.S0CanvasProviders.isRefusal(error);
                 // A source refused after it was shown stays on the page, marked, until it is read again or replaced.
                 const stale = Boolean(state.docs.length && (state.connection?.stale || browser.S0CanvasProviders.isRefusal(error)));
                 state.connection = {
@@ -1414,7 +1491,10 @@ function mountCanvasViewer(host, options = {}) {
             if (providerReader !== reader) return;
             providerPending = undefined;
             renderProvider();
-            if ((provider.changes || provider.live) && providerPollMs > 0) providerTimer = browser.setTimeout(refreshProvider, providerPollMs);
+            // A source that is only read once may never answer: each failure doubles the wait, up to half a minute.
+            const polls = provider.changes || provider.live;
+            const wait = polls ? providerPollMs : Math.min(providerPollMs * 2 ** providerFailures++, Math.max(providerPollMs, 30000));
+            if ((polls || again) && providerPollMs > 0) providerTimer = browser.setTimeout(refreshProvider, wait);
         });
         return providerPending;
     }
@@ -1845,16 +1925,18 @@ function mountCanvasViewer(host, options = {}) {
             }
             shown = [foldBar(path), ...shown];
         }
-        if (markdown) {
+        if (state.raw) shown = [doc.lazy && repo?.source.fold ? foldBar(path) : null, ...rawPane(path, doc.lazy ? rawPaths(t) : paths, t)];
+        if (markdown && !state.raw) {
             shown = [h('div', { key: 'mdbar', class: 'foldbar' }, h('button', { class: 'btn small', title: 'Show this Markdown file rendered',
                 'aria-pressed': String(state.reading), onclick: () => set({ reading: !state.reading }) }, state.reading ? 'Source' : 'Rendered')), shown];
         }
-        if (doc.lazy && repo?.editable && path && !note && t.files[path]?.text !== undefined) {
+        if (!state.raw && doc.lazy && repo?.editable && path && !note && t.files[path]?.text !== undefined) {
             const edit = repo.editing?.path === path ? repo.editing : null;
             shown = edit ? [editPanel(edit)] : [h('div', { key: 'editbar', class: 'foldbar' },
                 h('button', { class: 'btn small', onclick: () => startEdit(path, 1, lines.length) }, 'Edit file'),
                 repo.saved === path ? h('span', { class: 'muted', role: 'status' }, 'Saved.') : null), shown];
         }
+        if (state.raw || !(doc.lazy && repo?.editing?.path === path)) shown = [viewBar(doc.lazy ? rawPaths(t) : paths, t), shown];
         if (doc.lazy && repo?.peers) {
             shown = [peerBar(), shown];
             if (repo.told !== JSON.stringify(whereAmI())) lookAround(repo);
@@ -2268,6 +2350,7 @@ function mountCanvasViewer(host, options = {}) {
         if (pin && (focusMode !== 'pinned' || pin !== cutPin) && pin !== requestedPin) {
             disconnectProvider();
             providerEverOpened = false;
+            providerFailures = 0;
             Object.assign(state, documentView(), { docs: [], doc: null, docIdx: 0, page: '' });
             showProblems([]);
             connectProvider(pin);

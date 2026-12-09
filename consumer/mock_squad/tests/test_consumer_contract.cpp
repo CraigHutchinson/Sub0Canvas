@@ -367,7 +367,7 @@ const std::vector<Row> kRows = {
     {"`parseCanvasReply`, `applyEdits`", {"parseCanvasReply", "Canvas::revertTo", "Canvas::logJson"},
      "applyEdits, replaceText and Canvas::apply are reached through applyReply, never called by the loop (a stale author is ApplyOptions::baseRevision, scenario b8); textAt has no loop use yet (fork.cpp compares revisions: the fork executor is a later slice)"},
     {"a parsed reply applied all or nothing", {"applyReply"}, ""},
-    {"`joinContinuation`", {"joinContinuation", "continuationPrompt", "detectRunaway", "detectEditOverrun", "cutOffInsideEdit", "finishRolledBackFile"},
+    {"`joinContinuation`", {"joinContinuation", "continuationPrompt", "RunawayGuard", "EditOverrunGuard", "cutOffInsideEdit", "finishRolledBackFile"},
      "continuationText belongs to llm_agent's prefill path, which the loop does not mirror (MOCK_SQUAD.md section 6)"},
     {"`expandSkeleton`", {}, "the fork and contract paths are not part of the canvas loop; MS4 built the claims of two actors, not the fork executor"},
     {"`foldedView`", {}, "the folded view the next message carries is not built by the MS0 loop (it would be asserted only by the writer's own bytes)"},
@@ -505,6 +505,11 @@ int main(int argc, char** argv)
             wrong = *sc;
             wrong.expectIds = {"id @1 src/calc.cpp safeDivide = d", "id @0 src/calc.cpp divide = other"};   // the renamed block must be the same identity as divide was
             CHECK(!checkIds(wrong, a).empty());
+            Attempt rekeyed = a;   // L5: a producer that changes an issue's key between turns is reported (the scenario holds the key under one label across four turns)
+            for (auto& [turn, layer] : rekeyed.layers)
+                if (turn == 2 && !layer.issues.empty()) layer.issues[0].key += "-changed";
+            CHECK(checkIds(*sc, a).empty());
+            CHECK(!checkIds(*sc, rekeyed).empty());
             Attempt altered = a;
             altered.record["canvas.json"] += " ";
             CHECK(!checkRecord(altered, fs::path(argv[2]) / sc->name).empty());

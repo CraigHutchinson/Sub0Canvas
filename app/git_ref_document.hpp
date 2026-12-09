@@ -70,6 +70,10 @@ public:
     /// with the events it records, and to the private store when any of them does or there are none. A `canvas.edit` keeps the
     /// texts it names (`bodies()`) with it; one whose text is not held is refused. Call it holding the lock, after `replay`.
     [[nodiscard]] std::expected<void, std::string> append(const WriterId& writer, const std::vector<Event>& batch, bool keepLocal);
+    /// For a caller whose store already holds what it appended: `refresh` then does not read those commits back. Call it after a successful `append`.
+    void holdAppended();
+    /// The repository's git common directory, as found when the document was opened.
+    [[nodiscard]] const std::string& commonDir() const { return commonDir_; }
 
 private:
     GitRefDocument(std::string repo, std::string commonDir, std::string name, GitRefLog shared, GitRefLog local)

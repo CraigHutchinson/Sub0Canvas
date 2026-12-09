@@ -77,7 +77,7 @@ test('edited events carry block-relative hunk ranges and the turn reconciles wit
             assert.equal(t.diffHunks.total, hunks, `turn ${i}`);
             assert.ok(t.diffHunks.outside <= hunks);
             const spans = t.events.flatMap((e) => e.hunks || []);
-            assert.ok(spans.length >= hunks - t.diffHunks.outside, `turn ${i}: every placed hunk has a span`);
+            assert.ok(spans.length >= hunks - t.diffHunks.outside - (t.diffHunks.unshown ?? 0), `turn ${i}: every placed hunk has a span`);
             if (hunks - t.diffHunks.outside > 0) ++placed;
             for (const e of t.events) for (const h of e.hunks || []) {
                 const b = t.blocks.find((x) => x.id === e.id);
@@ -96,6 +96,39 @@ test('edited events carry block-relative hunk ranges and the turn reconciles wit
         for (const e of bundle.filter((e) => e.path.startsWith('layers/'))) assert.deepEqual(M.validateTurn(JSON.parse(e.text)), [], e.path);
     } finally {
         fs.rmSync(dir, { recursive: true, force: true });
+    }
+});
+
+test('a spacing-only edit is counted as shown on no block, whatever the git settings', { skip: (!exe && 'sub0canvas is not built') || (spawnSync('git', ['--version']).status !== 0 && 'git is not installed') }, () => {
+    const os = require('node:os');
+    const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'sub0canvas-spacing-'));
+    try {
+        const git = (...args) => {
+            const done = spawnSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t.invalid', ...args], { encoding: 'utf8' });
+            assert.equal(done.status, 0, done.stderr);
+        };
+        const commit = (text) => {
+            fs.writeFileSync(path.join(repo, 'a.cpp'), text);
+            git('add', 'a.cpp');
+            git('commit', '-qm', 'c');
+        };
+        git('init', '-q');
+        commit('int one()\n{\n    return 1;\n}\n\nint two()\n{\n    return 2;\n}\n\nint three() { return 3; }\n\nint four() // a\n{\n    return 4;\n}\n');
+        commit('int one()\n{\n        return 1;\n}\n\nint two()\n{\n    return 3;\n}\n\nint three() { return 4; }\n\nint four() // b\n{\n    return 4;\n}\n');
+        // Settings of a user's that reshape a patch: none may cost the changed lines.
+        for (const setting of [['diff.noprefix', 'true'], ['diff.interHunkContext', '20']]) git('config', ...setting);
+        const r = spawnSync(exe, ['snapshot', '--repo', repo, '--history', '2', '--', 'a.cpp'], { encoding: 'utf8' });
+        assert.equal(r.status, 0, r.stderr);
+        const doc = M.loadEntries(JSON.parse(r.stdout)).docs[0];
+        const turn = doc.turns[1];
+        const spans = turn.events.flatMap((e) => e.hunks || []);
+        assert.equal(spans.length, 3, 'the edits of two(), three() and four() are on their events');
+        assert.deepEqual(turn.diffHunks, { total: 4, outside: 0, unshown: 1 });
+        // The viewer's block history: part of a block, all of it, or not measured.
+        const edits = Object.fromEntries(turn.blocks.map((b) => [b.name, M.blockHistory(doc, b.id).timeline.at(-1).edit]));
+        assert.deepEqual(edits, { one: null, two: 'partial', three: 'rewrite', four: 'partial' });
+    } finally {
+        fs.rmSync(repo, { recursive: true, force: true });
     }
 });
 
@@ -338,6 +371,86 @@ test('a commit gives the same block ids however the replay reaches it', { skip: 
             return JSON.parse(r.stdout);
         };
         assert.deepEqual(tip(scoped('snapshot', '--repo', dir, '--history', '8')), ids(scoped('history', '--repo', dir, '--blocks-json').blocks));
+        // S50: a block not yet committed has another id once it is committed.
+        fs.appendFileSync(path.join(dir, 'a.cpp'), fn('fresh'));
+        const uncommitted = tip(run('snapshot', '--repo', dir, '--history', '2', '--worktree'));
+        git('add', '-A');
+        git('commit', '-qm', 'fresh');
+        const committed = tip(run('snapshot', '--repo', dir, '--history', '2'));
+        assert.ok(uncommitted.fresh && committed.fresh);
+        assert.notEqual(uncommitted.fresh, committed.fresh);
+        assert.equal(uncommitted.one, committed.one, 'a block that was committed keeps its id');
+    } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
+});
+
+test('a setting puts the comments above a declaration outside its block, and a snapshot then holds the spans without them (block discovery S73)', { skip: !exe && 'sub0canvas is not built' }, () => {
+    const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'sub0canvas-s73-'));
+    try {
+        const g = (...args) => assert.equal(spawnSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@example.test', '-c', 'commit.gpgsign=false', ...args]).status, 0, args.join(' '));
+        const setting = (value) => fs.writeFileSync(path.join(dir, '.sub0canvas', 'config.json'), JSON.stringify({ identity: { python: { docComments: value } } }));
+        g('init', '-q', '-b', 'main');
+        fs.mkdirSync(path.join(dir, '.sub0canvas'));
+        fs.writeFileSync(path.join(dir, 'a.py'), '# note\ndef f():\n    return 1\n');
+        const first = () => {
+            const run = spawnSync(exe, ['snapshot', '--repo', dir, '--', '.'], { encoding: 'utf8' });
+            assert.equal(run.status, 0, run.stderr);
+            return M.loadEntries(JSON.parse(run.stdout)).docs[0].turns.at(-1).blocks.find((b) => b.name === 'f');
+        };
+        setting('inside');
+        g('add', '-A');
+        g('commit', '-qm', 'inside');
+        const inside = first();
+        assert.equal(inside.first, 1, 'inside is the default: the comment is part of the block');
+        setting('outside');
+        g('add', '-A');
+        g('commit', '-qm', 'outside');
+        const outside = first();
+        assert.equal(outside.first, 2, 'outside: the block starts at its signature');
+        assert.equal(outside.id, inside.id, 'the setting moves a span, never an id');
+        setting('sideways');
+        const bad = spawnSync(exe, ['snapshot', '--repo', dir, '--worktree', '--', '.'], { encoding: 'utf8' });
+        assert.equal(bad.status, 2);
+        assert.match(bad.stderr, /docComments/);
+    } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
+});
+
+test('a snapshot chooses its files by path; a scoped history read also recognises a language from the text (block discovery S54)', { skip: !exe && 'sub0canvas is not built' }, () => {
+    const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'sub0canvas-s54-'));
+    try {
+        const g = (...args) => assert.equal(spawnSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@example.test', '-c', 'commit.gpgsign=false', ...args]).status, 0, args.join(' '));
+        g('init', '-q', '-b', 'main');
+        fs.writeFileSync(path.join(dir, 'tool'), '#!/usr/bin/env python3\nclass Tool:\n    def run(self):\n        return 1\n');
+        fs.mkdirSync(path.join(dir, '.sub0canvas'));
+        fs.writeFileSync(path.join(dir, '.sub0canvas', 'config.json'), JSON.stringify({ identity: { python: ['class'] } }));
+        g('add', '-A');
+        g('commit', '-qm', 'a script with no extension, and a policy that takes Python classes in');
+        const snap = spawnSync(exe, ['snapshot', '--repo', dir, '--', '.'], { encoding: 'utf8' });
+        const hist = spawnSync(exe, ['history', '--repo', dir, '--rev', 'HEAD', '--name', 'Tool', '--', 'tool'], { encoding: 'utf8' });
+        assert.equal(snap.status, 0, snap.stderr);
+        const { docs } = M.loadEntries(JSON.parse(snap.stdout));
+        assert.deepEqual(Object.keys(docs[0].turns.at(-1).files), [], 'a snapshot picks its files by path, and `tool` has no language there');
+        assert.equal(hist.status, 0, hist.stderr);
+        assert.equal(JSON.parse(hist.stdout).functions.find((x) => x.name === 'Tool').blocks.length, 1, 'a scoped history read recognises the script from its text');
+
+        // The setting `snapshot.contentLanguages: extensionless` (off by default) takes such files in; the turn that sets it is where they appear.
+        const setting = (value) => fs.writeFileSync(path.join(dir, '.sub0canvas', 'config.json'), JSON.stringify({ identity: { python: ['class'] }, snapshot: { contentLanguages: value } }));
+        setting('extensionless');
+        g('add', '-A');
+        g('commit', '-qm', 'read extensionless files by their content');
+        const on = spawnSync(exe, ['snapshot', '--repo', dir, '--', '.'], { encoding: 'utf8' });
+        assert.equal(on.status, 0, on.stderr);
+        const turns = M.loadEntries(JSON.parse(on.stdout)).docs[0].turns;
+        assert.deepEqual(Object.keys(turns.at(-2).files), [], 'before the setting, the script is no candidate');
+        assert.deepEqual(Object.keys(turns.at(-1).files), ['tool'], 'with the setting, it is read, and its text shows what it is');
+        assert.ok(turns.at(-1).blocks.some((b) => b.path === 'tool' && b.name === 'Tool'));
+        setting('everything');
+        const bad = spawnSync(exe, ['snapshot', '--repo', dir, '--worktree', '--', '.'], { encoding: 'utf8' });
+        assert.equal(bad.status, 2);
+        assert.match(bad.stderr, /contentLanguages/);
     } finally {
         fs.rmSync(dir, { recursive: true, force: true });
     }

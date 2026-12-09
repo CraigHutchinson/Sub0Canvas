@@ -336,12 +336,13 @@ only where reading less demands it. The table says what a commit's view answers.
 
 A path the commit does not have is `not-found`; an object this clone does not hold is `not-available`; a request that names a `revision` is `bad-request`;
 every other operation is `not-available`. The worker keeps a few parsed files by `textId`, so `file` then `blocks` reads once. A client may cache a text by
-`textId` and blocks by path and `textId`. `textId` is the repository's own blob id, which for a SHA-1 repository is what `contentId` computes.
+`textId` and blocks by path and `textId`. `textId` is the repository's own blob id, which for a SHA-1 repository is what `contentId` computes. A working tree's file past `maxFileBytes` is
+never read: its `textId` is `unread-<size>-<time>`.
 
 ### The server and its sessions
 
 `sub0canvas serve --repo NAME=DIR...` is the one process behind the viewer. It reads one request object per line on standard input and writes one
-response per line, routing by `schema`: `session-1`, `query-1`, `review-1` ([AGENT_REVIEW.md](AGENT_REVIEW.md)) and `canvas-event-provider-1`, all in the
+response per line ([order](#order-of-answers)), routing by `schema`: `session-1`, `query-1`, `review-1` ([AGENT_REVIEW.md](AGENT_REVIEW.md)) and `canvas-event-provider-1`, all in the
 envelope of section 1. It reaches only the repositories it was started
 with, and a client names one, never a path. The local server passes it the repositories it knows and the event sources of its own command line. A client holds a session; the session holds its views; a `query-1` or `review-1` request names both, and a review is that of the view's
 repository.
@@ -357,7 +358,7 @@ server reads and changes nothing, and answers a command and a review `not-offere
 | `close` | `session` | its views close with it |
 | `fold` | `request`: one folding request ([FOLDING.md](FOLDING.md)) | `result`. Reads and writes no files; needs no session |
 | `presence` | `session`, `view`, and where this session is: `path`, optionally `from`, `to` (lines) and `ttl` (seconds, at most 30). No `path`: nowhere | `expires` |
-| `peers` | `session`, `view`, optionally `path` | `peers`: each `{actor, source, path, expires}`; `source` `presence` (another session of this server, with `from` and `to` when it gave lines) or `claim` (a live [claim](BACKBONE.md) in the review log by another actor, with `kind`, `target`, `mode`) |
+| `peers` | `session`, `view`, optionally `path` | `peers`: each `{actor, source, path, expires}`; `source` `presence` (another session of this server, with `from` and `to` when it gave lines) or `claim` (a live [claim](BACKBONE.md) in the review log by another actor, with `kind`, `target`, `mode`; none on a hidden item). `claimsProblem`: why the log could not be read, `peers` then holding the sessions alone |
 | `commands` | `session` | `commands`: each `{id, schema, op, class, confirm: {title, show}, available}` |
 | `prepare` | `session`, `view`, `command`, `requestId`, `request` (the request about to be made) | `confirmation`, `expires`, `summary: {title, show}` ([AUTHORING.md](AUTHORING.md) section 3) |
 | `edit` | `session`, `view` (of the worktree), `requestId`, `confirmation`, `path`, `base: {textId}`, `ops` | `at`, `path`, `textId`, `rebased`, `event: {writer, lamport}` |
@@ -384,7 +385,16 @@ may be left out when there is only one. An archive is pinned for the process's l
 
 The process holds at most 16 sessions and 8 views and closes the one used least recently to make room. A request that names a session or view it does
 not hold is `not-found` with `field` `session` or `view`: the client opens another, at the commit its `info` named. A view of another session is not
-found either. Requests are answered one at a time, in order.
+found either.
+
+#### Order of answers
+
+Without `--workers` each request is answered before the next is read. With `--workers N` (1 to 16) a slow request does not hold those behind it: an
+answer is written when it is ready, as `<n> <answer>`, where n counts the request lines from 1. The client's `id` plays no part, as it need not be
+unique. The `query-1` requests of one view run in the order read, one at a time; so do all requests that change what the server or a repository holds
+(`session-1` other than `fold`, `review-1`, `canvas-event-provider-1`, `saved-view-1`). A `fold` waits for nothing. Between those there is no order: a
+client that needs one answered before another (a `query-1` before the `view.close` of its view) waits for it. At most 64 requests and 16 MiB of them
+wait; past that nothing more is read until one is taken.
 
 Over HTTP the local server (`tools/serve.mjs`) forwards: the body of `POST /rpc` is one request and the response body is the answer, with status 200
-for every answer of the protocol, refusals included. The bridge reads neither and holds no state of its own.
+for every answer of the protocol, refusals included. The bridge reads neither and holds no state of its own; it starts `serve` with four workers.

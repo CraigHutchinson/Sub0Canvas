@@ -37,14 +37,17 @@ int main()
         CHECK(!args.next().has_value());
     }
     {
-        CHECK(requireSafe("--rev", "HEAD~2").has_value());
-        for (const char* bad : {"", "a;b", "a|b", "a\nb", "\"a\"", "$(a)"}) {
-            const auto refused = requireSafe("--rev", bad);
+        CHECK(requireRevision("--rev", "HEAD~2").has_value());
+        CHECK(requireRevision("--rev", "feature/$name;v2").has_value());   // no shell reads it
+        for (const char* bad : {"", "-n1", "--output=x", "a\nb"}) {
+            const auto refused = requireRevision("--rev", bad);
             CHECK(!refused.has_value());
-            CHECK_EQ(refused.error().code, 2);
+            CHECK_EQ(refused.error_or(CliError{}).code, 2);
         }
-        const auto named = requireSafe("a path", "a&b");
-        CHECK_EQ(named.error().message, std::string{"a path contains a character this tool does not pass to git: a&b"});
+        CHECK(requireValue("a path", "routes/$id.tsx").has_value());
+        CHECK(requireValue("a path", "-dashed").has_value());
+        CHECK_EQ(requireValue("a path", "").error_or(CliError{}).message, std::string{"a path needs a value on one line"});
+        CHECK(!requireValue("a path", "a\nb").has_value());
     }
     {
         int code = 0;
@@ -59,7 +62,7 @@ int main()
         CHECK_EQ(message, std::string{"could not do it"});
         code = 0;
         try {
-            orFail(requireSafe("--repo", "a;b"));
+            orFail(requireValue("--repo", ""));
         } catch (const CliError& e) {
             code = e.code;
         }

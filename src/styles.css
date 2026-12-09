@@ -151,6 +151,16 @@ h3 { font-size: 13px; margin: 18px 0 6px; }
 .code { padding: 8px 0 40px; background: var(--code-bg); overflow: auto; }
 .code > p { margin: 4px 16px; }
 .foldbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 16px 6px; font-size: 12px; color: var(--muted); }
+.viewbar { position: sticky; top: 0; z-index: 1; background: var(--code-bg); padding-top: 2px; }
+.seg { display: inline-flex; }
+.seg .btn { border-radius: 0; }
+.seg .btn:first-child { border-radius: 6px 0 0 6px; }
+.seg .btn:last-child { border-radius: 0 6px 6px 0; }
+.seg .btn + .btn { margin-left: -1px; }
+.seg .btn.on { background: var(--accent); border-color: var(--accent); color: var(--bg, #fff); }
+.rawfile { padding: 0 16px; }
+.rawhead { margin: 14px 0 4px; font: 600 12.5px var(--mono); color: var(--muted); border-bottom: 1px solid var(--line); padding-bottom: 2px; }
+.rawcanvas { margin: 4px 0 12px; white-space: pre; overflow-x: auto; font-family: var(--mono); font-size: 12.5px; line-height: 1.6; tab-size: 4; }
 .editpanel { padding: 0 16px 12px; }
 .editpanel h3 { font-size: 13px; margin: 4px 0 8px; }
 .editpanel textarea { box-sizing: border-box; width: 100%; resize: vertical; font: 12.5px ui-monospace, monospace; background: var(--panel); color: inherit; border: 1px solid var(--line); border-radius: 6px; padding: 8px; white-space: pre; }

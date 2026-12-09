@@ -9,6 +9,7 @@
 #include "sub0canvas/review_commands.hpp"
 #include "sub0canvas/store.hpp"
 
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <string>

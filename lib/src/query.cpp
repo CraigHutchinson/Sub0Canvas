@@ -1,4 +1,5 @@
 // The query layer (docs/QUERY.md): parse a request, answer one bounded page, write the response through the shared projection (projection.hpp).
+#include "scan.hpp"
 #include "sub0canvas/query.hpp"
 
 #include "envelope.hpp"
@@ -7,10 +8,11 @@
 #include "projection.hpp"
 #include "sub0canvas/activity.hpp"
 #include "sub0canvas/content_id.hpp"
-#include "tag_visibility.hpp"
+#include "sub0canvas/visibility.hpp"
 
 #include <algorithm>
 #include <charconv>
+#include <cstdint>
 #include <optional>
 
 namespace sub0canvas {
@@ -161,7 +163,7 @@ bool QueryDocument::addRevision(const std::string& path, int revision, std::stri
     r.id = revisionId.empty() ? "r" + std::to_string(revision) : std::move(revisionId);
     r.textId = contentId(text);
     r.bytes = text.size();
-    r.lines = static_cast<std::size_t>(std::count(text.begin(), text.end(), '\n')) + (!text.empty() && text.back() != '\n' ? 1 : 0);
+    r.lines = scan::countNewlines(text) + (!text.empty() && text.back() != '\n' ? 1 : 0);
     texts_.try_emplace(r.textId, text);
     if (isNew) {
         file = folder->files.emplace(std::string{segs->back()}, std::vector<FileRevision>{}).first;
@@ -822,41 +824,6 @@ void opActivity(Ctx& c)
     c.stats.entries = sent;
     finish(c);
 }
-
-}  // namespace
-
-bool visibleStoreEvent(const Store& store, const Event& event, std::span<const std::string> prefixes)
-{
-    if (prefixes.empty()) return true;
-    if (event.kind == kActivityTouch) {
-        const auto touch = readActivityTouch(event);
-        return touch && visibleActivity(store, prefixes, event, *touch);
-    }
-    const auto hiddenItem = [&](std::string_view key) { return hiddenStoreItem(store, prefixes, key); };
-    if (hiddenItem(event.subject)) return false;
-
-    const bool tag = event.kind == "item.tag@1" || event.kind == "item.untag@1";
-    const bool link = event.kind == "item.link@1" || event.kind == "item.link@2" || event.kind == "item.unlink@1";
-    if (!tag && !link) return true;
-
-    // These core envelopes can name a hidden tag or item beyond their subject.
-    bool found = false, hidden = false;
-    try {
-        json::withObject(event.payload, [&](simdjson::ondemand::object& obj) {
-            for (auto field : obj) {
-                if (json::keyOf(field) != (tag ? "tag" : "key")) continue;
-                const std::string_view value = field.value().get_string();
-                found = true;
-                hidden |= tag ? hasHiddenTagPrefix(value, prefixes) : hiddenItem(value);
-            }
-        });
-    } catch (const simdjson::simdjson_error&) {
-        return false;
-    }
-    return found && !hidden;
-}
-
-namespace {
 
 void opStoreEvents(Ctx& c)
 {

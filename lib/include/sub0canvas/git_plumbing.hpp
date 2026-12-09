@@ -36,6 +36,20 @@ struct TreeEntry
 /// `git ls-tree -r -z <revision> [-- <paths>]`.
 [[nodiscard]] std::expected<std::vector<TreeEntry>, std::string> parseTree(std::string_view raw);
 
+/// A tree object as `cat-file` gives it, `<mode> <name> NUL <id>` after `<mode> <name> NUL <id>`, with ids of `idBytes` bytes: its entries as `parseTree`
+/// gives those of `git ls-tree -z` (the mode as git reads it, six digits; the path is the name alone).
+[[nodiscard]] std::expected<std::vector<TreeEntry>, std::string> parseTreeObject(std::string_view raw, std::size_t idBytes);
+
+/// The line `git cat-file --batch` (and `--batch-check`) begins an answer with.
+struct CatFileHeader
+{
+    bool found = false;       ///< false for `<name> missing` and `<name> ambiguous`
+    bool follows = false;     ///< `--batch` writes `size` bytes and a line feed after it (not for a submodule it names without holding)
+    std::string_view oid, type;
+    std::size_t size = 0;
+};
+[[nodiscard]] std::expected<CatFileHeader, std::string> parseCatFileHeader(std::string_view line);
+
 /// The paths of a listing that hold a document: regular and executable blobs, not symbolic links, directories or submodules. Sorted.
 [[nodiscard]] std::vector<std::string> documentPaths(const std::vector<TreeEntry>& entries);
 

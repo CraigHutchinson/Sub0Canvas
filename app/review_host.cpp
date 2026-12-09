@@ -6,6 +6,8 @@
 #include "worktree_tip.hpp"
 
 #include <sub0canvas/anchor.hpp>
+#include <sub0canvas/query.hpp>
+#include <sub0canvas/visibility.hpp>
 #include <sub0canvas/resolver.hpp>
 #include <sub0canvas/revision_index.hpp>
 #include <sub0canvas/review_commands.hpp>
@@ -132,16 +134,16 @@ std::expected<std::string, std::string> reviewRequest(const ReviewHost& host, st
 
 std::expected<std::string, std::string> lineAnchor(const std::string& repo, const std::string& path, int line)
 {
-    if (!shellSafe(path) || line < 1) return std::unexpected(std::string("a file path from the repository's root and a line from 1"));
-    const auto top = runGit(repo, "rev-parse --show-toplevel");
-    const auto head = runGit(repo, "rev-parse --verify HEAD");
+    if (path.empty() || path.find_first_of("\r\n") != std::string::npos || line < 1) return std::unexpected(std::string("a file path from the repository's root and a line from 1"));
+    const auto top = runGit(repo, {"rev-parse", "--show-toplevel"});
+    const auto head = runGit(repo, {"rev-parse", "--verify", "HEAD"});
     if (!top || !head) return std::unexpected(std::string("an anchor needs a repository with a commit"));
     const std::string root = trimmedRight(*top), revision = trimmedRight(*head);
-    const auto status = runGit(root, "status --porcelain --untracked-files=all -- \"" + path + "\"");
+    const auto status = runGit(root, {"--literal-pathspecs", "status", "--porcelain", "--untracked-files=all", "--", path});
     if (!status) return std::unexpected(std::string("git status failed"));
     if (!trimmedRight(*status).empty())
         return std::unexpected(std::format("{} has uncommitted changes: an anchor names a committed line, so commit first or leave the anchor out", path));
-    const auto text = runGit(root, "cat-file blob \"" + revision + ":" + path + "\"");
+    const auto text = runGit(root, {"cat-file", "blob", revision + ":" + path});
     if (!text) return std::unexpected(std::format("{} is not a file at HEAD (paths are from the repository's root)", path));
     const auto lineCount = std::ranges::count(*text, '\n') + (!text->empty() && text->back() != '\n' ? 1 : 0);
     if (line > lineCount) return std::unexpected(std::format("{} has {} lines: no line {}", path, lineCount, line));
@@ -149,6 +151,19 @@ std::expected<std::string, std::string> lineAnchor(const std::string& repo, cons
     anchor.blockId = blockAt(root, revision, path, line);
     return sourceAnchorJson(anchor);
 }
+
+namespace {
+
+/// The live claims a reader may be shown: not one on an item the query hides.
+std::vector<Claim> shownClaims(const Store& store, Instant now)
+{
+    auto claims = liveClaims(store, now);
+    const auto hidden = QueryPolicy{}.hiddenTagPrefixes;
+    std::erase_if(claims, [&](const Claim& claim) { return claim.kind == TargetKind::item && hiddenStoreItem(store, hidden, claim.target); });
+    return claims;
+}
+
+}  // namespace
 
 struct ClaimReader::Read
 {
@@ -166,7 +181,7 @@ std::expected<std::vector<Claim>, std::string> ClaimReader::live(Instant now)
     if (read_) {
         if (auto news = read_->document.refresh()) {
             read_->store.merge(std::move(*news));
-            return liveClaims(read_->store, now);
+            return shownClaims(read_->store, now);
         }
         read_.reset();
     }
@@ -178,7 +193,7 @@ std::expected<std::vector<Claim>, std::string> ClaimReader::live(Instant now)
     (void)registerClaimReducers(options.registry);
     read_.reset(new Read{std::move(*document), Store(std::move(options))});
     read_->store.merge(std::move(*events));
-    return liveClaims(read_->store, now);
+    return shownClaims(read_->store, now);
 }
 
 }  // namespace sub0canvas::app

@@ -1,12 +1,17 @@
 #include "sub0canvas/turn_control.hpp"
 #include "sub0canvas/outline.hpp"
 
+#include "hash.hpp"
 #include "reply_framing.hpp"
 #include "reply_rows.hpp"
 #include "scan.hpp"
 
 #include <algorithm>
 #include <cctype>
+#include <array>
+#include <bit>
+#include <cstdint>
+#include <memory>
 #include <sstream>
 #include <string_view>
 #include <vector>
@@ -16,8 +21,7 @@ namespace sub0canvas {
 namespace {
 
 /// The complete lines of `text` (a last line without its newline is still being written and is left out).
-std::vector<std::string> completeLines(std::string_view text, const FoldEchoes* echoes = nullptr,
-                                       std::vector<std::size_t>* ends = nullptr)
+std::vector<std::string> completeLines(std::string_view text)
 {
     std::vector<std::string> v;
     std::size_t pos = 0;
@@ -27,9 +31,7 @@ std::vector<std::string> completeLines(std::string_view text, const FoldEchoes* 
         std::string line(text.substr(pos, nl - pos));
         if (!line.empty() && line.back() == '\r') line.pop_back();
         pos = nl + 1;
-        if (echoes != nullptr && detail::matchesFoldEcho(line, *echoes)) continue;
         v.push_back(std::move(line));
-        if (ends != nullptr) ends->push_back(pos);
     }
     return v;
 }
@@ -49,167 +51,329 @@ std::vector<std::string> linesOf(const std::string& text)
     return v;
 }
 
+/// Hands `line` each complete line of `partial` + `piece` (without its newline or a CR before it, and where it ends in the whole reply), and keeps the rest.
+template<class Line>
+void takeLines(std::string& partial, std::size_t& taken, std::string_view piece, Line line)
+{
+    std::size_t from = 0;
+    for (std::size_t nl = piece.find('\n'); nl != std::string_view::npos; from = nl + 1, nl = piece.find('\n', from)) {
+        partial.append(piece.substr(from, nl - from));
+        taken += partial.size() + 1;
+        if (!partial.empty() && partial.back() == '\r') partial.pop_back();
+        line(std::as_const(partial), taken);   // one buffer for every line, so a line costs no allocation
+        partial.clear();
+    }
+    partial.append(piece.substr(from));
+}
+
+constexpr std::size_t kLongestCycle = 80;
+
+/// `trimmed` of a line that stays where it is.
+std::string_view trimmedView(std::string_view l)
+{
+    const auto a = l.find_first_not_of(" \t");
+    return a == std::string_view::npos ? std::string_view{} : l.substr(a, l.find_last_not_of(" \t") - a + 1);
+}
+
 }  // namespace
 
-Runaway detectRunaway(std::string_view reply, const std::map<std::string, std::string>& drafts, const RunawayLimits& lim, const FoldEchoes& echoes)
+// Each rule keeps what it needs of the lines already seen, so that a line costs the same however long the reply is. A rule that has found its fault keeps it
+// (`first...`), except those that judge the end of the reply (a repeated line or cycle) or a block still being written (a restated file), which can pass.
+struct RunawayGuard::State
 {
-    std::vector<std::size_t> filteredEnds;
-    const auto lines = echoes.empty() ? completeLines(reply) : completeLines(reply, &echoes, &filteredEnds);
+    const std::map<std::string, std::string>& drafts;
+    RunawayLimits lim;
+    FoldEchoes echoes;
 
-    // 1. A SEARCH block that goes on and on: the worker is copying the file to change a few lines of it.
-    if (lim.maxSearchLines > 0) {
-        int inSearch = -1;
-        for (const auto& l : lines) {
-            if (l.starts_with("<<<<<<< SEARCH")) inSearch = 0;
-            else if (l.starts_with("=======") || l.starts_with(">>>>>>> REPLACE") || l.starts_with("=== ")) inSearch = -1;
-            else if (inSearch >= 0 && ++inSearch > lim.maxSearchLines)
-                return {"long-search", "Your reply was stopped: its SEARCH block copied more than " + std::to_string(lim.maxSearchLines) +
-                                           " lines of the file. Do not copy the file. Name the lines to replace instead (the numbers are in the draft shown):\n"
-                                           "=== EDIT: <path> LINES a-b ===\n<only the new text for those lines>\n=== END EDIT ===\nKeep each edit to the few lines that change."};
-        }
+    std::string partial;
+    std::size_t taken = 0;                 ///< bytes of the complete lines, newlines included
+    // The last lines judged (a fold view's echo is not one), as many as the cycle rule looks back over: line i at i % kept. Of every line only where it ends
+    // is kept, which a loop's rollback needs.
+    static constexpr std::size_t kept = std::bit_ceil(kLongestCycle + 1);
+    std::array<std::string, kept> recent;
+    /// A hash of each of those lines, newest first and written twice, so that the lines before a new one are in one run from it: the cycle rule compares
+    /// many at once. Two lines that differ with one hash would make a loop only where the lines around them repeat anyway.
+    std::array<std::uint32_t, 2 * kept> prints{};
+    std::vector<std::size_t> ends;              ///< where each line judged ends in the reply
+
+    int inSearch = -1;
+    Runaway longSearch;
+    std::string lastTrimmed;
+    std::size_t sameRun = 0;                                       ///< the lines at the end that trim to `lastTrimmed`
+    std::array<std::uint32_t, kLongestCycle + 1> periodic{};       ///< by k: the lines at the end that each equal the one k before
+    std::array<std::uint32_t, kLongestCycle + 1> due{};            ///< by k: how many of those make the k lines a loop (short cycles must repeat more often)
+    bool cyclic = false;                                           ///< whether some k has that many
+    std::map<std::string, std::vector<std::size_t>> heads;         ///< head line -> the line numbers it was written at, in this FILE block
+    bool inFile = false;
+    Runaway thirdHead;
+
+    std::string restatePath;               ///< the file the open FILE block rewrites, when its draft was shown
+    std::map<std::string, std::vector<std::string>> split;         ///< the drafts a header has named, each split into lines once
+    const std::vector<std::string>* draft = nullptr;               ///< `restatePath`'s
+    int same = 0, total = 0;
+    Runaway firstRestate;                  ///< of a block that has ended
+    int commentRun = 0, echoed = 0;
+    Runaway firstComments, firstEcho;
+    Runaway verdict;
+
+    State(const std::map<std::string, std::string>& d, const RunawayLimits& l, const FoldEchoes& e) : drafts(d), lim(l), echoes(e)
+    {
+        for (std::size_t k = 2; k <= kLongestCycle; ++k)
+            due[k] = static_cast<std::uint32_t>(k * (static_cast<std::size_t>(k <= 6 ? std::max(4, lim.maxRepeats / 2) : 3) - 1));
     }
 
-    // 2. A loop: the same line again and again, the same block of lines over and over (up to 80 lines: the 35B's write-tests reply cycled through the same
-    //    8 tests, 32 lines, 18 times in 1 653 lines), or the same definition written a third time in one whole-file block. Only verbatim repeats of whole
-    //    lines count, at counts no hand-written code reaches: code repeats itself by design (similar cases, boilerplate, closing braces), so this is no
-    //    repetition penalty or chunk hash (Gemini CLI turns its content check off inside code blocks for that reason). The worker is told what repeated,
-    //    that what is written once is done, and to come at it from a different angle; the agent rolls the reply back to where the loop began.
-    if (lim.maxRepeats > 0 && !lines.empty()) {
-        const auto looped = [](const std::string& what) {
-            return "Your reply was stopped: it got stuck in a loop (" + what + "), writing out again what it had already written. What is written once is done. "
-                   "Step back and come at it from a different angle: work out what is still missing, write each part once, and finish the transaction.";
-        };
-        // The reply up to the start of line `n` (complete lines are judged, so line n starts after the n-th newline): what a rollback keeps.
-        const auto upToLine = [&](std::size_t n) {
-            if (!echoes.empty()) return n == 0 ? 0 : filteredEnds.at(n - 1);
-            std::size_t at = 0;
-            for (std::size_t i = 0; i < n; ++i) { const auto nl = reply.find('\n', at); if (nl == std::string_view::npos) return reply.size(); at = nl + 1; }
-            return at;
-        };
-        const auto loop = [&](const std::string& what, std::size_t keepLines) { return Runaway{"repeat", looped(what), upToLine(keepLines), what}; };
-        const std::string last = trimmed(lines.back());
-        if (last.size() >= 8) {
-            int run = 0;
-            for (auto it = lines.rbegin(); it != lines.rend() && trimmed(*it) == last; ++it) ++run;
-            if (run >= lim.maxRepeats) return loop("the line `" + last.substr(0, 80) + "` " + std::to_string(run) + " times", lines.size() - static_cast<std::size_t>(run) + 1);
-        }
-        for (std::size_t k = 2; k <= 80; ++k) {   // a cycle of k lines: short cycles must repeat several times, long ones three times
-            const std::size_t times = k <= 6 ? static_cast<std::size_t>(std::max(4, lim.maxRepeats / 2)) : 3, need = k * times;
-            if (lines.size() < need) break;
-            bool cycle = true;
-            int substantial = 0;
-            for (std::size_t i = 0; i < need - k && cycle; ++i) cycle = lines[lines.size() - 1 - i] == lines[lines.size() - 1 - i - k];
-            for (std::size_t i = 0; i < k; ++i) if (trimmed(lines[lines.size() - 1 - i]).size() >= 8) ++substantial;
-            if (!cycle || substantial < (k <= 6 ? 1 : 3)) continue;
-            std::size_t start = lines.size() - need;   // the cycle may have begun before the window: walk back while the lines still repeat
-            while (start >= k && lines[start - 1] == lines[start - 1 + k]) --start;
-            return loop("the same " + std::to_string(k) + " lines " + std::to_string((lines.size() - start) / k) + " times over", start + k);   // its first copy is kept
-        }
-        // The same definition head a third time inside one FILE block (at the left margin, opening a body; `namespace`/`extern` blocks may recur). Only
-        // inside a FILE: an edit's SEARCH and REPLACE repeat the head they change by design (35B, 2026-11-18: after a rollback, the kept FILE, then an
-        // EDIT of `enum class TokType {` in SEARCH and REPLACE, was called a loop at 303 characters).
-        std::map<std::string, std::vector<std::size_t>> heads;   // head line -> the line numbers it was written at
-        bool inFile = false;
-        for (std::size_t i = 0; i < lines.size(); ++i) {
-            const std::string& l = lines[i];
-            if (l.starts_with("=== ")) { heads.clear(); inFile = l.starts_with("=== FILE:"); continue; }
-            if (!inFile) continue;
-            const std::string r = l.substr(0, l.find_last_not_of(" \t\r") + 1);
-            if (r.size() < 8 || std::isspace(static_cast<unsigned char>(r[0])) || r.starts_with("namespace") || r.starts_with("extern") || r.starts_with("}")) continue;
-            const bool opens = r.back() == '{' || r.starts_with("TEST(") || r.starts_with("def ") || r.starts_with("class ") || r.starts_with("struct ");
-            if (!opens) continue;
-            auto& at = heads[r];
-            at.push_back(i);
-            if (at.size() >= 3) return loop("`" + r.substr(0, 80) + "` written a third time", at[1]);   // kept: everything before its first repeat
-        }
+    [[nodiscard]] std::size_t upToLine(std::size_t n) const { return n == 0 ? 0 : ends.at(n - 1); }
+
+    [[nodiscard]] Runaway loop(const std::string& what, std::size_t keepLines) const
+    {
+        return {"repeat", "Your reply was stopped: it got stuck in a loop (" + what + "), writing out again what it had already written. What is written once is done. "
+                          "Step back and come at it from a different angle: work out what is still missing, write each part once, and finish the transaction.",
+                upToLine(keepLines), what};
     }
 
-    // 3. A whole-file block that reproduces the draft: a rewrite where an edit was asked for.
-    if (lim.restateMinLines > 0 && !drafts.empty()) {
-        for (std::size_t i = 0; i < lines.size(); ++i) {
-            if (!lines[i].starts_with("=== FILE:")) continue;
-            std::string path = lines[i].substr(9);
-            if (const auto close = path.rfind("==="); close != std::string::npos) path.erase(close);
-            path = trimmed(path);
-            const auto d = drafts.find(path);
-            if (d == drafts.end()) continue;
-            const auto draft = linesOf(d->second);
-            int same = 0, total = 0;
-            for (std::size_t j = i + 1; j < lines.size() && !lines[j].starts_with("=== "); ++j) {
-                const std::size_t at = j - i - 1;
-                ++total;
-                if (at < draft.size() && lines[j] == draft[at]) ++same;
+    [[nodiscard]] Runaway restated() const
+    {
+        if (restatePath.empty() || total < lim.restateMinLines || static_cast<double>(same) < lim.restateShare * static_cast<double>(total) ||
+            draft->size() <= static_cast<std::size_t>(total) + 5)
+            return {};
+        return {"restate", "Your reply was stopped: it was writing " + restatePath + " out again unchanged (" + std::to_string(same) + " of its first " + std::to_string(total) +
+                               " lines are the draft's). Do not rewrite the file. Reply with only the lines that change:\n=== EDIT: " + restatePath + " LINES a-b ===\n<the new text for those lines>\n=== END EDIT ==="};
+    }
+
+    void add(const std::string& line, std::size_t end)
+    {
+        if (!echoes.empty() && detail::matchesFoldEcho(line, echoes)) return;
+        const std::size_t slot = ends.size() % kept;
+        const std::string& l = recent[slot] = line;
+        ends.push_back(end);
+        const std::size_t n = ends.size();
+        // The rules below look for a block's header or a SEARCH's markers, which most lines cannot be, by their first character.
+        const bool marker = !l.empty() && (l.front() == '=' || l.front() == '<' || l.front() == '>');
+        const bool header = marker && l.starts_with("=== ");
+
+        // 1. A SEARCH block that goes on and on: the worker is copying the file to change a few lines of it.
+        if (lim.maxSearchLines > 0) {
+            if (marker && l.starts_with("<<<<<<< SEARCH")) inSearch = 0;
+            else if (marker && (l.starts_with("=======") || l.starts_with(">>>>>>> REPLACE") || header)) inSearch = -1;
+            else if (inSearch >= 0 && ++inSearch > lim.maxSearchLines && !longSearch)
+                longSearch = {"long-search", "Your reply was stopped: its SEARCH block copied more than " + std::to_string(lim.maxSearchLines) +
+                                                 " lines of the file. Do not copy the file. Name the lines to replace instead (the numbers are in the draft shown):\n"
+                                                 "=== EDIT: <path> LINES a-b ===\n<only the new text for those lines>\n=== END EDIT ===\nKeep each edit to the few lines that change."};
+        }
+
+        // 2. A loop: the same line again and again, the same block of lines over and over (up to 80 lines: the 35B's write-tests reply cycled through the same
+        //    8 tests, 32 lines, 18 times in 1 653 lines), or the same definition written a third time in one whole-file block. Only verbatim repeats of whole
+        //    lines count, at counts no hand-written code reaches: code repeats itself by design (similar cases, boilerplate, closing braces), so this is no
+        //    repetition penalty or chunk hash (Gemini CLI turns its content check off inside code blocks for that reason). The worker is told what repeated,
+        //    that what is written once is done, and to come at it from a different angle; the agent rolls the reply back to where the loop began.
+        if (lim.maxRepeats > 0) {
+            const std::string_view now = trimmedView(l);
+            sameRun = n > 1 && now == lastTrimmed ? sameRun + 1 : 1;
+            lastTrimmed.assign(now);
+            const auto print = static_cast<std::uint32_t>(hashing::hashView(l));
+            const std::size_t newest = kept - 1 - (n - 1) % kept;
+            prints[newest] = prints[newest + kept] = print;
+            std::uint32_t some = 0;
+            for (std::size_t k = 2, top = std::min(kLongestCycle, n - 1); k <= top; ++k) {
+                periodic[k] = (periodic[k] + 1) & (0u - static_cast<std::uint32_t>(prints[newest + k] == print));
+                some |= static_cast<std::uint32_t>(periodic[k] >= due[k]);
             }
-            if (total >= lim.restateMinLines && static_cast<double>(same) >= lim.restateShare * static_cast<double>(total) && draft.size() > static_cast<std::size_t>(total) + 5)
-                return {"restate", "Your reply was stopped: it was writing " + path + " out again unchanged (" + std::to_string(same) + " of its first " + std::to_string(total) +
-                                       " lines are the draft's). Do not rewrite the file. Reply with only the lines that change:\n=== EDIT: " + path + " LINES a-b ===\n<the new text for those lines>\n=== END EDIT ==="};
+            cyclic = some != 0;
+            // The same definition head a third time inside one FILE block (at the left margin, opening a body; `namespace`/`extern` blocks may recur). Only
+            // inside a FILE: an edit's SEARCH and REPLACE repeat the head they change by design (35B, 2026-11-18: after a rollback, the kept FILE, then an
+            // EDIT of `enum class TokType {` in SEARCH and REPLACE, was called a loop at 303 characters).
+            if (header) { heads.clear(); inFile = l.starts_with("=== FILE:"); }
+            else if (inFile && !thirdHead) {
+                const std::string_view r = std::string_view(l).substr(0, l.find_last_not_of(" \t\r") + 1);
+                const bool head = r.size() >= 8 && !std::isspace(static_cast<unsigned char>(r[0])) && !r.starts_with("namespace") && !r.starts_with("extern") &&
+                                  !r.starts_with("}") && (r.back() == '{' || r.starts_with("TEST(") || r.starts_with("def ") || r.starts_with("class ") || r.starts_with("struct "));
+                if (head) {
+                    auto& at = heads[std::string(r)];
+                    at.push_back(n - 1);
+                    if (at.size() >= 3) thirdHead = loop("`" + std::string(r.substr(0, 80)) + "` written a third time", at[1]);   // kept: everything before its first repeat
+                }
+            }
         }
-    }
 
-    // 5. Reasoning written as comments inside a block: comment lines and nothing else, one after another (`//`, or `#` that is not a preprocessor line).
-    if (lim.maxCommentRun > 0) {
-        int run = 0;
-        for (const auto& l : lines) {
-            const std::string t = trimmed(l);
+        // 3. A whole-file block that reproduces the draft: a rewrite where an edit was asked for.
+        if (lim.restateMinLines > 0 && !drafts.empty()) {
+            if (header) {
+                if (!firstRestate) firstRestate = restated();
+                restatePath.clear();
+                same = total = 0;
+                if (l.starts_with("=== FILE:")) {
+                    std::string path = l.substr(9);
+                    if (const auto close = path.rfind("==="); close != std::string::npos) path.erase(close);
+                    path = trimmed(path);
+                    if (const auto d = drafts.find(path); d != drafts.end()) {
+                        const auto [lines, first] = split.try_emplace(path);
+                        if (first) lines->second = linesOf(d->second);
+                        draft = &lines->second;
+                        restatePath = std::move(path);
+                    }
+                }
+            } else if (!restatePath.empty()) {
+                const auto at = static_cast<std::size_t>(total);
+                ++total;
+                if (at < draft->size() && l == (*draft)[at]) ++same;
+            }
+        }
+
+        // 5. Reasoning written as comments inside a block: comment lines and nothing else, one after another (`//`, or `#` that is not a preprocessor line).
+        if (lim.maxCommentRun > 0 && !firstComments) {
+            const std::string_view t = trimmedView(l);
             const bool comment = t.starts_with("//") ||
                                  (t.starts_with("#") && !t.starts_with("#include") && !t.starts_with("#define") && !t.starts_with("#pragma") && !t.starts_with("#if") &&
                                   !t.starts_with("#endif") && !t.starts_with("#else") && !t.starts_with("#elif") && !t.starts_with("#undef") && !t.starts_with("#!"));
-            run = comment ? run + 1 : (t.empty() ? run : 0);
-            if (run >= lim.maxCommentRun)
-                return {"comment-run", "Your reply was stopped: it was reasoning in comments (" + std::to_string(run) + " comment lines in a row). Decide first, then "
-                                       "write only the code, with at most a short comment where it helps. Reply again with the edit."};
+            commentRun = comment ? commentRun + 1 : (t.empty() ? commentRun : 0);
+            if (commentRun >= lim.maxCommentRun)
+                firstComments = {"comment-run", "Your reply was stopped: it was reasoning in comments (" + std::to_string(commentRun) + " comment lines in a row). Decide first, then "
+                                                "write only the code, with at most a short comment where it helps. Reply again with the edit."};
+        }
+
+        // 4. The numbered view echoed back: lines that carry the view's number column are a copy of what was shown, not an edit.
+        if (lim.restateMinLines > 0 && !firstEcho) {
+            if (header) echoed = 0;   // counted per block: one block of that many numbered lines is a copy
+            else {
+                if (scan::numberColumn(l) != std::string::npos) ++echoed;
+                if (echoed >= lim.restateMinLines)
+                    firstEcho = {"view-echo", "Your reply was stopped: it was copying the numbered view back (the `N| ` numbers are not part of the file). Reply with only the lines that change, without the number column:\n"
+                                              "=== EDIT: <path> LINES a-b ===\n<the new text for those lines>\n=== END EDIT ==="};
+            }
         }
     }
 
-    // 4. The numbered view echoed back: lines that carry the view's number column are a copy of what was shown, not an edit.
-    if (lim.restateMinLines > 0) {
-        int echoed = 0;
-        for (const auto& l : lines) {
-            if (l.starts_with("=== ")) { echoed = 0; continue; }   // counted per block: one block of that many numbered lines is a copy
-            if (scan::numberColumn(l) != std::string::npos) ++echoed;
-            if (echoed >= lim.restateMinLines)
-                return {"view-echo", "Your reply was stopped: it was copying the numbered view back (the `N| ` numbers are not part of the file). Reply with only the lines that change, without the number column:\n"
-                                         "=== EDIT: <path> LINES a-b ===\n<the new text for those lines>\n=== END EDIT ==="};
+    /// The loop the reply ends in, if it ends in one.
+    [[nodiscard]] Runaway endingLoop() const
+    {
+        const std::size_t n = ends.size();
+        if (lim.maxRepeats <= 0 || n == 0) return {};
+        if (lastTrimmed.size() >= 8 && static_cast<int>(sameRun) >= lim.maxRepeats)
+            return loop("the line `" + lastTrimmed.substr(0, 80) + "` " + std::to_string(sameRun) + " times", n - sameRun + 1);
+        for (std::size_t k = 2; cyclic && k <= kLongestCycle; ++k) {   // a cycle of k lines: short cycles must repeat several times, long ones three times
+            const std::size_t need = k + due[k];
+            if (n < need) break;
+            if (periodic[k] < due[k]) continue;
+            int substantial = 0;
+            for (std::size_t i = 0; i < k; ++i) if (trimmedView(recent[(n - 1 - i) % kept]).size() >= 8) ++substantial;
+            if (substantial < (k <= 6 ? 1 : 3)) continue;
+            // The cycle may have begun before the window: where the lines began to repeat (never looked for before line k - 1).
+            const std::size_t start = n - need < k ? n - need : std::max<std::size_t>(n - periodic[k] - k, k - 1);
+            return loop("the same " + std::to_string(k) + " lines " + std::to_string((n - start) / k) + " times over", start + k);   // its first copy is kept
         }
+        return thirdHead;
     }
-    return {};
+
+    [[nodiscard]] Runaway judge() const
+    {
+        if (longSearch) return longSearch;
+        if (auto found = endingLoop()) return found;
+        if (firstRestate) return firstRestate;
+        if (auto open = restated()) return open;
+        if (firstComments) return firstComments;
+        return firstEcho;
+    }
+};
+
+RunawayGuard::RunawayGuard(const std::map<std::string, std::string>& drafts, const RunawayLimits& limits, const FoldEchoes& echoes)
+    : state_(std::make_unique<State>(drafts, limits, echoes))
+{
+}
+RunawayGuard::RunawayGuard(RunawayGuard&&) noexcept = default;
+RunawayGuard& RunawayGuard::operator=(RunawayGuard&&) noexcept = default;
+RunawayGuard::~RunawayGuard() = default;
+
+const Runaway& RunawayGuard::take(std::string_view piece)
+{
+    const std::size_t before = state_->ends.size();
+    takeLines(state_->partial, state_->taken, piece, [&](const std::string& line, std::size_t end) { state_->add(line, end); });
+    if (state_->ends.size() != before) state_->verdict = state_->judge();
+    return state_->verdict;
 }
 
-Runaway detectEditOverrun(std::string_view reply, const std::map<std::string, std::string>& locked, int maxEditLines, double searchShare, int minFileLines)
+Runaway detectRunaway(std::string_view reply, const std::map<std::string, std::string>& drafts, const RunawayLimits& limits, const FoldEchoes& echoes)
 {
+    RunawayGuard guard(drafts, limits, echoes);
+    return guard.take(reply);
+}
+
+struct EditOverrunGuard::State
+{
+    const std::map<std::string, std::string>& locked;
+    int maxEditLines;
+    double searchShare;
+    int minFileLines;
+
+    std::string partial;
+    std::size_t taken = 0;
     enum class In { none, wait, search, body } in = In::none;
     std::string path;
-    int count = 0;
-    for (const auto& l : completeLines(reply)) {
+    int count = 0, fileLines = 0;
+    std::map<std::string, int> counted;   ///< the lines of each file an edit header has named
+    Runaway verdict;   ///< the first overrun: it stays
+
+    State(const std::map<std::string, std::string>& files, int most, double share, int fewest)
+        : locked(files), maxEditLines(most), searchShare(share), minFileLines(fewest)
+    {
+    }
+
+    void add(const std::string& l)
+    {
+        if (verdict) return;
         if (l.starts_with("=== EDIT:")) {
             std::istringstream h(l.substr(9));
             std::string kind;
             h >> path >> kind;
             if (path.size() >= 3 && path.compare(path.size() - 3, 3, "===") == 0) path.resize(path.size() - 3);
-            in = !locked.contains(path) ? In::none : kind == "SYMBOL" || kind == "LINES" || kind == "AFTER" ? In::body : In::wait;
+            const auto file = locked.find(path);
+            in = file == locked.end() ? In::none : kind == "SYMBOL" || kind == "LINES" || kind == "AFTER" ? In::body : In::wait;
+            fileLines = 0;
+            if (file != locked.end()) {
+                const auto [lines, first] = counted.try_emplace(path, 0);
+                if (first) lines->second = static_cast<int>(std::ranges::count(file->second, '\n'));
+                fileLines = lines->second;
+            }
             count = 0;
-            continue;
+            return;
         }
-        if (l.starts_with("=== ")) { in = In::none; continue; }
-        if (in == In::none) continue;
-        if (l.starts_with("<<<<<<< SEARCH")) { in = In::search; count = 0; continue; }
-        if (in == In::search && l.starts_with("=======")) { in = In::body; count = 0; continue; }
-        if (l.starts_with(">>>>>>> REPLACE")) { in = In::wait; continue; }
-        if (in == In::wait) continue;
+        if (l.starts_with("=== ")) { in = In::none; return; }
+        if (in == In::none) return;
+        if (l.starts_with("<<<<<<< SEARCH")) { in = In::search; count = 0; return; }
+        if (in == In::search && l.starts_with("=======")) { in = In::body; count = 0; return; }
+        if (l.starts_with(">>>>>>> REPLACE")) { in = In::wait; return; }
+        if (in == In::wait) return;
         ++count;
         if (in == In::search) {
-            const auto fileLines = static_cast<int>(std::ranges::count(locked.at(path), '\n'));
             if (fileLines >= minFileLines && count >= 10 && static_cast<double>(count) >= searchShare * static_cast<double>(fileLines))
-                return {"rewrite-search", "Your reply was stopped: its SEARCH copies most of " + path + ", so it would replace the file whole, which exists and is not "
-                                          "a stub. Improve it with edits instead: SYMBOL for a whole function (replaced, or added when it is new), a few functions a "
-                                          "reply; a new design goes in function by function. The harness allows a restructure once edits stop making progress."};
+                verdict = {"rewrite-search", "Your reply was stopped: its SEARCH copies most of " + path + ", so it would replace the file whole, which exists and is not "
+                                             "a stub. Improve it with edits instead: SYMBOL for a whole function (replaced, or added when it is new), a few functions a "
+                                             "reply; a new design goes in function by function. The harness allows a restructure once edits stop making progress."};
         } else if (count > maxEditLines) {
-            return {"big-edit", "Your reply was stopped: one edit of " + path + " grew past " + std::to_string(maxEditLines) + " lines, a rewrite in one step. Keep "
-                                "each edit to one function: a long function is split into short helpers, each its own SYMBOL edit (a helper before the function that "
-                                "calls it), a few per reply; the next turn shows the file with them in place."};
+            verdict = {"big-edit", "Your reply was stopped: one edit of " + path + " grew past " + std::to_string(maxEditLines) + " lines, a rewrite in one step. Keep "
+                                   "each edit to one function: a long function is split into short helpers, each its own SYMBOL edit (a helper before the function that "
+                                   "calls it), a few per reply; the next turn shows the file with them in place."};
         }
     }
-    return {};
+};
+
+EditOverrunGuard::EditOverrunGuard(const std::map<std::string, std::string>& locked, int maxEditLines, double searchShare, int minFileLines)
+    : state_(std::make_unique<State>(locked, maxEditLines, searchShare, minFileLines))
+{
+}
+EditOverrunGuard::EditOverrunGuard(EditOverrunGuard&&) noexcept = default;
+EditOverrunGuard& EditOverrunGuard::operator=(EditOverrunGuard&&) noexcept = default;
+EditOverrunGuard::~EditOverrunGuard() = default;
+
+const Runaway& EditOverrunGuard::take(std::string_view piece)
+{
+    takeLines(state_->partial, state_->taken, piece, [&](const std::string& line, std::size_t) { state_->add(line); });
+    return state_->verdict;
+}
+
+Runaway detectEditOverrun(std::string_view reply, const std::map<std::string, std::string>& locked, int maxEditLines, double searchShare, int minFileLines)
+{
+    EditOverrunGuard guard(locked, maxEditLines, searchShare, minFileLines);
+    return guard.take(reply);
 }
 
 std::string trimOverlap(std::string_view partial, std::string_view continuation, std::size_t minChars)

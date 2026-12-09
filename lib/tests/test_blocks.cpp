@@ -251,6 +251,39 @@ int main()
         CHECK(o.provider == "notebook@1+treesitter-cpp@2+treesitter-python@4");
         CHECK(o.nodes.size() == 2 && o.nodes[0].name == "a" && o.nodes[0].first == 2 && o.nodes[1].name == "f" && o.nodes[1].first == 5);
     }
+    {   // The registry (block discovery spec S17, S18, S64, S65).
+        struct Named final : OutlineProvider
+        {
+            explicit Named(std::string n) : n(std::move(n)) {}
+            std::string name() const override { return n; }
+            Outline outline(std::string_view) const override { return {{}, n, {}}; }
+            std::string n;
+        };
+        Languages mine = defaultLanguages();
+        mine.detects("notes", {".nt"});
+        mine.add("notes", std::make_shared<Named>("first@1"), 1);
+        mine.add("notes", std::make_shared<Named>("tied@1"), 1);
+        CHECK(mine.outline("a.nt", "x").provider == "first@1");
+        mine.add("notes", std::make_shared<Named>("higher@1"), 2);
+        CHECK(mine.outline("a.nt", "x").provider == "higher@1");
+        // A built-in is used when no added entry is above 0.
+        const std::string builtin = defaultLanguages().outline("a.py", "x = 1\n").provider;
+        mine.add("python", std::make_shared<Named>("quiet@1"), 0);
+        CHECK(mine.outline("a.py", "x = 1\n").provider == builtin);
+        mine.add("python", std::make_shared<Named>("loud@1"), 1);
+        CHECK(mine.outline("a.py", "x = 1\n").provider == "loud@1");
+        // An alias says what a region's hint stands for.
+        CHECK(mine.detectRegion("snake", "").empty());
+        mine.alias("snake", ".py");
+        CHECK(mine.detectRegion("snake", "") == "python");
+        // A byte order mark is not part of the text, and a sign of more than eight items never matches.
+        CHECK(defaultLanguages().detect("tool", "\xef\xbb\xbf#!/usr/bin/env python3\n") == "python");
+        CHECK(defaultLanguages().outline("a.py", "\xef\xbb\xbf" "def f():\n    return 1\n").nodes.size() == 1);
+        mine.sign(".nt", "eight", "a b c d e f g h");
+        mine.sign(".nt", "nine", "i j k l m n o p q");
+        CHECK(mine.detect("a.nt", "a b c d e f g h\n") == "eight");
+        CHECK(mine.detect("a.nt", "i j k l m n o p q\n") == "notes");
+    }
     {   // R-BLK-1: total and deterministic on every prefix of every sample and on noise; R-BLK-3: well-formed nesting.
         std::uint32_t seed = 12345;
         const auto next = [&] { seed = seed * 1664525u + 1013904223u; return seed >> 16; };

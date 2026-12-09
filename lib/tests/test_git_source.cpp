@@ -1,13 +1,17 @@
 #include "browse_session.hpp"
+#include "git_reader.hpp"
 #include "git_source.hpp"
 #include "filesystem_source.hpp"
+#include "sub0canvas/content_id.hpp"
 #include "sub0canvas/memory_source.hpp"
 #include "sub0canvas/outline.hpp"
 #include "sub0canvas/resolver.hpp"
 #include "sub0platform/testing/check.hpp"
 
+#include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <thread>
 
 using namespace sub0canvas;
 namespace fs = std::filesystem;
@@ -19,14 +23,14 @@ int main(int argc, char** argv)
     ::removeTree(repo);
     CHECK(!fs::exists(repo));
     fs::create_directories(repo);
-    const auto git = [&](const std::string& args) { return app::runGit(repo.string(), args).has_value(); };
+    const auto git = [&](const std::vector<std::string>& args) { return app::runGit(repo.string(), args).has_value(); };
     const auto write = [&](int value) {
         for (const auto* path : {"a.cpp", "b.cpp"}) {
             std::ofstream file(repo / path, std::ios::binary | std::ios::trunc);
             file << "int f() { return " << value << "; }\n";
         }
     };
-    CHECK(git("init --quiet"));
+    CHECK(git({"init", "--quiet"}));
     write(1);
     fs::create_directories(repo / "assets");
     const std::string foldText = "int first;\nint f() {\n    int x = 1;\n    x++;\n    return x;\n}\n";
@@ -52,8 +56,8 @@ int main(int argc, char** argv)
         fs::create_directories(repo / "wide" / name);
         std::ofstream(repo / "wide" / name / "child.txt") << "inside\n";
     }
-    CHECK(git("add a.cpp b.cpp assets wide"));
-    CHECK(git("-c user.name=Test -c user.email=test@example.test commit --quiet -m first"));
+    CHECK(git({"add", "a.cpp", "b.cpp", "assets", "wide"}));
+    CHECK(git({"-c", "user.name=Test", "-c", "user.email=test@example.test", "commit", "--quiet", "-m", "first"}));
     app::GitSource source(repo.string());
     const auto first = source.resolve("HEAD");
     CHECK(first.has_value());
@@ -97,9 +101,9 @@ int main(int argc, char** argv)
     CHECK(io::BrowseSession::open(repo.string(), "missing-ref").error_or(io::BrowseError::invalidPath)
           == io::BrowseError::openUnavailable);
     write(2);
-    CHECK(git("add a.cpp b.cpp"));
-    CHECK(git("-c user.name=Test -c user.email=test@example.test commit --quiet -m second"));
-    CHECK(git("branch later"));
+    CHECK(git({"add", "a.cpp", "b.cpp"}));
+    CHECK(git({"-c", "user.name=Test", "-c", "user.email=test@example.test", "commit", "--quiet", "-m", "second"}));
+    CHECK(git({"branch", "later"}));
     const auto second = source.resolve("HEAD");
     CHECK(second.has_value() && second != first);
     if (!second) return finish();
@@ -176,7 +180,7 @@ int main(int argc, char** argv)
     for (const auto& text : direct.read({{*first, "nope.cpp"}, {*first, "assets/nope.cpp"}, {*first, "a.cpp/below"}, {*first, "nowhere/at/all"}}))
         CHECK(text.presence == Presence::absent);
     checkFold(direct);
-    CHECK(direct.commands().empty());
+    CHECK(direct.asked() == 0);
     auto nativeBrowse = io::BrowseSession::open(repo.string(), *first, app::GitAccess::libgit2);
     CHECK(nativeBrowse.has_value());
     if (nativeBrowse) {
@@ -191,7 +195,7 @@ int main(int argc, char** argv)
     HistoryDocument tip(index, source, scope, "HEAD");
     CHECK(tip.text("b.cpp").text && tip.text("b.cpp").text->contains("return 2"));
     // An object this clone does not hold is unknown, not absent.
-    const auto held = app::runGit(repo.string(), "rev-parse " + *first + ":assets/fold.cpp");
+    const auto held = app::runGit(repo.string(), {"rev-parse", *first + ":assets/fold.cpp"});
     CHECK(held && held->size() >= 40);
     if (held && held->size() >= 40) {
         const auto object = repo / ".git" / "objects" / held->substr(0, 2) / held->substr(2, 38);
@@ -206,8 +210,8 @@ int main(int argc, char** argv)
         std::ofstream(repo / ".sub0canvas" / "config.json", std::ios::binary | std::ios::trunc) << "{\"identity\": " << identity << "}\n";
     };
     policy(R"({"cpp": ["class"]})");
-    CHECK(git("add .sub0canvas/config.json"));
-    CHECK(git("-c user.name=Test -c user.email=test@example.test commit --quiet -m policy"));
+    CHECK(git({"add", ".sub0canvas/config.json"}));
+    CHECK(git({"-c", "user.name=Test", "-c", "user.email=test@example.test", "commit", "--quiet", "-m", "policy"}));
     const auto blocksOf = [](io::BrowseSession& session) {
         const auto file = session.file("a.cpp");
         return file ? file->blocks.size() : std::size_t{99};
@@ -239,6 +243,118 @@ int main(int argc, char** argv)
         CHECK_EQ(blocks.size(), std::size_t{1});
         CHECK((*after)->index.blocks("a.cpp").empty());
         if (blocks.size() == 1) CHECK((*after)->index.unplaced(std::string{blocks.front()->id}));
+    }
+    // No shell reads a name: what one would expand, split or run is a file like any other.
+    const std::vector<std::string> odd = {"odd/$id.tsx", "odd/a;b & 'c' %PATH%.cpp", "odd/(x) ^ `y`!.cpp", "odd/\xc3\xa9t\xc3\xa9.cpp"};
+    fs::create_directories(repo / "odd");
+    for (const auto& name : odd) std::ofstream(repo / fs::path(std::u8string(name.begin(), name.end())), std::ios::binary) << "int odd();\n";
+    CHECK(git({"add", "odd"}));
+    CHECK(git({"-c", "user.name=Test", "-c", "user.email=test@example.test", "commit", "--quiet", "-m", "odd $HOME \"names\""}));
+    app::GitSource strange(repo.string());
+    const auto newest = strange.resolve("HEAD");
+    CHECK(newest.has_value());
+    if (newest) {
+        CHECK_EQ(strange.subject(*newest).value_or(""), std::string("odd $HOME \"names\""));
+        CHECK_EQ(strange.list(*newest, {"odd"}).paths.size(), odd.size());
+        for (const auto& name : odd) {
+            const auto read = strange.read({{*newest, name}});
+            CHECK(read.size() == 1 && read.front().text == "int odd();\n");
+            CHECK_EQ(strange.history("HEAD", {name}, 0).commits.size(), std::size_t{1});
+        }
+        // Many requests and long answers: each pipe holds far less than what goes through it, in both directions at once.
+        const std::vector<FileRef> many(5000, FileRef{*newest, odd.front()});
+        const auto answers = strange.read(many);
+        CHECK(answers.size() == many.size() && answers.back().text == "int odd();\n");
+    }
+    // A revision is never read as an option.
+    CHECK(!strange.resolve("--all"));
+    CHECK(!strange.subject("--output=written"));
+    CHECK(!fs::exists(repo / "written"));
+    // A child that stops reading its input is not this process's failure, and an argument holding a NUL cannot be given at all.
+    const std::string large(4u << 20, 'x');
+    CHECK(app::runGit(repo.string(), {"rev-parse", "HEAD"}, large).has_value());
+    const auto kept = app::runGit(repo.string(), {"hash-object", "--stdin", "--no-filters"}, large);
+    CHECK(kept && kept->starts_with(contentId(large)));
+    CHECK(!app::runGit(repo.string(), {"rev-parse", std::string("HE\0AD", 5)}));
+    CHECK(!app::runGit(repo.string(), {"no-such-command"}));
+    CHECK(!app::runGit("", {"rev-parse", "HEAD"}));
+    // The last value given for a variable is the child's, over the runner's own settings too.
+    const auto named = app::runGit(repo.string(), {"var", "GIT_AUTHOR_IDENT"}, {},
+                                   {{"GIT_AUTHOR_NAME", "First"}, {"GIT_AUTHOR_NAME", "Second"}, {"GIT_AUTHOR_EMAIL", "a@example.test"}});
+    CHECK(named && named->starts_with("Second <a@example.test>"));
+    // A file's name is not a revision, and a request is one line.
+    CHECK(strange.history("a.cpp", {}, 0).commits.empty());
+    CHECK(!strange.subject("a.cpp"));
+    CHECK(!app::catFileBatch(repo.string(), {"HEAD:a.cpp\nHEAD:b.cpp"}));
+    // A limit answers one per name all the same, and a file over it is not read.
+    const std::vector<std::string> mixed = {"HEAD:a.cpp", "HEAD:assets", "HEAD:nope", "HEAD:odd/$id.tsx"};
+    const auto bounded = app::catFileBatch(repo.string(), mixed, 12);
+    CHECK(bounded && bounded->size() == mixed.size());
+    if (bounded && bounded->size() == mixed.size()) {
+        CHECK((*bounded)[0].presence == Presence::unknown);
+        CHECK((*bounded)[1].presence == Presence::absent);
+        CHECK((*bounded)[2].presence == Presence::unknown);
+        CHECK((*bounded)[3].presence == Presence::present && (*bounded)[3].text == "int odd();\n");
+    }
+    // The reader is one process for many questions: what happens to the repository while it runs is seen, and what it passes over does not disturb it. Its own
+    // repository, whole: this one has had an object taken from it.
+    {
+        const fs::path whole = repo / "reader";
+        fs::create_directories(whole);
+        const auto in = [&](const std::vector<std::string>& args) { return app::runGit(whole.string(), args).has_value(); };
+        const auto commit = [&](const char* name, const std::string& text) {
+            std::ofstream(whole / name, std::ios::binary) << text;
+            return in({"add", "-A"}) && in({"-c", "user.name=Test", "-c", "user.email=test@example.test", "commit", "--quiet", "-m", name});
+        };
+        const std::string large(256 * 1024 + 1, 'x');
+        CHECK(in({"init", "--quiet"}) && commit("large.txt", large) && commit("small.cpp", "int small();\n"));
+        app::GitReader reader(whole.string());
+        const auto once = reader.ask({"HEAD^{commit}"});   // a process of its own
+        const auto before = reader.ask({"HEAD^{commit}"});  // the one that stays, from here on
+        CHECK(once && before && once->front().oid == before->front().oid);
+        CHECK(commit("late.cpp", "int late();\n"));
+        const auto after = reader.ask({"HEAD^{commit}", "HEAD:late.cpp"});
+        CHECK(before && after && before->front().oid != after->front().oid);
+        CHECK(after && after->back().bytes == "int late();\n");
+        CHECK(in({"gc", "--quiet", "--prune=now"}));   // every object moves into a pack, and the refs with them
+        CHECK(commit("later.cpp", "int later();\n"));
+        const auto packed = reader.ask({"HEAD:later.cpp", "HEAD:small.cpp", "HEAD~1:late.cpp"});
+        CHECK(packed && (*packed)[0].bytes == "int later();\n" && (*packed)[1].bytes == "int small();\n" && (*packed)[2].bytes == "int late();\n");
+        const auto passed = reader.ask({"HEAD:large.txt", "HEAD:small.cpp", "HEAD:no such name", "HEAD:"}, 1024);
+        CHECK(passed && passed->size() == 4);
+        if (passed && passed->size() == 4) {
+            CHECK((*passed)[0].found && (*passed)[0].size == large.size() && (*passed)[0].bytes.empty());
+            CHECK((*passed)[1].bytes == "int small();\n");
+            CHECK(!(*passed)[2].found);
+            CHECK((*passed)[3].type == "tree" && !(*passed)[3].bytes.empty());
+        }
+        CHECK(!reader.ask({"HEAD\nHEAD"}));
+        {   // The process is ended once it has gone unused, and the next question is answered all the same.
+            app::GitReader brief(whole.string(), {.unused = std::chrono::milliseconds(50), .age = std::chrono::milliseconds(60000)});
+            CHECK(brief.ask({"HEAD:small.cpp"}) && !brief.running());
+            CHECK(brief.ask({"HEAD:small.cpp"}) && brief.running());
+            for (int i = 0; i < 200 && brief.running(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            CHECK(!brief.running());
+            const auto again = brief.ask({"HEAD:small.cpp"});
+            CHECK(again && again->front().bytes == "int small();\n");
+        }
+        {   // and however busy it is, once it is old
+            app::GitReader old(whole.string(), {.unused = std::chrono::milliseconds(60000), .age = std::chrono::milliseconds(50)});
+            CHECK(old.ask({"HEAD:small.cpp"}) && old.ask({"HEAD:small.cpp"}));
+            for (int i = 0; i < 200 && old.running(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            CHECK(!old.running());
+        }
+        CHECK(!app::GitReader((repo / "not-here").string()).ask({"HEAD"}));
+        const app::GitSource bounded(whole.string());
+        const auto head = bounded.resolve("HEAD");
+        CHECK(head.has_value());
+        if (head) {
+            const auto over = bounded.fileWithin({*head, "large.txt"}, 1024);
+            CHECK(over.file.presence == Presence::unknown && over.size == large.size() && !over.oid.empty());
+            CHECK_EQ(bounded.blobWithin(over.oid, 1024).size, large.size());
+        }
+        const auto folder = bounded.children("HEAD", "");
+        CHECK(folder && folder->size() == 4 && folder->front().name == "large.txt" && !folder->front().folder);
     }
     ::removeTree(repo);
     CHECK(!fs::exists(repo));

@@ -5,7 +5,7 @@ Status: living. One ordered list of what is left; an item that is done leaves th
 [REQUIREMENTS.md](REQUIREMENTS.md). Why each choice was made: [DECISIONS.md](DECISIONS.md).
 
 ```
- now      backbone performance acceptance (baseline, three passes), then folding (F4 onward)
+ now      folding (F4 onward)
  next     the viewer's front door (item 1), the agent review round with the owner
  parked   the squad's adoption (item 2)
  later    history and scale, widening
@@ -17,10 +17,8 @@ Every finding a review left open, in one place; a fixed one leaves this list. Fi
 
 | finding | source | next |
 |---|---|---|
-| The streaming guard recounts the file's lines for every SEARCH line on every network piece (`turn_control.cpp`; no benchmark row yet) | edit-path review | measure in the [performance milestone](#backbone-performance-acceptance) |
-| `applyReply`, `applyWithinClaims` and the squad copy the whole canvas history on each reply, so long sessions slow down | edit-path review | the same milestone |
 | Sub0Squad has two copies of `leaf()` | review of 2026-12-04 | during adoption (item 2), use the provider's local names and the shared outline kind predicates |
-| A 100-deep containment chain draws a 3468 x 6200 px graph: the budget bounds nodes, not pixels | [view review](reviews/2026-12-05-view-specs-and-graph.md) 3, plan P3 | **owner decision**: a cap in `view-spec-1`, or the author's choice |
+| A 100-deep containment chain draws a 3468 x 6200 px graph: the budget bounds nodes, not pixels | [view review](reviews/2026-12-05-view-specs-and-graph.md) 3; [views](clean/views-and-extensions/plan.md) P3 | **owner decision**: a cap in `view-spec-1`, or the author's choice |
 | One item identity has two names (`id`, `key`) across projections; five writers repeat the item's members | [layer item plan](clean/layer-item/plan.md) P1, P2 | **owner decision** on the name, then consolidate |
 | The no-lost-commit check cannot be written as worded for whole-text revisions (`replaceText`, `revertTo`, SEARCH edits): the log says they touched every line, so a stale overwrite passes | [folding and K4](#folding-a-core-feature-to-make-solid-a-no-lost-commit-check-needed-now-volatile-regions-later-owner-2026-12-02) | **owner decision**: require the shown revision on every whole-text write (refuses the overwrite at its source), or report a whole-text revision that removes another author's lines |
 | The store accepts any `detailFormat` | [layer item plan](clean/layer-item/plan.md) P9 | **owner decision**: refuse, or declare the value open |
@@ -36,21 +34,19 @@ already in the findings table above (graph pixel bound, item identity name, `det
 |---|---|---|
 | Grow the requirement trace with each capture, and move it to a shared library | [brief](sessions/requirement-trace.md) | none |
 | Choose how far ids agree across replays, and what may revive or move one | [identity modes](sessions/identity-modes.md); [block identity](clean/block-identity/plan.md) P1, P10 | a dedicated review |
-| Put the ordered update of a change in the library, so a move is never lost | [block identity](clean/block-identity/plan.md) P5 | none |
-| Compare bodies without any language's comments | [block identity](clean/block-identity/plan.md) P6 | none |
-| Changed lines for quoted paths and spacing-only edits; merge chains of any length | [block identity](clean/block-identity/plan.md) P8, P9, P11 | none |
+| Compare bodies without any language's comments | [block identity](clean/block-identity/plan.md) P6 | parked as a documented gap (owner, 2026-12-09): needs a contract by which a provider tells the index where its comments are |
 | Save and load a block index | [block identity](clean/block-identity/plan.md) P2 | a format decision |
 | Reach the memory aim and bound what only grows | [block identity](clean/block-identity/plan.md) P3, P4 | a public `Block` change; capture and lifetime CL3 |
-| Pin the untested rules of block identity and block discovery | [identity](clean/block-identity/plan.md) P7, [discovery](clean/block-discovery/plan.md) P2 | none |
-| Prove the outliners: a conformance corpus per language, then linearity | [block discovery](clean/block-discovery/plan.md) P1, P3, P13 | none |
-| Decorators, attributes and doc comments inside the block; content-detected languages in snapshots | [block discovery](clean/block-discovery/plan.md) P4, P12 | none |
+| Prove the outliners: a conformance corpus per language, then linearity | [block discovery](clean/block-discovery/plan.md) P1, P3 | parked as documented gaps (owner, 2026-12-09) |
+| The doc-comment setting is built; the brief line in a folded one-line form; doc comments as a canvas layer; a further mode of the content-languages setting (the setting and its `extensionless` mode are built) | [block discovery](clean/block-discovery/plan.md) P4, P12 | none (owner, 2026-12-09) |
 | A budget for outlining, then caching and reading in pieces | [block discovery](clean/block-discovery/plan.md) P8, P9 | a stated budget |
-| Item numbers and keys: check them or state the duty | [layer item](clean/layer-item/plan.md) P6, P10 | **owner decision** for P10 |
-| The views brief's restated rules, and the pin test | [views](clean/views-and-extensions/plan.md) P5, P9 | none |
+| Item numbers: check them or state the duty | [layer item](clean/layer-item/plan.md) P10 | **owner decision** |
 | Offer removing a refused source at once; bound what the page keeps | [provider seam](clean/provider-seam/plan.md) P1, P2 | a consumer that needs removal; a stated limit |
-| Pin the provider seam's untested refusals | [provider seam](clean/provider-seam/plan.md) P3 | none |
-| Retry a failed first read; report a lost edit as unknown | [provider seam](clean/provider-seam/plan.md) P4, P5 | none |
+| Report a lost edit as unknown | [provider seam](clean/provider-seam/plan.md) P5 | what the server can say of a request made in another session |
 | Manifest validity across versions; the contract's home | [views](clean/views-and-extensions/plan.md) P10, P8 | **owner decision**; Fabric W7 |
+| Names by block, region languages, standard paths for data and Markdown; more languages and a grammar's own injections | [block discovery](clean/block-discovery/plan.md) P5, P7, P10; P6, P11 | a naming and a snapshot-format decision; a use for the language |
+| Take the store's bookkeeping out of the public item; check the projections' member lists | [layer item](clean/layer-item/plan.md) P5, P7 | P7 follows the item name decision |
+| Extension scripts; commands, link health and cross-document anchors in views | [views](clean/views-and-extensions/plan.md) P6, P7 | **owner decision**; the front door's FD6, FD9, FD11 |
 
 ## Approximate block and text discovery
 
@@ -118,6 +114,25 @@ exact lookup path and defer it until similarity results show where it would help
 **The backbone is not complete until a timing baseline is recorded and three performance and optimization passes are done** (owner, 2026-12-08). The passes run
 one after another, each over what the one before left.
 
+The three passes are done ([SCALE.md](SCALE.md) sections 6.5 to 6.8) and an Opus review has checked their records (2026-12-09). **The owner accepted them on 2026-12-09**
+("cannot be reviewed from here"), and they stay listed below as the optimization follow-up backlog, a starting point for a later round where one becomes relevant:
+passes 1 and 2 left no level-by-journey table of their own (section 6.8 is the one table, after all three); pass 2 took no fresh measurement of its own
+(it started from pass 1's closing readings, the same day) and stopped its third ratio, a request held behind a slow one, after one round, at 1.13; a
+poll's answer is 1.7 times the bytes of the
+event it carries and had no rounds (the rest is the `query-1` envelope and the resume frontier, so shrinking it changes the protocol); and the viewer was
+never timed.
+
+Left, each with its measurement:
+
+| target | measured | why it waits |
+|---|---|---|
+| an edit, past four rounds | 10.8 ms against 3.3 ms (3.3 times a reference without the reads) | the rest is git processes for the reads and the ref; fewer needs a git process left running for refs, or writing in process |
+| parse a changed file from its last tree | parsing is 78% of a replay | block ids must not depend on what was parsed before ([DECISIONS.md](DECISIONS.md) section 9) |
+| one projection for fold targets and blocks | the second walk is about 90 ms of 1.17 s over this repository | changes every provider's interface for about 8% |
+| edit by SEARCH, edit by lines | 4.5 and 1.6 times a copy of the file (2 and 0.7 us) | had their rounds |
+| a `fold` that names a `view` and a `path` | would save re-sending at most 256 KiB over loopback | a second fold request shape in the viewer, provider and protocol |
+| time the viewer (K0) and compare its JSON, native and Wasm forms | not measured | needs a host with a browser to drive |
+
 ### The baseline
 
 Capture this machine's timing baseline from the optimized main build: `perf/baselines/<platform>.json` and `perf/k0/<platform>.json`, with the commit and
@@ -174,6 +189,20 @@ update must change. The best result so far is a fallback, recorded as one, where
 * After the third, run the full timing tier against the first baseline, name every row that moved, and have an Opus review check the three tables before the
   owner signs the backbone off.
 
+## After the backbone: history, commits and pull requests in the viewer (owner, 2026-12-08)
+
+How the viewer presents git history, commits and GitHub pull requests. Not started, and not before the backbone is complete. The first step is a design,
+planned or reviewed by a strong model, then the slices it names.
+
+* **Asynchronous, per file, on demand:** a file is shown first; its history and its pull requests arrive after, and only for what is opened. Nothing waits for
+  a whole repository's history.
+* **Entry points to weigh:** starting from the open or recent pull requests, besides starting from the tree.
+* **Dogfood source:** this repository and its own pull requests (public, so nothing private is involved).
+* **Already designed:** where commits and pull requests come from, in tiers, with local git first and a forge login only when approved
+  ([ADAPTERS.md](ADAPTERS.md)). The design builds the presentation on that, and says what `query-1` gains for it.
+* **To settle in the design:** `serve` answers one request at a time ([QUERY.md](QUERY.md)), so a slow history or forge request would hold the quick ones;
+  asking GitHub uses the machine's login, which is the owner's to approve.
+
 ## The viewer and its server: what is left
 
 The Canvas shell is the one Web viewer ([VIEWER.md](VIEWER.md)) and one `sub0canvas serve` answers browsing, folding, events, commands, presence and saved
@@ -181,12 +210,13 @@ views ([QUERY.md](QUERY.md#the-server-and-its-sessions)). The shell's own list i
 own piece of work, none waiting for the owner unless it says so:
 
 * Presence and commands speak for the server's one `--as` actor. Several actors on one server need a transport that authenticates each (Fabric W4).
-* `serve` answers one request at a time, and a `GitSource` one thread at a time; answering concurrently takes a reader per thread. The lab's view
+* `serve --workers` answers requests beside a slow one, but requests of one lane still queue (a `GitSource` is for one thread at a time). The lab's view
   evaluation and the snapshot are still a process per request.
 * `sub0canvas review` opens the log itself rather than forwarding to a running server; the log's lock keeps the two consistent.
 * The library's session layer (`session.hpp`, `view.hpp`: pinned views with pending edits, quotas, `view.put@1`) is not hosted.
 * Commands create, delete and rename no file; no host offers a `spend` command (the squad's, parked).
 * A comment cannot be anchored on uncommitted lines. `comment-survives-edit` is a C++ test, not a scenario file.
+* The raw canvas view ([VIEWER.md](VIEWER.md#canvas-or-raw)) is not in the URL, so a shared link opens the canvas; and its whole-project form joins files one by one rather than planning one budget across them (the folding planner's combined workspace budget, [FOLDING.md](FOLDING.md) 4.5).
 * The worktree view runs `git status` on each request and follows an uncommitted rename only when the bytes are the same.
 * The lab's change feed is woken only by publications made through the same lab server.
 * The idempotency clause (`requestId`, digest, `replayed`) and the contracts `session-1`, `canvas-event-provider-1` and `saved-view-1` are owed to Sub0Fabric.
@@ -201,7 +231,7 @@ own piece of work, none waiting for the owner unless it says so:
    [the server's list](#the-viewer-and-its-server-what-is-left). **Before a producer writes much data** (owner, 2026-12-02): capture every step and model call
    by default and give recorded data a lifetime ([brief](sessions/capture-and-lifetime.md)). **Keep it lean; the canvas store comes before other work**
    (owner, 2026-12-02). It draws on item 6 (Fabric W4 and W7) and item 7 (V1a's page work).
-2. **Parked (owner, 2026-12-07) until the major Sub0Canvas work is in place. The squad's adoption, what is owed** (its [canvas-backbone-adoption brief](https://github.com/CraigHutchinson/Sub0Squad/blob/main/docs/sessions/canvas-backbone-adoption.md); track both plans). On the squad's side, needing a real model: the short T0 comparison
+2. **Parked (owner, 2026-12-07) until the major Sub0Canvas work is in place. The squad's adoption, what is owed** (its [canvas-backbone-adoption brief](https://github.com/CraigHutchinson/Sub0Squad/blob/main/docs/sessions/canvas-backbone-adoption.md); track both plans). Without a model: the squad still copies the whole canvas history on each reply, where `CanvasTrial` tries and rewinds. On the squad's side, needing a real model: the short T0 comparison
    (`half-written`, `undeclared-member`); [MOCK_SQUAD.md](MOCK_SQUAD.md) section 7 is the feed-back list.
    Done means: a real attempt's `layers/` opens in the viewer with *Trace across turns* following an issue by `id`, and README's table of fields beyond the basics says which fields the producer writes.
    Open on the squad side: its portal reading the `orchestration` layer, per-section write claims in the fork executor (B3); here, the viewer's F1.
@@ -247,10 +277,6 @@ own piece of work, none waiting for the owner unless it says so:
     through `github --execute`, [MIRROR.md](MIRROR.md)); E1 an editor served by the same `serve`; C1 collaborative review; a SARIF export of the issues layer (R-EXP-1); the policy registry and loader (BACKBONE.md 14.4) when the first policy needs a second arm.
 16. **One unbounded extraction and its anonymised mirror (low priority)** ([sessions/scale-extraction.md](sessions/scale-extraction.md)): a month of one active area of the private monorepo with its pull requests, comments and reviews, as the scale stress for the history and the viewer (a block's commits, the changed sub-ranges, compacted unchanged turns, a scope that reaches back in time); a seeded anonymiser that keeps the organisation of the work and replaces its content with placeholder text, so a representative mirror can be stored. S3-private's measurement, numbers only. Adapters design: [ADAPTERS.md](ADAPTERS.md).
 17. **Consolidation, from the 2026-11-30 review** (each its own change, in this order):
-    c. `app/` stops including the private `lib/src` headers. **Needs a design first:** it shares the JSON writer and reader, the request envelope and the
-    projections, and the library links simdjson privately, so publishing those headers would change what a consumer builds against.
-    d. The process runner moves to Sub0Platform's argv-based one (standard input by pipe, standard error kept), which removes the shell-character refusal.
-    e. Retire `cmake/platform_msvc.cmake`: raise the Sub0Platform issue (item 3 names the `strerror` half), bump the pin, delete the adapter.
 18. **Modules, what is left** ([MODULES.md](MODULES.md); the targets, boundary checks and area gates are built): raise in Sub0Perf a way to give its gate the rows it must measure, then decide the push-time area timing ([DECISIONS.md](DECISIONS.md) section 9).
 19. **macOS** (desired, postponed by the owner 2026-11-30; v0.5.0 was tagged without it): port Sub0Platform's POSIX sources, which are Linux-only, replace `std::views::enumerate` where Apple's libc++ lacks it, then turn the hosted
     leg on with a runner label that is still served. What failed is in [TESTING.md](TESTING.md#legs-outside-the-full-tier).
@@ -287,8 +313,6 @@ own piece of work, none waiting for the owner unless it says so:
 
 ## Git access: what is left
 
-* **Start git without a shell** (`app/git_source.cpp` `runGit`): `popen` costs a shell per call and forces `shellSafe`, which refuses a file name holding
-  `$`, a quote or `;` (a route file such as `$id.tsx` cannot be read). Needs an argument-vector spawn on POSIX and Windows, tested on both.
 * **libgit2 for the working tree and review streams**: about ten and forty times faster for one file's status and for ref tips
   ([measurements](GIT_SOURCE.md#both-backends-stay-2026-12-08)). It needs the fallback for repositories libgit2 cannot read, and status parity tests.
 
@@ -296,12 +320,8 @@ own piece of work, none waiting for the owner unless it says so:
 
 Not done, and each its own change.
 
-* **A second reader** for what only its own tests and use have checked: the single server and its sessions, the worktree view, and presence in the viewer.
-  Reviewed and fixed: the Git-backed source, the edit path, pins, presence on the server, the saved-view catalog and the outline providers.
 * **`src/view.js`** is over 2,000 lines; split it by pane ([block map](clean/BLOCK_MAP.md) D12).
-* **The event provider** lives in the I/O library (`app/event_provider.cpp`); its projection of a cut is pure and belongs beside `query-1`.
-* **Needs a design:** item 17c (`app/` and the private `lib/src` headers).
-* **Needs another repository:** 17d and 17e (Sub0Platform's process runner and MSVC support), 18 (Sub0Perf), and listing `FileLog`'s batch append in
-  Sub0Fabric's contract section 8.
+* **Needs another repository:** 18 (Sub0Perf), listing `FileLog`'s batch append in Sub0Fabric's contract section 8, and a Sub0Platform release holding the
+  process runner, so that its pin can be a tag again ([DECISIONS.md](DECISIONS.md) section 9).
 * **Needs the owner:** the decisions in the [findings table](#open-review-findings) (graph pixel bound, item identity name, `detailFormat`, the
   no-lost-commit rule) and the two-clone review round ([package 08](sessions/agent-review/README.md)).

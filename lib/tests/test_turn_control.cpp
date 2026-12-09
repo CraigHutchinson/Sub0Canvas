@@ -198,5 +198,37 @@ int main()
         CHECK(endsInsideBlock("a.cpp", "int a() {\n") && !endsInsideBlock("a.py", "x = {\n"));   // Python is never judged
         CHECK(!endsInsideBlock("tool", "#!/usr/bin/env python3\nx = {\n"));
     }
+    {   // A guard fed a reply in pieces says after each what the function says of all of it so far, wherever the pieces end.
+        std::string reply = "=== FILE: a.cpp ===\r\n";
+        for (int i = 0; i < 12; ++i) reply += "int value = 1;\n";
+        reply += "=== EDIT: a.cpp ===\n<<<<<<< SEARCH\n";
+        for (int i = 0; i < 70; ++i) reply += "line " + std::to_string(i) + "\n";
+        const std::map<std::string, std::string> files{{"a.cpp", reply}};
+        for (const std::size_t size : {1u, 7u, 64u}) {
+            RunawayGuard guard(files);
+            EditOverrunGuard overrun(files);
+            for (std::size_t at = 0; at < reply.size(); at += size) {
+                const std::string_view all = std::string_view(reply).substr(0, at + size);
+                const Runaway whole = detectRunaway(all, files);
+                const Runaway& now = guard.take(std::string_view(reply).substr(at, size));
+                CHECK(now.kind == whole.kind && now.keep == whole.keep && now.detail == whole.detail);
+                CHECK(overrun.take(std::string_view(reply).substr(at, size)).kind == detectEditOverrun(all, files).kind);
+            }
+            CHECK(guard.take("").kind == "long-search" && overrun.take("").kind == "rewrite-search");
+        }
+    }
+    {   // A long loop far into a reply, well past the lines a guard holds: it keeps all that came before and the loop's first copy.
+        std::string before, cycle;
+        for (int i = 0; i < 500; ++i) before += "int before" + std::to_string(i) + " = 0;\n";
+        for (int i = 0; i < 80; ++i) cycle += "int cycled" + std::to_string(i) + " = 1;\n";
+        const std::string reply = before + cycle + cycle + cycle;
+        const std::map<std::string, std::string> files;
+        RunawayGuard guard(files);
+        for (std::size_t at = 0; at + 100 < reply.size(); at += 100) CHECK(!guard.take(std::string_view(reply).substr(at, 100)));
+        const Runaway& stopped = guard.take(std::string_view(reply).substr((reply.size() - 1) / 100 * 100));
+        CHECK_EQ(stopped.kind, std::string("repeat"));
+        CHECK_EQ(stopped.keep, before.size() + cycle.size());
+        CHECK_EQ(stopped.detail, std::string("the same 80 lines 3 times over"));
+    }
     return finish();
 }

@@ -6,6 +6,7 @@
 #include "sub0canvas/markers.hpp"
 #include "treesitter_engine.hpp"
 
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -105,6 +106,16 @@ def route(path):
         CHECK(o.partial);
         CHECK_EQ(shape(o.nodes), kShape);
     }
+    {   // S27: past 256 KiB a damaged file is not recovered piece by piece: definitions are bounded by indentation, so a signature over two lines, a decorator and a def in a string read differently
+        const std::string damaged = "def f(a,\n      b):\n    return a\n\n@deco\ndef g():\n    return \"\"\"\ndef inside():\n    \"\"\"\n\ndef broken(:\n    pass\n";
+        const std::string filler = "def pad():\n    return 0\n\n";
+        std::string big = damaged;
+        while (big.size() <= 256 * 1024) big += filler;
+        const Outline small = outline(damaged), large = outline(big);
+        CHECK(small.partial && large.partial);
+        CHECK_EQ(shape(small.nodes), std::string("f 1-1-3-3;g 6-6-7-7;inside 8-8-9-9;broken 11-11-12-12;"));   // recovered: the signature's two lines, a def in a string kept out
+        CHECK(shape(large.nodes).starts_with("f 1-1-2-3;g 5-6-7-7;broken 11-11-12-12;pad 13-13-14-14;"));   // by indentation alone
+    }
     {   // the declaration being typed keeps its block, and one declaration never takes a whole damaged file
         const Outline typing = outline("def f(a, b\n    return a\n\ndef g():\n    return 1\n");
         CHECK(typing.partial);
@@ -140,7 +151,8 @@ def route(path):
         constexpr std::string_view unfinished = "int unfinished(void) {\n    return\n";
         namespace syntax = detail::syntax;
         for (const auto* grammar : {tree_sitter_c(), tree_sitter_cpp()}) {
-            auto* parser = syntax::parserFor(grammar);
+            const auto lease = syntax::parserFor(grammar);
+            TSParser* parser = lease.get();
             CHECK(parser != nullptr);
             if (parser == nullptr) continue;
             const auto valid = syntax::parse(parser, intact);
@@ -169,7 +181,7 @@ def route(path):
         CHECK(shape(c.outline(first, detail).nodes) != expected);
         CHECK_EQ(shape(cpp.outline(first, detail).nodes), expected);
         CHECK_EQ(shape(cpp.outline(edited, detail).nodes), replaced(expected, "item", "next"));
-        const std::string overLimit(sub0canvas::detail::syntax::RecentParse::maxInputBytes, ' ');
+        const std::string overLimit(sub0canvas::detail::syntax::RecentParses::maxInputBytes, ' ');
         CHECK_EQ(shape(cpp.outline(overLimit + edited, detail).nodes), replaced(expected, "item", "next"));
         CHECK_EQ(shape(cpp.outline(first, detail).nodes), expected);
     }
@@ -576,6 +588,22 @@ def route(path):
             CHECK_EQ(regions, std::string("yes;"));
             CHECK(!outline.markerPartial);
         }
+        {   // Section 11, grammar limits: each is a text the grammar reads as damaged, and the outline says so rather than guessing
+        const auto partial = [](const char* path, const std::string& text) { return defaultLanguages().outline(path, text, OutlineDetail::blocks).partial; };
+        CHECK(partial("a.kt", "class C { val x = 1 }\n"));        // a Kotlin type body needs a line break before its `}`
+        CHECK(!partial("a.kt", "class C {\n    val x = 1\n}\n"));
+        CHECK(partial("a.mm", "template <class T> struct S { void f() {} };\n"));   // `.mm` is read by the Objective-C grammar, which does not read C++
+        CHECK(!partial("a.mm", "@interface A\n- (void)f;\n@end\n"));
+        CHECK(partial("a.xml", "<" + std::string(2000, 'a') + ">\n</" + std::string(2000, 'a') + ">\n"));   // an open tag name past about 1 KB
+        CHECK(!partial("a.xml", "<ab>\n</ab>\n"));
+    }
+    {   // S42: a marker inside a block is left to the block: it makes no region, and an unpaired one there is not a fault of the file
+            const std::string text = "void f()\n{\n    //#region inside\n    g();\n    //#endregion\n    //#region never closed\n}\n";
+            const auto outline = nestInMarkerRegions(defaultLanguages().outline("a.cpp", text), text, "a.cpp");
+            CHECK_EQ(outline.nodes.size(), std::size_t{1});
+            CHECK(outline.nodes.at(0).kind != "region" && outline.nodes.at(0).children.empty());
+            CHECK(!outline.markerPartial);
+        }
     }
     {   // R-BLK-14 (call-of-name-reported-over-eagerly): every written use, of any receiver, classed and placed; strings, comments and declarations are not uses.
         const auto uses = [](const char* path, const char* text, const char* name) {
@@ -600,6 +628,105 @@ def route(path):
         CHECK_EQ(uses("CMakeLists.txt", "function(add_thing)\nendfunction()\nADD_THING(x)\n", "add_thing"), std::string("3 call;"));
         CHECK_EQ(uses("a.html", "<p>run</p>\n<script>\n  run();\n</script>\n", "run"), std::string("3 call;"));
         // "None found" is honest: what could not be read is said, and only when the name is written there.
+        {   // S22: regions nest to three levels (a fence in a fence in a fence); a fourth is left as text, and a node keeps the outer file's lines
+            const auto names = [](const std::string& text) {
+                std::string out;
+                const auto walk = [&](const auto& self, const std::vector<OutlineNode>& nodes) -> void {
+                    for (const auto& n : nodes) { out += n.name + " " + std::to_string(n.first) + "-" + std::to_string(n.last) + ";"; self(self, n.children); }
+                };
+                walk(walk, defaultLanguages().outline("a.md", text, OutlineDetail::foldTargets).nodes);
+                return out;
+            };
+            CHECK_EQ(names("```go\nfunc A() {}\n```\n"), std::string("code 1-3;A 2-2;"));
+            CHECK_EQ(names("`````md\n````md\n```go\nfunc A() {}\n```\n````\n`````\n"), std::string("code 1-7;code 2-6;code 3-5;A 4-4;"));
+            CHECK_EQ(names("``````md\n`````md\n````md\n```go\nfunc A() {}\n```\n````\n`````\n``````\n"), std::string("code 1-9;code 2-8;code 3-7;code 4-6;"));
+        }
+        {   // R-BLK-6, attributes: a decorator or attribute line, and the doc comment lines directly above it, are inside a declaration's block span (DECISIONS.md section 9: inside by default)
+            struct Case { const char *path, *text, *expect; };
+            const Case cases[] = {
+                {"a.cpp", "int g() { return 0; }\n\n/// Doc.\n[[nodiscard]]\nint f()\n{\n    return 1;\n}\n", "g 1-1;f 3-8;"},
+                {"a.java", "class A {\n    /** Doc. */\n    @Override\n    public String toString() {\n        return \"\";\n    }\n}\n", "A 1-7;toString 2-6;"},
+                {"a.cs", "class C {\n    /// Doc.\n    [Obsolete]\n    void F() {\n    }\n}\n", "C 1-6;F 2-5;"},
+                {"a.kt", "class C {\n    /** Doc. */\n    @Deprecated\n    fun f() {\n    }\n}\n", "C 1-6;f 2-5;"},
+                {"a.swift", "struct S {\n    /// Doc.\n    @discardableResult\n    func run() {\n    }\n}\n", "S 1-6;run 2-5;"},
+                {"a.ts", "class A {\n  /** Doc. */\n  @dec()\n  m() {\n  }\n}\n", "A 1-6;m 2-5;"},
+                {"a.rs", "fn z() {}\n\n/// Doc.\n#[inline]\nfn a() {\n}\n", "z 1-1;a 3-6;"},
+                {"a.py", "def z():\n    pass\n\n# note\n@dec\ndef f():\n    pass\n", "z 1-2;f 4-7;"},
+                {"a.cpp", "int g() { return 0; } // note\nint f()\n{\n}\n", "g 1-1;f 2-4;"},                          // a comment ending a line of code is that code's
+                {"a.cpp", "int g() { return 0; }\n/* a\n   b */\nint f()\n{\n}\n", "g 1-1;f 2-6;"},                // a block comment of several lines
+                {"a.cpp", "int g() { return 0; }\n// far\n\nint f()\n{\n}\n", "g 1-1;f 4-6;"},                     // a blank line cuts it off
+                {"a.cpp", "int g() { return 0; }\n//#region r\nint f()\n{\n}\n//#endregion\n", "g 1-1;f 3-5;"},    // a region marker is no doc comment
+                {"a.py", "def z():\n    pass\n# region r\ndef f():\n    pass\n# endregion\n", "z 1-2;f 4-5;"},
+                {"a.py", "def z():\n    pass\n# far\n\ndef f():\n    pass\n", "z 1-2;f 5-6;"},
+            };
+            for (const auto& [path, text, expect] : cases) {
+                std::string out;
+                const auto walk = [&](const auto& self, const std::vector<OutlineNode>& nodes) -> void {
+                    for (const auto& n : nodes) { out += n.name + " " + std::to_string(n.first) + "-" + std::to_string(n.last) + ";"; self(self, n.children); }
+                };
+                walk(walk, defaultLanguages().outline(path, text, OutlineDetail::foldTargets).nodes);
+                CHECK_EQ(out, std::string(expect));
+            }
+        }
+        {   // S73 set to outside (plan P4): the comments above a declaration leave its span, an attribute stays, and a language the setting does not name keeps them
+            struct Case { const char *path, *text, *expect; };
+            const Case cases[] = {
+                {"a.cpp", "int g() { return 0; }\n\n/// Doc.\n[[nodiscard]]\nint f()\n{\n    return 1;\n}\n", "g 1-1;f 4-8;"},
+                {"a.java", "class A {\n    /** Doc. */\n    @Override\n    public String toString() {\n        return \"\";\n    }\n}\n", "toString 3-6;"},
+                {"a.cpp", "int g() { return 0; }\n/* a\n   b */\nint f()\n{\n}\n", "g 1-1;f 4-6;"},
+                {"a.cpp", "/* c */ int f()\n{\n}\n", "f 1-3;"},   // a comment that shares the signature's line is not moved past
+                {"a.cpp", "/* a\n   b */ int f()\n{\n}\n", "f 2-4;"},   // a block comment that ends on the signature's line leaves that line to the block
+                {"a.rs", "fn z() {}\n\n/// Doc.\n/// More.\nfn a() {\n}\n", "z 1-1;a 5-6;"},
+                {"a.ts", "class A {\n  /** Doc. */\n  m() {\n  }\n}\n", "m 3-4;"},
+                {"a.py", "def z():\n    pass\n\n# note\n@dec\ndef f():\n    pass\n", "z 1-2;f 5-7;"},
+            };
+            for (const auto& [path, text, expect] : cases) {
+                const std::string language(defaultLanguages().detect(path));
+                IdentityPolicy outside;
+                outside.docCommentsOutside.insert(language);
+                std::string out;
+                const auto walk = [&](const auto& self, const std::vector<OutlineNode>& nodes) -> void {
+                    for (const auto& n : nodes) { out += n.name + " " + std::to_string(n.first) + "-" + std::to_string(n.last) + ";"; self(self, n.children); }
+                };
+                walk(walk, defaultLanguages().identityOutline(path, text, outside).nodes);
+                CHECK_EQ(out, std::string(expect));
+                IdentityPolicy other;   // another language's setting leaves this one's comments inside
+                other.docCommentsOutside.insert(language == "rust" ? "go" : "rust");
+                out.clear();
+                walk(walk, defaultLanguages().identityOutline(path, text, other).nodes);
+                std::string inside;
+                const auto walkInside = [&](const auto& self, const std::vector<OutlineNode>& nodes) -> void {
+                    for (const auto& n : nodes) { inside += n.name + " " + std::to_string(n.first) + "-" + std::to_string(n.last) + ";"; self(self, n.children); }
+                };
+                walkInside(walkInside, defaultLanguages().identityOutline(path, text, {}).nodes);
+                CHECK_EQ(out, inside);
+            }
+            CHECK(!defaultLanguages().validate(IdentityPolicy{{}, {}, {"nolanguage"}}).has_value());
+        }
+        {   // S21: a node that would overlap a sibling is dropped (the second script starts on the line where the first ends, so neither it nor its function is placed)
+            std::string out;
+            const auto walk = [&](const auto& self, const std::vector<OutlineNode>& nodes) -> void {
+                for (const auto& n : nodes) { out += n.name + " " + std::to_string(n.first) + "-" + std::to_string(n.last) + ";"; self(self, n.children); }
+            };
+            walk(walk, defaultLanguages().outline("a.html", "<script>function a() {\n}</script><script>function b() {\n}</script>\n", OutlineDetail::foldTargets).nodes);
+            CHECK_EQ(out, std::string("script 1-2;a 1-2;"));
+        }
+        {   // S62: an operator applied as a symbol is not a use of `operator+`; a call that names it is
+            const std::string applied = "struct W { W operator+(const W&) const { return *this; } };\nvoid g(W a, W b) { a + b; }\n";
+            CHECK(usesOf("a.cpp", applied, "operator+").sites.empty());
+            const std::string named = "struct W { W operator+(const W&) const { return *this; } };\nvoid g(W a, W b) { a.operator+(b); }\n";
+            CHECK_EQ(usesOf("a.cpp", named, "operator+").sites.size(), std::size_t{1});
+        }
+        {   // S31: a property with accessor bodies is a fold target, never a block, and its accessors are none
+            const std::string cs = "class C {\n    int P { get { return 1; } set { } }\n    void F() {\n    }\n}\n";
+            const auto blocks = defaultLanguages().outline("a.cs", cs, OutlineDetail::blocks).nodes;
+            CHECK_EQ(blocks.size(), std::size_t{1});
+            CHECK(blocks.at(0).name.ends_with("F"));
+            std::string targets;
+            for (const auto& n : defaultLanguages().outline("a.cs", cs, OutlineDetail::foldTargets).nodes)
+                for (const auto& child : n.children) targets += child.kind + "/" + child.name + ";";
+            CHECK(targets.contains("declaration/P;"));
+        }
         CHECK(!usesOf("a.zig", "run();\n", "run").unread.empty());
         CHECK(usesOf("a.zig", "go();\n", "run").unread.empty());
         CHECK(!usesOf("a.cpp", "void f() { run( \n", "run").unread.empty());
@@ -615,6 +742,20 @@ def route(path):
         CHECK_EQ(list("a.py", "# Runs.\n@wrap\ndef run():\n    pass\n\nclass C:\n    \"\"\"Holds things.\"\"\"\n    def f(self):\n        pass\n"),
                  std::string("function run \"Runs.\";class C \"Holds things.\";function C.f;"));
         CHECK_EQ(list("a.md", "text\n\n```go\n// Go goes.\nfunc Go() {}\n```\n"), std::string("function Go \"Go goes.\";"));
+        {   // S35: a heading inside a quote or a list is not a block; a fence never closed makes the outline partial
+            const auto count = [](std::string_view text) {
+                std::size_t n = 0;
+                const auto walk = [&](const auto& self, const std::vector<OutlineNode>& nodes) -> void {
+                    for (const auto& node : nodes) { ++n; self(self, node.children); }
+                };
+                walk(walk, defaultLanguages().outline("a.md", text, OutlineDetail::foldTargets).nodes);
+                return n;
+            };
+            CHECK_EQ(count("# Real\n\ntext\n"), std::size_t{1});
+            CHECK_EQ(count("# Real\n\n> # Quoted\n\n- # Listed\n\ntext\n"), std::size_t{1});
+            CHECK(!defaultLanguages().outline("a.md", "# Real\n\n```go\nfunc A() {}\n```\n", OutlineDetail::foldTargets).partial);
+            CHECK(defaultLanguages().outline("a.md", "# Real\n\n```go\nfunc A() {}\n", OutlineDetail::foldTargets).partial);
+        }
     }
     {   // From review: names that grammars do not give as identifiers, scopes with arguments, and types that are added to rather than declared.
         const auto uses = [](const char* path, const char* text, const char* name) {

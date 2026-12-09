@@ -12,6 +12,7 @@
 #include "sub0canvas/store.hpp"
 #include "test_support.hpp"
 
+#include <cstdint>
 #include <simdjson.h>
 
 #include <algorithm>

@@ -6,6 +6,7 @@
 #include "sub0canvas/blocks.hpp"
 #include "sub0canvas/content_id.hpp"
 #include "sub0canvas/doc_layers.hpp"
+#include <cstdint>
 #include <simdjson.h>
 
 #include <algorithm>
@@ -60,9 +61,7 @@ bool BrowseSession::refresh(std::string_view path)
 
 std::string BrowseSession::textIdOf(std::string_view path, const app::GitEntry& entry) const
 {
-    if (!tip_) return entry.oid;
-    const FileText now = tip_->text(path);
-    return now.presence == Presence::present ? contentId(now.text) : std::string{};
+    return tip_ ? tip_->idOf(path) : entry.oid;
 }
 
 bool BrowseSession::validPath(std::string_view path)
@@ -157,33 +156,52 @@ std::expected<BrowseFile, BrowseError> BrowseSession::file(std::string_view path
     const auto slash = path.rfind('/');
     const auto folder = slash == path.npos ? std::string_view{} : path.substr(0, slash);
     const auto name = slash == path.npos ? path : path.substr(slash + 1);
-    FileText text;
     if (tip_) {
         // Only a listed file is read: the directory also holds ignored ones.
         if (const auto listed = entries(folder)) {
             const auto entry = std::ranges::lower_bound(*listed, name, {}, &app::GitEntry::name);
-            if (entry != listed->end() && entry->name == name && !entry->folder) text = tip_->text(path);
+            if (entry != listed->end() && entry->name == name && !entry->folder) return fileAt(path, entry->oid);
         }
     } else if (const auto* cached = cachedFolder(folder)) {
         const auto& entries = cached->entries;
         const auto entry = std::ranges::lower_bound(entries, name, {}, &app::GitEntry::name);
         if (entry != entries.end() && entry->name == name && !entry->folder) {
             ++oidReads_;
-            text = source_.blob(entry->oid);
+            return committed(path, source_.blobWithin(entry->oid, kMaxFileBytes));
         }
     } else {
         ++pathReads_;
-        auto batch = source_.read({{revision_, std::string(path)}});
-        text = std::move(batch.front());
+        return committed(path, source_.fileWithin({revision_, std::string(path)}, kMaxFileBytes));
     }
-    return outlined(path, std::move(text));
+    return outlined(path, {});
 }
 
 BrowseFile BrowseSession::fileAt(std::string_view path, const std::string& oid)
 {
     ++oidReads_;
-    auto result = outlined(path, tip_ ? tip_->text(path) : source_.blob(oid));
-    if (!tip_ && result.status != BrowseFileStatus::unavailable) result.textId = oid;
+    if (tip_) {
+        const app::FileStat now = tip_->stat(path);
+        if (now.presence == Presence::present && now.size > kMaxFileBytes) {   // said without reading it
+            BrowseFile result;
+            result.path = path;
+            result.bytes = static_cast<std::size_t>(now.size);
+            result.textId = tip_->idOf(path);
+            result.status = BrowseFileStatus::oversized;
+            return result;
+        }
+        return outlined(path, tip_->text(path));
+    }
+    return committed(path, source_.blobWithin(oid, kMaxFileBytes));   // a committed blob's id is its content id: nothing to hash again
+}
+
+BrowseFile BrowseSession::committed(std::string_view path, app::BoundedText read) const
+{
+    if (read.size <= kMaxFileBytes) return outlined(path, std::move(read.file), read.oid);
+    BrowseFile result;   // said without holding it
+    result.path = path;
+    result.bytes = read.size;
+    result.textId = std::move(read.oid);
+    result.status = BrowseFileStatus::oversized;
     return result;
 }
 
@@ -200,13 +218,13 @@ void BrowseSession::readIdentity()
     identity_ = file.presence == Presence::present ? app::parseDocumentConfig(file.text).identity : IdentityPolicy{};
 }
 
-BrowseFile BrowseSession::outlined(std::string_view path, FileText text) const
+BrowseFile BrowseSession::outlined(std::string_view path, FileText text, std::string_view knownId) const
 {
     BrowseFile result;
     result.path = path;
     result.bytes = text.text.size();
     if (text.presence != Presence::present) return result;
-    result.textId = contentId(text.text);
+    result.textId = knownId.empty() ? contentId(text.text) : std::string(knownId);
     if (result.bytes > kMaxFileBytes) {
         result.status = BrowseFileStatus::oversized;
     } else if (text.text.contains('\0') || !simdjson::validate_utf8(text.text)) {
@@ -214,6 +232,8 @@ BrowseFile BrowseSession::outlined(std::string_view path, FileText text) const
     } else {
         result.status = BrowseFileStatus::text;
         result.text = std::move(text.text);
+        // Before the index reads the file: the index's outline then takes the tree these were read from.
+        const auto targets = defaultLanguages().outline(result.path, result.text, OutlineDetail::foldTargets);
         BlockIndex index;
         index.setBirthRevision(kStartRevision);   // one revision, seen on its own: the ids a replay starting here gives
         static_cast<void>(index.setIdentityPolicy(identity_));
@@ -224,7 +244,6 @@ BrowseFile BrowseSession::outlined(std::string_view path, FileText text) const
             result.support = supportName(outliner->support);
         }
         result.blocks.reserve(blocks.size());
-        const auto targets = defaultLanguages().outline(result.path, result.text, OutlineDetail::foldTargets);
         const auto scopes = foldScopes(targets, result.text);
         const auto referenceTo = [&](std::string_view name, int first, int last) {
             return blockReference(result.path, blockTarget(scopes, name, first, last), first, last, revisionOf(result.path));
@@ -253,7 +272,7 @@ BrowseFile BrowseSession::outlined(std::string_view path, FileText text) const
 
 BrowseStats BrowseSession::stats() const
 {
-    return {source_.commands().size() + (tip_ ? tip_->commands() : 0), oidReads_, pathReads_, entriesListed_};
+    return {source_.asked() + (tip_ ? tip_->commands() : 0), oidReads_, pathReads_, entriesListed_};
 }
 
 }  // namespace sub0canvas::io

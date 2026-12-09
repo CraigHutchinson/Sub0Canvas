@@ -55,6 +55,9 @@ its cut. `ScopedLayerProjection` is unchanged. JavaScript: `pinnedProvider(provi
 Additive: `presence.hpp` (`PresenceTable`), `liveClaims`, `kPresenceKind` and `isEphemeral`. **Behaviour change:** `Store::append` and `merge` drop an
 ephemeral event (`presence@1`) without counting it.
 
+**Breaking, the viewer's repository source:** `peers()` answers `{peers, problem}` (it answered the array), `problem` being why the review log's claims
+could not be read.
+
 ## Sessions: pins name texts
 
 `Pin` is now `{texts: path -> {textId, revision}}`: `base`, `overrides`, `sealed` and `revisionOf` are gone (`revisionAtPin`, `pin.texts`). `Position`
@@ -116,13 +119,36 @@ v0.5.0 is a breaking tag for Sub0Squad. This is what changed since v0.4.0; Sub0S
   * `SnapshotSpec::textsById` (by id is the only form; `textsCarried` still says which texts earlier snapshots of the document carried), the `sub0canvas snapshot --texts` option, and the mock squad's `textsById` policy.
   * The hidden "issues" `layerMeta` default: a caller that wants the issues layer described sets `spec.layerMeta["issues"] = issuesLayerMeta()` (new, public); without it no `layerMeta` is written for the layer.
   * New: `revisionFileName(path, revision)`, `<path>.r<N>` with `%` as `%25` and `/` as `%2F`; Sub0Squad's `persistCanvas`, the restore in its `fork.cpp` and its portal's `revPath` replace their `/` to `_` mapping with it (the `_` names collided: `src/a_b.cpp` and `src_a/b.cpp`).
-  * `splitLines(const std::string&)` in view.hpp (a private helper now; the library's own copy is `scan::splitLines`, lib/src/scan.hpp).
+  * `splitLines(const std::string&)` in view.hpp (a private helper now; the library's own copy is `scan::splitLines`, lib/internal/scan.hpp).
   * The viewer's `src/model.js` no longer exports `resolveAnchor`, `blockText`, `jaccard` or `CARRIES`.
   * CMake options `SUB0CANVAS_BUILD_APP` (the command line builds when this is the top-level project), `SUB0CANVAS_PERF_GATE` (use Sub0Perf's `-DSUB0PERF_GIT_HOOKS=OFF`) and
     `SUB0CANVAS_BUILD_CONSUMER_TESTS` (`test_consumer_mock_squad` is always registered when `SUB0CANVAS_BUILD_TESTING` is on; label `full`).
   * The viewer's `itemKey` no longer matches an item without an `id` by kind and title.
   * `briefJson(delta, budget)` (view.hpp): `renderDelta` with `DeltaForm::brief` gives the same body.
   * `BlockIndex::setAnalysisCacheLimit` and `BlockIndexStats::analysisHits`: the opt-in analysis cache had no caller. A cache shared across clones is a later design (SCALE.md, A19).
+
+## Next release: edit and search performance (2026-12-09)
+
+* Additive: `IdentityPolicy::docCommentsOutside` (a set of languages; the config's `identity.<language>.docComments: "outside"`), `OutlinerReconciliation::docCommentsTo`, and `identityDocComments` in the snapshot's `index` and its reconciliations. `IdentityPolicy::empty()` now also needs that set empty, and the struct's fields are positional: add by name. A language not named keeps its comments inside its spans.
+
+* Additive: `app::DocumentConfig::contentLanguages` (`"off"` or `"extensionless"`), read from `snapshot.contentLanguages` in `.sub0canvas/config.json`; a snapshot under `extensionless` also reads files whose name has no extension. Off by default.
+
+* **Behaviour, breaking for stored spans:** a block's `first` now includes the comment lines directly above its declaration (S73, owner 2026-12-09). Ids, signatures
+  and bodies do not move. A change to such a comment is now an edit of its block (an `edited` event), where it was none. Recorded layers that hold spans differ
+  from a fresh run on the same text, so regenerate them (`mock_squad <scenarios> <mock> --update`), as Canvas's own did.
+
+* Additive: `BlockIndex::update(std::span<const FileUpdate>)` takes one change of several files and orders them so a moved block keeps its id. Use it
+  instead of ordering single updates.
+* `SnapshotSpec::hunkCounts` is a `HunkCounts {total, outside, unshown}`, not a pair; `mapHunks` can be given the blocks that show spans. A turn's
+  `diffHunks` gains `unshown`.
+* Behaviour: changed lines are found for paths git quotes and whatever the user's diff settings; a merge chain of any length resolves; a provider with
+  neither `changes` nor `live` is asked again, ever less often, until it has answered once.
+* `planEdit` takes `Canvas&`: it tries a carried change on the canvas and leaves it as it was, where it used to copy the canvas. A caller holding a const
+  canvas must copy it itself.
+* `Canvas::replaceText` takes its text by value as `std::string`, so a caller that is done with it moves it in. Source compatible.
+* `app::DocumentEditor` keeps what it has read and is move-only: keep one for a repository and it reads only what is new of the log. `EditAnswer` gains
+  `head`, the commit the working tree was on.
+* Behaviour: the block index splits tokens on ASCII letters, digits and `_`, whatever the process's locale.
 
 ## Next release breaking: the module split (2026-11-30)
 
@@ -158,6 +184,13 @@ No function, type or behaviour is removed, and output is byte for byte the same.
   block and end with `=== END FILE ===`; several files, or protocol lines inside a file, need `UNTIL <token>` or `BYTES <n>`. A malformed reply is refused
   before any write, partial mode included, and `SEARCH` is no longer read inside a `FILE` body. A consumer's prompts must teach these forms.
 * **Behaviour: claims.** Region and block claims exclude each other by source nesting; bind a region claim with `bindClaimRegions` before taking it.
+
+## Next release: a concurrent server and shared parsing (2026-12-08)
+
+* Additive: `serve --workers N` and `serve_loop.hpp` (`serveLoop`) answer requests beside a slow one, [each tagged with its number](QUERY.md#order-of-answers).
+  Without it nothing changes. `ServeHost::laneOf` says what a request must not run beside, and `handle` may be called from several threads on those terms.
+* Behaviour: tree-sitter parsers are pooled and the last parsed texts are shared by every thread; neither is per thread any longer.
+* Breaking for a caller of `app::GitSource::commands()`: nothing is recorded until `keepCommands()`. `asked()` counts what was asked either way.
 
 ## Next release: C and C++ outlined by tree-sitter (2026-12-07)
 
@@ -289,3 +322,25 @@ No function, type or behaviour is removed, and output is byte for byte the same.
 * `endsInsideBlock(text)` is `endsInsideBlock(path, text)`, which is false for Python.
 * `matchingFoldRegions` is removed: use `symbolTargets(outline, path, symbol)`, over the outline of `defaultLanguages().outline(path, text,
   OutlineDetail::foldTargets)`, nested in its marker regions with `nestInMarkerRegions` to match the addresses a view prints.
+
+## Next release breaking: presence reader and edit line endings (2026-12-08)
+
+* `app/review_host.hpp`: `liveClaimsOf` is gone. Keep a `ClaimReader` and ask it; it replays only what the review log gained since.
+* `Canvas::apply`: a line an edit adds takes the ending of the file's text at that place, so a CRLF file stays CRLF. It used to get LF.
+
+## Next release: stream guards that keep their place (2026-12-08)
+
+`RunawayGuard` and `EditOverrunGuard` (`turn_control.hpp`) take each streamed piece once and answer what `detectRunaway` and `detectEditOverrun` answer for
+everything taken. A caller that runs those functions on the growing reply pays the square of its length; the functions stay, for a whole reply.
+
+## Next release breaking: git is started without a shell (2026-12-08)
+
+* `app/git_source.hpp`: `runGit` takes the arguments as a list and the input as bytes, not a command string and a file. `pathspecArgs` returns a list.
+  `shellSafe` is gone; `revisionName` says whether git can be given a revision. `app/temp_file.hpp` is gone.
+* `app/cli_util.hpp`: `requireSafe` is now `requireValue` and `requireRevision`. `app/worktree_tip.hpp`: `worktreeChanges` takes the pathspec as a list.
+* Behaviour: names and revisions holding `$`, quotes, `;`, `&` and the like are no longer refused. A revision starting with `-` is.
+* `GitSource::commands()` joins arguments with spaces, without quotes.
+* `app/process.hpp` is gone: git is started with Sub0Platform's runner, whose ref is now `main` (a consumer that pins its own Sub0Platform needs that one).
+* A `GitSource` keeps a `git cat-file --batch` running from its second question, until it has gone 2 s unused or is 10 s old, with a thread that ends it. `GitSource::commands()` records its questions as
+  `cat-file --batch`, `reader folder ...` and `reader commit ...`, where it showed `ls-tree` and `rev-parse`.
+

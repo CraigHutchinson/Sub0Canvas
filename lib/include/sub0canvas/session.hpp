@@ -13,6 +13,7 @@
 
 #include "sub0canvas/view.hpp"
 
+#include <cstdint>
 #include <expected>
 #include <map>
 #include <memory>

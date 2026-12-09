@@ -1,6 +1,7 @@
 // The standard-input transport of the server (serve_host.hpp): one request per line, one response per line, until the input ends.
-#include "serve_host.hpp"
+#include "serve_loop.hpp"
 
+#include <charconv>
 #include <iostream>
 #include <string>
 
@@ -9,9 +10,10 @@ namespace sub0canvas::app {
 int serveCommand(int argc, char** argv)
 {
     io::ServeOptions options;
+    unsigned workers = 0;
     const auto usage = [] {
         std::cerr << "usage: sub0canvas serve [--repo NAME=DIR]... [--as person/<name>|agent/<name> [--doc NAME]] [--archive DIR]\n"
-                     "                        [--views DIR [--vouched yes]]\n"
+                     "                        [--views DIR [--vouched yes]] [--workers N]\n"
                      "                        [--live ROOT [--source-scope SCOPE] [--feeds DIR]]\n";
         return 2;
     };
@@ -37,6 +39,9 @@ int serveCommand(int argc, char** argv)
             if (!once(options.views)) return usage();
         } else if (flag == "--vouched" && value == "yes") {
             options.actorsVouched = true;
+        } else if (flag == "--workers" && workers == 0) {
+            const auto [end, failed] = std::from_chars(value.data(), value.data() + value.size(), workers);
+            if (failed != std::errc{} || end != value.data() + value.size() || workers == 0 || workers > 16) return usage();
         } else if (flag == "--archive") {
             if (!once(options.archive)) return usage();
         } else if (flag == "--live") {
@@ -50,7 +55,7 @@ int serveCommand(int argc, char** argv)
     const auto& live = options.live;
     if (live.root.empty() && (!live.feeds.empty() || !live.sourceScope.empty())) return usage();
     io::ServeHost host(std::move(options));
-    for (std::string line; std::getline(std::cin, line);) std::cout << host.handle(line) << '\n' << std::flush;
+    io::serveLoop(std::cin, std::cout, host, workers);
     return 0;
 }
 

@@ -257,17 +257,53 @@ void strayDirectives(const Tree& tree, std::string_view text, std::vector<std::p
     });
 }
 
-/// `class EXPORT_API Widget {` reads as a function `Widget` returning `class EXPORT_API`, and its members are lost. A valid definition's declarator
-/// declares a function, so a bare identifier there marks the class keyword's name as a macro. The byte ranges of those names.
-void classMacros(const Tree& tree, std::vector<std::pair<std::uint32_t, std::uint32_t>>& macros)
+/// What a node is to the walks over a whole tree, which ask it of every node. Looked up by its symbol: comparing names cost more than the walk.
+enum class Syntax : std::uint8_t { other, functionDefinition, declaration, lambda, accessSpecifier, scope };
+
+std::vector<Syntax> syntaxTable(const TSLanguage* language)
 {
-    walk(tree, [&](TSNode node) {
-        if (kindOf(node) != "function_definition" || kindOf(field(node, "declarator")) != "identifier") return;
-        const auto type = field(node, "type");
-        if (scopeKind(kindOf(type)).empty() || !ts_node_is_null(field(type, "body"))) return;
-        const auto macro = field(type, "name");
-        if (kindOf(macro) == "type_identifier") macros.emplace_back(ts_node_start_byte(macro), ts_node_end_byte(macro));
-    });
+    std::vector<Syntax> table(ts_language_symbol_count(language), Syntax::other);
+    for (std::size_t i = 0; i < table.size(); ++i) {
+        if (ts_language_symbol_type(language, static_cast<TSSymbol>(i)) != TSSymbolTypeRegular) continue;
+        const std::string_view name = ts_language_symbol_name(language, static_cast<TSSymbol>(i));
+        if (name == "function_definition") table[i] = Syntax::functionDefinition;
+        else if (name == "declaration" || name == "field_declaration") table[i] = Syntax::declaration;
+        else if (name == "lambda_expression") table[i] = Syntax::lambda;
+        else if (name == "access_specifier") table[i] = Syntax::accessSpecifier;
+        else if (!scopeKind(name).empty()) table[i] = Syntax::scope;
+    }
+    return table;
+}
+
+/// What each node of `tree`, a C or C++ one, is.
+class Classified
+{
+public:
+    explicit Classified(const Tree& tree) : table_(of(ts_tree_language(tree.get()))) {}
+    [[nodiscard]] Syntax operator()(TSNode node) const
+    {
+        const std::size_t symbol = ts_node_symbol(node);   // an error's is past every table
+        return symbol < table_.size() ? table_[symbol] : Syntax::other;
+    }
+
+private:
+    static const std::vector<Syntax>& of(const TSLanguage* language)
+    {
+        static const std::vector<Syntax> c = syntaxTable(tree_sitter_c()), cpp = syntaxTable(tree_sitter_cpp());
+        return language == tree_sitter_c() ? c : cpp;
+    }
+    const std::vector<Syntax>& table_;
+};
+
+/// `class EXPORT_API Widget {` reads as a function `Widget` returning `class EXPORT_API`, and its members are lost. A valid definition's declarator
+/// declares a function, so a bare identifier there marks the class keyword's name as a macro: its byte range, from the `function_definition` given.
+void classMacro(TSNode node, std::vector<std::pair<std::uint32_t, std::uint32_t>>& macros)
+{
+    if (kindOf(field(node, "declarator")) != "identifier") return;
+    const auto type = field(node, "type");
+    if (scopeKind(kindOf(type)).empty() || !ts_node_is_null(field(type, "body"))) return;
+    const auto macro = field(type, "name");
+    if (kindOf(macro) == "type_identifier") macros.emplace_back(ts_node_start_byte(macro), ts_node_end_byte(macro));
 }
 
 constexpr int kPreprocessRounds = 4;   ///< a class inside a misread class is found only once its owner reads correctly
@@ -275,101 +311,110 @@ constexpr int kPreprocessRounds = 4;   ///< a class inside a misread class is fo
 void projectC(TSParser* parser, const Tree& parsed, std::string_view original, OutlineDetail detail, Outline& out)
 {
     // The grammar has no preprocessor: overwrite class macros and stray directives with spaces, which keeps every line and byte offset, and parse
-    // again. Names come from the blanked text, signatures from the original lines.
+    // again. Names come from the blanked text, signatures from the original lines. Class macros are looked for while projecting, since a file seldom has
+    // one: a round that finds any is thrown away.
     const Tree* read = &parsed;
     std::string blanked;
     Tree reparsed;
-    for (int round = 0; round < kPreprocessRounds; ++round) {
-        std::vector<std::pair<std::uint32_t, std::uint32_t>> ranges;
-        classMacros(*read, ranges);
-        if (damaged(*read)) strayDirectives(*read, blanked.empty() ? original : std::string_view(blanked), ranges);
+    const auto lines = scan::splitViews(original);
+    const bool targets = detail == OutlineDetail::foldTargets;
+    std::vector<OutlineNode> extras;
+    for (int round = 0;; ++round) {
+        const Tree& tree = *read;
+        if (!tree) break;
+        const std::string_view text = blanked.empty() ? original : std::string_view(blanked);
+        const bool parseHasErrors = damaged(tree);
+        const bool preprocess = round < kPreprocessRounds;
+        std::vector<std::pair<std::uint32_t, std::uint32_t>> ranges;   // what to blank before reading again
+        if (preprocess && parseHasErrors) strayDirectives(tree, text, ranges);
+        out.nodes.clear();
+        out.partial = false;
+        extras.clear();
+        if (targets) sub0canvas::detail::leadingTargets(extras, lines, sub0canvas::detail::kCFamilyLeading);
+
+        std::vector<OutlineNode*> functions;
+        walk(tree, [&, syntax = Classified(tree)](TSNode node) {
+            const Syntax what = syntax(node);
+            if (preprocess && what == Syntax::functionDefinition) classMacro(node, ranges);
+            if (!ranges.empty()) return;   // this round is thrown away
+            if (parseHasErrors && !out.partial)
+                out.partial = (ts_node_is_error(node) || ts_node_is_missing(node)) && structural(node, text);
+            if (what == Syntax::other) return;
+            const auto syntaxKind = kindOf(node);
+            const bool declaration = syntaxKind == "declaration" || syntaxKind == "field_declaration";
+            const auto declarator = declaration || syntaxKind == "function_definition" ? field(node, "declarator") : TSNode{};
+            const auto initializer = kindOf(declarator) == "init_declarator" ? field(declarator, "value") : TSNode{};
+            // An assigned lambda is an identity block, named by what holds it.
+            const bool lambda = declaration && kindOf(initializer) == "lambda_expression";
+            const bool anonymousLambda = targets && syntaxKind == "lambda_expression" && kindOf(ts_node_parent(node)) == "expression_statement";
+            const bool function = syntaxKind == "function_definition" || lambda || anonymousLambda;
+            const auto container = targets ? scopeKind(syntaxKind) : std::string_view{};
+            const bool access = syntaxKind == "access_specifier" && kindOf(ts_node_parent(node)) == "field_declaration_list";   // not a base clause's
+            if (!function && (!targets || (container.empty() && !access && !declaration))) return;
+            const auto first = lineOf(ts_node_start_point(node));
+            while (!functions.empty() && first > functions.back()->last) functions.pop_back();
+            const auto* enclosing = functions.empty() ? nullptr : functions.back();
+            if (enclosing != nullptr && ((!lambda && !anonymousLambda) || first <= enclosing->nameLine)) return;
+            if (parseHasErrors && syntaxKind == "function_definition" && initializerFragment(node, text)) return;
+            auto body = field(lambda ? initializer : node, "body");
+            if (function && ts_node_is_null(body) && ts_node_named_child_count(node) != 0)
+                body = ts_node_named_child(node, ts_node_named_child_count(node) - 1);
+            auto finalBody = body;
+            if (kindOf(body) == "try_statement") {
+                const auto handler = ts_node_named_child(body, ts_node_named_child_count(body) - 1);
+                finalBody = kindOf(handler) == "catch_clause" ? field(handler, "body") : TSNode{};
+                body = field(body, "body");
+            }
+            const bool delimited = function || !container.empty();
+            if (delimited && (!properCloser(body) || !properCloser(finalBody))) return;
+
+            auto nameNode = node;
+            if ((function && !anonymousLambda) || declaration) nameNode = declaredName(declarator);
+            else if (!access && !anonymousLambda) nameNode = field(node, "name");
+            const std::string macro = macroCall(node, nameNode, text);
+            const std::string name = anonymousLambda ? std::string()
+                                     : !macro.empty()   ? macro
+                                     : container.empty() ? declaredPath(nameNode, text)
+                                                         : std::string(scopeText(nameNode, text));
+            if (!anonymousLambda && (name.empty() || ts_node_has_error(nameNode))) return;
+            auto leafNode = nameNode;
+            while (kindOf(leafNode) == "qualified_identifier") leafNode = field(leafNode, "name");
+            const std::string leaf = anonymousLambda ? std::string()
+                                     : !macro.empty()   ? macro
+                                     : container.empty() ? leafText(leafNode, text)
+                                                         : std::string(scopeText(leafNode, text));
+            if (!anonymousLambda && leaf.empty()) return;
+
+            auto header = node;
+            while (kindOf(ts_node_parent(header)) == "template_declaration")
+                header = ts_node_parent(header);
+            const auto nameLine = lineOf(ts_node_start_point(nameNode));
+            const auto last = access ? std::max(first, accessEnd(node)) : lineOf(ts_node_end_point(node));
+            if (enclosing != nullptr && last >= enclosing->last) return;
+            const auto closer = delimited ? lineOf(ts_node_end_point(finalBody)) : 0;
+            const auto bodyStart = function ? lineOf(ts_node_start_point(body)) : 0;
+            const auto kind = function ? "function" : access ? "access" : declaration ? "declaration" : container;
+            std::string qualified;
+            if (!anonymousLambda)
+                qualified = enclosing == nullptr ? qualifiedName(node, name, text) : enclosing->qualifiedName + "::" + name;
+            OutlineNode result{.kind = std::string(kind), .name = leaf, .qualifiedName = std::move(qualified),
+                               .first = withDocComments(header, lineOf(ts_node_start_point(header)), lines), .last = last, .nameLine = nameLine,
+                               .bodyFrom = function ? std::min(bodyStart + 1, closer) : 0, .bodyTo = function ? closer : 0,
+                               .signature = scan::signatureOf(lines[static_cast<std::size_t>(nameLine - 1)]), .children = {}, .closer = closer};
+            if (function && !anonymousLambda) {
+                auto& siblings = functions.empty() ? out.nodes : functions.back()->children;
+                siblings.push_back(std::move(result));
+                functions.push_back(&siblings.back());
+            } else {
+                extras.push_back(std::move(result));
+            }
+        });
         if (ranges.empty()) break;
         if (blanked.empty()) blanked.assign(original);
         for (const auto& [from, to] : ranges) blanked.replace(from, to - from, to - from, ' ');
         reparsed = parse(parser, blanked);
         read = &reparsed;
     }
-    const Tree& tree = *read;
-    const std::string_view text = blanked.empty() ? original : std::string_view(blanked);
-    const bool parseHasErrors = damaged(tree);
-    const auto lines = scan::splitViews(original);
-    const bool targets = detail == OutlineDetail::foldTargets;
-    std::vector<OutlineNode> extras;
-    if (targets) sub0canvas::detail::leadingTargets(extras, lines, sub0canvas::detail::kCFamilyLeading);
-
-    std::vector<OutlineNode*> functions;
-    walk(tree, [&](TSNode node) {
-        if (parseHasErrors && !out.partial)
-            out.partial = (ts_node_is_error(node) || ts_node_is_missing(node)) && structural(node, text);
-        const auto syntaxKind = kindOf(node);
-        const bool declaration = syntaxKind == "declaration" || syntaxKind == "field_declaration";
-        const auto declarator = declaration || syntaxKind == "function_definition" ? field(node, "declarator") : TSNode{};
-        const auto initializer = kindOf(declarator) == "init_declarator" ? field(declarator, "value") : TSNode{};
-        // An assigned lambda is an identity block, named by what holds it.
-        const bool lambda = declaration && kindOf(initializer) == "lambda_expression";
-        const bool anonymousLambda = targets && syntaxKind == "lambda_expression" && kindOf(ts_node_parent(node)) == "expression_statement";
-        const bool function = syntaxKind == "function_definition" || lambda || anonymousLambda;
-        const auto container = targets ? scopeKind(syntaxKind) : std::string_view{};
-        const bool access = syntaxKind == "access_specifier" && kindOf(ts_node_parent(node)) == "field_declaration_list";   // not a base clause's
-        if (!function && (!targets || (container.empty() && !access && !declaration))) return;
-        const auto first = lineOf(ts_node_start_point(node));
-        while (!functions.empty() && first > functions.back()->last) functions.pop_back();
-        const auto* enclosing = functions.empty() ? nullptr : functions.back();
-        if (enclosing != nullptr && ((!lambda && !anonymousLambda) || first <= enclosing->nameLine)) return;
-        if (parseHasErrors && syntaxKind == "function_definition" && initializerFragment(node, text)) return;
-        auto body = field(lambda ? initializer : node, "body");
-        if (function && ts_node_is_null(body) && ts_node_named_child_count(node) != 0)
-            body = ts_node_named_child(node, ts_node_named_child_count(node) - 1);
-        auto finalBody = body;
-        if (kindOf(body) == "try_statement") {
-            const auto handler = ts_node_named_child(body, ts_node_named_child_count(body) - 1);
-            finalBody = kindOf(handler) == "catch_clause" ? field(handler, "body") : TSNode{};
-            body = field(body, "body");
-        }
-        const bool delimited = function || !container.empty();
-        if (delimited && (!properCloser(body) || !properCloser(finalBody))) return;
-
-        auto nameNode = node;
-        if ((function && !anonymousLambda) || declaration) nameNode = declaredName(declarator);
-        else if (!access && !anonymousLambda) nameNode = field(node, "name");
-        const std::string macro = macroCall(node, nameNode, text);
-        const std::string name = anonymousLambda ? std::string()
-                                 : !macro.empty()   ? macro
-                                 : container.empty() ? declaredPath(nameNode, text)
-                                                     : std::string(scopeText(nameNode, text));
-        if (!anonymousLambda && (name.empty() || ts_node_has_error(nameNode))) return;
-        auto leafNode = nameNode;
-        while (kindOf(leafNode) == "qualified_identifier") leafNode = field(leafNode, "name");
-        const std::string leaf = anonymousLambda ? std::string()
-                                 : !macro.empty()   ? macro
-                                 : container.empty() ? leafText(leafNode, text)
-                                                     : std::string(scopeText(leafNode, text));
-        if (!anonymousLambda && leaf.empty()) return;
-
-        auto header = node;
-        while (kindOf(ts_node_parent(header)) == "template_declaration")
-            header = ts_node_parent(header);
-        const auto nameLine = lineOf(ts_node_start_point(nameNode));
-        const auto last = access ? std::max(first, accessEnd(node)) : lineOf(ts_node_end_point(node));
-        if (enclosing != nullptr && last >= enclosing->last) return;
-        const auto closer = delimited ? lineOf(ts_node_end_point(finalBody)) : 0;
-        const auto bodyStart = function ? lineOf(ts_node_start_point(body)) : 0;
-        const auto kind = function ? "function" : access ? "access" : declaration ? "declaration" : container;
-        std::string qualified;
-        if (!anonymousLambda)
-            qualified = enclosing == nullptr ? qualifiedName(node, name, text) : enclosing->qualifiedName + "::" + name;
-        OutlineNode result{.kind = std::string(kind), .name = leaf, .qualifiedName = std::move(qualified),
-                           .first = lineOf(ts_node_start_point(header)), .last = last, .nameLine = nameLine,
-                           .bodyFrom = function ? std::min(bodyStart + 1, closer) : 0, .bodyTo = function ? closer : 0,
-                           .signature = scan::signatureOf(lines[static_cast<std::size_t>(nameLine - 1)]), .children = {}, .closer = closer};
-        if (function && !anonymousLambda) {
-            auto& siblings = functions.empty() ? out.nodes : functions.back()->children;
-            siblings.push_back(std::move(result));
-            functions.push_back(&siblings.back());
-        } else {
-            extras.push_back(std::move(result));
-        }
-    });
     if (targets && sub0canvas::detail::mergeOutlineTargets(out, std::move(extras))) out.partial = true;
 }
 

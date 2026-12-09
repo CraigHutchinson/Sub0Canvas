@@ -6,9 +6,11 @@
 /// outline.hpp), never a caller's reason to change what a block is (R-BLK-11, R-BLK-12).
 
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <span>
 #include <map>
+#include <set>
 #include <expected>
 #include <utility>
 #include <string>
@@ -74,8 +76,8 @@ struct Outline
     bool markerPartial = false;          ///< source region markers are incomplete or inconsistent
     OutlineSupport support = OutlineSupport::none;   ///< set by `Languages` from the providers that served the file; the weakest of them
     std::vector<EmbeddedRegion> embedded{};   ///< the stretches written in other languages
-    /// The lines (first and last of each stretch) that begin inside a string or comment, where a marker is only text. Listed only for a text that holds
-    /// the word `region`.
+    /// The lines (first and last of each stretch) that begin inside a string or comment, where a marker is only text. Listed only for a text with a line
+    /// that writes a region marker.
     std::vector<std::pair<int, int>> quoted{};
 };
 
@@ -115,7 +117,10 @@ struct IdentityPolicy
     /// How deep a language's identities go, at least 1; a language not here has no limit. A block's level is one more than the blocks around it whose
     /// kinds its provider offers, carried or not, so the choice of kinds does not move it.
     std::map<std::string, std::uint32_t, std::less<>> depth{};
-    [[nodiscard]] bool empty() const { return kinds.empty() && depth.empty(); }
+    /// The languages whose blocks leave the comment lines above a declaration out of their span (spec S73, `docComments: "outside"`); a language not here keeps
+    /// them inside, where they fold, move and edit with the declaration.
+    std::set<std::string, std::less<>> docCommentsOutside{};
+    [[nodiscard]] bool empty() const { return kinds.empty() && depth.empty() && docCommentsOutside.empty(); }
     bool operator==(const IdentityPolicy&) const = default;
 };
 

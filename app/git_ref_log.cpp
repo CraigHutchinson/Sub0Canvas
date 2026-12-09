@@ -2,14 +2,16 @@
 
 #include "event_log_codec.hpp"
 #include "git_source.hpp"
-#include "temp_file.hpp"
 
 #include "json_util.hpp"
 
+#include <cstdint>
 #include <sub0canvas/git_plumbing.hpp>
+#include <sub0platform/file.hpp>
 
 #include <algorithm>
 #include <array>
+#include <filesystem>
 #include <format>
 #include <optional>
 
@@ -20,8 +22,7 @@ namespace {
 constexpr std::string_view kFormat = "fabric-ref-1", kShape = "canvas-event-1", kOrder = "lamport";
 
 /// The fixed tool identity of every commit (the commits may be published, so never a person's name or address).
-const GitEnvironment kIdentity{{"GIT_AUTHOR_NAME", "sub0fabric"}, {"GIT_AUTHOR_EMAIL", "tool@sub0fabric.invalid"},
-                               {"GIT_COMMITTER_NAME", "sub0fabric"}, {"GIT_COMMITTER_EMAIL", "tool@sub0fabric.invalid"}};
+constexpr std::string_view kIdentity = "sub0fabric <tool@sub0fabric.invalid>";
 
 std::vector<std::string_view> lines(std::string_view text)
 {
@@ -100,15 +101,46 @@ std::expected<std::vector<std::string>, std::string> catFiles(const std::string&
     return out;
 }
 
-/// `git <args>` with `input` on its standard input; the one object id it prints.
-std::expected<std::string, std::string> writeObject(const std::string& repo, const std::string& args, std::string_view input, const GitEnvironment& env = {})
+/// Removes the reports `git fast-import` left of streams on `branch`: it writes one into the git directory whenever it refuses its input.
+void removeCrashReports(const std::string& repo, std::string_view branch)
 {
-    const TempFile file(input);
-    if (!file.ok()) return std::unexpected("cannot write a temporary file");
-    const auto out = runGit(repo, args, file.path(), env);
-    if (!out) return std::unexpected(std::format("git {} failed", args));
+    const auto dir = runGit(repo, {"rev-parse", "--absolute-git-dir"});
+    if (!dir || lines(*dir).size() != 1) return;
+    std::error_code error;
+    const std::string_view at = lines(*dir).front();
+    for (const auto& entry : std::filesystem::directory_iterator(std::filesystem::path(std::u8string(at.begin(), at.end())), error)) {
+        if (!entry.path().filename().u8string().starts_with(u8"fast_import_crash_")) continue;
+        const auto report = sub0platform::readFile(entry.path());
+        if (report && report->find(branch) != std::string::npos) std::filesystem::remove(entry.path(), error);
+    }
+}
+
+/// One commit of `files` (path to content) and `blobs` (under `bodies/`) on `parent` (empty: a root), written by one `git fast-import`; its id. No ref
+/// moves: the stream resets the branch it builds on, so the caller moves the ref itself. A blob the repository does not hold refuses it, and the report
+/// git then leaves in its directory is removed.
+std::expected<std::string, std::string> writeCommit(const std::string& repo, const std::string& parent,
+                                                    const std::array<std::pair<std::string_view, std::string_view>, 2>& files,
+                                                    const std::set<std::string>& blobs)
+{
+    constexpr std::string_view kScratch = "refs/sub0canvas-scratch/batch", kMessage = "log batch\n";
+    std::string stream = std::format("commit {}\nmark :1\ncommitter {} now\ndata {}\n{}", kScratch, kIdentity, kMessage.size(), kMessage);
+    if (!parent.empty()) stream += std::format("from {}\n", parent);
+    stream += "deleteall\n";
+    for (const std::string& id : blobs) stream += std::format("M 100644 {0} bodies/{0}\n", id);
+    for (const auto& [path, content] : files) {
+        stream += std::format("M 100644 inline {}\ndata {}\n", path, content.size());
+        stream += content;
+        stream += '\n';
+    }
+    stream += std::format("\nget-mark :1\nreset {}\n\n", kScratch);
+    // Loose objects, as git's own commands leave them, whatever the repository is configured to keep as a pack.
+    const auto out = runGit(repo, {"-c", "fastimport.unpackLimit=100", "fast-import", "--quiet", "--date-format=now"}, stream);
+    if (!out) {
+        removeCrashReports(repo, kScratch);
+        return std::unexpected("refused: the batch could not be written (a body it names may not be held)");
+    }
     const auto got = lines(*out);
-    if (got.size() != 1 || !isOid(got.front())) return std::unexpected(std::format("git {} printed no object id", args));
+    if (got.size() != 1 || !isOid(got.front())) return std::unexpected("git fast-import printed no commit id");
     return std::string{got.front()};
 }
 
@@ -153,6 +185,8 @@ std::expected<RefTips, std::string> tipsUnder(std::string_view listing, const st
         if (!ref.starts_with(prefix + "/")) continue;
         const std::string_view below = ref.substr(prefix.size() + 1);
         if (std::ranges::count(below, '/') != 1) continue;   // a stream is at exactly <namespace>/<writer>
+        // `rev-list` of anything but a commit succeeds and lists nothing: a damaged stream would read as one that holds nothing.
+        if (line.substr(space + 1, tab - space - 1) != "commit") return std::unexpected(std::format("damaged: {}: it does not name a commit", ref));
         tips.emplace(std::string{ref}, std::string{line.substr(0, space)});
     }
     return tips;
@@ -164,14 +198,14 @@ std::string GitRefLog::refOf(const WriterId& writer) const { return prefix_ + "/
 
 std::expected<RefTips, std::string> GitRefLog::tips() const
 {
-    const auto out = runGit(repo_, "for-each-ref \"" + prefix_ + "/\"");
+    const auto out = runGit(repo_, {"for-each-ref", prefix_ + "/"});
     if (!out) return std::unexpected("git for-each-ref failed: is this a git repository?");
     return tipsUnder(*out, prefix_);
 }
 
 std::expected<std::pair<RefTips, RefTips>, std::string> GitRefLog::tipsWith(const GitRefLog& other) const
 {
-    const auto out = runGit(repo_, "for-each-ref \"" + prefix_ + "/\" \"" + other.prefix_ + "/\"");
+    const auto out = runGit(repo_, {"for-each-ref", prefix_ + "/", other.prefix_ + "/"});
     if (!out) return std::unexpected("git for-each-ref failed: is this a git repository?");
     auto mine = tipsUnder(*out, prefix_);
     if (!mine) return std::unexpected(mine.error());
@@ -195,7 +229,10 @@ std::expected<void, std::string> GitRefLog::append(const WriterId& writer, std::
     if (!now) return std::unexpected(now.error());
     std::string parent;
     std::uint64_t first = 0;
-    if (const auto it = now->find(ref); it != now->end()) {
+    if (const auto it = now->find(ref); it != now->end() && it->second == appended_.commit && appended_.ref == ref) {
+        parent = it->second;   // as this left it, and a commit never changes
+        first = appended_.records;
+    } else if (it != now->end()) {
         parent = it->second;
         const auto held = catFiles(repo_, {parent + ":segment.json", parent + ":records.ndjson"});
         if (!held) return std::unexpected(held.error());
@@ -212,33 +249,18 @@ std::expected<void, std::string> GitRefLog::append(const WriterId& writer, std::
     if (!meta_.empty()) w.kvRaw("meta", meta_);
     w.endObject();
 
-    const auto recordsBlob = writeObject(repo_, "hash-object -w --stdin --no-filters", records);
-    if (!recordsBlob) return std::unexpected(recordsBlob.error());
-    const auto headerBlob = writeObject(repo_, "hash-object -w --stdin --no-filters", w.take());
-    if (!headerBlob) return std::unexpected(headerBlob.error());
-    std::string entries;
-    if (!blobs.empty()) {
-        for (const std::string& id : blobs) {
-            if (!isOid(id)) return std::unexpected("refused: a body is not an object id");
-            entries += std::format("100644 blob {0}\t{0}\n", id);
-        }
-        const auto bodies = writeObject(repo_, "mktree", entries);   // refuses an object the repository does not hold
-        if (!bodies) return std::unexpected("refused: a body of this batch is not held");
-        entries = std::format("040000 tree {}\tbodies\n", *bodies);
-    }
-    const auto tree = writeObject(repo_, "mktree",
-                                  entries + std::format("100644 blob {}\trecords.ndjson\n100644 blob {}\tsegment.json\n", *recordsBlob, *headerBlob));
-    if (!tree) return std::unexpected(tree.error());
-    std::string commitArgs = "commit-tree " + *tree + " -m \"log batch\"";
-    if (!parent.empty()) commitArgs += " -p " + parent;
-    const auto commit = writeObject(repo_, commitArgs, "", kIdentity);
+    for (const std::string& id : blobs)
+        if (!isOid(id)) return std::unexpected("refused: a body is not an object id");
+    const std::string header = w.take();
+    const auto commit = writeCommit(repo_, parent, {{{"records.ndjson", records}, {"segment.json", header}}}, blobs);
     if (!commit) return std::unexpected(commit.error());
 
     if (beforeSwap_) beforeSwap_();
     // Compare-and-swap: the ref must still be where it was read (all zeros: it must not exist).
     const std::string expected = parent.empty() ? std::string(commit->size(), '0') : parent;
-    if (!runGit(repo_, "update-ref \"" + ref + "\" " + *commit + " " + expected))
+    if (!runGit(repo_, {"update-ref", ref, *commit, expected}))
         return std::unexpected(std::format("refused: {} moved while this batch was written: read again and retry", ref));
+    appended_ = {ref, parent, *commit, first + batch.size()};
     return {};
 }
 
@@ -248,7 +270,7 @@ std::expected<std::vector<StreamRecord>, std::string> GitRefLog::readAt(const Re
     std::vector<std::pair<std::string, std::vector<std::string>>> streams;
     std::vector<std::string> requests;
     for (const auto& [ref, tip] : tips) {
-        const auto chain = runGit(repo_, "rev-list --parents " + tip);
+        const auto chain = runGit(repo_, {"rev-list", "--parents", tip});
         if (!chain) return std::unexpected(std::format("damaged: {}: its history cannot be read", ref));
         std::vector<std::string> commits;
         for (const std::string_view line : lines(*chain)) {
@@ -301,9 +323,11 @@ std::expected<std::vector<StreamRecord>, std::string> GitRefLog::readSince(const
         const auto was = before.find(ref);
         if (was != before.end() && was->second == tip) continue;
         const std::string from = was == before.end() ? std::string{} : was->second;
-        if (!from.empty() && !runGit(repo_, "merge-base --is-ancestor " + from + " " + tip))
+        if (!from.empty() && !runGit(repo_, {"merge-base", "--is-ancestor", from, tip}))
             return std::unexpected(std::format("damaged: {} no longer continues what was read", ref));
-        const auto chain = runGit(repo_, "rev-list --reverse " + tip + (from.empty() ? "" : " ^" + from));
+        std::vector<std::string> ask{"rev-list", "--reverse", tip};
+        if (!from.empty()) ask.push_back("^" + from);
+        const auto chain = runGit(repo_, ask);
         if (!chain) return std::unexpected(std::format("damaged: {}: its history cannot be read", ref));
         std::vector<std::string> requests;
         const auto commits = lines(*chain);

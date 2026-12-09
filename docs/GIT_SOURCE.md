@@ -77,7 +77,8 @@ source: the commits of `HEAD`, and what is not committed as one more revision, `
 * `at` is `{"revisionId":<HEAD>,"worktree":true}`. A file that is not what `HEAD` holds carries `revisionId: "worktree"`, and a block reference into it
   names no commit. A `textId` is the content id of the bytes on disk; a listing names an unchanged file by its committed blob, which differs only where
   a checkout converts line endings.
-* An uncommitted rename is a rename only when the bytes are the same; otherwise it is a deletion and an addition until it is committed.
+* An uncommitted rename is a rename only when the bytes are the same and are no more than a file that can be shown; otherwise it is a deletion and an
+  addition until it is committed.
 * The page reads each folder and file once: reload it to see later changes (a file it edited itself is read again).
 * When the server acts for someone (`--as`), a block's menu offers **Edit these lines** and the file **Edit file**. The change is shown for
   confirmation before it is made ([the edit command](QUERY.md#the-server-and-its-sessions); `src/commands.js`).
@@ -284,18 +285,22 @@ cmake --build --preset libgit2 --target Sub0Canvas_Bench
 build/libgit2/Sub0Canvas_Bench --filter "git "
 ```
 
-First reading (Linux, GCC 15.2, repository in `/tmp`, microseconds; "direct" is a hand-written libgit2 call, for what the app asks the command line only):
+The command line keeps one `git cat-file --batch` running per source for objects, folders and revision names (`app/git_reader.hpp`, A21); its first question
+still costs a process of its own, so a command that asks once pays for one. The running one is ended after 2 s unused and after 10 s in any case, since it
+holds the packs it has read and does not see a repository replaced under it.
+
+Reading (Linux, GCC 15.2, repository in `/tmp`, microseconds; "direct" is a hand-written libgit2 call, for what the app asks the command line only):
 
 | question | command line | libgit2 |
 |---|---:|---:|
-| resolve `HEAD` (a source's first question) | 1,600 | 98 |
-| list a folder of a commit | 1,590 | 1.1 |
-| read one file | 1,710 | 2.3 |
-| read 100 files | 4,140 | 430 |
-| status of one working-tree file | 1,840 | 163 direct |
-| tips of three review streams | 1,550 | 40 direct |
-| first-parent log of a folder, renames and copies | 3,050 | 2,890 direct |
-| status of the whole working tree | 2,930 | 3,180 direct |
+| resolve `HEAD` (a source's first question) | 1,030 | 91 |
+| list a folder of a commit | 20 | 1.0 |
+| read one file | 23 | 3.7 |
+| read 100 files | 1,560 | 440 |
+| status of one working-tree file | 1,600 | 163 direct |
+| tips of three review streams | 1,250 | 40 direct |
+| first-parent log of a folder, renames and copies | 2,720 | 2,890 direct |
+| status of the whole working tree | 2,870 | 3,180 direct |
 
 What keeps the command line, measured on 2026-12-08 with libgit2 1.9.4:
 
@@ -308,5 +313,5 @@ What would reopen it: libgit2 reading those formats, or the server needing a wor
 
 The two object backends share the file and tree response contract and the block renderer. Tests verify raw bytes, unknown objects, pinned
 revisions, and matching HTTP replies. The live walk exercises packed objects in this checkout. The unit fixture also covers loose objects.
-Persistent `git cat-file` remains a control for installations that use the CLI. Wider trees, partial clones, other object formats and
+Wider trees, partial clones, other object formats and
 transport compression still need their own comparisons before a viewer default changes.

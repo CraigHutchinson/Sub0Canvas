@@ -9,3 +9,16 @@ build-local-*/
 # Machine-specific CMake presets
 CMakeUserPresets.json
 sub0perf-last-run.log
+
+# Profiler, coverage and crash output, written into whatever directory a program was run from
+gmon.out
+gmon.out.*
+perf.data
+perf.data.*
+callgrind.out.*
+vgcore.*
+core.[0-9]*
+*.gcda
+*.gcno
+*.profraw
+*.profdata

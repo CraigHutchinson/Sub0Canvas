@@ -17,7 +17,9 @@
 #include <functional>
 #include <list>
 #include <map>
+#include <istream>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -45,14 +47,21 @@ struct ServeOptions
     bool actorsVouched = false;
 };
 
-/// Call it from one thread at a time. Every failure is a structured error in the schema of the request; a client that finds its session or view gone
-/// (`not-found` naming `session` or `view`) opens another.
+/// The next line of `input` without its newline, or false at its end. Of a line longer than `maxBytes` only `maxBytes + 1` are kept, which
+/// `ServeHost::handle` refuses: a client cannot make the server hold what it will not read.
+[[nodiscard]] bool readRequestLine(std::istream& input, std::string& line, std::size_t maxBytes);
+
+/// `handle` may be called from several threads when no two calls at once are of the same lane (`laneOf`); a fold has none. Every failure is
+/// a structured error in the schema of the request; a client that finds its session or view gone (`not-found` naming `session` or `view`) opens another.
 class ServeHost
 {
 public:
     explicit ServeHost(ServeOptions options);
 
     [[nodiscard]] std::string handle(std::string_view request);
+    /// What `request` must not run beside: empty for a fold, which touches nothing of the server's; `view <id>` for a `query-1` question to one view, the
+    /// only thing that reads through it; `host` for everything else, which changes what the server or a repository holds.
+    [[nodiscard]] std::string laneOf(std::string_view request) const;
     [[nodiscard]] std::size_t maxRequestBytes() const { return options_.maxRequestBytes; }
 
 private:
@@ -60,7 +69,7 @@ private:
     {
         std::string id, session, repo;   ///< `repo`: its directory
         bool worktree = false;
-        std::unique_ptr<BrowseQuery> query;
+        std::shared_ptr<BrowseQuery> query;   ///< shared with a question being answered while the view is closed or crowded out
     };
     struct Request;
 
@@ -72,22 +81,28 @@ private:
     /// `presence` and `peers`.
     [[nodiscard]] std::string presenceRequest(const Request& request);
     [[nodiscard]] Instant now() const;
-    [[nodiscard]] app::DocumentEditor editor(const View& view) const;
+    /// The editor of `view`'s repository, kept so that it reads only what is new of the log. For the host's lane alone.
+    [[nodiscard]] app::DocumentEditor& editor(const View& view);
     /// The event source a request names, opened at its first use. Throws the protocol's refusal.
     [[nodiscard]] EventProvider& events(const std::string& source);
     /// The session named by `request`, now the one used most recently. Throws the protocol's refusal.
     void useSession(const Request& request);
     /// The view named by `request` in its session, now the one used most recently. Throws the protocol's refusal.
-    [[nodiscard]] std::list<View>::iterator useView(const Request& request);
+    [[nodiscard]] View useView(const Request& request);
     void closeSession(const std::string& id);
+    /// Removes the views `which` names and gives them to the caller, to end them after it unlocks `tables_`, which it holds.
+    template <class Which>
+    [[nodiscard]] std::list<View> takeViews(Which&& which);
 
     ServeOptions options_;
     CommandGate gate_;
     std::unique_ptr<EventProvider> archive_, live_;
+    std::mutex tables_;                 ///< guards `sessions_` and `views_`, which every lane reads; the rest belongs to the `host` lane alone
     std::list<std::string> sessions_;   ///< most recently used first
     std::list<View> views_;             ///< most recently used first
     std::map<std::string, PresenceTable> presence_;   ///< by repository directory
     std::map<std::string, app::ClaimReader> claims_;  ///< by repository directory
+    std::map<std::string, app::DocumentEditor> editors_;   ///< by repository directory
     std::uint64_t nextSession_ = 1, nextView_ = 1;
 };
 

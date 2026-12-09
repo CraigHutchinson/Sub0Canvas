@@ -1,5 +1,6 @@
 #include "sub0canvas/blocks.hpp"
 
+#include <cstdint>
 #include <limits>
 #include <algorithm>
 #include <iterator>
@@ -346,7 +347,7 @@ void addContainers(std::vector<OutlineNode>& blocks, const std::vector<OutlineNo
 }
 
 /// One provider's outline of a text: its own, or under a policy that names its language, the blocks of the kinds and depth the policy carries.
-Outline outlineOf(const OutlineProvider& provider, std::string_view language, std::string_view text, OutlineDetail detail, const IdentityPolicy* policy)
+Outline outlineByKinds(const OutlineProvider& provider, std::string_view language, std::string_view text, OutlineDetail detail, const IdentityPolicy* policy)
 {
     if (!policy) return provider.outline(text, detail);
     const auto named = policy->kinds.find(language);
@@ -368,6 +369,31 @@ Outline outlineOf(const OutlineProvider& provider, std::string_view language, st
     if (depth == unlimited) keepKinds(out.nodes, kinds, depth);
     if (!added.empty()) addContainers(out.nodes, provider.outline(text, OutlineDetail::foldTargets).nodes, added, {});
     if (depth != unlimited) keepKinds(out.nodes, kinds, depth);
+    return out;
+}
+
+/// Moves the first line of each block down past the comments that start their own lines above its signature (the span of a language set to `docComments: outside`).
+void leaveDocCommentsOut(std::vector<OutlineNode>& nodes, const std::vector<std::pair<int, int>>& comments)
+{
+    for (auto& node : nodes) {
+        bool moved = true;
+        while (moved && node.first < node.nameLine) {
+            moved = false;
+            for (const auto& [from, to] : comments)
+                if (from <= node.first && node.first <= to) { node.first = to + 1; moved = true; break; }
+        }
+        leaveDocCommentsOut(node.children, comments);
+    }
+}
+
+/// One provider's outline of a text under the policy: the kinds and depth it carries, and for a language set to `docComments: outside` the spans without their comments.
+Outline outlineOf(const OutlineProvider& provider, std::string_view language, std::string_view text, OutlineDetail detail, const IdentityPolicy* policy)
+{
+    Outline out = outlineByKinds(provider, language, text, detail, policy);
+    if (policy && policy->docCommentsOutside.contains(language)) {
+        SyntaxNames names;
+        if (provider.names(text, {}, names)) leaveDocCommentsOut(out.nodes, names.comments);
+    }
     return out;
 }
 
@@ -395,7 +421,7 @@ void Languages::readEmbedded(Outline& outline, std::string_view text, OutlineDet
                 usable = false;
                 break;
             }
-            atLine += static_cast<int>(std::ranges::count(text.substr(at, range.from - at), '\n'));
+            atLine += static_cast<int>(scan::countNewlines(text.substr(at, range.from - at)));
             for (const char c : text.substr(range.from, range.to - range.from)) {
                 if (opensLine) lineOf.push_back(atLine);
                 opensLine = c == '\n';
@@ -471,6 +497,11 @@ std::expected<void, std::string> Languages::validate(const IdentityPolicy& polic
             const auto is = [&](std::span<const std::string_view> list) { return std::ranges::find(list, std::string_view(kind)) != list.end(); };
             if (!is(offered.defaults) && !is(offered.optional)) return std::unexpected("identity." + language + ": '" + kind + "' is not a kind it offers");
         }
+    }
+    for (const auto& language : policy.docCommentsOutside) {
+        const auto* p = provider(language);
+        const auto offered = p ? p->identityKinds() : IdentityKinds{};
+        if (offered.defaults.empty() && offered.optional.empty()) return std::unexpected("identity." + language + ": no such language to configure");
     }
     for (const auto& [language, depth] : policy.depth) {
         const auto* p = provider(language);

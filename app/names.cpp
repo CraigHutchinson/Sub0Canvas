@@ -2,6 +2,7 @@
 //
 //   sub0canvas declared [--repo DIR] [--rev REV] [--json] [--] [PATHSPEC...]
 //   sub0canvas uses NAME [--repo DIR] [--rev REV] [--json] [--] [PATHSPEC...]
+#include <cstdint>
 #include <sub0canvas/names.hpp>
 
 #include "cli_util.hpp"
@@ -40,9 +41,9 @@ Request requestOf(int argc, char** argv, bool named)
         else fail("unknown option " + a);
     }
     if (named && request.name.empty()) fail("name what to look for: sub0canvas uses NAME");
-    orFail(requireSafe("--repo", request.repo));
-    orFail(requireSafe("--rev", request.revision));
-    for (const auto& pathspec : request.pathspecs) orFail(requireSafe("a pathspec", pathspec));
+    orFail(requireValue("--repo", request.repo));
+    orFail(requireRevision("--rev", request.revision));
+    for (const auto& pathspec : request.pathspecs) orFail(requireValue("a pathspec", pathspec));
     return request;
 }
 

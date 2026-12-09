@@ -61,8 +61,11 @@ private:
     bool operandsOnly_ = false;
 };
 
-/// A usage error when `value` is empty or holds a character that could leave a shell's quotes or chain a command (`shellSafe`, git_source.hpp).
-[[nodiscard]] std::expected<void, CliError> requireSafe(const std::string& what, const std::string& value);
+/// A usage error when `value` is empty or holds a line break: git is asked about names one per line.
+[[nodiscard]] std::expected<void, CliError> requireValue(const std::string& what, const std::string& value);
+
+/// A usage error when git could not take `value` as a revision (`revisionName`, git_source.hpp).
+[[nodiscard]] std::expected<void, CliError> requireRevision(const std::string& what, const std::string& value);
 
 /// Makes stdout carry bytes unchanged (no CRLF translation on Windows); false when the mode cannot be set.
 [[nodiscard]] bool setBinaryStdout();

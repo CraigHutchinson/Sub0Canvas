@@ -9,6 +9,7 @@
 
 #include "sub0fabric/testing/log_contract.hpp"
 
+#include <cstdint>
 #include <simdjson.h>
 
 #include <filesystem>

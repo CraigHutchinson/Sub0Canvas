@@ -111,7 +111,6 @@ private:
     struct State
     {
         Replayed view;
-        std::map<std::string, std::size_t> sizes;   ///< by path: the length of the indexed text, to order a revision's files by growth
     };
     struct Line
     {

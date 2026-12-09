@@ -17,8 +17,8 @@ namespace {
 
 bool commit(const fs::path& repo)
 {
-    return sub0canvas::app::runGit(repo.string(), "add .").has_value()
-        && sub0canvas::app::runGit(repo.string(), "-c user.name=Test -c user.email=test@example.test commit --quiet -m snapshot").has_value();
+    return sub0canvas::app::runGit(repo.string(), {"add", "."}).has_value()
+        && sub0canvas::app::runGit(repo.string(), {"-c", "user.name=Test", "-c", "user.email=test@example.test", "commit", "--quiet", "-m", "snapshot"}).has_value();
 }
 
 bool init(const fs::path& repo, std::string_view command)
@@ -26,7 +26,7 @@ bool init(const fs::path& repo, std::string_view command)
     fs::create_directories(repo / "src");
     std::ofstream(repo / "CMakeLists.txt") << command;
     std::ofstream(repo / "src" / "code.cpp") << "int shared() { return 1; }\n";
-    return sub0canvas::app::runGit(repo.string(), "init --quiet").has_value() && commit(repo);
+    return sub0canvas::app::runGit(repo.string(), {"init", "--quiet"}).has_value() && commit(repo);
 }
 
 std::vector<std::size_t> treeOrder(std::span<const WorkspaceRow> rows)

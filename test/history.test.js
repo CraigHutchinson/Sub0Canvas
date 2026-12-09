@@ -84,8 +84,8 @@ test('git history asks git for the scope, never the tree (R-SCALE-9, A21)', { sk
     const out = run(r.full, 'main', ['src/numeric.cpp'], ['clamp']);
     const log = out.commands.filter((c) => c.startsWith('log '));
     assert.equal(log.length, 2, 'the log of the path, then of the old name after the rename chase (and the one-commit probe is cached)');
-    const paths = (c) => c.split(' -- ')[1]?.match(/"[^"]*"/g) ?? [];
-    const allowed = new Set(['"src/numeric.cpp"', '"src/mathx.cpp"', '".sub0canvas/config.json"']);
+    const paths = (c) => c.split(' -- ')[1]?.split(' ') ?? [];
+    const allowed = new Set(['src/numeric.cpp', 'src/mathx.cpp', '.sub0canvas/config.json']);
     assert.ok(log.every((c) => paths(c).length && paths(c).every((p) => allowed.has(p))), 'every log is limited to the scope and the policy file');
     assert.ok(!out.commands.some((c) => c.startsWith('rev-list') || c.startsWith('ls-tree')), 'no whole-history or whole-tree walk');
     assert.equal(out.stats.commitsReplayed, 5, 'five of the 200 revisions touched the path or its old name');
@@ -108,7 +108,7 @@ test('git history of a partial clone: missing texts are unknown, the view render
 
 test('git history refuses what it must not pass to git, and an unscoped request', { skip }, async () => {
     const r = await repositories();
-    for (const args of [['history', '--repo', r.full], ['history', '--repo', r.full, 'src;x'], ['history', '--repo', r.full, '--rev', 'HEAD&x', 'src'], ['history', '--repo', r.full, '--bogus', 'src']]) {
+    for (const args of [['history', '--repo', r.full], ['history', '--repo', r.full, 'src\nx'], ['history', '--repo', r.full, '--rev', '--all', 'src'], ['history', '--repo', r.full, '--rev', 'HEAD&x', 'src'], ['history', '--repo', r.full, '--bogus', 'src']]) {
         const res = spawnSync(exe, args, { encoding: 'utf8' });
         assert.notEqual(res.status, 0, args.join(' '));
     }
@@ -186,5 +186,63 @@ test('a separate C++ process reads native Git history from a pinned Sub0Canvas c
         const conflict = run('--blocks-native', ...mode);
         assert.equal(conflict.status, 2);
         assert.match(conflict.stderr.toString(), /--blocks-native cannot be combined/);
+    }
+});
+
+test('review: a commit whose policy cannot be used keeps the policy before it, so an anchor names the same block (block discovery 7.2)', { skip }, () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sub0canvas-review-policy-'));
+    try {
+        const g = (...args) => assert.equal(git(dir, ['-c', 'user.name=t', '-c', 'user.email=t@example.test', '-c', 'commit.gpgsign=false', ...args]).status, 0, args.join(' '));
+        const write = (name, text) => { fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true }); fs.writeFileSync(path.join(dir, name), text); };
+        const commit = (message) => { g('add', '-A'); g('commit', '-qm', message); };
+        const anchored = (config) => {
+            // One repository per setting at its tip; a comment on the line inside the class, and the block the review gave it.
+            write('.sub0canvas/config.json', config);
+            commit('the setting');
+            const run = spawnSync(exe, ['review', 'comment', '--as', 'person/t', '--repo', dir, '--local', '--body', 'x', '--anchor', 'a.py:2'], { encoding: 'utf8' });
+            assert.equal(run.status, 0, run.stderr);
+            const list = spawnSync(exe, ['review', 'list', '--as', 'person/t', '--repo', dir], { encoding: 'utf8' });
+            return JSON.parse(list.stdout).items.at(-1).anchor.blockId;
+        };
+        g('init', '-q', '-b', 'main');
+        write('a.py', 'class C:\n    x = 1\n    def m(self):\n        return 1\n');
+        const withClasses = anchored(JSON.stringify({ identity: { python: ['class', 'function'] } }));
+        assert.ok(withClasses, 'with classes in the policy the line is in a block');
+        const kept = anchored('{ not json');
+        assert.equal(kept, withClasses, 'the unusable setting keeps the policy before it');
+        const defaults = anchored('{}');
+        assert.ok(defaults !== withClasses, 'a usable setting that names no classes does change the block');
+    } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
+});
+
+test('history: a commit whose policy cannot be used keeps the policy before it, and an unusable one at the asked revision fails (block discovery 7.2)', { skip }, () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sub0canvas-history-policy-'));
+    try {
+        const g = (...args) => assert.equal(git(dir, ['-c', 'user.name=t', '-c', 'user.email=t@example.test', '-c', 'commit.gpgsign=false', ...args]).status, 0, args.join(' '));
+        const write = (name, text) => { fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true }); fs.writeFileSync(path.join(dir, name), text); };
+        const commit = (message) => { g('add', '-A'); g('commit', '-qm', message); return git(dir, ['rev-parse', 'HEAD']).stdout.trim(); };
+        g('init', '-q', '-b', 'main');
+        write('.sub0canvas/config.json', JSON.stringify({ identity: { python: ['class'] } }));
+        write('a.py', 'class C:\n    def m(self):\n        return 1\n');
+        commit('classes only');
+        write('.sub0canvas/config.json', JSON.stringify({ identity: { python: ['method'] } }));   // not a kind of Python
+        write('a.py', 'class C:\n    def m(self):\n        return 1\n\ndef f():\n    return 2\n');
+        const unusable = commit('an unusable policy and a new function');
+        write('.sub0canvas/config.json', JSON.stringify({ identity: { python: ['function'] } }));
+        const tip = commit('usable again');
+        const ask = (rev, ...names) => spawnSync(exe, ['history', '--repo', dir, '--rev', rev, ...names.flatMap((n) => ['--name', n]), '--', 'a.py'], { encoding: 'utf8', maxBuffer: 1 << 24 });
+        const failed = ask(unusable, 'f');
+        assert.equal(failed.status, 2);
+        assert.match(failed.stderr, /config\.json/);
+        const passed = ask(tip, 'f');
+        assert.equal(passed.status, 0, passed.stderr);
+        // The unusable commit kept 'classes only', so the function f is no block there: it is born at the commit that takes functions in (`usable again`), not at the unusable one.
+        const f = JSON.parse(passed.stdout).functions.find((x) => x.name === 'f');
+        assert.equal(f.blocks.length, 1);
+        assert.match(f.blocks[0].events[0].message, /^usable again/);
+    } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
     }
 });

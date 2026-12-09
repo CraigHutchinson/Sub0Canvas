@@ -7,6 +7,8 @@
 #   4. no statement in bench/ or lib/tests with two draws from a generator (`.below(`, `.range(`, `.percent(`, `.skewed(`, `.uniform(`, `.next(`) in one unsequenced
 #      expression: an argument list or an operator chain (unspecified evaluation order; docs/MOCK_SQUAD.md section 8). Draws in different declarators (`T a = r.f(), b = r.f();`),
 #      different elements of a braced list (and across a `{`), a `for` header's parts, or either side of `?` are sequenced and allowed. A guard against the common shapes, not a proof.
+#   5. no `thread_local` in lib/ and app/ (MinGW-w64 runs its destructors after the thread's storage is freed, and `serve` has worker threads: pool what is
+#      reused, as lib/internal/json_util.hpp does).
 # Comments and string literals are ignored (they may name what is banned), so a rule is about code only. Every violation is reported, then the script fails.
 cmake_minimum_required(VERSION 3.24)   # script mode too: fixes the policies (CMP0054 and friends) so the script behaves the same on every CMake from 3.24
 if(NOT REPO)
@@ -154,8 +156,9 @@ endmacro()
 
 sourcesUnder(everything lib bench consumer)
 sourcesUnder(libAndBench lib bench)
-sourcesUnder(libSrc lib/src)
+sourcesUnder(libSrc lib/src lib/internal)
 sourcesUnder(drawFiles bench lib/tests)
+sourcesUnder(threaded lib/src lib/internal lib/include app)
 
 # 1: <random> and its engines outside app/
 foreach(file IN LISTS everything)
@@ -218,6 +221,18 @@ foreach(file IN LISTS drawFiles)
         string(REPLACE "<NL>" " " shown "${text}")
         report("${file}" ${lineNo} "two or more generator draws in one expression (evaluation order is unspecified)" "${shown}")
       endif()
+    endif()
+  endforeach()
+endforeach()
+
+# 5: thread_local in lib/ and app/
+foreach(file IN LISTS threaded)
+  readCodeLines("${REPO}/${file}" lines)
+  set(n 0)
+  foreach(line IN LISTS lines)
+    math(EXPR n "${n} + 1")
+    if(line MATCHES "(^|[^A-Za-z0-9_])thread_local($|[^A-Za-z0-9_])")
+      report("${file}" ${n} "no thread_local in lib/ or app/ (pool what is reused)" "${line}")
     endif()
   endforeach()
 endforeach()

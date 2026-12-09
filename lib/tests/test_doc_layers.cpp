@@ -10,6 +10,8 @@
 #include "test_support.hpp"
 #include "sub0canvas/canvas.hpp"
 #include "sub0canvas/content_id.hpp"
+#include "sub0canvas/layer_cut.hpp"
+#include "sub0canvas/store.hpp"
 
 #include <simdjson.h>
 
@@ -449,6 +451,41 @@ int main()
         CHECK(!parser.parse(d.snapshot(alone)).get(doc) && doc["texts"].get_object().size() == 2);
         d.write("c.cpp", "int a() { return 1; }\n");   // the same bytes under another path are one text
         CHECK(!parser.parse(d.snapshot(alone)).get(doc) && doc["texts"].get_object().size() == 2 && doc["files"].get_object().size() == 3);
+    }
+    {   // A scope's layers under the whole document's visibility: its own items and links only, and nothing the wider store hides.
+        using sub0canvas::LayerItem;
+        const auto note = [](const std::string& key) {
+            LayerItem item;
+            item.key = key;
+            item.kind = "note";
+            item.title = key;
+            return item;
+        };
+        const sub0canvas::DocumentAnchor anchor{"other", {.path = "a.cpp", .revision = "r1", .quote = "return 1;", .prefix = {}, .suffix = {}, .blockId = {}, .textId = {}}};
+        sub0canvas::Store owned, authority;
+        for (sub0canvas::Store* store : {&owned, &authority}) {
+            CHECK(store->putItem("review", "reviewer", {note("shown"), {}, {}, {anchor}}));
+            CHECK(store->putItem("review", "reviewer", {note("later-hidden"), {}, {}}));
+            CHECK(store->putItem("review", "reviewer", {note("neighbour"), {}, {}}));
+            CHECK(store->link("shown", "discusses", "neighbour", "me").value());
+            CHECK(store->link("shown", "blocks", "later-hidden", "me").value());
+        }
+        CHECK(authority.tag("later-hidden", "private/me", "me").value());   // written outside the scope: it still hides
+        const std::vector<std::string> hidden{"private/"};
+        std::size_t asked = 0;
+        const auto place = [&](const sub0canvas::DocumentAnchor&) -> std::optional<std::string> {
+            ++asked;
+            return std::string{R"({"line":7})"};
+        };
+        const auto cut = sub0canvas::scopedLayersJson(owned, authority, hidden, 1u << 20, place);
+        CHECK(cut.has_value() && asked == 1);
+        if (cut) {
+            CHECK(cut->contains("\"shown\"") && cut->contains("\"neighbour\"") && !cut->contains("later-hidden"));
+            CHECK(cut->contains(R"("sourcePlacements":[{"line":7}])"));
+        }
+        const auto unplaced = sub0canvas::scopedLayersJson(owned, authority, hidden, 1u << 20, [](const auto&) { return std::optional<std::string>{}; });
+        CHECK(unplaced && unplaced->contains(R"("sourcePlacements":[null])"));
+        CHECK(!sub0canvas::scopedLayersJson(owned, authority, hidden, 16, place).has_value());
     }
     {   // The revision file name: a flat, reversible name (`/` is %2F, `%` is %25) that a viewer decodes with decodeURIComponent.
         CHECK(sub0canvas::revisionFileName("src/calc.cpp", 3) == "src%2Fcalc.cpp.r3");

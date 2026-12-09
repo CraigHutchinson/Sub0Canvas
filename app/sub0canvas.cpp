@@ -18,7 +18,6 @@
 #include "cli_util.hpp"
 #include "git_source.hpp"
 #include "worktree_tip.hpp"
-#include "temp_file.hpp"
 #include "json_util.hpp"
 #include "scan.hpp"
 
@@ -53,11 +52,23 @@ struct Options
     std::vector<std::string> pathspecs;
 };
 
-std::string git(const Options& o, const std::string& args, const std::string& stdinFile = {})
+std::string git(const Options& o, const std::vector<std::string>& args, std::string_view input = {})
 {
-    auto out = app::runGit(o.repo, args, stdinFile);
-    if (!out) fail("git failed: " + args);
+    auto out = app::runGit(o.repo, args, input);
+    if (!out) {
+        std::string asked;
+        for (const auto& arg : args) asked += " " + arg;
+        fail("git failed:" + asked);
+    }
     return std::move(*out);
+}
+
+/// `args`, narrowed to the snapshot's pathspecs.
+std::vector<std::string> scoped(const Options& o, std::vector<std::string> args)
+{
+    const auto spec = app::pathspecArgs(o.pathspecs);
+    args.insert(args.end(), spec.begin(), spec.end());
+    return args;
 }
 
 /// The non-empty lines of git's output, without CRs.
@@ -72,52 +83,38 @@ std::vector<std::string> lines(const std::string& text)
 }
 
 /// Snapshot candidates use path detection before fetching blobs. A data file is one only when the document's policy gives its language identities.
-bool isSupportedPath(std::string_view path, const IdentityPolicy& identity)
+bool isSupportedPath(std::string_view path, const IdentityPolicy& identity, bool extensionless = false)
 {
     const auto language = defaultLanguages().detect(path);
     const auto* provider = defaultLanguages().provider(language);
-    if (provider == nullptr) return false;
+    if (provider == nullptr) {
+        // `snapshot.contentLanguages: extensionless`: a name with no extension may be a script, which only its text shows (read, it is indexed or not).
+        const auto name = path.substr(path.find_last_of('/') + 1);
+        return extensionless && !name.empty() && !name.contains('.');
+    }
     return !provider->identityKinds().defaults.empty() || !defaultLanguages().identityKinds(language, identity).empty();
 }
 
-/// Blob texts of `paths` at `rev`: sizes are asked first, so a large blob never enters the snapshot buffer.
+/// Blob texts of `paths` at `rev`, none over the snapshot's limit and none binary.
 std::map<std::string, std::string> readBlobs(const Options& o, const std::string& rev, const std::vector<std::string>& paths)
 {
-    std::map<std::string, std::string> out;
-    std::vector<std::string> queried;
-    std::string requests;
+    std::vector<std::string> queried, names;
     for (const auto& path : paths) {
         if (path.find_first_of("\r\n") != std::string::npos) continue;
         queried.push_back(path);
-        requests += rev + ':' + path + '\n';
+        names.push_back(rev + ':' + path);
     }
-    if (queried.empty()) return out;
-    const app::TempFile list(requests);
-    if (!list.ok()) fail("cannot write snapshot blob requests");
-    const auto info = lines(git(o, "cat-file --batch-check", list.path()));
-    std::vector<std::string> selected, ids;
-    for (std::size_t i = 0; i < std::min(info.size(), queried.size()); ++i) {
-        if (info[i].ends_with(" missing")) continue;
-        std::istringstream row(info[i]);
-        std::string id, type;
-        std::size_t size = 0;
-        if (!(row >> id >> type >> size) || type != "blob" || size > o.maxFileBytes) continue;
-        selected.push_back(queried[i]);
-        ids.push_back(std::move(id));
-    }
-    if (selected.empty()) return out;
-    auto texts = app::catFileBatch(o.repo, ids);
+    auto texts = app::catFileBatch(o.repo, names, o.maxFileBytes);
     if (!texts) fail(texts.error());
-    for (std::size_t i = 0; i < selected.size(); ++i) {
+    std::map<std::string, std::string> out;
+    for (std::size_t i = 0; i < queried.size(); ++i) {
         auto& text = (*texts)[i];
-        if (text.presence == Presence::present && !text.text.contains('\0')) out.emplace(selected[i], std::move(text.text));
+        if (text.presence == Presence::present && !text.text.contains('\0')) out.emplace(queried[i], std::move(text.text));
     }
     return out;
 }
 
 struct Commit { std::string sha, author, date, subject; };
-
-std::string pathspecArgs(const Options& o) { return app::pathspecArgs(o.pathspecs).value(); }   // every pathspec passed requireSafe at parse
 
 /// What the worktree holds for `paths`, under the same bounds as a blob. A symbolic link is not followed: it could name a file outside the repository.
 std::map<std::string, std::string> readWorktree(const Options& o, const std::filesystem::path& top, const std::vector<std::string>& paths)
@@ -138,22 +135,22 @@ std::map<std::string, std::string> readWorktree(const Options& o, const std::fil
 }
 
 /// The worktree's changes under the pathspec, narrowed to those a snapshot can show.
-std::vector<PathChange> uncommittedChanges(const Options& o, const std::string& top, const IdentityPolicy& identity)
+std::vector<PathChange> uncommittedChanges(const Options& o, const std::string& top, const IdentityPolicy& identity, bool extensionless)
 {
-    const auto changed = app::worktreeChanges(o.repo, top, pathspecArgs(o));
+    const auto changed = app::worktreeChanges(o.repo, top, app::pathspecArgs(o.pathspecs));
     if (!changed) fail("git status failed");
     std::vector<PathChange> out;
     for (const auto& [path, kind] : *changed)
-        if (isSupportedPath(path, identity)) out.push_back({kind, path, {}, 0});
+        if (isSupportedPath(path, identity, extensionless)) out.push_back({kind, path, {}, 0});
     return out;
 }
 
 /// What a merge brought in: the title its message carries (a forge puts the pull request's there), else the subject of the commit it merged.
 std::string mergeTitle(const Options& o, const Commit& merge, const std::string& mergedParent)
 {
-    const auto body = lines(git(o, "show -s --format=%b " + merge.sha));
+    const auto body = lines(git(o, {"show", "-s", "--format=%b", merge.sha}));
     if (!body.empty()) return body.front();
-    const auto subject = lines(git(o, "show -s --format=%s " + mergedParent));
+    const auto subject = lines(git(o, {"show", "-s", "--format=%s", mergedParent}));
     return subject.empty() ? merge.subject : subject.front();
 }
 
@@ -161,19 +158,19 @@ std::string mergeTitle(const Options& o, const Commit& merge, const std::string&
 int snapshot(const Options& o)
 {
     // One more than asked for says whether the window cuts the pathspec's history or starts it.
-    auto revs = lines(git(o, std::format("rev-list --first-parent --max-count={} {}{}", o.history + 1, o.rev, pathspecArgs(o))));
+    auto revs = lines(git(o, scoped(o, {"rev-list", "--first-parent", std::format("--max-count={}", o.history + 1), o.rev})));
     if (revs.empty()) fail("no commit on " + o.rev + " touches the pathspec");
     const bool cut = revs.size() > static_cast<std::size_t>(o.history);
     if (cut) revs.pop_back();
     // What the first turn finds was there already when the window cuts the history, or the commit has no parent; else that commit adds it.
-    const auto firstParents = lines(git(o, "show -s --format=%P " + revs.back()));
+    const auto firstParents = lines(git(o, {"show", "-s", "--format=%P", revs.back()}));
     const bool startsMidway = cut || firstParents.empty() || firstParents.front().empty();
     std::ranges::reverse(revs);
 
     std::vector<Commit> commits;
     {
-        std::string args = "show -s --format=%H%x1f%an%x1f%aI%x1f%P%x1f%s";
-        for (const auto& r : revs) args += " " + r;
+        std::vector<std::string> args{"show", "-s", "--format=%H%x1f%an%x1f%aI%x1f%P%x1f%s"};
+        args.insert(args.end(), revs.begin(), revs.end());
         for (const auto& l : lines(git(o, args))) {
             std::vector<std::string> f;
             std::size_t a = 0;
@@ -197,14 +194,14 @@ int snapshot(const Options& o)
     std::filesystem::path top;
     bool worktreeRegrains = false;
     if (o.worktree) {
-        const auto toplevel = lines(git(o, "rev-parse --show-toplevel"));
+        const auto toplevel = lines(git(o, {"rev-parse", "--show-toplevel"}));
         if (toplevel.empty()) fail("--worktree needs a repository with a worktree");
         top = std::u8string(toplevel.front().begin(), toplevel.front().end());
         const std::string configPath{app::kDocumentConfigPath};
         const auto file = readWorktree(o, top, {configPath});
         const auto config = file.empty() ? app::DocumentConfig{} : app::parseDocumentConfig(file.begin()->second);
-        uncommitted = uncommittedChanges(o, toplevel.front(), config.identity);
-        worktreeRegrains = !config.error.empty() || config.identity != configs.back().identity;
+        uncommitted = uncommittedChanges(o, toplevel.front(), config.identity, config.contentLanguages == "extensionless");
+        worktreeRegrains = !config.error.empty() || config.identity != configs.back().identity || config.contentLanguages != configs.back().contentLanguages;
         configs.push_back(config);
     }
     const std::size_t committed = revs.size();
@@ -218,6 +215,7 @@ int snapshot(const Options& o)
 
     BlockIndex index;
     IdentityPolicy identity;
+    bool extensionless = false;   // `snapshot.contentLanguages` of the setting in force
     std::map<std::string, std::string> files;
     std::map<std::string, int> revisions;
     std::map<std::string, std::string> revisionIds, textIds;   // by path: the commit a file was last read at (opaque, A1) and its content id (computed once per change)
@@ -237,19 +235,22 @@ int snapshot(const Options& o)
         std::vector<std::string> fetch, removed;
         // A commit whose policy cannot be used keeps the one before it.
         const IdentityPolicy previous = identity;
-        if (const auto& config = configs[t]; config.error.empty()) identity = config.identity;
-        else eprintln("sub0canvas snapshot: {} at {}: {}; the policy before it stays", app::kDocumentConfigPath, revs[t].substr(0, 10), config.error);
+        const bool wasExtensionless = extensionless;
+        if (const auto& config = configs[t]; config.error.empty()) {
+            identity = config.identity;
+            extensionless = config.contentLanguages == "extensionless";
+        } else eprintln("sub0canvas snapshot: {} at {}: {}; the policy before it stays", app::kDocumentConfigPath, revs[t].substr(0, 10), config.error);
         // The scope is listed at the first turn, and again when a new policy may take in files that were no candidates.
-        if (t == 0 || identity != previous) {
+        if (t == 0 || identity != previous || extensionless != wasExtensionless) {
             const auto listing = source.list(revs[std::min(t, committed - 1)], o.pathspecs);
             if (!listing.known) fail("could not list the snapshot scope");
             for (const auto& path : listing.paths)
-                if (isSupportedPath(path, identity) && !files.contains(path) && (t == 0 || !isSupportedPath(path, previous))) pending.insert(path);
+                if (isSupportedPath(path, identity, extensionless) && !files.contains(path) && (t == 0 || !isSupportedPath(path, previous, wasExtensionless))) pending.insert(path);
         }
         if (t > 0) {
             std::expected<std::vector<PathChange>, std::string> changes = uncommitted;
             if (t < committed)
-                changes = gitplumbing::parseNameStatus(git(o, std::format("diff --name-status -z --no-renames {} {}{}", revs[t - 1], revs[t], pathspecArgs(o))));
+                changes = gitplumbing::parseNameStatus(git(o, scoped(o, {"diff", "--name-status", "-z", "--no-renames", revs[t - 1], revs[t]})));
             if (!changes) fail(changes.error());
             for (const auto& change : *changes) {
                 const auto& path = change.path;
@@ -257,7 +258,7 @@ int snapshot(const Options& o)
                     pending.erase(path);
                     if (files.contains(path)) removed.push_back(path);
                 } else if (files.contains(path)) fetch.push_back(path);
-                else if (isSupportedPath(path, identity)) pending.insert(path);
+                else if (isSupportedPath(path, identity, extensionless)) pending.insert(path);
             }
         }
         // The hunks of this turn: ONE `git diff -U0` between the two commits for the whole pathspec, mapped per file from the spans the blocks had before
@@ -265,8 +266,14 @@ int snapshot(const Options& o)
         std::map<std::string, std::vector<DiffHunk>> hunks;
         const bool inWorktree = t >= committed;
         const auto read = [&](const std::vector<std::string>& paths) { return inWorktree ? readWorktree(o, top, paths) : readBlobs(o, revs[t], paths); };
-        const std::string range = inWorktree ? std::string("HEAD") : t > 0 ? revs[t - 1] + " " + revs[t] : std::string{};
-        if (t > 0) hunks = parseHunks(git(o, std::format("-c core.quotepath=off diff -U0 --no-renames --no-color --no-ext-diff {}{}", range, pathspecArgs(o))));
+        if (t > 0) {
+            // Every setting of the user's that would change the shape of the patch is set here.
+            std::vector<std::string> diff{"-c", "core.quotepath=off", "diff", "-U0", "--no-renames", "--no-color", "--no-ext-diff", "--no-textconv",
+                                          "--inter-hunk-context=0", "--src-prefix=a/", "--dst-prefix=b/"};
+            if (inWorktree) diff.push_back("HEAD");
+            else diff.insert(diff.end(), {revs[t - 1], revs[t]});
+            hunks = parseHunks(git(o, scoped(o, std::move(diff))));
+        }
         std::map<std::string, std::vector<BlockSpan>> spansBefore;
         auto spansOf = [&](const std::string& p) {
             std::vector<BlockSpan> spans;
@@ -276,14 +283,7 @@ int snapshot(const Options& o)
         if (t > 0) for (const auto& p : fetch) if (hunks.contains(p)) spansBefore[p] = spansOf(p);
         // Before the turn's own changes, so a file is first regrained on the text it had.
         if (auto set = index.setIdentityPolicy(identity); !set) fail(set.error());
-        const auto remove = [&](const std::string& path) {
-            index.update(path, "");
-            files.erase(path);
-            textIds.erase(path);
-            revisionIds.erase(path);
-        };
-        const auto publish = [&](const std::string& p, std::string text) {
-            index.update(p, text);
+        const auto published = [&](const std::string& p, std::string text) {   // once the index holds it
             ++revisions[p];
             revisionIds[p] = commits[t].sha;
             textIds[p] = contentId(text);
@@ -291,25 +291,34 @@ int snapshot(const Options& o)
                 .kv("base", revisions[p] - 1).kv("from", 1).kv("to", static_cast<int>(std::ranges::count(text, '\n'))).kv("delta", 0).endObject();
             files[p] = std::move(text);
         };
-        for (const auto& path : removed) remove(path);
-        auto changed = read(fetch);
-        // By growth, smallest first, so a function moved to another file is retired before the revive rule looks for it (as the history replay orders it).
-        const auto growth = [&](const std::string& path) {
-            const auto found = changed.find(path);
-            const std::size_t now = found == changed.end() ? 0 : found->second.size();
-            return static_cast<std::ptrdiff_t>(now) - static_cast<std::ptrdiff_t>(files.at(path).size());
+        const auto publish = [&](const std::string& p, std::string text) {
+            index.update(p, text);
+            published(p, std::move(text));
         };
-        std::vector<std::pair<std::ptrdiff_t, std::string>> ordered;
-        for (const auto& path : fetch) ordered.emplace_back(growth(path), path);
-        std::ranges::stable_sort(ordered, {}, [](const auto& item) { return item.first; });
-        for (const auto& path : ordered | std::views::values) {
+        auto changed = read(fetch);
+        // One change of the index, so that a block moved between its files keeps its id. A file that can no longer be read is left as an empty text, which
+        // takes it out of the view where its growth puts it.
+        std::vector<FileUpdate> updates;
+        for (const auto& path : removed) updates.push_back({path, std::nullopt});
+        const std::size_t gone = updates.size();
+        for (const auto& path : fetch) {
             const auto found = changed.find(path);
-            if (found == changed.end()) {
-                remove(path);
-                removed.push_back(path);
-                ++unavailable;
-            } else publish(path, std::move(found->second));
+            updates.push_back({path, found == changed.end() ? std::string_view{} : std::string_view{found->second}});
         }
+        std::vector<std::string> unreadable;
+        index.update(updates, [&](std::size_t i) {
+            const std::string& path = updates[i].path;
+            const auto found = i < gone ? changed.end() : changed.find(path);
+            if (found != changed.end()) return published(path, std::move(found->second));
+            files.erase(path);
+            textIds.erase(path);
+            revisionIds.erase(path);
+            if (i >= gone) {
+                unreadable.push_back(path);
+                ++unavailable;
+            }
+        });
+        removed.insert(removed.end(), unreadable.begin(), unreadable.end());
         while (!pending.empty() && files.size() < o.maxFiles) {
             std::vector<std::string> candidates;
             const std::size_t free = o.maxFiles - files.size();
@@ -351,15 +360,20 @@ int snapshot(const Options& o)
         spec.turn = static_cast<int>(t);
         if (t > 0) {
             std::size_t total = 0, outside = 0;
+            std::size_t unshown = 0;
+            std::set<std::string> reported;   // a span is shown on its block's event of this turn
+            for (const auto& e : index.events().from(eventsCarried))
+                if (e.turn == static_cast<int>(t)) reported.insert(e.id);
             for (const auto& [p, list] : hunks) {
                 if (!(files.contains(p) || std::ranges::contains(removed, p))) continue;
                 const auto before = spansBefore.find(p);
-                const HunkMapping m = mapHunks(list, before == spansBefore.end() ? std::vector<BlockSpan>{} : before->second, spansOf(p));
+                const HunkMapping m = mapHunks(list, before == spansBefore.end() ? std::vector<BlockSpan>{} : before->second, spansOf(p), &reported);
                 total += m.total;
                 outside += m.outside;
+                unshown += m.unshown;
                 for (const auto& [id, spans] : m.byBlock) spec.blockHunks[id] = spans;
             }
-            spec.hunkCounts = {{total, outside}};
+            spec.hunkCounts = HunkCounts{total, outside, unshown};
         }
         spec.files = files;
         spec.revisions = revisions;
@@ -408,9 +422,9 @@ Options parse(int argc, char** argv)
     if (o.pathspecs.empty()) fail("snapshot needs at least one pathspec: a view is scoped, never the whole repository");
     if (o.history < 1 || o.history > 200) fail("--history is 1..200");
     if (o.worktree && o.rev != "HEAD") fail("--worktree shows what HEAD's checkout holds: it takes no --rev");
-    app::orFail(app::requireSafe("--repo", o.repo));
-    app::orFail(app::requireSafe("--rev", o.rev));
-    for (const auto& p : o.pathspecs) app::orFail(app::requireSafe("a pathspec", p));
+    app::orFail(app::requireValue("--repo", o.repo));
+    app::orFail(app::requireRevision("--rev", o.rev));
+    for (const auto& p : o.pathspecs) app::orFail(app::requireValue("a pathspec", p));
     return o;
 }
 

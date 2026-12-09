@@ -3,6 +3,7 @@
 #include "sub0platform/testing/check.hpp"
 
 #include <algorithm>
+#include <cstdint>
 #include <fstream>
 
 using namespace sub0canvas;

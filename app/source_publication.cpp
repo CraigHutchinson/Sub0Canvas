@@ -6,6 +6,7 @@
 #include "scope_archive.hpp"
 #include "sub0canvas/content_id.hpp"
 
+#include <cstdint>
 #include <fstream>
 #include <limits>
 #include <utility>

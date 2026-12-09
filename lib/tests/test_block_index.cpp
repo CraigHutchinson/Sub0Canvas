@@ -5,7 +5,10 @@
 #include "bench/corpus.hpp"
 #include "sub0canvas/doc_layers.hpp"
 
+#include <array>
+#include <format>
 #include <algorithm>
+#include <cstdint>
 #include <map>
 #include <ranges>
 #include <string>
@@ -63,6 +66,82 @@ struct TestOutliner final : OutlineProvider
     bool newer;
 };
 
+/// Two blocks of one signature on lines 1 and 3; the newer reader finds only the second.
+struct TwinOutliner final : OutlineProvider
+{
+    explicit TwinOutliner(bool newer) : newer(newer) {}
+    std::string name() const override { return newer ? "twin@2" : "twin@1"; }
+    Outline outline(std::string_view) const override
+    {
+        const auto node = [](int line) { return OutlineNode{"function", "dup", "dup", line, line, line, line, line, {}, {}}; };
+        return {{}, name(), newer ? std::vector<OutlineNode>{node(3)} : std::vector<OutlineNode>{node(1), node(3)}};
+    }
+    bool newer;
+};
+
+std::shared_ptr<const Languages> twinRegistry(bool newer)
+{
+    auto registry = std::make_shared<Languages>();
+    registry->detects("twin", {".twin"});
+    registry->add("twin", std::make_shared<TwinOutliner>(newer), 0);
+    return registry;
+}
+
+/// One `dup` on line 1; the newer reader finds a second on line 3 as well.
+struct GrowOutliner final : OutlineProvider
+{
+    explicit GrowOutliner(bool newer) : newer(newer) {}
+    std::string name() const override { return newer ? "grow@2" : "grow@1"; }
+    Outline outline(std::string_view text) const override
+    {
+        const auto node = [](int line) { return OutlineNode{"function", "dup", "dup", line, line, line, line, line, {}, {}}; };
+        std::vector<OutlineNode> nodes;
+        if (text.starts_with("dup()")) nodes.push_back(node(1));
+        if (newer && text.starts_with("dup()\nx\ndup()")) nodes.push_back(node(3));
+        return {{}, name(), nodes};
+    }
+    bool newer;
+};
+
+std::shared_ptr<const Languages> growRegistry(bool newer)
+{
+    auto registry = std::make_shared<Languages>();
+    registry->detects("grow", {".grow"});
+    registry->add("grow", std::make_shared<GrowOutliner>(newer), 0);
+    return registry;
+}
+
+/// The whole text is one block: the second word of its first line names it, a first word `class` makes it a class and any other a function.
+struct SimOutliner final : OutlineProvider
+{
+    explicit SimOutliner(bool newer) : newer(newer) {}
+    std::string name() const override { return newer ? "sim@2" : "sim@1"; }
+    IdentityKinds identityKinds() const override
+    {
+        static constexpr std::array<std::string_view, 1> defaults{"function"}, optional{"class"};
+        return {defaults, optional};
+    }
+    Outline outline(std::string_view text) const override
+    {
+        if (text.empty()) return {{}, name(), {}};
+        const auto firstLine = text.substr(0, text.find('\n'));
+        const auto space = firstLine.find(' ');
+        const std::string kind = firstLine.starts_with("class") ? "class" : "function";
+        const std::string leaf(firstLine.substr(space + 1));
+        const int last = static_cast<int>(std::ranges::count(text, '\n'));
+        return {{}, name(), {OutlineNode{kind, leaf, leaf, 1, last, 1, 1, last, std::string(firstLine), {}}}};
+    }
+    bool newer;
+};
+
+std::shared_ptr<const Languages> simRegistry(bool newer)
+{
+    auto registry = std::make_shared<Languages>();
+    registry->detects("python", {".sim"});   // a language the policy knows, so that its kinds can be set
+    registry->add("python", std::make_shared<SimOutliner>(newer), 0);
+    return registry;
+}
+
 std::shared_ptr<const Languages> testRegistry(bool newer)
 {
     auto registry = std::make_shared<Languages>();
@@ -114,6 +193,17 @@ int main()
             return e.id == removed && e.carry == Carry::retired && e.turn == 2;
         }));
     }
+    {   // S22 (first step): when only the reader changes, blocks of one signature pair by the line of their declaration, so the block that is still found keeps its own id
+        BlockIndex index(twinRegistry(false));
+        index.update("a.twin", "dup()\nx\ndup()\n");
+        const std::string upper = index.blocks("a.twin").at(0)->id, lower = index.blocks("a.twin").at(1)->id;
+        CHECK(upper != lower);
+        index.setLanguages(twinRegistry(true));
+        index.setTurn(2);
+        index.update("a.twin", "dup()\nx\ndup()\n");
+        CHECK_EQ(index.blocks("a.twin").size(), std::size_t{1});
+        CHECK_EQ(index.blocks("a.twin").at(0)->id, lower);
+    }
     {   // A reader changing with an edit: a declaration still written is held for its items, and one the edit removed is retired.
         const std::string path = "sample.fixture";
         BlockIndex index(testRegistry(false));
@@ -130,6 +220,101 @@ int main()
         index.update(path, "first()\n\nthird()\n");
         CHECK(!index.unplaced(second));
         CHECK(std::ranges::any_of(index.events(), [&](const BlockEvent& e) { return e.id == second && e.carry == Carry::retired && e.turn == 3; }));
+    }
+    {   // S10: an id a change of reader left unplaced comes back only in its own file, never to a block of another file with the same declaration
+        BlockIndex index(testRegistry(false));
+        index.update("a.fixture", "first()\nsecond()\n");
+        const std::string second = index.blocks("a.fixture").at(1)->id;
+        index.setLanguages(testRegistry(true));
+        index.setTurn(2);
+        index.update("a.fixture", "first()\nsecond()\n");
+        CHECK(index.unplaced(second));
+        index.setLanguages(testRegistry(false));
+        index.setTurn(3);
+        index.update("b.fixture", "first()\nsecond()\n");
+        CHECK_EQ(index.blocks("b.fixture").size(), std::size_t{2});
+        CHECK(index.blocks("b.fixture").at(1)->id != second);
+        CHECK(index.unplaced(second));
+        // In its own file it does come back.
+        index.setTurn(4);
+        index.update("a.fixture", "first()\nsecond()\n");
+        CHECK(index.resolve(second) && !index.unplaced(second));
+    }
+    {   // S10: after a change of reader a block looks for a retired id only in its own file, so a new block does not take the id of a same-looking block that left another file
+        BlockIndex index(growRegistry(false));
+        index.update("a.grow", "dup()\nx\ndup()\n");
+        CHECK_EQ(index.blocks("a.grow").size(), std::size_t{1});
+        index.update("b.grow", "dup()\n");
+        const std::string left = index.blocks("b.grow").at(0)->id;
+        index.setTurn(2);
+        index.update("b.grow", "x\n");
+        CHECK(!index.resolve(left));
+        index.setLanguages(growRegistry(true));
+        index.setTurn(3);
+        index.update("a.grow", "dup()\nx\ndup()\n");
+        CHECK_EQ(index.blocks("a.grow").size(), std::size_t{2});
+        CHECK(index.blocks("a.grow").at(1)->id != left);
+        CHECK(!index.resolve(left));
+    }
+    {   // S10 on the similarity path: after a change of reader a block of another name looks only in its own file, whatever body a retired block of another file had
+        const std::string body = "alpha beta gamma delta\nepsilon zeta eta theta\niota kappa lambda mu\nnu xi omicron pi\n";
+        BlockIndex index(simRegistry(false));
+        index.update("a.sim", "other\n");
+        index.update("b.sim", "func f\n" + body);
+        const std::string left = index.blocks("b.sim").at(0)->id;
+        index.setTurn(2);
+        index.update("b.sim", "");
+        CHECK(!index.resolve(left));
+        index.setLanguages(simRegistry(true));
+        index.setTurn(3);
+        index.update("a.sim", "func g\n" + body);
+        CHECK_EQ(index.blocks("a.sim").size(), std::size_t{1});
+        CHECK(index.blocks("a.sim").at(0)->id != left);
+        CHECK(!index.resolve(left));
+        // Control: with no change of reader the same body does bring the id back from another file.
+        BlockIndex plain(simRegistry(false));
+        plain.update("a.sim", "other\n");
+        plain.update("b.sim", "func f\n" + body);
+        const std::string moved = plain.blocks("b.sim").at(0)->id;
+        plain.setTurn(2);
+        plain.update("b.sim", "");
+        plain.setTurn(3);
+        plain.update("a.sim", "func g\n" + body);
+        CHECK_EQ(plain.blocks("a.sim").at(0)->id, moved);
+    }
+    {   // S10: an id an identity policy holds is never brought back by a similar body alone, in its file or another
+        const std::string body = "alpha beta gamma delta\nepsilon zeta eta theta\niota kappa lambda mu\nnu xi omicron pi\n";
+        BlockIndex index(simRegistry(false));
+        CHECK(index.setIdentityPolicy({{{"python", {"class", "function"}}}}).has_value());
+        index.update("a.sim", "class C\n" + body);
+        const std::string held = index.blocks("a.sim").at(0)->id;
+        CHECK(index.setIdentityPolicy({{{"python", {"function"}}}}).has_value());
+        CHECK(index.unplaced(held));
+        index.setTurn(2);
+        index.update("a.sim", "func g\n" + body);
+        CHECK(index.blocks("a.sim").at(0)->id != held);
+        index.update("b.sim", "func h\n" + body);
+        CHECK(index.blocks("b.sim").at(0)->id != held);
+    }
+    {   // S73 (plan P4): the setting for the comments above a declaration is read, written back and counted as a change of policy
+        CHECK(parseIdentityPolicy(R"({"python":{"docComments":"outside"}})").value().docCommentsOutside.contains("python"));
+        CHECK(parseIdentityPolicy(R"({"python":{"docComments":"inside"}})").value().docCommentsOutside.empty());
+        CHECK(!parseIdentityPolicy(R"({"python":{"docComments":"above"}})").has_value());
+        const auto outside = parseIdentityPolicy(R"({"python":{"docComments":"outside"}})").value();
+        const auto again = parseIdentityPolicy(identityPolicyJson(outside));
+        CHECK(again.has_value() && *again == outside);
+        BlockIndex index;
+        const std::string text = "# note\ndef f():\n    return 1\n";
+        index.update("a.py", text);
+        CHECK_EQ(index.blocks("a.py").at(0)->first, 1);
+        const auto id = index.blocks("a.py").at(0)->id;
+        CHECK(index.setIdentityPolicy(outside).has_value());
+        CHECK_EQ(index.blocks("a.py").at(0)->first, 2);
+        CHECK_EQ(index.blocks("a.py").at(0)->id, id);   // the span moves, the id does not
+        CHECK(!index.outlinerReconciliations().empty() && index.outlinerReconciliations().back().docCommentsTo.at("python") == "outside");
+        CHECK(index.setIdentityPolicy({}).has_value());
+        CHECK_EQ(index.blocks("a.py").at(0)->first, 1);
+        CHECK_EQ(index.blocks("a.py").at(0)->id, id);
     }
     CorpusSpec spec;
     spec.seed = 5;
@@ -279,6 +464,133 @@ int main()
         CHECK_EQ(orphaned, trials / 2);
     }
 
+    // A chain of merges of any length resolves to the block at its end (spec section 10).
+    {
+        constexpr int kLinks = 20;
+        const auto body = [](int k) {
+            std::string out;
+            for (int line = 0; line < 4; ++line) out += std::format("    take{}_{}(from{}_{});\n", k, line, k, line);
+            return out;
+        };
+        BlockIndex x;
+        std::string grown;
+        std::string first;
+        for (int step = 0; step <= kLinks; ++step) {
+            grown += body(step);   // the block of this step holds everything merged before it
+            std::string text = std::format("int f{}()\n{{\n{}}}\n", step, grown);
+            for (int later = step + 1; later <= kLinks; ++later) text += std::format("int f{}()\n{{\n{}}}\n", later, body(later));
+            x.setTurn(step);
+            x.update("chain.cpp", text);
+            if (step == 0) first = x.blocks("chain.cpp").at(0)->id;
+        }
+        const Block* end = x.resolve(first);
+        CHECK(end != nullptr);
+        CHECK(end != nullptr && end->name == std::format("f{}", kLinks));
+        CHECK(!x.unplaced(first));
+    }
+
+    // What each rule of carrying an id records, and what a body is compared by (block identity spec S5, S8 to S11, S18 to S20, S29 to S36, S41).
+    {
+        const auto fn = [](std::string_view signature, std::string_view body) { return std::format("{}\n{{\n{}}}\n", signature, body); };
+        const std::string body = "    alpha(beta);\n    gamma(delta);\n";
+        const std::string unlike = "    one(two);\n    three(four);\n";
+        const auto lastOf = [](const BlockIndex& x) {
+            BlockEvent last;
+            for (const BlockEvent& e : x.events()) last = e;
+            return last;
+        };
+        const auto idIn = [](const BlockIndex& x, const std::string& path) { return std::string{x.blocks(path).at(0)->id}; };
+        /// Whether `after` is the block `before` was, going by the id.
+        const auto carried = [&](const std::string& before, const std::string& after) {
+            BlockIndex x;
+            x.update("a.cpp", before);
+            const std::string id = idIn(x, "a.cpp");
+            x.update("a.cpp", after);
+            return idIn(x, "a.cpp") == id;
+        };
+
+        BlockIndex x;
+        x.update("a.cpp", fn("int f(int)", body));
+        CHECK(lastOf(x).carry == Carry::added);
+        const std::string id = idIn(x, "a.cpp");
+        x.update("a.cpp", fn("int f(long)", body));
+        CHECK(lastOf(x).carry == Carry::resigned);
+        CHECK_EQ(lastOf(x).detail, std::string{"int f(int)"});
+        x.update("a.cpp", fn("int g(long)", body));
+        CHECK(lastOf(x).carry == Carry::renamed);
+        CHECK_EQ(lastOf(x).detail, std::string{"f"});
+        // A retired record stays until its id comes back, which is recorded with the file it left; the id is never another block's.
+        x.update("a.cpp", "");
+        x.update("b.cpp", fn("int other()", unlike));
+        CHECK(idIn(x, "b.cpp") != id);
+        x.update("b.cpp", fn("int other()", "    one(two);\n"));
+        CHECK_EQ(x.retiredCount(), std::size_t{1});
+        x.update("c.cpp", fn("int g(long)", body));
+        CHECK_EQ(idIn(x, "c.cpp"), id);
+        CHECK(lastOf(x).carry == Carry::revived);
+        CHECK_EQ(lastOf(x).detail, std::string{"a.cpp"});
+        CHECK_EQ(x.retiredCount(), std::size_t{0});
+
+        // Compared by identifiers and numbers outside literals and `//` comments, from below the signature.
+        CHECK(carried(fn("int f()", "    say(\"a b c d e f\"); // g h i j k l\n    alpha(beta);\n"),
+                      fn("int h()", "    say(\"m n o p q r\"); // s t u v w x\n    alpha(beta);\n")));
+        CHECK(!carried(fn("int f()", "    alpha(beta, \"same words here\");\n    gamma(delta);\n"),
+                       fn("int h()", "    one(two, \"same words here\");\n    three(four);\n")));
+        // Fewer than 3 tokens is never compared.
+        CHECK(!carried(fn("int f()", "    alpha(beta);\n"), fn("int h()", "    alpha(beta);\n")));
+        CHECK(carried(fn("int f()", "    alpha(beta, gamma);\n"), fn("int h()", "    alpha(beta, gamma);\n")));
+        // A signature: runs of space collapse and a trailing brace goes, so those are no edit of it; other spacing is.
+        const auto detailAfter = [&](const std::string& after) {
+            BlockIndex y;
+            y.update("a.cpp", fn("int f(int a)", body));
+            y.update("a.cpp", after);
+            return lastOf(y);
+        };
+        CHECK(detailAfter(fn("int    f(int a)", body)).carry == Carry::added);   // the same collapsed text: no event
+        CHECK(detailAfter("int f(int a) {\n" + body + "}\n").carry != Carry::resigned);
+        CHECK(detailAfter(fn("int f( int a )", body)).carry == Carry::resigned);
+
+        // The innermost block of a line; blocks in file order, all() in path order; a name matches whole or local.
+        BlockIndex py;
+        const auto policy = parseIdentityPolicy(R"({"python": {"kinds": ["class", "function"]}})");
+        CHECK(policy && py.setIdentityPolicy(*policy).has_value());
+        py.update("z.py", "def late():\n    return 1\n");
+        py.update("m.py", "class C:\n    def m(self):\n        return 1\n\ndef after():\n    return 2\n");
+        CHECK(py.at("m.py", 3) != nullptr && py.at("m.py", 3)->name == "C.m");
+        CHECK(py.at("m.py", 1) != nullptr && py.at("m.py", 1)->name == "C");
+        CHECK(py.at("m.py", 4) == nullptr || py.at("m.py", 4)->name == "C");
+        std::vector<std::string> order;
+        for (const Block* b : py.all()) order.emplace_back(b->name);
+        CHECK((order == std::vector<std::string>{"C", "C.m", "after", "late"}));
+        CHECK_EQ(py.named("C.m").size(), std::size_t{1});
+        CHECK(py.named("m") == py.named("C.m"));
+        CHECK(py.named("C.").empty());
+
+        // A source that cannot supply the old text: nothing is kept of it, no literals, and neither renamed nor merged.
+        History none;
+        BlockIndex blind;
+        blind.setTextSource(&none);
+        blind.update("a.cpp", fn("int f()", "    say(\"hello\");\n    alpha(beta);\n"));
+        const std::string unread = idIn(blind, "a.cpp");
+        for (const auto& literals : blind.literals("a.cpp")) CHECK(literals.empty());
+        blind.update("a.cpp", fn("int h()", "    say(\"hello\");\n    alpha(beta);\n"));
+        CHECK(idIn(blind, "a.cpp") != unread);
+        CHECK(blind.resolve(unread) == nullptr);
+    }
+
+    // A block an edit moves below the depth limit is retired, as a removed one is (block discovery spec S58a).
+    {
+        BlockIndex x;
+        const auto shallow = parseIdentityPolicy(R"({"python": {"depth": 1}})");
+        CHECK(shallow && x.setIdentityPolicy(*shallow).has_value());
+        x.update("a.py", "def f():\n    return 2\n");
+        const std::string id{x.blocks("a.py").at(0)->id};
+        x.update("a.py", "class C:\n    def f():\n        return 2\n");
+        CHECK(x.blocks("a.py").empty());
+        CHECK(x.resolve(id) == nullptr && !x.unplaced(id));
+        CHECK_EQ(x.retiredCount(), std::size_t{1});
+    }
+
     // R-ID-13.
     // Across files a name and signature are not enough: the body must be alike, so an unrelated `main` does not take a deleted one's id (and its items).
     {
@@ -296,6 +608,18 @@ int main()
         CHECK(!idAfter("b.cpp", other));
         CHECK(idAfter("b.cpp", moved));
         CHECK(idAfter("a.cpp", other));   // written again in its own file: as before
+        // One change of several files keeps a moved block its id whatever order they are listed in: here the destination first (R-ID-9).
+        for (const bool deleted : {true, false}) {
+            BlockIndex x;
+            x.update("a.cpp", first);
+            const std::string before = x.blocks("a.cpp").at(0)->id;
+            const std::vector<FileUpdate> change{{"b.cpp", std::string_view{moved}},
+                                                 {"a.cpp", deleted ? std::optional<std::string_view>{} : std::optional<std::string_view>{"int kept;\n"}}};
+            std::vector<std::size_t> order;
+            x.update(change, [&](std::size_t i) { order.push_back(i); });
+            CHECK_EQ(x.blocks("b.cpp").at(0)->id, before);
+            CHECK((order == std::vector<std::size_t>{1, 0}));
+        }
         // A body that could not be read is unknown, not equal to an empty one.
         History none;
         BlockIndex blind;

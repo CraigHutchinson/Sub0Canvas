@@ -28,8 +28,9 @@ void appendFolder(Rows& rows, std::size_t at, BrowseSession& source, const Works
     const auto location = rows[at].id.location;
     const auto requested = open.folders.find(location);
     if (requested == open.folders.end()) return;
+    const bool readable = source.refresh(location.path);
     auto page = source.tree(location.path, requested->second, BrowseOrder::foldersFirst);
-    if (!page) {
+    if (!readable || !page) {
         rows[at].unavailable = true;
         return;
     }
@@ -39,7 +40,7 @@ void appendFolder(Rows& rows, std::size_t at, BrowseSession& source, const Works
         const auto kind = entry.folder ? WorkspaceRowKind::folder : WorkspaceRowKind::file;
         const std::size_t child = rows.size();
         const auto path = location.path.empty() ? entry.name : location.path + "/" + entry.name;
-        rows.push_back({{kind, {location.mount, path}}, at, entry.name, revision});
+        rows.push_back({{kind, {location.mount, path}}, at, entry.name, source.worktree() ? std::string(source.revisionOf(path)) : revision});
         if (entry.folder) appendFolder(rows, child, source, open);
         else appendFile(rows, child, source, open);
     }

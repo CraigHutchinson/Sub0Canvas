@@ -55,7 +55,7 @@ struct BrowseFile {
     std::string textId{};            ///< the content id of the bytes read; empty when they were not
 };
 
-/// Git subprocesses, file lookups and materialized directory entries for the current session.
+/// Questions put to git, file lookups and materialized directory entries for the current session.
 struct BrowseStats {
     std::size_t gitCommands, oidReads, pathReads, entriesListed;
 };
@@ -87,7 +87,7 @@ public:
     /// Check repository-relative path syntax. The empty path denotes the root folder.
     [[nodiscard]] static bool validPath(std::string_view path);
     /// The largest file whose text and outline are returned.
-    static constexpr std::size_t kMaxFileBytes = std::size_t{256} << 10;
+    static constexpr std::size_t kMaxFileBytes = app::kMaxShownBytes;
     /// Every child of a folder, by name. The view is valid until the next call on this session.
     [[nodiscard]] std::expected<std::span<const app::GitEntry>, BrowseError> entries(std::string_view path);
     /// The file or folder at `path`, nullopt when there is none. Of a working tree it asks about this path alone.
@@ -112,7 +112,9 @@ private:
 
     BrowseSession(app::GitSource source, std::string revision);
     [[nodiscard]] Folder* cachedFolder(std::string_view path);
-    [[nodiscard]] BrowseFile outlined(std::string_view path, FileText text) const;
+    [[nodiscard]] BrowseFile outlined(std::string_view path, FileText text, std::string_view knownId = {}) const;
+    /// `outlined` of a blob git was asked for within `kMaxFileBytes`.
+    [[nodiscard]] BrowseFile committed(std::string_view path, app::BoundedText read) const;
 
     void readIdentity();
 

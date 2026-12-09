@@ -14,6 +14,7 @@
 #include "sub0canvas/store.hpp"
 
 #include <algorithm>
+#include <cstdint>
 #include <cstdio>
 #include <functional>
 #include <memory>
@@ -195,7 +196,9 @@ void viewerQueries(sub0bench::BenchRunner& runner)
     measure("query viewer store poll, caught up", largeDocument, [](const Served& served) {
         return R"({"op":"events","source":"store","frontier":)" + served.store->frontier().toJson() + "}";
     });
-    measure("query viewer store poll, one new event", largeDocument, [](const Served& served) {
+    measure("query viewer store poll, one new event", largeDocument, [&runner](const Served& served) {
+        // The reference of an update: what it must carry, beside the response bytes the row records.
+        runner.metric("query viewer store poll, one new event: bytes of the event itself", static_cast<double>(eventJson(served.store->events().back()).size()), "B");
         return R"({"op":"events","source":"store","frontier":)" + served.store->frontierUpTo(served.store->head() - 1).toJson() + "}";
     });
     const auto hiddenRun = []() -> const HiddenEventRun& {

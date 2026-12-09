@@ -230,9 +230,11 @@ std::expected<std::map<std::string, std::string>, std::string> applyEditsFrom(co
             std::string repl = replFrom <= repAt ? detail::stripRenderedNumbers(std::string_view(body).substr(replFrom, repAt - replFrom)) : std::string{};
             b = repAt + 1;
             if (search.empty()) { return std::unexpected(std::string{"an edit of '" + path + "' has an empty SEARCH"}); }
-            const std::string searchPlain = detail::stripRenderedNumbers(search);
-            auto at = text.contains(search) ? text.find(search) : text.find(searchPlain);
-            if (searchPlain != search && !text.contains(search) && at != std::string::npos) search = searchPlain;
+            auto at = scan::findText(text, search);
+            if (at == std::string::npos) {   // copied with the view's numbers: look for it without them
+                std::string plain = detail::stripRenderedNumbers(search);
+                if (plain != search && (at = scan::findText(text, plain)) != std::string::npos) search = std::move(plain);
+            }
             if (at == std::string::npos) {
                 // Tolerant: the same lines with other indentation or trailing spaces (a small model rarely copies whitespace exactly). One place only.
                 const LooseMatch loose = findLoose(text, search);
@@ -251,7 +253,7 @@ std::expected<std::map<std::string, std::string>, std::string> applyEditsFrom(co
                 if (loose.count > 1) { return std::unexpected(std::string{"the SEARCH text in '" + path + "' appears more than once (ignoring indentation): include more lines so it matches one place"}); }
                 return std::unexpected(std::string{"the SEARCH text in '" + path + "' does not appear in the file (first line: " + search.substr(0, search.find('\n')).substr(0, 80) + ")" + loose.hint});
             }
-            if (text.find(search, at + 1) != std::string::npos) { return std::unexpected(std::string{"the SEARCH text in '" + path + "' appears more than once: include more lines so it matches one place"}); }
+            if (scan::findText(text, search, at + 1) != std::string::npos) { return std::unexpected(std::string{"the SEARCH text in '" + path + "' appears more than once: include more lines so it matches one place"}); }
             text.replace(at, search.size(), repl);
             ++applied;
         }

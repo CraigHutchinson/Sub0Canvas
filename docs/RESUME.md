@@ -1,4 +1,4 @@
-# Where Sub0Canvas stands (2026-12-08)
+# Where Sub0Canvas stands (2026-12-09)
 
 Status: living. Rewritten at the end of each working session. What is next is [BACKLOG.md](BACKLOG.md); why things are as they are is [DECISIONS.md](DECISIONS.md); a task with its own brief is in [sessions/](sessions/README.md).
 
@@ -36,13 +36,10 @@ Designed, not built: the authoring tool beyond the snapshot ([AUTHORING.md](AUTH
 
 ## Next
 
-1. **The backbone's performance acceptance.** Its planned features are built; it is not complete until the timing baseline is recorded and **three
-   performance and optimization passes** are done (owner, 2026-12-08): [what each pass covers](BACKLOG.md#backbone-performance-acceptance). Until then a push whose only failure is the timing gate may skip **that gate only**
-   (move `build/default/sub0perf_tooling_dir.txt` aside for the push, put it back, and say so).
-2. **Folding**, a core feature being made solid (owner, 2026-12-02): [FOLDING.md](FOLDING.md), requirements R-FOLD. F4's shared budget picker, then the
+1. **Folding**, a core feature being made solid (owner, 2026-12-02): [FOLDING.md](FOLDING.md), requirements R-FOLD. F4's shared budget picker, then the
    consumer's move off the string presets, O2 and F5 to F8 ([work packages](sessions/folding/README.md)). Watch the C and C++ cold parse on large histories
    ([block discovery](clean/block-discovery/README.md), costs).
-3. **The viewer's front door** ([brief](sessions/canvas-front-door.md)) and [the server's list](BACKLOG.md#the-viewer-and-its-server-what-is-left).
+2. **The viewer's front door** ([brief](sessions/canvas-front-door.md)) and [the server's list](BACKLOG.md#the-viewer-and-its-server-what-is-left).
 
 Sub0Squad's adoption is parked (owner, 2026-12-07) until the major Sub0Canvas work is in place; it builds from `main`, and
 [INTEGRATION.md](INTEGRATION.md) lists what breaks. The whole ordered list is [BACKLOG.md](BACKLOG.md). **What has been done is in `git log`.**
@@ -58,6 +55,8 @@ Sub0Squad's adoption is parked (owner, 2026-12-07) until the major Sub0Canvas wo
 * Not run on the 2026-12-07 and 2026-12-08 changes: any timing; the private-name check (absent on the Linux machine, so those pushes were not checked by
   it); the Wasm page, K0, the screenshot tools and the walk benchmark; a rebuild of the Qt and Python viewers; the shell walk's libgit2, prefetch and control
   arms in Firefox; the folding lab in a browser since its catalog moved. Sub0Squad's full tier has not passed against the new outline providers (what still fails is in its own backlog).
+* Not run on the 2026-12-09 changes: any timing since the committed baseline (the grouped index update, the longer merge chains and the hunk counting have no
+  figure); the viewer's retry of a failed first read in a browser (node tests only; a bundle with the new hunk count was opened); the private-name check.
 * The Windows toolchain needs `C:/msys64/ucrt64/bin` first on PATH: without it the build stops at `sub0canvas_toolchain_check` ([toolchain gate](../cmake/toolchain_gate.cmake)), which names the directory; `test_review_cli` can time out under
   load and passes alone.
 * Agent review is proved on temporary repositories locally on one Windows machine and by the Linux CI smoke, whose first run (2026-12-01, `7ec88b3`) failed only `check_deps_policy`, which scanned the dependencies fetched inside the checkout (since fixed in the check); one round on a clone of this repository ran (2026-12-07); none with the owner or across two clones.
@@ -66,7 +65,7 @@ Sub0Squad's adoption is parked (owner, 2026-12-07) until the major Sub0Canvas wo
 * Block discovery: what is open is in the [block discovery plan](clean/block-discovery/plan.md).
 * The VS Code Copilot SDK proof exposes a read-only fold tool for existing files. It cannot create or persist a Canvas transaction to the worktree, so an agent cannot yet author a new file through Canvas; see [the write-tooling receiving proof](sessions/write-tooling.md#editor-tool-receiving-proof).
 * The gate cannot judge four timing rows, and many older baseline values are far above today's times ([TESTING.md](TESTING.md#baseline-coverage-2026-11-30)); a confirmed regression makes a push slow ([TESTING.md](TESTING.md), "What a push waits for").
-* The hosted full tier has no MSVC, sanitizer or macOS leg. Run once for v0.5.0 (2026-11-30): MSVC passed; ASan and UBSan passed after two fixes (a test and the benchmark allocator); **macOS does not build** ([TESTING.md](TESTING.md), "Legs outside the full tier"). `cmake/platform_msvc.cmake` patches the pinned Sub0Platform until its pin supports MSVC.
+* The hosted full tier has no MSVC, sanitizer or macOS leg. Run once for v0.5.0 (2026-11-30): MSVC passed; ASan and UBSan passed after two fixes (a test and the benchmark allocator); **macOS does not build** ([TESTING.md](TESTING.md), "Legs outside the full tier").
 
 ## Where things are
 

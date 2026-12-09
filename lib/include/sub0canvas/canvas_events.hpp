@@ -62,10 +62,10 @@ struct EditPlan
     bool rebased = false;        ///< the changes were made against an older text and carried over what changed since
 };
 
-/// What `changes` would make of `path`, without doing it. `base` is the content id of the text the client read: the current one, or an earlier one on this
+/// What `changes` would make of `path`, without doing it (a carried change is tried on `canvas`, which is left as it was). `base` is the content id of the text the client read: the current one, or an earlier one on this
 /// canvas, over whose later edits the changes are carried when they do not overlap. All the changes of one request are of one kind: lines are numbered in
 /// the base text, quotes are found in it one after another. Line endings stay as the file has them, and so does a missing final newline.
-[[nodiscard]] std::expected<EditPlan, EditRefusal> planEdit(const Canvas& canvas, const std::string& path, std::string_view base,
+[[nodiscard]] std::expected<EditPlan, EditRefusal> planEdit(Canvas& canvas, const std::string& path, std::string_view base,
                                                             const std::vector<TextChange>& changes, const std::string& by);
 
 /// The recorded edits in merge order, as the reducer folds them; `StoreState::ext<CanvasEditsState>()`.

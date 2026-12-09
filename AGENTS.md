@@ -49,7 +49,7 @@ hold up on codebases of billions of lines.
 ## Layout
 
 * `lib/include/sub0canvas/*.hpp`, `lib/src/*.cpp`: the C++23 library, namespace `sub0canvas`. Pure: no I/O, no threads, no clock reads, no environment.
-  `lib/src/*.hpp` are private. It is a set of modules, one target each ([docs/MODULES.md](docs/MODULES.md); the list is `cmake/modules.cmake`);
+  `lib/src/*.hpp` are private, and `lib/internal/*.hpp` are shared with `app/` only. It is a set of modules, one target each ([docs/MODULES.md](docs/MODULES.md); the list is `cmake/modules.cmake`);
   `sub0canvas::sub0canvas`, what a consumer links, is all of them.
 * `treesitter/`: pinned private C sources for the tree-sitter outliners (Python, CMake, C and C++) in the blocks module, with their MIT notices.
 * `protocol/`: `sub0canvas_protocol`, the transport-independent record and frame codec ([docs/NATIVE_PROTOCOL.md](docs/NATIVE_PROTOCOL.md); its own MIT `LICENSE`).
@@ -187,6 +187,9 @@ assistant's local memory, a chat, a session card). When the owner gives a new st
 * **Clean up as you go** (standing permission): once work is merged, superseded or obsolete, delete its branches (local and remote), worktrees and
   stale folders (old run data under `out/`) without asking, after checking that it really is merged or superseded. "Never throw work away" protects unique,
   unmerged work only.
+* **A mistake gets a guard** (owner, 2026-12-08: "if a mistake is made consider workflow to avoid if viable for future"): after fixing one, add the check, ignore
+  rule or hook step that would have stopped it, or say why none is viable. Stage files by path, and run profilers from a scratch directory;
+  `check_tracked_files` (quick tier) refuses a tracked binary or large file.
 * **This is a public repository: never name or link a private repository** (the pre-push gate checks, `private_names.py`). **Closed-source
   codebases used as references are described by their shape and numbers only**: never their name, owner, internal tools, tracker keys, paths,
   titles or links, in files, commit messages or anything posted. Their code, and anything derived from it that is not anonymised, is never uploaded.

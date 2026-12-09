@@ -9,11 +9,13 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <functional>
 #include <iterator>
 #include <map>
 #include <memory>
 #include <optional>
 #include <set>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -63,7 +65,7 @@ public:
     [[nodiscard]] virtual std::optional<std::string_view> text(std::string_view path, std::uint64_t textId) const = 0;
 };
 
-namespace json { class Writer; }   // lib/src/json_util.hpp: internal, only named here
+namespace json { class Writer; }   // lib/internal/json_util.hpp: internal, only named here
 class BlockIndex;
 struct SnapshotSpec;
 [[nodiscard]] std::string layeredJson(const SnapshotSpec& spec, const BlockIndex& index);
@@ -126,6 +128,7 @@ struct OutlinerReconciliation
     std::vector<std::string> carried, added, unplaced;
     /// The identity kinds of the languages whose kinds changed (empty when only the reader did).
     std::map<std::string, std::vector<std::string>> identityFrom{}, identityTo{};
+    std::map<std::string, std::string> docCommentsTo{};   ///< `inside` or `outside`, for the languages whose setting for the comments above a declaration changed
     std::map<std::string, std::uint32_t> depthFrom{}, depthTo{};   ///< the depth limits of those languages, where they had or have one
 };
 
@@ -160,6 +163,13 @@ void countCoverage(Coverage& coverage, std::string_view path, const OutlinerInfo
 /// The rows as a JSON array of `{language, extension?, provider, support, files}`.
 [[nodiscard]] std::string coverageJson(const Coverage& coverage);
 
+/// One file of a change given to `BlockIndex::update`.
+struct FileUpdate
+{
+    std::string path;                       ///< the file's path in the document
+    std::optional<std::string_view> text;   ///< its new text, which must outlive the call; nullopt for a file the change removes or renames away
+};
+
 /// Every block of a document, with identities that survive edits. Feed it each file's new text after any change (`update` is cheap when the text is the
 /// same); ask it where an id is now, or which block holds a line.
 ///
@@ -189,6 +199,10 @@ public:
     /// The old text a rule needs is read through the `TextSource` (`setTextSource`); one it cannot supply makes those blocks unknown to the similarity rules (they are retired, never merged
     /// or renamed), never an error.
     void update(const std::string& path, const std::string& text);
+    /// Every file of one change, in the order that keeps a block moved between them its id, whatever order they are given in: the removed ones first, in the
+    /// order given, then the others by how much their text grew, the one that shrank most first (ties by path). A removed path is updated with empty text.
+    /// `updated`, when given, is called after each file with its position in `changes`. Use this for a change of more than one file.
+    void update(std::span<const FileUpdate> changes, const std::function<void(std::size_t)>& updated = {});
     /// Select providers for subsequent updates. The first update of a path rechecks its provider even when its bytes are unchanged.
     void setLanguages(std::shared_ptr<const Languages> languages);
     [[nodiscard]] const std::vector<OutlinerReconciliation>& outlinerReconciliations() const;

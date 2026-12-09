@@ -18,7 +18,6 @@ which layer of a document to read and how to draw it; the viewer does all readin
 
 * **A drawn graph has no pixel bound:** a deeply nested one is very large ([spec](spec.md) S24; [plan](plan.md) P3).
 * **The contract's home is provisional**, so its files may move ([design](design.md) D1; P8).
-* **Pin behaviour of contributions has no test** (spec S32; P9).
 * **A manifest written for one viewer version** has no stated validity in a later one (P10).
 
 **Owns (code):** `src/extensions.js` (validation, selectors, bounded row projection), `src/graph.js` (compound layout), the renderer registry and dock in `src/view.js`.

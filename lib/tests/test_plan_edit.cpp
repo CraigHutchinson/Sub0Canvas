@@ -12,7 +12,7 @@ namespace {
 TextChange lines(int from, int to, std::string with) { return {TextChange::Kind::replaceLines, from, to, {}, std::move(with)}; }
 TextChange quote(std::string text, std::string with) { return {TextChange::Kind::replaceText, 0, 0, std::move(text), std::move(with)}; }
 
-std::string after(const Canvas& canvas, const std::string& base, const std::vector<TextChange>& changes)
+std::string after(Canvas& canvas, const std::string& base, const std::vector<TextChange>& changes)
 {
     const auto plan = planEdit(canvas, "f", contentId(base), changes, "person/p");
     return plan ? plan->after : "refused: " + plan.error().code;
@@ -69,6 +69,7 @@ int main()
     const auto carried = planEdit(canvas, "f", contentId(text), {lines(3, 3, "3")}, "person/p");
     CHECK(carried.has_value() && carried->rebased && carried->before == "zero\none\ntwo\nthree\n");
     CHECK_EQ(carried ? carried->after : std::string{}, std::string("zero\none\ntwo\n3\n"));
+    CHECK(canvas.revision("f") == 2 && canvas.log().size() == 1 && canvas.text("f") == "zero\none\ntwo\nthree\n");   // tried, and taken off again
     // a change made outside the canvas is carried over too, and refused only where the two meet
     adoptText(canvas, "f", "zero\nONE\ntwo\nthree\n", "external");
     CHECK_EQ(after(canvas, text, {lines(3, 3, "3")}), std::string("zero\nONE\ntwo\n3\n"));

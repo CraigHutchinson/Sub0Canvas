@@ -1,7 +1,8 @@
 # The module boundaries of cmake/modules.cmake (docs/MODULES.md). Run: cmake -DREPO=<dir> -P tools/check_modules.cmake
-#   * every .cpp and .hpp under lib/src and lib/include is in exactly one module, and every listed file exists;
+#   * every .cpp and .hpp under lib/src, lib/internal and lib/include is in exactly one module, and every listed file exists;
 #   * a module's files include only its own headers and those of what it declares (the include half; the link half is the closure programs the build makes);
-#   * a public header includes no private one;
+#   * a public header includes only public ones, and so does a header of app/, which consumers include (what a source of app/ may include is the
+#     compiler's to hold: it is given lib/include and lib/internal only);
 #   * every lib/tests/test_*.cpp has an area.
 # With -DBENCH_EXE=<Sub0Canvas_Bench> it checks instead that every benchmark row belongs to exactly one module and every filter still finds a row.
 cmake_minimum_required(VERSION 3.24)
@@ -58,6 +59,9 @@ else()
     foreach(header IN LISTS M_${m}_HEADERS)
       if(EXISTS ${REPO}/lib/include/sub0canvas/${header})
         set(path "lib/include/sub0canvas/${header}")
+      elseif(EXISTS ${REPO}/lib/internal/${header})
+        set(path "lib/internal/${header}")
+        set(PRIVATE_${header} TRUE)
       else()
         set(path "lib/src/${header}")
         set(PRIVATE_${header} TRUE)
@@ -74,7 +78,7 @@ else()
   if(NOT a EQUAL b)
     problem("a file is listed in two places in cmake/modules.cmake")
   endif()
-  file(GLOB present RELATIVE ${REPO} ${REPO}/lib/src/*.cpp ${REPO}/lib/src/*.hpp ${REPO}/lib/include/sub0canvas/*.hpp)
+  file(GLOB present RELATIVE ${REPO} ${REPO}/lib/src/*.cpp ${REPO}/lib/src/*.hpp ${REPO}/lib/internal/*.hpp ${REPO}/lib/include/sub0canvas/*.hpp)
   if(NOT present)
     problem("no source or header found under ${REPO}/lib: the check would prove nothing")
   endif()
@@ -105,6 +109,19 @@ else()
         problem("${path} (module ${m}) includes ${included} of module ${HEADER_OWNER_${header}}, which ${m} does not depend on")
       elseif(PRIVATE_${header} AND path MATCHES "^lib/include/")
         problem("${path} is public and includes the private ${included}")
+      endif()
+    endforeach()
+  endforeach()
+  file(GLOB toolHeaders RELATIVE ${REPO} ${REPO}/app/*.hpp)
+  if(NOT toolHeaders)
+    problem("no header found under ${REPO}/app: the check would prove nothing")
+  endif()
+  foreach(path IN LISTS toolHeaders)
+    file(STRINGS ${REPO}/${path} includes REGEX "^[ \t]*#[ \t]*include[ \t]*\"[a-z_0-9]+\\.hpp\"")
+    foreach(line IN LISTS includes)
+      string(REGEX REPLACE "^[^\"]*\"([^\"]+)\".*$" "\\1" header "${line}")
+      if(PRIVATE_${header})
+        problem("${path} is a header consumers include, and includes the library's ${header}")
       endif()
     endforeach()
   endforeach()

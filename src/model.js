@@ -67,7 +67,8 @@
             need(e.hunks === undefined || (Array.isArray(e.hunks) && e.hunks.every((h) => Array.isArray(h) && h.length === 4 && h.every(Number.isInteger))),
                 `event for ${e.id} has malformed hunks (want [[oldStart, oldLen, newStart, newLen], ...])`);
         }
-        need(t.diffHunks === undefined || (t.diffHunks && Number.isInteger(t.diffHunks.total) && Number.isInteger(t.diffHunks.outside)), 'diffHunks is not {total, outside}');
+        need(t.diffHunks === undefined || (t.diffHunks && Number.isInteger(t.diffHunks.total) && Number.isInteger(t.diffHunks.outside)
+            && (t.diffHunks.unshown === undefined || Number.isInteger(t.diffHunks.unshown))), 'diffHunks is not {total, outside, unshown?}');
         need(t.layers === undefined || (t.layers && typeof t.layers === 'object' && !Array.isArray(t.layers)), 'layers is not an object');
         for (const [name, items] of Object.entries(t.layers || {})) {
             if (!Array.isArray(items)) { errors.push(`layer "${name}" is not an array`); continue; }

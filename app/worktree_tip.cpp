@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <format>
 
 namespace sub0canvas::app {
 namespace {
@@ -26,9 +27,11 @@ struct Status
 };
 
 /// `HEAD` and the changes against it, from one `git status`. nullopt: git could not say, or there is no commit.
-std::optional<Status> statusOf(const std::string& repo, const std::string& root, const std::string& global, const std::string& pathspec)
+std::optional<Status> statusOf(const std::string& repo, const std::string& root, std::vector<std::string> args, const std::vector<std::string>& pathspec)
 {
-    const auto raw = runGit(repo, global + "status --porcelain=v2 -z --branch --no-ahead-behind --untracked-files=all --no-renames" + pathspec);
+    args.insert(args.end(), {"status", "--porcelain=v2", "-z", "--branch", "--no-ahead-behind", "--untracked-files=all", "--no-renames"});
+    args.insert(args.end(), pathspec.begin(), pathspec.end());
+    const auto raw = runGit(repo, args);
     if (!raw) return std::nullopt;
     Status out;
     std::map<std::string, bool, std::less<>> inHead;   // by path: whether `HEAD` has it
@@ -57,7 +60,7 @@ std::optional<Status> statusOf(const std::string& repo, const std::string& root,
     if (out.head.empty() || out.head.starts_with('(')) return std::nullopt;   // `(initial)`
     const FileSystemSource files(fs::path(std::u8string(root.begin(), root.end())));
     for (const auto& [path, had] : inHead) {
-        const bool here = files.read({{kWorktreeRevision, path}}).front().presence != Presence::absent;
+        const bool here = files.stat(path).presence != Presence::absent;
         if (here) out.changed.emplace(path, had ? ChangeKind::modified : ChangeKind::added);
         else if (had) out.changed.emplace(path, ChangeKind::deleted);
     }
@@ -72,7 +75,7 @@ bool within(std::string_view path, std::string_view scope)
 
 }  // namespace
 
-std::optional<WorktreeChanges> worktreeChanges(const std::string& repo, const std::string& root, const std::string& pathspec)
+std::optional<WorktreeChanges> worktreeChanges(const std::string& repo, const std::string& root, const std::vector<std::string>& pathspec)
 {
     auto status = statusOf(repo, root, {}, pathspec);
     if (!status) return std::nullopt;
@@ -86,7 +89,7 @@ WorktreeTip::WorktreeTip(std::string root, GitSource git)
 
 std::unique_ptr<WorktreeTip> WorktreeTip::open(const std::string& repo, GitAccess access)
 {
-    const auto top = runGit(repo, "rev-parse --show-toplevel");
+    const auto top = runGit(repo, {"rev-parse", "--show-toplevel"});
     if (!top) return nullptr;
     const std::string root = trimmedLine(*top);
     GitSource git(root, access);
@@ -113,9 +116,7 @@ const WorktreeTip::State& WorktreeTip::state(std::string_view path) const
     for (const std::string& read : state_.read)
         if (within(path, read)) return state_;
     std::string scope(path);
-    std::optional<std::string> spec = scope.empty() ? std::optional<std::string>(std::string{}) : pathspecArgs({scope});
-    if (!spec) { scope.clear(); spec.emplace(); }   // a name the shell cannot be given: the whole tree says it too
-    auto status = statusOf(root_, root_, "--literal-pathspecs ", *spec);
+    auto status = statusOf(root_, root_, {"--literal-pathspecs"}, scope.empty() ? std::vector<std::string>{} : pathspecArgs({scope}));
     ++statusReads_;
     if (!status && !scope.empty()) {   // git refuses some names as a pathspec (one outside the tree): the whole tree says it too
         scope.clear();
@@ -136,6 +137,15 @@ const WorktreeTip::State& WorktreeTip::state(std::string_view path) const
 }
 
 bool WorktreeTip::changed(std::string_view path) const { return state(path).changed.contains(path); }
+
+std::string WorktreeTip::idOf(std::string_view path) const
+{
+    const FileStat now = files_.stat(path);
+    if (now.presence != Presence::present) return {};
+    if (now.size > kMaxShownBytes) return std::format("unread-{}-{}", now.size, now.modified);
+    const FileText read = text(path);
+    return read.presence == Presence::present ? contentId(read.text) : std::string{};
+}
 
 FileText WorktreeTip::text(std::string_view path) const { return files_.read({{kWorktreeRevision, std::string(path)}}).front(); }
 
@@ -191,10 +201,10 @@ std::optional<std::vector<GitEntry>> WorktreeTip::merged(const std::string& fold
             }
             continue;
         }
-        const FileText now = it->second == ChangeKind::deleted ? FileText::missing() : text(it->first);
-        if (now.presence == Presence::present) {
+        std::string id = it->second == ChangeKind::deleted ? std::string{} : idOf(it->first);
+        if (!id.empty()) {
             present = true;
-            entries.insert_or_assign(name, GitEntry{name, contentId(now.text), false});
+            entries.insert_or_assign(name, GitEntry{name, std::move(id), false});
         } else if (const auto at = entries.find(name); at != entries.end() && !at->second.folder) {
             entries.erase(at);
         }
@@ -219,7 +229,7 @@ std::vector<PathChange> WorktreeTip::changesIn(const Scope& scope) const
     std::map<std::string, bool, std::less<>> renamed;
     for (const auto& [path, kind] : s.changed) {
         if (kind == ChangeKind::deleted || !inScope(scope, path)) continue;
-        if (kind == ChangeKind::added && !gone.empty()) {
+        if (kind == ChangeKind::added && !gone.empty() && files_.stat(path).size <= kMaxShownBytes) {   // a larger file is not read to look for its old name
             const FileText now = text(path);
             if (const auto from = now.presence == Presence::present ? gone.find(contentId(now.text)) : gone.end(); from != gone.end()) {
                 out.push_back({ChangeKind::renamed, path, from->second, 100});

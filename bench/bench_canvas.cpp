@@ -11,6 +11,7 @@
 #include "bench_runner.hpp"
 
 #include "bench/corpus.hpp"
+#include "treesitter_engine.hpp"
 #include "sub0canvas/block_table.hpp"
 #include "sub0canvas/native_block_table.hpp"
 #include "sub0canvas/canvas.hpp"
@@ -18,9 +19,13 @@
 #include "sub0canvas/markers.hpp"
 #include "sub0canvas/memory_source.hpp"
 #include "sub0canvas/outline.hpp"
+#include "sub0canvas/turn_control.hpp"
 #include "sub0canvas/view_definition.hpp"
 
 #include <algorithm>
+#include <array>
+#include <bitset>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -41,6 +46,9 @@ using sub0bench::MetricKind;
 
 // ---- a counting allocator: allocation counts and live heap bytes are deterministic facts about the library (single-threaded, plain counters). On MinGW the
 // executable links the C++ runtime statically (CMakeLists.txt) so that this operator new is the only one ----------------------------------------------
+extern "C" const TSLanguage* tree_sitter_cpp(void);
+extern "C" const TSLanguage* tree_sitter_python(void);
+
 namespace {
 std::size_t gAllocations = 0;   ///< calls to operator new so far
 std::size_t gLiveBytes = 0;     ///< bytes requested and not yet freed
@@ -616,6 +624,7 @@ void binaryBenchmarks(sub0bench::BenchRunner& runner)
 
 void historyBenchmarks(sub0bench::BenchRunner& runner);   // bench_history.cpp
 void gitBenchmarks(sub0bench::BenchRunner& runner);       // bench_git.cpp
+void rooflineBenchmarks(sub0bench::BenchRunner& runner);  // bench_roofline.cpp
 void runOutlinerBenchmarks(sub0bench::BenchRunner& runner);
 
 int main(int argc, char** argv)
@@ -773,6 +782,35 @@ int main(int argc, char** argv)
         });
     }
 
+    // The same calls against the parse they are built on: what lies above it is ours (the scans above are the environment's controls, not a bar a parser
+    // could meet).
+    {
+        heavy(11);
+        bench.minEpochIterations(3);
+        const auto parseAll = [](const std::vector<std::string>& paths, const TSLanguage* language) {
+            const Fixture& f = fixture1e5();
+            std::size_t nodes = 0;
+            for (const auto& path : paths)
+            {
+                const auto tree = detail::syntax::parse(detail::syntax::parserFor(language).get(), f.corpus.files.at(path));
+                nodes += ts_node_named_child_count(ts_tree_root_node(tree.get()));
+            }
+            return nodes;
+        };
+        const auto foldAll = [](const std::vector<std::string>& paths) {
+            const Fixture& f = fixture1e5();
+            std::size_t regions = 0;
+            for (const auto& path : paths) regions += foldRegionsFor(path, f.corpus.files.at(path), true).size();
+            return regions;
+        };
+        runner.run("foldRegions over the parser C++ 1e5 lines, hand-written tree-sitter parse",
+                   [&] { ankerl::nanobench::doNotOptimizeAway(parseAll(fixture1e5().cppPaths, tree_sitter_cpp())); });
+        runner.run("foldRegions over the parser C++ 1e5 lines, foldRegions()", [&] { ankerl::nanobench::doNotOptimizeAway(foldAll(fixture1e5().cppPaths)); });
+        runner.run("foldRegions over the parser Python 1e5 lines, hand-written tree-sitter parse",
+                   [&] { ankerl::nanobench::doNotOptimizeAway(parseAll(fixture1e5().pyPaths, tree_sitter_python())); });
+        runner.run("foldRegions over the parser Python 1e5 lines, foldRegions()", [&] { ankerl::nanobench::doNotOptimizeAway(foldAll(fixture1e5().pyPaths)); });
+    }
+
     // The marker reader and the region view over the C++ files of the 1e5 corpus as one page, each file its own region.
     {
         heavy(11);
@@ -824,6 +862,43 @@ int main(int argc, char** argv)
         layers.back().exclude = layers.front().selection;
         const auto effective = stackViewSpans(layers);
         Once stackMetrics;
+        // The least that gives the same spans from this input (one file): sort every span's two ends as integers, then one pass with the open priorities as bits.
+        const auto bySweep = [&] {
+            struct End { std::uint32_t line, priority; bool open; FoldLevel level; };
+            std::vector<End> ends;
+            ends.reserve(2 * (baseline.size() + layers.back().exclude.size()));
+            for (std::uint32_t i = 0; i < layers.size(); ++i) {
+                const auto add = [&](const std::vector<ViewSpan>& spans, std::uint32_t priority) {
+                    for (const ViewSpan& span : spans) {
+                        ends.push_back({static_cast<std::uint32_t>(span.first), priority, true, span.level});
+                        ends.push_back({static_cast<std::uint32_t>(span.last + 1), priority, false, span.level});
+                    }
+                };
+                add(layers[i].exclude, i * 2);
+                add(layers[i].selection, i * 2 + 1);
+            }
+            std::ranges::sort(ends, [](const End& x, const End& y) { return x.line != y.line ? x.line < y.line : x.open < y.open; });
+            std::bitset<130> open;
+            std::array<FoldLevel, 130> levels{};
+            std::vector<ViewSpan> out;
+            for (std::size_t i = 0; i + 1 < ends.size(); ++i) {
+                open.set(ends[i].priority, ends[i].open);
+                if (ends[i].open) levels[ends[i].priority] = ends[i].level;
+                if (ends[i].line == ends[i + 1].line) continue;
+                std::size_t top = open.size();
+                while (top > 0 && !open.test(top - 1)) --top;
+                if (top == 0 || (top - 1) % 2 == 0) continue;   // nothing, or an exclusion, wins
+                const int first = static_cast<int>(ends[i].line), last = static_cast<int>(ends[i + 1].line) - 1;
+                if (!out.empty() && out.back().last + 1 == first && out.back().level == levels[top - 1]) out.back().last = last;
+                else out.push_back({file, first, last, levels[top - 1]});
+            }
+            return out;
+        };
+        if (bySweep() != effective) { std::println(stderr, "the saved view stack's reference disagrees with stackViewSpans"); std::exit(1); }
+        runner.run("saved view stack, hand-written sort and sweep of the same ends", [&] {
+            const auto result = bySweep();
+            ankerl::nanobench::doNotOptimizeAway(result.data());
+        });
         runner.run("saved view stack, 64 layers and 8192 spans", [&] {
             const auto result = stackViewSpans(layers);
             ankerl::nanobench::doNotOptimizeAway(result.data());
@@ -970,6 +1045,50 @@ int main(int argc, char** argv)
         });
     }
 
+    // The stream guard: a reply of 1000 lines of corpus code as one whole file, arriving 64 bytes at a time and judged after every piece. The reference is
+    // the least that finds a loop: each complete line's hash compared with the 80 before it, the run of equal ones counted for each distance.
+    {
+        light();
+        const auto reply = [] {
+            static const std::string text = [] {
+                const Fixture& f = fixture1e5();
+                std::string out = "=== FILE: new.cpp ===\n";
+                for (const auto& path : f.cppPaths) {
+                    out += f.corpus.files.at(path);
+                    if (std::ranges::count(out, '\n') >= 1000) break;
+                }
+                return out;
+            }();
+            return &text;
+        };
+        const auto pieces = [reply](auto&& take) {
+            const std::string_view text = *reply();
+            for (std::size_t at = 0; at < text.size(); at += 64) take(text.substr(at, 64));
+        };
+        runner.run("stream guard, 1000 lines in 64 B pieces, hand-written cycle count", [&] {
+            std::string partial;
+            std::array<std::size_t, 128> recent{};
+            std::array<std::uint32_t, 81> periodic{};
+            std::size_t lines = 0;
+            pieces([&](std::string_view piece) {
+                partial += piece;
+                std::size_t from = 0;
+                for (std::size_t nl = partial.find('\n'); nl != std::string::npos; from = nl + 1, nl = partial.find('\n', from)) {
+                    const std::size_t hash = std::hash<std::string_view>{}(std::string_view{partial}.substr(from, nl - from));
+                    for (std::size_t k = 1; k <= 80 && k <= lines; ++k) periodic[k] = recent[(lines - k) % recent.size()] == hash ? periodic[k] + 1 : 0;
+                    recent[lines++ % recent.size()] = hash;
+                }
+                partial.erase(0, from);
+                ankerl::nanobench::doNotOptimizeAway(periodic.data());
+            });
+        });
+        const std::map<std::string, std::string> drafts;
+        runner.run("stream guard, 1000 lines in 64 B pieces, RunawayGuard", [&] {
+            RunawayGuard guard(drafts);
+            pieces([&](std::string_view piece) { ankerl::nanobench::doNotOptimizeAway(guard.take(piece).kind.size()); });
+        });
+    }
+
     // layeredJson: one turn, and eight turns written per-turn (events from the previous snapshot on, each text once by content id).
     {
         heavy(7);
@@ -1039,6 +1158,7 @@ int main(int argc, char** argv)
 
     historyBenchmarks(runner);   // bench_history.cpp (G1): the revision index
     gitBenchmarks(runner);       // bench_git.cpp: what the app asks git, per backend
+    rooflineBenchmarks(runner);  // bench_roofline.cpp: this host's own limits
     runStoreBenchmarks(runner, gAllocations, gLiveBytes);
     runClaimsBenchmarks(runner, gAllocations, gLiveBytes);
     runInboxBenchmarks(runner, gAllocations, gLiveBytes);

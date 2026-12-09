@@ -2,6 +2,8 @@
 
 #include "sub0canvas/blocks.hpp"
 
+#include "region_markers.hpp"
+
 #include <tree_sitter/api.h>
 
 #include <algorithm>
@@ -10,6 +12,7 @@
 #include <cstdint>
 #include <limits>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -36,6 +39,25 @@ inline int endLine(TSNode node, std::size_t lines) { return std::min(lineOf(ts_n
 inline std::string_view kindOf(TSNode node)
 {
     return ts_node_is_null(node) ? std::string_view{} : ts_node_type(node);
+}
+
+/// The first line of a declaration whose first node is `node`, which starts on line `first`, with the comment lines directly above it: a run of comments each
+/// on lines of its own and no blank line between them and the declaration (R-BLK-6, DECISIONS.md section 9). A comment that ends a line of earlier code is that code's.
+inline int withDocComments(TSNode node, int first, const std::vector<std::string_view>& lines)
+{
+    for (auto previous = ts_node_prev_sibling(node); !ts_node_is_null(previous); previous = ts_node_prev_sibling(previous)) {
+        if (!kindOf(previous).contains("comment")) break;
+        const auto begin = ts_node_start_point(previous);
+        int to = lineOf(ts_node_end_point(previous));
+        const int from = lineOf(begin);
+        if (ts_node_end_point(previous).column == 0 && to > from) --to;   // a line comment some grammars end after its newline
+        if (to + 1 != first || static_cast<std::size_t>(from) > lines.size()) break;
+        const auto written = lines[static_cast<std::size_t>(from - 1)];
+        if (written.substr(0, begin.column).find_first_not_of(" \t") != std::string_view::npos) break;
+        if (written.contains("#region") || written.contains("#endregion") || written.contains("# region") || written.contains("# endregion")) break;   // a marker is no doc comment
+        first = from;
+    }
+    return first;
 }
 
 inline std::string_view sourceOf(TSNode node, std::string_view text)
@@ -69,14 +91,49 @@ struct Cursor
     TSTreeCursor at;
 };
 
-/// Each outlining thread reuses its parser. Separate trees own the parse results.
-inline TSParser* parserFor(const TSLanguage* language)
+/// A parser borrowed from a process-wide pool, set to `language`, and returned when it goes out of scope; `get()` is null when there is none to be had.
+/// Not thread_local, for the reason given at json_util.hpp's pool. Separate trees own the parse results.
+class PooledParser
 {
-    thread_local Parser parser(ts_parser_new());
-    if (!parser || !language) return nullptr;
-    if (ts_parser_language(parser.get()) != language && !ts_parser_set_language(parser.get(), language)) return nullptr;
-    return parser.get();
-}
+public:
+    explicit PooledParser(const TSLanguage* language)
+    {
+        {
+            const std::scoped_lock lock{pool().mutex};
+            if (!pool().free.empty()) {
+                parser_ = std::move(pool().free.back());
+                pool().free.pop_back();
+            }
+        }
+        if (!parser_) parser_.reset(ts_parser_new());
+        ready_ = parser_ && language && (ts_parser_language(parser_.get()) == language || ts_parser_set_language(parser_.get(), language));
+    }
+    ~PooledParser()
+    {
+        if (!parser_) return;
+        const std::scoped_lock lock{pool().mutex};
+        pool().free.push_back(std::move(parser_));
+    }
+    PooledParser(const PooledParser&) = delete;
+    PooledParser& operator=(const PooledParser&) = delete;
+    [[nodiscard]] TSParser* get() const { return ready_ ? parser_.get() : nullptr; }
+
+private:
+    struct Pool
+    {
+        std::mutex mutex;
+        std::vector<Parser> free;   ///< at most the peak number of parses at once
+    };
+    static Pool& pool()
+    {
+        static Pool p;
+        return p;
+    }
+    Parser parser_;
+    bool ready_ = false;
+};
+
+inline PooledParser parserFor(const TSLanguage* language) { return PooledParser(language); }
 
 inline bool fitsOffsets(std::string_view text)
 {
@@ -116,27 +173,54 @@ inline int firstErrorLine(const Tree& tree)
     return static_cast<int>(ts_node_start_point(ts_tree_cursor_current_node(&cursor.at)).row);
 }
 
-/// One recent tree per outlining thread. Match bytes as well as the grammar so edits cannot reuse a stale tree.
-class RecentParse
+/// The trees of the last few texts read for fold targets, shared by every thread. Bytes and grammar must both match, so an edit never meets a stale tree.
+/// What is given out is a copy, which shares the nodes and may be read while another thread reads its own.
+class RecentParses
 {
 public:
     static constexpr std::size_t maxInputBytes = 256 * 1024;
+    static constexpr std::size_t slots = 4;
 
-    const Tree& get(TSParser* parser, std::string_view text)
+    /// The tree held for these bytes and this grammar, or null. Keeps nothing.
+    static Tree find(const TSLanguage* grammar, std::string_view text)
     {
-        const auto* grammar = ts_parser_language(parser);
-        if (tree_ && grammar_ == grammar && text_ == text) return tree_;
-        auto parsed = parse(parser, text);
-        text_.assign(text);
-        grammar_ = grammar;
-        tree_ = std::move(parsed);
-        return tree_;
+        auto& [mutex, held] = cache();
+        const std::scoped_lock lock{mutex};
+        for (auto at = held.begin(); at != held.end(); ++at) {
+            if (at->grammar != grammar || at->text != text) continue;
+            std::rotate(held.begin(), at, at + 1);   // the newest first
+            return Tree(ts_tree_copy(held.front().tree.get()));
+        }
+        return {};
+    }
+
+    static void keep(const TSLanguage* grammar, std::string_view text, const Tree& tree)
+    {
+        if (!tree || text.size() > maxInputBytes) return;
+        Entry entry{grammar, std::string(text), Tree(ts_tree_copy(tree.get()))};
+        auto& [mutex, held] = cache();
+        const std::scoped_lock lock{mutex};
+        if (held.size() == slots) held.pop_back();
+        held.insert(held.begin(), std::move(entry));
     }
 
 private:
-    std::string text_;
-    const TSLanguage* grammar_ = nullptr;
-    Tree tree_;
+    struct Entry
+    {
+        const TSLanguage* grammar;
+        std::string text;
+        Tree tree;
+    };
+    struct Cache
+    {
+        std::mutex mutex;
+        std::vector<Entry> held;
+    };
+    static Cache& cache()
+    {
+        static Cache c;
+        return c;
+    }
 };
 
 /// What the grammars call their strings and comments.
@@ -372,7 +456,8 @@ public:
     {
         std::string closed;
         text = whole(text, closed);
-        auto* parser = parserFor(language_.grammar());
+        const auto lease = parserFor(language_.grammar());
+        TSParser* parser = lease.get();
         if (!parser || !fitsOffsets(text)) return false;
         auto language = language_.version.substr(0, language_.version.find('@'));
         language.remove_prefix(std::min(language.size(), std::string_view("treesitter-").size()));
@@ -388,26 +473,25 @@ public:
         text = whole(text, closed);
         Outline out;
         out.provider = name();
-        auto* parser = parserFor(language_.grammar());
+        const auto lease = parserFor(language_.grammar());
+        TSParser* parser = lease.get();
         if (!parser || !fitsOffsets(text)) {
             out.partial = true;
             return out;
         }
-        Tree uncached;
-        thread_local RecentParse recent;
-        const Tree* tree = nullptr;
-        if (detail == OutlineDetail::foldTargets && text.size() <= RecentParse::maxInputBytes) {
-            tree = &recent.get(parser, text);
-        } else {
-            uncached = parse(parser, text);
-            tree = &uncached;
+        // Fold targets keep their tree; a blocks outline takes it when it is there and keeps none, so indexing a history holds no file. A caller that wants
+        // both of one text asks for the targets first, and parses once.
+        Tree tree = RecentParses::find(language_.grammar(), text);
+        if (!tree) {
+            tree = parse(parser, text);
+            if (detail == OutlineDetail::foldTargets) RecentParses::keep(language_.grammar(), text, tree);
         }
-        if (!*tree) {
+        if (!tree) {
             out.partial = true;
             return out;
         }
-        language_.project(parser, *tree, text, detail, out);
-        if (text.contains("region")) listQuotedLines(*tree, out);
+        language_.project(parser, tree, text, detail, out);
+        if (sub0canvas::detail::writesRegionMarker(text)) listQuotedLines(tree, out);
         return out;
     }
 

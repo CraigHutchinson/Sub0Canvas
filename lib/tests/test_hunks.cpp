@@ -56,6 +56,18 @@ int main()
         CHECK(del.byBlock.at("a") == (std::vector<HunkSpan>{{3, 2, 2, 0}}));
         const auto added = mapHunks({{40, 0, 41, 5}}, kBefore, {{"a", 3, 12}, {"b", 15, 30}, {"c", 41, 45}});
         CHECK_EQ(added.outside, std::size_t{1});
+        // A hunk whose only block shows no span is neither outside nor given one.
+        const std::set<std::string> reported{"b"};
+        const auto quiet = mapHunks({{5, 1, 4, 1}}, kBefore, kAfter, &reported);
+        CHECK(quiet.byBlock.empty());
+        CHECK_EQ(quiet.outside, std::size_t{0});
+        CHECK_EQ(quiet.unshown, std::size_t{1});
+    }
+    {   // A path git quotes (a tab, a quote, a backslash or a control byte in it) is read back, so it has its hunks (S45).
+        const auto quoted = parseHunks("diff --git \"a/x\\ty \\\"z\\\\\\001.cpp\" \"b/x\\ty \\\"z\\\\\\001.cpp\"\n@@ -1 +1 @@\n");
+        CHECK(quoted.contains("x\ty \"z\\\001.cpp"));
+        CHECK_EQ(quoted.size(), std::size_t{1});
+        CHECK(parseHunks("diff --git \"a/open.cpp\n@@ -1 +1 @@\n").empty());
     }
     {   // the writer: spans ride on that turn's events only, and the turn's totals are written.
         BlockIndex index;
@@ -68,7 +80,7 @@ int main()
         spec.turn = 1;
         spec.files = {{"f.cpp", "int a()\n{\n    return 2;\n}\n"}};
         spec.blockHunks[id] = {{3, 1, 3, 1}};
-        spec.hunkCounts = {{2, 1}};
+        spec.hunkCounts = HunkCounts{2, 1};
         simdjson::ondemand::parser parser;
         const auto json = simdjson::padded_string(layeredJson(spec, index));
         auto doc = parser.iterate(json);
