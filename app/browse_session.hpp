@@ -1,6 +1,7 @@
 #pragma once
 
 #include "sub0canvas/block_index.hpp"
+#include "fold_tool.hpp"
 #include "git_source.hpp"
 #include "worktree_tip.hpp"
 
@@ -75,6 +76,9 @@ public:
 
     /// The resolved commit (of a working tree: its `HEAD`). The view is valid until the next `refresh`.
     [[nodiscard]] std::string_view revision() const { return revision_; }
+    /// The tree this session reads, and the revision to ask it for: the commit, or the working tree. Valid while the session lives.
+    [[nodiscard]] ShownSource documents() const;
+    [[nodiscard]] std::string documentsRevision() const;
     /// Whether this session reads a working tree.
     [[nodiscard]] bool worktree() const { return static_cast<bool>(tip_); }
     /// Where the text at `path` comes from: the commit, or `worktree` when it is not what the commit holds.

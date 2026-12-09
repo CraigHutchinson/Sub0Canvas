@@ -1843,7 +1843,7 @@ test('the raw canvas view is the text of the open file, and of the root view for
     let failing = false;
     const source = { ...repositorySource(asked), fold: async ({ path, level, root, documents, requests, budget }) => {
         if (failing) throw new Error('the fold failed');
-        if (root !== undefined) { folded.push(JSON.parse(JSON.stringify({ root, level, documents, requests, budget }))); return rootAnswer({ documents, requests }); }
+        if (root !== undefined) { folded.push(JSON.parse(JSON.stringify({ root, level, documents, requests, budget }))); return rootAnswer({ root, requests }); }
         folded.push([path, level]);
         return { path, structure: { lines: 3, scopes: [] }, rows: [], rendered: '[' + level + '] ' + path };
     } };
@@ -1876,9 +1876,8 @@ test('the raw canvas view is the text of the open file, and of the root view for
     // The project: the same request as the canvas shows, so its text is what the Raw view prints.
     await click(bar('Whole project'));
     assert.equal(last().root, '', 'the project is the root');
-    assert.deepEqual(last().documents.map((d) => d.path), ['copy.cpp', 'logo.bin', 'src/add.cpp', 'src/notes.txt'], 'folders are listed for the request, not read');
-    assert.ok(!asked.some((call) => /src\/(notes|add)\./.test(call)), 'closed files are not read');
-    assert.equal(last().documents.find((d) => d.path === 'src/notes.txt').text, undefined, 'a file not read is named without a text');
+    assert.equal(last().documents, undefined, 'the page sends settings; the server reads the repository');
+    assert.ok(!asked.some((call) => /src/.test(call)), 'the page neither lists nor reads for a root');
     assert.equal(raw()[0], './  4 files\nsrc/  2 files\nsrc/add.cpp\nsrc/notes.txt\ncopy.cpp\nlogo.bin');
     await click(bar('Canvas'));
     assert.deepEqual(rows(), ['./', 'src/', 'src/add.cpp', 'src/notes.txt', 'copy.cpp', 'logo.bin']);
@@ -1886,8 +1885,7 @@ test('the raw canvas view is the text of the open file, and of the root view for
     // A level on one file reads that file and nothing else, and the canvas shows its own numbered lines under its row.
     await choose('Level for src/add.cpp', 'declarations');
     assert.deepEqual(last().requests, [{ target: 'src/add.cpp', fold: 'declarations' }]);
-    assert.ok(asked.some((call) => call.endsWith('src/add.cpp') && call.startsWith('blocks')) && !asked.some((call) => call.endsWith('src/notes.txt')));
-    assert.equal(last().documents.find((d) => d.path === 'src/add.cpp').text, 'int add() {\n  return 1;\n}\n');
+    assert.ok(!asked.some((call) => /src/.test(call)), 'opening a file in the root view reads nothing in the page');
     const lines = [...part('centre').querySelectorAll('.line.foldline')].filter((r) => r.dataset.line);
     assert.deepEqual(lines.map((r) => [r.dataset.path, r.textContent]), [['src/add.cpp', '1[declarations] src/add.cpp']]);
 
@@ -1920,7 +1918,6 @@ test('the raw canvas view is the text of the open file, and of the root view for
     await click(bar('Canvas'));
     await click(row('src/', 'rootfolder').querySelectorAll('.rootctl button')[0]);
     assert.equal(last().root, 'src/');
-    assert.deepEqual(last().documents.map((d) => d.path), ['src/add.cpp', 'src/notes.txt']);
     assert.equal(part('centre').querySelectorAll('.viewbar code')[0].textContent, 'src/');
     await click(bar('Anchor at the folder above'));
     assert.equal(viewer.state.root, 'project');
@@ -1944,7 +1941,8 @@ test('the raw canvas view is the text of the open file, and of the root view for
  * What the root fold answers for a test, as `sub0canvas fold --request` would: folders first, a row per listed file, a file opened to its text where a request
  * names it and a listed file with no text said to be unavailable.
  */
-function rootAnswer({ documents, requests }) {
+function rootAnswer({ root, requests }) {
+    const documents = ['copy.cpp', 'logo.bin', 'src/add.cpp', 'src/notes.txt'].filter((path) => path.startsWith(root)).map((path) => ({ path }));
     const level = (path) => {
         let found = 'line';
         for (const request of requests) {
@@ -1957,7 +1955,7 @@ function rootAnswer({ documents, requests }) {
     const file = (document) => {
         if (level(document.path) === 'line') return rows.push({ path: document.path, kind: 'tree', role: 'file', text: document.path });
         rows.push({ path: document.path, kind: 'tree', role: 'openFile', text: `=== ${document.path} worktree ===` });
-        rows.push(document.text === undefined ? { path: document.path, kind: 'notice', role: 'unavailable', text: `(source unavailable for ${document.path})` }
+        rows.push(document.path.endsWith('.bin') ? { path: document.path, kind: 'notice', role: 'unavailable', text: `(source unavailable for ${document.path})` }
             : { path: document.path, kind: 'source', line: 1, text: `[${level(document.path)}] ${document.path}` });
     };
     for (const folder of [...new Set(documents.filter((d) => d.path.includes('/')).map((d) => d.path.slice(0, d.path.indexOf('/') + 1)))]) {

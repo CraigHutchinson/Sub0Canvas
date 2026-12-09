@@ -1,4 +1,6 @@
 #include "browse_query.hpp"
+
+#include "fold_tool.hpp"
 #include "document_config.hpp"
 
 #include "block_json.hpp"
@@ -40,6 +42,12 @@ struct BrowseQuery::Request : envelope::Common
 BrowseQuery::BrowseQuery(BrowseSession session, std::string backend, QueryPolicy policy)
     : session_(std::move(session)), backend_(std::move(backend)), policy_(std::move(policy))
 {
+}
+
+std::expected<std::string, std::string> BrowseQuery::fold(std::string_view request)
+{
+    if (!session_.refresh()) return std::unexpected("the working tree cannot be read");
+    return foldTreeToolJson(session_.documents(), session_.documentsRevision(), request);
 }
 
 std::string BrowseQuery::handle(std::string_view text)

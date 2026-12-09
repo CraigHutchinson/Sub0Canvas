@@ -61,11 +61,10 @@ opens it (a folder one level, a file to its full text, a declaration row its lin
 row anchors the view there, and **Up** moves it to the folder above. **Budget** (none, 16, 64 or 256 KiB) is one combined allowance the planner shares out.
 **Raw** prints the answer's rendered text, the same request; **Copy** puts it on the clipboard.
 
-A repository need not be read to be shown. The page lists folders (a listing, no file bodies) and sends the listed files as the request's documents, a read file with
-its text and the rest by name alone; a file shown above its name line that has no text comes back as unavailable, and the page reads it and asks again, so only
-files the view opens are ever read. Listing and reading go on a step at a time (64 folders, 48 files); a bar says how many files are not read and folders not
-listed, and **Read more** takes the next step. One request holds 4096 files and 600 KiB of text (counted as the bytes sent); the pane says how many listed files are
-left out past the first, and which shown file was left unread past the second. A request that fails shows its message, not the previous answer. A document with no folding source (a static bundle) has no root and shows its file text.
+The page sends only the root and the reader's settings. The server lists and reads the repository at the view's revision (a commit or the working tree), reads
+only the files the view opens, and answers what `sub0canvas fold DIR` prints for the same settings; a binary or oversized file is named as unavailable. The
+division is [DECISIONS.md](DECISIONS.md#14-the-terminal-is-the-product). A request that fails shows its message. A document with no folding source (a static
+bundle) has no root and shows its file text.
 
 The route carries `raw=1`, `root=folder|project`, `at=DIR`, `base=LEVEL`, `budget` and `sets` (the reader's levels as JSON, at most 64), and values the viewer does
 not offer are no setting.
@@ -73,8 +72,8 @@ not offer are no setting.
 Each derived row of the answer carries a `role` (folder, openFile, file, run, moreFolders, absent, unavailable), which is what the page draws from; the text is for
 reading only.
 
-Tested by `test/view-shell.test.js` ("the raw canvas view", "the root view is in the route"), `test/fold-lab.test.js` ("a document with no text", "the root view model",
-and the model over the real tool's answer).
+Tested by `test/view-shell.test.js` ("the raw canvas view", "the root view is in the route"), `test/fold-lab.test.js` ("the root view model", the model over the real
+tool's answer, and the server's text against the terminal's).
 Not yet, as a proof of concept: see [BACKLOG.md](BACKLOG.md) for the known gaps; a static bundle's raw view as the agent's ([BACKLOG.md](BACKLOG.md#the-viewer-and-its-server-what-is-left)).
 
 ## Follow, hold and pin

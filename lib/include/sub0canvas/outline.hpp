@@ -219,6 +219,7 @@ struct FoldProjectPolicy
 {
     std::size_t minRun = 3;       ///< the fewest untouched sibling files that collapse into one run line; fewer are listed by name
     std::size_t maxFolders = 64;  ///< the most closed subfolder lines one folder lists; the rest are counted in one line
+    std::size_t maxRead = 512;    ///< the most files one view reads; further files stay at their name lines and a last row says how many
 };
 
 /// The initial detail level and ordered requests applied to the pinned files.

@@ -400,9 +400,6 @@ function mountCanvasViewer(host, options = {}) {
     const rawBudgets = [['0', 'None'], ['16384', '16 KiB'], ['65536', '64 KiB'], ['262144', '256 KiB']];
     const rootBases = [['', 'Auto'], ['names', 'Names'], ['signatures', 'Context'], ['declarations', 'Decls'], ['full', 'Full']];
     const rowLevels = [['', 'Auto'], ...scopeLevels];
-    // One request holds at most 4096 documents and 1 MiB (the tool's limits); texts take 600 KiB of it. Reading and listing go on a step at a time.
-    const rootMaxFiles = 4096, rootTextBytes = 600 * 1024, rootStep = { files: 48, folders: 64 };
-
     /** The text of the open file as the agent reads it, or what to say instead while there is none. */
     function rawFile(path, t) {
         const file = t.files[path];
@@ -424,77 +421,14 @@ function mountCanvasViewer(host, options = {}) {
     const parentOf = (path) => path.slice(0, Math.max(0, path.lastIndexOf('/')));
     const rootPrefix = () => (rootAt() ? rootAt() + '/' : '');
 
-    const utf8 = new TextEncoder();
-    const textStamps = new WeakMap();
-    let textSerial = 0;
-    /** What a file's text costs in a request (its JSON, in UTF-8 bytes) and a serial that changes with the text, so a cache key never mistakes one text for another. */
-    function textStamp(file) {
-        let stamp = textStamps.get(file);
-        if (stamp?.text !== file.text) textStamps.set(file, stamp = { text: file.text, bytes: utf8.encode(JSON.stringify(file.text)).length, serial: ++textSerial });
-        return stamp;
-    }
-
-    /** The listed files under the root, as the request's documents: a read file with its text (while the request has room), the rest by name alone.
-     *  `dropped` counts the listed files past what one request holds, `stamps` names the texts sent. */
-    function rootDocuments(t) {
-        const prefix = rootPrefix();
-        let bytes = 0;
-        const listed = Object.keys(t.files).filter((path) => path.startsWith(prefix)).sort();
-        const stamps = [];
-        const documents = listed.slice(0, rootMaxFiles).map((path) => {
-            const file = t.files[path];
-            const stamp = typeof file.text === 'string' && !file.binary && !file.oversized ? textStamp(file) : null;
-            if (stamp && bytes + stamp.bytes <= rootTextBytes) {
-                bytes += stamp.bytes;
-                stamps.push([path, stamp.serial]);
-                return { path, text: file.text };
-            }
-            stamps.push([path]);
-            return { path };
-        });
-        return { documents, stamps, dropped: listed.length - documents.length };
-    }
-
-    /** The folders under the root that a listing named and this page has not listed yet. */
-    function rootUnlisted() {
-        const lazy = state.doc.lazy, prefix = rootPrefix();
-        return [...lazy.folders.values()].flatMap((listing) => listing.dirs).filter((dir) => !lazy.folders.has(dir) && (dir + '/').startsWith(prefix));
-    }
-
-    /**
-     * The root's folded answer, or the last one while files and folders it asked for are being read (so a burst of reads is one request after them, not one each).
-     * `rootLast` keeps what was drawn, for the same root only; a request that failed shows its message, never the last answer.
-     */
-    function rootView(t) {
+    /** The root's folded answer, the library's own for this root and these settings: the server lists and reads the repository. */
+    function rootView() {
         const mine = repo, root = rootAt();
-        const { documents, stamps, dropped } = rootDocuments(t);
-        const key = 'root:' + JSON.stringify([root, state.rootBase, state.rootSets, state.rootBudget, stamps]);
-        if (mine.folds.has(key)) return { answer: (mine.rootLast = { root, answer: mine.folds.get(key) }).answer, dropped };
-        const reading = [...mine.pending.keys()].some((name) => name.startsWith('file:') || name.startsWith('dir:'));
-        if (!reading) {
-            const request = Fold.rootRequest({ root, base: state.rootBase, sets: state.rootSets, documents, budget: state.rootBudget });
-            readOnce(key, async () => { mine.folds.set(key, await mine.source.fold({ ...request, signal: lifetime.signal })); });
-        }
-        const failed = mine.failed.get(key);
-        return { answer: !failed && mine.rootLast?.root === root ? mine.rootLast.answer : null, message: failed ?? 'Folding…', dropped };
-    }
-
-    /** Reads the listed files the answer asked for and lists the folders under the root, within what this page has so far allowed (a step more with Read more). Returns what is still held back. */
-    function readForRoot(t, answer) {
-        const mine = repo;
-        const files = (mine.rootFiles ??= new Set()), dirs = (mine.rootDirs ??= new Set());
-        mine.rootCap ??= { ...rootStep };
-        const wanted = Fold.unreadPaths(answer).filter((path) => t.files[path] && t.files[path].text === undefined && !t.files[path].binary && !t.files[path].oversized);
-        const folders = rootUnlisted();
-        if (!state.doc.lazy.folders.has(rootAt())) needFolder(rootAt());
-        for (const path of wanted) if (!files.has(path) && files.size < mine.rootCap.files) { files.add(path); needFile(path); }
-        for (const dir of folders) if (!dirs.has(dir) && dirs.size < mine.rootCap.folders) { dirs.add(dir); needFolder(dir); }
-        return { files: wanted.filter((path) => !files.has(path)).length, folders: folders.filter((dir) => !dirs.has(dir)).length };
-    }
-
-    function moreForRoot() {
-        repo.rootCap = { files: (repo.rootCap?.files ?? 0) + rootStep.files, folders: (repo.rootCap?.folders ?? 0) + rootStep.folders };
-        render();
+        const key = 'root:' + JSON.stringify([root, state.rootBase, state.rootSets, state.rootBudget]);
+        if (mine.folds.has(key)) return { answer: mine.folds.get(key) };
+        const request = Fold.rootRequest({ root, base: state.rootBase, sets: state.rootSets, budget: state.rootBudget });
+        readOnce(key, async () => { mine.folds.set(key, await mine.source.fold({ ...request, signal: lifetime.signal })); });
+        return { answer: null, message: mine.failed.get(key) ?? 'Folding…' };
     }
 
     /** One level on a folder or a file, or a range of a file: it joins the reader's own levels, which later ones override. */
@@ -502,8 +436,8 @@ function mountCanvasViewer(host, options = {}) {
         set({ rootSets: Fold.setRootLevel(state.rootSets, entry) });
     }
 
-    function rootRows(answer, t, sel) {
-        const mine = repo, top = rootAt() ? rootAt().split('/').length : 0;
+    function rootRows(answer, sel) {
+        const top = rootAt() ? rootAt().split('/').length : 0;
         const explicit = (target) => state.rootSets.find((entry) => entry.target === target)?.fold ?? '';
         const levelChoice = (path, apply) => choice(`Level for ${path}`, rowLevels, explicit(path),
             (level) => setRoot({ target: path, fold: level, ...(apply ? { apply } : {}) }));
@@ -513,13 +447,8 @@ function mountCanvasViewer(host, options = {}) {
             if (entry.kind === 'notice') return h('p', { key, class: 'muted', style: pad }, entry.text);
             if (entry.kind === 'run' || entry.kind === 'more') return h('div', { key, class: 'line foldline rootrun', 'data-path': entry.path },
                 h('span', { class: 'ln' }, ''), h('span', { class: 'gut' }, ''), h('code', { class: 'muted', style: pad }, entry.text));
-            if (entry.kind === 'unread') {
-                const file = t.files[entry.path];
-                const why = file?.binary ? 'binary file' : file?.oversized ? 'too large to show' : mine.failed.get(`file:${entry.path}`)
-                    ?? (file?.text !== undefined ? 'left out: this request holds 600 KiB of text' : 'not read yet');
-                return h('div', { key, class: 'line foldline rootunread', 'data-path': entry.path }, h('span', { class: 'ln' }, ''), h('span', { class: 'gut' }, ''),
-                    h('code', { class: 'muted', style: pad }, `(${why})`));
-            }
+            if (entry.kind === 'unread') return h('div', { key, class: 'line foldline rootunread', 'data-path': entry.path }, h('span', { class: 'ln' }, ''),
+                h('span', { class: 'gut' }, ''), h('code', { class: 'muted', style: pad }, entry.text));
             if (entry.kind === 'folder' || entry.kind === 'file') {
                 const folder = entry.kind === 'folder', isRoot = entry.path === './';
                 const toggle = () => setRoot({ target: entry.path, fold: entry.open ? 'line' : folder ? 'names' : 'full' });
@@ -549,24 +478,17 @@ function mountCanvasViewer(host, options = {}) {
         });
     }
 
-    /** The folded canvas of the root, or the text of the same request when the reader asked for the raw view. */
-    function rootPane(t, sel) {
-        const { answer, message, dropped } = rootView(t);
+    /** The folded canvas of the root, or the text of the same request when the reader asked for the raw view: what the terminal prints. */
+    function rootPane(sel) {
+        const { answer, message } = rootView();
         if (!answer) return [h('p', { key: 'folding', class: 'muted', role: 'status' }, message)];
-        const held = readForRoot(t, answer);
-        const bar = held.files || held.folders ? h('div', { key: 'rootmore', class: 'foldbar' },
-            h('span', { class: 'muted' }, `${held.files} files not read yet, ${held.folders} folders not listed.`),
-            h('button', { class: 'btn small', onclick: moreForRoot }, 'Read more')) : null;
-        const over = dropped ? h('p', { key: 'rootover', class: 'muted', role: 'status' },
-            `${dropped} listed files are left out: one view holds ${rootMaxFiles}. Choose a folder as the root to see them.`) : null;
-        const shown = state.raw ? [h('section', { key: 'rootraw', class: 'rawfile', 'data-root': rootAt() || '.' }, h('pre', { class: 'rawcanvas' }, answer.rendered ?? ''))]
-            : rootRows(answer, t, sel);
-        return [bar, over, ...shown];
+        return state.raw ? [h('section', { key: 'rootraw', class: 'rawfile', 'data-root': rootAt() || '.' }, h('pre', { class: 'rawcanvas' }, answer.rendered ?? ''))]
+            : rootRows(answer, sel);
     }
 
     /** What the Copy button puts on the clipboard: the text of what the view shows. */
     function rawText(t) {
-        if (rootActive()) return rootView(t).answer?.rendered ?? '';
+        if (rootActive()) return rootView().answer?.rendered ?? '';
         return rawFile(state.file, t).text ?? '';
     }
 
@@ -2087,7 +2009,7 @@ function mountCanvasViewer(host, options = {}) {
             shown = [foldBar(path), ...shown];
         }
         const rooted = rootActive();
-        if (rooted) shown = rootPane(t, sel);
+        if (rooted) shown = rootPane(sel);
         else if (state.raw) shown = [doc.lazy && repo?.source.fold ? foldBar(path) : null, ...rawPane(path, t)];
         if (markdown && !state.raw && !rooted) {
             shown = [h('div', { key: 'mdbar', class: 'foldbar' }, h('button', { class: 'btn small', title: 'Show this Markdown file rendered',

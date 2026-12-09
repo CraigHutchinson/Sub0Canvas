@@ -1,6 +1,9 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { execFileSync, spawnSync } = require('node:child_process');
+const path = require('node:path');
+const fs = require('node:fs');
+const os = require('node:os');
 const { join } = require('node:path');
 const { readTree, builtTool, startCanvasServer } = require('./support.js');
 const manifest = require('../fixtures/fold-lab/capabilities.json');
@@ -499,29 +502,11 @@ test('a root on the fold request folds a project, a folder or a file as the anch
     assert.equal(spawnSync(exe, ['fold', '--request'], { input: JSON.stringify({ root: '', documents, level: 'nope' }), encoding: 'utf8' }).status !== 0, true);
 });
 
-test('a document with no text is a listed file not read: it costs a row, never a body', { skip: !exe && 'build the native CLI' }, () => {
-    const documents = [{ path: 'core/a.cpp', text: 'int a()\n{\n    return 1;\n}\n' }, { path: 'core/b.cpp' }, { path: 'net/c.cpp' }, { path: 'README.md' }];
-    const fold = (fields) => JSON.parse(execFileSync(exe, ['fold', '--request'], { input: JSON.stringify({ root: '', documents, ...fields }) }));
-    const listed = fold({ level: 'names' });
-    assert.equal(listed.files, 4);
-    assert.equal(listed.read, 0, 'nothing is shown above its name, so nothing is asked for');
-    assert.ok(listed.rows.some((row) => row.kind === 'tree' && row.text === 'net/  1 file'));
-    const opened = fold({ level: 'names', requests: [{ target: 'core/', fold: 'declarations' }] });
-    assert.deepEqual(opened.rows.filter((row) => row.kind === 'notice').map((row) => [row.path, row.text]),
-        [['core/b.cpp', '(source unavailable for core/b.cpp)']], 'a shown file without a text is said so, by its path, for the host to read');
-    assert.ok(opened.rows.some((row) => row.kind === 'source' && row.path === 'core/a.cpp'));
-    assert.ok(!opened.rows.some((row) => row.path === 'net/c.cpp' && row.kind !== 'tree'));
-    assert.equal(spawnSync(exe, ['fold', '--request'], { input: JSON.stringify({ root: '', documents: [{ path: 'a', text: 1 }] }), encoding: 'utf8' }).status !== 0, true);
-    assert.equal(spawnSync(exe, ['fold', '--request'], { input: JSON.stringify({ root: '', documents: [{ path: 'a' }, { path: 'a', text: '' }] }), encoding: 'utf8' }).status !== 0, true);
-});
-
 test('the root view model: a request from levels, rows classified for drawing, levels folded back and read from a link', () => {
     const Fold = require('../src/fold-model.js');
-    const documents = [{ path: 'a/x.js', text: 'x' }, { path: 'b.js' }];
-    assert.deepEqual(Fold.rootRequest({ root: '', base: '', sets: [], documents }), { root: '', level: 'names', documents, requests: [] });
-    assert.deepEqual(Fold.rootRequest({ root: 'src/core', base: 'declarations', sets: [{ target: 'src/core/a.js', fold: 'full' }], documents, budget: 4096 }), {
-        root: 'src/core/', level: 'declarations', documents, budget: 4096,
-        requests: [{ target: 'src/core/', fold: 'declarations', apply: 'subtree' }, { target: 'src/core/a.js', fold: 'full' }] });
+    assert.deepEqual(Fold.rootRequest({ root: '', base: '', sets: [] }), { root: '', level: 'names', requests: [] });
+    assert.deepEqual(Fold.rootRequest({ root: 'a', base: 'declarations', sets: [{ target: 'a/x.js', fold: 'full' }], budget: 4096 }),
+        { root: 'a/', level: 'declarations', requests: [{ target: 'a/', fold: 'declarations', apply: 'subtree' }, { target: 'a/x.js', fold: 'full' }], budget: 4096 });
 
     const answer = { rows: [
         { path: './', kind: 'tree', role: 'folder', text: './  3 files' }, { path: 'a/', kind: 'tree', role: 'folder', text: 'a/  1 file' }, { path: 'a/x.js', kind: 'tree', role: 'openFile', text: '=== a/x.js worktree ===' },
@@ -533,7 +518,6 @@ test('the root view model: a request from levels, rows classified for drawing, l
     assert.deepEqual(entries.map((e) => [e.kind, e.path, e.depth, e.open]),
         [['folder', './', 0, true], ['folder', 'a/', 1, true], ['file', 'a/x.js', 2, true], ['source', 'a/x.js', 2, undefined], ['fold', 'a/x.js', 2, undefined],
             ['folder', 'c/', 1, true], ['run', 'c/', 1, undefined], ['file', 'b.js', 1, true], ['unread', 'b.js', 1, undefined], ['file', 'z.js', 1, false]]);
-    assert.deepEqual(Fold.unreadPaths(answer), ['b.js']);
     assert.equal(Fold.rootEntries({ rows: [{ path: 'a/', kind: 'tree', role: 'folder', text: 'a/  1 file' }, { path: 'b.js', kind: 'tree', role: 'file', text: 'b.js' }] })[0].open, false, 'a folder with nothing under it is closed');
 
     // A later level on the same target replaces the earlier; folding a folder or file back takes what was set inside it away; Auto removes the setting.
@@ -557,18 +541,62 @@ test('the root view model: a request from levels, rows classified for drawing, l
 
 test('the view model classifies what the real tool answers by role, not by text', { skip: !exe && 'build the native CLI' }, () => {
     const Fold = require('../src/fold-model.js');
-    // A name that starts like a notice, a listed file not read, a run of files and a folder that is not there.
-    const documents = [{ path: '(draft).js', text: 'x();\n' }, { path: 'core/a.js', text: 'function a() {\n    return 1;\n}\n' }, { path: 'core/b.js' },
-        ...Array.from({ length: 6 }, (_, i) => ({ path: `many/f${i}.txt` }))];
+    // A name that starts like a notice, a run of files and a folder that is not there.
+    const documents = [{ path: '(draft).js', text: 'x();\n' }, { path: 'core/a.js', text: 'function a() {\n    return 1;\n}\n' },
+        ...Array.from({ length: 6 }, (_, i) => ({ path: `many/f${i}.txt`, text: '' }))];
     const requests = [{ target: '(draft).js', fold: 'line' }, { target: 'core/', fold: 'declarations' }, { target: 'many/', fold: 'names' }, { target: 'gone/', fold: 'names' }];
     const answer = JSON.parse(execFileSync(exe, ['fold', '--request'], { input: JSON.stringify({ root: '', level: 'names', documents, requests }) }));
     const entries = Fold.rootEntries(answer);
     const of = (path) => entries.filter((entry) => entry.path === path).map((entry) => entry.kind);
-    assert.equal(answer.read, 2, 'the two files of the opened folder, one of them not given');
+    assert.equal(answer.read, 1, 'only the shown file');
     assert.deepEqual(of('(draft).js'), ['file']);
     assert.deepEqual(of('core/'), ['folder']);
-    assert.deepEqual(of('core/b.js'), ['file', 'unread']);
     assert.deepEqual(of('many/'), ['folder', 'run']);
     assert.deepEqual(of('gone/'), ['notice']);
-    assert.deepEqual(Fold.unreadPaths(answer), ['core/b.js']);
+});
+
+// The terminal is the product and the viewer draws it (docs/DECISIONS.md section 14): for the same repository and settings, the text the server hands the
+// viewer is byte for byte what the command prints.
+test('the server folds a repository into exactly the text the terminal prints', { skip: !exe && 'build the native CLI' }, async (t) => {
+    await import('../tools/git-env.mjs');   // no repository is inherited from a hook
+    const repo = fs.mkdtempSync(path.join(os.tmpdir(), 's0c-fold-'));
+    t.after(() => fs.rmSync(repo, { recursive: true, force: true }));
+    const write = (name, text) => { fs.mkdirSync(path.dirname(path.join(repo, name)), { recursive: true }); fs.writeFileSync(path.join(repo, name), text); };
+    const git = (...args) => execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args]);
+    write('src/a.js', 'function a() {\n    one();\n    return 1;\n}\n');
+    write('src/blob.bin', 'x\0y');
+    write('docs/guide.md', '# Guide\n\ntext\n');
+    git('init', '-q');
+    git('add', '-A');
+    git('commit', '-qm', 'one');
+    write('src/new.js', 'function added() {\n    return 2;\n}\n');   // untracked: part of the working tree
+
+    const origin = await startCanvasServer(t, exe, [], { SUB0CANVAS_REPOS: `probe=${repo}` });
+    const rpc = async (body) => (await fetch(origin + '/rpc', { method: 'POST', headers: { 'content-type': 'application/json', origin },
+        body: JSON.stringify({ schema: 'session-1', ...body }) })).json();
+    const { session } = await rpc({ op: 'open' });
+    const settings = [{ target: 'src/', fold: 'declarations' }, { target: 'src/a.js', fold: 'full' }];
+    const flags = ['--fold', 'src/', 'declarations', '--fold', 'src/a.js', 'full'];
+    for (const [pin, extra] of [['worktree', []], ['HEAD', ['--rev', 'HEAD']]]) {
+        const { view } = await rpc({ op: 'view.open', session, repo: 'probe', pin });
+        const reply = await rpc({ op: 'fold', session, view, request: { root: '', level: 'names', requests: settings } });
+        const printed = execFileSync(exe, ['fold', '.', 'names', '--root', repo, ...flags, ...extra], { encoding: 'utf8' });
+        assert.equal(reply.result.rendered, printed.replaceAll('\r\n', '\n'), pin);
+        assert.match(printed, /one\(\);/);
+        assert.equal(printed.includes('added'), pin === 'worktree');
+        assert.match(printed, /\(source unavailable for src\/blob\.bin\)/, 'a binary file is named, never printed');
+    }
+    const run = (...args) => execFileSync(exe, ['fold', ...args], { encoding: 'utf8', cwd: os.tmpdir(), stdio: ['ignore', 'pipe', 'pipe'] });
+    assert.match(run('.', 'line', '--root', repo, '--fold', 'nope.js', 'full', '--reveal', 'src/none.js#1-1'),
+        /\(nope\.js is not in the view\)[\s\S]*\(src\/none\.js is not in the view\)|\(src\/none\.js is not in the view\)[\s\S]*\(nope\.js is not in the view\)/,
+        'an address that names nothing is said, even when no file is opened');
+    write('x#y/..cfg/a.js', 'function z() {\n    return 3;\n}\n');
+    assert.match(run('.', 'line', '--root', repo, '--fold', 'x#y/', 'names'), /x#y\/\.\.cfg\//, 'a folder with # in its name');
+    assert.match(run('x#y/..cfg', 'full', '--root', repo), /function z\(\)/, 'a folder whose name starts with two dots');
+    const plain = fs.mkdtempSync(path.join(os.tmpdir(), 's0c-plain-'));
+    t.after(() => fs.rmSync(plain, { recursive: true, force: true }));
+    fs.writeFileSync(path.join(plain, 'big.js'), 'x();\n'.repeat(80000));
+    assert.match(run(plain, 'full'), /source unavailable for .*big\.js/, 'outside git and outside this directory; a file too large is not printed');
+    const refused = await rpc({ op: 'fold', session, view: 'v999', request: { root: '' } });
+    assert.equal(refused.ok, false);
 });

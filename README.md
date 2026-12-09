@@ -161,9 +161,12 @@ From a checkout, a terminal or shell agent can read a file and choose its level 
 sub0canvas fold src/routes.py context
 sub0canvas fold src/routes.py context --fold 'src/routes.py#Route/*' names --reveal 8-9
 sub0canvas fold src/routes.py full --file tests/test_routes.py --workspace-budget 512 --reveal 'src/routes.py#12-15'
+sub0canvas fold . names --fold src/ declarations                  # the project, one folder opened further
+sub0canvas fold src declarations --rev HEAD~1                     # a folder as a commit holds it
 ```
 
-`context` is the signatures/headings level. Quote wildcard targets in the shell. Run `sub0canvas fold --help` for text and budget options.
+A folder or `.` folds the tree (git's, else the directory's) and prints repository paths, which `--fold` takes back: `DIR/`, `DIR/**`, `PATH`,
+`PATH#NAME`. `context` is the signatures/headings level. Quote wildcard targets in the shell. Run `sub0canvas fold --help` for text and budget options.
 
 For an out-of-tree build, set `SUB0CANVAS_EXE` to the built CLI. To enable the Python SDK mode, set
 `SUB0CANVAS_SDK_PYTHON` to the Python interpreter used for the SDK build and `SUB0CANVAS_SDK_PATH` to the build's

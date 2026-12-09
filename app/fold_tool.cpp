@@ -1,6 +1,10 @@
 #include "sub0canvas/fold_budget.hpp"
 #include "fold_tool.hpp"
 
+#include "filesystem_source.hpp"
+#include "git_source.hpp"
+#include "worktree_tip.hpp"
+
 #include "json_util.hpp"
 #include "scan.hpp"
 #include "sub0canvas/memory_source.hpp"
@@ -427,51 +431,15 @@ void writeDocument(json::Writer& out, const PlannedDocument& document, FoldTextO
     out.endObject();
 }
 
-constexpr std::size_t kMaxProjectDocuments = 4096;
+constexpr std::size_t kMaxProjectDocuments = 512;
 
 /// `FoldTreeRole` as the tool's JSON names it, in the enum's order.
 constexpr std::array<std::string_view, 8> kRoles{"", "folder", "openFile", "file", "run", "moreFolders", "absent", "unavailable"};
 
-/// The request's documents as a source: those with a text are read, those listed without one are part of the tree and answer unknown, which the fold
-/// reports as "source unavailable" for that path. A caller that has listed a repository and read only some of its files names the rest without a text.
-/// Borrows both containers (as `MemorySource` borrows its own), so they must outlive it.
-class ListedSource final : public DocumentSource
-{
-public:
-    ListedSource(const MemorySource::Files& read, const std::set<std::string, std::less<>>& unread)
-        : unread_(unread), memory_(read) {}
-
-    [[nodiscard]] History history(const std::string& to, const Scope& scope, std::size_t limit) const override { return memory_.history(to, scope, limit); }
-    [[nodiscard]] std::optional<std::vector<PathChange>> changes(const std::string& parent, const std::string& revision) const override
-    {
-        return memory_.changes(parent, revision);
-    }
-    [[nodiscard]] std::vector<FileText> read(const std::vector<FileRef>& refs) const override
-    {
-        auto out = memory_.read(refs);
-        for (std::size_t i = 0; i < refs.size(); ++i)
-            if (unread_.contains(refs[i].path)) out[i] = FileText::unknown();
-        return out;
-    }
-    [[nodiscard]] Listing list(const std::string& revision, const Scope& scope) const override
-    {
-        auto out = memory_.list(revision, scope);
-        for (const auto& path : unread_)
-            if (inScope(scope, path)) out.paths.push_back(path);
-        std::ranges::sort(out.paths);
-        return out;
-    }
-    [[nodiscard]] std::optional<std::string> resolve(const std::string& name) const override { return memory_.resolve(name); }
-
-private:
-    const std::set<std::string, std::less<>>& unread_;
-    MemorySource memory_;
-};
-
-/// A project fold over the documents the request carries: `root` anchors it (a folder ends in `/`), `level` is the root's level and each request sets a
-/// folder (`src/core/`) or a target in a file (`src/a.cpp#Parser::term`). No file is read here: the documents are the tree, and one without a `text` is a
-/// listed file not read yet.
-std::expected<std::string, std::string> projectJson(const simdjson::dom::object& input, FoldTextOptions textOptions)
+/// A project fold: `root` anchors it (a folder ends in `/`), `level` is the root's level and each request sets a folder (`src/core/`) or a target in a file
+/// (`src/a.cpp#Parser::term`). `tree` is the repository to list and read; without one the request's documents are the tree.
+std::expected<std::string, std::string> projectJson(const simdjson::dom::object& input, FoldTextOptions textOptions, const DocumentSource* tree = nullptr,
+                                                    const std::string& at = kWorktreeRevision)
 {
     std::string_view root, level;
     if (input["root"].get_string().get(root) || root.size() > 1024) return std::unexpected("Expected a root path within the folding limits");
@@ -489,20 +457,20 @@ std::expected<std::string, std::string> projectJson(const simdjson::dom::object&
         spec.workspaceBudget = static_cast<std::size_t>(bytes);
     }
     MemorySource::Files files;
-    std::set<std::string, std::less<>> unread;
-    simdjson::dom::array documents;
-    if (input["documents"].get_array().get(documents) || documents.size() > kMaxProjectDocuments)
-        return std::unexpected("Expected at most 4096 documents with a root");
-    for (const auto entry : documents) {
-        std::string_view path, text;
-        if (entry["path"].get_string().get(path) || path.empty() || path.size() > 1024) return std::unexpected("Expected distinct documents with a path");
-        const bool listedOnly = entry["text"].error() == simdjson::NO_SUCH_FIELD;
-        if (!listedOnly && entry["text"].get_string().get(text)) return std::unexpected("Expected a document text to be a string");
-        if (files.contains(std::string(path)) || unread.contains(path)) return std::unexpected("Expected distinct documents with a path");
-        if (listedOnly) unread.emplace(path);
-        else files.emplace(std::string(path), std::string(text));
+    if (tree) {
+        if (input["documents"].error() != simdjson::NO_SUCH_FIELD) return std::unexpected("A repository fold takes no documents");
+    } else {
+        simdjson::dom::array documents;
+        if (input["documents"].get_array().get(documents) || documents.size() > kMaxProjectDocuments)
+            return std::unexpected("Expected at most 512 documents with a root");
+        for (const auto entry : documents) {
+            std::string_view path, text;
+            if (entry["path"].get_string().get(path) || path.empty() || path.size() > 1024 || entry["text"].get_string().get(text) ||
+                !files.emplace(std::string(path), std::string(text)).second)
+                return std::unexpected("Expected distinct documents with a path and text");
+        }
     }
-    const std::string revision = kWorktreeRevision;
+    const std::string& revision = at;
     if (const auto requests = input["requests"]; requests.error() != simdjson::NO_SUCH_FIELD) {
         simdjson::dom::array actions;
         if (requests.get_array().get(actions) || actions.size() > 64) return std::unexpected("Expected at most 64 folding actions");
@@ -520,25 +488,19 @@ std::expected<std::string, std::string> projectJson(const simdjson::dom::object&
                 return std::unexpected("Expected a fold action with target and level");
             const auto parsed = parseFoldLevel(name);
             if (!parsed) return std::unexpected("Unknown fold level");
-            const auto split = target.find('#');
-            if (target.back() == '/' || split == target.npos) {
-                FoldRequest request{std::string(target), std::string(target), FoldRequestKind::summary, *parsed, revision};
-                request.apply = FoldApply::target;
-                if (const auto field = action["apply"]; field.error() != simdjson::NO_SUCH_FIELD) {
-                    if (field.get_string().get(apply)) return std::unexpected("Unknown fold scope");
-                    if (apply == "children") request.apply = FoldApply::children;
-                    else if (apply == "subtree") request.apply = FoldApply::subtree;
-                    else if (apply != "target") return std::unexpected("Unknown fold scope");
-                }
-                spec.requests.push_back(std::move(request));
-            } else {
-                spec.requests.push_back(foldSetting({revision, std::string(target.substr(0, split))}, target, *parsed));
+            auto setting = foldTreeSetting(revision, target, *parsed);
+            if (const auto field = action["apply"]; field.error() != simdjson::NO_SUCH_FIELD) {
+                if (field.get_string().get(apply)) return std::unexpected("Unknown fold scope");
+                if (apply == "children") setting.apply = FoldApply::children;
+                else if (apply == "subtree") setting.apply = FoldApply::subtree;
+                else if (apply != "target") return std::unexpected("Unknown fold scope");
             }
+            spec.requests.push_back(std::move(setting));
         }
     }
 
-    const ListedSource source(files, unread);
-    const auto result = foldProject(source, revision, root, spec);
+    const MemorySource memory(files);
+    const auto result = foldProject(tree ? *tree : memory, revision, root, spec);
     json::Writer out;
     out.beginObject().kv("root", root).kv("files", static_cast<std::int64_t>(result.files)).kv("read", static_cast<std::int64_t>(result.read))
         .kv("rendered", renderFoldView(result.view, textOptions)).key("rows").beginArray();
@@ -559,6 +521,71 @@ std::expected<std::string, std::string> projectJson(const simdjson::dom::object&
 }
 
 }  // namespace
+
+FoldRequest foldTreeSetting(const std::string& revision, std::string_view target, FoldLevel level)
+{
+    // A trailing `/` is a folder whatever its name holds; `#` otherwise starts a target inside a file (`a.cpp#Foo/*`).
+    if (const auto split = target.find('#'); !target.ends_with('/') && split != target.npos && split > 0)
+        return foldSetting({revision, std::string(target.substr(0, split))}, target, level);
+    auto apply = FoldApply::target;
+    std::string path(target);
+    if (path.ends_with("/**")) {
+        apply = FoldApply::subtree;
+        path.resize(path.size() - 2);
+    } else if (path.ends_with("/*")) {
+        apply = FoldApply::children;
+        path.resize(path.size() - 1);
+    }
+    FoldRequest setting{path, path, FoldRequestKind::summary, level, revision};
+    setting.apply = apply;
+    return setting;
+}
+
+ShownSource::ShownSource(const app::GitSource& commit, std::size_t maxBytes)
+    : source_(commit), maxBytes_(maxBytes), bounded_([&commit](const FileRef& ref, std::size_t limit) { return commit.fileWithin(ref, limit).file; }) {}
+
+ShownSource::ShownSource(const app::WorktreeTip& tip, std::size_t maxBytes)
+    : source_(tip), maxBytes_(maxBytes), bounded_([&tip](const FileRef& ref, std::size_t limit) {
+          if (tip.stat(ref.path).size > limit) return FileText::unknown();
+          return std::move(tip.read({ref}).front());
+      }) {}
+
+ShownSource::ShownSource(const app::FileSystemSource& directory, std::size_t maxBytes)
+    : source_(directory), maxBytes_(maxBytes), bounded_([&directory](const FileRef& ref, std::size_t limit) {
+          if (directory.stat(ref.path).size > limit) return FileText::unknown();
+          return std::move(directory.read({ref}).front());
+      }) {}
+
+History ShownSource::history(const std::string& to, const Scope& scope, std::size_t limit) const { return source_.history(to, scope, limit); }
+std::optional<std::vector<PathChange>> ShownSource::changes(const std::string& parent, const std::string& revision) const
+{
+    return source_.changes(parent, revision);
+}
+std::vector<FileText> ShownSource::read(const std::vector<FileRef>& refs) const
+{
+    std::vector<FileText> out;
+    out.reserve(refs.size());
+    for (const auto& ref : refs) {
+        auto file = bounded_(ref, maxBytes_);
+        if (file.presence == Presence::present && file.text.find('\0') != std::string::npos) file = FileText::unknown();
+        out.push_back(std::move(file));
+    }
+    return out;
+}
+Listing ShownSource::list(const std::string& revision, const Scope& scope) const { return source_.list(revision, scope); }
+std::optional<std::string> ShownSource::resolve(const std::string& name) const { return source_.resolve(name); }
+
+std::expected<std::string, std::string> foldTreeToolJson(const DocumentSource& source, const std::string& revision, std::string_view request)
+{
+    if (request.size() > kMaxFoldToolRequestBytes) return std::unexpected("Folding request exceeds 1 MiB");
+    simdjson::dom::parser parser;
+    const simdjson::padded_string storage(request);
+    simdjson::dom::object input;
+    if (parser.parse(storage).get(input)) return std::unexpected("Expected a folding request object");
+    const auto options = textOptionsOf(input);
+    if (!options) return std::unexpected(options.error());
+    return projectJson(input, *options, &source, revision);
+}
 
 std::expected<std::string, std::string> foldToolJson(std::string_view request)
 {

@@ -230,3 +230,18 @@ Web, SDK, and other programmatic clients. Native clients can pass typed requests
 The wildcard suffixes in [the folding request contract](FOLDING.md#44-requests) are a provisional convenience. They separate the file syntax from
 the outline syntax and collapse target and scope into one operand. The explicit scope form is useful for literal addresses and remains accepted.
 Revisit the shorthand when the same commands operate on folders and saved views across multiple repositories.
+
+## 14. The terminal is the product
+
+The owner's direction on 2026-12-09: the fundamental use is an agent reading a folded view in a text console, and the Web viewer is a presentation aid.
+
+| layer | owns |
+|---|---|
+| library (`lib/`) | what a view holds: targets, levels, budgets, the walk of a tree, the rows and their roles, the rendered text |
+| tool and server (`app/`) | where the text comes from (git, the working tree, a directory), what is too large or binary to show, the command line and the wire form |
+| viewer (`src/`) | the reader's settings (which root, which levels, the route) and drawing the rows it is given |
+
+So one root fold has two callers: `sub0canvas fold DIR` prints it and the server's `fold` op over a view answers it, with the same rendered text
+(`test/fold-lab.test.js` compares the two). The rejected alternative was the page listing the folders and sending the files it had read: it put reading order,
+caps and unread files in JavaScript, and the terminal had no project fold at all. What still crosses the line is in [BACKLOG.md](BACKLOG.md#the-terminal-and-viewer-division).
+
