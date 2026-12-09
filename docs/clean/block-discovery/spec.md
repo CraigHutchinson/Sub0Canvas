@@ -169,7 +169,7 @@ The `history` row of the "unusable" column is `[built: test/history.test.js ("bl
 * **S69** A coverage report counts the files of a scope that no tree-sitter grammar reads, in rows keyed by language, extension, provider and support (`none` or `legacy`); a file a grammar reads is no row. [built: `lib/tests/test_query.cpp` (R-BLK-16 case)]
 * **S70** A row's `extension` is set only where the language is unknown: the text from the last dot of the file name, empty when the name has no dot or starts with it. [built: `test/coverage-cli.test.js` (`.zig`, `.lua`, no extension); a dotfile: built, no test]
 * **S71** Rows come in the order of their key and carry whole file counts, so the same files give the same report however they were read. [built, no test: the order is that of the map the rows are kept in]
-* **S72** `sub0canvas coverage` prints one line per row and `N of M files are read by no tree-sitter grammar`; `--json` gives `{files, coverage}` with `files` the count of unread files and `coverage` the rows as `{language, extension?, provider, support, files}`. A snapshot, a query and the viewers carry the same rows. [built: `test/coverage-cli.test.js`, `test/model.test.js`]
+* **S72** `sub0canvas coverage` prints one line per row and `N of M files are read by no tree-sitter grammar`; `--json` gives `{files, coverage}` with `files` the count of unread files and `coverage` the rows as `{language, extension?, provider, support, files}`. A snapshot and a query carry the same rows. [built: `test/coverage-cli.test.js`, `lib/tests/test_query.cpp`; the viewers showing them: built, no test of its own]
 
 ## 11. Limits
 
