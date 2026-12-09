@@ -36,13 +36,10 @@ Designed, not built: the authoring tool beyond the snapshot ([AUTHORING.md](AUTH
 
 ## Next
 
-1. **The backbone's performance acceptance:** three passes are done; the owner accepts or reopens
-   [their departures](BACKLOG.md#backbone-performance-acceptance). Until then a push whose only failure is the timing gate may skip **that gate only**
-   (move `build/default/sub0perf_tooling_dir.txt` aside for the push, put it back, and say so).
-2. **Folding**, a core feature being made solid (owner, 2026-12-02): [FOLDING.md](FOLDING.md), requirements R-FOLD. F4's shared budget picker, then the
+1. **Folding**, a core feature being made solid (owner, 2026-12-02): [FOLDING.md](FOLDING.md), requirements R-FOLD. F4's shared budget picker, then the
    consumer's move off the string presets, O2 and F5 to F8 ([work packages](sessions/folding/README.md)). Watch the C and C++ cold parse on large histories
    ([block discovery](clean/block-discovery/README.md), costs).
-3. **The viewer's front door** ([brief](sessions/canvas-front-door.md)) and [the server's list](BACKLOG.md#the-viewer-and-its-server-what-is-left).
+2. **The viewer's front door** ([brief](sessions/canvas-front-door.md)) and [the server's list](BACKLOG.md#the-viewer-and-its-server-what-is-left).
 
 Sub0Squad's adoption is parked (owner, 2026-12-07) until the major Sub0Canvas work is in place; it builds from `main`, and
 [INTEGRATION.md](INTEGRATION.md) lists what breaks. The whole ordered list is [BACKLOG.md](BACKLOG.md). **What has been done is in `git log`.**

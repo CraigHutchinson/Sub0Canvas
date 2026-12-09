@@ -5,7 +5,7 @@ Status: living. One ordered list of what is left; an item that is done leaves th
 [REQUIREMENTS.md](REQUIREMENTS.md). Why each choice was made: [DECISIONS.md](DECISIONS.md).
 
 ```
- now      backbone performance acceptance (baseline, three passes), then folding (F4 onward)
+ now      folding (F4 onward); doc comments inside blocks (block discovery P4)
  next     the viewer's front door (item 1), the agent review round with the owner
  parked   the squad's adoption (item 2)
  later    history and scale, widening
@@ -34,11 +34,11 @@ already in the findings table above (graph pixel bound, item identity name, `det
 |---|---|---|
 | Grow the requirement trace with each capture, and move it to a shared library | [brief](sessions/requirement-trace.md) | none |
 | Choose how far ids agree across replays, and what may revive or move one | [identity modes](sessions/identity-modes.md); [block identity](clean/block-identity/plan.md) P1, P10 | a dedicated review |
-| Compare bodies without any language's comments | [block identity](clean/block-identity/plan.md) P6 | none |
+| Compare bodies without any language's comments | [block identity](clean/block-identity/plan.md) P6 | parked as a documented gap (owner, 2026-12-09): needs a contract by which a provider tells the index where its comments are |
 | Save and load a block index | [block identity](clean/block-identity/plan.md) P2 | a format decision |
 | Reach the memory aim and bound what only grows | [block identity](clean/block-identity/plan.md) P3, P4 | a public `Block` change; capture and lifetime CL3 |
 | Pin the untested rules of block identity and block discovery | [identity](clean/block-identity/plan.md) P7, [discovery](clean/block-discovery/plan.md) P2 | none |
-| Prove the outliners: a conformance corpus per language, then linearity | [block discovery](clean/block-discovery/plan.md) P1, P3 | none |
+| Prove the outliners: a conformance corpus per language, then linearity | [block discovery](clean/block-discovery/plan.md) P1, P3 | parked as documented gaps (owner, 2026-12-09) |
 | Doc comments inside the block by default, with a setting; the brief line in a folded one-line form; doc comments as a canvas layer; a setting for content-detected languages in snapshots (off by default) | [block discovery](clean/block-discovery/plan.md) P4, P12 | none (owner, 2026-12-09) |
 | A budget for outlining, then caching and reading in pieces | [block discovery](clean/block-discovery/plan.md) P8, P9 | a stated budget |
 | Item numbers: check them or state the duty | [layer item](clean/layer-item/plan.md) P10 | **owner decision** |
@@ -115,8 +115,8 @@ exact lookup path and defer it until similarity results show where it would help
 **The backbone is not complete until a timing baseline is recorded and three performance and optimization passes are done** (owner, 2026-12-08). The passes run
 one after another, each over what the one before left.
 
-The three passes are done ([SCALE.md](SCALE.md) sections 6.5 to 6.8) and an Opus review has checked their records (2026-12-09). **The owner's acceptance is
-pending**, with these departures from the rules below to accept or reopen:
+The three passes are done ([SCALE.md](SCALE.md) sections 6.5 to 6.8) and an Opus review has checked their records (2026-12-09). **The owner accepted them on 2026-12-09**
+("cannot be reviewed from here"), and they stay listed below as the optimization follow-up backlog, a starting point for a later round where one becomes relevant:
 passes 1 and 2 left no level-by-journey table of their own (section 6.8 is the one table, after all three); pass 2 took no fresh measurement of its own
 (it started from pass 1's closing readings, the same day) and stopped its third ratio, a request held behind a slow one, after one round, at 1.13; a
 poll's answer is 1.7 times the bytes of the
