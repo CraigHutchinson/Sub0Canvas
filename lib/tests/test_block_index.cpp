@@ -395,6 +395,19 @@ int main()
         CHECK(blind.resolve(unread) == nullptr);
     }
 
+    // A block an edit moves below the depth limit is retired, as a removed one is (block discovery spec S58a).
+    {
+        BlockIndex x;
+        const auto shallow = parseIdentityPolicy(R"({"python": {"depth": 1}})");
+        CHECK(shallow && x.setIdentityPolicy(*shallow).has_value());
+        x.update("a.py", "def f():\n    return 2\n");
+        const std::string id{x.blocks("a.py").at(0)->id};
+        x.update("a.py", "class C:\n    def f():\n        return 2\n");
+        CHECK(x.blocks("a.py").empty());
+        CHECK(x.resolve(id) == nullptr && !x.unplaced(id));
+        CHECK_EQ(x.retiredCount(), std::size_t{1});
+    }
+
     // R-ID-13.
     // Across files a name and signature are not enough: the body must be alike, so an unrelated `main` does not take a deleted one's id (and its items).
     {

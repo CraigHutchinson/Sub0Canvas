@@ -143,7 +143,7 @@ The `history` and `review` rows of the "unusable" column are `[built, no test]`.
 * **S56** A block of a kind still carried keeps its id; a kind added is born, or comes back with the id it had. [built: T4]
 * **S57** A block the new setting drops is **held unplaced**, not retired: its items are not orphaned, and a viewer shows them at their line. [built: T4, T7]
 * **S58** A held id returns only for its own declaration, in file order among identical ones, never for a similar body. It is retired once that declaration is no longer written in its file; written elsewhere, it comes back when the kind is carried again. [built: T4]
-* **S58a** A block that an edit, not a change of setting, moves below the depth limit is retired, as a removed one is. [built, no test]
+* **S58a** A block that an edit, not a change of setting, moves below the depth limit is retired, as a removed one is. [built: T4]
 * **S59** A change is reported per file as a reconciliation with `identityFrom`, `identityTo`, and `identityDepthFrom`, `identityDepthTo` when a limit changed. `index.identity` and `index.identityDepth` appear in a snapshot only when set. [built: T4, T7; the two index fields' absence: built, no test]
 
 ## 8. Declared and used names
