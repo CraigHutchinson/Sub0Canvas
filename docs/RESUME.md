@@ -25,7 +25,7 @@ Released: **v0.5.0**. Sub0Squad builds from `main` while both are in development
 | versioned extension views with bounded list, table and compound graph renderers | [views and extensions](clean/views-and-extensions/README.md) |
 | a local repository in the Web viewer, and C++ Qt and Python Qt viewers, each for a pinned Git revision | [GIT_SOURCE.md](GIT_SOURCE.md#views-pinned-at-a-commit), [desktop walkthrough](../README.md#optional-native-desktop-viewer) |
 | the native block-table protocol (`sub0canvas_protocol`), the Wasm reader proof, the opt-in C++26 verifier | [NATIVE_PROTOCOL.md](NATIVE_PROTOCOL.md) |
-| the mock squad: a consumer project over the public API, 22 scenarios, the consumer contract | [MOCK_SQUAD.md](MOCK_SQUAD.md) |
+| the mock squad: a consumer project over the public API, its scenarios and the consumer contract | [MOCK_SQUAD.md](MOCK_SQUAD.md) |
 | the library as modules the build enforces, with area test and timing gates | [MODULES.md](MODULES.md), [TESTING.md](TESTING.md) "Area gates" |
 | agent review: `sub0canvas review`, the `review-1` handler, per-writer acknowledgement and the `fabric-ref-1` git ref store, proved by Sub0Fabric's contract suite; a Claude Haiku 5.5 low-effort worker completed the [agent smoke](TESTING.md#the-agent-smoke) 3 of 3 times | [AGENT_REVIEW.md](AGENT_REVIEW.md) |
 | the scale harness (seeded corpus, `Sub0Canvas_Bench`, deterministic metrics in every tier, timing local) | [TESTING.md](TESTING.md), [SCALE.md](SCALE.md) 6.0 |

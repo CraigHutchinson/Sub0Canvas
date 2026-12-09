@@ -94,7 +94,7 @@ squashed away, and links between the PR, the tag and the doc section that record
 
 ## v0.5.0 breaking (what Sub0Squad changes when it takes the next tag)
 
-v0.5.0 is a breaking tag for Sub0Squad. This is what changed since v0.4.0; Sub0Squad pins v0.3.0, so its pull request takes v0.4.0's changes with it. After v0.5.0, every removed or changed public symbol is listed under the next release's own heading, in the change that makes it; nothing is kept for compatibility.
+v0.5.0 is a breaking tag for Sub0Squad. This is what changed since v0.4.0; Sub0Squad pinned v0.3.0 when it was tagged, so taking it also took v0.4.0's changes. After v0.5.0, every removed or changed public symbol is listed under the next release's own heading, in the change that makes it; nothing is kept for compatibility.
 
 * **`[[nodiscard]]` on the public value-returning API (C++23 adoption B1/B2, 2026-11-24)**: `expireDue`, `emitBlockCarries`, `emitBlockCarry`, `addNote`, `registerSubscriptionReducers`, `registerViewReducers`, `QueryDocument::addRevision`,
   `StoreState::{create, addLink, removeLink}`, `ReducerRegistry::add`, `Store::{append, emit, putLayer, matches}` and `Workspace::sweep` now warn when the result is dropped, so a consumer built with `-Werror` fails until it uses the result or writes `(void)`.

@@ -108,7 +108,7 @@ token, so the other `127.0.0.1:8765` addresses on this page then work in it. The
 viewer's own files: reading a repository or a store, running a command and reading built output under `out/` all need it, from this server's own pages.
 
 A request names a repository, never a path: `self` is this one, and others are registered locally in `.git/sub0canvas/repos.json`
-(`{"name": "path"}`) or `SUB0CANVAS_REPOS`, so a private repository's location never enters this tree. `npm run serve -- --live ROOT` or
+(`{"name": "path"}`) or `SUB0CANVAS_REPOS`, so a private repository's location never enters this tree. The page's header has a picker of the registered names. `npm run serve -- --live ROOT` or
 `--archive DIR` adds an [event source](docs/QUERY.md#live-scoped-event-provider). It only reads unless you say who it acts for: `npm run serve -- --as
 person/yourname` lets the page change files of the working tree, join a review and see who else is in it ([the server](docs/QUERY.md#the-server-and-its-sessions)).
 
@@ -178,6 +178,9 @@ See the [saved-view contract](docs/VIEWS.md#9-saved-definitions-composition-and-
 
 
 ## Viewing a local Git repository
+
+`.claude/launch.json` starts the same server on port 8765 for an editor preview. It is written for Windows: it puts `C:/msys64/ucrt64/bin` first on `PATH`, which
+the built tools need. On Linux run `node tools/serve.mjs 8765`.
 
 Build the C++ targets and run `npm run serve`, then open [the viewer on this repository](http://127.0.0.1:8765/index.html?repo=self&rev=HEAD).
 It pins one commit, lists folders and reads files as they are opened, outlines each file into blocks and can fold it to declarations, context or

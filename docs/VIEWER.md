@@ -7,7 +7,8 @@ left to build in the [front-door brief](sessions/canvas-front-door.md). It has n
 ## What it opens
 
 * A folder, document files or an offline replay of `layered-doc-1` snapshots.
-* A repository read on demand (`?repo=`): a commit, or the working tree (`&rev=worktree`) with typed edits and who else is in it
+* A repository read on demand (`?repo=`): a commit, or the working tree (`&rev=worktree`) with typed edits and who else is in it. The header's repository picker
+  lists the names the local server has registered (names only) and is hidden when no server answers
   ([the server](QUERY.md#the-server-and-its-sessions)).
 * An event provider: a live scope or an archive, followed, pinned and replayed (below).
 
