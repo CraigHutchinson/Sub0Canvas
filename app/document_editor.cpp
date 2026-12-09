@@ -138,7 +138,6 @@ struct ReplayedFile
 {
     Canvas canvas;
     std::size_t applied = 0;   ///< how many of the file's recorded edits `canvas` holds
-    CanvasEdit last{};         ///< the last of them
 };
 
 /// A canvas holds every revision's text: past this many bytes of them (counted roughly) one is built again for each edit and not held between.
@@ -155,6 +154,7 @@ struct DocumentEditor::Opened
     std::optional<Store> store{};
     bool read = false;          ///< whether the store holds the log
     std::unique_ptr<WorktreeTip> tip{};
+    std::string namedAt{};      ///< the commit at which the log's name was last settled
     std::map<std::string, ReplayedFile, std::less<>> files{};   ///< by path
     std::size_t kept = 0;                                       ///< the revision bytes `files` holds, roughly
 
@@ -170,18 +170,8 @@ struct DocumentEditor::Opened
         ReplayedFile& file = files[path];
         CanvasEditsState news;
         std::size_t seen = 0;
-        bool continues = true;
-        for (const CanvasEdit& edit : all->edits) {
-            if (edit.path != path) continue;
-            if (++seen == file.applied) continues = edit == file.last;
-            else if (seen > file.applied) news.edits.push_back(edit);
-        }
-        if (!continues || seen < file.applied) {   // not what was replayed with more after it: another writer's edit came before some of it
-            file = {};
-            news.edits.clear();
-            for (const CanvasEdit& edit : all->edits)
-                if (edit.path == path) news.edits.push_back(edit);
-        }
+        for (const CanvasEdit& edit : all->edits)   // only ever added to at the end: a late event makes a new store, and with it no canvases
+            if (edit.path == path && ++seen > file.applied) news.edits.push_back(edit);
         if (seen == 0) {
             files.erase(path);
             return nullptr;
@@ -191,7 +181,6 @@ struct DocumentEditor::Opened
             return std::unexpected(done.error());
         }
         file.applied = seen;
-        if (!news.edits.empty()) file.last = news.edits.back();
         kept += news.edits.size() * file.canvas.text(path).size();
         return &file;
     }
@@ -202,6 +191,7 @@ struct DocumentEditor::Opened
         StoreOptions storeOptions;
         storeOptions.writer = writer;
         storeOptions.sink = &batch;
+        storeOptions.retainEvents = false;   // a late event is dropped and counted, and the log read again
         storeOptions.clock = [this] { return std::format("{:%FT%TZ}", std::chrono::sys_seconds{std::chrono::seconds{at}}); };
         (void)registerCanvasReducers(storeOptions.registry);
         (void)registerCommandReducers(storeOptions.registry);
@@ -237,12 +227,28 @@ std::expected<DocumentEditor::Opened*, std::string> DocumentEditor::openLog(bool
     return opened_.get();
 }
 
+std::expected<DocumentEditor::Opened*, std::string> DocumentEditor::followHead(const std::string& head)
+{
+    if (!options_.document.empty() || opened_->namedAt == head) return opened_.get();
+    const auto named = GitRefDocument::open(options_.repo, {});
+    if (!named) return std::unexpected(named.error());
+    if (named->name() != opened_->document.name()) {
+        auto tip = std::move(opened_->tip);
+        opened_.reset();
+        const auto log = openLog(true);
+        if (!log) return std::unexpected(log.error());
+        opened_->tip = std::move(tip);
+    }
+    opened_->namedAt = head;
+    return opened_.get();
+}
+
 std::expected<void, std::string> DocumentEditor::catchUp()
 {
     if (opened_->read) {
         if (auto news = opened_->document.refresh()) {
             opened_->store->merge(std::move(*news));
-            return {};
+            if (opened_->store->droppedLate() == 0) return {};   // else one sorts among those folded: another writer wrote without having seen them
         }
         opened_->forgetEvents();
     }
@@ -307,17 +313,20 @@ std::expected<EditAnswer, CommandRefusal> DocumentEditor::edit(CommandGate& gate
                                                               const EditAsked& wanted)
 {
     const auto unavailable = [](std::string message) { return refuse("not-available", "", std::move(message)); };
-    const auto log = openLog(true);
+    auto log = openLog(true);
+    if (!log) return unavailable(log.error());
+    const auto writing = (*log)->document.lockWorktree();
+    if (!writing) return unavailable(writing.error());
+    if (!(*log)->tip) (*log)->tip = WorktreeTip::open(options_.repo);
+    if (!(*log)->tip) return unavailable("not a working tree with a commit");
+    if (!(*log)->tip->refresh(wanted.path)) return unavailable("the working tree cannot be read");
+    log = followHead((*log)->tip->head());
     if (!log) return unavailable(log.error());
     Opened& opened = **log;
     GitRefDocument* const document = &opened.document;
-    const auto writing = document->lockWorktree();
-    if (!writing) return unavailable(writing.error());
+    WorktreeTip* const tip = opened.tip.get();
     const auto held = document->lock(options_.actor);
     if (!held) return unavailable(held.error());
-    if (!opened.tip) opened.tip = WorktreeTip::open(options_.repo);
-    WorktreeTip* const tip = opened.tip.get();
-    if (!tip) return unavailable("not a working tree with a commit");
     const std::string journals = document->commonDir() + "/sub0canvas/pending";
 
     if (const auto read = catchUp(); !read) return unavailable(read.error());
@@ -348,7 +357,7 @@ std::expected<EditAnswer, CommandRefusal> DocumentEditor::edit(CommandGate& gate
         if (tip->refresh(path)) answer.head = tip->head();
         return answer;
     }
-    if (!tip->refresh(wanted.path)) return unavailable("the working tree cannot be read");
+    if (!recovered.empty() && !tip->refresh(wanted.path)) return unavailable("the working tree cannot be read");   // recovery wrote since it was read
     const fs::path file = utf8Path(tip->root()) / utf8Path(wanted.path);
     const std::string stamp = stampOf(file);   // before the read: a write in between is then not taken for the text read
     const auto now = listedText(*tip, wanted.path);

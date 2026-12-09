@@ -48,7 +48,8 @@ struct EditAnswer
 /// file in the instant between the last look at it and the rename that replaces it is not seen.
 ///
 /// An editor kept for several requests keeps the log it has read and reads only what is new, so an edit costs the same however long the log is. A log that
-/// no longer continues what was read, or a write that failed, makes it read the log afresh. The log's name is settled at its first request.
+/// no longer continues what was read, a late event of another writer, or a write that failed, makes it read the log afresh. A log not named in its options
+/// is the one `HEAD` commits to, settled again at each edit where `HEAD` has moved.
 class DocumentEditor
 {
 public:
@@ -72,6 +73,8 @@ private:
     [[nodiscard]] Instant now() const;
     /// The log, opened if it is not; `write` when a writer id must exist. What it holds is brought up to date by `catchUp`.
     [[nodiscard]] std::expected<Opened*, std::string> openLog(bool write);
+    /// The open log, opened again under another name where `head` commits to one.
+    [[nodiscard]] std::expected<Opened*, std::string> followHead(const std::string& head);
     /// Reads what the log holds and has not been read; with the writer's lock held, that is everything.
     [[nodiscard]] std::expected<void, std::string> catchUp();
     /// Makes the writes of this log and actor that were recorded and never made, of files nothing has touched since. Returns their paths.

@@ -257,7 +257,7 @@ resident, 9.3 MB received. `file` 0.40 ms at the median, 7.1 ms at the 95th perc
 | edit of one line of a 200-line file, against a copy of it (0.41 to 0.46 us) | as found | now |
 |---|---:|---:|
 | by line numbers | 5.9 us, 14 times | 0.67 us, 1.6 times |
-| by SEARCH and REPLACE | 9.4 us, 20 times | 3.3 us, 7 times |
+| by SEARCH and REPLACE | 9.4 us, 20 times | 2.15 us, 4.5 times |
 
 Outlining the 954 text files of this repository (parse 815 ms), on the same host: fold targets 242 to 175 ms and the index update 243 to 179 ms (pass 3).
 Replaying 200 commits over 2e4 lines is 1.03 s, of which parsing the changed texts is 0.8 s ([DECISIONS.md](DECISIONS.md) section 9: why they are parsed
@@ -272,10 +272,11 @@ the rounds that got each ratio are in the commit messages ([the passes](BACKLOG.
 |---|---|---:|---:|---|
 | apply a reply, 1000 revisions of history (0.67 us) | a copy of the edited file (0.42 us) | 6,700 | 1.6 | |
 | a file request on a working tree (12.8 ms, a FUSE volume) | `git status` of the one path (10.5 ms) | 7.0 | 1.2 | the git process |
+| read 100 files at a revision, by id (1.05 ms) | the same ids from a `git cat-file --batch` left running (0.82 ms), 2 cores | 1.27 | 1.27 | below the bar |
 | a blob read (24 us) | one from a `git cat-file --batch` left running (20 us) | 55 | 1.2 | |
 | a first open of a served file of 3000 lines (17.7 ms) | one tree-sitter parse (13.7 ms) | 2.84 | 1.29 | the git process, and a second walk of the tree |
 | stack 64 saved layers of 8192 spans (1.46 ms) | sort the spans' ends and sweep once (1.82 ms) | 4.3 | 0.8 | |
-| judge a streamed reply of 1000 lines (212 us) | count its newlines (3.9 us), a floor only | quadratic | 55 | the lines kept to roll a loop back |
+| judge a streamed reply of 1000 lines in 64 B pieces (93 us) | the least code that counts cycles (79 us) | 2.7 | 1.18 | |
 | `foldRegions` of 1e5 lines (383 ms C++) | the parse alone (335 ms) | 1.23 | 1.14 | parsing |
 | a poll that finds one new event (658 B) | the event itself (382 B) | 1.7 | 1.7 | the envelope and the frontier |
 
@@ -287,6 +288,28 @@ replay. In a browser, folding a 1,476-line file takes 18 ms the first time (8.6 
 
 Not reported by pass 1: tail latency, and live memory or peak resident size for the targets above (the index's heap is gated by the metrics). Not judged by
 the timing baseline: the viewer (K0 has no browser to drive on this host), and rows added after the baseline was recorded.
+
+### 6.7 Measured: an edit through the server (2026-12-09)
+
+One `edit` of a file through `serve`, on the same host; the review log starts empty and grows by one edit each time.
+
+| edits already in the log | before | now |
+|---|---:|---:|
+| 0 to 60 | 34 to 40 ms | 14 ms |
+| 240 | 62 ms | 14 ms |
+| 720 | 122 ms | 14 ms |
+
+Tails and the server's peak resident size by journey, through one `serve` over this repository:
+
+| journey | requests | median | 95th | worst | peak |
+|---|---:|---:|---:|---:|---:|
+| fold every source file | 464 | 1.1 ms | 8.2 ms | 18 ms | 23 MiB |
+| edit, `prepare` and write | 50 | 15.7 ms | 18 ms | 40 ms (the first, which reads the log) | 16 MiB (13 before the log was held) |
+| follow, `presence` and `peers` | 600 | 1.2 ms | 1.6 ms | 14 ms | 17 MiB |
+| replay, 200 commits | 11 | 7.3 s | 7.4 s | 7.4 s | 34 MiB |
+
+What remains of an edit is git: two `for-each-ref` of the log's refs (one to answer `prepare`'s reading, one under the lock), `status` of the one path, a third
+`for-each-ref` before the commit, three `hash-object`, two `mktree`, `commit-tree` and `update-ref`.
 
 ## 7. Proving at scale
 
