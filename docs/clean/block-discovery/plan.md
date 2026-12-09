@@ -6,7 +6,6 @@ Open work only. Each item names the test to see failing first.
 |---|---|---|---|
 | P1 | A conformance corpus per language (R-BLK-7): small hand-checked files with their expected outlines, run against any provider | a corpus file whose expected block the provider misses fails | none |
 | P3 | A linearity check per provider (R-BLK-2 rests on construction and benchmarks) | doubling a generated file more than doubles the time by a stated factor | P1 |
-| P4 | Whether the brief line belongs to a folded one-line form; doc comments as a canvas layer that can be shown, merged and held apart from the code (the per-language setting `docComments` is built: S73) | a folded one-line form states what it does with the brief line | none |
 | P5 | A query for the names declared or used in one block (R-BLK-13, R-BLK-14) | asking by block id returns that block's sites only | block identity |
 | P6 | More languages when a use appears: PHP, Ruby, Lua, SQL, Dockerfile, diff, zsh | that language's rows in the name table | licence check per grammar |
 | P7 | Record each region's language per file, not only in the provider name | a snapshot of an HTML page names `javascript` for it | snapshot format |
