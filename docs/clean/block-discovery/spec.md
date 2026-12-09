@@ -78,7 +78,7 @@ Every built-in provider is a Tree-sitter grammar. [built: T1, T2] "Blocks" is wh
 ### 5.1 What each reader does
 
 * **S26 Python.** There is no `method` kind: a method is a `function` with a qualified name. A `def` nested inside a function belongs to it and is a fold target only. Decorators, blank lines between them and a signature over several lines are inside the span. [built: T2]
-* **S27 Python recovery.** A damaged file keeps the spans of its undamaged functions and reports `partial`; the declaration being typed keeps its block. [built: T2] Recovery runs only up to 256 KiB; beyond it, definitions are bounded by indentation. [built, no test]
+* **S27 Python recovery.** A damaged file keeps the spans of its undamaged functions and reports `partial`; the declaration being typed keeps its block. [built: T2] Recovery runs only up to 256 KiB; beyond it, definitions are bounded by indentation. [built: `test_treesitter` (the same damaged text read both ways)]
 * **S28 C and C++.** A definition is named by its declarator and its enclosing scopes (`io::Reader::Reader`); template arguments are left out of scopes. An assigned lambda is a block; `TEST(Suite,Name)` is named by the whole call. Export macros before a class or a declarator, and directives the grammar cannot place, are read past. Definitions in both branches of a conditional are separate blocks. [built: T2]
 * **S29 C and C++ damage.** `partial` is reported only where an error can change which blocks exist or end: a missing or stray brace, or damage in a definition's header. An error inside a body leaves the outline complete. [built: T2]
 * **S30 JavaScript family.** A function takes its name from the variable, property or assignment holding it; a callback of a call that opens with a string is named `test(adds)`. [built: T2, T3]
@@ -86,7 +86,7 @@ Every built-in provider is a Tree-sitter grammar. [built: T1, T2] "Blocks" is wh
 * **S32 CMake.** Function and macro definitions are blocks. Commands over three lines or more, and control blocks, are fold targets (`add_library(core)`, `CPMAddPackage(Name)`). [built: T2, T3]
 * **S33 Shells.** Functions (and PowerShell class methods) are blocks; control blocks of three lines or more only fold. [built: T2]
 * **S34 Data.** JSON, YAML, TOML and XML give fold targets for what spans more than one line under a name. A YAML list item takes its `name` or `id`; an XML element below the root takes `id` or `name`, else its tag. [built: T2]
-* **S35 Markdown.** A heading in a quote or a list is not a block. An unclosed fence reports `partial`. [built, no test]
+* **S35 Markdown.** A heading in a quote or a list is not a block. An unclosed fence reports `partial`. [built: `test_treesitter` (quoted and listed headings, open fence)]
 * **S36** Two functions that share a line give one block, the first. [built: T2]
 * **S37** Fold targets add named containers, access sections, declarations, and a leading licence comment and import run (`#header`, `#includes`, `#imports`, `#docstring`). [built: T1, T2]
 
