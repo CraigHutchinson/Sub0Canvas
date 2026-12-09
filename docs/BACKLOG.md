@@ -118,7 +118,8 @@ exact lookup path and defer it until similarity results show where it would help
 **The backbone is not complete until a timing baseline is recorded and three performance and optimization passes are done** (owner, 2026-12-08). The passes run
 one after another, each over what the one before left.
 
-The three passes are done ([SCALE.md](SCALE.md) sections 6.5 to 6.8), with these departures from the rules below, for the owner to accept or reopen:
+The three passes are done ([SCALE.md](SCALE.md) sections 6.5 to 6.8) and an Opus review has checked their records (2026-12-09). **The owner's acceptance is
+pending**, with these departures from the rules below to accept or reopen:
 passes 1 and 2 left no level-by-journey table of their own (section 6.8 is the one table, after all three); pass 2 took no fresh measurement of its own
 (it started from pass 1's closing readings, the same day) and stopped its third ratio, a request held behind a slow one, after one round, at 1.13; a
 poll's answer is 1.7 times the bytes of the
@@ -129,7 +130,7 @@ Left, each with its measurement:
 
 | target | measured | why it waits |
 |---|---|---|
-| an edit, past four rounds | 9.0 ms against 2.9 ms (3.0 times a reference without the reads) | the rest is git processes for the reads and the ref; fewer needs a git process left running for refs, or writing in process |
+| an edit, past four rounds | 10.8 ms against 3.3 ms (3.3 times a reference without the reads) | the rest is git processes for the reads and the ref; fewer needs a git process left running for refs, or writing in process |
 | parse a changed file from its last tree | parsing is 78% of a replay | block ids must not depend on what was parsed before ([DECISIONS.md](DECISIONS.md) section 9) |
 | one projection for fold targets and blocks | the second walk is about 90 ms of 1.17 s over this repository | changes every provider's interface for about 8% |
 | edit by SEARCH, edit by lines | 4.5 and 1.6 times a copy of the file (2 and 0.7 us) | had their rounds |

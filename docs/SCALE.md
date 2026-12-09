@@ -272,7 +272,7 @@ the rounds that got each ratio are in the commit messages ([the passes](BACKLOG.
 |---|---|---:|---:|---|
 | apply a reply, 1000 revisions of history (0.67 us) | a copy of the edited file (0.42 us) | 6,700 | 1.6 | |
 | a file request on a working tree (12.8 ms, a FUSE volume) | `git status` of the one path (10.5 ms) | 7.0 | 1.2 | the git process |
-| read 100 files at a revision, by id (1.05 ms) | the same ids from a `git cat-file --batch` left running (0.82 ms), 2 cores | 1.27 | 1.27 | below the bar. Read by path it was 3.5 times libgit2 by id, which compared two different questions |
+| read 100 files at a revision, by id (1.77 ms) | the same ids from a `git cat-file --batch` left running (1.45 ms), the timing run of 2026-12-09 | 1.27 | 1.23 | below the bar. Read by path it was 3.5 times libgit2 by id, which compared two different questions |
 | a blob read (24 us) | one from a `git cat-file --batch` left running (20 us) | 55 | 1.2 | |
 | a first open of a served file of 3000 lines (17.7 ms) | one tree-sitter parse (13.7 ms) | 2.84 | 1.29 | the git process, and a second walk of the tree |
 | stack 64 saved layers of 8192 spans (1.46 ms) | sort the spans' ends and sweep once (1.82 ms) | 4.3 | 0.8 | |
@@ -287,7 +287,7 @@ replay. In a browser, folding a 1,476-line file takes 18 ms the first time (8.6 
 (7,172 nodes), inside the budgets of [AUTHORING.md](AUTHORING.md) section 3.2. That was one reading in an embedded Chromium, not K0 at the reference scale.
 
 Not reported by pass 1: tail latency, and live memory or peak resident size for the targets above (the index's heap is gated by the metrics). Not judged by
-the timing baseline: the viewer (K0 has no browser to drive on this host), and rows added after the baseline was recorded.
+the timing baseline: the viewer (K0 has no browser to drive on this host).
 
 **What moved since the first baseline** (the timing run of 2026-12-09 against the one recorded before the passes, medians of 5 rounds):
 
@@ -324,8 +324,9 @@ Tails and the server's peak resident size by journey, through one `serve` over t
 What remains of an edit is git, seven processes: `status` of the one path, a `for-each-ref` of the log's refs under the lock and another before the
 commit, `hash-object` of a body, `fast-import` (which starts `unpack-objects`) and `update-ref`; `prepare` adds one `for-each-ref`.
 
-An edit is judged in `Sub0Canvas_Bench` by `git edit a file`: `prepare` and `edit` take 9.0 ms on its small repository against 2.9 ms for one
-`git fast-import` of three blobs and a write of the file (3.0 times). The reference leaves out the reads and the ref's compare-and-swap. An edit writes
+Three harnesses time an edit, and each reads differently: the first table is `edit` alone through `serve` over this repository; the tails table adds
+`prepare`; and `Sub0Canvas_Bench` judges `prepare` and `edit` on its own small repository as `git edit a file`, 10.8 ms in the timing run of 2026-12-09
+against 3.3 ms for one `git fast-import` of three blobs and a write of the file (3.3 times). The reference leaves out the reads and the ref's compare-and-swap. An edit writes
 6 loose objects, about 24 KiB of disk blocks for a file of 6.4 KB, which git's collector packs.
 
 ### 6.8 Level against journey after the three passes (2026-12-09)

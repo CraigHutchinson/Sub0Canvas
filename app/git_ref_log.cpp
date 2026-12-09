@@ -7,9 +7,11 @@
 
 #include <cstdint>
 #include <sub0canvas/git_plumbing.hpp>
+#include <sub0platform/file.hpp>
 
 #include <algorithm>
 #include <array>
+#include <filesystem>
 #include <format>
 #include <optional>
 
@@ -99,9 +101,23 @@ std::expected<std::vector<std::string>, std::string> catFiles(const std::string&
     return out;
 }
 
+/// Removes the reports `git fast-import` left of streams on `branch`: it writes one into the git directory whenever it refuses its input.
+void removeCrashReports(const std::string& repo, std::string_view branch)
+{
+    const auto dir = runGit(repo, {"rev-parse", "--absolute-git-dir"});
+    if (!dir || lines(*dir).size() != 1) return;
+    std::error_code error;
+    const std::string_view at = lines(*dir).front();
+    for (const auto& entry : std::filesystem::directory_iterator(std::filesystem::path(std::u8string(at.begin(), at.end())), error)) {
+        if (!entry.path().filename().u8string().starts_with(u8"fast_import_crash_")) continue;
+        const auto report = sub0platform::readFile(entry.path());
+        if (report && report->find(branch) != std::string::npos) std::filesystem::remove(entry.path(), error);
+    }
+}
+
 /// One commit of `files` (path to content) and `blobs` (under `bodies/`) on `parent` (empty: a root), written by one `git fast-import`; its id. No ref
-/// moves: the stream resets the branch it builds on, so the caller moves the ref itself. A blob the repository does not hold refuses it (git then leaves
-/// a `fast_import_crash_<pid>` report in the git directory).
+/// moves: the stream resets the branch it builds on, so the caller moves the ref itself. A blob the repository does not hold refuses it, and the report
+/// git then leaves in its directory is removed.
 std::expected<std::string, std::string> writeCommit(const std::string& repo, const std::string& parent,
                                                     const std::array<std::pair<std::string_view, std::string_view>, 2>& files,
                                                     const std::set<std::string>& blobs)
@@ -119,7 +135,10 @@ std::expected<std::string, std::string> writeCommit(const std::string& repo, con
     stream += std::format("\nget-mark :1\nreset {}\n\n", kScratch);
     // Loose objects, as git's own commands leave them, whatever the repository is configured to keep as a pack.
     const auto out = runGit(repo, {"-c", "fastimport.unpackLimit=100", "fast-import", "--quiet", "--date-format=now"}, stream);
-    if (!out) return std::unexpected("refused: the batch could not be written (a body it names may not be held)");
+    if (!out) {
+        removeCrashReports(repo, kScratch);
+        return std::unexpected("refused: the batch could not be written (a body it names may not be held)");
+    }
     const auto got = lines(*out);
     if (got.size() != 1 || !isOid(got.front())) return std::unexpected("git fast-import printed no commit id");
     return std::string{got.front()};

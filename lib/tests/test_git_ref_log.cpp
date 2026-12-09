@@ -165,6 +165,8 @@ int main(int argc, char** argv)
         lost.base = contentId("never kept");
         unheld.payload = canvasEditJson(lost);
         CHECK(!document->append(*writer, {unheld}, false).has_value());       // an edit whose text is not held is refused
+        for (const auto& entry : fs::directory_iterator(root / "work" / ".git"))   // and git's report of the refused stream is not left behind
+            CHECK(!entry.path().filename().string().starts_with("fast_import_crash_"));
     }
     return finish();
 }
