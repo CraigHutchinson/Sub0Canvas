@@ -4,7 +4,7 @@ Rule numbers (L#) point into [spec.md](spec.md).
 
 ## 1. Produce items
 
-**Flat (a producer that just reports):** fill `LayerItem`: `key` (stable, L5), `kind`, `title` (one line), `detail`, `anchors` (L12, L13), and the layer it belongs to. Give a block id when the place lies in a block, otherwise a path and line.
+**Flat (a producer that just reports):** fill `LayerItem`: `key` (stable, L5: yours to keep, the library cannot tell a changed key from a new item; a scenario of the mock squad checks it), `kind`, `title` (one line), `detail`, `anchors` (L12, L13), and the layer it belongs to. Give a block id when the place lies in a block, otherwise a path and line.
 Set `confidence` to `exact` when you named the line and `suspect` when you inferred it (a failing test's subject).
 
 **Into the store (an item that has a life):** hand `ItemInput` to `putLayer`: the `LayerItem` plus `data` (a JSON object; empty for none) and `detailFormat` (`text` or `markdown`). Do not set `number`: the store derives it (L3). An empty key or a `data` that is not an object is refused and counted (L2).

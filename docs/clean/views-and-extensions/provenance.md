@@ -29,7 +29,7 @@ Not read: the provider seam's own code beyond the cut handling, `docs/VIEWS.md` 
 
 ## 3. Gaps no source covers
 
-* No requirement identifiers exist for this block (the table in REQUIREMENTS.md has none for extensions or views-by-spec): plan P5.
+* No requirement identifiers exist for this block (the table in REQUIREMENTS.md has none for extensions or views-by-spec).
 * Pixel bounds (S24): not stated anywhere before the review; T12 records the current size until the owner decides a cap.
 * Pin behaviour for contributions (S32) is asserted by EXTENSIONS.md only; no test.
 * The validity of a stored manifest across viewer versions (a `view-spec-2`) has no stated policy.
@@ -43,4 +43,4 @@ Carried out on the block's acceptance: `docs/EXTENSIONS.md` is deleted, and `doc
 |---|---|---|
 | `docs/INTEGRATION.md` "Next release breaking: viewer declarations" | the release that carries it is cut | consumer.md section 8 |
 | `docs/DECISIONS.md` section 9, the Fabric W7 row | design D1 settles with Fabric (plan P8) | design.md D1 |
-| `docs/reviews/2026-12-05-view-specs-and-graph.md` | plan P3 and P9 are closed or declined | plan.md |
+| `docs/reviews/2026-12-05-view-specs-and-graph.md` | plan P3 is closed or declined | plan.md |
