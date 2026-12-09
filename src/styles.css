@@ -303,3 +303,6 @@ mark { background: color-mix(in srgb, var(--accent) 30%, transparent); color: in
 .block-menu button { border: 0; border-radius: 4px; background: none; color: inherit; padding: 5px 10px; text-align: left; cursor: pointer; font: inherit; }
 .block-menu button:hover, .block-menu button:focus-visible { background: var(--hover); }
 .block-copied { position: fixed; z-index: 100; bottom: 12px; left: 50%; transform: translateX(-50%); max-width: 90vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 6px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); }
+.rootctl { display: flex; gap: 6px; align-items: center; position: sticky; right: 8px; }
+.rootfolder .foldrow, .rootfile .foldrow { color: var(--fg, inherit); }
+.rootrun code, .rootunread code { white-space: pre; }

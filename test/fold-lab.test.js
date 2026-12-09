@@ -498,3 +498,77 @@ test('a root on the fold request folds a project, a folder or a file as the anch
     assert.equal(single.files, 1);
     assert.equal(spawnSync(exe, ['fold', '--request'], { input: JSON.stringify({ root: '', documents, level: 'nope' }), encoding: 'utf8' }).status !== 0, true);
 });
+
+test('a document with no text is a listed file not read: it costs a row, never a body', { skip: !exe && 'build the native CLI' }, () => {
+    const documents = [{ path: 'core/a.cpp', text: 'int a()\n{\n    return 1;\n}\n' }, { path: 'core/b.cpp' }, { path: 'net/c.cpp' }, { path: 'README.md' }];
+    const fold = (fields) => JSON.parse(execFileSync(exe, ['fold', '--request'], { input: JSON.stringify({ root: '', documents, ...fields }) }));
+    const listed = fold({ level: 'names' });
+    assert.equal(listed.files, 4);
+    assert.equal(listed.read, 0, 'nothing is shown above its name, so nothing is asked for');
+    assert.ok(listed.rows.some((row) => row.kind === 'tree' && row.text === 'net/  1 file'));
+    const opened = fold({ level: 'names', requests: [{ target: 'core/', fold: 'declarations' }] });
+    assert.deepEqual(opened.rows.filter((row) => row.kind === 'notice').map((row) => [row.path, row.text]),
+        [['core/b.cpp', '(source unavailable for core/b.cpp)']], 'a shown file without a text is said so, by its path, for the host to read');
+    assert.ok(opened.rows.some((row) => row.kind === 'source' && row.path === 'core/a.cpp'));
+    assert.ok(!opened.rows.some((row) => row.path === 'net/c.cpp' && row.kind !== 'tree'));
+    assert.equal(spawnSync(exe, ['fold', '--request'], { input: JSON.stringify({ root: '', documents: [{ path: 'a', text: 1 }] }), encoding: 'utf8' }).status !== 0, true);
+    assert.equal(spawnSync(exe, ['fold', '--request'], { input: JSON.stringify({ root: '', documents: [{ path: 'a' }, { path: 'a', text: '' }] }), encoding: 'utf8' }).status !== 0, true);
+});
+
+test('the root view model: a request from levels, rows classified for drawing, levels folded back and read from a link', () => {
+    const Fold = require('../src/fold-model.js');
+    const documents = [{ path: 'a/x.js', text: 'x' }, { path: 'b.js' }];
+    assert.deepEqual(Fold.rootRequest({ root: '', base: '', sets: [], documents }), { root: '', level: 'names', documents, requests: [] });
+    assert.deepEqual(Fold.rootRequest({ root: 'src/core', base: 'declarations', sets: [{ target: 'src/core/a.js', fold: 'full' }], documents, budget: 4096 }), {
+        root: 'src/core/', level: 'declarations', documents, budget: 4096,
+        requests: [{ target: 'src/core/', fold: 'declarations', apply: 'subtree' }, { target: 'src/core/a.js', fold: 'full' }] });
+
+    const answer = { rows: [
+        { path: './', kind: 'tree', role: 'folder', text: './  3 files' }, { path: 'a/', kind: 'tree', role: 'folder', text: 'a/  1 file' }, { path: 'a/x.js', kind: 'tree', role: 'openFile', text: '=== a/x.js worktree ===' },
+        { path: 'a/x.js', kind: 'source', line: 1, text: 'x' }, { path: 'a/x.js', kind: 'fold', first: 2, last: 4, target: 'f', text: 'f', level: 'names' },
+        { path: 'c/', kind: 'tree', role: 'folder', text: 'c/  2 files' }, { path: 'c/', kind: 'tree', role: 'run', text: '... 2 files: p .. q (c/)' },
+        { path: 'b.js', kind: 'tree', role: 'openFile', text: '=== b.js worktree ===' }, { path: 'b.js', kind: 'notice', role: 'unavailable', text: '(source unavailable for b.js)' },
+        { path: 'z.js', kind: 'tree', role: 'file', text: 'z.js' }] };
+    const entries = Fold.rootEntries(answer);
+    assert.deepEqual(entries.map((e) => [e.kind, e.path, e.depth, e.open]),
+        [['folder', './', 0, true], ['folder', 'a/', 1, true], ['file', 'a/x.js', 2, true], ['source', 'a/x.js', 2, undefined], ['fold', 'a/x.js', 2, undefined],
+            ['folder', 'c/', 1, true], ['run', 'c/', 1, undefined], ['file', 'b.js', 1, true], ['unread', 'b.js', 1, undefined], ['file', 'z.js', 1, false]]);
+    assert.deepEqual(Fold.unreadPaths(answer), ['b.js']);
+    assert.equal(Fold.rootEntries({ rows: [{ path: 'a/', kind: 'tree', role: 'folder', text: 'a/  1 file' }, { path: 'b.js', kind: 'tree', role: 'file', text: 'b.js' }] })[0].open, false, 'a folder with nothing under it is closed');
+
+    // A later level on the same target replaces the earlier; folding a folder or file back takes what was set inside it away; Auto removes the setting.
+    let sets = [];
+    sets = Fold.setRootLevel(sets, { target: 'src/a.js', fold: 'declarations' });
+    sets = Fold.setRootLevel(sets, { reveal: 'src/a.js#2-3' });
+    sets = Fold.setRootLevel(sets, { target: 'src/a.js#f', fold: 'full' });
+    sets = Fold.setRootLevel(sets, { target: 'lib/', fold: 'names', apply: 'subtree' });
+    assert.equal(sets.length, 4);
+    assert.deepEqual(Fold.setRootLevel(sets, { target: 'src/a.js', fold: 'line' }), [{ target: 'lib/', fold: 'names', apply: 'subtree' }, { target: 'src/a.js', fold: 'line' }]);
+    assert.deepEqual(Fold.setRootLevel(sets, { target: 'src/', fold: 'line' }), [{ target: 'lib/', fold: 'names', apply: 'subtree' }, { target: 'src/', fold: 'line' }]);
+    assert.deepEqual(Fold.setRootLevel(sets, { target: 'lib/', fold: '' }).length, 3);
+    assert.equal(Fold.setRootLevel(Array.from({ length: 70 }, (_, i) => ({ target: `f${i}.js`, fold: 'names' })), { target: 'g.js', fold: 'names' }).length, 64);
+
+    assert.deepEqual(Fold.parseRootSets(JSON.stringify([{ target: 'a/', fold: 'names', apply: 'subtree' }, { reveal: 'a.js#1-2' }, { target: 'a', fold: 'huge' }, { reveal: 'nohash' }, 7, { target: 'b', fold: 'full', apply: 'all' }])),
+        [{ target: 'a/', fold: 'names', apply: 'subtree' }, { reveal: 'a.js#1-2' }]);
+    assert.deepEqual(Fold.parseRootSets('not json'), []);
+    assert.deepEqual(Fold.parseRootSets('{"a":1}'), []);
+    assert.ok(Fold.validFolder('src/core') && !Fold.validFolder('../x') && !Fold.validFolder('/x') && !Fold.validFolder('a//b') && !Fold.validFolder('a/') && !Fold.validFolder(''));
+});
+
+test('the view model classifies what the real tool answers by role, not by text', { skip: !exe && 'build the native CLI' }, () => {
+    const Fold = require('../src/fold-model.js');
+    // A name that starts like a notice, a listed file not read, a run of files and a folder that is not there.
+    const documents = [{ path: '(draft).js', text: 'x();\n' }, { path: 'core/a.js', text: 'function a() {\n    return 1;\n}\n' }, { path: 'core/b.js' },
+        ...Array.from({ length: 6 }, (_, i) => ({ path: `many/f${i}.txt` }))];
+    const requests = [{ target: '(draft).js', fold: 'line' }, { target: 'core/', fold: 'declarations' }, { target: 'many/', fold: 'names' }, { target: 'gone/', fold: 'names' }];
+    const answer = JSON.parse(execFileSync(exe, ['fold', '--request'], { input: JSON.stringify({ root: '', level: 'names', documents, requests }) }));
+    const entries = Fold.rootEntries(answer);
+    const of = (path) => entries.filter((entry) => entry.path === path).map((entry) => entry.kind);
+    assert.equal(answer.read, 2, 'the two files of the opened folder, one of them not given');
+    assert.deepEqual(of('(draft).js'), ['file']);
+    assert.deepEqual(of('core/'), ['folder']);
+    assert.deepEqual(of('core/b.js'), ['file', 'unread']);
+    assert.deepEqual(of('many/'), ['folder', 'run']);
+    assert.deepEqual(of('gone/'), ['notice']);
+    assert.deepEqual(Fold.unreadPaths(answer), ['core/b.js']);
+});

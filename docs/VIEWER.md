@@ -45,21 +45,36 @@ archive. Nothing writes captured text into this binding yet.
 
 ## Canvas or raw
 
-The bar at the top of the code pane swaps how the same files are presented (a presentation option, kept while the reader changes file or turn, and not a
-route): **Canvas** is the blocks, folds and layers; **Raw** is the folded view an agent or consumer gets from the CLI and SDK, the one function and not a copy of
-it. **This file** is `sub0canvas fold FILE LEVEL` for the open file: the folding source's rendered text at the chosen level (`full` when none is chosen) with the
-reader's own folds, so the folding bar stays and drives it. **Whole project** is one workspace fold, the request `sub0canvas fold --file ... --workspace-budget`
-makes: every file of the turn that has been read, each under its path in path order, at the chosen level with the reader's folds, within one combined **Budget**
-(none, 16, 64 or 256 KiB) that the planner shares out across the files. One request holds at most 64 files and 700 KiB of text (the tool's limits), and a file left
-out says so. A project that is read lazily says how many files are not read and how many folders are not listed, and **Read more** takes a bounded step (25
-folders, 50 files) so a large repository is never read at once. **Copy** puts the shown text on the clipboard, a file with no text (binary, unread) left out. A
-document with no folding source (a static bundle) shows its file text.
-The raw view is in the route (`raw=file|project`, with `level` and, for the project, `budget`), so a shared link reopens it; values the viewer does not offer are no setting.
-**Whole project is a presentation toggle over the files read so far, not a project fold.** It has one global level, at most 64 files and 700 KiB per request, and no
-folder rows, runs, summaries or per-region level choice; the source's fold call takes only a list of documents with their texts. What the viewer lacks is the
-**root** ([FOLDING.md](FOLDING.md) 11.2a): the project, a folder or a file as the anchor of a folded canvas, listed from the source and not from files already
-read. The viewer's Canvas-mode root is the slice after the library's ([BACKLOG.md](BACKLOG.md)); it replaces `foldedProject` and these caps.
-Tested by `test/view-shell.test.js` ("the raw canvas view", "the raw view is in the route"). Not yet: a static bundle's raw view as the agent's ([BACKLOG.md](BACKLOG.md#the-viewer-and-its-server-what-is-left)).
+**Proof of concept** (the root view): the bar at the top of the code pane swaps how the same files are presented, and sets the root of the view. Both are presentation
+options, kept while the reader changes file or turn; the root and what shapes it are in the route.
+
+**Canvas** is the blocks, folds and layers; **Raw** is the text an agent or consumer gets from the CLI and SDK for the same request, the one function and not a copy
+of it. **This file** is `sub0canvas fold FILE LEVEL` for the open file: the folding bar drives it, and Raw prints its rendered text.
+
+**Folder** and **Whole project** are the root ([FOLDING.md](FOLDING.md) 11.2a): one folded canvas anchored there, the library's root fold (`sub0canvas fold --request`
+with a `root`, through the source's `fold` call and `/rpc`). Canvas draws its answer as folder rows (`dir/  14 files`, opened or closed), file rows (a header and the
+file's own numbered lines, or its name alone), runs of untouched files, and each shown file's declaration rows, one view and not a pane per file. **Everything at**
+sets one level for all under the root (Auto leaves the library's default: closed folders and runs, nothing read); the reader's own levels stay and beat it. Each folder or file row has its own level
+(Auto, Line, Names, Context, Decls, Full), a folder's for all inside it, so two core modules can sit at declarations while the rest is at names. Clicking a row
+opens it (a folder one level, a file to its full text, a declaration row its lines) and clicking it again folds it back, with what was opened inside it. **Root** on a
+row anchors the view there, and **Up** moves it to the folder above. **Budget** (none, 16, 64 or 256 KiB) is one combined allowance the planner shares out.
+**Raw** prints the answer's rendered text, the same request; **Copy** puts it on the clipboard.
+
+A repository need not be read to be shown. The page lists folders (a listing, no file bodies) and sends the listed files as the request's documents, a read file with
+its text and the rest by name alone; a file shown above its name line that has no text comes back as unavailable, and the page reads it and asks again, so only
+files the view opens are ever read. Listing and reading go on a step at a time (64 folders, 48 files); a bar says how many files are not read and folders not
+listed, and **Read more** takes the next step. One request holds 4096 files and 600 KiB of text (counted as the bytes sent); the pane says how many listed files are
+left out past the first, and which shown file was left unread past the second. A request that fails shows its message, not the previous answer. A document with no folding source (a static bundle) has no root and shows its file text.
+
+The route carries `raw=1`, `root=folder|project`, `at=DIR`, `base=LEVEL`, `budget` and `sets` (the reader's levels as JSON, at most 64), and values the viewer does
+not offer are no setting.
+
+Each derived row of the answer carries a `role` (folder, openFile, file, run, moreFolders, absent, unavailable), which is what the page draws from; the text is for
+reading only.
+
+Tested by `test/view-shell.test.js` ("the raw canvas view", "the root view is in the route"), `test/fold-lab.test.js` ("a document with no text", "the root view model",
+and the model over the real tool's answer).
+Not yet, as a proof of concept: see [BACKLOG.md](BACKLOG.md) for the known gaps; a static bundle's raw view as the agent's ([BACKLOG.md](BACKLOG.md#the-viewer-and-its-server-what-is-left)).
 
 ## Follow, hold and pin
 

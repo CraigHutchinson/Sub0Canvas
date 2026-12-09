@@ -400,8 +400,8 @@ Owner, same day: keep a clean ship and remove tech debt as the backbone improves
 | claims | on a file or `path#region`; `applyWithinClaims` checks one transaction, one file | `claims.hpp:39-41`, `:122` |
 | a view over many files | built for a list of files: `foldView(source, files, spec)` plans each pinned file and `workspaceBudget` shares one allowance across them (4.5) | `outline.hpp` `foldView` |
 | ranked workspace budget and picker | built (4.5): recent requests ahead of background context, byte-ranked reductions, audit | `fold_budget.hpp`, `budgetFoldViews` |
-| folder, file and run targets, a root on a request | built in the library and `sub0canvas fold --request` (`root`, `documents`, `requests`): `foldProject` over `DocumentSource::list`, one batch read for the files shown. Not built: file summaries (11.7), the picker's tree-distance key (11.6), expanding a run by address, the viewer | `fold_project.cpp`, `fold_tool.cpp`, `test_folding` |
-| the viewer's whole-project view | a stand-in, still the viewer's only project view: `foldedProject` and `rawScopes` in `src/view.js` fold the files read so far at one global level (64 files, 700 KiB per request) as a presentation toggle; no folder rows, runs, summaries or per-region level | [VIEWER.md](VIEWER.md#canvas-or-raw) |
+| folder, file and run targets, a root on a request | built in the library and `sub0canvas fold --request` (`root`, `documents`, `requests`): `foldProject` over `DocumentSource::list`, one batch read for the files shown. A document with no `text` is a listed file not read (a shown one answers "source unavailable", up to 4096 documents). Not built: file summaries (11.7), the picker's tree-distance key (11.6), expanding a run by address | `fold_project.cpp`, `fold_tool.cpp`, `test_folding` |
+| the viewer's root (proof of concept) | built: Canvas mode picks the root (file, folder, project), draws the root fold's folder rows, runs and per-file numbered lines in one view, a level per folder or file, unfold and fold back by row, the raw text of the same request. The page lists folders and sends the listed files, with the text of those read; a shown unread file is read and the request repeated. Left: the server reading the repository itself, so no listing walk or texts travel (provider-seam P6), summaries, expanding a run | `src/view.js` `rootView`, `src/fold-model.js`, [VIEWER.md](VIEWER.md#canvas-or-raw) |
 
 So the tree, the per-file pins, the per-file views and the shared budget exist; what is missing is one rendering that walks the tree from a root and calls the
 per-file view for each open file. The folder listing a closed folder needs (11.6) is `DocumentSource::list` over a scope, which reads no file bodies.
@@ -433,8 +433,7 @@ A fold request names a **root**: the path whose subtree the canvas shows (`""` f
 root is the top of the one view; everything is addressed under it and its ancestors show their name line (11.2). Levels are then set per region with the
 requests of 4.4, so one request says what the owner asked for: an agent working on a module asks for the project with `core/` and `net/` at declarations
 (no function bodies), the module's own files at full, and every other folder at names; any file under the root can be unfolded by a later request. A file root
-is today's single-file view; a folder root is the same walk over less. The viewer's Raw whole-project view is a stand-in that has no root: it folds whatever has
-been read at one level (11.1).
+is today's single-file view; a folder root is the same walk over less. The viewer reaches it through the Root choice of its code pane (11.1).
 
 ### 11.3 Runs: the files in between
 
