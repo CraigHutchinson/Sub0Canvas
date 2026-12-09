@@ -50,8 +50,8 @@ An old block no new block took is:
 
 * **S12** **merged** into a live block of any file that holds 0.6 or more of its tokens; its id then resolves to that block. [built: T1, T2]
 * **S13** otherwise **retired**; what is attached to it is an orphan, never re-pointed. [built: T1]
-* **S14** A block moved to another file keeps its id only when the old file is updated before the new one. The other order gives it a new id; the old one is recorded as merged or retired. [built, no test]
-* **S15** `snapshot` and the history replay update removed files first, then changed files by whole-file growth, the one that shrank most first. A move keeps its id when the file that gave the block grew less than the one that took it. [snapshot built: T6; the history replay: built, no test]
+* **S14** A block moved to another file keeps its id only when the old file is updated before the new one. The other order gives it a new id; the old one is recorded as merged or retired. A change of several files is given as one `update`, which orders them itself. [built: T2]
+* **S15** The `update` of a change, which `snapshot` and the history replay use, takes removed files first, then changed files by whole-file growth, the one that shrank most first. A move keeps its id when the file that gave the block grew less than the one that took it. [built: T6, T2]
 * **S16** A split keeps the original's id and the new part gets its own. [built: T1]
 * **S17** There is no call to remove or rename a file: update the old path with empty text. [built: T3]
 
@@ -150,7 +150,7 @@ Which rules meet each need of [REQUIREMENTS.md](../../REQUIREMENTS.md); `open` n
 | R-ID-6 | S12, S32 |  |
 | R-ID-7 | S13 |  |
 | R-ID-8 | S10 |  |
-| R-ID-9 | S10, S14, S15 | plan P5 |
+| R-ID-9 | S10, S14, S15 | |
 | R-ID-10 | S7 |  |
 | R-ID-11 | S1 |  |
 | R-ID-12 | S2, S3, S50, S51 | plan P1 |

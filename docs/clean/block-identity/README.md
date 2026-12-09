@@ -17,10 +17,11 @@ Gives each block of a document an id that follows it through edits, renames and 
 
 * **Replays of different depth can give a block different ids:** one added before a short replay starts and after a longer one's, one whose file or signature changed between the two starts, and one in a file `--max-files` admits late ([plan](plan.md) P1).
 * **Committing changes the id** of a block first seen uncommitted, so what was attached to it there is orphaned (P1).
-* **A function rewritten by more than half while its file is renamed** is a new block (P5).
+* **A function rewritten by more than half while its file is renamed** is a new block (P10).
 * **Ids stored before this seeding differ.** The history's anchor resolver finds a review anchor again by its revision and line; published snapshots, activity targets, subscriptions and claims do not (P1).
 * **Ids do not outlive the process.** An index cannot be saved and loaded (P2).
-* **A move can be lost** when the destination file is updated first, or grows less than the one the block left (P5).
+* **A move can be lost** when the file that took the block grew less than the one it left, or when a caller updates the destination first instead of giving
+  the files as one change (P10).
 * **A new function in the same file can take a deleted one's id**, and its items, by name and signature alone; across files a move whose body changed more than half is a new block. Neither can be told otherwise (P10).
 * **Comments count as code** when bodies are compared, except `//` comments (P6).
 * **Memory and scale:** 319 B a block against an aim of 200 B, and a merge check passes over every live block (P3).

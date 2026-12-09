@@ -297,6 +297,18 @@ int main()
         CHECK(!idAfter("b.cpp", other));
         CHECK(idAfter("b.cpp", moved));
         CHECK(idAfter("a.cpp", other));   // written again in its own file: as before
+        // One change of several files keeps a moved block its id whatever order they are listed in: here the destination first (R-ID-9).
+        for (const bool deleted : {true, false}) {
+            BlockIndex x;
+            x.update("a.cpp", first);
+            const std::string before = x.blocks("a.cpp").at(0)->id;
+            const std::vector<FileUpdate> change{{"b.cpp", std::string_view{moved}},
+                                                 {"a.cpp", deleted ? std::optional<std::string_view>{} : std::optional<std::string_view>{"int kept;\n"}}};
+            std::vector<std::size_t> order;
+            x.update(change, [&](std::size_t i) { order.push_back(i); });
+            CHECK_EQ(x.blocks("b.cpp").at(0)->id, before);
+            CHECK((order == std::vector<std::size_t>{1, 0}));
+        }
         // A body that could not be read is unknown, not equal to an empty one.
         History none;
         BlockIndex blind;

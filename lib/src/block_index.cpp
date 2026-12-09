@@ -859,6 +859,26 @@ std::string identityPolicyJson(const IdentityPolicy& policy)
     return w.take();
 }
 
+void BlockIndex::update(std::span<const FileUpdate> changes, const std::function<void(std::size_t)>& updated)
+{
+    const auto one = [&](std::size_t i) {
+        update(changes[i].path, std::string{changes[i].text.value_or(std::string_view{})});
+        if (updated) updated(i);
+    };
+    for (std::size_t i = 0; i < changes.size(); ++i)
+        if (!changes[i].text) one(i);
+    // Measured after the removals: a path removed and written in one change grows from nothing.
+    std::vector<std::pair<std::ptrdiff_t, std::size_t>> rest;
+    for (std::size_t i = 0; i < changes.size(); ++i) {
+        if (!changes[i].text) continue;
+        const auto found = s_->byPath.find(std::string_view{changes[i].path});
+        const std::size_t before = found == s_->byPath.end() ? 0 : s_->files[found->second].textSize;
+        rest.emplace_back(static_cast<std::ptrdiff_t>(changes[i].text->size()) - static_cast<std::ptrdiff_t>(before), i);
+    }
+    std::ranges::stable_sort(rest, [&](const auto& a, const auto& b) { return a.first != b.first ? a.first < b.first : changes[a.second].path < changes[b.second].path; });
+    for (const auto& [growth, i] : rest) one(i);
+}
+
 void BlockIndex::update(const std::string& path, const std::string& text)
 {
     State& S = *s_;

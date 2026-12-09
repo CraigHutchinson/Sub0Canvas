@@ -9,11 +9,13 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <functional>
 #include <iterator>
 #include <map>
 #include <memory>
 #include <optional>
 #include <set>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -167,6 +169,13 @@ void countCoverage(Coverage& coverage, std::string_view path, const OutlinerInfo
 /// needs text (a similarity test against an old block, a merge, a literal) reads it back through the `TextSource` (or, with no source, the index's own retained
 /// copy of each path's current text). Ids are deterministic birth ids; lookups by id are O(1); a revive probe consults indexes, never every retired block.
 /// An index and its copies share one string pool, so they must not be updated from different threads at the same time.
+/// One file of a change: its new text, or nullopt for a file the change removes (or renames away).
+struct FileUpdate
+{
+    std::string path;
+    std::optional<std::string_view> text;
+};
+
 class BlockIndex
 {
 public:
@@ -189,6 +198,10 @@ public:
     /// The old text a rule needs is read through the `TextSource` (`setTextSource`); one it cannot supply makes those blocks unknown to the similarity rules (they are retired, never merged
     /// or renamed), never an error.
     void update(const std::string& path, const std::string& text);
+    /// Every file of one change, in the order that keeps a block moved between them its id, whatever order they are given in: the removed ones first, in the
+    /// order given, then the others by how much their text grew, the one that shrank most first (ties by path). A removed path is updated with empty text.
+    /// `updated`, when given, is called after each file with its position in `changes`. Use this for a change of more than one file.
+    void update(std::span<const FileUpdate> changes, const std::function<void(std::size_t)>& updated = {});
     /// Select providers for subsequent updates. The first update of a path rechecks its provider even when its bytes are unchanged.
     void setLanguages(std::shared_ptr<const Languages> languages);
     [[nodiscard]] const std::vector<OutlinerReconciliation>& outlinerReconciliations() const;
