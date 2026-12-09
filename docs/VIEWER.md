@@ -46,12 +46,15 @@ archive. Nothing writes captured text into this binding yet.
 ## Canvas or raw
 
 The bar at the top of the code pane swaps how the same files are presented (a presentation option, kept while the reader changes file or turn, and not a
-route): **Canvas** is the blocks, folds and layers; **Raw** is the folded view an agent or consumer gets from the CLI and SDK (`sub0canvas fold FILE LEVEL`: the one function, shown, not a copy of it). For a repository the raw text is the folding
-source's rendered view at the chosen level (`full` when none is chosen) with the reader's own folds, so the folding bar stays and drives it; a document with no
-folding source shows its file text. **This file** shows the open file; **Whole project** shows every file the turn lists, each under its path, in path order.
-A project that is read lazily says how many files are not read and how many folders are not listed, and **Read more** takes a bounded step (25 folders, 50
-files) so a large repository is never read at once. **Copy** puts the shown raw text on the clipboard, a file with no text (binary, unread) left out.
-Tested by `test/view-shell.test.js` ("the raw canvas view"). Not yet: the project form as one workspace fold with a combined budget (it joins files one by one), and the raw view in the URL; both in [BACKLOG.md](BACKLOG.md#the-viewer-and-its-server-what-is-left).
+route): **Canvas** is the blocks, folds and layers; **Raw** is the folded view an agent or consumer gets from the CLI and SDK, the one function and not a copy of
+it. **This file** is `sub0canvas fold FILE LEVEL` for the open file: the folding source's rendered text at the chosen level (`full` when none is chosen) with the
+reader's own folds, so the folding bar stays and drives it. **Whole project** is one workspace fold, the request `sub0canvas fold --file ... --workspace-budget`
+makes: every file of the turn that has been read, each under its path in path order, at the chosen level with the reader's folds, within one combined **Budget**
+(none, 16, 64 or 256 KiB) that the planner shares out across the files. One request holds at most 64 files and 700 KiB of text (the tool's limits), and a file left
+out says so. A project that is read lazily says how many files are not read and how many folders are not listed, and **Read more** takes a bounded step (25
+folders, 50 files) so a large repository is never read at once. **Copy** puts the shown text on the clipboard, a file with no text (binary, unread) left out. A
+document with no folding source (a static bundle) shows its file text.
+Tested by `test/view-shell.test.js` ("the raw canvas view"). Not yet: the raw view in the URL ([BACKLOG.md](BACKLOG.md#the-viewer-and-its-server-what-is-left)).
 
 ## Follow, hold and pin
 

@@ -1816,7 +1816,11 @@ test('the raw canvas view swaps the pane to the text an agent reads, for a file 
     browser.navigator = { clipboard: { writeText: (text) => copied.push(text) } };
     const { host, part } = makeHost(browser);
     const asked = [], folded = [];
-    const source = { ...repositorySource(asked), fold: async ({ path, level }) => {
+    const source = { ...repositorySource(asked), fold: async ({ path, level, documents, budget }) => {
+        if (documents) {   // the workspace form: one request for the project, one combined budget
+            folded.push(['project', documents[0].level, budget, documents.map((d) => d.path).join(',')]);
+            return { documents: documents.map((d) => ({ path: d.path, rendered: '[' + d.level + '] ' + d.path + (budget ? ' (budget ' + budget + ')' : '') })) };
+        }
         folded.push([path, level]);
         return { path, structure: { lines: 3, scopes: [] }, rows: [], rendered: '[' + level + '] ' + path };
     } };
@@ -1851,6 +1855,15 @@ test('the raw canvas view swaps the pane to the text an agent reads, for a file 
     assert.deepEqual(headings, ['copy.cpp', 'logo.bin', 'src/add.cpp', 'src/notes.txt']);
     assert.match(part('centre').textContent, /Binary file/);
     assert.match(part('centre').textContent, /\[declarations\] src\/add\.cpp/);
+
+    assert.ok(folded.some((call) => call[0] === 'project'), 'the project is one workspace fold, not a fold per file');
+    assert.ok(folded.filter((call) => call[0] === 'project').every((call) => call[2] === undefined), 'with no budget chosen, none is asked');
+    part('centre').querySelector('select[aria-label="Project budget"]').onchange({ currentTarget: { value: '65536' } });
+    await viewer.settled();
+    assert.equal(folded.filter((call) => call[0] === 'project').at(-1)[2], 65536);
+    assert.match(part('centre').textContent, /\[declarations\] src\/add\.cpp \(budget 65536\)/);
+    part('centre').querySelector('select[aria-label="Project budget"]').onchange({ currentTarget: { value: '0' } });
+    await viewer.settled();
 
     scope('Copy').click();
     assert.equal(copied[0], '=== copy.cpp ===\n[declarations] copy.cpp\n\n=== src/add.cpp ===\n[declarations] src/add.cpp\n\n=== src/notes.txt ===\n[declarations] src/notes.txt');

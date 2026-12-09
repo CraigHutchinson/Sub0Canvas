@@ -37,7 +37,7 @@ function mountCanvasViewer(host, options = {}) {
     part('load-demo').hidden = !demo;
     part('drop').hidden = true;
 
-    const documentView = () => ({ turn: 0, centre: 'code', file: '', block: '', item: '', a: 0, fix: '', trace: '', unified: '', fold: '', foldApply: 'target', folds: [], reading: false, raw: '' });
+    const documentView = () => ({ turn: 0, centre: 'code', file: '', block: '', item: '', a: 0, fix: '', trace: '', unified: '', fold: '', foldApply: 'target', folds: [], reading: false, raw: '', rawBudget: 0 });
     let contextProblem = '';
     const state = { docs: [], doc: null, docIdx: 0, page: '', ...documentView(), open: new Set(), connection: null, events: [], streams: [] };
 
@@ -396,6 +396,7 @@ function mountCanvasViewer(host, options = {}) {
     // The raw canvas view: the text of the canvas as an agent reads it (the folded view's rendered text at the chosen level, with the reader's own folds),
     // as a swap of how the same pane is presented, for the open file or for every file read so far.
     const rawScopes = [['file', 'This file'], ['project', 'Whole project']];
+    const rawBudgets = [['0', 'None'], ['16384', '16 KiB'], ['65536', '64 KiB'], ['262144', '256 KiB']];
 
     /** The text of one file as the agent reads it, or what to say instead while there is none. */
     function rawFile(path, t) {
@@ -404,12 +405,43 @@ function mountCanvasViewer(host, options = {}) {
         if (file?.oversized) return { note: 'This file is too large to show.' };
         if (repo?.failed.get(`file:${path}`)) return { note: repo.failed.get(`file:${path}`) };
         if (file?.text === undefined) return { note: 'Not read yet.', unread: true };
+        if (state.doc.lazy && repo?.source.fold && state.raw === 'project') {
+            const project = foldedProject(t);
+            if (!project.documents) return { note: project.message };
+            const rendered = project.documents.get(path);
+            return rendered === undefined ? { note: 'Left out of this view: it holds at most ' + rawProjectFiles + ' files of ' + (rawProjectBytes >> 10) + ' KiB together.' } : { text: rendered };
+        }
         if (state.doc.lazy && repo?.source.fold) {
             const folded = foldedView(path, state.fold || 'full');
             if (!folded.view) return { note: folded.message };
             return { text: folded.view.rendered ?? M.fileLines(state.doc, state.turn, path).join('\n') };
         }
         return { text: M.fileLines(state.doc, state.turn, path).join('\n') };
+    }
+
+    // One folding request holds at most 64 documents and 1 MiB (the tool's own limits); the project view takes the first files that fit.
+    const rawProjectFiles = 64, rawProjectBytes = 700 * 1024;
+
+    /** The whole project as one workspace fold, the call `sub0canvas fold --file ... --workspace-budget` makes: each file at the chosen level with the reader's folds, all
+     *  within one combined budget. `documents` maps a path to its rendered text once the answer is in. */
+    function foldedProject(t) {
+        const mine = repo;
+        const level = state.fold || 'full';
+        let bytes = 0;
+        const paths = rawPaths(t).filter((path) => {
+            const file = t.files[path];
+            if (typeof file.text !== 'string' || file.binary || file.oversized || bytes + file.text.length > rawProjectBytes) return false;
+            bytes += file.text.length;
+            return true;
+        }).slice(0, rawProjectFiles);
+        const key = 'project:' + JSON.stringify([paths, level, state.rawBudget, paths.map((path) => actionsOn(path).map((entry) => entry.action))]);
+        if (mine.folds.has(key)) return { documents: mine.folds.get(key) };
+        readOnce(key, async () => {
+            const answer = await mine.source.fold({ documents: paths.map((path) => ({ path, text: t.files[path].text, level,
+                requests: actionsOn(path).map((entry) => Fold.foldActionInput(path, entry.action)) })), ...(state.rawBudget ? { budget: state.rawBudget } : {}), signal: lifetime.signal });
+            mine.folds.set(key, new Map(answer.documents.map((one) => [one.path, one.rendered])));
+        });
+        return { documents: null, message: mine.failed.get(key) ?? 'Folding the project…' };
     }
 
     /** The files the raw view of the whole project holds: those the turn lists, in path order. */
@@ -440,6 +472,8 @@ function mountCanvasViewer(host, options = {}) {
                     onclick: () => set({ raw: state.raw || 'file' }) }, 'Raw')),
             state.raw ? h('span', { class: 'seg', role: 'group', 'aria-label': 'Raw scope' }, rawScopes.map(([value, label]) =>
                 h('button', { key: value, class: `btn small ${state.raw === value ? 'on' : ''}`, ...pressed(state.raw === value), onclick: () => set({ raw: value }) }, label))) : null,
+            state.raw === 'project' && state.doc.lazy && repo?.source.fold ? h('label', { class: 'muted' }, ' Budget ',
+                choice('Project budget', rawBudgets, String(state.rawBudget), (value) => set({ rawBudget: Number(value) }))) : null,
             state.raw ? h('button', { class: 'btn small', title: 'Copy this text', onclick: () => browser.navigator?.clipboard?.writeText(rawText(state.raw === 'project' ? paths : [state.file], t)) }, 'Copy') : null);
     }
 
