@@ -1210,3 +1210,48 @@ test('two askers of one folder share the read', async () => {
     await reader.folder('');
     assert.equal(reads, 2);
 });
+
+test('an earlier sequence the page asks for is fetched each time, the held one is not', async () => {
+    const fetched = [];
+    const reader = createProviderReader({
+        manifest: async () => ({ documents: [snapshot('2')] }),
+        document: async ({ sequence }) => { fetched.push(sequence); return bundle(sequence); },
+    }, { commit() {} });
+    await reader.refresh();
+    for (const sequence of ['2', '1', '1']) await reader.readDocument('work', sequence);
+    assert.deepEqual(fetched, ['2', '1', '1']);
+});
+
+test('a binary or oversized file is not asked for blocks', async () => {
+    const { createRepositoryReader } = require('../src/provider.js');
+    for (const kind of ['binary', 'oversized']) {
+        const reader = createRepositoryReader({ file: async () => ({ [kind]: true }), blocks: async () => assert.fail('blocks were asked for') });
+        const read = await reader.file('a');
+        assert.deepEqual([read[kind], read.blocks], [true, []]);
+    }
+});
+
+test('a closed view of the working tree is opened as the working tree again', async () => {
+    const { createBrowseProvider } = require('../src/provider.js');
+    const pins = [];
+    let closed = true;
+    const source = createBrowseProvider({
+        rev: 'worktree',
+        fetch: async (url, { body }) => {
+            const asked = JSON.parse(body);
+            let reply = { ok: true };
+            if (asked.op === 'open') reply = { ok: true, session: 's' };
+            if (asked.op === 'view.open') {
+                pins.push(asked.pin);
+                reply = { ok: true, view: 'v', info: { revisionId: 'abc' } };
+            }
+            if (asked.op === 'tree' && closed) {
+                closed = false;
+                reply = { ok: false, error: { code: 'not-found', field: 'view', message: 'closed' } };
+            }
+            return { ok: true, status: 200, text: async () => JSON.stringify(reply) };
+        },
+    });
+    await source.tree({ path: '' });
+    assert.deepEqual(pins, ['worktree', 'worktree']);
+});
