@@ -129,6 +129,8 @@ v0.5.0 is a breaking tag for Sub0Squad. This is what changed since v0.4.0; Sub0S
 
 ## Next release: edit and search performance (2026-12-09)
 
+* Additive: `IdentityPolicy::docCommentsOutside` (a set of languages; the config's `identity.<language>.docComments: "outside"`), `OutlinerReconciliation::docCommentsTo`, and `identityDocComments` in the snapshot's `index` and its reconciliations. `IdentityPolicy::empty()` now also needs that set empty, and the struct's fields are positional: add by name. A language not named keeps its comments inside its spans.
+
 * Additive: `app::DocumentConfig::contentLanguages` (`"off"` or `"extensionless"`), read from `snapshot.contentLanguages` in `.sub0canvas/config.json`; a snapshot under `extensionless` also reads files whose name has no extension. Off by default.
 
 * **Behaviour, breaking for stored spans:** a block's `first` now includes the comment lines directly above its declaration (S73, owner 2026-12-09). Ids, signatures

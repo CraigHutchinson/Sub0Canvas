@@ -296,6 +296,26 @@ int main()
         index.update("b.sim", "func h\n" + body);
         CHECK(index.blocks("b.sim").at(0)->id != held);
     }
+    {   // S73 (plan P4): the setting for the comments above a declaration is read, written back and counted as a change of policy
+        CHECK(parseIdentityPolicy(R"({"python":{"docComments":"outside"}})").value().docCommentsOutside.contains("python"));
+        CHECK(parseIdentityPolicy(R"({"python":{"docComments":"inside"}})").value().docCommentsOutside.empty());
+        CHECK(!parseIdentityPolicy(R"({"python":{"docComments":"above"}})").has_value());
+        const auto outside = parseIdentityPolicy(R"({"python":{"docComments":"outside"}})").value();
+        const auto again = parseIdentityPolicy(identityPolicyJson(outside));
+        CHECK(again.has_value() && *again == outside);
+        BlockIndex index;
+        const std::string text = "# note\ndef f():\n    return 1\n";
+        index.update("a.py", text);
+        CHECK_EQ(index.blocks("a.py").at(0)->first, 1);
+        const auto id = index.blocks("a.py").at(0)->id;
+        CHECK(index.setIdentityPolicy(outside).has_value());
+        CHECK_EQ(index.blocks("a.py").at(0)->first, 2);
+        CHECK_EQ(index.blocks("a.py").at(0)->id, id);   // the span moves, the id does not
+        CHECK(!index.outlinerReconciliations().empty() && index.outlinerReconciliations().back().docCommentsTo.at("python") == "outside");
+        CHECK(index.setIdentityPolicy({}).has_value());
+        CHECK_EQ(index.blocks("a.py").at(0)->first, 1);
+        CHECK_EQ(index.blocks("a.py").at(0)->id, id);
+    }
     CorpusSpec spec;
     spec.seed = 5;
     spec.targetLines = 8'000;

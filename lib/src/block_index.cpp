@@ -505,13 +505,15 @@ struct BlockIndex::State
                 return found == policy->depth.end() ? 0 : found->second;
             };
             const std::uint32_t deepWas = depthIn(before), deepIs = depthIn(after);
-            if (was == is && deepWas == deepIs) continue;
+            const bool outsideWas = before && before->docCommentsOutside.contains(language), outsideIs = after && after->docCommentsOutside.contains(language);
+            if (was == is && deepWas == deepIs && outsideWas == outsideIs) continue;
             changed = true;
             if (!report) continue;
             report->identityFrom.insert_or_assign(std::string(language), std::move(was));
             report->identityTo.insert_or_assign(std::string(language), std::move(is));
             if (deepWas) report->depthFrom.insert_or_assign(std::string(language), deepWas);
             if (deepIs) report->depthTo.insert_or_assign(std::string(language), deepIs);
+            if (outsideWas != outsideIs) report->docCommentsTo.insert_or_assign(std::string(language), outsideIs ? "outside" : "inside");
         }
         return changed;
     }
@@ -822,7 +824,11 @@ std::expected<IdentityPolicy, std::string> parseIdentityPolicy(std::string_view 
                 if (member.value.get(depth) != simdjson::SUCCESS || depth == 0 || depth > std::numeric_limits<std::uint32_t>::max())
                     return refuse("depth is a whole number from 1");
                 policy.depth[language] = static_cast<std::uint32_t>(depth);
-            } else return refuse("expected kinds or depth");
+            } else if (member.key == "docComments") {
+                std::string_view where;
+                if (member.value.get(where) != simdjson::SUCCESS || (where != "inside" && where != "outside")) return refuse("docComments is inside or outside");
+                if (where == "outside") policy.docCommentsOutside.insert(language);
+            } else return refuse("expected kinds, depth or docComments");
         }
     }
     return policy;
@@ -833,6 +839,7 @@ std::string identityPolicyJson(const IdentityPolicy& policy)
     std::set<std::string_view> languages;
     for (const auto& entry : policy.kinds) languages.insert(entry.first);
     for (const auto& entry : policy.depth) languages.insert(entry.first);
+    for (const auto& language : policy.docCommentsOutside) languages.insert(language);
     json::Writer w;
     w.beginObject();
     for (const auto language : languages) {
@@ -844,7 +851,8 @@ std::string identityPolicyJson(const IdentityPolicy& policy)
             for (const auto& kind : kinds->second) w.str(kind);
             w.endArray();
         };
-        if (depth == policy.depth.end()) {
+        const bool outside = policy.docCommentsOutside.contains(language);
+        if (depth == policy.depth.end() && !outside) {
             writeList();
             continue;
         }
@@ -853,7 +861,9 @@ std::string identityPolicyJson(const IdentityPolicy& policy)
             w.key("kinds");
             writeList();
         }
-        w.kv("depth", static_cast<std::int64_t>(depth->second)).endObject();
+        if (depth != policy.depth.end()) w.kv("depth", static_cast<std::int64_t>(depth->second));
+        if (outside) w.kv("docComments", "outside");
+        w.endObject();
     }
     w.endObject();
     return w.take();
@@ -1429,6 +1439,14 @@ void BlockIndex::writeJsonMembers(json::Writer& w, std::size_t eventsFrom, const
         for (const auto& [language, kinds] : carried)
             if (const auto limit = set->depth.find(language); limit != set->depth.end()) limits.emplace(language, limit->second);
         if (!limits.empty()) writeDepths("identityDepth", limits);
+        std::map<std::string_view, std::string> outside;
+        for (const auto& [language, kinds] : carried)
+            if (set->docCommentsOutside.contains(language)) outside.emplace(language, "outside");
+        if (!outside.empty()) {
+            w.key("identityDocComments").beginObject();
+            for (const auto& [language, where] : outside) w.kv(language, where);
+            w.endObject();
+        }
     }
     w.key("reconciliations").beginArray();
     const auto writeIDs = [&](std::string_view key, const auto& ids) {
@@ -1447,6 +1465,11 @@ void BlockIndex::writeJsonMembers(json::Writer& w, std::size_t eventsFrom, const
             writeKinds("identityTo", migration.identityTo);
             if (!migration.depthFrom.empty()) writeDepths("identityDepthFrom", migration.depthFrom);
             if (!migration.depthTo.empty()) writeDepths("identityDepthTo", migration.depthTo);
+            if (!migration.docCommentsTo.empty()) {
+                w.key("identityDocComments").beginObject();
+                for (const auto& [language, where] : migration.docCommentsTo) w.kv(std::string_view(language), where);
+                w.endObject();
+            }
         }
         w.endObject();
     }
