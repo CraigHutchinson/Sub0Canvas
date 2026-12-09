@@ -17,6 +17,9 @@ struct DocumentConfig
     std::string document;      ///< "" when the file names none
     IdentityPolicy identity;   ///< empty when the file sets none, or when it cannot be used
     std::string error;         ///< why `identity` cannot be used, "" when it can
+    /// How a snapshot finds files whose language only the content shows (spec S54, plan P12): "off" (the default) chooses by path alone; "extensionless" also reads
+    /// the files whose name has no extension, to see whether a script is among them. Further modes may come; a value not named here is an error.
+    std::string contentLanguages = "off";
 };
 
 /// The configuration a file's text holds. A blank text holds none; other text that is not a JSON object is an error.

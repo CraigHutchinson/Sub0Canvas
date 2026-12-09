@@ -120,6 +120,11 @@ int main(int argc, char** argv)
         for (const char* blank : {"", " ", "\n", " \t\r\n  "}) CHECK(app::parseDocumentConfig(blank).error.empty());
         for (const char* bad : {"identity", "[]", "{", "null", "7"}) CHECK(!app::parseDocumentConfig(bad).error.empty());
         CHECK(app::parseDocumentConfig("{}").error.empty());
+        // plan P12: the setting for reading files by their content is off unless a file turns it on, and a value that is no mode is an error
+        CHECK_EQ(app::parseDocumentConfig("{}").contentLanguages, std::string("off"));
+        CHECK_EQ(app::parseDocumentConfig(R"({"snapshot":{"contentLanguages":"extensionless"}})").contentLanguages, std::string("extensionless"));
+        CHECK(!app::parseDocumentConfig(R"({"snapshot":{"contentLanguages":"all"}})").error.empty());
+        CHECK(!app::parseDocumentConfig(R"({"snapshot":{"contentLanguages":true}})").error.empty());
     }
     {   // S3 (block identity): one revision read on its own gives its blocks the ids a replay starting there gives (kStartRevision), not ids of another birth
         auto alone = io::BrowseSession::open(repo.path(), head);

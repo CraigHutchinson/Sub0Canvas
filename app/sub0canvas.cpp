@@ -83,11 +83,15 @@ std::vector<std::string> lines(const std::string& text)
 }
 
 /// Snapshot candidates use path detection before fetching blobs. A data file is one only when the document's policy gives its language identities.
-bool isSupportedPath(std::string_view path, const IdentityPolicy& identity)
+bool isSupportedPath(std::string_view path, const IdentityPolicy& identity, bool extensionless = false)
 {
     const auto language = defaultLanguages().detect(path);
     const auto* provider = defaultLanguages().provider(language);
-    if (provider == nullptr) return false;
+    if (provider == nullptr) {
+        // `snapshot.contentLanguages: extensionless`: a name with no extension may be a script, which only its text shows (read, it is indexed or not).
+        const auto name = path.substr(path.find_last_of('/') + 1);
+        return extensionless && !name.empty() && !name.contains('.');
+    }
     return !provider->identityKinds().defaults.empty() || !defaultLanguages().identityKinds(language, identity).empty();
 }
 
@@ -131,13 +135,13 @@ std::map<std::string, std::string> readWorktree(const Options& o, const std::fil
 }
 
 /// The worktree's changes under the pathspec, narrowed to those a snapshot can show.
-std::vector<PathChange> uncommittedChanges(const Options& o, const std::string& top, const IdentityPolicy& identity)
+std::vector<PathChange> uncommittedChanges(const Options& o, const std::string& top, const IdentityPolicy& identity, bool extensionless)
 {
     const auto changed = app::worktreeChanges(o.repo, top, app::pathspecArgs(o.pathspecs));
     if (!changed) fail("git status failed");
     std::vector<PathChange> out;
     for (const auto& [path, kind] : *changed)
-        if (isSupportedPath(path, identity)) out.push_back({kind, path, {}, 0});
+        if (isSupportedPath(path, identity, extensionless)) out.push_back({kind, path, {}, 0});
     return out;
 }
 
@@ -196,8 +200,8 @@ int snapshot(const Options& o)
         const std::string configPath{app::kDocumentConfigPath};
         const auto file = readWorktree(o, top, {configPath});
         const auto config = file.empty() ? app::DocumentConfig{} : app::parseDocumentConfig(file.begin()->second);
-        uncommitted = uncommittedChanges(o, toplevel.front(), config.identity);
-        worktreeRegrains = !config.error.empty() || config.identity != configs.back().identity;
+        uncommitted = uncommittedChanges(o, toplevel.front(), config.identity, config.contentLanguages == "extensionless");
+        worktreeRegrains = !config.error.empty() || config.identity != configs.back().identity || config.contentLanguages != configs.back().contentLanguages;
         configs.push_back(config);
     }
     const std::size_t committed = revs.size();
@@ -211,6 +215,7 @@ int snapshot(const Options& o)
 
     BlockIndex index;
     IdentityPolicy identity;
+    bool extensionless = false;   // `snapshot.contentLanguages` of the setting in force
     std::map<std::string, std::string> files;
     std::map<std::string, int> revisions;
     std::map<std::string, std::string> revisionIds, textIds;   // by path: the commit a file was last read at (opaque, A1) and its content id (computed once per change)
@@ -230,14 +235,17 @@ int snapshot(const Options& o)
         std::vector<std::string> fetch, removed;
         // A commit whose policy cannot be used keeps the one before it.
         const IdentityPolicy previous = identity;
-        if (const auto& config = configs[t]; config.error.empty()) identity = config.identity;
-        else eprintln("sub0canvas snapshot: {} at {}: {}; the policy before it stays", app::kDocumentConfigPath, revs[t].substr(0, 10), config.error);
+        const bool wasExtensionless = extensionless;
+        if (const auto& config = configs[t]; config.error.empty()) {
+            identity = config.identity;
+            extensionless = config.contentLanguages == "extensionless";
+        } else eprintln("sub0canvas snapshot: {} at {}: {}; the policy before it stays", app::kDocumentConfigPath, revs[t].substr(0, 10), config.error);
         // The scope is listed at the first turn, and again when a new policy may take in files that were no candidates.
-        if (t == 0 || identity != previous) {
+        if (t == 0 || identity != previous || extensionless != wasExtensionless) {
             const auto listing = source.list(revs[std::min(t, committed - 1)], o.pathspecs);
             if (!listing.known) fail("could not list the snapshot scope");
             for (const auto& path : listing.paths)
-                if (isSupportedPath(path, identity) && !files.contains(path) && (t == 0 || !isSupportedPath(path, previous))) pending.insert(path);
+                if (isSupportedPath(path, identity, extensionless) && !files.contains(path) && (t == 0 || !isSupportedPath(path, previous, wasExtensionless))) pending.insert(path);
         }
         if (t > 0) {
             std::expected<std::vector<PathChange>, std::string> changes = uncommitted;
@@ -250,7 +258,7 @@ int snapshot(const Options& o)
                     pending.erase(path);
                     if (files.contains(path)) removed.push_back(path);
                 } else if (files.contains(path)) fetch.push_back(path);
-                else if (isSupportedPath(path, identity)) pending.insert(path);
+                else if (isSupportedPath(path, identity, extensionless)) pending.insert(path);
             }
         }
         // The hunks of this turn: ONE `git diff -U0` between the two commits for the whole pathspec, mapped per file from the spans the blocks had before

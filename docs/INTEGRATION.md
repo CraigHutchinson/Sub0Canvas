@@ -129,6 +129,8 @@ v0.5.0 is a breaking tag for Sub0Squad. This is what changed since v0.4.0; Sub0S
 
 ## Next release: edit and search performance (2026-12-09)
 
+* Additive: `app::DocumentConfig::contentLanguages` (`"off"` or `"extensionless"`), read from `snapshot.contentLanguages` in `.sub0canvas/config.json`; a snapshot under `extensionless` also reads files whose name has no extension. Off by default.
+
 * **Behaviour, breaking for stored spans:** a block's `first` now includes the comment lines directly above its declaration (S73, owner 2026-12-09). Ids, signatures
   and bodies do not move. A change to such a comment is now an edit of its block (an `edited` event), where it was none. Recorded layers that hold spans differ
   from a fresh run on the same text, so regenerate them (`mock_squad <scenarios> <mock> --update`), as Canvas's own did.

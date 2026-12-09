@@ -17,6 +17,18 @@ DocumentConfig parseDocumentConfig(std::string_view text)
         return config;
     }
     if (std::string_view name; object["document"].get(name) == simdjson::SUCCESS) config.document = name;
+    if (simdjson::dom::object snapshot; object["snapshot"].get(snapshot) == simdjson::SUCCESS) {
+        if (std::string_view mode; snapshot["contentLanguages"].get(mode) == simdjson::SUCCESS) {
+            if (mode != "off" && mode != "extensionless") {
+                config.error = "snapshot.contentLanguages is off or extensionless";
+                return config;
+            }
+            config.contentLanguages = mode;
+        } else if (snapshot["contentLanguages"].error() != simdjson::NO_SUCH_FIELD) {
+            config.error = "snapshot.contentLanguages is off or extensionless";
+            return config;
+        }
+    }
     simdjson::dom::element identity;
     if (object["identity"].get(identity) != simdjson::SUCCESS) return config;
     auto policy = parseIdentityPolicy(simdjson::minify(identity));
