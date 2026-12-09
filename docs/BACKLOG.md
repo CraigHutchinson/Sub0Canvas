@@ -134,12 +134,11 @@ Left, each with its measurement:
 | a `fold` that names a `view` and a `path` | would save re-sending at most 256 KiB over loopback | a second fold request shape in the viewer, provider and protocol |
 | time the viewer (K0) and compare its JSON, native and Wasm forms | not measured | needs a host with a browser to drive |
 
-The timing run of 2026-12-09 after the rounds (`ctest --preset timing`, twice, quiet machine, the same two verdicts both times) fails on eight rows against the
-baseline of the morning. One is real and explained above: the warm fold view, +18%, from S73. The other seven are the git-process rows (+17% to +44%), and the
-hand-written reference rows of the same operations moved the same way (an edit: +38% against +32% for its reference), so the code did not slow down; a direct
-`Sub0Canvas_Bench --filter "git resolve HEAD"` outside the lease run measures 1.32 ms, the baseline's 1.30 ms. What differs inside the lease run is not found. Before the
-baseline is recorded again, find it (the git configuration or hooks the run sees, the git version) rather than accept the rows. The timing gate is the one gate
-AGENTS.md allows to be skipped, so nothing waits on this. K0 (browser timings) was skipped by its own test: no host with a browser to drive.
+The timing run of 2026-12-09 after the rounds (`ctest --preset timing`, twice, quiet machine) failed on eight rows against the baseline recorded that morning,
+and the baseline's `accepted` log now holds each with its reason. One is real: the warm fold view, +18%, from S73 (the row above). The other seven are the
+git-process rows (+17% to +44%): `ctest` gives every run the Windows line-ending git configuration (`test/ctest.gitconfig`, added after the baseline was
+recorded), which slows git and its hand-written references alike (an edit: +38% against +32% for its reference); a direct run without it matched the old values (1.31
+against 1.30 ms), and with `GIT_CONFIG_GLOBAL` set to that file it measured 1.87 ms. K0 (browser timings) was skipped by its own test: no host with a browser to drive.
 
 ### The baseline
 
