@@ -427,10 +427,46 @@ void writeDocument(json::Writer& out, const PlannedDocument& document, FoldTextO
     out.endObject();
 }
 
-constexpr std::size_t kMaxProjectDocuments = 512;
+constexpr std::size_t kMaxProjectDocuments = 4096;
+
+/// The request's documents as a source: those with a text are read, those listed without one are part of the tree and answer unknown, which the fold
+/// reports as "source unavailable" for that path. A caller that has listed a repository and read only some of its files names the rest without a text.
+class ListedSource final : public DocumentSource
+{
+public:
+    ListedSource(const MemorySource::Files& read, const std::set<std::string, std::less<>>& unread)
+        : unread_(unread), memory_(read) {}
+
+    [[nodiscard]] History history(const std::string& to, const Scope& scope, std::size_t limit) const override { return memory_.history(to, scope, limit); }
+    [[nodiscard]] std::optional<std::vector<PathChange>> changes(const std::string& parent, const std::string& revision) const override
+    {
+        return memory_.changes(parent, revision);
+    }
+    [[nodiscard]] std::vector<FileText> read(const std::vector<FileRef>& refs) const override
+    {
+        auto out = memory_.read(refs);
+        for (std::size_t i = 0; i < refs.size(); ++i)
+            if (unread_.contains(refs[i].path)) out[i] = FileText::unknown();
+        return out;
+    }
+    [[nodiscard]] Listing list(const std::string& revision, const Scope& scope) const override
+    {
+        auto out = memory_.list(revision, scope);
+        for (const auto& path : unread_)
+            if (inScope(scope, path)) out.paths.push_back(path);
+        std::ranges::sort(out.paths);
+        return out;
+    }
+    [[nodiscard]] std::optional<std::string> resolve(const std::string& name) const override { return memory_.resolve(name); }
+
+private:
+    const std::set<std::string, std::less<>>& unread_;
+    MemorySource memory_;
+};
 
 /// A project fold over the documents the request carries: `root` anchors it (a folder ends in `/`), `level` is the root's level and each request sets a
-/// folder (`src/core/`) or a target in a file (`src/a.cpp#Parser::term`). No file is read: the documents are the tree.
+/// folder (`src/core/`) or a target in a file (`src/a.cpp#Parser::term`). No file is read here: the documents are the tree, and one without a `text` is a
+/// listed file not read yet.
 std::expected<std::string, std::string> projectJson(const simdjson::dom::object& input, FoldTextOptions textOptions)
 {
     std::string_view root, level;
@@ -449,14 +485,18 @@ std::expected<std::string, std::string> projectJson(const simdjson::dom::object&
         spec.workspaceBudget = static_cast<std::size_t>(bytes);
     }
     MemorySource::Files files;
+    std::set<std::string, std::less<>> unread;
     simdjson::dom::array documents;
     if (input["documents"].get_array().get(documents) || documents.size() > kMaxProjectDocuments)
-        return std::unexpected("Expected at most 512 documents with a root");
+        return std::unexpected("Expected at most 4096 documents with a root");
     for (const auto entry : documents) {
         std::string_view path, text;
-        if (entry["path"].get_string().get(path) || path.empty() || path.size() > 1024 || entry["text"].get_string().get(text) ||
-            !files.emplace(std::string(path), std::string(text)).second)
-            return std::unexpected("Expected distinct documents with a path and text");
+        if (entry["path"].get_string().get(path) || path.empty() || path.size() > 1024) return std::unexpected("Expected distinct documents with a path");
+        const bool listedOnly = entry["text"].error() == simdjson::NO_SUCH_FIELD;
+        if (!listedOnly && entry["text"].get_string().get(text)) return std::unexpected("Expected a document text to be a string");
+        if (files.contains(std::string(path)) || unread.contains(path)) return std::unexpected("Expected distinct documents with a path");
+        if (listedOnly) unread.emplace(path);
+        else files.emplace(std::string(path), std::string(text));
     }
     const std::string revision = kWorktreeRevision;
     if (const auto requests = input["requests"]; requests.error() != simdjson::NO_SUCH_FIELD) {
@@ -493,7 +533,7 @@ std::expected<std::string, std::string> projectJson(const simdjson::dom::object&
         }
     }
 
-    const MemorySource source(files);
+    const ListedSource source(files, unread);
     const auto result = foldProject(source, revision, root, spec);
     json::Writer out;
     out.beginObject().kv("root", root).kv("files", static_cast<std::int64_t>(result.files)).kv("read", static_cast<std::int64_t>(result.read))

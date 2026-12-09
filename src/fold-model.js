@@ -193,7 +193,94 @@
         return parents;
     }
 
+    // ---- the root: a project, a folder or a file as the anchor of one folded view (docs/FOLDING.md 11.2a) --------------------------------------------
+
+    /** The address of a root folder in a request: `./` for the project, `dir/` for a folder. */
+    const folderAddress = (path) => (path ? path.replace(/\/*$/, '/') : './');
+
+    /**
+     * The request `sub0canvas fold --request` takes for a root: `documents` is the tree (a document with no `text` is listed and not read), `base` is the level of
+     * everything under the root (`''` leaves the library's default, which reads nothing), and `sets` are the reader's levels per folder or file, later ones
+     * beating earlier ones.
+     */
+    function rootRequest({ root, base, sets, documents, budget }) {
+        const requests = [];
+        if (base) requests.push({ target: folderAddress(root), fold: base, apply: 'subtree' });
+        for (const entry of sets) requests.push(entry);
+        return { root: root ? folderAddress(root) : '', level: base || 'names', documents, requests, ...(budget ? { budget } : {}) };
+    }
+
+    const setKey = (entry) => (entry.reveal ? 'reveal:' + entry.reveal : entry.target);
+
+    /**
+     * The reader's levels after one more: a level of `''` takes the setting away (with every setting inside a file or folder it names), `line` on a folder
+     * or a file folds it back (so what was opened inside goes too). Pure; the list holds at most 64 (what one request takes).
+     */
+    function setRootLevel(sets, entry) {
+        const folds = entry.fold === '' || entry.fold === 'line';
+        const kept = sets.filter((one) => {
+            if (setKey(one) === setKey(entry)) return false;
+            if (!folds) return true;
+            const target = one.reveal ?? one.target;
+            return entry.target.endsWith('/') ? !(target.startsWith(entry.target) && target !== entry.target) : !target.startsWith(entry.target + '#');
+        });
+        return (entry.fold === '' ? kept : [...kept, entry]).slice(-64);
+    }
+
+    /**
+     * The rows of a root's answer, classified for drawing: `folder` (with `open` when its children follow), `file` (`open` with a header, else a name only), `run`
+     * (files left out between named ones), `source` and `fold` (a file's own lines, numbered by the file), `unread` (a listed file whose text was not given:
+     * the host reads it and asks again) and `notice`. Each has the `path` it belongs to and a `depth` for indentation.
+     */
+    function rootEntries(answer) {
+        const rows = answer.rows ?? [];
+        const depthOf = (path) => (path === './' ? 0 : path.split('/').filter(Boolean).length);
+        return rows.map((row, i) => {
+            const path = row.path;
+            const base = { row, path, depth: depthOf(path) };
+            if (row.kind === 'source') return { ...base, kind: 'source', line: row.line, text: row.text };
+            if (row.kind === 'fold') return { ...base, kind: 'fold', first: row.first, last: row.last, target: row.target, level: row.level, text: row.text };
+            if (row.kind === 'notice') {
+                const unread = /^\(source unavailable for (.+)\)$/.exec(row.text);
+                return unread ? { ...base, kind: 'unread', path: unread[1], text: row.text } : { ...base, kind: 'notice', text: row.text };
+            }
+            if (row.text.startsWith('(')) return { ...base, kind: 'notice', text: row.text };
+            if (row.text.startsWith('=== ')) return { ...base, kind: 'file', open: true, name: path.slice(path.lastIndexOf('/') + 1), text: row.text };
+            if (row.text.startsWith('... ')) return { ...base, kind: row.text.includes(' more folders') ? 'more' : 'run', text: row.text.replace(/\s*\([^)]*\)$/, '') };
+            if (path.endsWith('/')) {
+                const next = rows[i + 1];
+                const open = Boolean(next && (path === './' || (next.path.startsWith(path) && (next.path !== path || next.text.startsWith('... ')))));
+                return { ...base, kind: 'folder', open, name: path === './' ? 'project' : path.slice(path.slice(0, -1).lastIndexOf('/') + 1), text: row.text };
+            }
+            return { ...base, kind: 'file', open: false, name: path.slice(path.lastIndexOf('/') + 1), text: row.text };
+        });
+    }
+
+    /** Whether `path` can anchor a view: a repository-relative folder, no `..` or empty segment. */
+    const validFolder = (path) => typeof path === 'string' && path.length > 0 && path.length <= 1024 && !path.startsWith('/') && !path.endsWith('/') &&
+        !path.includes('\0') && path.split('/').every((part) => part !== '' && part !== '.' && part !== '..');
+
+    /** The reader's levels from a link (JSON): a list of at most 64 that this model would have made, anything else dropped. */
+    function parseRootSets(text) {
+        let list;
+        try { list = JSON.parse(text ?? '[]'); } catch { return []; }
+        if (!Array.isArray(list)) return [];
+        const levels = ['line', 'names', 'signatures', 'declarations', 'full'];
+        return list.slice(0, 64).filter((entry) => entry && typeof entry === 'object' &&
+            (typeof entry.reveal === 'string' && entry.reveal.includes('#') && entry.reveal.length <= 1024 ||
+             typeof entry.target === 'string' && entry.target.length > 0 && entry.target.length <= 1024 && levels.includes(entry.fold) &&
+             (entry.apply === undefined || ['target', 'children', 'subtree'].includes(entry.apply))))
+            .map((entry) => (entry.reveal ? { reveal: entry.reveal } : { target: entry.target, fold: entry.fold, ...(entry.apply ? { apply: entry.apply } : {}) }));
+    }
+
+    /** The folders and files a request would name: the paths of the unread files its answer asked for. */
+    const unreadPaths = (answer) => (answer?.rows ?? []).flatMap((row) => {
+        const unread = row.kind === 'notice' && /^\(source unavailable for (.+)\)$/.exec(row.text);
+        return unread ? [unread[1]] : [];
+    });
+
     return {
+        folderAddress, rootRequest, setRootLevel, rootEntries, unreadPaths, validFolder, parseRootSets,
         compactBlankRows, combineSignatureRows, foldRows, rangeFor, parentTargets, rangePattern,
         isFileAction, foldBackActions, foldBackFileActions, levelDrag, compactFoldRequests, foldActionInput, foldTerminalCommand,
     };

@@ -37,7 +37,7 @@ function mountCanvasViewer(host, options = {}) {
     part('load-demo').hidden = !demo;
     part('drop').hidden = true;
 
-    const documentView = () => ({ turn: 0, centre: 'code', file: '', block: '', item: '', a: 0, fix: '', trace: '', unified: '', fold: '', foldApply: 'target', folds: [], reading: false, raw: '', rawBudget: 0 });
+    const documentView = () => ({ turn: 0, centre: 'code', file: '', block: '', item: '', a: 0, fix: '', trace: '', unified: '', fold: '', foldApply: 'target', folds: [], reading: false, raw: '', root: 'file', rootPath: '', rootBase: '', rootBudget: 0, rootSets: [] });
     let contextProblem = '';
     const state = { docs: [], doc: null, docIdx: 0, page: '', ...documentView(), open: new Set(), connection: null, events: [], streams: [] };
 
@@ -393,24 +393,23 @@ function mountCanvasViewer(host, options = {}) {
         });
     }
 
-    // The raw canvas view: the text of the canvas as an agent reads it (the folded view's rendered text at the chosen level, with the reader's own folds),
-    // as a swap of how the same pane is presented, for the open file or for every file read so far.
-    const rawScopes = [['file', 'This file'], ['project', 'Whole project']];
+    // The root of the view (docs/FOLDING.md 11.2a): this file, a folder or the whole project. A folder or the project is one folded canvas anchored there, the
+    // library's root fold over the files this page has listed, drawn as folder rows, file rows and each shown file's own numbered lines. The raw view is the text
+    // of the same request: what an agent is given.
+    const roots = [['file', 'This file'], ['folder', 'Folder'], ['project', 'Whole project']];
     const rawBudgets = [['0', 'None'], ['16384', '16 KiB'], ['65536', '64 KiB'], ['262144', '256 KiB']];
+    const rootBases = [['', 'Auto'], ['names', 'Names'], ['signatures', 'Context'], ['declarations', 'Decls'], ['full', 'Full']];
+    const rowLevels = [['', 'Auto'], ...scopeLevels];
+    // One request holds at most 4096 documents and 1 MiB (the tool's limits); texts take 600 KiB of it. Reading and listing go on a step at a time.
+    const rootMaxFiles = 4096, rootTextBytes = 600 * 1024, rootStep = { files: 48, folders: 64 };
 
-    /** The text of one file as the agent reads it, or what to say instead while there is none. */
+    /** The text of the open file as the agent reads it, or what to say instead while there is none. */
     function rawFile(path, t) {
         const file = t.files[path];
         if (file?.binary) return { note: 'Binary file: no text to show.' };
         if (file?.oversized) return { note: 'This file is too large to show.' };
         if (repo?.failed.get(`file:${path}`)) return { note: repo.failed.get(`file:${path}`) };
         if (file?.text === undefined) return { note: 'Not read yet.', unread: true };
-        if (state.doc.lazy && repo?.source.fold && state.raw === 'project') {
-            const project = foldedProject(t);
-            if (!project.documents) return { note: project.message };
-            const rendered = project.documents.get(path);
-            return rendered === undefined ? { note: 'Left out of this view: it holds at most ' + rawProjectFiles + ' files of ' + (rawProjectBytes >> 10) + ' KiB together.' } : { text: rendered };
-        }
         if (state.doc.lazy && repo?.source.fold) {
             const folded = foldedView(path, state.fold || 'full');
             if (!folded.view) return { note: folded.message };
@@ -419,79 +418,168 @@ function mountCanvasViewer(host, options = {}) {
         return { text: M.fileLines(state.doc, state.turn, path).join('\n') };
     }
 
-    // One folding request holds at most 64 documents and 1 MiB (the tool's own limits); the project view takes the first files that fit.
-    const rawProjectFiles = 64, rawProjectBytes = 700 * 1024;
+    const rootActive = () => Boolean(state.doc?.lazy && repo?.source.fold && state.root !== 'file');
+    /** The folder the view is anchored at, without a trailing slash; `''` is the project. */
+    const rootAt = () => (state.root === 'project' ? '' : state.rootPath);
+    const parentOf = (path) => path.slice(0, Math.max(0, path.lastIndexOf('/')));
+    const rootPrefix = () => (rootAt() ? rootAt() + '/' : '');
 
-    /** The whole project as one workspace fold, the call `sub0canvas fold --file ... --workspace-budget` makes: each file at the chosen level with the reader's folds, all
-     *  within one combined budget. `documents` maps a path to its rendered text once the answer is in. */
-    function foldedProject(t) {
-        const mine = repo;
-        const level = state.fold || 'full';
+    /** The listed files under the root, as the request's documents: a read file with its text (while the request has room), the rest by name alone. */
+    function rootDocuments(t) {
+        const prefix = rootPrefix();
         let bytes = 0;
-        const paths = rawPaths(t).filter((path) => {
+        return Object.keys(t.files).filter((path) => path.startsWith(prefix)).sort().slice(0, rootMaxFiles).map((path) => {
             const file = t.files[path];
-            if (typeof file.text !== 'string' || file.binary || file.oversized || bytes + file.text.length > rawProjectBytes) return false;
-            bytes += file.text.length;
-            return true;
-        }).slice(0, rawProjectFiles);
-        const key = 'project:' + JSON.stringify([paths, level, state.rawBudget, paths.map((path) => actionsOn(path).map((entry) => entry.action))]);
-        if (mine.folds.has(key)) return { documents: mine.folds.get(key) };
-        readOnce(key, async () => {
-            const answer = await mine.source.fold({ documents: paths.map((path) => ({ path, text: t.files[path].text, level,
-                requests: actionsOn(path).map((entry) => Fold.foldActionInput(path, entry.action)) })), ...(state.rawBudget ? { budget: state.rawBudget } : {}), signal: lifetime.signal });
-            mine.folds.set(key, new Map(answer.documents.map((one) => [one.path, one.rendered])));
+            if (typeof file.text === 'string' && !file.binary && !file.oversized && bytes + file.text.length <= rootTextBytes) {
+                bytes += file.text.length;
+                return { path, text: file.text };
+            }
+            return { path };
         });
-        return { documents: null, message: mine.failed.get(key) ?? 'Folding the project…' };
     }
 
-    /** The files the raw view of the whole project holds: those the turn lists, in path order. */
-    const rawPaths = (t) => Object.keys(t.files).sort();
-
-    /** The folders a repository's listing names and has not read yet. */
-    const unlistedFolders = () => (state.doc.lazy ? [...state.doc.lazy.folders.values()].flatMap((listing) => listing.dirs).filter((dir) => !state.doc.lazy.folders.has(dir)) : []);
-
-    /** Reads the next files and folders a project's raw view still lacks (a bounded step, so a large repository is never read at once). */
-    function readMoreRaw(t) {
-        let started = 0;
-        for (const dir of unlistedFolders()) if (started < 25) { needFolder(dir); ++started; }
-        for (const path of rawPaths(t)) if (t.files[path].text === undefined && !t.files[path].binary && started < 50) { needFile(path); ++started; }
+    /** The folders under the root that a listing named and this page has not listed yet. */
+    function rootUnlisted() {
+        const lazy = state.doc.lazy, prefix = rootPrefix();
+        return [...lazy.folders.values()].flatMap((listing) => listing.dirs).filter((dir) => !lazy.folders.has(dir) && (dir + '/').startsWith(prefix));
     }
 
-    /** The whole raw text: what the Copy button puts on the clipboard. A file with no text to give (binary, unread) is left out. */
-    function rawText(paths, t) {
-        return paths.flatMap((path) => { const text = rawFile(path, t).text; return text === undefined ? [] : [`=== ${path} ===\n${text}`]; }).join('\n\n');
+    /**
+     * The root's folded answer, or the last one while files and folders it asked for are being read (so a burst of reads is one request after them, not one each).
+     * `rootLast` keeps what was drawn, for the same root only.
+     */
+    function rootView(t) {
+        const mine = repo, root = rootAt();
+        const documents = rootDocuments(t);
+        const key = 'root:' + JSON.stringify([root, state.rootBase, state.rootSets, state.rootBudget, documents.map((d) => d.path + (d.text === undefined ? '' : ':' + d.text.length))]);
+        if (mine.folds.has(key)) return { answer: (mine.rootLast = { root, answer: mine.folds.get(key) }).answer };
+        const reading = [...mine.pending.keys()].some((name) => name.startsWith('file:') || name.startsWith('dir:'));
+        if (!reading) {
+            const request = Fold.rootRequest({ root, base: state.rootBase, sets: state.rootSets, documents, budget: state.rootBudget });
+            readOnce(key, async () => { mine.folds.set(key, await mine.source.fold({ ...request, signal: lifetime.signal })); });
+        }
+        return { answer: mine.rootLast?.root === root ? mine.rootLast.answer : null, message: mine.failed.get(key) ?? 'Folding…' };
     }
 
-    /** Canvas or raw, and for raw this file or the whole project: one bar at the top of the code pane. */
-    function viewBar(paths, t) {
+    /** Reads the listed files the answer asked for and lists the folders under the root, within what this page has so far allowed (a step more with Read more). Returns what is still held back. */
+    function readForRoot(t, answer) {
+        const mine = repo;
+        const files = (mine.rootFiles ??= new Set()), dirs = (mine.rootDirs ??= new Set());
+        mine.rootCap ??= { ...rootStep };
+        const wanted = Fold.unreadPaths(answer).filter((path) => t.files[path] && t.files[path].text === undefined && !t.files[path].binary && !t.files[path].oversized);
+        const folders = rootUnlisted();
+        if (!state.doc.lazy.folders.has(rootAt())) needFolder(rootAt());
+        for (const path of wanted) if (!files.has(path) && files.size < mine.rootCap.files) { files.add(path); needFile(path); }
+        for (const dir of folders) if (!dirs.has(dir) && dirs.size < mine.rootCap.folders) { dirs.add(dir); needFolder(dir); }
+        return { files: wanted.filter((path) => !files.has(path)).length, folders: folders.filter((dir) => !dirs.has(dir)).length };
+    }
+
+    function moreForRoot() {
+        repo.rootCap = { files: (repo.rootCap?.files ?? 0) + rootStep.files, folders: (repo.rootCap?.folders ?? 0) + rootStep.folders };
+        render();
+    }
+
+    /** One level on a folder or a file, or a range of a file: it joins the reader's own levels, which later ones override. */
+    function setRoot(entry) {
+        set({ rootSets: Fold.setRootLevel(state.rootSets, entry) });
+    }
+
+    function rootRows(answer, t, sel) {
+        const mine = repo, top = rootAt() ? rootAt().split('/').length : 0;
+        const explicit = (target) => state.rootSets.find((entry) => entry.target === target)?.fold ?? '';
+        const levelChoice = (path, apply) => choice(`Level for ${path}`, rowLevels, explicit(path),
+            (level) => setRoot({ target: path, fold: level, ...(apply ? { apply } : {}) }));
+        return Fold.rootEntries(answer).map((entry, i) => {
+            const pad = `padding-left:${Math.max(0, entry.depth - top) * 14}px`;
+            const key = `${entry.kind}:${i}:${entry.path}`;
+            if (entry.kind === 'notice') return h('p', { key, class: 'muted', style: pad }, entry.text);
+            if (entry.kind === 'run' || entry.kind === 'more') return h('div', { key, class: 'line foldline rootrun', 'data-path': entry.path },
+                h('span', { class: 'ln' }, ''), h('span', { class: 'gut' }, ''), h('code', { class: 'muted', style: pad }, entry.text));
+            if (entry.kind === 'unread') {
+                const file = t.files[entry.path];
+                const why = file?.binary ? 'binary file' : file?.oversized ? 'too large to show' : mine.failed.get(`file:${entry.path}`)
+                    ?? (file?.text !== undefined ? 'left out: this request holds 600 KiB of text' : 'not read yet');
+                return h('div', { key, class: 'line foldline rootunread', 'data-path': entry.path }, h('span', { class: 'ln' }, ''), h('span', { class: 'gut' }, ''),
+                    h('code', { class: 'muted', style: pad }, `(${why})`));
+            }
+            if (entry.kind === 'folder' || entry.kind === 'file') {
+                const folder = entry.kind === 'folder', isRoot = entry.path === './';
+                const toggle = () => setRoot({ target: entry.path, fold: entry.open ? 'line' : folder ? 'names' : 'full' });
+                return h('div', { key, class: `line foldline root${entry.kind}`, 'data-path': entry.path },
+                    h('span', { class: 'ln' }, ''), h('span', { class: 'gut' }, ''),
+                    h('button', { class: 'foldrow', style: pad, title: entry.open ? 'Fold this back' : 'Open this', ...(isRoot ? { disabled: true } : { onclick: toggle }) },
+                        `${entry.open ? '▾' : '▸'} ${folder ? entry.text : entry.name}`),
+                    h('span', { class: 'rootctl' },
+                        isRoot ? null : h('button', { class: 'btn small', title: folder ? 'Make this folder the root of the view' : 'Open this file as the root',
+                            onclick: () => (folder ? set({ root: 'folder', rootPath: entry.path.slice(0, -1) }) : set({ root: 'file', file: entry.path, reading: false })) }, 'Root'),
+                        levelChoice(entry.path, folder ? 'subtree' : undefined)));
+            }
+            const first = entry.kind === 'source' ? entry.line : entry.first;
+            const block = M.blockAt(state.doc, state.turn, entry.path, first);
+            const selected = block && block.id === sel.block?.id ? 'sel' : '';
+            if (entry.kind === 'fold') {
+                // The fold of a whole file names the file; one inside it names a scope, which a request qualifies by the file.
+                const named = entry.target === entry.path ? entry.path : entry.target.startsWith(entry.path + '#') ? entry.target : `${entry.path}#${entry.target}`;
+                const reveal = () => setRoot(Fold.rangePattern.test(entry.target) || !entry.target ? { reveal: `${entry.path}#${entry.first}-${entry.last}` } : { target: named, fold: 'full' });
+                return h('div', { key, class: `line foldline ${selected}`, 'data-path': entry.path, 'data-line': entry.first },
+                    h('span', { class: 'ln' }, entry.first === entry.last ? String(entry.first) : `${entry.first}–${entry.last}`), h('span', { class: 'gut' }, ''),
+                    h('button', { class: 'foldrow', style: pad, title: `Open lines ${entry.first}-${entry.last}`, onclick: reveal }, `▸ ${entry.text || entry.target}`));
+            }
+            return h('div', { key, class: `line foldline ${selected}`, 'data-path': entry.path, 'data-line': entry.line },
+                h('span', { class: 'ln' }, entry.line), h('span', { class: 'gut' }, ''),
+                h('code', { style: pad, onclick: block ? () => set({ file: entry.path, block: block.id }) : undefined }, entry.text || ' '));
+        });
+    }
+
+    /** The folded canvas of the root, or the text of the same request when the reader asked for the raw view. */
+    function rootPane(t, sel) {
+        const { answer, message } = rootView(t);
+        if (!answer) return [h('p', { key: 'folding', class: 'muted', role: 'status' }, message)];
+        const held = readForRoot(t, answer);
+        const bar = held.files || held.folders ? h('div', { key: 'rootmore', class: 'foldbar' },
+            h('span', { class: 'muted' }, `${held.files} files not read yet, ${held.folders} folders not listed.`),
+            h('button', { class: 'btn small', onclick: moreForRoot }, 'Read more')) : null;
+        const shown = state.raw ? [h('section', { key: 'rootraw', class: 'rawfile', 'data-root': rootAt() || '.' }, h('pre', { class: 'rawcanvas' }, answer.rendered ?? ''))]
+            : rootRows(answer, t, sel);
+        return [bar, ...shown];
+    }
+
+    /** What the Copy button puts on the clipboard: the text of what the view shows. */
+    function rawText(t) {
+        if (rootActive()) return rootView(t).answer?.rendered ?? '';
+        return rawFile(state.file, t).text ?? '';
+    }
+
+    /** Canvas or raw, then the root of the view (this file, a folder, the project) with its base level and budget: one bar at the top of the code pane. */
+    function viewBar(t) {
         const pressed = (on) => ({ 'aria-pressed': String(on) });
+        const rooted = state.doc.lazy && repo?.source.fold;
+        const folderRoot = rootActive();
+        const choose = (value) => {
+            if (value === 'folder') set({ root: 'folder', rootPath: state.rootPath || parentOf(state.file || '') });
+            else set({ root: value });
+        };
         return h('div', { key: 'viewbar', class: 'foldbar viewbar' },
             h('span', { class: 'seg', role: 'group', 'aria-label': 'Presentation' },
                 h('button', { class: `btn small ${state.raw ? '' : 'on'}`, ...pressed(!state.raw), title: 'Blocks, folds and layers', onclick: () => set({ raw: '' }) }, 'Canvas'),
                 h('button', { class: `btn small ${state.raw ? 'on' : ''}`, ...pressed(Boolean(state.raw)), title: 'The canvas as text, as an agent reads it',
-                    onclick: () => set({ raw: state.raw || 'file' }) }, 'Raw')),
-            state.raw ? h('span', { class: 'seg', role: 'group', 'aria-label': 'Raw scope' }, rawScopes.map(([value, label]) =>
-                h('button', { key: value, class: `btn small ${state.raw === value ? 'on' : ''}`, ...pressed(state.raw === value), onclick: () => set({ raw: value }) }, label))) : null,
-            state.raw === 'project' && state.doc.lazy && repo?.source.fold ? h('label', { class: 'muted' }, ' Budget ',
-                choice('Project budget', rawBudgets, String(state.rawBudget), (value) => set({ rawBudget: Number(value) }))) : null,
-            state.raw ? h('button', { class: 'btn small', title: 'Copy this text', onclick: () => browser.navigator?.clipboard?.writeText(rawText(state.raw === 'project' ? paths : [state.file], t)) }, 'Copy') : null);
+                    onclick: () => set({ raw: '1' }) }, 'Raw')),
+            rooted ? h('span', { class: 'seg', role: 'group', 'aria-label': 'Root of the view' }, roots.map(([value, label]) =>
+                h('button', { key: value, class: `btn small ${state.root === value ? 'on' : ''}`, ...pressed(state.root === value), title: 'The root of the folded canvas',
+                    onclick: () => choose(value) }, label))) : null,
+            folderRoot && state.root === 'folder' ? [h('code', { key: 'at', class: 'muted', title: 'The folder the view is anchored at' }, rootAt() + '/'),
+                h('button', { key: 'up', class: 'btn small', title: 'Anchor at the folder above',
+                    onclick: () => (parentOf(rootAt()) ? set({ rootPath: parentOf(rootAt()) }) : set({ root: 'project' })) }, 'Up')] : null,
+            folderRoot ? [h('label', { key: 'base', class: 'muted' }, ' Everything at ', choice('Level of everything under the root', rootBases, state.rootBase, (rootBase) => set({ rootBase, rootSets: [] }))),
+                h('label', { key: 'budget', class: 'muted' }, ' Budget ', choice('Project budget', rawBudgets, String(state.rootBudget), (value) => set({ rootBudget: Number(value) })))] : null,
+            state.raw ? h('button', { class: 'btn small', title: 'Copy this text', onclick: () => browser.navigator?.clipboard?.writeText(rawText(t)) }, 'Copy') : null);
     }
 
-    /** The raw canvas text of the open file or of the whole project. */
-    function rawPane(path, paths, t) {
-        const shown = state.raw === 'project' ? paths : [path];
-        const unread = shown.filter((p) => rawFile(p, t).unread).length;
-        const unlisted = unlistedFolders().length;
-        return [
-            state.raw === 'project' && (unread || unlisted) ? h('div', { key: 'rawmore', class: 'foldbar' },
-                h('span', { class: 'muted' }, `${unread} files not read yet, ${unlisted} folders not listed.`),
-                h('button', { class: 'btn small', onclick: () => { readMoreRaw(t); render(); } }, 'Read more')) : null,
-            ...shown.map((p) => {
-                const one = rawFile(p, t);
-                return h('section', { key: `raw:${p}`, class: 'rawfile', 'data-file': p },
-                    state.raw === 'project' ? h('h3', { class: 'rawhead' }, p) : null,
-                    one.text !== undefined ? h('pre', { class: 'rawcanvas' }, one.text) : h('p', { class: 'muted', role: 'status' }, one.note));
-            })];
+    /** The raw canvas text of the open file. */
+    function rawPane(path, t) {
+        const one = rawFile(path, t);
+        return [h('section', { key: `raw:${path}`, class: 'rawfile', 'data-file': path },
+            one.text !== undefined ? h('pre', { class: 'rawcanvas' }, one.text) : h('p', { class: 'muted', role: 'status' }, one.note))];
     }
 
     /** What the code pane says instead of lines, for a repository's file. */
@@ -535,10 +623,14 @@ function mountCanvasViewer(host, options = {}) {
         if (state.fix) p.set('fix', state.fix);
         if (state.trace) p.set('trace', state.trace);
         if (state.unified) p.set('unified', state.unified);
-        if (state.raw) {   // the raw view with what shapes its text: the level, and for the project the budget
-            p.set('raw', state.raw);
-            if (state.fold) p.set('level', state.fold);
-            if (state.raw === 'project' && state.rawBudget) p.set('budget', state.rawBudget);
+        if (state.raw) p.set('raw', '1');
+        if (state.raw && state.root === 'file' && state.fold) p.set('level', state.fold);
+        if (state.root !== 'file') {   // the root of the view and what shapes its text: the folder, the level of everything, the reader's levels and the budget
+            p.set('root', state.root);
+            if (state.root === 'folder' && state.rootPath) p.set('at', state.rootPath);
+            if (state.rootBase) p.set('base', state.rootBase);
+            if (state.rootBudget) p.set('budget', state.rootBudget);
+            if (state.rootSets.length) p.set('sets', JSON.stringify(state.rootSets));
         }
         const next = '#' + p.toString();
         if (routeHash() !== next) route.replace(next);
@@ -618,12 +710,16 @@ function mountCanvasViewer(host, options = {}) {
         state.fix = p.get('fix') || '';
         state.trace = p.get('trace') || '';
         state.unified = named ? '' : p.get('unified') || '';
-        state.raw = rawScopes.some(([value]) => value === p.get('raw')) ? p.get('raw') : '';
+        state.raw = p.get('raw') === '1' ? '1' : '';
         if (state.raw) {
             const level = p.get('level') || '';
             state.fold = foldLevels.some(([value]) => value === level) ? level : '';
         }
-        state.rawBudget = state.raw && rawBudgets.some(([value]) => value === p.get('budget')) ? Number(p.get('budget')) : 0;
+        state.root = roots.some(([value]) => value === p.get('root')) ? p.get('root') : 'file';
+        state.rootPath = state.root === 'folder' && Fold.validFolder(p.get('at')) ? p.get('at') : '';
+        state.rootBase = rootBases.some(([value]) => value && value === p.get('base')) ? p.get('base') : '';
+        state.rootBudget = state.root !== 'file' && rawBudgets.some(([value]) => value === p.get('budget')) ? Number(p.get('budget')) : 0;
+        state.rootSets = state.root !== 'file' ? Fold.parseRootSets(p.get('sets')) : [];
         if (named) {
             contextProblem = state.docs.findLastIndex((doc) => doc.name === document) !== state.docIdx
                 ? 'Document ambiguous' : validateContext(p);
@@ -1970,18 +2066,20 @@ function mountCanvasViewer(host, options = {}) {
             }
             shown = [foldBar(path), ...shown];
         }
-        if (state.raw) shown = [doc.lazy && repo?.source.fold ? foldBar(path) : null, ...rawPane(path, doc.lazy ? rawPaths(t) : paths, t)];
-        if (markdown && !state.raw) {
+        const rooted = rootActive();
+        if (rooted) shown = rootPane(t, sel);
+        else if (state.raw) shown = [doc.lazy && repo?.source.fold ? foldBar(path) : null, ...rawPane(path, t)];
+        if (markdown && !state.raw && !rooted) {
             shown = [h('div', { key: 'mdbar', class: 'foldbar' }, h('button', { class: 'btn small', title: 'Show this Markdown file rendered',
                 'aria-pressed': String(state.reading), onclick: () => set({ reading: !state.reading }) }, state.reading ? 'Source' : 'Rendered')), shown];
         }
-        if (!state.raw && doc.lazy && repo?.editable && path && !note && t.files[path]?.text !== undefined) {
+        if (!state.raw && !rooted && doc.lazy && repo?.editable && path && !note && t.files[path]?.text !== undefined) {
             const edit = repo.editing?.path === path ? repo.editing : null;
             shown = edit ? [editPanel(edit)] : [h('div', { key: 'editbar', class: 'foldbar' },
                 h('button', { class: 'btn small', onclick: () => startEdit(path, 1, lines.length) }, 'Edit file'),
                 repo.saved === path ? h('span', { class: 'muted', role: 'status' }, 'Saved.') : null), shown];
         }
-        if (state.raw || !(doc.lazy && repo?.editing?.path === path)) shown = [viewBar(doc.lazy ? rawPaths(t) : paths, t), shown];
+        if (state.raw || !(doc.lazy && repo?.editing?.path === path)) shown = [viewBar(t), shown];
         if (doc.lazy && repo?.peers) {
             shown = [peerBar(), shown];
             if (repo.told !== JSON.stringify(whereAmI())) lookAround(repo);

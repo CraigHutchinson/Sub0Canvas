@@ -70,6 +70,7 @@ Test key: **T1** a data extension contributes a scoped page and panel only to it
 * **S30** A provider advertises manifests as `manifest.extensions`, and may replace or clear them on the **final** page of `changes`. On a normal change cut, omission keeps the current registry and an empty array removes all
   contributions. After recovery from an expired frontier the fresh manifest is authoritative. [built: T2, T3]
 * **S31** An incomplete page of a cut never changes the registry. An invalid declaration from a provider reports a connection error and keeps the prior registry. [built: T3]
+* **S33** For a repository with a folding source the pane may be rooted at a folder or the project: it draws one root fold request as folder rows, file rows with the file's own line numbers and declaration rows, with a level per folder or file, a row opened and folded back in place, and the same request's text as the raw view. Files not read are named, never read for the view unless it opens them. [built: proof of concept, `test/view-shell.test.js`]
 * **S32** An in-session pin keeps its displayed contributions until unpin. Opening local entries detaches the provider and restores the host's own registry. [built: T2 for local open; `view-shell` S32 for the pin holding its contributions]
 
 ## 9. Not provided

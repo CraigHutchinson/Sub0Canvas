@@ -41,9 +41,9 @@ already in the findings table above (graph pixel bound, item identity name, `det
 | A budget for outlining, then caching and reading in pieces | [block discovery](clean/block-discovery/plan.md) P8, P9 | a stated budget |
 | Item numbers: check them or state the duty | [layer item](clean/layer-item/plan.md) P10 | **owner decision** |
 | Offer removing a refused source at once; bound what the page keeps | [provider seam](clean/provider-seam/plan.md) P1, P2 | a consumer that needs removal; a stated limit |
-| A root on the source's fold call: list a folder, read only the files shown | [provider seam](clean/provider-seam/plan.md) P6 | the library's root fold (built); the viewer's Canvas-mode root |
+| A root on the source's fold call: list a folder, read only the files shown | [provider seam](clean/provider-seam/plan.md) P6 | the library's root fold (built); the viewer's root (proof of concept built, sends listed files) |
 | Report a lost edit as unknown | [provider seam](clean/provider-seam/plan.md) P5 | what the server can say of a request made in another session |
-| A view root: the project, a folder or a file anchors a view definition | [views](clean/views-and-extensions/plan.md) P11 | the library's root fold (built) |
+| A view root: the project, a folder or a file anchors a view definition | [views](clean/views-and-extensions/plan.md) P11 | the viewer's root (proof of concept built) |
 | Manifest validity across versions; the contract's home | [views](clean/views-and-extensions/plan.md) P10, P8 | **owner decision**; Fabric W7 |
 | Names by block, region languages, standard paths for data and Markdown; more languages and a grammar's own injections | [block discovery](clean/block-discovery/plan.md) P5, P7, P10; P6, P11 | a naming and a snapshot-format decision; a use for the language |
 | Take the store's bookkeeping out of the public item; check the projections' member lists | [layer item](clean/layer-item/plan.md) P5, P7 | P7 follows the item name decision |
@@ -89,8 +89,7 @@ exact lookup path and defer it until similarity results show where it would help
   project, a folder or a file. The root ([FOLDING.md](FOLDING.md) 11.2a) makes any of the three the anchor, with per-region levels. The owner's example: an
   agent working on one module asks for the whole project with several core modules unfolded to declarations (no function bodies) and everything else folded
   to names, any file unfoldable. Order: (1) the library slice, **built** (folder, file and run targets, path-qualified addresses, tree order, the root on
-  `sub0canvas fold --request`; 11.2 to 11.5); (2) **next:** the viewer's Canvas-mode root, the same request behind the Canvas presentation, retiring the
-  `foldedProject` stand-in and its 64 file and 700 KiB caps; (3) summaries (11.7) and the picker's tree-distance key (11.6).
+  `sub0canvas fold --request`; 11.2 to 11.5); (2) the viewer's Canvas-mode root, **a proof of concept is built** (the same request behind the Canvas presentation; `foldedProject` and its caps are gone; [VIEWER.md](VIEWER.md#canvas-or-raw)); left: the server reading the repository itself so the page sends no listing or texts (provider-seam P6), a root in a view definition, expanding a run, a per-declaration level control, a node test over a real repository; (3) summaries (11.7) and the picker's tree-distance key (11.6).
   **Workspace composition:** the headless check proves pinned mounts and CPM dependency links. Use its rows to build one structured selection for flat
   text and the tree. The [F8 workspace brief](sessions/folding/08-workspace-surface.md) owns the receiving view, source bounds and edit routing (R-FOLD-34 to 37).
   Apply the [summary-level review](sessions/folding/09-summary-levels.md) when integrating mixed-grade saved views with the shared planner.
@@ -232,7 +231,7 @@ own piece of work, none waiting for the owner unless it says so:
 * The library's session layer (`session.hpp`, `view.hpp`: pinned views with pending edits, quotas, `view.put@1`) is not hosted.
 * Commands create, delete and rename no file; no host offers a `spend` command (the squad's, parked).
 * A comment cannot be anchored on uncommitted lines. `comment-survives-edit` is a C++ test, not a scenario file.
-* **The raw canvas view** ([VIEWER.md](VIEWER.md#canvas-or-raw); owner, 2026-12-09: the underlying function an agent or consumer reaches from the CLI or SDK, per file and over the project) is built as a presentation toggle, both forms through the same fold request, and in the route; **the whole-project form is a stand-in for the root of the F8 entry above** (files already read, one global level, 64 files and 700 KiB, no folder rows or runs). Left: the root in Canvas mode, and a document with no folding source (a static bundle) shows plain file text, not the agent's view.
+* **The raw canvas view** ([VIEWER.md](VIEWER.md#canvas-or-raw); owner, 2026-12-09: the underlying function an agent or consumer reaches from the CLI or SDK, per file and over the project) is built as a presentation toggle in the route, with the root of the view (file, folder, project) as a proof of concept over the library's root fold. Known gaps: the page lists folders and sends the listed files (texts of those read), up to 4096 documents and 600 KiB of text per request, where the final form has the server read the repository; closed folders not yet listed are absent until listed (a Read more step); a declaration row opens to full only; a document with no folding source (a static bundle) shows plain file text, not the agent's view.
 * The worktree view runs `git status` on each request and follows an uncommitted rename only when the bytes are the same.
 * The lab's change feed is woken only by publications made through the same lab server.
 * The idempotency clause (`requestId`, digest, `replayed`) and the contracts `session-1`, `canvas-event-provider-1` and `saved-view-1` are owed to Sub0Fabric.

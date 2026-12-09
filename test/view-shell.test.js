@@ -611,21 +611,27 @@ test('the browser route preserves a deep link and unregisters on destroy', () =>
     assert.equal(viewer.state.turn, 2);
 });
 
-test('the raw view is in the route: a shared link reopens it, and leaving it takes it out', () => {
+test('the root view is in the route: a shared link reopens it, and leaving it takes it out', () => {
     const browser = loadViewer();
-    browser.location = new URL('https://canvas.example/path#turn=1&raw=project&level=names&budget=65536');
+    const sets = JSON.stringify([{ target: 'src/', fold: 'declarations', apply: 'subtree' }, { reveal: 'src/a.cpp#2-3' }]);
+    browser.location = new URL('https://canvas.example/path#turn=1&raw=1&root=folder&at=src%2Fcore&base=names&budget=65536&sets=' + encodeURIComponent(sets));
     browser.history = { replaceState(_state, _title, url) { browser.location = new URL(url, browser.location); } };
     const { host } = makeHost(browser);
     const viewer = browser.S0CanvasViewer.mount(host, { demo: makeEntries([1, 2]), route: browser.S0CanvasViewer.browserRoute(browser) });
-    assert.deepEqual([viewer.state.raw, viewer.state.fold, viewer.state.rawBudget], ['project', 'names', 65536]);
-    assert.match(browser.location.hash, /raw=project&level=names&budget=65536/);
-    browser.location.hash = 'turn=1&raw=sideways&level=nonsense&budget=7';   // values the viewer does not offer are no setting
+    assert.deepEqual([viewer.state.raw, viewer.state.root, viewer.state.rootPath, viewer.state.rootBase, viewer.state.rootBudget], ['1', 'folder', 'src/core', 'names', 65536]);
+    assert.deepEqual(JSON.parse(JSON.stringify(viewer.state.rootSets)), JSON.parse(sets));
+    assert.match(browser.location.hash, /raw=1&root=folder&at=src%2Fcore&base=names&budget=65536&sets=/);
+    // Values the viewer does not offer are no setting; a path that climbs out of the repository is no folder.
+    browser.location.hash = 'turn=1&raw=sideways&root=sideways&at=x&base=nonsense&budget=7&sets=%5B%7B%22target%22%3A%22a%22%2C%22fold%22%3A%22no%22%7D%5D';
     browser.dispatchEvent(new Event('hashchange'));
-    assert.deepEqual([viewer.state.raw, viewer.state.rawBudget], ['', 0]);
-    browser.location.hash = 'turn=1&raw=file';
+    assert.deepEqual([viewer.state.raw, viewer.state.root, viewer.state.rootBase, viewer.state.rootBudget, viewer.state.rootSets.length], ['', 'file', '', 0, 0]);
+    browser.location.hash = 'turn=1&root=folder&at=..%2Fsecret';
     browser.dispatchEvent(new Event('hashchange'));
-    assert.deepEqual([viewer.state.raw, viewer.state.fold], ['file', '']);
-    assert.doesNotMatch(browser.location.hash, /budget=/);
+    assert.equal(viewer.state.rootPath, '');
+    browser.location.hash = 'turn=1&raw=1';
+    browser.dispatchEvent(new Event('hashchange'));
+    assert.deepEqual([viewer.state.raw, viewer.state.root, viewer.state.fold], ['1', 'file', '']);
+    assert.doesNotMatch(browser.location.hash, /budget=|root=/);
     viewer.destroy();
 });
 
@@ -1828,17 +1834,14 @@ test('a repository file folds through its source: a fold row opens it, a scope t
     viewer.destroy();
 });
 
-test('the raw canvas view swaps the pane to the text an agent reads, for a file and for the whole project', async () => {
+test('the raw canvas view is the text of the open file, and of the root view for a folder or the project', async () => {
     const browser = loadViewer();
     const copied = [];
     browser.navigator = { clipboard: { writeText: (text) => copied.push(text) } };
     const { host, part } = makeHost(browser);
     const asked = [], folded = [];
-    const source = { ...repositorySource(asked), fold: async ({ path, level, documents, budget }) => {
-        if (documents) {   // the workspace form: one request for the project, one combined budget
-            folded.push(['project', documents[0].level, budget, documents.map((d) => d.path).join(',')]);
-            return { documents: documents.map((d) => ({ path: d.path, rendered: '[' + d.level + '] ' + d.path + (budget ? ' (budget ' + budget + ')' : '') })) };
-        }
+    const source = { ...repositorySource(asked), fold: async ({ path, level, root, documents, requests, budget }) => {
+        if (root !== undefined) { folded.push(JSON.parse(JSON.stringify({ root, level, documents, requests, budget }))); return rootAnswer({ documents, requests }); }
         folded.push([path, level]);
         return { path, structure: { lines: 3, scopes: [] }, rows: [], rendered: '[' + level + '] ' + path };
     } };
@@ -1846,53 +1849,116 @@ test('the raw canvas view swaps the pane to the text an agent reads, for a file 
     await viewer.settled();
     part('centre').querySelector('button[title="copy.cpp"]').click();
     await viewer.settled();
-    const press = async (selector) => { part('centre').querySelector(selector).click(); await viewer.settled(); };
     const raw = () => [...part('centre').querySelectorAll('.rawfile')].map((section) => section.textContent);
+    const bar = (label) => [...part('centre').querySelectorAll('.viewbar button')].find((b) => b.textContent === label || b.getAttribute('title') === label);
+    const row = (path, kind) => [...part('centre').querySelectorAll('.line.foldline')].find((r) => r.dataset.path === path && (!kind || r.className.includes(kind)));
+    const rows = () => [...part('centre').querySelectorAll('.line.foldline')].map((r) => r.dataset.path);
+    const roots = () => folded.filter((call) => !Array.isArray(call));
+    const last = () => roots().at(-1);
+    const click = async (button) => { button.click(); await viewer.settled(); };
+    const choose = async (label, value) => {
+        part('centre').querySelector(`select[aria-label="${label}"]`).onchange({ currentTarget: { value } });
+        await viewer.settled();
+    };
     assert.equal(part('centre').querySelector('.rawcanvas'), null, 'the canvas is the default presentation');
     assert.ok(part('centre').querySelector('.line'));
 
     // A file: the folded view's rendered text at the chosen level, in place of the rows.
-    await press('button[title="The canvas as text, as an agent reads it"]');
+    await click(bar('Raw'));
     assert.deepEqual(raw(), ['[full] copy.cpp']);
     assert.equal(part('centre').querySelector('.line'), null);
-    part('centre').querySelector('select[aria-label="Folding level"]').onchange({ currentTarget: { value: 'declarations' } });
-    await viewer.settled();
+    await choose('Folding level', 'declarations');
     assert.deepEqual(raw(), ['[declarations] copy.cpp']);
+    assert.deepEqual(roots(), [], 'a file is not a root request');
 
-    // The whole project: every file the listing holds, those not read yet said so, and a bounded step reads on.
-    const scope = (label) => [...part('centre').querySelectorAll('.viewbar button')].find((b) => b.textContent === label);
-    scope('Whole project').click();
-    await viewer.settled();
-    assert.match(part('centre').textContent, /1 folders not listed/);
-    assert.match(part('centre').textContent, /copy\.cpp/);
-    for (let step = 0; step < 4 && /not (read yet|listed)/.test(part('centre').textContent); ++step) {
-        [...part('centre').querySelectorAll('button')].find((b) => b.textContent === 'Read more').click();
-        await viewer.settled();
-    }
-    const headings = [...part('centre').querySelectorAll('.rawhead')].map((h) => h.textContent);
-    assert.deepEqual(headings, ['copy.cpp', 'logo.bin', 'src/add.cpp', 'src/notes.txt']);
-    assert.match(part('centre').textContent, /Binary file/);
-    assert.match(part('centre').textContent, /\[declarations\] src\/add\.cpp/);
+    // The project: the same request as the canvas shows, so its text is what the Raw view prints.
+    await click(bar('Whole project'));
+    assert.equal(last().root, '', 'the project is the root');
+    assert.deepEqual(last().documents.map((d) => d.path), ['copy.cpp', 'logo.bin', 'src/add.cpp', 'src/notes.txt'], 'folders are listed for the request, not read');
+    assert.ok(!asked.some((call) => /src\/(notes|add)\./.test(call)), 'closed files are not read');
+    assert.equal(last().documents.find((d) => d.path === 'src/notes.txt').text, undefined, 'a file not read is named without a text');
+    assert.equal(raw()[0], './  4 files\nsrc/  2 files\nsrc/add.cpp\nsrc/notes.txt\ncopy.cpp\nlogo.bin');
+    await click(bar('Canvas'));
+    assert.deepEqual(rows(), ['./', 'src/', 'src/add.cpp', 'src/notes.txt', 'copy.cpp', 'logo.bin']);
 
-    assert.ok(folded.some((call) => call[0] === 'project'), 'the project is one workspace fold, not a fold per file');
-    assert.ok(folded.filter((call) => call[0] === 'project').every((call) => call[2] === undefined), 'with no budget chosen, none is asked');
-    part('centre').querySelector('select[aria-label="Project budget"]').onchange({ currentTarget: { value: '65536' } });
-    await viewer.settled();
-    assert.equal(folded.filter((call) => call[0] === 'project').at(-1)[2], 65536);
-    assert.match(part('centre').textContent, /\[declarations\] src\/add\.cpp \(budget 65536\)/);
-    part('centre').querySelector('select[aria-label="Project budget"]').onchange({ currentTarget: { value: '0' } });
-    await viewer.settled();
+    // A level on one file reads that file and nothing else, and the canvas shows its own numbered lines under its row.
+    await choose('Level for src/add.cpp', 'declarations');
+    assert.deepEqual(last().requests, [{ target: 'src/add.cpp', fold: 'declarations' }]);
+    assert.ok(asked.some((call) => call.endsWith('src/add.cpp') && call.startsWith('blocks')) && !asked.some((call) => call.endsWith('src/notes.txt')));
+    assert.equal(last().documents.find((d) => d.path === 'src/add.cpp').text, 'int add() {\n  return 1;\n}\n');
+    const lines = [...part('centre').querySelectorAll('.line.foldline')].filter((r) => r.dataset.line);
+    assert.deepEqual(lines.map((r) => [r.dataset.path, r.textContent]), [['src/add.cpp', '1[declarations] src/add.cpp']]);
 
-    scope('Copy').click();
-    assert.equal(copied[0], '=== copy.cpp ===\n[declarations] copy.cpp\n\n=== src/add.cpp ===\n[declarations] src/add.cpp\n\n=== src/notes.txt ===\n[declarations] src/notes.txt');
+    // A folder takes a level for all it holds, and its own row folds it back.
+    await choose('Level for src/', 'names');
+    assert.deepEqual(last().requests, [{ target: 'src/add.cpp', fold: 'declarations' }, { target: 'src/', fold: 'names', apply: 'subtree' }]);
+    await click(row('src/', 'rootfolder').querySelectorAll('.foldrow')[0]);
+    assert.deepEqual(last().requests, [{ target: 'src/', fold: 'line' }], 'folding a folder back takes what was set inside it away');
+    assert.deepEqual(rows(), ['./', 'src/', 'copy.cpp', 'logo.bin']);
 
-    // Back to the canvas: the rows return, and the choice of file is kept.
-    scope('Canvas').click();
-    await viewer.settled();
+    // A file opens in place by its own row, and the same row folds it back.
+    await click(row('copy.cpp', 'rootfile').querySelectorAll('.foldrow')[0]);
+    assert.deepEqual(last().requests.at(-1), { target: 'copy.cpp', fold: 'full' });
+    assert.match([...part('centre').querySelectorAll('.line.foldline')].find((r) => r.dataset.path === 'copy.cpp' && r.dataset.line).textContent, /\[full\] copy\.cpp/);
+    await click(row('copy.cpp', 'rootfile').querySelectorAll('.foldrow')[0]);
+    assert.deepEqual(last().requests.at(-1), { target: 'copy.cpp', fold: 'line' });
+
+    // The raw view of the same request, and the budget it was asked with.
+    await choose('Level of everything under the root', 'names');
+    assert.deepEqual(last().requests, [{ target: './', fold: 'names', apply: 'subtree' }], 'a new base level starts the reader\'s levels again');
+    await choose('Project budget', '65536');
+    assert.equal(last().budget, 65536);
+    await click(bar('Raw'));
+    const text = raw()[0];
+    assert.match(text, /^\.\/ {2}4 files\n/);
+    await click(bar('Copy'));
+    assert.equal(copied.at(-1), text);
+
+    // A folder is a root too, from its row, and the root can go back up.
+    await click(bar('Canvas'));
+    await click(row('src/', 'rootfolder').querySelectorAll('.rootctl button')[0]);
+    assert.equal(last().root, 'src/');
+    assert.deepEqual(last().documents.map((d) => d.path), ['src/add.cpp', 'src/notes.txt']);
+    assert.equal(part('centre').querySelectorAll('.viewbar code')[0].textContent, 'src/');
+    await click(bar('Anchor at the folder above'));
+    assert.equal(viewer.state.root, 'project');
+    assert.deepEqual([...new Set(rows())], ['./', 'src/', 'src/add.cpp', 'src/notes.txt', 'copy.cpp', 'logo.bin'], 'the answer for this root and request is kept, not asked for again');
+
+    // Back to a file: the file view returns, and the choice of file is kept.
+    await click(bar('This file'));
     assert.equal(part('centre').querySelector('.rawcanvas'), null);
     assert.equal(part('centre').querySelector('.code').dataset.file, 'copy.cpp');
     viewer.destroy();
 });
+
+/**
+ * What the root fold answers for a test, as `sub0canvas fold --request` would: folders first, a row per listed file, a file opened to its text where a request
+ * names it and a listed file with no text said to be unavailable.
+ */
+function rootAnswer({ documents, requests }) {
+    const level = (path) => {
+        let found = 'line';
+        for (const request of requests) {
+            if (request.target === path) found = request.fold;
+            else if (request.target?.endsWith('/') && request.apply === 'subtree' && (request.target === './' || path.startsWith(request.target))) found = request.fold;
+        }
+        return found;
+    };
+    const rows = [{ path: './', kind: 'tree', text: `./  ${documents.length} files` }];
+    const file = (document) => {
+        if (level(document.path) === 'line') return rows.push({ path: document.path, kind: 'tree', text: document.path });
+        rows.push({ path: document.path, kind: 'tree', text: `=== ${document.path} worktree ===` });
+        rows.push(document.text === undefined ? { path: document.path, kind: 'notice', text: `(source unavailable for ${document.path})` }
+            : { path: document.path, kind: 'source', line: 1, text: `[${level(document.path)}] ${document.path}` });
+    };
+    for (const folder of [...new Set(documents.filter((d) => d.path.includes('/')).map((d) => d.path.slice(0, d.path.indexOf('/') + 1)))]) {
+        const inside = documents.filter((d) => d.path.startsWith(folder));
+        rows.push({ path: folder, kind: 'tree', text: `${folder}  ${inside.length} files` });
+        if (!requests.some((r) => r.target === folder && r.fold === 'line')) inside.forEach(file);
+    }
+    documents.filter((d) => !d.path.includes('/')).forEach(file);
+    return { files: documents.length, read: 0, rendered: rows.map((row) => row.text).join('\n'), rows };
+}
 
 test('a Markdown file shows rendered on request, and a click there selects its section', async () => {
     const browser = loadViewer();
