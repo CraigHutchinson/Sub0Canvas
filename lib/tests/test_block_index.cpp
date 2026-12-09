@@ -306,6 +306,95 @@ int main()
         CHECK(!x.unplaced(first));
     }
 
+    // What each rule of carrying an id records, and what a body is compared by (block identity spec S5, S8 to S11, S18 to S20, S29 to S36, S41).
+    {
+        const auto fn = [](std::string_view signature, std::string_view body) { return std::format("{}\n{{\n{}}}\n", signature, body); };
+        const std::string body = "    alpha(beta);\n    gamma(delta);\n";
+        const std::string unlike = "    one(two);\n    three(four);\n";
+        const auto lastOf = [](const BlockIndex& x) {
+            BlockEvent last;
+            for (const BlockEvent& e : x.events()) last = e;
+            return last;
+        };
+        const auto idIn = [](const BlockIndex& x, const std::string& path) { return std::string{x.blocks(path).at(0)->id}; };
+        /// Whether `after` is the block `before` was, going by the id.
+        const auto carried = [&](const std::string& before, const std::string& after) {
+            BlockIndex x;
+            x.update("a.cpp", before);
+            const std::string id = idIn(x, "a.cpp");
+            x.update("a.cpp", after);
+            return idIn(x, "a.cpp") == id;
+        };
+
+        BlockIndex x;
+        x.update("a.cpp", fn("int f(int)", body));
+        CHECK(lastOf(x).carry == Carry::added);
+        const std::string id = idIn(x, "a.cpp");
+        x.update("a.cpp", fn("int f(long)", body));
+        CHECK(lastOf(x).carry == Carry::resigned);
+        CHECK_EQ(lastOf(x).detail, std::string{"int f(int)"});
+        x.update("a.cpp", fn("int g(long)", body));
+        CHECK(lastOf(x).carry == Carry::renamed);
+        CHECK_EQ(lastOf(x).detail, std::string{"f"});
+        // A retired record stays until its id comes back, which is recorded with the file it left; the id is never another block's.
+        x.update("a.cpp", "");
+        x.update("b.cpp", fn("int other()", unlike));
+        CHECK(idIn(x, "b.cpp") != id);
+        x.update("b.cpp", fn("int other()", "    one(two);\n"));
+        CHECK_EQ(x.retiredCount(), std::size_t{1});
+        x.update("c.cpp", fn("int g(long)", body));
+        CHECK_EQ(idIn(x, "c.cpp"), id);
+        CHECK(lastOf(x).carry == Carry::revived);
+        CHECK_EQ(lastOf(x).detail, std::string{"a.cpp"});
+        CHECK_EQ(x.retiredCount(), std::size_t{0});
+
+        // Compared by identifiers and numbers outside literals and `//` comments, from below the signature.
+        CHECK(carried(fn("int f()", "    say(\"a b c d e f\"); // g h i j k l\n    alpha(beta);\n"),
+                      fn("int h()", "    say(\"m n o p q r\"); // s t u v w x\n    alpha(beta);\n")));
+        CHECK(!carried(fn("int f()", "    alpha(beta, \"same words here\");\n    gamma(delta);\n"),
+                       fn("int h()", "    one(two, \"same words here\");\n    three(four);\n")));
+        // Fewer than 3 tokens is never compared.
+        CHECK(!carried(fn("int f()", "    alpha(beta);\n"), fn("int h()", "    alpha(beta);\n")));
+        CHECK(carried(fn("int f()", "    alpha(beta, gamma);\n"), fn("int h()", "    alpha(beta, gamma);\n")));
+        // A signature: runs of space collapse and a trailing brace goes, so those are no edit of it; other spacing is.
+        const auto detailAfter = [&](const std::string& after) {
+            BlockIndex y;
+            y.update("a.cpp", fn("int f(int a)", body));
+            y.update("a.cpp", after);
+            return lastOf(y);
+        };
+        CHECK(detailAfter(fn("int    f(int a)", body)).carry == Carry::added);   // the same collapsed text: no event
+        CHECK(detailAfter("int f(int a) {\n" + body + "}\n").carry != Carry::resigned);
+        CHECK(detailAfter(fn("int f( int a )", body)).carry == Carry::resigned);
+
+        // The innermost block of a line; blocks in file order, all() in path order; a name matches whole or local.
+        BlockIndex py;
+        const auto policy = parseIdentityPolicy(R"({"python": {"kinds": ["class", "function"]}})");
+        CHECK(policy && py.setIdentityPolicy(*policy).has_value());
+        py.update("z.py", "def late():\n    return 1\n");
+        py.update("m.py", "class C:\n    def m(self):\n        return 1\n\ndef after():\n    return 2\n");
+        CHECK(py.at("m.py", 3) != nullptr && py.at("m.py", 3)->name == "C.m");
+        CHECK(py.at("m.py", 1) != nullptr && py.at("m.py", 1)->name == "C");
+        CHECK(py.at("m.py", 4) == nullptr || py.at("m.py", 4)->name == "C");
+        std::vector<std::string> order;
+        for (const Block* b : py.all()) order.emplace_back(b->name);
+        CHECK((order == std::vector<std::string>{"C", "C.m", "after", "late"}));
+        CHECK_EQ(py.named("C.m").size(), std::size_t{1});
+        CHECK(py.named("m") == py.named("C.m"));
+        CHECK(py.named("C.").empty());
+
+        // A source that cannot supply the old text: nothing is kept of it, no literals, and neither renamed nor merged.
+        History none;
+        BlockIndex blind;
+        blind.setTextSource(&none);
+        blind.update("a.cpp", fn("int f()", "    say(\"hello\");\n    alpha(beta);\n"));
+        const std::string unread = idIn(blind, "a.cpp");
+        for (const auto& literals : blind.literals("a.cpp")) CHECK(literals.empty());
+        blind.update("a.cpp", fn("int h()", "    say(\"hello\");\n    alpha(beta);\n"));
+        CHECK(idIn(blind, "a.cpp") != unread);
+        CHECK(blind.resolve(unread) == nullptr);
+    }
+
     // R-ID-13.
     // Across files a name and signature are not enough: the body must be alike, so an unrelated `main` does not take a deleted one's id (and its items).
     {

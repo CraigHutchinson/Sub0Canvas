@@ -28,7 +28,7 @@ by their content. Rules are marked `[built: T]` (code and a test), `[built, no t
 * **S3** `sub0canvas snapshot` and the history replay give `kStartRevision` for what is there where they start (a window that cuts the path's history, or a commit with no parent) and each other commit's id. One revision read on its own gives `kStartRevision`. With no birth revision at all, the turn number stands in. [built: T6; the single revision: built, no test]
 * **S50** Two such replays give a block the same id when both replay the commit that adds it, or both start after it was added and its file path and signature did not change between the two starts. Otherwise its ids may differ (plan P1). A block not yet committed gets another id once committed. [built: T6; the path, signature and uncommitted cases: built, no test]
 * **S4** Identical declarations born together get different ids. [built: T2]
-* **S5** An id, live or retired, is never given to another block. [built, no test]
+* **S5** An id, live or retired, is never given to another block. [built: T2]
 
 ## 3. Carrying an id through an edit
 
@@ -41,10 +41,10 @@ A block of the new text takes, in this order:
 | rule | takes the id of | recorded as | mark |
 |---|---|---|---|
 | **S7** | an old block of the file with the same name and signature | `kept`, detail `edited`, only when its text changed | [built: T1] |
-| **S8** | the old block of the same name, when that name is on one unmatched block on each side | `resigned`, detail the old signature | [built: T1; detail: built, no test] |
-| **S9** | the old block of the file with the most similar body, 0.5 or more; the best pairs first | `renamed`, detail the old name | [built: T1, T2; detail: built, no test] |
+| **S8** | the old block of the same name, when that name is on one unmatched block on each side | `resigned`, detail the old signature | [built: T1, T2] |
+| **S9** | the old block of the file with the most similar body, 0.5 or more; the best pairs first | `renamed`, detail the old name | [built: T1, T2] |
 | **S10** | a retired id with the same signature and name (this file's held ids first): from its own file with any body, from another only with a body 0.5 or more similar, or the same few tokens, never an empty or unread body; else a body 0.8 or more similar. An unplaced id comes back only in its own file, one held by a setting never by similarity alone (moved to another file, it also needs the body it was held with), and a change of reader or setting looks only in the same file | `revived`, detail the file it left | [built: T1, T2; the restrictions: built, no test] |
-| **S11** | none: a new id | `added` | [new id: T1; the event: built, no test] |
+| **S11** | none: a new id | `added` | [built: T1, T2] |
 
 An old block no new block took is:
 
@@ -57,9 +57,9 @@ An old block no new block took is:
 
 ### What is compared
 
-* **S18** Similarity is the shared share of two sets of tokens: identifiers and numbers (`.` joins them) outside string and character literals, from below the signature line (a one-line block: the whole line). `//` ends a line; no other comment form is recognised, and a `'` opens a literal even in a comment or a digit separator. [built, no test]
-* **S19** A body of fewer than 3 tokens is never compared. [built, no test]
-* **S20** A signature is the declaration line with runs of space collapsed and a trailing `{` removed. A line break in place of a space is not an edit; other changes of spacing are, and splitting the declaration line changes the signature. [built, no test]
+* **S18** Similarity is the shared share of two sets of tokens: identifiers and numbers (`.` joins them) outside string and character literals, from below the signature line (a one-line block: the whole line). `//` ends a line; no other comment form is recognised, and a `'` opens a literal even in a comment or a digit separator. [built: T2]
+* **S19** A body of fewer than 3 tokens is never compared. [built: T2]
+* **S20** A signature is the declaration line with runs of space collapsed and a trailing `{` removed. A line break in place of a space is not an edit; other changes of spacing are, and splitting the declaration line changes the signature. [built: T2]
 
 ## 4. A change of reader or of setting
 
@@ -74,21 +74,21 @@ An old block no new block took is:
 
 * **S27** `resolve(id)` is the live block, following merges; nothing for an orphan or an unplaced id. [built: T1, T2]
 * **S28** `unplaced(id)` says the id is held, so its items belong by path and line. [built: T2]
-* **S29** `at(path, line)` is the smallest live block holding the line, or nothing. [a line in a block: T1; the innermost: built, no test]
-* **S30** `blocks(path)` is in file order; `all()` is in path order. [built, no test]
-* **S31** `named(name)` matches a block's qualified or local name exactly. [built, no test]
+* **S29** `at(path, line)` is the smallest live block holding the line, or nothing. [built: T1, T2]
+* **S30** `blocks(path)` is in file order; `all()` is in path order. [built: T2]
+* **S31** `named(name)` matches a block's qualified or local name exactly. [built: T2]
 * **S32** `events()` is every event in order. `blockHistory(index, id)` adds the events of ids merged into it. [built: T1]
-* **S33** `literals(path)` is the string literals of each live block, read from the text; empty when the text cannot be had. [the literals: T2; the empty case: built, no test]
+* **S33** `literals(path)` is the string literals of each live block, read from the text; empty when the text cannot be had. [built: T2]
 
 * **S51** The history's anchor resolver finds a stored anchor whose block id the replay never gave from its revision and line. The published-snapshot resolver does not; it falls back to the quote. [built: T7]
 
 ## 6. Text the index reads back
 
-* **S34** With no `TextSource` the index keeps each path's current text. With one it keeps none and asks by path and its own 64-bit text id (`BlockIndex::textId`, not a git blob id), the same on every machine. [reading back: T2; keeping none: built, no test]
+* **S34** With no `TextSource` the index keeps each path's current text. With one it keeps none and asks by path and its own 64-bit text id (`BlockIndex::textId`, not a git blob id), the same on every machine. [built: T2]
 * **S35** Both give the same decisions. [built: T2]
-* **S36** A text the source cannot supply is never an error: the blocks that needed it are not renamed or merged. [no error: T2; neither renamed nor merged: built, no test]
-* **S37** Set the source before the first update. It is not owned and must outlive the index and its copies. [built, no test]
-* **S38** A copy is independent of its original. The two share a string pool: do not update them on different threads at once. [independence built: T2; threading: built, no test]
+* **S36** A text the source cannot supply is never an error: the blocks that needed it are not renamed or merged. [built: T2]
+* **S37** Set the source before the first update. It is not owned and must outlive the index and its copies. [a duty of the caller, which nothing checks]
+* **S38** A copy is independent of its original. The two share a string pool: do not update them on different threads at once. [independence built: T2; the threads are a duty of the caller]
 
 ## 7. In a snapshot
 
@@ -97,7 +97,7 @@ An old block no new block took is:
 
 * **S39** `events` holds those since the snapshot before, starting at `eventsFrom`. [built: T1]
 * **S40** An event of a block present in both revisions may carry `hunks`, and the turn `diffHunks` (section 8). [built: T4]
-* **S41** A retired record is dropped only when its id comes back. [built, no test]
+* **S41** A retired record is dropped only when its id comes back. [built: T2]
 
 ## 8. Changed lines of a block
 
@@ -117,7 +117,7 @@ Held here until their blocks are captured: `contentId` belongs to the foundation
 * **S46** `contentId(text)` is git's blob id of those bytes. [built: T1]
 * **S47** `BodyStore::put` keeps a body once and returns its content id; `get` returns it byte for byte. [built: T5]
 * **S48** `get` returns nothing for a body not held or a string that is not a content id, and a file store also for a body that no longer has its id. [built: T5]
-* **S49** Nothing removes a body. [built, no test]
+* **S49** Nothing removes a body. [built: no call does]
 
 ## 10. Limits
 
