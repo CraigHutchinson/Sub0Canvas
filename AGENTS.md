@@ -90,7 +90,9 @@ cmake -P tools/area_gate.cmake   # the area gate for what changed since origin/m
 npm test                  # the viewer alone
 ```
 
-On Windows the toolchain is MinGW-w64 UCRT (WinLibs GCC) with Ninja. Dependencies come through CPM into one global cache outside every
+On Windows the toolchain is MSYS2 UCRT64 GCC (`C:/msys64/ucrt64/bin`) with Ninja. Put that directory first on PATH: the compiler's back end loads its DLLs from it, and without it the build stops at `sub0canvas_toolchain_check` (cmake/toolchain_gate.cmake), which names the directory. libgit2 is an option of this build (`-DSUB0CANVAS_USE_LIBGIT2=ON`), not a separate tree; the `libgit2` preset is for the benchmark's second backend only.
+
+Dependencies come through CPM into one global cache outside every
 repository (`CPM_SOURCE_CACHE=%USERPROFILE%\.cache\cpm`, a user-level variable; never a cache under `out/`, which a clean build or a new worktree
 loses), and consumers on this machine build against the local checkout: `CPM_Sub0Canvas_SOURCE` and the other `CPM_<Name>_SOURCE` overrides are
 user-level variables, so local sources are the default unless the fetched ref is wanted on purpose. Activate the pre-push gate once per clone: `git config core.hooksPath .githooks`,

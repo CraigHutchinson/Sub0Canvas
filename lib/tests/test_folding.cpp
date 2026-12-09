@@ -304,6 +304,16 @@ int main(int argc, char** argv)
         CHECK(!opened.contains("      ? R1"));
         CHECK(!opened.contains("      ! R2"));
     }
+    {   // names-lists-qualified-members-not-includes: a namespace is listed through its members, and an include is not a named thing.
+        const std::string text = "// License\n#include <array>\nnamespace sub0canvas {\nnamespace {\nint helper() { return 1; }\n}\n"
+                                 "int lineStartsOf(int a)\n{\n    return a;\n}\nint offsetOf(int b)\n{\n    return b;\n}\n}\n";
+        const MemorySource::Files texts{{"src/anchor.cpp", text}};
+        const MemorySource source(texts, "revision-a");
+        const auto view = foldView(source, {{"revision-a", "src/anchor.cpp"}}, {FoldLevel::names, {}}).front().view;
+        const auto label = view.folds.empty() ? std::string{} : view.folds.front().label;
+        CHECK(label.find("sub0canvas::lineStartsOf") != std::string::npos && label.find("sub0canvas::offsetOf") != std::string::npos);
+        CHECK(label.find("#includes") == std::string::npos && label.find(": sub0canvas,") == std::string::npos);
+    }
     {   // R-FOLD-13, R-FOLD-17, R-FOLD-27: the planner keeps source and fold rows distinct.
         const std::string text = "int preface;\n// #region core\nint inner() {}\n// #endregion\nint after;\n";
         const MemorySource::Files texts{{"src/main.cpp", text}};

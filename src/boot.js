@@ -53,6 +53,55 @@ function openRepository(repo) {
   };
 }
 
+// The header's repository picker lists the names the local server registered (`/repos`, names only). It stays hidden when no server answers,
+// as on a page opened from disk. Opening a repository is a new address, so the viewer's own route state starts clean.
+function repositoryPicker() {
+  const box = document.getElementById('repo-open');
+  const select = document.getElementById('repo-pick');
+  const rev = document.getElementById('repo-rev');
+  // A 401 is a page opened without the server's link: the picker says so, rather than hiding.
+  window.S0Session.fetch('/repos')
+    .then((response) => {
+      if (response.status === 401) throw Object.assign(new Error('unauthorized'), { unauthorized: true });
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      return response.json();
+    })
+    .then(({ repos }) => {
+      const current = canvasParams.get('repo');
+      select.replaceChildren(...repos.map((name) => new Option(name, name)));
+      select.value = current && repos.includes(current) ? current : repos.includes('self') ? 'self' : repos[0] ?? '';
+      rev.value = canvasParams.get('rev') || 'HEAD';
+      document.getElementById('repo-backend').value = canvasParams.get('backend') === 'libgit2' ? 'libgit2' : 'cli';
+      box.hidden = repos.length === 0;
+    })
+    .catch((error) => {
+      box.hidden = true;
+      if (!error.unauthorized) return;
+      const note = document.getElementById('repo-note');
+      note.textContent = 'To list repositories, open the link the server printed at start (it carries the token).';
+      note.hidden = false;
+    });
+  document.getElementById('repo-go').addEventListener('click', () => {
+    const params = new URLSearchParams({ repo: select.value, rev: rev.value.trim() || 'HEAD' });
+    params.set('backend', document.getElementById('repo-backend').value);
+    window.location.href = window.location.pathname + '?' + params;
+  });
+  // The link goes to the clipboard only: the page does not show the token. Anyone holding it can read through this server until it restarts.
+  document.getElementById('repo-link').addEventListener('click', async () => {
+    const params = new URLSearchParams({ repo: select.value, rev: rev.value.trim() || 'HEAD', backend: document.getElementById('repo-backend').value });
+    const url = `${window.location.origin}/index.html?${params}#token=${window.S0Session.token()}`;
+    const note = document.getElementById('repo-note');
+    note.hidden = false;
+    try {
+      await navigator.clipboard.writeText(url);
+      note.textContent = 'Copied. Paste it into an external browser on this machine. It carries the token: keep it private, and copy a new link after the server restarts.';
+    } catch (error) {
+      note.textContent = 'Could not copy the link: ' + error.message;
+    }
+  });
+}
+repositoryPicker();
+
 if (canvasParams.has('repo')) {
   openRepository(canvasParams.get('repo'));
 } else if (!eventMode && !canvasParams.has('bundle') && canvasParams.get('extension') === 'fixture') {

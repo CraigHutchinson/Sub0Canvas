@@ -16,6 +16,17 @@
       <input id="pick-files" data-canvas-part="pick-files" type="file" multiple hidden></label>
     <button class="btn" id="load-demo" data-canvas-part="load-demo" type="button">Demo</button>
   </div>
+  <div class="repo" id="repo-open" hidden>
+    <select id="repo-pick" aria-label="Repository"></select>
+    <input id="repo-rev" aria-label="Revision" size="10" value="HEAD">
+    <select id="repo-backend" aria-label="Git backend" title="Git backend">
+      <option value="cli">Git CLI</option>
+      <option value="libgit2">libgit2</option>
+    </select>
+    <button class="btn" id="repo-go" type="button" title="Open this repository at this revision">Open repository</button>
+    <button class="btn" id="repo-link" type="button" title="Copy a link to this repository for an external browser on this machine (it carries the token)">Copy link</button>
+  </div>
+  <p id="repo-note" class="muted repo-note" hidden></p>
   <select id="doc-select" data-canvas-part="doc-select" aria-label="Attempt" hidden></select>
   <div data-canvas-part="provider" hidden></div>
   <div class="activity" data-canvas-part="activity" hidden></div>

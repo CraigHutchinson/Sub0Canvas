@@ -564,11 +564,15 @@ std::optional<std::pair<int, int>> sourceRange(std::string_view address)
     return std::pair(first, last);
 }
 
-/// The names a fold lists. A control block names no scope, so what it holds is listed in its place.
+/// The names a fold lists. A control block or namespace names no scope a reader can call by one name, so what it holds is listed in its place. Leading
+/// boilerplate (includes, imports, license headers) is not a named thing, so it is never listed. A member is listed by its qualified name, so the
+/// namespace it sits in shows.
 void labelNames(const std::vector<OutlineNode>& nodes, std::vector<std::string_view>& names)
 {
     for (const auto& node : nodes) {
-        if (node.kind == "control") labelNames(node.children, names);
+        if (node.kind == "control" || node.kind == "namespace") labelNames(node.children, names);
+        else if (node.kind == "boilerplate") continue;
+        else if (!node.qualifiedName.empty()) names.push_back(node.qualifiedName);
         else if (!node.name.empty()) names.push_back(node.name);
     }
 }

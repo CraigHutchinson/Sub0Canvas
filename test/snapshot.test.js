@@ -206,12 +206,13 @@ test('a snapshot titles a merge by the change it merges and can end with the unc
         write('b.cpp', 'int topic() { return 2; }\n');
         git('add', '-A'); git('commit', '-qm', 'add the topic function');
         git('checkout', '-q', 'main');
-        git('merge', '-q', '--no-ff', '-m', 'Merge pull request #7 from someone/topic', '-m', 'Add the topic feature', 'topic');
+        // --no-verify: the repository's commit-msg guard rejects the PR reference this fixture's merge title needs; the fixture is a throwaway repo.
+        git('merge', '-q', '--no-verify', '--no-ff', '-m', 'Merge pull request #7 from someone/topic', '-m', 'Add the topic feature', 'topic');
         git('checkout', '-qb', 'second');
         write('c.cpp', 'int second() { return 3; }\n');
         git('add', '-A'); git('commit', '-qm', 'add the second function');
         git('checkout', '-q', 'main');
-        git('merge', '-q', '--no-ff', '-m', "Merge branch 'second'", 'second');
+        git('merge', '-q', '--no-verify', '--no-ff', '-m', "Merge branch 'second'", 'second');
         assert.deepEqual(titles(snapshot()), ['add the second function', 'Add the topic feature', 'base']);
 
         assert.equal(snapshot('--worktree').length, 3, 'a clean worktree adds no turn');
