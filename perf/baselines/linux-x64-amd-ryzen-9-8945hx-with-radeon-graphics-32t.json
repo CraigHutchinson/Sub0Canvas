@@ -262,8 +262,8 @@
       "rounds": 5
     },
     "git worktree status of the tree, WorktreeTip cli": {
-      "median_ns": 3250367.378,
-      "cv": 0.0017,
+      "median_ns": 3803445.072,
+      "cv": 0.0113,
       "rounds": 5
     },
     "history at() of revision 125 from a checkpoint, 2e4 lines": {
@@ -677,6 +677,18 @@
       "commit": "f9270a941834f434fdd413570e971f4b3c403430",
       "reason": "After the edit-path, SEARCH, stream-guard and replay rounds (2026-12-09). Faster: applyReply by SEARCH 35%, stream guard 56%, revive scan 1e3 11%. New rows: git edit a file, 100 files by id; the stream guard's reference is now a cycle count. The one flagged ratio, applyReply 1 op beside 1000 files, is its reference copy reading 9.7% faster; the row moved 0.5%.",
       "benchmarks": "all (re-recorded)"
+    },
+    {
+      "date": "2026-12-09",
+      "commit": "f0dff9cb1d87bd31fce87a4ec509beb954cc0857",
+      "reason": "The git rows: ctest gives every run the Windows line-ending git configuration (e21970a, after the baseline was recorded), which makes git and its hand-written references slower by 17 to 44 percent; a direct run without it matched the old values. The warm fold view: +18 percent from the comment check of every declaration (S73), measured against the commit before it and linear; kept as an optimisation row in BACKLOG.md.",
+      "benchmarks": {
+        "git worktree status of the tree, WorktreeTip cli": {
+          "from_ns": 3250367.378,
+          "to_ns": 3803445.072,
+          "change": 0.1702
+        }
+      }
     }
   ]
 }
