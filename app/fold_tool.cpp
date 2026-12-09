@@ -427,6 +427,92 @@ void writeDocument(json::Writer& out, const PlannedDocument& document, FoldTextO
     out.endObject();
 }
 
+constexpr std::size_t kMaxProjectDocuments = 512;
+
+/// A project fold over the documents the request carries: `root` anchors it (a folder ends in `/`), `level` is the root's level and each request sets a
+/// folder (`src/core/`) or a target in a file (`src/a.cpp#Parser::term`). No file is read: the documents are the tree.
+std::expected<std::string, std::string> projectJson(const simdjson::dom::object& input, FoldTextOptions textOptions)
+{
+    std::string_view root, level;
+    if (input["root"].get_string().get(root) || root.size() > 1024) return std::unexpected("Expected a root path within the folding limits");
+    FoldSpec spec;
+    spec.textOptions = textOptions;
+    spec.level = FoldLevel::names;
+    if (const auto field = input["level"]; field.error() != simdjson::NO_SUCH_FIELD) {
+        const auto parsed = field.get_string().get(level) ? std::nullopt : parseFoldLevel(level);
+        if (!parsed) return std::unexpected("Unknown fold level");
+        spec.level = *parsed;
+    }
+    if (const auto field = input["budget"]; field.error() != simdjson::NO_SUCH_FIELD) {
+        std::uint64_t bytes = 0;
+        if (field.get_uint64().get(bytes) || bytes > 1024 * 1024) return std::unexpected("Invalid view budget");
+        spec.workspaceBudget = static_cast<std::size_t>(bytes);
+    }
+    MemorySource::Files files;
+    simdjson::dom::array documents;
+    if (input["documents"].get_array().get(documents) || documents.size() > kMaxProjectDocuments)
+        return std::unexpected("Expected at most 512 documents with a root");
+    for (const auto entry : documents) {
+        std::string_view path, text;
+        if (entry["path"].get_string().get(path) || path.empty() || path.size() > 1024 || entry["text"].get_string().get(text) ||
+            !files.emplace(std::string(path), std::string(text)).second)
+            return std::unexpected("Expected distinct documents with a path and text");
+    }
+    const std::string revision = kWorktreeRevision;
+    if (const auto requests = input["requests"]; requests.error() != simdjson::NO_SUCH_FIELD) {
+        simdjson::dom::array actions;
+        if (requests.get_array().get(actions) || actions.size() > 64) return std::unexpected("Expected at most 64 folding actions");
+        for (const auto action : actions) {
+            std::string_view target, name, apply;
+            const auto reveal = action["reveal"];
+            if (reveal.error() != simdjson::NO_SUCH_FIELD) {
+                if (reveal.get_string().get(target) || target.size() > 1024 || target.find('#') == target.npos)
+                    return std::unexpected("Expected a reveal of path#first-last");
+                const auto split = target.find('#');
+                spec.requests.push_back({std::string(target.substr(0, split)), std::string(target.substr(split + 1)), FoldRequestKind::revealRange, {}, revision});
+                continue;
+            }
+            if (action["target"].get_string().get(target) || target.empty() || target.size() > 1024 || action["fold"].get_string().get(name))
+                return std::unexpected("Expected a fold action with target and level");
+            const auto parsed = parseFoldLevel(name);
+            if (!parsed) return std::unexpected("Unknown fold level");
+            const auto split = target.find('#');
+            if (target.back() == '/' || split == target.npos) {
+                FoldRequest request{std::string(target), std::string(target), FoldRequestKind::summary, *parsed, revision};
+                request.apply = FoldApply::target;
+                if (const auto field = action["apply"]; field.error() != simdjson::NO_SUCH_FIELD) {
+                    if (field.get_string().get(apply)) return std::unexpected("Unknown fold scope");
+                    if (apply == "children") request.apply = FoldApply::children;
+                    else if (apply == "subtree") request.apply = FoldApply::subtree;
+                    else if (apply != "target") return std::unexpected("Unknown fold scope");
+                }
+                spec.requests.push_back(std::move(request));
+            } else {
+                spec.requests.push_back(foldSetting({revision, std::string(target.substr(0, split))}, target, *parsed));
+            }
+        }
+    }
+
+    const MemorySource source(files);
+    const auto result = foldProject(source, revision, root, spec);
+    json::Writer out;
+    out.beginObject().kv("root", root).kv("files", static_cast<std::int64_t>(result.files)).kv("read", static_cast<std::int64_t>(result.read))
+        .kv("rendered", renderFoldView(result.view, textOptions)).key("rows").beginArray();
+    for (std::size_t i = 0; i < result.view.rows.size(); ++i) {
+        const auto& row = result.view.rows[i];
+        out.beginObject().kv("path", result.rowPath[i]);
+        if (row.kind == FoldRowKind::source) out.kv("kind", "source").kv("line", row.number).kv("text", row.text);
+        else if (row.kind == FoldRowKind::fold) {
+            const auto& fold = result.view.folds[row.foldIndex];
+            out.kv("kind", "fold").kv("first", fold.first).kv("last", fold.last).kv("target", fold.target).kv("text", fold.label)
+                .kv("level", kLevels[static_cast<std::size_t>(fold.level)]);
+        } else out.kv("kind", row.kind == FoldRowKind::tree ? "tree" : "notice").kv("text", row.text);
+        out.endObject();
+    }
+    out.endArray().endObject();
+    return out.take();
+}
+
 }  // namespace
 
 std::expected<std::string, std::string> foldToolJson(std::string_view request)
@@ -439,6 +525,7 @@ std::expected<std::string, std::string> foldToolJson(std::string_view request)
 
     const auto options = textOptionsOf(input);
     if (!options) return std::unexpected(options.error());
+    if (input["root"].error() != simdjson::NO_SUCH_FIELD) return projectJson(input, *options);
     json::Writer out;
     const auto documents = input["documents"];
     if (documents.error() == simdjson::NO_SUCH_FIELD) {

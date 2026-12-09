@@ -41,7 +41,9 @@ already in the findings table above (graph pixel bound, item identity name, `det
 | A budget for outlining, then caching and reading in pieces | [block discovery](clean/block-discovery/plan.md) P8, P9 | a stated budget |
 | Item numbers: check them or state the duty | [layer item](clean/layer-item/plan.md) P10 | **owner decision** |
 | Offer removing a refused source at once; bound what the page keeps | [provider seam](clean/provider-seam/plan.md) P1, P2 | a consumer that needs removal; a stated limit |
+| A root on the source's fold call: list a folder, read only the files shown | [provider seam](clean/provider-seam/plan.md) P6 | the library's root fold (built); the viewer's Canvas-mode root |
 | Report a lost edit as unknown | [provider seam](clean/provider-seam/plan.md) P5 | what the server can say of a request made in another session |
+| A view root: the project, a folder or a file anchors a view definition | [views](clean/views-and-extensions/plan.md) P11 | the library's root fold (built) |
 | Manifest validity across versions; the contract's home | [views](clean/views-and-extensions/plan.md) P10, P8 | **owner decision**; Fabric W7 |
 | Names by block, region languages, standard paths for data and Markdown; more languages and a grammar's own injections | [block discovery](clean/block-discovery/plan.md) P5, P7, P10; P6, P11 | a naming and a snapshot-format decision; a use for the language |
 | Take the store's bookkeeping out of the public item; check the projections' member lists | [layer item](clean/layer-item/plan.md) P5, P7 | P7 follows the item name decision |
@@ -86,7 +88,7 @@ exact lookup path and defer it until similarity results show where it would help
   runs or per-region level choice. The fold engine has no folder, file or run target and no root on a request, so nothing can anchor a folded canvas at the
   project, a folder or a file. The root ([FOLDING.md](FOLDING.md) 11.2a) makes any of the three the anchor, with per-region levels. The owner's example: an
   agent working on one module asks for the whole project with several core modules unfolded to declarations (no function bodies) and everything else folded
-  to names, any file unfoldable. Order: (1) the library slice (folder, file and run targets, path-qualified addresses, tree order, the root on
+  to names, any file unfoldable. Order: (1) the library slice, **built** (folder, file and run targets, path-qualified addresses, tree order, the root on
   `sub0canvas fold --request`; 11.2 to 11.5); (2) **next:** the viewer's Canvas-mode root, the same request behind the Canvas presentation, retiring the
   `foldedProject` stand-in and its 64 file and 700 KiB caps; (3) summaries (11.7) and the picker's tree-distance key (11.6).
   **Workspace composition:** the headless check proves pinned mounts and CPM dependency links. Use its rows to build one structured selection for flat
