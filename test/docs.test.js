@@ -56,3 +56,25 @@ test('each captured block is whole, numbers its rules once and cites plan items 
     }
     assert.deepEqual(faults, []);
 });
+
+test('each captured block file is within its size budget', () => {
+    const clean = path.join(root, 'docs', 'clean');
+    const budgets = { 'spec.md': 200, 'consumer.md': 120 };
+    // Over budget when the budgets were set (2026-12-09, #113 P2-B1): a listed file is allowed the count recorded here and no more, so the
+    // exception is visible and cannot grow; it leaves the list when the file is split. A file not listed here is held to the budget itself.
+    const exceptions = { 'block-discovery/spec.md': 213, 'block-discovery/consumer.md': 121 };
+    const faults = [];
+    for (const entry of fs.readdirSync(clean, { withFileTypes: true }).filter((e) => e.isDirectory())) {
+        for (const [name, budget] of Object.entries(budgets)) {
+            const file = path.join(clean, entry.name, name);
+            if (!fs.existsSync(file)) continue;
+            const text = read(file);
+            const lines = text === '' ? 0 : text.split('\n').length - (text.endsWith('\n') ? 1 : 0);
+            const key = `${entry.name}/${name}`;
+            if (lines > (exceptions[key] ?? budget)) faults.push(exceptions[key] === undefined
+                ? `${entry.name}: ${name} is ${lines} lines, over its ${budget}-line budget`
+                : `${entry.name}: ${name} is ${lines} lines, over the ${exceptions[key]} lines its size exception allows`);
+        }
+    }
+    assert.deepEqual(faults, []);
+});
