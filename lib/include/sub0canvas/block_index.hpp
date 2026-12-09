@@ -162,6 +162,13 @@ void countCoverage(Coverage& coverage, std::string_view path, const OutlinerInfo
 /// The rows as a JSON array of `{language, extension?, provider, support, files}`.
 [[nodiscard]] std::string coverageJson(const Coverage& coverage);
 
+/// One file of a change given to `BlockIndex::update`.
+struct FileUpdate
+{
+    std::string path;                       ///< the file's path in the document
+    std::optional<std::string_view> text;   ///< its new text, which must outlive the call; nullopt for a file the change removes or renames away
+};
+
 /// Every block of a document, with identities that survive edits. Feed it each file's new text after any change (`update` is cheap when the text is the
 /// same); ask it where an id is now, or which block holds a line.
 ///
@@ -169,13 +176,6 @@ void countCoverage(Coverage& coverage, std::string_view path, const OutlinerInfo
 /// needs text (a similarity test against an old block, a merge, a literal) reads it back through the `TextSource` (or, with no source, the index's own retained
 /// copy of each path's current text). Ids are deterministic birth ids; lookups by id are O(1); a revive probe consults indexes, never every retired block.
 /// An index and its copies share one string pool, so they must not be updated from different threads at the same time.
-/// One file of a change: its new text, or nullopt for a file the change removes (or renames away).
-struct FileUpdate
-{
-    std::string path;
-    std::optional<std::string_view> text;
-};
-
 class BlockIndex
 {
 public:

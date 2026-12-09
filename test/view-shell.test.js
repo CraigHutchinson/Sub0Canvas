@@ -1981,3 +1981,14 @@ test('the host sets how long the page waits before it asks again, and 0 stops it
         viewer.destroy();
     }
 });
+
+test('a first read that keeps failing is tried less and less often', async () => {
+    const browser = loadViewer();
+    const waits = [];
+    browser.setTimeout = (run, ms) => waits.push(ms);
+    const { host } = makeHost(browser);
+    const viewer = browser.S0CanvasViewer.mount(host, { provider: { manifest: async () => ({}), document: async () => [] } });
+    for (let read = 0; read < 7; read++) await viewer.refreshProvider();
+    assert.deepEqual(waits.slice(-7), [1000, 2000, 4000, 8000, 16000, 30000, 30000]);
+    viewer.destroy();
+});

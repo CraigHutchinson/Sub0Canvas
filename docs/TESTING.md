@@ -63,7 +63,8 @@ python ../CraigHutchinson.github/tools/ci/local_ci.py --level quick   # the decl
 ```
 
 The test presets run git with [test/ctest.gitconfig](../test/ctest.gitconfig) as the global configuration, not your own: it carries Git for Windows' line-ending
-default, so a test that expects a checkout to hold the bytes it committed fails on every platform. A test's own repository sets what it needs.
+default, so a test that expects a checkout to hold the bytes it committed fails on every platform. A test's own repository sets what it needs. This covers
+runs through a test preset and the git command line only: not `npm test`, `ctest --test-dir`, or the libgit2 backend.
 
 ### Area gates
 

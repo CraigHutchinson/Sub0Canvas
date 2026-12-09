@@ -105,7 +105,7 @@ An old block no new block took is:
 
 * **S42** A span is `[oldStart, oldLen, newStart, newLen]`, with line 1 the block's first line at that revision. A length of 0 is an insertion or deletion after the start line. [built: T4]
 * **S43** Only a block present at both revisions takes spans; a hunk crossing two blocks is clipped to each and counted once. [built: T4]
-* **S44** `total` is the hunks of the diff and `outside` those in no block. A snapshot gives a block spans only when the turn has an event for it, so the hunks of a spacing-only edit count as outside. [built: T4, T6]
+* **S44** `total` is the hunks of the diff and `outside` those in no block. A snapshot gives a block spans only when the turn has an event for it; hunks only in blocks with none (a spacing-only edit) are counted as `unshown`, which is written when it is not 0. [built: T4, T6]
 * **S45** A path git quotes in its patch header (a tab, a quote, a backslash or a control byte in it) is read back, so it has its spans. [built: T4]
 
 * **S52** The viewer's block history reads an event's spans as `hunks` and `edit`: `rewrite` when a span covers the whole block, `partial` otherwise, nothing where not measured. [built: T6]

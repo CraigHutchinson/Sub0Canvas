@@ -38,6 +38,14 @@ namespace sub0canvas {
 class Store;    // store.hpp: only a pointer is held here, so this header does not include it
 struct Query;
 
+/// A turn's diff hunks, counted (`HunkMapping`): all of them, those outside every block, and those only in blocks that show none.
+struct HunkCounts
+{
+    std::size_t total = 0;
+    std::size_t outside = 0;
+    std::size_t unshown = 0;
+};
+
 /// Everything a snapshot is made of, by field name, so that a new field never breaks a caller (docs/MOCK_SQUAD.md section 6, question 3). The defaults write
 /// the minimum: texts by content id, every event from `eventsFrom`, and no `layerMeta` unless the caller gives one (`issuesLayerMeta()` for the issues layer).
 struct SnapshotSpec
@@ -55,7 +63,7 @@ struct SnapshotSpec
                                                                     ///< also carries the store snapshot with authorship, for existing consumers
     const Query* storeQuery = nullptr;                              ///< with `store`: what the snapshot selects (A11, a private item stays out by default); null: the default query
     std::map<std::string, std::vector<HunkSpan>> blockHunks;        ///< the changed lines of each block, by block id, written on that block's events of `turn` as `hunks`
-    std::optional<std::pair<std::size_t, std::size_t>> hunkCounts;  ///< this turn's diff hunks (total, outside every carried block), written as the turn's `diffHunks`; nullopt: not measured
+    std::optional<HunkCounts> hunkCounts;                           ///< this turn's diff hunks, written as the turn's `diffHunks`; nullopt: not measured
     std::set<std::string>* textsCarried = nullptr;                  ///< the content ids earlier snapshots of this document carried, updated with this one's: a text is written once
                                                                     ///< per document (null: this snapshot carries every text it refers to, so it stands alone)
 };

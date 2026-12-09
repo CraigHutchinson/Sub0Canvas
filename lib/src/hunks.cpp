@@ -123,26 +123,30 @@ std::map<std::string, std::vector<DiffHunk>> parseHunks(std::string_view patch)
     return out;
 }
 
-HunkMapping mapHunks(const std::vector<DiffHunk>& hunks, const std::vector<BlockSpan>& before, const std::vector<BlockSpan>& after)
+HunkMapping mapHunks(const std::vector<DiffHunk>& hunks, const std::vector<BlockSpan>& before, const std::vector<BlockSpan>& after,
+                     const std::set<std::string>* reported)
 {
     HunkMapping out;
     out.total = hunks.size();
     std::unordered_map<std::string_view, const BlockSpan*> old;
     for (const BlockSpan& b : before) old.emplace(b.id, &b);
     for (const DiffHunk& h : hunks) {
-        bool placed = false;
+        bool placed = false, shown = false;
         for (const BlockSpan& now : after) {
             const auto was = old.find(now.id);
             if (was == old.end()) continue;
             const BlockSpan& then = *was->second;
             const auto o = clip(h.oldStart, h.oldLen, then), n = clip(h.newStart, h.newLen, now);
             if (!o && !n) continue;
+            placed = true;
+            if (reported != nullptr && !reported->contains(now.id)) continue;
             // A side that does not touch the block inside it still reports where the change sits, as a zero-length point.
             const HunkSpan span{o ? o->start : relativePoint(h.oldStart, then), o ? o->len : 0, n ? n->start : relativePoint(h.newStart, now), n ? n->len : 0};
             out.byBlock[now.id].push_back(span);
-            placed = true;
+            shown = true;
         }
         if (!placed) ++out.outside;
+        else if (!shown) ++out.unshown;
     }
     return out;
 }

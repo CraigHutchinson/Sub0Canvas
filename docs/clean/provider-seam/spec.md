@@ -45,7 +45,7 @@ An object of async functions. `manifest` and `document` are required; `changes`,
 * **S10** `layerCut` is `null` or `{document, sequence, version, layers}`, each layer a list of items with a string `id` and a list of `anchors`. It is shown only while the document it names is at that sequence. [built: T1]
 * **S11** `extensions` replaces what the source contributes ([views and extensions](../views-and-extensions/spec.md)). A manifest read again that names none removes them. [built: T1, T3]
 * **S12** A refusal (`code` `not-found` or `forbidden`, or status 401, 403 or 404), a refused pin (`field: "pin"`) or a snapshot that is `gone` (`field: "sequence"`) drops the reader's documents, feeds and layers, and the next refresh reads the manifest. A source already on the page stays there, marked as no longer readable (a notice, and `data-stale` on the `app` part), until it is read again or replaced; a refused pin takes its cut off the page. A lost connection marks nothing. [built: T1, T3]
-* **S13** The page asks again 1,000 ms after a refresh when the provider has `changes` or `live`; the host sets the time, and 0 stops it. [built: T3]
+* **S13** The page asks again 1,000 ms after a refresh when the provider has `changes` or `live`; the host sets the time, and 0 stops it. A source with neither, from which nothing has been shown, is asked again after a failure that is not a refusal, the wait doubling from that time to 30 s. [built: T3]
 
 ## 3. Feeds and transcripts
 

@@ -644,6 +644,7 @@ function mountCanvasViewer(host, options = {}) {
     let providerTimer;
     let providerPending;
     let providerEverOpened = false;
+    let providerFailures = 0;   // reads in a row that failed, for a source nothing polls
     let savedTranscript;
     let transcriptNeedsProbe = false;
 
@@ -752,6 +753,7 @@ function mountCanvasViewer(host, options = {}) {
         if (readerPin) {   // only the cut was read: join the source again
             disconnectProvider();
             providerEverOpened = false;
+            providerFailures = 0;
             Object.assign(state, documentView(), { docs: [], doc: null, docIdx: 0, page: '' });
             route?.replace('#');
             connectProvider(null);
@@ -1404,6 +1406,7 @@ function mountCanvasViewer(host, options = {}) {
         providerPending = reader.refresh().then(
             async () => {
                 if (providerReader !== reader) return;
+                providerFailures = 0;
                 state.connection = { status: 'Connected' };
                 await Promise.all([syncActivity(reader), syncTranscript()]);
             },
@@ -1421,7 +1424,10 @@ function mountCanvasViewer(host, options = {}) {
             if (providerReader !== reader) return;
             providerPending = undefined;
             renderProvider();
-            if ((provider.changes || provider.live || again) && providerPollMs > 0) providerTimer = browser.setTimeout(refreshProvider, providerPollMs);
+            // A source that is only read once may never answer: each failure doubles the wait, up to half a minute.
+            const polls = provider.changes || provider.live;
+            const wait = polls ? providerPollMs : Math.min(providerPollMs * 2 ** providerFailures++, Math.max(providerPollMs, 30000));
+            if ((polls || again) && providerPollMs > 0) providerTimer = browser.setTimeout(refreshProvider, wait);
         });
         return providerPending;
     }
@@ -2275,6 +2281,7 @@ function mountCanvasViewer(host, options = {}) {
         if (pin && (focusMode !== 'pinned' || pin !== cutPin) && pin !== requestedPin) {
             disconnectProvider();
             providerEverOpened = false;
+            providerFailures = 0;
             Object.assign(state, documentView(), { docs: [], doc: null, docIdx: 0, page: '' });
             showProblems([]);
             connectProvider(pin);
