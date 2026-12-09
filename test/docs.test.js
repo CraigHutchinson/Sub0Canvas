@@ -45,6 +45,10 @@ test('each captured block is whole, numbers its rules once and cites plan items 
         const rules = [...read(at('spec.md')).matchAll(/^(?:\* |\| )\*\*([A-Z]\d+[a-z]?)\b/gm)].map((m) => m[1]);
         for (const rule of new Set(rules.filter((r, i) => rules.indexOf(r) !== i))) faults.push(`${entry.name}: rule ${rule} is numbered twice`);
         const items = new Set([...read(at('plan.md')).matchAll(/^\| (P\d+) \|/gm)].map((m) => m[1]));
+        // Every open item is in the one list of what is left: the numbers written after this block's plan, up to the next link.
+        const listed = new Set(read(path.join(root, 'docs', 'BACKLOG.md')).split(`](clean/${entry.name}/plan.md)`).slice(1)
+            .flatMap((after) => after.split(/\[|\n/)[0].match(/\bP\d+\b/g) ?? []));
+        for (const item of items) if (!listed.has(item)) faults.push(`${entry.name}: plan item ${item} is not in BACKLOG.md`);
         const known = read(at('README.md')).split(/^## Known issues$/m)[1];
         if (known === undefined) faults.push(`${entry.name}: README.md has no "Known issues" section`);
         else for (const [item] of known.split(/^\*\*Owns/m)[0].matchAll(/\bP\d+\b/g)) if (!items.has(item)) faults.push(`${entry.name}: Known issues cites ${item}, not in plan.md`);
