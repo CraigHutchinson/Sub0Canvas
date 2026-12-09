@@ -7,7 +7,7 @@ Open work only. Each item names the test to see failing first.
 | P1 | A conformance corpus per language (R-BLK-7): small hand-checked files with their expected outlines, run against any provider | a corpus file whose expected block the provider misses fails | none |
 | P2 | Pin the rules marked `built, no test`: unusable setting in a `review` run (section 7.2) | one assertion per rule that fails when the rule is removed | none |
 | P3 | A linearity check per provider (R-BLK-2 rests on construction and benchmarks) | doubling a generated file more than doubles the time by a stated factor | P1 |
-| P4 | Decorators, attributes and doc comments inside the span for every language that has them (R-BLK-6 is built for Python, Rust and TypeScript attributes) | a C++ `[[nodiscard]]` or Java annotation line lands inside its block | none |
+| P4 | A setting that turns doc comments in the span off (a per-language `docComments`, inside by default and built so: S73); whether the brief line belongs to a folded one-line form; doc comments as a canvas layer that can be shown, merged and held apart from the code | the setting set to outside gives the spans of before; a folded one-line form states what it does with the brief line | none |
 | P5 | A query for the names declared or used in one block (R-BLK-13, R-BLK-14) | asking by block id returns that block's sites only | block identity |
 | P6 | More languages when a use appears: PHP, Ruby, Lua, SQL, Dockerfile, diff, zsh | that language's rows in the name table | licence check per grammar |
 | P7 | Record each region's language per file, not only in the provider name | a snapshot of an HTML page names `javascript` for it | snapshot format |
@@ -15,7 +15,6 @@ Open work only. Each item names the test to see failing first.
 | P9 | Discovery in pieces for large repositories: nearest-first, with `pending`, `partial` and `complete` states | design first | a consumer that needs it |
 | P10 | Blocks named by standard paths for data formats and Markdown (JSON Pointer, heading paths; R-BLK-9) | a duplicate Markdown heading gets two names | a naming decision |
 | P11 | Run a grammar's own `injections.scm` through the C query API, for a templating grammar whose host text is split across a file | such a file's guest blocks are found | a language that needs it |
-| P13 | Specify the coverage report (R-BLK-16), which the spec does not cover | its rows for an unread language | none |
-| P12 | Take in files whose language only the content shows when a snapshot chooses its files (spec S54) | a snapshot under a policy holds an extensionless script's blocks | none |
+| P12 | A snapshot setting that takes in files whose language only the content shows (spec S54): off by default (owner, 2026-12-09), with room for other modes (all extensionless files, or only where the policy names the language) | with the setting on, a snapshot under a policy holds an extensionless script's blocks | none |
 
 Order: P2, then P1 and P3. The rest wait for a use.

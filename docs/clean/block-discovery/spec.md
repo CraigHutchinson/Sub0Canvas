@@ -77,7 +77,7 @@ Every built-in provider is a Tree-sitter grammar. [built: T1, T2] "Blocks" is wh
 
 ### 5.1 What each reader does
 
-* **S26 Python.** There is no `method` kind: a method is a `function` with a qualified name. A `def` nested inside a function belongs to it and is a fold target only. Decorators, blank lines between them and a signature over several lines are inside the span. [built: T2]
+* **S26 Python.** There is no `method` kind: a method is a `function` with a qualified name. A `def` nested inside a function belongs to it and is a fold target only. Decorators, blank lines between them and a signature over several lines are inside the span. A decorator or attribute written above a declaration is inside its block in every language that has them (C++, Java, C#, Kotlin, Swift, TypeScript, Rust, Python). [built: T2; the others: `test_treesitter` (R-BLK-6 cases; C and C++ are tested through C++ only). Rust, TypeScript and Python read them from sibling nodes in code of their own; in the rest the grammar puts them inside the declaration, so removing a mapping cannot fail those cases]
 * **S27 Python recovery.** A damaged file keeps the spans of its undamaged functions and reports `partial`; the declaration being typed keeps its block. [built: T2] Recovery runs only up to 256 KiB; beyond it, definitions are bounded by indentation. [built: `test_treesitter` (the same damaged text read both ways)]
 * **S28 C and C++.** A definition is named by its declarator and its enclosing scopes (`io::Reader::Reader`); template arguments are left out of scopes. An assigned lambda is a block; `TEST(Suite,Name)` is named by the whole call. Export macros before a class or a declarator, and directives the grammar cannot place, are read past. Definitions in both branches of a conditional are separate blocks. [built: T2]
 * **S29 C and C++ damage.** `partial` is reported only where an error can change which blocks exist or end: a missing or stray brace, or damage in a definition's header. An error inside a body leaves the outline complete. [built: T2]
@@ -166,6 +166,12 @@ The `history` row of the "unusable" column is `[built: test/history.test.js ("bl
 
 * **S68** `cmakeCpmDeclarations(text)` gives each complete `CPMAddPackage` call with its lines, name and requested ref; dynamic arguments leave them empty. Comments and bracket strings are not calls. [built: T9]
 
+* **S69** A coverage report counts the files of a scope that no tree-sitter grammar reads, in rows keyed by language, extension, provider and support (`none` or `legacy`); a file a grammar reads is no row. [built: `lib/tests/test_query.cpp` (R-BLK-16 case)]
+* **S70** A row's `extension` is set only where the language is unknown: the text from the last dot of the file name, empty when the name has no dot or starts with it. [built: `test/coverage-cli.test.js` (`.zig`, `.lua`, no extension); a dotfile: built, no test]
+* **S71** Rows come in the order of their key and carry whole file counts, so the same files give the same report however they were read. [built: `test/coverage-cli.test.js` (`.lua` before `.zig`), `lib/tests/test_query.cpp`]
+* **S72** `sub0canvas coverage` prints one line per row and `N of M files are read by no tree-sitter grammar`; `--json` gives `{files, coverage}` with `files` the count of all the files of the scope, read or not, and `coverage` the rows as `{language, extension?, provider, support, files}`. A snapshot and a query carry the same rows. [built: `test/coverage-cli.test.js`, `lib/tests/test_query.cpp`; the viewers showing them: built, no test of its own]
+* **S73** The comment lines directly above a declaration (and its decorators or attributes) are part of its block: each on lines of its own, with no blank line between a comment and the next, and none ending a line of earlier code. A region marker is no doc comment. The span grows, so `first` moves up; the signature line, the body and every id keep their place. [built: `test_treesitter` (R-BLK-6 cases, including a trailing comment, a block comment of several lines, a blank line and a marker); the C, Java, C#, Kotlin, Swift, TypeScript, Rust and Python readers share one rule for the grammar languages, and Python reads it from lines]
+
 ## 11. Limits
 
 | limit | value |
@@ -194,7 +200,7 @@ Which rules meet each need of [REQUIREMENTS.md](../../REQUIREMENTS.md); `open` n
 | R-BLK-3 | S3, S39 |  |
 | R-BLK-4 | S4 |  |
 | R-BLK-5 | S5, S40 | a damaged Python file may read inside a later string |
-| R-BLK-6 | S26 | plan P4 |
+| R-BLK-6 | S26, S73 |  |
 | R-BLK-7 |  | plan P1 |
 | R-BLK-8 | S11 to S24 |  |
 | R-BLK-9 | S48 | plan P10 |
@@ -203,5 +209,5 @@ Which rules meet each need of [REQUIREMENTS.md](../../REQUIREMENTS.md); `open` n
 | R-BLK-13 | S60 | plan P5 |
 | R-BLK-14 | S61 to S63 | plan P5 |
 | R-BLK-15 | S8 |  |
-| R-BLK-16 |  | plan P13 |
+| R-BLK-16 | S69 to S72 |  |
 | R-BLK-17 | S10 |  |

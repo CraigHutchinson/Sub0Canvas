@@ -155,7 +155,7 @@ void projectJavaScript(TSParser*, const Tree& tree, std::string_view text, Outli
         while (kindOf(ts_node_prev_named_sibling(decorated)) == "decorator") decorated = ts_node_prev_named_sibling(decorated);
         const int last = endLine(whole, lines.size());
         const int nameLine = lineOf(ts_node_start_point(name.at));
-        const int first = std::min(lineOf(ts_node_start_point(decorated)), nameLine);   // damage can leave a value on a later line than its name
+        const int first = std::min(withDocComments(decorated, lineOf(ts_node_start_point(decorated)), lines), nameLine);   // damage can leave a value on a later line than its name
         const int closer = braced ? endLine(body, lines.size()) : 0;
         const int bodyFrom = function && braced ? std::min(lineOf(ts_node_start_point(body)) + 1, closer) : 0;
         const std::string_view outline = type ? (typed.empty() ? "class" : typed) : declaration ? "declaration" : method ? "method" : "function";
