@@ -18,7 +18,7 @@ Every finding a review left open, in one place; a fixed one leaves this list. Fi
 | finding | source | next |
 |---|---|---|
 | Sub0Squad has two copies of `leaf()` | review of 2026-12-04 | during adoption (item 2), use the provider's local names and the shared outline kind predicates |
-| A 100-deep containment chain draws a 3468 x 6200 px graph: the budget bounds nodes, not pixels | [view review](reviews/2026-12-05-view-specs-and-graph.md) 3, plan P3 | **owner decision**: a cap in `view-spec-1`, or the author's choice |
+| A 100-deep containment chain draws a 3468 x 6200 px graph: the budget bounds nodes, not pixels | [view review](reviews/2026-12-05-view-specs-and-graph.md) 3; [views](clean/views-and-extensions/plan.md) P3 | **owner decision**: a cap in `view-spec-1`, or the author's choice |
 | One item identity has two names (`id`, `key`) across projections; five writers repeat the item's members | [layer item plan](clean/layer-item/plan.md) P1, P2 | **owner decision** on the name, then consolidate |
 | The no-lost-commit check cannot be written as worded for whole-text revisions (`replaceText`, `revertTo`, SEARCH edits): the log says they touched every line, so a stale overwrite passes | [folding and K4](#folding-a-core-feature-to-make-solid-a-no-lost-commit-check-needed-now-volatile-regions-later-owner-2026-12-02) | **owner decision**: require the shown revision on every whole-text write (refuses the overwrite at its source), or report a whole-text revision that removes another author's lines |
 | The store accepts any `detailFormat` | [layer item plan](clean/layer-item/plan.md) P9 | **owner decision**: refuse, or declare the value open |
@@ -44,9 +44,11 @@ already in the findings table above (graph pixel bound, item identity name, `det
 | Item numbers and keys: check them or state the duty | [layer item](clean/layer-item/plan.md) P6, P10 | **owner decision** for P10 |
 | The views brief's restated rules, and the pin test | [views](clean/views-and-extensions/plan.md) P5, P9 | none |
 | Offer removing a refused source at once; bound what the page keeps | [provider seam](clean/provider-seam/plan.md) P1, P2 | a consumer that needs removal; a stated limit |
-| Pin the provider seam's untested refusals | [provider seam](clean/provider-seam/plan.md) P3 | none |
 | Report a lost edit as unknown | [provider seam](clean/provider-seam/plan.md) P5 | what the server can say of a request made in another session |
 | Manifest validity across versions; the contract's home | [views](clean/views-and-extensions/plan.md) P10, P8 | **owner decision**; Fabric W7 |
+| Names by block, region languages, standard paths for data and Markdown; more languages and a grammar's own injections | [block discovery](clean/block-discovery/plan.md) P5, P7, P10; P6, P11 | a naming and a snapshot-format decision; a use for the language |
+| Take the store's bookkeeping out of the public item; check the projections' member lists | [layer item](clean/layer-item/plan.md) P5, P7 | P7 follows the item name decision |
+| Extension scripts; commands, link health and cross-document anchors in views | [views](clean/views-and-extensions/plan.md) P6, P7 | **owner decision**; the front door's FD6, FD9, FD11 |
 
 ## Approximate block and text discovery
 
@@ -230,7 +232,7 @@ own piece of work, none waiting for the owner unless it says so:
    [the server's list](#the-viewer-and-its-server-what-is-left). **Before a producer writes much data** (owner, 2026-12-02): capture every step and model call
    by default and give recorded data a lifetime ([brief](sessions/capture-and-lifetime.md)). **Keep it lean; the canvas store comes before other work**
    (owner, 2026-12-02). It draws on item 6 (Fabric W4 and W7) and item 7 (V1a's page work).
-2. **Parked (owner, 2026-12-07) until the major Sub0Canvas work is in place. The squad's adoption, what is owed** (its [canvas-backbone-adoption brief](https://github.com/CraigHutchinson/Sub0Squad/blob/main/docs/sessions/canvas-backbone-adoption.md); track both plans). On the squad's side, needing a real model: the short T0 comparison
+2. **Parked (owner, 2026-12-07) until the major Sub0Canvas work is in place. The squad's adoption, what is owed** (its [canvas-backbone-adoption brief](https://github.com/CraigHutchinson/Sub0Squad/blob/main/docs/sessions/canvas-backbone-adoption.md); track both plans). Without a model: the squad still copies the whole canvas history on each reply, where `CanvasTrial` tries and rewinds. On the squad's side, needing a real model: the short T0 comparison
    (`half-written`, `undeclared-member`); [MOCK_SQUAD.md](MOCK_SQUAD.md) section 7 is the feed-back list.
    Done means: a real attempt's `layers/` opens in the viewer with *Trace across turns* following an issue by `id`, and README's table of fields beyond the basics says which fields the producer writes.
    Open on the squad side: its portal reading the `orchestration` layer, per-section write claims in the fork executor (B3); here, the viewer's F1.

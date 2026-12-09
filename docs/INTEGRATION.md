@@ -131,6 +131,10 @@ v0.5.0 is a breaking tag for Sub0Squad. This is what changed since v0.4.0; Sub0S
 
 * Additive: `BlockIndex::update(std::span<const FileUpdate>)` takes one change of several files and orders them so a moved block keeps its id. Use it
   instead of ordering single updates.
+* `SnapshotSpec::hunkCounts` is a `HunkCounts {total, outside, unshown}`, not a pair; `mapHunks` can be given the blocks that show spans. A turn's
+  `diffHunks` gains `unshown`.
+* Behaviour: changed lines are found for paths git quotes and whatever the user's diff settings; a merge chain of any length resolves; a provider with
+  neither `changes` nor `live` is asked again, ever less often, until it has answered once.
 * `planEdit` takes `Canvas&`: it tries a carried change on the canvas and leaves it as it was, where it used to copy the canvas. A caller holding a const
   canvas must copy it itself.
 * `Canvas::replaceText` takes its text by value as `std::string`, so a caller that is done with it moves it in. Source compatible.

@@ -80,7 +80,11 @@ std::string layeredJson(const SnapshotSpec& spec, const BlockIndex& index)
     }
     // The index's own JSON holds blocks, retired and events: spliced in whole, so there is one writer of that shape.
     index.writeJsonMembers(w, spec.eventsFrom, &spec.blockHunks, spec.turn, &coverage);
-    if (spec.hunkCounts) w.key("diffHunks").beginObject().kv("total", static_cast<std::int64_t>(spec.hunkCounts->first)).kv("outside", static_cast<std::int64_t>(spec.hunkCounts->second)).endObject();
+    if (spec.hunkCounts) {
+        w.key("diffHunks").beginObject().kv("total", static_cast<std::int64_t>(spec.hunkCounts->total)).kv("outside", static_cast<std::int64_t>(spec.hunkCounts->outside));
+        if (spec.hunkCounts->unshown != 0) w.kv("unshown", static_cast<std::int64_t>(spec.hunkCounts->unshown));
+        w.endObject();
+    }
     if (!spec.policies.empty()) {
         w.key("policies").beginObject();
         for (const auto& [role, id] : spec.policies) w.kv(role, id);

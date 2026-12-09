@@ -5,6 +5,7 @@
 
 #include <cstddef>
 #include <map>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -43,12 +44,15 @@ struct HunkMapping
     std::map<std::string, std::vector<HunkSpan>> byBlock;   ///< by block id, in hunk order: one span per hunk that touches the block
     std::size_t total = 0;                                  ///< the hunks given
     std::size_t outside = 0;                                ///< hunks that touch no block present at both revisions (between blocks, in an added block, in a file
-                                                            ///< that was added or deleted): `total - outside` hunks are placed in at least one block
+                                                            ///< that was added or deleted)
+    std::size_t unshown = 0;                                ///< hunks that touch only blocks not in `reported`: `total - outside - unshown` hunks are in `byBlock`
 };
 
 /// Maps `hunks` into the blocks of one file. `before` and `after` are the file's blocks at the old and the new revision; only an id present in both can
 /// take a span (an added block has no old lines to relate to). A hunk touches a block when its old lines overlap the block's old span or its new lines
-/// overlap the new span, and it is clipped to each span; one hunk spanning two blocks gives each its own span and counts once in `total - outside`.
-[[nodiscard]] HunkMapping mapHunks(const std::vector<DiffHunk>& hunks, const std::vector<BlockSpan>& before, const std::vector<BlockSpan>& after);
+/// overlap the new span, and it is clipped to each span; one hunk spanning two blocks gives each its own span and is counted once.
+/// `reported`, when given, are the blocks that can show a span (those with an event this turn, so not one with only a spacing edit): others take none.
+[[nodiscard]] HunkMapping mapHunks(const std::vector<DiffHunk>& hunks, const std::vector<BlockSpan>& before, const std::vector<BlockSpan>& after,
+                                   const std::set<std::string>* reported = nullptr);
 
 }  // namespace sub0canvas

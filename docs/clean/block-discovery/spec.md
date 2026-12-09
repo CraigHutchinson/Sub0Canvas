@@ -40,8 +40,8 @@ Test key (all under the repository root):
 * **S14** A **content sign** for the extension can name another language. Comments and string and character literals are never searched; the first sign that matches wins; a registry's own signs are tried before the built-in ones. [built: T1]
 * **S15** Built-in signs: `.h` with an Objective-C `@interface`-style line is `objective-c`; `.c` or `.h` with syntax C cannot say (`namespace`, `class`, `template <`, `::`, C++ casts, a C++ standard include and the like) is `cpp`; `.h` that declares a C++ keyword as a name is `c`. `extern "C"` is not a sign. `.h` otherwise stays `cpp`. [built: T1]
 * **S16** With no hint, in order: an editor's C++ mode line; a `<!DOCTYPE html`, `<html` or `<?xml` opening; an object or array opening with a quoted key (`json`). Only a file with no extension that also has an `#include` or `#pragma` line is searched for C++ signs; anything else stays unknown. [built: T1, except the `<?xml` and mode-line-with-`mode:` forms: built, no test]
-* **S17** A leading byte order mark is ignored. [built, no test]
-* **S18** A sign of more than eight items never matches. [built, no test]
+* **S17** A leading byte order mark is ignored. [built: T1]
+* **S18** A sign of more than eight items never matches. [built: T1]
 
 The extension table is `kBuiltinExtensions` in `lib/src/blocks.cpp`; section 5 lists the languages.
 
@@ -143,7 +143,7 @@ The `history` and `review` rows of the "unusable" column are `[built, no test]`.
 * **S56** A block of a kind still carried keeps its id; a kind added is born, or comes back with the id it had. [built: T4]
 * **S57** A block the new setting drops is **held unplaced**, not retired: its items are not orphaned, and a viewer shows them at their line. [built: T4, T7]
 * **S58** A held id returns only for its own declaration, in file order among identical ones, never for a similar body. It is retired once that declaration is no longer written in its file; written elsewhere, it comes back when the kind is carried again. [built: T4]
-* **S58a** A block that an edit, not a change of setting, moves below the depth limit is retired, as a removed one is. [built, no test]
+* **S58a** A block that an edit, not a change of setting, moves below the depth limit is retired, as a removed one is. [built: T4]
 * **S59** A change is reported per file as a reconciliation with `identityFrom`, `identityTo`, and `identityDepthFrom`, `identityDepthTo` when a limit changed. `index.identity` and `index.identityDepth` appear in a snapshot only when set. [built: T4, T7; the two index fields' absence: built, no test]
 
 ## 8. Declared and used names
@@ -157,8 +157,8 @@ The `history` and `review` rows of the "unusable" column are `[built, no test]`.
 
 ## 9. Providers of a consumer
 
-* **S64** `add(language, provider, priority)` registers; the highest priority wins, the first added breaks a tie; a built-in is used when no added entry has a priority above 0. [built: T1 for an added provider winning; ties and the floor: built, no test]
-* **S65** `detects`, `sign` and `alias` register how a language is recognised. A registry that starts empty knows only what it is told; a copy of `defaultLanguages()` keeps the built-ins. [built: T1; `alias`: built, no test]
+* **S64** `add(language, provider, priority)` registers; the highest priority wins, the first added breaks a tie; a built-in is used when no added entry has a priority above 0. [built: T1]
+* **S65** `detects`, `sign` and `alias` register how a language is recognised. A registry that starts empty knows only what it is told; a copy of `defaultLanguages()` keeps the built-ins. [built: T1]
 * **S66** A provider is pure, total, deterministic and linear, and changes its version whenever its output for some text changes. [built, no test: a duty on the author]
 * **S67** A provider that declares no identity kinds cannot be configured: all its blocks carry identity. [built, no test]
 

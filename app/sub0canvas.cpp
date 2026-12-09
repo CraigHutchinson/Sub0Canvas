@@ -259,7 +259,9 @@ int snapshot(const Options& o)
         const bool inWorktree = t >= committed;
         const auto read = [&](const std::vector<std::string>& paths) { return inWorktree ? readWorktree(o, top, paths) : readBlobs(o, revs[t], paths); };
         if (t > 0) {
-            std::vector<std::string> diff{"-c", "core.quotepath=off", "diff", "-U0", "--no-renames", "--no-color", "--no-ext-diff"};
+            // Every setting of the user's that would change the shape of the patch is set here.
+            std::vector<std::string> diff{"-c", "core.quotepath=off", "diff", "-U0", "--no-renames", "--no-color", "--no-ext-diff", "--no-textconv",
+                                          "--inter-hunk-context=0", "--src-prefix=a/", "--dst-prefix=b/"};
             if (inWorktree) diff.push_back("HEAD");
             else diff.insert(diff.end(), {revs[t - 1], revs[t]});
             hunks = parseHunks(git(o, scoped(o, std::move(diff))));
@@ -350,24 +352,20 @@ int snapshot(const Options& o)
         spec.turn = static_cast<int>(t);
         if (t > 0) {
             std::size_t total = 0, outside = 0;
-            // Spans are shown on this turn's events, so a block with none (a spacing-only edit) takes none: its hunks count as outside.
-            std::set<std::string> reported;
+            std::size_t unshown = 0;
+            std::set<std::string> reported;   // a span is shown on its block's event of this turn
             for (const auto& e : index.events().from(eventsCarried))
                 if (e.turn == static_cast<int>(t)) reported.insert(e.id);
-            const auto reportedSpans = [&](const std::string& path) {
-                auto spans = spansOf(path);
-                std::erase_if(spans, [&](const BlockSpan& span) { return !reported.contains(span.id); });
-                return spans;
-            };
             for (const auto& [p, list] : hunks) {
                 if (!(files.contains(p) || std::ranges::contains(removed, p))) continue;
                 const auto before = spansBefore.find(p);
-                const HunkMapping m = mapHunks(list, before == spansBefore.end() ? std::vector<BlockSpan>{} : before->second, reportedSpans(p));
+                const HunkMapping m = mapHunks(list, before == spansBefore.end() ? std::vector<BlockSpan>{} : before->second, spansOf(p), &reported);
                 total += m.total;
                 outside += m.outside;
+                unshown += m.unshown;
                 for (const auto& [id, spans] : m.byBlock) spec.blockHunks[id] = spans;
             }
-            spec.hunkCounts = {{total, outside}};
+            spec.hunkCounts = HunkCounts{total, outside, unshown};
         }
         spec.files = files;
         spec.revisions = revisions;

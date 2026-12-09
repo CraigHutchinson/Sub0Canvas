@@ -1086,3 +1086,172 @@ test('a refusal outside the protocol still carries its HTTP status', async () =>
     });
     await assert.rejects(provider.manifest(), { status: 401 });
 });
+
+// A reader over what `manifest` answers, its documents holding `files`.
+const readerOf = (manifest, extra = {}, files = bundle('1')) => createProviderReader({
+    manifest: async () => manifest, document: async () => files, ...extra,
+}, { commit() {} });
+
+test('a malformed manifest, snapshot or layer cut is refused by name', async () => {
+    const refused = async (reader, message) => assert.rejects(reader.refresh(), message);
+    for (const documents of [[{ id: '', sequence: '1' }], [{ id: 'work', sequence: '' }], [{ id: 'work', sequence: 1.5 }], [snapshot('1'), snapshot('1')]]) {
+        await refused(readerOf({ documents }), /snapshot reference/);
+    }
+    await refused(readerOf({ documents: [snapshot('1'), { id: 'other', sequence: '1' }] }), /share a snapshot path/);
+    for (const items of [[{ anchors: [] }], [{ id: 'a' }], [{ id: 'a', anchors: [null] }]]) {
+        const layerCut = { document: 'work', sequence: '1', version: 'v', layers: { notes: items } };
+        await refused(readerOf({ documents: [snapshot('1')], layerCut }), /layer cut/);
+    }
+    let pages = 0;   // ends after a few, so that a reader which follows the repeat fails instead of looping
+    const looping = readerOf({ documents: [] }, { changes: async () => (++pages < 5 ? { entries: [], next: 'again' } : page(frontier(), [])) });
+    await refused(looping, /continuation/);
+});
+
+test('without changes the manifest is read once', async () => {
+    let reads = 0;
+    const reader = createProviderReader({ manifest: async () => { ++reads; return { documents: [] }; }, document: async () => [] }, { commit() {} });
+    await reader.refresh();
+    await reader.refresh();
+    assert.equal(reads, 1);
+});
+
+test('a feed declaration without live text, or with a bad or repeated key, refuses the refresh', async () => {
+    const feed = (key, label = 'l') => ({ kind: 'text@1', key, label });
+    const live = async ({ key }) => ({ key, phase: 'waiting' });
+    await assert.rejects(readerOf({ documents: [], feeds: [feed('a')] }).refresh(), /feed declaration/);
+    for (const feeds of [[feed('')], [feed('a', '')], [feed('a'), feed('a')]]) {
+        await assert.rejects(readerOf({ documents: [], feeds }, { live }).refresh(), /feed declaration/);
+    }
+    await readerOf({ documents: [], feeds: [{ kind: 'picture@1' }] }).refresh();
+});
+
+test('an ended feed stays ended, and its record must be its own', async () => {
+    const record = { document: 'work', layer: 'control', key: 'a' };
+    for (const [replies, message] of [
+        [[{ phase: 'ended' }, { phase: 'answering' }], /phase/],
+        [[{ phase: 'dreaming' }], /phase/],
+        [[{ phase: 'answering', record }], /record/],
+        [[{ phase: 'ended', record: { ...record, key: 'b' } }], /record/],
+        [[{ phase: 'ended', record: { ...record, layer: '' } }], /record/],
+        [[{ phase: 'ended', record, more: true }, { phase: 'ended', record: { ...record, document: 'else' } }], /record/],
+    ]) {
+        const shown = [];
+        let turn = 0;
+        const reader = createProviderReader({
+            manifest: async () => ({ documents: [], feeds: [{ kind: 'text@1', key: 'a', label: 'a' }] }),
+            live: async () => ({ key: 'a', ...replies[turn++] }),
+        }, { commit() {}, updateFeeds: (feeds) => shown.push(feeds[0]) });
+        for (const _ of replies) await reader.refresh();
+        assert.match(shown.at(-1).error ?? '', message, JSON.stringify(replies));
+    }
+});
+
+test('a saved transcript page of another key, with a cut or of a later version is refused', async () => {
+    const { readTranscriptPage } = require('../src/provider.js');
+    const good = { key: 'k', title: 't', version: '1', answer: { offset: 0, text: 'a' } };
+    const read = (reply, previous) => readTranscriptPage({ transcript: async () => reply }, 'k', previous);
+    const first = await read(good);
+    for (const bad of [{ key: 'other' }, { title: 7 }, { version: '' }, { answer: { offset: 0, text: 'a', cut: true } }]) {
+        await assert.rejects(read({ ...good, ...bad }), /Invalid saved transcript/);
+    }
+    await assert.rejects(read({ ...good, version: '2', answer: { offset: 1, text: 'b' } }, first), /changed/);
+});
+
+test('a replayed transcript is served in pages of at most 64 KiB that split no character', async () => {
+    const { createReplayTranscriptProvider } = require('../src/provider.js');
+    const id = 'a'.repeat(40);
+    const text = '€'.repeat(30000);   // three bytes each and 65,536 = 3 * 21,845 + 1, so a full page would end inside one
+    const provider = createReplayTranscriptProvider([{ key: 'k', title: 't', version: '1', answerTextId: id }], { [id]: text });
+    const first = await provider.transcript({ key: 'k', offsets: { answer: 0 } });
+    const bytes = Buffer.byteLength(first.answer.text);
+    assert.ok(bytes <= 65536 && bytes > 65536 - 4, String(bytes));
+    assert.equal(first.more, true);
+    const second = await provider.transcript({ key: 'k', offsets: { answer: bytes } });
+    assert.equal(first.answer.text + second.answer.text, text);
+    assert.equal(second.more, false);
+});
+
+test('the HTTP provider posts same-origin without redirects and refuses a reply that is not its own', async () => {
+    const { createHttpProvider } = require('../src/provider.js');
+    assert.throws(() => createHttpProvider('/rpc'), /schema/);
+    let sent;
+    let change = {};
+    const provider = createHttpProvider('/rpc', {
+        schema: 's',
+        fetch: async (url, options) => {
+            sent = options;
+            const { schema, op, id } = JSON.parse(options.body);
+            return { ok: true, status: 200, json: async () => ({ schema, op, id, ok: true, at: {}, ...change }) };
+        },
+    });
+    await provider.manifest();
+    assert.deepEqual([sent.method, sent.mode, sent.credentials, sent.redirect], ['POST', 'same-origin', 'same-origin', 'error']);
+    for (const wrong of [{ schema: 't' }, { op: 'changes' }, { id: '0' }]) {
+        change = wrong;
+        await assert.rejects(provider.manifest(), /does not match/);
+    }
+    for (const wrong of [{ ok: undefined }, { at: undefined }]) {
+        change = wrong;
+        await assert.rejects(provider.manifest(), /Invalid provider response/);
+    }
+});
+
+test('a pin the manifest does not name is refused', async () => {
+    const reader = createProviderReader({ manifest: async () => ({ documents: [], pin: 'other' }), document: async () => [] }, { commit() {}, pin: 'asked' });
+    await assert.rejects(reader.refresh(), /requested pin/);
+});
+
+test('two askers of one folder share the read', async () => {
+    const { createRepositoryReader } = require('../src/provider.js');
+    let reads = 0;
+    const reader = createRepositoryReader({ tree: async () => { ++reads; return { entries: ['a'] }; } });
+    assert.deepEqual(await Promise.all([reader.folder(''), reader.folder('')]), [['a'], ['a']]);
+    assert.equal(reads, 1);
+    await reader.folder('');
+    assert.equal(reads, 2);
+});
+
+test('an earlier sequence the page asks for is fetched each time, the held one is not', async () => {
+    const fetched = [];
+    const reader = createProviderReader({
+        manifest: async () => ({ documents: [snapshot('2')] }),
+        document: async ({ sequence }) => { fetched.push(sequence); return bundle(sequence); },
+    }, { commit() {} });
+    await reader.refresh();
+    for (const sequence of ['2', '1', '1']) await reader.readDocument('work', sequence);
+    assert.deepEqual(fetched, ['2', '1', '1']);
+});
+
+test('a binary or oversized file is not asked for blocks', async () => {
+    const { createRepositoryReader } = require('../src/provider.js');
+    for (const kind of ['binary', 'oversized']) {
+        const reader = createRepositoryReader({ file: async () => ({ [kind]: true }), blocks: async () => assert.fail('blocks were asked for') });
+        const read = await reader.file('a');
+        assert.deepEqual([read[kind], read.blocks], [true, []]);
+    }
+});
+
+test('a closed view of the working tree is opened as the working tree again', async () => {
+    const { createBrowseProvider } = require('../src/provider.js');
+    const pins = [];
+    let closed = true;
+    const source = createBrowseProvider({
+        rev: 'worktree',
+        fetch: async (url, { body }) => {
+            const asked = JSON.parse(body);
+            let reply = { ok: true };
+            if (asked.op === 'open') reply = { ok: true, session: 's' };
+            if (asked.op === 'view.open') {
+                pins.push(asked.pin);
+                reply = { ok: true, view: 'v', info: { revisionId: 'abc' } };
+            }
+            if (asked.op === 'tree' && closed) {
+                closed = false;
+                reply = { ok: false, error: { code: 'not-found', field: 'view', message: 'closed' } };
+            }
+            return { ok: true, status: 200, text: async () => JSON.stringify(reply) };
+        },
+    });
+    await source.tree({ path: '' });
+    assert.deepEqual(pins, ['worktree', 'worktree']);
+});

@@ -541,7 +541,7 @@ std::vector<std::string> splitSnippets(const std::string& edits)
     return out;
 }
 
-/// The application itself, in place. All or nothing is made atomic by the caller (`applyReply` works on a copy and commits it only on success).
+/// The application itself, in place. All or nothing is made atomic by the caller (`applyReply` tries it and rewinds the canvas on a refusal).
 std::string applyInPlace(Canvas& canvas, const CanvasReply& reply, const ApplyOptions& o, std::vector<std::string>* skipped)
 {
     const auto fail = [&](const std::string& why) { if (skipped) skipped->push_back(why); return !skipped; };   // true: stop with this refusal
