@@ -1,6 +1,7 @@
 #include "sub0canvas/turn_control.hpp"
 #include "sub0canvas/outline.hpp"
 
+#include "hash.hpp"
 #include "reply_framing.hpp"
 #include "reply_rows.hpp"
 #include "scan.hpp"
@@ -56,12 +57,11 @@ void takeLines(std::string& partial, std::size_t& taken, std::string_view piece,
 {
     std::size_t from = 0;
     for (std::size_t nl = piece.find('\n'); nl != std::string_view::npos; from = nl + 1, nl = piece.find('\n', from)) {
-        std::string text = std::move(partial);
+        partial.append(piece.substr(from, nl - from));
+        taken += partial.size() + 1;
+        if (!partial.empty() && partial.back() == '\r') partial.pop_back();
+        line(std::as_const(partial), taken);   // one buffer for every line, so a line costs no allocation
         partial.clear();
-        text.append(piece.substr(from, nl - from));
-        taken += text.size() + 1;
-        if (!text.empty() && text.back() == '\r') text.pop_back();
-        line(std::move(text), taken);
     }
     partial.append(piece.substr(from));
 }
@@ -91,6 +91,9 @@ struct RunawayGuard::State
     // is kept, which a loop's rollback needs.
     static constexpr std::size_t kept = std::bit_ceil(kLongestCycle + 1);
     std::array<std::string, kept> recent;
+    /// A hash of each of those lines, newest first and written twice, so that the lines before a new one are in one run from it: the cycle rule compares
+    /// many at once. Two lines that differ with one hash would make a loop only where the lines around them repeat anyway.
+    std::array<std::uint32_t, 2 * kept> prints{};
     std::vector<std::size_t> ends;              ///< where each line judged ends in the reply
 
     int inSearch = -1;
@@ -98,6 +101,8 @@ struct RunawayGuard::State
     std::string lastTrimmed;
     std::size_t sameRun = 0;                                       ///< the lines at the end that trim to `lastTrimmed`
     std::array<std::uint32_t, kLongestCycle + 1> periodic{};       ///< by k: the lines at the end that each equal the one k before
+    std::array<std::uint32_t, kLongestCycle + 1> due{};            ///< by k: how many of those make the k lines a loop (short cycles must repeat more often)
+    bool cyclic = false;                                           ///< whether some k has that many
     std::map<std::string, std::vector<std::size_t>> heads;         ///< head line -> the line numbers it was written at, in this FILE block
     bool inFile = false;
     Runaway thirdHead;
@@ -111,7 +116,11 @@ struct RunawayGuard::State
     Runaway firstComments, firstEcho;
     Runaway verdict;
 
-    State(const std::map<std::string, std::string>& d, const RunawayLimits& l, const FoldEchoes& e) : drafts(d), lim(l), echoes(e) {}
+    State(const std::map<std::string, std::string>& d, const RunawayLimits& l, const FoldEchoes& e) : drafts(d), lim(l), echoes(e)
+    {
+        for (std::size_t k = 2; k <= kLongestCycle; ++k)
+            due[k] = static_cast<std::uint32_t>(k * (static_cast<std::size_t>(k <= 6 ? std::max(4, lim.maxRepeats / 2) : 3) - 1));
+    }
 
     [[nodiscard]] std::size_t upToLine(std::size_t n) const { return n == 0 ? 0 : ends.at(n - 1); }
 
@@ -131,18 +140,21 @@ struct RunawayGuard::State
                                " lines are the draft's). Do not rewrite the file. Reply with only the lines that change:\n=== EDIT: " + restatePath + " LINES a-b ===\n<the new text for those lines>\n=== END EDIT ==="};
     }
 
-    void add(std::string line, std::size_t end)
+    void add(const std::string& line, std::size_t end)
     {
         if (!echoes.empty() && detail::matchesFoldEcho(line, echoes)) return;
         const std::size_t slot = ends.size() % kept;
-        const std::string& l = recent[slot] = std::move(line);
+        const std::string& l = recent[slot] = line;
         ends.push_back(end);
         const std::size_t n = ends.size();
+        // The rules below look for a block's header or a SEARCH's markers, which most lines cannot be, by their first character.
+        const bool marker = !l.empty() && (l.front() == '=' || l.front() == '<' || l.front() == '>');
+        const bool header = marker && l.starts_with("=== ");
 
         // 1. A SEARCH block that goes on and on: the worker is copying the file to change a few lines of it.
         if (lim.maxSearchLines > 0) {
-            if (l.starts_with("<<<<<<< SEARCH")) inSearch = 0;
-            else if (l.starts_with("=======") || l.starts_with(">>>>>>> REPLACE") || l.starts_with("=== ")) inSearch = -1;
+            if (marker && l.starts_with("<<<<<<< SEARCH")) inSearch = 0;
+            else if (marker && (l.starts_with("=======") || l.starts_with(">>>>>>> REPLACE") || header)) inSearch = -1;
             else if (inSearch >= 0 && ++inSearch > lim.maxSearchLines && !longSearch)
                 longSearch = {"long-search", "Your reply was stopped: its SEARCH block copied more than " + std::to_string(lim.maxSearchLines) +
                                                  " lines of the file. Do not copy the file. Name the lines to replace instead (the numbers are in the draft shown):\n"
@@ -158,11 +170,19 @@ struct RunawayGuard::State
             const std::string_view now = trimmedView(l);
             sameRun = n > 1 && now == lastTrimmed ? sameRun + 1 : 1;
             lastTrimmed.assign(now);
-            for (std::size_t k = 2, top = std::min(kLongestCycle, n - 1); k <= top; ++k) periodic[k] = recent[(n - 1 - k) % kept] == l ? periodic[k] + 1 : 0;
+            const auto print = static_cast<std::uint32_t>(hashing::hashView(l));
+            const std::size_t newest = kept - 1 - (n - 1) % kept;
+            prints[newest] = prints[newest + kept] = print;
+            std::uint32_t some = 0;
+            for (std::size_t k = 2, top = std::min(kLongestCycle, n - 1); k <= top; ++k) {
+                periodic[k] = (periodic[k] + 1) & (0u - static_cast<std::uint32_t>(prints[newest + k] == print));
+                some |= static_cast<std::uint32_t>(periodic[k] >= due[k]);
+            }
+            cyclic = some != 0;
             // The same definition head a third time inside one FILE block (at the left margin, opening a body; `namespace`/`extern` blocks may recur). Only
             // inside a FILE: an edit's SEARCH and REPLACE repeat the head they change by design (35B, 2026-11-18: after a rollback, the kept FILE, then an
             // EDIT of `enum class TokType {` in SEARCH and REPLACE, was called a loop at 303 characters).
-            if (l.starts_with("=== ")) { heads.clear(); inFile = l.starts_with("=== FILE:"); }
+            if (header) { heads.clear(); inFile = l.starts_with("=== FILE:"); }
             else if (inFile && !thirdHead) {
                 const std::string_view r = std::string_view(l).substr(0, l.find_last_not_of(" \t\r") + 1);
                 const bool head = r.size() >= 8 && !std::isspace(static_cast<unsigned char>(r[0])) && !r.starts_with("namespace") && !r.starts_with("extern") &&
@@ -177,7 +197,7 @@ struct RunawayGuard::State
 
         // 3. A whole-file block that reproduces the draft: a rewrite where an edit was asked for.
         if (lim.restateMinLines > 0 && !drafts.empty()) {
-            if (l.starts_with("=== ")) {
+            if (header) {
                 if (!firstRestate) firstRestate = restated();
                 restatePath.clear();
                 same = total = 0;
@@ -213,7 +233,7 @@ struct RunawayGuard::State
 
         // 4. The numbered view echoed back: lines that carry the view's number column are a copy of what was shown, not an edit.
         if (lim.restateMinLines > 0 && !firstEcho) {
-            if (l.starts_with("=== ")) echoed = 0;   // counted per block: one block of that many numbered lines is a copy
+            if (header) echoed = 0;   // counted per block: one block of that many numbered lines is a copy
             else {
                 if (scan::numberColumn(l) != std::string::npos) ++echoed;
                 if (echoed >= lim.restateMinLines)
@@ -230,10 +250,10 @@ struct RunawayGuard::State
         if (lim.maxRepeats <= 0 || n == 0) return {};
         if (lastTrimmed.size() >= 8 && static_cast<int>(sameRun) >= lim.maxRepeats)
             return loop("the line `" + lastTrimmed.substr(0, 80) + "` " + std::to_string(sameRun) + " times", n - sameRun + 1);
-        for (std::size_t k = 2; k <= kLongestCycle; ++k) {   // a cycle of k lines: short cycles must repeat several times, long ones three times
-            const std::size_t times = k <= 6 ? static_cast<std::size_t>(std::max(4, lim.maxRepeats / 2)) : 3, need = k * times;
+        for (std::size_t k = 2; cyclic && k <= kLongestCycle; ++k) {   // a cycle of k lines: short cycles must repeat several times, long ones three times
+            const std::size_t need = k + due[k];
             if (n < need) break;
-            if (periodic[k] < need - k) continue;
+            if (periodic[k] < due[k]) continue;
             int substantial = 0;
             for (std::size_t i = 0; i < k; ++i) if (trimmedView(recent[(n - 1 - i) % kept]).size() >= 8) ++substantial;
             if (substantial < (k <= 6 ? 1 : 3)) continue;
@@ -266,7 +286,7 @@ RunawayGuard::~RunawayGuard() = default;
 const Runaway& RunawayGuard::take(std::string_view piece)
 {
     const std::size_t before = state_->ends.size();
-    takeLines(state_->partial, state_->taken, piece, [&](std::string line, std::size_t end) { state_->add(std::move(line), end); });
+    takeLines(state_->partial, state_->taken, piece, [&](const std::string& line, std::size_t end) { state_->add(line, end); });
     if (state_->ends.size() != before) state_->verdict = state_->judge();
     return state_->verdict;
 }

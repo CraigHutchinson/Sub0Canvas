@@ -1045,8 +1045,8 @@ int main(int argc, char** argv)
         });
     }
 
-    // The stream guard: a reply of 1000 lines of corpus code as one whole file, arriving 64 bytes at a time and judged after every piece. The reference
-    // reads each piece once, finding its lines.
+    // The stream guard: a reply of 1000 lines of corpus code as one whole file, arriving 64 bytes at a time and judged after every piece. The reference is
+    // the least that finds a loop: each complete line's hash compared with the 80 before it, the run of equal ones counted for each distance.
     {
         light();
         const auto reply = [] {
@@ -1065,11 +1065,21 @@ int main(int argc, char** argv)
             const std::string_view text = *reply();
             for (std::size_t at = 0; at < text.size(); at += 64) take(text.substr(at, 64));
         };
-        runner.run("stream guard, 1000 lines in 64 B pieces, hand-written line count", [&] {
-            std::ptrdiff_t lines = 0;
+        runner.run("stream guard, 1000 lines in 64 B pieces, hand-written cycle count", [&] {
+            std::string partial;
+            std::array<std::size_t, 128> recent{};
+            std::array<std::uint32_t, 81> periodic{};
+            std::size_t lines = 0;
             pieces([&](std::string_view piece) {
-                lines += std::ranges::count(piece, '\n');
-                ankerl::nanobench::doNotOptimizeAway(lines);
+                partial += piece;
+                std::size_t from = 0;
+                for (std::size_t nl = partial.find('\n'); nl != std::string::npos; from = nl + 1, nl = partial.find('\n', from)) {
+                    const std::size_t hash = std::hash<std::string_view>{}(std::string_view{partial}.substr(from, nl - from));
+                    for (std::size_t k = 1; k <= 80 && k <= lines; ++k) periodic[k] = recent[(lines - k) % recent.size()] == hash ? periodic[k] + 1 : 0;
+                    recent[lines++ % recent.size()] = hash;
+                }
+                partial.erase(0, from);
+                ankerl::nanobench::doNotOptimizeAway(periodic.data());
             });
         });
         const std::map<std::string, std::string> drafts;
