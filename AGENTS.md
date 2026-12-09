@@ -169,6 +169,11 @@ assistant's local memory, a chat, a session card). When the owner gives a new st
 * **The one gate that may be skipped, for now:** the timing gate, deferred as [TESTING.md](docs/TESTING.md#performance) says; never the others.
 * **The backbone is C++** (owner, 2026-12-03). Sub0Canvas and Sub0Squad are built as a C++ backbone: outlining, folding, edits and claims have one
   implementation, in C++. The Python viewer is wanted and stays, as a client of the C++ browse API; it implements none of the backbone.
+* **The terminal text is the product** (owner, 2026-12-09: "Remember that the fundamental usecase is for an agentic user seeing the output of a view fold on a
+  terminal like text console. The js viewer is only a presentation aid, ensure that moving forward we ensure to keep a clear division of responsibility and fix
+  tech debt where the division was not clear."). A view is designed as the text an agent reads: whatever it can show or be asked, `sub0canvas` can print and
+  take. The viewer names settings, calls the same operation and draws the answer; it does not list a repository, choose what to read, apply a limit or decide
+  what a view holds. A feature the viewer needs is built in the library or the tool first. See [DECISIONS.md](docs/DECISIONS.md#14-the-terminal-is-the-product).
 * **Keep terminal and agent actions direct** (owner, 2026-12-04). A local operation that takes ordinary arguments should be usable as a short command with readable text output.
   JSON is an interchange form for Web and programmatic clients. All forms map to the same typed operation in the backbone. See [DECISIONS.md](docs/DECISIONS.md#13-terminal-commands-and-interchange).
 * **Ask before downloads, installs or credentials.** **Tree-sitter grammar downloads are approved** (owner, 2026-12-03: "All listed grammars", then of

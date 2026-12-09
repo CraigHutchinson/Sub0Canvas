@@ -199,15 +199,14 @@
     const folderAddress = (path) => (path ? path.replace(/\/*$/, '/') : './');
 
     /**
-     * The request `sub0canvas fold --request` takes for a root: `documents` is the tree (a document with no `text` is listed and not read), `base` is the level of
-     * everything under the root (`''` leaves the library's default, which reads nothing), and `sets` are the reader's levels per folder or file, later ones
-     * beating earlier ones.
+     * The root fold's request (`sub0canvas fold --request` without documents: the server reads the repository). `base` is the level of everything under the
+     * root (`''` leaves the library's default, which reads nothing), and `sets` are the reader's levels per folder or file, later ones beating earlier ones.
      */
-    function rootRequest({ root, base, sets, documents, budget }) {
+    function rootRequest({ root, base, sets, budget }) {
         const requests = [];
         if (base) requests.push({ target: folderAddress(root), fold: base, apply: 'subtree' });
         for (const entry of sets) requests.push(entry);
-        return { root: root ? folderAddress(root) : '', level: base || 'names', documents, requests, ...(budget ? { budget } : {}) };
+        return { root: root ? folderAddress(root) : '', level: base || 'names', requests, ...(budget ? { budget } : {}) };
     }
 
     const setKey = (entry) => (entry.reveal ? 'reveal:' + entry.reveal : entry.target);
@@ -230,7 +229,7 @@
     /**
      * The rows of a root's answer, classified for drawing by the `role` the library gives its derived rows: `folder` (with `open` when its children follow),
      * `file` (`open` with a header, else a name only), `run` and `more` (files or folders left out), `source` and `fold` (a file's own lines, numbered by the
-     * file), `unread` (a listed file whose text was not given: the host reads it and asks again) and `notice`. Each has its `path` and an indentation `depth`.
+     * file), `unread` (a shown file with no text to give: binary or oversized) and `notice`. Each has its `path` and an indentation `depth`.
      */
     function rootEntries(answer) {
         const rows = answer.rows ?? [];
@@ -270,11 +269,8 @@
             .map((entry) => (entry.reveal ? { reveal: entry.reveal } : { target: entry.target, fold: entry.fold, ...(entry.apply ? { apply: entry.apply } : {}) }));
     }
 
-    /** The paths of the unread files an answer asked for. */
-    const unreadPaths = (answer) => (answer?.rows ?? []).filter((row) => row.role === 'unavailable').map((row) => row.path);
-
     return {
-        folderAddress, rootRequest, setRootLevel, rootEntries, unreadPaths, validFolder, parseRootSets,
+        folderAddress, rootRequest, setRootLevel, rootEntries, validFolder, parseRootSets,
         compactBlankRows, combineSignatureRows, foldRows, rangeFor, parentTargets, rangePattern,
         isFileAction, foldBackActions, foldBackFileActions, levelDrag, compactFoldRequests, foldActionInput, foldTerminalCommand,
     };

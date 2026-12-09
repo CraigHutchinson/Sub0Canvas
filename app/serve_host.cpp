@@ -169,7 +169,7 @@ std::string ServeHost::laneOf(std::string_view line) const
     } catch (const std::exception&) {
         return "host";   // `handle` refuses it; until then it is treated as what may change something
     }
-    if (schema == kSessionSchema && op == "fold") return {};
+    if (schema == kSessionSchema && op == "fold") return view.empty() ? std::string{} : "view " + view;
     if (schema == kQuerySchema && !view.empty()) return "view " + view;
     return "host";
 }
@@ -458,7 +458,8 @@ std::string ServeHost::sessionRequest(Request& r, std::string_view line)
     if (r.op == "presence" || r.op == "peers") return presenceRequest(r);
     if (r.op == "fold") {
         if (r.request.empty()) throw Failure{"bad-request", "request", "required: the folding request"};
-        auto folded = foldToolJson(r.request);
+        // With a view the repository is the tree; without one the request carries its documents.
+        auto folded = r.view.empty() ? foldToolJson(r.request) : useView(r).query->fold(r.request);
         if (!folded) throw Failure{"bad-request", "request", folded.error()};
         envelope::open(w, kSessionSchema, r);
         w.kvRaw("result", *folded);

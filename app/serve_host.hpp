@@ -59,8 +59,8 @@ public:
     explicit ServeHost(ServeOptions options);
 
     [[nodiscard]] std::string handle(std::string_view request);
-    /// What `request` must not run beside: empty for a fold, which touches nothing of the server's; `view <id>` for a `query-1` question to one view, the
-    /// only thing that reads through it; `host` for everything else, which changes what the server or a repository holds.
+    /// What `request` must not run beside: empty for a fold of the documents it carries, which touches nothing of the server's; `view <id>` for what reads
+    /// through one view (a `query-1` question, a fold of its repository); `host` for everything else, which changes what the server or a repository holds.
     [[nodiscard]] std::string laneOf(std::string_view request) const;
     [[nodiscard]] std::size_t maxRequestBytes() const { return options_.maxRequestBytes; }
 

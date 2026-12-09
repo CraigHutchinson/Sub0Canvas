@@ -356,7 +356,7 @@ server reads and changes nothing, and answers a command and a review `not-offere
 | `view.open` | `session`, `repo`, `pin` (a revision, default `HEAD`, or `worktree`), `backend` (`cli`, the default, or `libgit2`) | `at`, `view`, `info` (the view's `info` answer). `not-found` for an unknown repository, `not-available` when it cannot be read at that pin |
 | `view.close` | `session`, `view` | |
 | `close` | `session` | its views close with it |
-| `fold` | `request`: one folding request ([FOLDING.md](FOLDING.md)) | `result`. Reads and writes no files; needs no session |
+| `fold` | `request`: one folding request ([FOLDING.md](FOLDING.md)); with `session` and `view`, a root fold over that view's repository, with no `documents` | `result`. Writes no files. Without a view it reads none and needs no session; with one it reads the files the view shows |
 | `presence` | `session`, `view`, and where this session is: `path`, optionally `from`, `to` (lines) and `ttl` (seconds, at most 30). No `path`: nowhere | `expires` |
 | `peers` | `session`, `view`, optionally `path` | `peers`: each `{actor, source, path, expires}`; `source` `presence` (another session of this server, with `from` and `to` when it gave lines) or `claim` (a live [claim](BACKBONE.md) in the review log by another actor, with `kind`, `target`, `mode`; none on a hidden item). `claimsProblem`: why the log could not be read, `peers` then holding the sessions alone |
 | `commands` | `session` | `commands`: each `{id, schema, op, class, confirm: {title, show}, available}` |
@@ -392,7 +392,8 @@ found either.
 Without `--workers` each request is answered before the next is read. With `--workers N` (1 to 16) a slow request does not hold those behind it: an
 answer is written when it is ready, as `<n> <answer>`, where n counts the request lines from 1. The client's `id` plays no part, as it need not be
 unique. The `query-1` requests of one view run in the order read, one at a time; so do all requests that change what the server or a repository holds
-(`session-1` other than `fold`, `review-1`, `canvas-event-provider-1`, `saved-view-1`). A `fold` waits for nothing. Between those there is no order: a
+(`session-1` other than `fold`, `review-1`, `canvas-event-provider-1`, `saved-view-1`). A `fold` of the documents it carries waits for nothing; a `fold`
+over a view waits as a question to that view does. Between those there is no order: a
 client that needs one answered before another (a `query-1` before the `view.close` of its view) waits for it. At most 64 requests and 16 MiB of them
 wait; past that nothing more is read until one is taken.
 

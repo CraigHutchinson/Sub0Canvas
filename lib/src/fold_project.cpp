@@ -72,14 +72,25 @@ public:
     void project(const Node& top, const Node& tree, const std::string& rootPath, FoldLevel level)
     {
         folder(top, rootPath, folderLevel(rootPath, level, nullptr, std::nullopt), std::nullopt);
+        // An address that names nothing is said, never dropped: the caller would otherwise read the view as if it had been applied.
+        for (const auto& path : named_)
+            if (!holds(tree, path) && (rootPath.empty() || path.starts_with(rootPath + "/"))) absent(path, path);
+            else if (!rootPath.empty() && !path.starts_with(rootPath + "/")) absent(path, path);
         for (const auto& path : folderRequests_)
-            if (!exists(tree, path)) units.push_back({FoldTreeRole::absent, std::format("({} is not in the view)", folderAddress(path)), folderAddress(path), std::nullopt});
+            if (!exists(tree, path)) absent(path, folderAddress(path));
     }
 
     void file(std::string_view path, FoldLevel fallback)
     {
         const auto explicitLevel = fileLevels_.find(path);
         showFile(std::string(path), explicitLevel != fileLevels_.end() ? explicitLevel->second : fallback);
+    }
+
+    /// The last rows of a view that reached its read limit.
+    void finish()
+    {
+        if (held_ > 0) units.push_back({FoldTreeRole::absent, std::format("({} more files left at their names: one view reads {})", held_, spec_.project.maxRead),
+                                        "./", std::nullopt});
     }
 
     [[nodiscard]] FoldSpec fileSpec() const
@@ -100,6 +111,7 @@ private:
     std::map<std::string, FolderSetting, std::less<>> folders_;
     std::map<std::string, FoldLevel, std::less<>> fileLevels_;
     std::set<std::string, std::less<>> named_, ancestors_, insideFile_, folderRequests_, closed_;
+    std::size_t held_ = 0;
 
     void readRequests()
     {
@@ -130,6 +142,26 @@ private:
         ancestors_.insert(std::string{});
     }
 
+    void absent(const std::string& path, const std::string& address)
+    {
+        closed_.insert(path);   // said here, so not passed on to the files
+        units.push_back({FoldTreeRole::absent, std::format("({} is not in the view)", address), address, std::nullopt});
+    }
+
+    static bool holds(const Node& root, std::string_view path)
+    {
+        const auto slash = path.rfind('/');
+        const Node* at = &root;
+        for (auto rest = slash == std::string_view::npos ? std::string_view{} : path.substr(0, slash); !rest.empty();) {
+            const auto next = rest.find('/');
+            const auto found = at->dirs.find(rest.substr(0, next));
+            if (found == at->dirs.end()) return false;
+            at = &found->second;
+            rest = next == std::string_view::npos ? std::string_view{} : rest.substr(next + 1);
+        }
+        return at->files.contains(path.substr(slash == std::string_view::npos ? 0 : slash + 1));
+    }
+
     static bool exists(const Node& root, std::string_view path)
     {
         const Node* at = &root;
@@ -147,6 +179,12 @@ private:
     {
         if (level < FoldLevel::names && insideFile_.contains(path)) level = FoldLevel::names;
         if (level == FoldLevel::line) {
+            closed_.insert(path);
+            units.push_back({FoldTreeRole::file, path, path, std::nullopt});
+            return;
+        }
+        if (shown.size() >= spec_.project.maxRead) {
+            ++held_;
             closed_.insert(path);
             units.push_back({FoldTreeRole::file, path, path, std::nullopt});
             return;
@@ -278,6 +316,8 @@ FoldProjectView foldProject(const DocumentSource& source, const std::string& rev
         }
         plan.project(*top, tree, root, spec.level);
     }
+
+    plan.finish();
 
     std::vector<FileRef> refs;
     for (const auto& item : plan.shown) refs.push_back({revision, item.path});

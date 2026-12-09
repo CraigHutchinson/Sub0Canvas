@@ -43,6 +43,14 @@ std::expected<BrowseSession, BrowseError> BrowseSession::open(std::string repo, 
     return session;
 }
 
+ShownSource BrowseSession::documents() const
+{
+    if (tip_) return {*tip_, kMaxFileBytes};
+    return {source_, kMaxFileBytes};
+}
+
+std::string BrowseSession::documentsRevision() const { return tip_ ? std::string(kWorktreeRevision) : revision_; }
+
 std::string_view BrowseSession::revisionOf(std::string_view path) const
 {
     if (tip_ && tip_->changed(path)) return kWorktreeRevision;

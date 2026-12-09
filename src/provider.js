@@ -593,7 +593,9 @@ function createBrowseProvider({ repo = 'self', rev = 'HEAD', backend = 'cli', fe
             const { peers, claimsProblem } = await onView((at) => ({ schema: 'session-1', op: 'peers', ...at }));
             return { peers, problem: claimsProblem };
         },
-        fold: async ({ signal, ...params }) => (await exchange({ schema: 'session-1', op: 'fold', request: params }, signal)).result,
+        // A root is folded over this view's repository; a file is folded from the text sent.
+        fold: async ({ signal, ...params }) => (params.root === undefined ? await exchange({ schema: 'session-1', op: 'fold', request: params }, signal)
+            : await onView((at) => ({ schema: 'session-1', op: 'fold', ...at, request: params }), signal)).result,
         close() {
             connected?.then(({ session }) => end(session), () => {});
             connected = undefined;

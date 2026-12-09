@@ -19,6 +19,8 @@ public:
     BrowseQuery(BrowseSession session, std::string backend, QueryPolicy policy = {});
 
     [[nodiscard]] std::string handle(std::string_view request);
+    /// A root fold of the repository this view reads (`foldTreeToolJson`); of a working tree, as it is now.
+    [[nodiscard]] std::expected<std::string, std::string> fold(std::string_view request);
     /// The `info` answer to no request: what a transport sends when the session opens.
     [[nodiscard]] std::string hello() { return handle(R"({"op":"info"})"); }
 

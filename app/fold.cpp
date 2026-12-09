@@ -1,6 +1,9 @@
 #include "cli_util.hpp"
+#include "browse_session.hpp"
 #include "filesystem_source.hpp"
 #include "fold_tool.hpp"
+#include "git_source.hpp"
+#include "worktree_tip.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -10,6 +13,80 @@
 #include "sub0canvas/outline.hpp"
 
 namespace sub0canvas::app {
+namespace {
+
+std::filesystem::path pathFrom(const std::string& name) { return std::filesystem::path(std::u8string(name.begin(), name.end())); }
+
+std::string portablePath(const std::filesystem::path& path)
+{
+    const auto text = path.generic_u8string();
+    return std::string(text.begin(), text.end());
+}
+
+/// A folder, the project or (at a commit) a file of a repository as one folded view: the text the viewer draws, from the same call. Addresses are the
+/// repository's own, as the output prints them. The tree is `rev`'s, else the working tree's, else (outside git) the directory's.
+int foldTree(const std::string& operand, const std::optional<std::string>& base, const std::optional<std::string>& rev, FoldSpec spec)
+{
+    std::error_code error;
+    const auto from = pathFrom(base.value_or("."));
+    auto at = std::filesystem::weakly_canonical(from / pathFrom(operand), error);
+    if (error) fail("cannot resolve " + operand, kOperationalError);
+    // A folder a commit holds need not be on disk: git is asked from the nearest folder that is.
+    auto probe = at;
+    while (!std::filesystem::is_directory(probe, error) && probe.has_relative_path()) probe = probe.parent_path();
+    // Asked only where there is a `.git` above, so a plain directory gets no git complaint.
+    bool repository = false;
+    for (auto up = probe; !repository; up = up.parent_path()) {
+        repository = std::filesystem::exists(up / ".git", error);
+        if (up == up.parent_path()) break;
+    }
+    const auto tip = repository ? WorktreeTip::open(portablePath(probe)) : nullptr;
+
+    std::unique_ptr<GitSource> commit;
+    std::unique_ptr<FileSystemSource> directory;
+    std::string revision = kWorktreeRevision, root;
+    const auto under = [&](const std::filesystem::path& top) {
+        const auto relative = portablePath(at.lexically_relative(std::filesystem::weakly_canonical(top, error)));
+        if (relative == ".." || relative.starts_with("../")) fail(operand + " is outside the repository", kOperationalError);
+        return relative == "." ? std::string{} : relative;
+    };
+    if (rev) {
+        const auto top = tip ? tip->root() : portablePath(from);
+        commit = std::make_unique<GitSource>(top);
+        const auto resolved = commit->resolve(*rev);
+        if (!resolved) fail("cannot resolve revision " + *rev, kOperationalError);
+        revision = *resolved;
+        root = under(pathFrom(top));   // without a working tree (a bare repository) the operand is a path from its top
+    } else if (tip) {
+        if (!tip->refresh()) fail("cannot read the working tree", kOperationalError);
+        root = under(pathFrom(tip->root()));
+    } else {
+        // Outside git the tree is `--root`, else this directory when it holds the operand, else the operand itself.
+        auto top = from;
+        const auto here = portablePath(at.lexically_relative(std::filesystem::weakly_canonical(from, error)));
+        if (!base && (here == ".." || here.starts_with("../"))) top = at;
+        directory = std::make_unique<FileSystemSource>(top);
+        root = under(top);
+    }
+    while (root.ends_with('/')) root.pop_back();
+    for (auto& request : spec.requests) {
+        if (request.kind == FoldRequestKind::summary) request = io::foldTreeSetting(revision, request.target, *request.level);
+        else if (const auto split = request.target.find('#'); split != std::string::npos) {
+            request.path = request.target.substr(0, split);
+            request.target.erase(0, split + 1);
+            request.revisionSeen = revision;
+        } else fail("--reveal in a folder takes PATH#FIRST-LAST");
+    }
+    if (spec.budget) spec.workspaceBudget = std::exchange(spec.budget, std::nullopt);
+    constexpr auto kMax = io::BrowseSession::kMaxFileBytes;
+    const auto shown = commit ? io::ShownSource(*commit, kMax) : tip ? io::ShownSource(*tip, kMax) : io::ShownSource(*directory, kMax);
+    const auto result = foldProject(shown, revision, root, spec);
+    if (result.files == 0) fail("nothing to fold at " + operand, kOperationalError);
+    std::print("{}", renderFoldView(result.view, spec.textOptions));
+    return 0;
+}
+
+}  // namespace
 
 int foldCommand(int argc, char** argv)
 {
@@ -24,7 +101,9 @@ int foldCommand(int argc, char** argv)
     }
     if (argc == 3 && std::string_view(argv[2]) == "--help") {
         std::println("sub0canvas fold FILE [LEVEL] [--fold TARGET LEVEL]... [--reveal FIRST-LAST]...");
+        std::println("sub0canvas fold DIR [LEVEL] [--fold ADDRESS LEVEL]... [--reveal PATH#FIRST-LAST]... [--rev REVISION]");
         std::println("Levels: line, names, context, declarations, full");
+        std::println("Addresses in a folder, as its output prints them: DIR/, DIR/*, DIR/**, PATH, PATH#NAME");
         std::println("Targets: FILE, FILE#*, FILE#**, FILE#NAME, FILE#NAME/* or FILE#NAME/**");
         std::println("Workspace: --file FILE (repeatable), --workspace-budget BYTES");
         std::println("Options: --root DIR, --format descriptive|ranges, --line-numbers all|nonWhitespace|folds, --budget BYTES, --short-bodies LINES");
@@ -33,7 +112,7 @@ int foldCommand(int argc, char** argv)
     Args args(argc, argv, 2);
     std::string path;
     std::vector<std::string> additionalFiles;
-    std::optional<std::string> root;
+    std::optional<std::string> root, rev;
     std::optional<FoldLevel> initial;
     FoldSpec spec;
     FoldTextOptions textOptions;
@@ -70,15 +149,22 @@ int foldCommand(int argc, char** argv)
             if (!numbering) fail("expected --line-numbers all, nonWhitespace or folds");
             textOptions.lineNumbers = *numbering;
         } else if (arg->text == "--root") root = orFail(args.value(arg->text));
+        else if (arg->text == "--rev") rev = orFail(args.value(arg->text));
         else if (arg->text == "--file") additionalFiles.push_back(orFail(args.value(arg->text)));
         else if (arg->text == "--workspace-budget") spec.workspaceBudget = readCount(arg->text, std::numeric_limits<std::size_t>::max());
         else if (arg->text == "--budget") spec.budget = readCount(arg->text, 1024 * 1024);
         else if (arg->text == "--short-bodies") spec.autoExpandBodyLines = readCount(arg->text, 256 * 1024);
         else fail("unknown fold option: " + arg->text + " (see sub0canvas fold --help)");
     }
-    if (path.empty()) fail("fold needs a file");
+    if (path.empty()) fail("fold needs a file or a folder");
 
     std::error_code error;
+    if (rev || std::filesystem::is_directory(pathFrom(root.value_or(".")) / pathFrom(path), error)) {
+        if (!additionalFiles.empty()) fail("--file lists files; a folder or a revision is a tree");
+        spec.level = initial.value_or(FoldLevel::names);
+        spec.textOptions = textOptions;
+        return foldTree(path, root, rev, std::move(spec));
+    }
     const auto file = std::filesystem::absolute(std::filesystem::path(std::u8string(path.begin(), path.end())), error);
     if (error) fail("cannot resolve " + path, kOperationalError);
     const bool workspace = !additionalFiles.empty();

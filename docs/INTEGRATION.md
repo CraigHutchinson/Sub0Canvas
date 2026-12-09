@@ -127,6 +127,13 @@ v0.5.0 is a breaking tag for Sub0Squad. This is what changed since v0.4.0; Sub0S
   * `briefJson(delta, budget)` (view.hpp): `renderDelta` with `DeltaForm::brief` gives the same body.
   * `BlockIndex::setAnalysisCacheLimit` and `BlockIndexStats::analysisHits`: the opt-in analysis cache had no caller. A cache shared across clones is a later design (SCALE.md, A19).
 
+## Next release breaking: the terminal and viewer division (2026-12-09)
+
+* `fold --request` and the session `fold` op: a document in `documents` must carry its `text` again, and a request holds at most 512 of them. To fold a
+  repository, send the root with a `view` (no `documents`), or run `sub0canvas fold DIR [--rev REV]`.
+* A project fold reads at most `FoldProjectPolicy::maxRead` files (512) and says how many it left at their names.
+* Added: `sub0canvas fold DIR`, `--rev`, and a root fold over a view ([DECISIONS.md](DECISIONS.md#14-the-terminal-is-the-product)).
+
 ## Next release: edit and search performance (2026-12-09)
 
 * Additive: `IdentityPolicy::docCommentsOutside` (a set of languages; the config's `identity.<language>.docComments: "outside"`), `OutlinerReconciliation::docCommentsTo`, and `identityDocComments` in the snapshot's `index` and its reconciliations. `IdentityPolicy::empty()` now also needs that set empty, and the struct's fields are positional: add by name. A language not named keeps its comments inside its spans.
