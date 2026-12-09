@@ -24,8 +24,8 @@
       "rounds": 5
     },
     "C++ outliner warm view 1k lines, Tree-sitter": {
-      "median_ns": 742091.676,
-      "cv": 0.0028,
+      "median_ns": 873686.204,
+      "cv": 0.0082,
       "rounds": 5
     },
     "applyReply 1 SEARCH beside 1000 files, applyReply()": {
@@ -197,13 +197,13 @@
       "rounds": 5
     },
     "git edit a file, DocumentEditor cli": {
-      "median_ns": 10838560.366,
-      "cv": 0.0021,
+      "median_ns": 14865739.834,
+      "cv": 0.0093,
       "rounds": 5
     },
     "git edit a file, hand-written fast-import and write": {
-      "median_ns": 3303499.072,
-      "cv": 0.0022,
+      "median_ns": 4353348.386,
+      "cv": 0.0017,
       "rounds": 5
     },
     "git kept-open reader, one file from cat-file --batch": {
@@ -217,7 +217,7 @@
       "rounds": 5
     },
     "git log of a folder, history() cli": {
-      "median_ns": 2928076.232,
+      "median_ns": 3471292.682,
       "cv": 0.0076,
       "rounds": 5
     },
@@ -237,13 +237,13 @@
       "rounds": 5
     },
     "git resolve HEAD, GitSource() cli": {
-      "median_ns": 1298852.617,
-      "cv": 0.003,
+      "median_ns": 1819218.89,
+      "cv": 0.0049,
       "rounds": 5
     },
     "git review stream tips, GitRefLog cli": {
-      "median_ns": 1242710.105,
-      "cv": 0.0015,
+      "median_ns": 1752794.363,
+      "cv": 0.007,
       "rounds": 5
     },
     "git served file of 3000 lines, BrowseSession::fileAt() cli": {
@@ -257,8 +257,8 @@
       "rounds": 5
     },
     "git worktree status of a file, WorktreeTip cli": {
-      "median_ns": 1548354.892,
-      "cv": 0.004,
+      "median_ns": 2064130.873,
+      "cv": 0.0015,
       "rounds": 5
     },
     "git worktree status of the tree, WorktreeTip cli": {
@@ -646,7 +646,7 @@
     },
     "git edit a file, DocumentEditor cli": {
       "reference": "git edit a file, hand-written fast-import and write",
-      "ratio": 3.2788
+      "ratio": 3.415
     },
     "git read 100 files, read() cli": {
       "reference": "git read 100 files, hand-written cat-file by id",
@@ -687,6 +687,94 @@
           "from_ns": 3250367.378,
           "to_ns": 3803445.072,
           "change": 0.1702
+        }
+      }
+    },
+    {
+      "date": "2026-12-09",
+      "commit": "c34053a14b39680547f976d3c4ba87986807711a",
+      "reason": "The warm fold view: +18 percent from the comment check of every declaration (S73), measured against the commit before it (0.735 to 0.86 ms) and linear; kept as an optimisation row in BACKLOG.md.",
+      "benchmarks": {
+        "C++ outliner warm view 1k lines, Tree-sitter": {
+          "from_ns": 742091.676,
+          "to_ns": 873686.204,
+          "change": 0.1773
+        }
+      }
+    },
+    {
+      "date": "2026-12-09",
+      "commit": "c34053a14b39680547f976d3c4ba87986807711a",
+      "reason": "A git-process row: ctest gives every run the Windows line-ending git configuration (test/ctest.gitconfig, added after the baseline was recorded), which slows git and its hand-written references alike; one row measured 1.31 ms without it and 1.87 ms with it.",
+      "benchmarks": {
+        "git edit a file, DocumentEditor cli": {
+          "from_ns": 10838560.366,
+          "to_ns": 14865739.834,
+          "change": 0.3716,
+          "pair_ratio": {
+            "from": 3.2788,
+            "to": 3.415
+          }
+        }
+      }
+    },
+    {
+      "date": "2026-12-09",
+      "commit": "c34053a14b39680547f976d3c4ba87986807711a",
+      "reason": "A git-process row: ctest gives every run the Windows line-ending git configuration (test/ctest.gitconfig, added after the baseline was recorded), which slows git and its hand-written references alike; one row measured 1.31 ms without it and 1.87 ms with it.",
+      "benchmarks": {
+        "git edit a file, hand-written fast-import and write": {
+          "from_ns": 3303499.072,
+          "to_ns": 4353348.386,
+          "change": 0.3178
+        }
+      }
+    },
+    {
+      "date": "2026-12-09",
+      "commit": "c34053a14b39680547f976d3c4ba87986807711a",
+      "reason": "A git-process row: ctest gives every run the Windows line-ending git configuration (test/ctest.gitconfig, added after the baseline was recorded), which slows git and its hand-written references alike; one row measured 1.31 ms without it and 1.87 ms with it.",
+      "benchmarks": {
+        "git log of a folder, history() cli": {
+          "from_ns": 2928076.232,
+          "to_ns": 3471292.682,
+          "change": 0.1855
+        }
+      }
+    },
+    {
+      "date": "2026-12-09",
+      "commit": "c34053a14b39680547f976d3c4ba87986807711a",
+      "reason": "A git-process row: ctest gives every run the Windows line-ending git configuration (test/ctest.gitconfig, added after the baseline was recorded), which slows git and its hand-written references alike; one row measured 1.31 ms without it and 1.87 ms with it.",
+      "benchmarks": {
+        "git resolve HEAD, GitSource() cli": {
+          "from_ns": 1298852.617,
+          "to_ns": 1819218.89,
+          "change": 0.4006
+        }
+      }
+    },
+    {
+      "date": "2026-12-09",
+      "commit": "c34053a14b39680547f976d3c4ba87986807711a",
+      "reason": "A git-process row: ctest gives every run the Windows line-ending git configuration (test/ctest.gitconfig, added after the baseline was recorded), which slows git and its hand-written references alike; one row measured 1.31 ms without it and 1.87 ms with it.",
+      "benchmarks": {
+        "git review stream tips, GitRefLog cli": {
+          "from_ns": 1242710.105,
+          "to_ns": 1752794.363,
+          "change": 0.4105
+        }
+      }
+    },
+    {
+      "date": "2026-12-09",
+      "commit": "c34053a14b39680547f976d3c4ba87986807711a",
+      "reason": "A git-process row: ctest gives every run the Windows line-ending git configuration (test/ctest.gitconfig, added after the baseline was recorded), which slows git and its hand-written references alike; one row measured 1.31 ms without it and 1.87 ms with it.",
+      "benchmarks": {
+        "git worktree status of a file, WorktreeTip cli": {
+          "from_ns": 1548354.892,
+          "to_ns": 2064130.873,
+          "change": 0.3331
         }
       }
     }
