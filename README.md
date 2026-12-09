@@ -321,8 +321,21 @@ The canvas tooling that writes `layered-doc-1` lives here too, as a C++23 librar
 | `sub0canvas/canvas.hpp` | The revisioned canvas: files at revisions, transactions (LINES, AFTER, SYMBOL), conflict detection, the revision log, and the reply parser. |
 | `sub0canvas/doc_layers.hpp` | Stable block ids (`BlockIndex`: reconciliation through edits, rewrites, renames, splits, merges and moves), layers and items with 1-N anchors, the issues layer, summaries, the first issues inline (`layerInline`) and READ ISSUE detail, and the `layered-doc-1` writer. |
 
+Before those commands will run, you need:
+
+| Need | Version / notes |
+|---|---|
+| Platform | Windows or Linux. On Windows the toolchain is MSYS2 MinGW UCRT64; macOS does not build yet. |
+| Compiler | A C++23 compiler. GCC 14 or newer is the floor (`std::println` needs `<print>`); Clang and MSVC also build. |
+| CMake | 3.24 or newer (3.25 or newer for the optional C++26 reflection verifier). |
+| Generator | Ninja, as in the commands below. |
+| Git and network | A first configure fetches the dependencies through CPM: simdjson and Tree-sitter with its grammars for the library, and Sub0Platform, Sub0Fabric and Sub0Perf for the tests and benchmarks. `CPM_SOURCE_CACHE` shares the tagged ones between builds. |
+| On Windows | Put `C:/msys64/ucrt64/bin` first on `PATH`, or the build stops at `sub0canvas_toolchain_check`, which names the directory. |
+
+Only for the optional parts: Node 20 or newer for the Web viewer, its tests and the tools ([Development](#development)); Qt 6.4 or newer, with the Widgets development files, for the [desktop viewer](#optional-native-desktop-viewer); and Python 3.10 or newer with its development headers, plus pybind11 3.0.1 or newer, for the [Python viewer](#optional-python-viewer-and-browse-api) — with PySide6 installed for that viewer's desktop app.
+
 ```bash
-cmake --preset default -G Ninja   # fetches simdjson through CPM (set CPM_SOURCE_CACHE to share a cache)
+cmake --preset default -G Ninja   # fetches the dependencies through CPM (set CPM_SOURCE_CACHE to share a cache)
 cmake --build --preset default
 ctest --preset quick
 ```
