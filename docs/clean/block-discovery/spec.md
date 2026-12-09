@@ -133,7 +133,7 @@ Which nodes carry identity is **one setting of the document**, never a caller's 
 * **S51** `snapshot` follows the setting of each commit. [built: T7]
 * **S52** A replay follows the setting each commit wrote, though no commit of the asked paths changed with it. [built: T5, T6]
 * **S53** A browse session follows the setting of what it shows. [built: T5]
-* **S54** A file with no blocks by default is read into a snapshot only when the policy takes its language in. [built: T7] A snapshot chooses its files by path, so a language only the content shows is not taken in; a scoped history read also recognises it from the text. [built, no test]
+* **S54** A file with no blocks by default is read into a snapshot only when the policy takes its language in. [built: T7] A snapshot chooses its files by path, so a language only the content shows is not taken in; a scoped history read also recognises it from the text. [built: `test/snapshot.test.js` ("block discovery S54")]
 
 The `history` row of the "unusable" column is `[built: test/history.test.js ("block discovery 7.2")]`. `review` reads the policy through the same function (`followCommittedPolicy`), so the keep-the-one-before half is shown by that test too; its own run has no test of it. [built, no test of its own]
 

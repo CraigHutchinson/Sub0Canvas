@@ -374,3 +374,25 @@ test('a commit gives the same block ids however the replay reaches it', { skip: 
         fs.rmSync(dir, { recursive: true, force: true });
     }
 });
+
+test('a snapshot chooses its files by path; a scoped history read also recognises a language from the text (block discovery S54)', { skip: !exe && 'sub0canvas is not built' }, () => {
+    const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'sub0canvas-s54-'));
+    try {
+        const g = (...args) => assert.equal(spawnSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@example.test', '-c', 'commit.gpgsign=false', ...args]).status, 0, args.join(' '));
+        g('init', '-q', '-b', 'main');
+        fs.writeFileSync(path.join(dir, 'tool'), '#!/usr/bin/env python3\nclass Tool:\n    def run(self):\n        return 1\n');
+        fs.mkdirSync(path.join(dir, '.sub0canvas'));
+        fs.writeFileSync(path.join(dir, '.sub0canvas', 'config.json'), JSON.stringify({ identity: { python: ['class'] } }));
+        g('add', '-A');
+        g('commit', '-qm', 'a script with no extension, and a policy that takes Python classes in');
+        const snap = spawnSync(exe, ['snapshot', '--repo', dir, '--', '.'], { encoding: 'utf8' });
+        const hist = spawnSync(exe, ['history', '--repo', dir, '--rev', 'HEAD', '--name', 'Tool', '--', 'tool'], { encoding: 'utf8' });
+        assert.equal(snap.status, 0, snap.stderr);
+        const { docs } = M.loadEntries(JSON.parse(snap.stdout));
+        assert.deepEqual(Object.keys(docs[0].turns.at(-1).files), [], 'a snapshot picks its files by path, and `tool` has no language there');
+        assert.equal(hist.status, 0, hist.stderr);
+        assert.equal(JSON.parse(hist.stdout).functions.find((x) => x.name === 'Tool').blocks.length, 1, 'a scoped history read recognises the script from its text');
+    } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
+});
