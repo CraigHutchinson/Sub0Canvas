@@ -1,0 +1,207 @@
+./  37 files
+assets/  2 files
+docs/  1 file
+edge/  22 files
+edge/cpp/  5 files
+=== edge/cpp/includes.cpp worktree ===
+   1| // A file header, then a gap.
+   2| 
+   3| // A second comment block, directly above the first include group.
+   4| #include "includes.hpp"
+   5| 
+      ... (3 lines folded: 6-8; boilerplate #includes)
+   9| 
+  10| // Platform headers, behind a condition.
+      ... (13 lines folded: 11-23; file edge/cpp/includes.cpp)
+  24| int first_function() { return SANDBOX_TWICE(1); }
+=== edge/cpp/includes.hpp worktree ===
+   1| #ifndef SANDBOX_INCLUDES_HPP
+      ... (6 lines folded: 2-7; file edge/cpp/includes.hpp)
+   8| int first_function();
+   9| 
+  10| #endif  // SANDBOX_INCLUDES_HPP
+=== edge/cpp/includes_only.hpp worktree ===
+   1| #pragma once
+      ... (8 lines folded: 2-9; file edge/cpp/includes_only.hpp)
+=== edge/cpp/namespaces.cpp worktree ===
+   1| namespace alias_target {}
+      ... (3 lines folded: 2-4; file edge/cpp/namespaces.cpp)
+      ... (31 lines folded: 5-35; namespace outer: outer::inner::nested, outer::a::b::c::Deep, outer::v2::versioned, outer::hidden, outer::helper)
+      ... (3 lines folded: 36-38; file edge/cpp/namespaces.cpp)
+  39| void c_entry(void);
+      ... (3 lines folded: 40-42; file edge/cpp/namespaces.cpp)
+      ... (3 lines folded: 43-45; namespace outer: outer::reopened)
+=== edge/cpp/shapes.cpp worktree ===
+   1| #include <string>
+   2| 
+   3| /** A documented template. */
+      ... (4 lines folded: 4-7; file edge/cpp/shapes.cpp)
+      ... (11 lines folded: 8-18; access public: Box::Box, Box::value, Box::operator+=)
+      ... (3 lines folded: 19-21; access protected)
+      ... (3 lines folded: 22-24; access private: Box::value_, Box::other_)
+  25| };
+  26| 
+      ... (4 lines folded: 27-30; enum Mode)
+  31| 
+      ... (4 lines folded: 32-35; raw)
+  36| 
+  37| std::string braces(
+  38|     int first,   // {
+  39|     int second)  /* } */
+  40| {
+      ... (7 lines folded: 41-47; braces)
+  48| }
+  49| int
+  50| split_return_type()
+  51| { return 0; }
+(some fold targets are incomplete)
+edge/js/  1 file
+=== edge/js/imports.js worktree ===
+   1| #!/usr/bin/env node
+      ... (13 lines folded: 2-14; file edge/js/imports.js)
+  15| export default function main(args = process.argv) {
+      ... (3 lines folded: 16-18; main)
+  19| }
+  20| 
+  21| export const arrow = (x) => x * 2;
+  22| export const wide = async ({
+  23|     a,
+  24|     b,
+  25| }) => {
+      ... (2 lines folded: 26-27; wide)
+  28| };
+  29| export * from './more.js';
+edge/md/  1 file
+=== edge/md/headings.md worktree ===
+   1| ---
+      ... (5 lines folded: 2-6; file edge/md/headings.md)
+      ... (16 lines folded: 7-22; heading Setext title: A heading that skips levels, Back up)
+edge/py/  1 file
+=== edge/py/layout.py worktree ===
+   1| #!/usr/bin/env python3
+      ... (4 lines folded: 2-5; boilerplate #docstring)
+   6| 
+   7| from __future__ import annotations
+   8| 
+   9| import os
+  10| import sys
+  11| 
+  12| from typing import (
+      ... (8 lines folded: 13-20; file edge/py/layout.py)
+  21| def decorator(fn):
+      ... (1 lines folded: 22-22; decorator)
+  23| 
+  24| 
+  25| @decorator
+  26| @decorator
+  27| def decorated(
+  28|     first: int,
+  29|     second: Optional[Any] = None,
+  30| ) -> int:
+      ... (6 lines folded: 31-36; decorated)
+  37| 
+  38| 
+      ... (7 lines folded: 39-45; class Outer: Outer.Inner, Outer.later)
+      ... (3 lines folded: 46-48; file edge/py/layout.py)
+edge/space/  14 files
+=== edge/space/blank-edges.cpp worktree ===
+   1| 
+   2| 
+   3| 
+   4| #include <a>
+      ... (3 lines folded: 5-7; file edge/space/blank-edges.cpp)
+   8| int edge()
+   9| {
+      ... (4 lines folded: 10-13; edge)
+  14| }
+      ... (3 lines folded: 15-17; file edge/space/blank-edges.cpp)
+=== edge/space/bom.cpp worktree ===
+   1| ﻿#include <a>
+   2| 
+   3| int one()
+   4| {
+      ... (1 lines folded: 5-5; one)
+   6| }
+   7| 
+   8| int two()
+   9| {
+      ... (1 lines folded: 10-10; two)
+  11| }
+=== edge/space/crlf.cpp worktree ===
+   1| #include <a>
+   2| 
+   3| #include <b>
+   4| 
+   5| int one()
+   6| {
+      ... (1 lines folded: 7-7; one)
+   8| }
+   9| 
+  10| int two()
+  11| {
+      ... (1 lines folded: 12-12; two)
+  13| }
+=== edge/space/empty.cpp worktree ===
+(empty file)
+=== edge/space/long-line.js worktree ===
+   1| export const long = "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx";
+=== edge/space/mixed.cpp worktree ===
+   1| #include <a>
+   2| 
+   3| #include <b>
+   4| 
+   5| int one()
+   6| {
+      ... (1 lines folded: 7-7; one)
+   8| }
+   9| 
+  10| int two()
+  11| {
+      ... (1 lines folded: 12-12; two)
+  13| }
+=== edge/space/no-final-newline.cpp worktree ===
+   1| int one()
+   2| {
+      ... (1 lines folded: 3-3; one)
+   4| }
+   5| 
+   6| int two()
+   7| {
+      ... (1 lines folded: 8-8; two)
+   9| }
+=== edge/space/only-blank.cpp worktree ===
+   1| 
+   2| 
+   3| 
+=== edge/space/only-comments.cpp worktree ===
+   1| // one
+   2| 
+   3| /* two
+   4| 
+   5|    three */
+=== edge/space/tabs.cpp worktree ===
+      ... (11 lines folded: 1-11; namespace t: t::tabbed)
+=== edge/space/trailing.cpp worktree ===
+   1| #include <a>   
+   2|    
+   3| 	
+   4| int trailing()    
+   5| {   
+      ... (1 lines folded: 6-6; trailing)
+   7| }  
+   8|    
+=== edge/space/unicode.py worktree ===
+   1| # café – naïve ✓
+   2| def grüße():
+      ... (1 lines folded: 3-3; grüße)
+=== edge/space/unterminated.cpp worktree ===
+   1| namespace open {
+      ... (3 lines folded: 2-4; file edge/space/unterminated.cpp)
+(some fold targets are incomplete)
+=== edge/space/with space.js worktree ===
+   1| export function spaced() {
+      ... (1 lines folded: 2-2; spaced)
+   3| }
+src/  10 files
+.gitignore
+README.md

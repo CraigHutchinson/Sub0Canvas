@@ -1,0 +1,29 @@
+   1| #!/usr/bin/env node
+   2| 'use strict';
+   3| 
+   4| import fs from 'node:fs';
+   5| import {
+   6|     join,
+   7|     resolve,
+   8| } from 'node:path';
+   9| 
+  10| 
+  11| // A second group after two blank lines.
+  12| import './side-effect.js';
+  13| const lazy = require('./lazy.js');
+  14| 
+  15| export default function main(args = process.argv) {
+  16|     const text = `a { brace } ${args.map((a) => `}${a}{`).join('')}`;
+  17|     const pattern = /[{}]+/g;
+  18|     return text.replace(pattern, '');
+  19| }
+  20| 
+  21| export const arrow = (x) => x * 2;
+  22| export const wide = async ({
+  23|     a,
+  24|     b,
+  25| }) => {
+  26|     await lazy(a);
+  27|     return b;
+  28| };
+  29| export * from './more.js';

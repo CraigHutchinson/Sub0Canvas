@@ -1,10 +1,11 @@
-./  15 files
+./  37 files
 assets/  2 files
 === assets/large.js worktree ===
 (source unavailable for assets/large.js)
 === assets/logo.bin worktree ===
 (source unavailable for assets/logo.bin)
 docs/  1 file
+edge/  22 files
 src/  10 files
 .gitignore
 README.md

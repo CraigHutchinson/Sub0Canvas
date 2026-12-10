@@ -1,0 +1,10 @@
+   1| // A file header, then a gap.
+   2| 
+   3| // A second comment block, directly above the first include group.
+   4| #include "includes.hpp"
+   5| 
+      ... (3 lines folded: 6-8; boilerplate #includes)
+   9| 
+  10| // Platform headers, behind a condition.
+      ... (13 lines folded: 11-23; file edge/cpp/includes.cpp)
+  24| int first_function() { return SANDBOX_TWICE(1); }

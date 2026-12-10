@@ -1,0 +1,7 @@
+   1| namespace t
+   2| {
+   3| 	int tabbed()
+   4| 	{
+      ... (5 lines folded: 5-9; tabbed)
+  10| 	}
+  11| }

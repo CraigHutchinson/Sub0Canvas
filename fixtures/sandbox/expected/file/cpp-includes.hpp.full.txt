@@ -1,0 +1,10 @@
+   1| #ifndef SANDBOX_INCLUDES_HPP
+   2| #define SANDBOX_INCLUDES_HPP
+   3| 
+   4| #include <cstddef>
+   5| 
+   6| #include <cstdint>
+   7| 
+   8| int first_function();
+   9| 
+  10| #endif  // SANDBOX_INCLUDES_HPP

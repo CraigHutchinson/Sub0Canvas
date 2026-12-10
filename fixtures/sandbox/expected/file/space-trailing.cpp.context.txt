@@ -1,0 +1,8 @@
+   1| #include <a>   
+   2|    
+   3| 	
+   4| int trailing()    
+   5| {   
+      ... (1 lines folded: 6-6; trailing)
+   7| }  
+   8|    

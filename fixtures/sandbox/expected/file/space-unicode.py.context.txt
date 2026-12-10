@@ -1,0 +1,3 @@
+   1| # café – naïve ✓
+   2| def grüße():
+      ... (1 lines folded: 3-3; grüße)

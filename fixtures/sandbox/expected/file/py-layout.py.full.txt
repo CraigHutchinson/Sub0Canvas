@@ -1,0 +1,48 @@
+   1| #!/usr/bin/env python3
+   2| """A module docstring.
+   3| 
+   4| With a gap inside it.
+   5| """
+   6| 
+   7| from __future__ import annotations
+   8| 
+   9| import os
+  10| import sys
+  11| 
+  12| from typing import (
+  13|     Any,
+  14|     Optional,
+  15| )
+  16| 
+  17| 
+  18| LIMIT = 10
+  19| 
+  20| 
+  21| def decorator(fn):
+  22|     return fn
+  23| 
+  24| 
+  25| @decorator
+  26| @decorator
+  27| def decorated(
+  28|     first: int,
+  29|     second: Optional[Any] = None,
+  30| ) -> int:
+  31|     """Docstring."""
+  32| 
+  33|     if first:
+  34| 
+  35|         return first
+  36|     return 0
+  37| 
+  38| 
+  39| class Outer:
+  40|     class Inner:
+  41|         def method(self): return 1
+  42| 
+  43|     async def later(self):
+  44|         pass
+  45|     # a trailing comment inside the class
+  46| 
+  47| if __name__ == "__main__":
+  48|     sys.exit(decorated(len(os.sep)))
