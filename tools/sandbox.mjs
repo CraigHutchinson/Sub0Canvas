@@ -1,0 +1,111 @@
+// The folding sandbox: a frozen project (fixtures/sandbox/tree) laid out as a git repository whose commits, working changes and answers are the same in
+// every run, so a folding test never reads this repository's own sources. `node tools/sandbox.mjs [DIR]` builds one to try by hand (default
+// out/sandbox); `--update` rewrites fixtures/sandbox/expected from the built tool.
+import './git-env.mjs';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const tree = path.join(root, 'fixtures', 'sandbox', 'tree');
+export const expected = path.join(root, 'fixtures', 'sandbox', 'expected');
+
+/** What git is run with in a sandbox: no configuration of the machine's, and a fixed author and date, so commit ids repeat. */
+export const gitEnv = {
+    ...process.env,
+    GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: os.devNull,
+    GIT_AUTHOR_NAME: 'sandbox', GIT_AUTHOR_EMAIL: 'sandbox@example.invalid', GIT_AUTHOR_DATE: '2001-02-03T04:05:06Z',
+    GIT_COMMITTER_NAME: 'sandbox', GIT_COMMITTER_EMAIL: 'sandbox@example.invalid', GIT_COMMITTER_DATE: '2001-02-03T04:05:06Z',
+};
+
+const write = (dir, name, content) => {
+    fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
+    fs.writeFileSync(path.join(dir, name), content);
+};
+const edit = (dir, name, from, to) => {
+    const text = fs.readFileSync(path.join(dir, name), 'utf8');
+    if (!text.includes(from)) throw new Error(`the sandbox's ${name} no longer holds ${JSON.stringify(from)}`);
+    write(dir, name, text.replace(from, to));
+};
+
+/** The frozen tree alone, in `dir`: a directory that is not a repository. */
+export function plainSandbox(dir) {
+    fs.cpSync(tree, dir, { recursive: true });
+    return dir;
+}
+
+/**
+ * The repository, in the empty directory `dir`. HEAD~1 is the frozen tree; HEAD adds a function, a binary file and a file over the size a view shows;
+ * the working tree on top has an edit, a deletion, an untracked file and an ignored one.
+ */
+export function makeSandbox(dir) {
+    const git = (...args) => execFileSync('git', ['-C', dir, ...args], { env: gitEnv, stdio: ['ignore', 'pipe', 'inherit'] });
+    const commit = (message) => { git('add', '-A'); git('commit', '-qm', message); };
+    plainSandbox(dir);
+    git('init', '-q', '-b', 'main', '--object-format=sha1');
+    git('config', 'core.autocrlf', 'false');
+    commit('the frozen tree');
+
+    edit(dir, 'src/util.js', 'export function total', 'export function largest(values) {\n    return Math.max(...values);\n}\n\nexport function total');
+    write(dir, 'assets/logo.bin', Buffer.from([137, 80, 0, 1, 2]));
+    write(dir, 'assets/large.js', 'x();\n'.repeat(80000));
+    commit('a function and two files a view does not print');
+
+    edit(dir, 'src/app.js', 'const LIMIT = 3;', 'const LIMIT = 5;');
+    fs.rmSync(path.join(dir, 'src/gen/table4.csv'));
+    write(dir, 'src/added.js', 'export function added() {\n    return true;\n}\n');
+    write(dir, 'scratch/ignored.js', 'ignored();\n');
+    return dir;
+}
+
+// One question each, asked of both callers: the command (`args`) and the server's fold over a view (`request`).
+const ask = (name, { dir = '', level = 'names', folds = [], reveals = [], budget, rev } = {}) => ({
+    name, rev,
+    args: ['fold', dir || '.', level, ...folds.flatMap(([target, to]) => ['--fold', target, to]), ...reveals.flatMap((at) => ['--reveal', at]),
+        ...(budget === undefined ? [] : ['--budget', String(budget)]), ...(rev ? ['--rev', rev] : [])],
+    request: { root: dir, level, requests: [...folds.map(([target, fold]) => ({ target, fold })), ...reveals.map((reveal) => ({ reveal }))],
+        ...(budget === undefined ? {} : { budget }) },
+});
+
+export const cases = [
+    ask('project'),
+    ask('folder', { dir: 'src' }),
+    ask('declarations', { folds: [['src/', 'declarations']] }),
+    ask('subtree', { level: 'line', folds: [['src/**', 'context']] }),
+    ask('one-file', { level: 'line', folds: [['src/app.js', 'full']] }),
+    ask('one-target', { level: 'line', folds: [['src/app.js#Counter/add', 'full']] }),
+    ask('reveal', { folds: [['src/core/engine.cpp', 'context']], reveals: ['src/core/engine.cpp#7-8'] }),
+    ask('run', { level: 'line', folds: [['src/gen/table0.csv', 'line']] }),
+    ask('unavailable', { folds: [['assets/', 'full']] }),
+    ask('absent', { folds: [['gone/', 'names'], ['src/none.js', 'full']] }),
+    ask('budget', { folds: [['src/', 'full']], budget: 300 }),
+    ask('documents', { dir: 'docs', level: 'declarations' }),
+    ask('head', { folds: [['src/', 'declarations']], rev: 'HEAD' }),
+    ask('parent', { folds: [['src/', 'declarations']], rev: 'HEAD~1' }),
+];
+
+/** The text the built command prints for a case in the sandbox at `dir`. */
+export const printed = (exe, dir, { args }) =>
+    execFileSync(exe, [...args, '--root', dir], { encoding: 'utf8', env: gitEnv, cwd: dir }).replaceAll('\r\n', '\n');
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+    const update = process.argv.includes('--update');
+    const given = process.argv.slice(2).find((arg) => arg !== '--update');
+    const dir = update ? fs.mkdtempSync(path.join(os.tmpdir(), 's0c-sandbox-')) : path.resolve(given ?? path.join(root, 'out', 'sandbox'));
+    if (fs.existsSync(dir) && fs.readdirSync(dir).length) throw new Error(`${dir} is not empty`);
+    fs.mkdirSync(dir, { recursive: true });
+    makeSandbox(dir);
+    if (!update) console.log(dir);
+    else {
+        const exe = [process.env.SUB0CANVAS_EXE, path.join(root, 'build', 'default', 'sub0canvas.exe'), path.join(root, 'build', 'default', 'sub0canvas')]
+            .find((file) => file && fs.existsSync(file));
+        if (!exe) throw new Error('build the native CLI first');
+        fs.rmSync(expected, { recursive: true, force: true });
+        fs.mkdirSync(expected, { recursive: true });
+        for (const one of cases) fs.writeFileSync(path.join(expected, `${one.name}.txt`), printed(exe, dir, one));
+        fs.rmSync(dir, { recursive: true, force: true });
+        console.log(`${cases.length} answers written to ${path.relative(root, expected)}`);
+    }
+}

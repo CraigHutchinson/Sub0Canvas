@@ -251,6 +251,13 @@ own piece of work, none waiting for the owner unless it says so:
 * **A submodule is left out of its parent's fold without a word, and an ignored folder answers "nothing to fold"** without saying why.
 * **`--fold` addresses are paths from the repository's top**, also when the command runs in a folder below it.
 
+## Folding test sandbox
+
+* **The budget line of a folder fold prints after the first opened file**, in the middle of the view (`fixtures/sandbox/expected/budget.txt`): `foldView`
+  adds it to the first file's rows. It belongs at the end.
+* **Other tests still read this repository's sources** (`test/snapshot.test.js` over `lib/src`, `test/git-outline.test.js` over `app`): move them to the
+  sandbox or another fixture.
+
 ## Documentation passes
 
 The open tasks of [issue 112](https://github.com/CraigHutchinson/Sub0Canvas/issues/112) (accuracy and gaps) and

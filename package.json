@@ -6,8 +6,9 @@
   "license": "MIT",
   "scripts": {
     "test": "node --test \"test/*.test.js\"",
-    "fixtures": "npm run fixtures:demo && npm run fixtures:mirror",
+    "fixtures": "npm run fixtures:demo && npm run fixtures:mirror && npm run fixtures:sandbox",
     "fixtures:demo": "node tools/gen-fixtures.mjs",
+    "fixtures:sandbox": "node tools/sandbox.mjs --update",
     "fixtures:mirror": "node tools/mirror/cli.js fixture --seed 1",
     "mirror": "node tools/mirror/cli.js",
     "serve": "node tools/serve.mjs"

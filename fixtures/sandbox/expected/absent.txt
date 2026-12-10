@@ -1,0 +1,11 @@
+./  15 files
+assets/  2 files
+docs/  1 file
+src/  10 files
+src/core/  3 files
+src/gen/  4 files
+... 3 files: added.js .. util.js (src/)
+.gitignore
+README.md
+(src/none.js is not in the view)
+(gone/ is not in the view)

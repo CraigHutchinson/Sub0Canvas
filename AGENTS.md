@@ -174,6 +174,8 @@ assistant's local memory, a chat, a session card). When the owner gives a new st
   tech debt where the division was not clear."). A view is designed as the text an agent reads: whatever it can show or be asked, `sub0canvas` can print and
   take. The viewer names settings, calls the same operation and draws the answer; it does not list a repository, choose what to read, apply a limit or decide
   what a view holds. A feature the viewer needs is built in the library or the tool first. See [DECISIONS.md](docs/DECISIONS.md#14-the-terminal-is-the-product).
+* **Folding tests read the sandbox, not our own sources** (owner, 2026-12-10), which change between runs. [fixtures/sandbox](fixtures/README.md) is a frozen
+  project; `tools/sandbox.mjs` builds it with fixed commits and working changes, and `test/sandbox.test.js` compares the command's and the server's text.
 * **Keep terminal and agent actions direct** (owner, 2026-12-04). A local operation that takes ordinary arguments should be usable as a short command with readable text output.
   JSON is an interchange form for Web and programmatic clients. All forms map to the same typed operation in the backbone. See [DECISIONS.md](docs/DECISIONS.md#13-terminal-commands-and-interchange).
 * **Ask before downloads, installs or credentials.** **Tree-sitter grammar downloads are approved** (owner, 2026-12-03: "All listed grammars", then of

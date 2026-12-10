@@ -1,0 +1,12 @@
+./  15 files
+assets/  2 files
+docs/  1 file
+src/  10 files
+src/core/  3 files
+src/gen/  4 files
+src/added.js
+=== src/app.js worktree ===
+      ... (22 lines folded: 1-22; file src/app.js: start, Counter)
+src/util.js
+.gitignore
+README.md

@@ -1,0 +1,57 @@
+./  15 files
+assets/  2 files
+docs/  1 file
+src/  10 files
+src/core/  3 files
+src/core/internal/  1 file
+=== src/core/internal/detail.py worktree ===
+   1| def clamp(value, low, high):
+      ... (3 lines folded: 2-4; clamp)
+=== src/core/engine.cpp worktree ===
+   1| #include "engine.hpp"
+   2| 
+      ... (9 lines folded: 3-11; namespace sandbox: sandbox::Engine::run)
+=== src/core/engine.hpp worktree ===
+   1| #pragma once
+   2| 
+      ... (11 lines folded: 3-13; namespace sandbox: sandbox::Engine)
+src/gen/  4 files
+=== src/gen/table0.csv worktree ===
+   1| id,value
+   2| 0,0
+(no outliner for this file: no code targets)
+=== src/gen/table1.csv worktree ===
+   1| id,value
+   2| 1,1
+(no outliner for this file: no code targets)
+=== src/gen/table2.csv worktree ===
+   1| id,value
+   2| 2,4
+(no outliner for this file: no code targets)
+=== src/gen/table3.csv worktree ===
+   1| id,value
+   2| 3,9
+(no outliner for this file: no code targets)
+=== src/added.js worktree ===
+   1| export function added() {
+      ... (1 lines folded: 2-2; added)
+   3| }
+=== src/app.js worktree ===
+   1| import { total } from './util.js';
+      ... (3 lines folded: 2-4; file src/app.js)
+   5| // Adds the values the caller passes, up to the limit.
+   6| export function start(values) {
+      ... (2 lines folded: 7-8; start)
+   9| }
+  10| 
+      ... (12 lines folded: 11-22; class Counter: Counter.add, Counter.reset)
+=== src/util.js worktree ===
+   1| export function largest(values) {
+      ... (1 lines folded: 2-2; largest)
+   3| }
+   4| 
+   5| export function total(values) {
+      ... (3 lines folded: 6-8; total)
+   9| }
+.gitignore
+README.md
