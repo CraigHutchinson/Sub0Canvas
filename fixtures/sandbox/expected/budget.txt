@@ -1,0 +1,25 @@
+./  15 files
+assets/  2 files
+docs/  1 file
+src/  10 files
+src/core/  3 files
+src/core/internal/  1 file
+src/core/engine.cpp
+src/core/engine.hpp
+src/gen/  4 files
+... 4 files: table0.csv .. table3.csv (src/gen/)
+=== src/added.js worktree ===
+      ... (3 lines folded: 1-3; budget)
+(workspace view budget 300 bytes; content uses 263 bytes)
+=== src/app.js worktree ===
+      ... (22 lines folded: 1-22; budget)
+=== src/util.js worktree ===
+   1| export function largest(values) {
+      ... (1 lines folded: 2-2; largest)
+   3| }
+   4| 
+   5| export function total(values) {
+      ... (3 lines folded: 6-8; total)
+   9| }
+.gitignore
+README.md

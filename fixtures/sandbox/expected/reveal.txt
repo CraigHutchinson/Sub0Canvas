@@ -1,0 +1,23 @@
+./  15 files
+assets/  2 files
+docs/  1 file
+src/  10 files
+src/core/  3 files
+src/core/internal/  1 file
+=== src/core/engine.cpp worktree ===
+   1| #include "engine.hpp"
+   2| 
+   3| namespace sandbox {
+   4| 
+   5| int Engine::run(int steps)
+   6| {
+   7|     for (int i = 0; i < steps; ++i) ++done_;
+   8|     return done_;
+   9| }
+  10| 
+  11| }  // namespace sandbox
+src/core/engine.hpp
+src/gen/  4 files
+... 3 files: added.js .. util.js (src/)
+.gitignore
+README.md

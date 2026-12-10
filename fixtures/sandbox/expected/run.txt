@@ -1,0 +1,11 @@
+./  15 files
+assets/  2 files
+docs/  1 file
+src/  10 files
+src/core/  3 files
+src/gen/  4 files
+src/gen/table0.csv
+... 3 files: table1.csv .. table3.csv (src/gen/)
+... 3 files: added.js .. util.js (src/)
+.gitignore
+README.md

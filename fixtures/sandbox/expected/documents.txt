@@ -1,0 +1,3 @@
+docs/  1 file
+=== docs/guide.md worktree ===
+      ... (11 lines folded: 1-11; heading Guide: Use)
