@@ -1,0 +1,13 @@
+   1| #include <a>
+   2| 
+   3| #include <b>
+   4| 
+   5| int one()
+   6| {
+      ... (1 lines folded: 7-7; one)
+   8| }
+   9| 
+  10| int two()
+  11| {
+      ... (1 lines folded: 12-12; two)
+  13| }

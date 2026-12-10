@@ -176,6 +176,10 @@ assistant's local memory, a chat, a session card). When the owner gives a new st
   what a view holds. A feature the viewer needs is built in the library or the tool first. See [DECISIONS.md](docs/DECISIONS.md#14-the-terminal-is-the-product).
 * **Folding tests read the sandbox, not our own sources** (owner, 2026-12-10), which change between runs. [fixtures/sandbox](fixtures/README.md) is a frozen
   project; `tools/sandbox.mjs` builds it with fixed commits and working changes, and `test/sandbox.test.js` compares the command's and the server's text.
+* **A gap found on a production file goes into the sandbox** (owner, 2026-12-10: "when a gap is found on production files they are added to the fixed
+  sandbox"). A file that folds, outlines or prints wrongly in real use is reproduced in `fixtures/sandbox/tree/edge/` in the change that finds it: the
+  smallest file with the same shape, written here and never copied (this repository is public). Run `npm run fixtures:sandbox` and review the answers; one
+  that is still wrong is also listed in [BACKLOG.md](docs/BACKLOG.md#folding-test-sandbox), so the fix shows as a change to its expected text.
 * **Keep terminal and agent actions direct** (owner, 2026-12-04). A local operation that takes ordinary arguments should be usable as a short command with readable text output.
   JSON is an interchange form for Web and programmatic clients. All forms map to the same typed operation in the backbone. See [DECISIONS.md](docs/DECISIONS.md#13-terminal-commands-and-interchange).
 * **Ask before downloads, installs or credentials.** **Tree-sitter grammar downloads are approved** (owner, 2026-12-03: "All listed grammars", then of

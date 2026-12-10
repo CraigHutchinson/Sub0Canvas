@@ -1,0 +1,9 @@
+   1| int one()
+   2| {
+   3|     return 1;
+   4| }
+   5| 
+   6| int two()
+   7| {
+   8|     return 2;
+   9| }

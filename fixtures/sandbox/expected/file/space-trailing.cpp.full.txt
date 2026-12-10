@@ -1,0 +1,8 @@
+   1| #include <a>   
+   2|    
+   3| 	
+   4| int trailing()    
+   5| {   
+   6|     return 1;	
+   7| }  
+   8|    

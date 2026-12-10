@@ -1,0 +1,45 @@
+   1| namespace alias_target {}
+   2| namespace al = alias_target;
+   3| using namespace al;
+   4| 
+   5| namespace outer {
+   6| 
+   7| namespace inner {
+   8| 
+   9| int nested() { return 1; }
+  10| 
+  11| }  // namespace inner
+  12| 
+  13| 
+  14| namespace a::b::c {
+  15| struct Deep {
+  16|     int value = 0;
+  17| };
+  18| }  // namespace a::b::c
+  19| 
+  20| inline namespace v2 {
+  21| void versioned();
+  22| }
+  23| 
+  24| namespace {
+  25| 
+  26| constexpr int hidden = 3;
+  27| 
+  28| int helper(int x)
+  29| {
+  30|     return x + hidden;
+  31| }
+  32| 
+  33| }  // namespace
+  34| 
+  35| }  // namespace outer
+  36| 
+  37| extern "C" {
+  38| 
+  39| void c_entry(void);
+  40| 
+  41| }
+  42| 
+  43| namespace outer {
+  44| void reopened() {}
+  45| }

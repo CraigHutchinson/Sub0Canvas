@@ -1,0 +1,11 @@
+   1| namespace t
+   2| {
+   3| 	int tabbed()
+   4| 	{
+   5| 		if (1)
+   6| 		{
+   7| 		    return 1;
+   8| 		}
+   9| 		return 0;
+  10| 	}
+  11| }

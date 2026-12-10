@@ -1,0 +1,22 @@
+   1| ---
+   2| title: front matter
+   3| ---
+   4| 
+   5| Text before any heading.
+   6| 
+   7| Setext title
+   8| ============
+   9| 
+  10| #### A heading that skips levels
+  11| 
+  12| ```sh
+  13| # not a heading
+  14| ```
+  15| 
+  16|     # not a heading either
+  17| 
+  18| ## Back up
+  19| 
+  20| ~~~
+  21| ## nor this
+  22| ~~~

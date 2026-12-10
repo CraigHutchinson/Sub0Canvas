@@ -1,0 +1,5 @@
+   1| #ifndef SANDBOX_INCLUDES_HPP
+      ... (6 lines folded: 2-7; file edge/cpp/includes.hpp)
+   8| int first_function();
+   9| 
+  10| #endif  // SANDBOX_INCLUDES_HPP

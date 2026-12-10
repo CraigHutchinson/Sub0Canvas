@@ -82,13 +82,28 @@ export const cases = [
     ask('absent', { folds: [['gone/', 'names'], ['src/none.js', 'full']] }),
     ask('budget', { folds: [['src/', 'full']], budget: 300 }),
     ask('documents', { dir: 'docs', level: 'declarations' }),
+    ask('edges-context', { level: 'line', folds: [['edge/**', 'context']] }),
+    ask('edges-full', { level: 'line', folds: [['edge/**', 'full']] }),
     ask('head', { folds: [['src/', 'declarations']], rev: 'HEAD' }),
     ask('parent', { folds: [['src/', 'declarations']], rev: 'HEAD~1' }),
 ];
 
+/** Every file of `tree/edge`, by repository path: each is folded on its own, as an agent folds a file. */
+export const edgeFiles = fs.readdirSync(path.join(tree, 'edge'), { recursive: true })
+    .map((name) => 'edge/' + name.replaceAll('\\', '/')).filter((name) => fs.statSync(path.join(tree, name)).isFile()).sort();
+
+export const edgeLevels = ['context', 'declarations', 'full'];
+
+/** One file at one level, from the command alone. */
+export const fileCases = edgeFiles.flatMap((file) => edgeLevels.map((level) =>
+    ({ name: `file/${file.slice('edge/'.length).replaceAll('/', '-').replaceAll(' ', '_')}.${level}`, args: ['fold', file, level] })));
+
 /** The text the built command prints for a case in the sandbox at `dir`. */
-export const printed = (exe, dir, { args }) =>
-    execFileSync(exe, [...args, '--root', dir], { encoding: 'utf8', env: gitEnv, cwd: dir }).replaceAll('\r\n', '\n');
+export const printed = (exe, dir, { args }) => {
+    const text = execFileSync(exe, [...args, '--root', dir], { encoding: 'utf8', env: gitEnv, cwd: dir });
+    // Only Windows' own text mode is undone: a carriage return the source holds is part of the answer.
+    return process.platform === 'win32' ? text.replaceAll('\r\n', '\n') : text;
+};
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const update = process.argv.includes('--update');
@@ -103,9 +118,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
             .find((file) => file && fs.existsSync(file));
         if (!exe) throw new Error('build the native CLI first');
         fs.rmSync(expected, { recursive: true, force: true });
-        fs.mkdirSync(expected, { recursive: true });
-        for (const one of cases) fs.writeFileSync(path.join(expected, `${one.name}.txt`), printed(exe, dir, one));
+        fs.mkdirSync(path.join(expected, 'file'), { recursive: true });
+        for (const one of [...cases, ...fileCases]) fs.writeFileSync(path.join(expected, `${one.name}.txt`), printed(exe, dir, one));
         fs.rmSync(dir, { recursive: true, force: true });
-        console.log(`${cases.length} answers written to ${path.relative(root, expected)}`);
+        console.log(`${cases.length + fileCases.length} answers written to ${path.relative(root, expected)}`);
     }
 }

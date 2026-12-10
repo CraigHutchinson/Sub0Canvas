@@ -1,0 +1,13 @@
+   1| #include <a>
+   2| 
+   3| #include <b>
+   4| 
+   5| int one()
+   6| {
+   7|     return 1;
+   8| }
+   9| 
+  10| int two()
+  11| {
+  12|     return 2;
+  13| }

@@ -1,2 +1,4 @@
 * text=auto eol=lf
+# The folding sandbox holds line endings on purpose: its files and answers are kept byte for byte.
+fixtures/sandbox/** -text
 *.png binary

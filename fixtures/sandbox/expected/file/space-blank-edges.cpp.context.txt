@@ -1,0 +1,10 @@
+   1| 
+   2| 
+   3| 
+   4| #include <a>
+      ... (3 lines folded: 5-7; file edge/space/blank-edges.cpp)
+   8| int edge()
+   9| {
+      ... (4 lines folded: 10-13; edge)
+  14| }
+      ... (3 lines folded: 15-17; file edge/space/blank-edges.cpp)

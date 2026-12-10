@@ -1,0 +1,9 @@
+   1| #pragma once
+   2| 
+   3| #include <a>
+   4| 
+   5| 
+   6| #include <b>
+   7| 
+   8| // nothing else
+   9| #include <c>

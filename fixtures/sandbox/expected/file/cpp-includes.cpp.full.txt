@@ -1,0 +1,24 @@
+   1| // A file header, then a gap.
+   2| 
+   3| // A second comment block, directly above the first include group.
+   4| #include "includes.hpp"
+   5| 
+   6| #include <algorithm>
+   7| #include <map>
+   8| #include <string>
+   9| 
+  10| // Platform headers, behind a condition.
+  11| #if defined(_WIN32)
+  12| #  include <windows.h>
+  13| #else
+  14| 
+  15| #  include <unistd.h>
+  16| #endif
+  17| 
+  18| 
+  19| #include <vector>   // a straggler after two blank lines
+  20| #define SANDBOX_TWICE(x) \
+  21|     ((x) * 2)
+  22| 
+  23| #include "last.hpp"
+  24| int first_function() { return SANDBOX_TWICE(1); }

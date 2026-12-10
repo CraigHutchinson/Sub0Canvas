@@ -1,0 +1,52 @@
+   1| #include <string>
+   2| 
+   3| /** A documented template. */
+   4| template <typename T,
+   5|           typename U = int>
+   6| class Box
+   7| {
+   8| public:
+   9|     Box() = default;
+  10|     explicit Box(T value)
+  11|         : value_(value),
+  12|           other_{}
+  13|     {
+  14|     }
+  15| 
+  16|     [[nodiscard]] const T& value() const noexcept { return value_; }
+  17|     Box& operator+=(const Box& rhs);
+  18| 
+  19| protected:
+  20|     virtual ~Box() = default;
+  21| 
+  22| private:
+  23|     T value_{};
+  24|     U other_{};
+  25| };
+  26| 
+  27| enum class Mode : char {
+  28|     on = '{',
+  29|     off = '}',
+  30| };
+  31| 
+  32| // Braces in text must not close a body.
+  33| const char* raw = R"x(
+  34| } } namespace not_real {
+  35| )x";
+  36| 
+  37| std::string braces(
+  38|     int first,   // {
+  39|     int second)  /* } */
+  40| {
+  41|     auto pick = [&](int n) {
+  42|         return n > 0 ? "{" : "}";
+  43|     };
+  44| #if 0
+  45|     }
+  46| #endif
+  47|     return pick(first + second);
+  48| }
+  49| int
+  50| split_return_type()
+  51| { return 0; }
+(some fold targets are incomplete)

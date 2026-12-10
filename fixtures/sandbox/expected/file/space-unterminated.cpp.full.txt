@@ -1,0 +1,5 @@
+   1| namespace open {
+   2| int broken()
+   3| {
+   4|     return 1;
+(some fold targets are incomplete)

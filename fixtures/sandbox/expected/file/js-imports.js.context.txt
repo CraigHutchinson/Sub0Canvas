@@ -1,0 +1,14 @@
+   1| #!/usr/bin/env node
+      ... (13 lines folded: 2-14; file edge/js/imports.js)
+  15| export default function main(args = process.argv) {
+      ... (3 lines folded: 16-18; main)
+  19| }
+  20| 
+  21| export const arrow = (x) => x * 2;
+  22| export const wide = async ({
+  23|     a,
+  24|     b,
+  25| }) => {
+      ... (2 lines folded: 26-27; wide)
+  28| };
+  29| export * from './more.js';
