@@ -15,7 +15,7 @@ namespace {
 
 using namespace detail::syntax;
 
-constexpr detail::LeadingSyntax kJavaScriptLeading{"//", true, {"import ", {}}, "#imports", ""};
+constexpr detail::LeadingSyntax kJavaScriptLeading{"//", true, {"import ", {}}, "#imports", "", false, true};
 
 bool functionValue(std::string_view kind)
 {
@@ -142,15 +142,21 @@ void projectJavaScript(TSParser*, const Tree& tree, std::string_view text, Outli
         const bool function = method || kind == "function_declaration" || kind == "generator_function_declaration" || functionValue(kind);
         const auto typed = typeScriptType(kind);
         const bool type = targets && (kind == "class_declaration" || kind == "class" || !typed.empty());
-        const bool declaration = targets && typeScriptDeclaration(kind);
+        // A top-level value that is no function or import is named too, so a folded view lists it.
+        const auto scope = kind == "variable_declarator" ? kindOf(ts_node_parent(ts_node_parent(node))) : std::string_view{};
+        const bool constant = targets && kind == "variable_declarator" && (scope == "program" || scope == "export_statement") &&
+                              kindOf(field(node, "name")) == "identifier" && !functionValue(kindOf(field(node, "value"))) &&
+                              !sourceOf(field(node, "value"), text).starts_with("require(");
+        const bool declaration = (targets && typeScriptDeclaration(kind)) || constant;
         if (!function && !type && !declaration) return;
         if (!ts_node_is_named(node)) return;   // the `class` keyword shares its expression's kind
-        const auto name = nameOf(node, text);
+        const auto own = constant ? field(node, "name") : TSNode{};
+        const auto name = constant ? Name{own, std::string(sourceOf(own, text)), std::string(sourceOf(own, text))} : nameOf(node, text);
         if (name.leaf.empty()) return;
         const auto body = field(node, "body");
         const auto of = kindOf(body);
         const bool braced = of == "statement_block" || of == "class_body" || of == "interface_body" || of == "enum_body";
-        const auto whole = statementOf(node);
+        const auto whole = statementOf(node);   // a declarator's is its `const` statement
         auto decorated = whole;   // TypeScript writes a method's decorators before it, in the class body
         while (kindOf(ts_node_prev_named_sibling(decorated)) == "decorator") decorated = ts_node_prev_named_sibling(decorated);
         const int last = endLine(whole, lines.size());

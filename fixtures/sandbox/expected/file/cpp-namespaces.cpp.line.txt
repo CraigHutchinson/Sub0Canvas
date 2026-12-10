@@ -1,0 +1,1 @@
+      ... (45 lines folded: 1-45; file edge/cpp/namespaces.cpp: alias_target, al, outer::inner::nested, +6 more; using namespace, extern "C")

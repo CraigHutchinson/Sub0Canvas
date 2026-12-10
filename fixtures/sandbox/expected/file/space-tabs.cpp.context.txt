@@ -1,1 +1,1 @@
-      ... (11 lines folded: 1-11; namespace t: t::tabbed)
+      ... (11 lines folded: 1-11; namespace t: tabbed)

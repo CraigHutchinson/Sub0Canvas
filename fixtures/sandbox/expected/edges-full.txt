@@ -1,8 +1,8 @@
-./  37 files
+./  40 files
 assets/  2 files
 docs/  1 file
-edge/  22 files
-edge/cpp/  5 files
+edge/  25 files
+edge/cpp/  6 files
 === edge/cpp/includes.cpp worktree ===
    1| // A file header, then a gap.
    2| 
@@ -95,6 +95,24 @@ edge/cpp/  5 files
   43| namespace outer {
   44| void reopened() {}
   45| }
+=== edge/cpp/one_line.cpp worktree ===
+   1| #include "foo.h"
+   2| #include "bar.h"
+   3| 
+   4| namespace n { struct P { int x; void go() {} void stop() {} }; }
+   5| 
+   6| enum Colour { red, green, blue };
+   7| using Alias = int;
+   8| typedef int Old;
+   9| namespace shortcut = n;
+  10| 
+  11| class Q { public: int a(); int b() { return 1; } int c; };
+  12| 
+  13| struct Outer { struct Inner { void deep() {} }; };
+  14| 
+  15| struct Span {
+  16|     int first = 0, last = 0;
+  17| };
 === edge/cpp/shapes.cpp worktree ===
    1| #include <string>
    2| 
@@ -148,7 +166,7 @@ edge/cpp/  5 files
   50| split_return_type()
   51| { return 0; }
 (some fold targets are incomplete)
-edge/js/  1 file
+edge/js/  2 files
 === edge/js/imports.js worktree ===
    1| #!/usr/bin/env node
    2| 'use strict';
@@ -179,6 +197,10 @@ edge/js/  1 file
   27|     return b;
   28| };
   29| export * from './more.js';
+=== edge/js/one_line.js worktree ===
+   1| export class A { go() { return 1; } stop() {} }
+   2| const o = { a() {}, b: () => 1 };
+   3| export const LIMIT = 3;
 edge/md/  1 file
 === edge/md/headings.md worktree ===
    1| ---
@@ -203,7 +225,7 @@ edge/md/  1 file
   20| ~~~
   21| ## nor this
   22| ~~~
-edge/py/  1 file
+edge/py/  2 files
 === edge/py/layout.py worktree ===
    1| #!/usr/bin/env python3
    2| """A module docstring.
@@ -253,6 +275,15 @@ edge/py/  1 file
   46| 
   47| if __name__ == "__main__":
   48|     sys.exit(decorated(len(os.sep)))
+=== edge/py/one_line.py worktree ===
+   1| import os, sys
+   2| 
+   3| class Q: x = 1
+   4| 
+   5| class R:
+   6|     def a(self): return 1
+   7| 
+   8| TOTAL = 0
 edge/space/  14 files
 === edge/space/blank-edges.cpp worktree ===
    1| 

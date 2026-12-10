@@ -1,3 +1,3 @@
    1| ---
-      ... (5 lines folded: 2-6; file edge/md/headings.md)
+      ... (5 lines folded: 2-6; title: front matter)
       ... (16 lines folded: 7-22; heading Setext title: A heading that skips levels, Back up)

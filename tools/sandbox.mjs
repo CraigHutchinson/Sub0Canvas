@@ -92,7 +92,7 @@ export const cases = [
 export const edgeFiles = fs.readdirSync(path.join(tree, 'edge'), { recursive: true })
     .map((name) => 'edge/' + name.replaceAll('\\', '/')).filter((name) => fs.statSync(path.join(tree, name)).isFile()).sort();
 
-export const edgeLevels = ['context', 'declarations', 'full'];
+export const edgeLevels = ['line', 'names', 'context', 'declarations', 'full'];
 
 /** One file at one level, from the command alone. */
 export const fileCases = edgeFiles.flatMap((file) => edgeLevels.map((level) =>

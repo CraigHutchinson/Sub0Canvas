@@ -267,7 +267,8 @@ std::vector<Syntax> syntaxTable(const TSLanguage* language)
         if (ts_language_symbol_type(language, static_cast<TSSymbol>(i)) != TSSymbolTypeRegular) continue;
         const std::string_view name = ts_language_symbol_name(language, static_cast<TSSymbol>(i));
         if (name == "function_definition") table[i] = Syntax::functionDefinition;
-        else if (name == "declaration" || name == "field_declaration") table[i] = Syntax::declaration;
+        else if (name == "declaration" || name == "field_declaration" || name == "alias_declaration" || name == "type_definition" ||
+                 name == "namespace_alias_definition") table[i] = Syntax::declaration;
         else if (name == "lambda_expression") table[i] = Syntax::lambda;
         else if (name == "access_specifier") table[i] = Syntax::accessSpecifier;
         else if (!scopeKind(name).empty()) table[i] = Syntax::scope;
@@ -341,7 +342,8 @@ void projectC(TSParser* parser, const Tree& parsed, std::string_view original, O
                 out.partial = (ts_node_is_error(node) || ts_node_is_missing(node)) && structural(node, text);
             if (what == Syntax::other) return;
             const auto syntaxKind = kindOf(node);
-            const bool declaration = syntaxKind == "declaration" || syntaxKind == "field_declaration";
+            const bool aliased = syntaxKind == "alias_declaration" || syntaxKind == "namespace_alias_definition";
+            const bool declaration = syntaxKind == "declaration" || syntaxKind == "field_declaration" || syntaxKind == "type_definition" || aliased;
             const auto declarator = declaration || syntaxKind == "function_definition" ? field(node, "declarator") : TSNode{};
             const auto initializer = kindOf(declarator) == "init_declarator" ? field(declarator, "value") : TSNode{};
             // An assigned lambda is an identity block, named by what holds it.
@@ -353,7 +355,12 @@ void projectC(TSParser* parser, const Tree& parsed, std::string_view original, O
             if (!function && (!targets || (container.empty() && !access && !declaration))) return;
             const auto first = lineOf(ts_node_start_point(node));
             while (!functions.empty() && first > functions.back()->last) functions.pop_back();
-            const auto* enclosing = functions.empty() ? nullptr : functions.back();
+            auto* enclosing = functions.empty() ? nullptr : functions.back();
+            // A second definition on a one-line function's line has no block of its own; it is still named.
+            if (targets && syntaxKind == "function_definition" && enclosing != nullptr && enclosing->first == enclosing->last && first == enclosing->first) {
+                const auto written = declaredPath(declaredName(declarator), text);
+                if (!written.empty()) enclosing->members.push_back({"function", qualifiedName(node, written, text)});
+            }
             if (enclosing != nullptr && ((!lambda && !anonymousLambda) || first <= enclosing->nameLine)) return;
             if (parseHasErrors && syntaxKind == "function_definition" && initializerFragment(node, text)) return;
             auto body = field(lambda ? initializer : node, "body");
@@ -369,7 +376,8 @@ void projectC(TSParser* parser, const Tree& parsed, std::string_view original, O
             if (delimited && (!properCloser(body) || !properCloser(finalBody))) return;
 
             auto nameNode = node;
-            if ((function && !anonymousLambda) || declaration) nameNode = declaredName(declarator);
+            if (syntaxKind == "type_definition") nameNode = field(node, "declarator");
+            else if ((function && !anonymousLambda) || (declaration && !aliased)) nameNode = declaredName(field(node, "declarator"));
             else if (!access && !anonymousLambda) nameNode = field(node, "name");
             const std::string macro = macroCall(node, nameNode, text);
             const std::string name = anonymousLambda ? std::string()
@@ -401,6 +409,20 @@ void projectC(TSParser* parser, const Tree& parsed, std::string_view original, O
                                .first = withDocComments(header, lineOf(ts_node_start_point(header)), lines), .last = last, .nameLine = nameLine,
                                .bodyFrom = function ? std::min(bodyStart + 1, closer) : 0, .bodyTo = function ? closer : 0,
                                .signature = scan::signatureOf(lines[static_cast<std::size_t>(nameLine - 1)]), .children = {}, .closer = closer};
+            if (syntaxKind == "enum_specifier")
+                for (std::uint32_t i = 0; i < ts_node_named_child_count(body); ++i)
+                    if (const auto value = ts_node_named_child(body, i); kindOf(value) == "enumerator")
+                        result.members.push_back({"enumerator", result.qualifiedName + "::" + std::string(sourceOf(field(value, "name"), text))});
+            if (declaration && !aliased && syntaxKind != "type_definition") {   // `int first, last;` names both
+                bool further = false;
+                for (std::uint32_t i = 0; i < ts_node_child_count(node); ++i) {
+                    const char* part = ts_node_field_name_for_child(node, i);
+                    if (!part || std::string_view(part) != "declarator") continue;
+                    if (std::exchange(further, true))
+                        if (const auto other = declaredPath(declaredName(ts_node_child(node, i)), text); !other.empty())
+                            result.members.push_back({"declaration", qualifiedName(node, other, text)});
+                }
+            }
             if (function && !anonymousLambda) {
                 auto& siblings = functions.empty() ? out.nodes : functions.back()->children;
                 siblings.push_back(std::move(result));
@@ -415,6 +437,7 @@ void projectC(TSParser* parser, const Tree& parsed, std::string_view original, O
         reparsed = parse(parser, blanked);
         read = &reparsed;
     }
+    std::ranges::stable_sort(extras, [](const OutlineNode& a, const OutlineNode& b) { return a.first != b.first ? a.first < b.first : a.last > b.last; });
     if (targets && sub0canvas::detail::mergeOutlineTargets(out, std::move(extras))) out.partial = true;
 }
 

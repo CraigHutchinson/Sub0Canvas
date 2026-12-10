@@ -7,5 +7,5 @@
    7| Setext title
    8| ============
    9| 
-      ... (8 lines folded: 10-17; heading A heading that skips levels: code)
-      ... (5 lines folded: 18-22; heading Back up: code)
+      ... (8 lines folded: 10-17; heading A heading that skips levels)
+      ... (5 lines folded: 18-22; heading Back up)

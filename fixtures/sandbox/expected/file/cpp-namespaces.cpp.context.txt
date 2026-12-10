@@ -1,7 +1,9 @@
    1| namespace alias_target {}
-      ... (3 lines folded: 2-4; file edge/cpp/namespaces.cpp)
-      ... (31 lines folded: 5-35; namespace outer: outer::inner::nested, outer::a::b::c::Deep, outer::v2::versioned, outer::hidden, outer::helper)
-      ... (3 lines folded: 36-38; file edge/cpp/namespaces.cpp)
+   2| namespace al = alias_target;
+   3| using namespace al;
+   4| 
+      ... (31 lines folded: 5-35; namespace outer: inner::nested, a::b::c::Deep{value}, v2::versioned, hidden, helper)
+      ... (3 lines folded: 36-38; extern "C")
   39| void c_entry(void);
-      ... (3 lines folded: 40-42; file edge/cpp/namespaces.cpp)
-      ... (3 lines folded: 43-45; namespace outer: outer::reopened)
+      ... (3 lines folded: 40-42; closing braces)
+      ... (3 lines folded: 43-45; namespace outer: reopened)

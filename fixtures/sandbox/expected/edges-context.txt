@@ -1,47 +1,55 @@
-./  37 files
+./  40 files
 assets/  2 files
 docs/  1 file
-edge/  22 files
-edge/cpp/  5 files
+edge/  25 files
+edge/cpp/  6 files
 === edge/cpp/includes.cpp worktree ===
    1| // A file header, then a gap.
    2| 
    3| // A second comment block, directly above the first include group.
-   4| #include "includes.hpp"
-   5| 
-      ... (3 lines folded: 6-8; boilerplate #includes)
-   9| 
-  10| // Platform headers, behind a condition.
-      ... (13 lines folded: 11-23; file edge/cpp/includes.cpp)
+      ... (20 lines folded: 4-23; #include includes.hpp, algorithm, map, string, windows.h, unistd.h, vector, last.hpp; #if defined(_WIN32); #define SANDBOX_TWICE)
   24| int first_function() { return SANDBOX_TWICE(1); }
 === edge/cpp/includes.hpp worktree ===
    1| #ifndef SANDBOX_INCLUDES_HPP
-      ... (6 lines folded: 2-7; file edge/cpp/includes.hpp)
+      ... (6 lines folded: 2-7; #define SANDBOX_INCLUDES_HPP; #include cstddef, cstdint)
    8| int first_function();
    9| 
   10| #endif  // SANDBOX_INCLUDES_HPP
 === edge/cpp/includes_only.hpp worktree ===
    1| #pragma once
-      ... (8 lines folded: 2-9; file edge/cpp/includes_only.hpp)
+      ... (8 lines folded: 2-9; file edge/cpp/includes_only.hpp: #pragma once; #include a, b, c)
 === edge/cpp/namespaces.cpp worktree ===
    1| namespace alias_target {}
-      ... (3 lines folded: 2-4; file edge/cpp/namespaces.cpp)
-      ... (31 lines folded: 5-35; namespace outer: outer::inner::nested, outer::a::b::c::Deep, outer::v2::versioned, outer::hidden, outer::helper)
-      ... (3 lines folded: 36-38; file edge/cpp/namespaces.cpp)
+   2| namespace al = alias_target;
+   3| using namespace al;
+   4| 
+      ... (31 lines folded: 5-35; namespace outer: inner::nested, a::b::c::Deep{value}, v2::versioned, hidden, helper)
+      ... (3 lines folded: 36-38; extern "C")
   39| void c_entry(void);
-      ... (3 lines folded: 40-42; file edge/cpp/namespaces.cpp)
-      ... (3 lines folded: 43-45; namespace outer: outer::reopened)
+      ... (3 lines folded: 40-42; closing braces)
+      ... (3 lines folded: 43-45; namespace outer: reopened)
+=== edge/cpp/one_line.cpp worktree ===
+   1| #include "foo.h"
+   2| #include "bar.h"
+   3| 
+   4| namespace n { struct P { int x; void go() {} void stop() {} }; }
+   5| 
+   6| enum Colour { red, green, blue };
+   7| using Alias = int;
+   8| typedef int Old;
+   9| namespace shortcut = n;
+  10| 
+  11| class Q { public: int a(); int b() { return 1; } int c; };
+  12| 
+  13| struct Outer { struct Inner { void deep() {} }; };
+  14| 
+      ... (3 lines folded: 15-17; struct Span: first, last)
 === edge/cpp/shapes.cpp worktree ===
    1| #include <string>
    2| 
-   3| /** A documented template. */
-      ... (4 lines folded: 4-7; file edge/cpp/shapes.cpp)
-      ... (11 lines folded: 8-18; access public: Box::Box, Box::value, Box::operator+=)
-      ... (3 lines folded: 19-21; access protected)
-      ... (3 lines folded: 22-24; access private: Box::value_, Box::other_)
-  25| };
+      ... (23 lines folded: 3-25; class Box: Box, value, operator+=, value_, other_)
   26| 
-      ... (4 lines folded: 27-30; enum Mode)
+      ... (4 lines folded: 27-30; enum Mode: on, off)
   31| 
       ... (4 lines folded: 32-35; raw)
   36| 
@@ -55,10 +63,18 @@ edge/cpp/  5 files
   50| split_return_type()
   51| { return 0; }
 (some fold targets are incomplete)
-edge/js/  1 file
+edge/js/  2 files
 === edge/js/imports.js worktree ===
    1| #!/usr/bin/env node
-      ... (13 lines folded: 2-14; file edge/js/imports.js)
+   2| 'use strict';
+   3| 
+      ... (5 lines folded: 4-8; import node:fs, node:path)
+   9| 
+  10| 
+  11| // A second group after two blank lines.
+  12| import './side-effect.js';
+  13| const lazy = require('./lazy.js');
+  14| 
   15| export default function main(args = process.argv) {
       ... (3 lines folded: 16-18; main)
   19| }
@@ -71,15 +87,19 @@ edge/js/  1 file
       ... (2 lines folded: 26-27; wide)
   28| };
   29| export * from './more.js';
+=== edge/js/one_line.js worktree ===
+   1| export class A { go() { return 1; } stop() {} }
+   2| const o = { a() {}, b: () => 1 };
+   3| export const LIMIT = 3;
 edge/md/  1 file
 === edge/md/headings.md worktree ===
    1| ---
-      ... (5 lines folded: 2-6; file edge/md/headings.md)
+      ... (5 lines folded: 2-6; title: front matter)
       ... (16 lines folded: 7-22; heading Setext title: A heading that skips levels, Back up)
-edge/py/  1 file
+edge/py/  2 files
 === edge/py/layout.py worktree ===
    1| #!/usr/bin/env python3
-      ... (4 lines folded: 2-5; boilerplate #docstring)
+      ... (4 lines folded: 2-5; "A module docstring.")
    6| 
    7| from __future__ import annotations
    8| 
@@ -87,7 +107,10 @@ edge/py/  1 file
   10| import sys
   11| 
   12| from typing import (
-      ... (8 lines folded: 13-20; file edge/py/layout.py)
+      ... (5 lines folded: 13-17; Any,)
+  18| LIMIT = 10
+  19| 
+  20| 
   21| def decorator(fn):
       ... (1 lines folded: 22-22; decorator)
   23| 
@@ -101,20 +124,29 @@ edge/py/  1 file
       ... (6 lines folded: 31-36; decorated)
   37| 
   38| 
-      ... (7 lines folded: 39-45; class Outer: Outer.Inner, Outer.later)
-      ... (3 lines folded: 46-48; file edge/py/layout.py)
+      ... (7 lines folded: 39-45; class Outer: Inner{method}, later)
+      ... (3 lines folded: 46-48; if __name__ == "__main__":)
+=== edge/py/one_line.py worktree ===
+   1| import os, sys
+   2| 
+   3| class Q: x = 1
+   4| 
+   5| class R:
+   6|     def a(self): return 1
+   7| 
+   8| TOTAL = 0
 edge/space/  14 files
 === edge/space/blank-edges.cpp worktree ===
    1| 
    2| 
    3| 
    4| #include <a>
-      ... (3 lines folded: 5-7; file edge/space/blank-edges.cpp)
+      ... (3 lines folded: 5-7; blank)
    8| int edge()
    9| {
       ... (4 lines folded: 10-13; edge)
   14| }
-      ... (3 lines folded: 15-17; file edge/space/blank-edges.cpp)
+      ... (3 lines folded: 15-17; blank)
 === edge/space/bom.cpp worktree ===
    1| ﻿#include <a>
    2| 
@@ -128,9 +160,7 @@ edge/space/  14 files
       ... (1 lines folded: 10-10; two)
   11| }
 === edge/space/crlf.cpp worktree ===
-   1| #include <a>
-   2| 
-   3| #include <b>
+      ... (3 lines folded: 1-3; #include a, b)
    4| 
    5| int one()
    6| {
@@ -146,9 +176,7 @@ edge/space/  14 files
 === edge/space/long-line.js worktree ===
    1| export const long = "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx";
 === edge/space/mixed.cpp worktree ===
-   1| #include <a>
-   2| 
-   3| #include <b>
+      ... (3 lines folded: 1-3; #include a, b)
    4| 
    5| int one()
    6| {
@@ -180,7 +208,7 @@ edge/space/  14 files
    4| 
    5|    three */
 === edge/space/tabs.cpp worktree ===
-      ... (11 lines folded: 1-11; namespace t: t::tabbed)
+      ... (11 lines folded: 1-11; namespace t: tabbed)
 === edge/space/trailing.cpp worktree ===
    1| #include <a>   
    2|    
@@ -196,7 +224,7 @@ edge/space/  14 files
       ... (1 lines folded: 3-3; grüße)
 === edge/space/unterminated.cpp worktree ===
    1| namespace open {
-      ... (3 lines folded: 2-4; file edge/space/unterminated.cpp)
+      ... (3 lines folded: 2-4; file edge/space/unterminated.cpp: namespace open {)
 (some fold targets are incomplete)
 === edge/space/with space.js worktree ===
    1| export function spaced() {

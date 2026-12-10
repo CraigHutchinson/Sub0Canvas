@@ -1,0 +1,15 @@
+   1| #include "foo.h"
+   2| #include "bar.h"
+   3| 
+   4| namespace n { struct P { int x; void go() {} void stop() {} }; }
+   5| 
+   6| enum Colour { red, green, blue };
+   7| using Alias = int;
+   8| typedef int Old;
+   9| namespace shortcut = n;
+  10| 
+  11| class Q { public: int a(); int b() { return 1; } int c; };
+  12| 
+  13| struct Outer { struct Inner { void deep() {} }; };
+  14| 
+      ... (3 lines folded: 15-17; struct Span: first, last)

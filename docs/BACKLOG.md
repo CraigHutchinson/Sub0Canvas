@@ -255,12 +255,10 @@ own piece of work, none waiting for the owner unless it says so:
 
 Wrong answers the sandbox holds today (`fixtures/sandbox/expected/file/`):
 
-* **`context` hides a class's opening line and shows its closing one** (`cpp-shapes.cpp.context.txt`): the template and `class Box {` fold into a file region,
-  the access sections fold under it, and `};` is shown alone.
-* **`context` treats include blocks unevenly** (`cpp-includes.cpp.context.txt`): one group folds as `#includes`; the first include stays, and the conditional
-  and later groups fold as an unnamed file region, so a reader cannot tell they are includes.
 * **A byte order mark is printed** at the start of line 1 (`space-bom.cpp.*.txt`).
-
+* **The tail of a wrapped import shows its first name** (`py-layout.py.context.txt`, `Any,`): the run was split from its opening line.
+* **Lines that only close scopes fold as `closing braces`** (`cpp-namespaces.cpp.context.txt`); they could join the fold above.
+* **A `= default` destructor is not named** (`~Box() = default;` in `shapes.cpp`): the C++ outliner has no declaration for it.
 * **The budget line of a folder fold prints after the first opened file**, in the middle of the view (`fixtures/sandbox/expected/budget.txt`): `foldView`
   adds it to the first file's rows. It belongs at the end.
 * **Other tests still read this repository's sources** (`test/snapshot.test.js` over `lib/src`, `test/git-outline.test.js` over `app`): move them to the

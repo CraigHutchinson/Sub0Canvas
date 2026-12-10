@@ -1,13 +1,8 @@
    1| #include <string>
    2| 
-   3| /** A documented template. */
-      ... (4 lines folded: 4-7; file edge/cpp/shapes.cpp)
-      ... (11 lines folded: 8-18; access public: Box::Box, Box::value, Box::operator+=)
-      ... (3 lines folded: 19-21; access protected)
-      ... (3 lines folded: 22-24; access private: Box::value_, Box::other_)
-  25| };
+      ... (23 lines folded: 3-25; class Box: Box, value, operator+=, value_, other_)
   26| 
-      ... (4 lines folded: 27-30; enum Mode)
+      ... (4 lines folded: 27-30; enum Mode: on, off)
   31| 
       ... (4 lines folded: 32-35; raw)
   36| 

@@ -1,0 +1,1 @@
+      ... (17 lines folded: 1-17; file edge/cpp/one_line.cpp: #include foo.h, bar.h; n::P{x, go, stop}, Colour{red, green, blue}, Alias, Old, shortcut, Q{a, b}, Outer{Inner{deep}}, Span{first, last})

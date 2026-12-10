@@ -19,6 +19,12 @@
 
 namespace sub0canvas {
 
+/// A definition written on the same lines as the one that holds the span: it has no block of its own, and a folded row still names it.
+struct OutlineMember
+{
+    std::string kind, name;   ///< as `OutlineNode::kind` and `OutlineNode::qualifiedName`
+};
+
 /// One block of a file. Lines are 1-based and inclusive.
 struct OutlineNode
 {
@@ -32,6 +38,7 @@ struct OutlineNode
     std::vector<OutlineNode> children;
     int closer = 0;              ///< the line of a closing delimiter, or zero when there is none
     std::string_view separator{"::"};   ///< what its language writes between the scopes of `qualifiedName`, "" when it has none; a static literal
+    std::vector<OutlineMember> members{};   ///< fold targets only: same-line definitions and enumerators, for labels
 };
 
 /// Outline kinds with editable function spans.

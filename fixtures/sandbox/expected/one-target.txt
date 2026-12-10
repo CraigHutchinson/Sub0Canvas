@@ -1,13 +1,13 @@
-./  37 files
+./  40 files
 assets/  2 files
 docs/  1 file
-edge/  22 files
+edge/  25 files
 src/  10 files
 src/core/  3 files
 src/gen/  4 files
 src/added.js
 === src/app.js worktree ===
-      ... (22 lines folded: 1-22; file src/app.js: start, Counter)
+      ... (22 lines folded: 1-22; file src/app.js: import ./util.js; LIMIT, start, Counter{add, reset})
 src/util.js
 .gitignore
 README.md

@@ -1,6 +1,6 @@
-./  35 files
+./  38 files
 docs/  1 file
-edge/  22 files
+edge/  25 files
 src/  10 files
 src/core/  3 files
 src/core/internal/  1 file
@@ -8,16 +8,18 @@ src/core/engine.cpp
 src/core/engine.hpp
 src/gen/  5 files
 ... 5 files: table0.csv .. table4.csv (src/gen/)
-=== src/app.js 558d0a5a38aee3ff9c195a68e8ca3aa89100c9dc ===
+=== src/app.js eb77acbf6b717dc8ac2ec3ad3e5537ae963e8208 ===
    1| import { total } from './util.js';
-      ... (3 lines folded: 2-4; file src/app.js)
+   2| 
+   3| const LIMIT = 3;
+   4| 
    5| // Adds the values the caller passes, up to the limit.
    6| export function start(values) {
       ... (2 lines folded: 7-8; start)
    9| }
   10| 
-      ... (12 lines folded: 11-22; class Counter: Counter.add, Counter.reset)
-=== src/util.js 558d0a5a38aee3ff9c195a68e8ca3aa89100c9dc ===
+      ... (12 lines folded: 11-22; class Counter: add, reset)
+=== src/util.js eb77acbf6b717dc8ac2ec3ad3e5537ae963e8208 ===
    1| export function total(values) {
       ... (3 lines folded: 2-4; total)
    5| }

@@ -271,6 +271,25 @@ void modulePreamble(const Tree& tree, View text, const std::vector<View>& lines,
     }
 }
 
+/// The names a module assigns at its top level, which a folded view lists.
+void moduleNames(const Tree& tree, View text, const std::vector<View>& lines, std::vector<OutlineNode>& targets)
+{
+    const auto root = ts_tree_root_node(tree.get());
+    for (std::uint32_t i = 0; i < ts_node_named_child_count(root); ++i) {
+        const auto statement = ts_node_named_child(root, i);
+        if (View(ts_node_type(statement)) != "expression_statement" || ts_node_named_child_count(statement) != 1) continue;
+        const auto assignment = ts_node_named_child(statement, 0);
+        if (View(ts_node_type(assignment)) != "assignment") continue;
+        const auto left = ts_node_named_child(assignment, 0);
+        if (View(ts_node_type(left)) != "identifier") continue;
+        const std::string name(text.substr(ts_node_start_byte(left), ts_node_end_byte(left) - ts_node_start_byte(left)));
+        const auto first = lineOf(ts_node_start_point(statement));
+        const auto last = lineOf(ts_node_end_point(statement));
+        targets.push_back({.kind = "declaration", .name = name, .qualifiedName = name, .first = first, .last = last, .nameLine = first,
+                           .signature = scan::signatureOf(lines[static_cast<std::size_t>(first - 1)]), .children = {}, .separator = "."});
+    }
+}
+
 void projectPython(TSParser* parser, const Tree& tree, std::string_view text, OutlineDetail detail, Outline& out)
 {
     out.partial = damaged(tree);
@@ -295,6 +314,7 @@ void projectPython(TSParser* parser, const Tree& tree, std::string_view text, Ou
     const bool targets = detail == OutlineDetail::foldTargets;
     std::vector<OutlineNode> extras;
     if (targets) modulePreamble(tree, text, lines, extras);
+    if (targets && tree && !out.partial) moduleNames(tree, text, lines, extras);
     std::vector<std::pair<int, std::string>> enclosing;   // (last line, qualified name) of the classes around the current line
     int functionLast = 0;                                 // declarations inside an outermost function belong to its block
     std::vector<std::pair<int, std::string>> inner;       // the same for the declarations nested inside that function
@@ -327,6 +347,7 @@ void projectPython(TSParser* parser, const Tree& tree, std::string_view text, Ou
             if (targets) extras.push_back(std::move(node));
         }
     }
+    std::ranges::stable_sort(extras, [](const OutlineNode& a, const OutlineNode& b) { return a.first != b.first ? a.first < b.first : a.last > b.last; });
     if (targets && detail::mergeOutlineTargets(out, std::move(extras))) out.partial = true;
 }
 

@@ -1,0 +1,8 @@
+   1| import os, sys
+   2| 
+   3| class Q: x = 1
+   4| 
+   5| class R:
+   6|     def a(self): return 1
+   7| 
+   8| TOTAL = 0
