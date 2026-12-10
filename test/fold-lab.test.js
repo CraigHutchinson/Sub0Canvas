@@ -544,7 +544,7 @@ test('the view model classifies what the real tool answers by role, not by text'
     // A name that starts like a notice, a run of files and a folder that is not there.
     const documents = [{ path: '(draft).js', text: 'x();\n' }, { path: 'core/a.js', text: 'function a() {\n    return 1;\n}\n' },
         ...Array.from({ length: 6 }, (_, i) => ({ path: `many/f${i}.txt`, text: '' }))];
-    const requests = [{ target: '(draft).js', fold: 'line' }, { target: 'core/', fold: 'declarations' }, { target: 'many/', fold: 'names' }, { target: 'gone/', fold: 'names' }];
+    const requests = [{ target: '(draft).js', fold: 'line' }, { target: 'core/', fold: 'declarations' }, { target: 'many/f0.txt', fold: 'line' }, { target: 'gone/', fold: 'names' }];
     const answer = JSON.parse(execFileSync(exe, ['fold', '--request'], { input: JSON.stringify({ root: '', level: 'names', documents, requests }) }));
     const entries = Fold.rootEntries(answer);
     const of = (path) => entries.filter((entry) => entry.path === path).map((entry) => entry.kind);

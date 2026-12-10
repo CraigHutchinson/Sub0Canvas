@@ -421,7 +421,9 @@ They nest above the targets of 4.1: folder, then file, then region, namespace an
 **As built (`foldProject`, `lib/src/fold_project.cpp`):** a folder at a level shows each child file one level lower and each child folder at names at most; a folder at
 full shows its files at signatures and its folders at names (the policy default, since full must never pull a subtree's text in). A request on a folder (a path
 ending in `/`, `apply` target, children or subtree) or on a file sets that node; the nearest request wins and a later one beats an earlier. An ancestor of any
-request is raised to at least names, so the surface keeps the tree's shape. `FoldProjectPolicy` (data) sets the shortest run (3) and the most closed subfolder lines
+request is raised to at least names, so the surface keeps the tree's shape.
+A folder asked for by name (the root, or one a request names) lists each of its files, its subfolders still at their name lines; runs (11.3) are for the
+folders passed through (owner, 2026-12-10). `FoldProjectPolicy` (data) sets the shortest run (3) and the most closed subfolder lines
 a folder lists (64, the rest counted in one line).
 
 Opening a folder opens **one level**: its files take their own levels, so a folder at L4 never pulls a subtree's text into the view. Every ancestor folder
@@ -437,7 +439,8 @@ is today's single-file view; a folder root is the same walk over less. The viewe
 
 ### 11.3 Runs: the files in between
 
-A **run** is a maximal sequence of consecutive siblings in one folder (11.5's order), all at L0, none named by the task or a request. It renders as one line:
+A **run** is a maximal sequence of consecutive siblings in one folder (11.5's order), all at L0, none named by the task or a request, in a folder not asked
+for by name (11.2). It renders as one line:
 `… 37 files: a.cpp .. z.cpp (src/util/)`. A folder all of whose children would be one run shows as its own L0 line instead. A run never crosses a folder (so
 it has one address and its counts come from one folder). It is the merge step of 4.5 ("adjacent L0 siblings merge into their parent's L0") made addressable:
 derived by the view, never stored, never a block or an identity. Expanding a run lists its members at L0, paged as `tree` is.
