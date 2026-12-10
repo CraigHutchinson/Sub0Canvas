@@ -1,0 +1,1 @@
+      ... (8 lines folded: 1-8; file edge/space/trailing.cpp: trailing; 1 #include)

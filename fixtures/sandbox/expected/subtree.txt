@@ -1,7 +1,7 @@
-./  37 files
+./  40 files
 assets/  2 files
 docs/  1 file
-edge/  22 files
+edge/  25 files
 src/  10 files
 src/core/  3 files
 src/core/internal/  1 file
@@ -11,11 +11,11 @@ src/core/internal/  1 file
 === src/core/engine.cpp worktree ===
    1| #include "engine.hpp"
    2| 
-      ... (9 lines folded: 3-11; namespace sandbox: sandbox::Engine::run)
+      ... (9 lines folded: 3-11; namespace sandbox: Engine::run)
 === src/core/engine.hpp worktree ===
    1| #pragma once
    2| 
-      ... (11 lines folded: 3-13; namespace sandbox: sandbox::Engine)
+      ... (11 lines folded: 3-13; namespace sandbox: Engine{run, done_})
 src/gen/  4 files
 === src/gen/table0.csv worktree ===
    1| id,value
@@ -39,13 +39,15 @@ src/gen/  4 files
    3| }
 === src/app.js worktree ===
    1| import { total } from './util.js';
-      ... (3 lines folded: 2-4; file src/app.js)
+   2| 
+   3| const LIMIT = 5;
+   4| 
    5| // Adds the values the caller passes, up to the limit.
    6| export function start(values) {
       ... (2 lines folded: 7-8; start)
    9| }
   10| 
-      ... (12 lines folded: 11-22; class Counter: Counter.add, Counter.reset)
+      ... (12 lines folded: 11-22; class Counter: add, reset)
 === src/util.js worktree ===
    1| export function largest(values) {
       ... (1 lines folded: 2-2; largest)

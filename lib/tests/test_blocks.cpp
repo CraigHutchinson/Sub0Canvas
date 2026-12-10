@@ -64,7 +64,8 @@ int main()
         }
         const std::string quoted = "note = \"\"\"\nclass Fake:\n    pass\n\"\"\"\nclass Real:\n    pass\n";
         const auto literal = languages.outline("engine.py", quoted, OutlineDetail::foldTargets);
-        CHECK(literal.nodes.size() == 1 && literal.nodes.front().name == "Real");
+        // The module name holding the string is listed; nothing written inside the string is.
+        CHECK(literal.nodes.size() == 2 && literal.nodes.front().name == "note" && literal.nodes.back().name == "Real");
         const std::string nested = "namespace demo {\n// #region engine\nint run() { return 1; }\n// #endregion\n}\n";
         const auto combined = nestInMarkerRegions(languages.outline("engine.cpp", nested, OutlineDetail::foldTargets), nested, "engine.cpp");
         CHECK(wellFormed(combined, nested) && !combined.partial);

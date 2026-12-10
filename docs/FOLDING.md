@@ -97,11 +97,18 @@ Five levels, ordered; each shows everything the one below shows (R-FOLD-6). Line
 
 | level | shows | region, namespace, class | function | access section, boilerplate | Markdown heading |
 |---|---|---|---|---|---|---|
-| **L0 line** | one elision line: kind, name, range, line count | `region app.core 2-9` | `startLoop 3-5` | `private 12-13`, `includes 1-4` | heading label and span |
-| **L1 names** | L0 plus the names of the direct children, capped (`+12 more`), types first, then functions; public only when the policy says so | `region core.math: Vec3, Quat; dot, cross` | the signature line, body elided (today's fold) | the member names | heading and immediate child titles |
+| **L0 line** | one elision line: range, line count, kind and name, then a few definitions and what else it holds, counted | `file a.cpp: Box, Mode, run, +2 more; 3 #includes` | `startLoop` | `access private: Box::value_`; an include block lists its includes | heading label and span |
+| **L1 names** | every definition in source order, capped; includes, imports and defines by name | `file a.cpp: #include a.hpp, string; n::Box{value, run}, Mode{on, off}` | the signature line, body elided (today's fold) | the member names | heading and its child titles |
 | **L2 signatures** | the real signature lines of the children, numbered, each child at L1; nested containers at L1 | the class line, each member signature, the closing line | L1 plus its doc comment | each declaration line | heading and summarized child sections |
 | **L3 declarations** | every line that is not a function body: fields, types, comments, signatures (today's `sectionView` inside the target) | all of it but bodies | L2 plus nested functions' signatures (lambdas, local `def`) | whole | local prose with child sections summarized |
 | **L4 full** | the lines as they are | whole | whole | whole | whole section including descendants |
+
+**What a row names** (owner, 2026-12-10: a thing must be findable by name without expanding everything; `lib/src/fold_labels.hpp`). A row is what it
+folds, then its contents. Definitions are flattened through namespaces, control blocks and access sections and written relative to the row's owner; a
+type, or a definition holding others on its own line, lists its members in braces (`Box{value, run}`), including second declarators (`int first, last;`),
+enumerators and one-line methods. A row of lines with no definition lists what they include, import or define (`#include a, b; #define X`), else shows
+their first line of text. Caps: 3 definitions and 80 bytes at one line; 16 names and 240 bytes at names; 6 members; 48 bytes an item; the rest counted
+(`+N more`). Python module assignments and top-level JavaScript constants are named, as C++ aliases and `typedef`s are.
 
 Adjacent levels can produce identical rows. The logical level still changes when adjusted. The structured planner folds nonempty callable
 bodies by default. Use `autoExpandBodyLines` for a view that keeps short bodies visible. The legacy callable and region presets retain their own

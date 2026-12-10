@@ -1,0 +1,2 @@
+      ... (51 lines folded: 1-51; file edge/cpp/shapes.cpp: #include string; Box{Box, value, operator+=, value_, other_}, Mode{on, off}, raw, braces, split_return_type)
+(some fold targets are incomplete)

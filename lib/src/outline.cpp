@@ -1,5 +1,7 @@
 #include "sub0canvas/fold_budget.hpp"
 #include "sub0canvas/outline.hpp"
+
+#include "fold_labels.hpp"
 #include "sub0canvas/markers.hpp"
 
 #include "fold_overlays.hpp"
@@ -565,30 +567,57 @@ std::optional<std::pair<int, int>> sourceRange(std::string_view address)
     return std::pair(first, last);
 }
 
-/// The names a fold lists. A control block or namespace names no scope a reader can call by one name, so what it holds is listed in its place. Leading
-/// boilerplate (includes, imports, license headers) is not a named thing, so it is never listed. A member is listed by its qualified name, so the
-/// namespace it sits in shows.
-void labelNames(const std::vector<OutlineNode>& nodes, std::vector<std::string_view>& names)
-{
-    for (const auto& node : nodes) {
-        if (node.kind == "control" || node.kind == "namespace") labelNames(node.children, names);
-        else if (node.kind == "boilerplate") continue;
-        else if (!node.qualifiedName.empty()) names.push_back(node.qualifiedName);
-        else if (!node.name.empty()) names.push_back(node.name);
-    }
-}
-
-std::string foldLabel(const OutlineNode& node, FoldLevel level)
+/// The row of a fold over `node` itself: what it is, then at one line a few of its definitions and what else it holds, and at more all of both.
+std::string foldLabel(const OutlineNode& node, FoldLevel level, const std::vector<std::string>& lines, std::string_view language)
 {
     if (hasFoldableBody(node.kind) || node.kind == "declaration") return node.name;
     std::string label = node.kind == "control" ? node.name : node.kind + " " + node.name;
-    if (level == FoldLevel::line || node.children.empty()) return label;
-    constexpr std::size_t kMaxNames = 12;
-    std::vector<std::string_view> names;
-    labelNames(node.children, names);
-    for (std::size_t i = 0; i < names.size() && i < kMaxNames; ++i) label.append(i == 0 ? ": " : ", ").append(names[i]);
-    if (names.size() > kMaxNames) label += std::format(", +{} more", names.size() - kMaxNames);
+    if (node.kind == "access") level = std::max(level, FoldLevel::names);
+    const bool file = node.kind == "file";
+    std::vector<detail::Definition> found;
+    detail::definitions(node.children, found);
+    for (const auto& member : node.members) found.push_back({member.kind, member.name, node.separator});
+    std::vector<detail::PlainItem> plain;
+    if (file) {   // what the file includes, imports and defines: every line outside its definitions
+        int cursor = node.first;
+        for (const auto& child : node.children) {
+            if (child.kind == "boilerplate") continue;
+            detail::plainItems(lines, cursor, child.first - 1, language, plain);
+            cursor = std::max(cursor, child.last + 1);
+        }
+        detail::plainItems(lines, cursor, node.last, language, plain);
+    }
+    const bool line = level == FoldLevel::line;
+    const auto names = detail::listedNames(std::move(found), file ? std::string_view{} : std::string_view(node.qualifiedName),
+                                           line ? detail::kLineDefinitions : detail::kMaxNames, line ? detail::kMaxLineBytes : detail::kMaxNamesBytes, !line);
+    const auto items = line ? detail::countedItems(plain) : detail::expandedItems(plain);
+    const auto& first = line ? names : items;
+    const auto& second = line ? items : names;
+    if (!first.empty()) label += ": " + first;
+    if (!second.empty()) label += (first.empty() ? ": " : "; ") + second;
+    if (file && first.empty() && second.empty()) {   // nothing to name: say what its first line says
+        for (int number = node.first; number <= node.last; ++number)
+            if (const auto text = detail::trimmedLine(lines[static_cast<std::size_t>(number - 1)]); !text.empty())
+                return label + ": " + detail::clipped(text);
+        label += ": blank";
+    }
     return label;
+}
+
+/// The row of lines `[from, to]` that hold no definition, such as an include block: what they hold, else their first line of text.
+std::string gapLabel(const OutlineNode& owner, int from, int to, const std::vector<std::string>& lines, std::string_view language)
+{
+    std::vector<detail::PlainItem> plain;
+    detail::plainItems(lines, from, to, language, plain);
+    if (!plain.empty()) return detail::expandedItems(plain);
+    bool blank = true;
+    for (int number = from; number <= to; ++number) {
+        const auto text = detail::trimmedLine(lines[static_cast<std::size_t>(number - 1)]);
+        blank = blank && text.empty();
+        if (text.find_first_not_of("{}()[];,/* \t") != text.npos) return detail::clipped(text);
+    }
+    if (blank) return "blank";
+    return owner.kind == "file" ? std::string("closing braces") : owner.kind + " " + owner.name;
 }
 
 bool ownsScope(const OutlineNode& scope, const OutlineNode& candidate)
@@ -606,8 +635,8 @@ class FoldPlan
 {
 public:
     FoldPlan(const Levels& levels, const Ancestors& ancestors, const Ancestors& reveals, const Ancestors& summaries,
-             const Addresses& addresses, std::size_t autoExpandBodyLines)
-        : levels_(levels), ancestors_(ancestors), reveals_(reveals), summaries_(summaries), addresses_(addresses),
+             const Addresses& addresses, std::size_t autoExpandBodyLines, const std::vector<std::string>& lines, std::string_view language)
+        : lines_(lines), language_(language), levels_(levels), ancestors_(ancestors), reveals_(reveals), summaries_(summaries), addresses_(addresses),
           autoExpandBodyLines_(autoExpandBodyLines)
     {
     }
@@ -675,8 +704,15 @@ private:
     void hide(const OutlineNode& node, int first, int last, FoldLevel level, bool allowShort = false, bool gap = false)
     {
         if ((allowShort && first > 0 && first <= last) || worthFolding(first, last))
-            ranges.push_back({first, last, std::string(addresses_.at(&node)), foldLabel(node, gap ? FoldLevel::line : level), level});
+            // Part of an include block is labelled with the whole block, so no part of it reads as stray text.
+            ranges.push_back({first, last, std::string(addresses_.at(&node)),
+                              node.kind == "boilerplate" ? gapLabel(node, node.first, node.last, lines_, language_)
+                              : gap                      ? gapLabel(node, first, last, lines_, language_)
+                                                         : foldLabel(node, level, lines_, language_), level});
     }
+
+    const std::vector<std::string>& lines_;
+    std::string_view language_;
 
     const Levels& levels_;
     const Ancestors& ancestors_;
@@ -777,7 +813,7 @@ FoldView detail::planFoldFile(const FileRef& file, const std::string& text, cons
     const auto planRanges = [&](Levels* observed = nullptr) {
         Ancestors ancestors, reveals;
         if (!levels.empty()) markAncestors(root, levels, independent, ancestors, reveals);
-        FoldPlan plan(levels, ancestors, reveals, summaries, addresses, shortBodies);
+        FoldPlan plan(levels, ancestors, reveals, summaries, addresses, shortBodies, lines, outline.language);
         plan.observed = observed;
         plan.plan(root, baseLevel);
         return std::move(plan.ranges);
@@ -993,7 +1029,7 @@ FoldView detail::planFoldFile(const FileRef& file, const std::string& text, cons
     };
     describe(false);
     const auto requested = spec.budget ? observed.at(&root) : spec.level;
-    auto view = viewRows(std::move(lines), openSourceRanges(std::move(planned), ranges), file.path, file.revision);
+    auto view = viewRows(lines, openSourceRanges(std::move(planned), ranges), file.path, file.revision);   // a budget plans again, from these lines
     for (const auto& [node, order] : requestedScopes)
         if (node->last >= node->first) requestedRanges.push_back({node->first, node->last, order});
     if (demands) *demands = requestedRanges;
@@ -1180,7 +1216,7 @@ std::optional<std::size_t> foldTargetCost(const FileRef& file, const std::string
     const Levels levels;
     const Ancestors ancestors;
     const Ancestors summaries;
-    FoldPlan plan(levels, ancestors, ancestors, summaries, addresses, autoExpandBodyLines);
+    FoldPlan plan(levels, ancestors, ancestors, summaries, addresses, autoExpandBodyLines, lines, outline.language);
     plan.plan(node, level);
     lines.resize(static_cast<std::size_t>(node.last));
     lines.erase(lines.begin(), lines.begin() + (node.first - 1));

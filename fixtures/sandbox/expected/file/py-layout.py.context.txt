@@ -1,5 +1,5 @@
    1| #!/usr/bin/env python3
-      ... (4 lines folded: 2-5; boilerplate #docstring)
+      ... (4 lines folded: 2-5; "A module docstring.")
    6| 
    7| from __future__ import annotations
    8| 
@@ -7,7 +7,10 @@
   10| import sys
   11| 
   12| from typing import (
-      ... (8 lines folded: 13-20; file edge/py/layout.py)
+      ... (5 lines folded: 13-17; Any,)
+  18| LIMIT = 10
+  19| 
+  20| 
   21| def decorator(fn):
       ... (1 lines folded: 22-22; decorator)
   23| 
@@ -21,5 +24,5 @@
       ... (6 lines folded: 31-36; decorated)
   37| 
   38| 
-      ... (7 lines folded: 39-45; class Outer: Outer.Inner, Outer.later)
-      ... (3 lines folded: 46-48; file edge/py/layout.py)
+      ... (7 lines folded: 39-45; class Outer: Inner{method}, later)
+      ... (3 lines folded: 46-48; if __name__ == "__main__":)

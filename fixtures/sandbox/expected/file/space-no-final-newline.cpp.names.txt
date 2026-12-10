@@ -1,0 +1,1 @@
+      ... (9 lines folded: 1-9; file edge/space/no-final-newline.cpp: one, two)

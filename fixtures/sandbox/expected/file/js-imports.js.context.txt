@@ -1,5 +1,13 @@
    1| #!/usr/bin/env node
-      ... (13 lines folded: 2-14; file edge/js/imports.js)
+   2| 'use strict';
+   3| 
+      ... (5 lines folded: 4-8; import node:fs, node:path)
+   9| 
+  10| 
+  11| // A second group after two blank lines.
+  12| import './side-effect.js';
+  13| const lazy = require('./lazy.js');
+  14| 
   15| export default function main(args = process.argv) {
       ... (3 lines folded: 16-18; main)
   19| }

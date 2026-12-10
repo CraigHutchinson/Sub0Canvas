@@ -1,3 +1,3 @@
    1| namespace open {
-      ... (3 lines folded: 2-4; file edge/space/unterminated.cpp)
+      ... (3 lines folded: 2-4; file edge/space/unterminated.cpp: namespace open {)
 (some fold targets are incomplete)

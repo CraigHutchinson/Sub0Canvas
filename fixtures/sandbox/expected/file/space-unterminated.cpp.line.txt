@@ -1,0 +1,2 @@
+      ... (4 lines folded: 1-4; file edge/space/unterminated.cpp: namespace open {)
+(some fold targets are incomplete)

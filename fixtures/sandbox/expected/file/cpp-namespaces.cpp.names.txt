@@ -1,0 +1,1 @@
+      ... (45 lines folded: 1-45; file edge/cpp/namespaces.cpp: using namespace al; extern "C"; alias_target, al, outer::inner::nested, outer::a::b::c::Deep{value}, outer::v2::versioned, outer::hidden, outer::helper, c_entry, outer::reopened)

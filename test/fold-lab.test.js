@@ -244,7 +244,7 @@ test('compact replay drops cancelled settings and preserves hidden child choices
 
 test('root-owned source gaps have an exact range, distinct from the file scope', { skip: !exe && 'build the native CLI' }, () => {
     const path = 'src/routes.py';
-    const text = samples[path].replace('from pathlib import Path', 'project_version = 1');
+    const text = samples[path].replace('from pathlib import Path', 'assert Path');
     const view = (requests) => JSON.parse(execFileSync(exe, ['fold', '--request'], {
         input: JSON.stringify({ path, text, level: 'signatures', structure: true, requests }),
     }));

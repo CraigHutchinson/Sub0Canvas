@@ -1,0 +1,1 @@
+      ... (5 lines folded: 1-5; file edge/space/only-comments.cpp: // one)

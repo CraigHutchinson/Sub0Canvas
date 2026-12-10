@@ -21,6 +21,7 @@ struct LeadingSyntax
     std::string_view importsName;                 ///< the target name of an import run
     std::string_view regionMarker;                ///< a region marker written after the line-comment opener and a space, empty when no form needs it
     bool groupedImports = false;                  ///< whether an import line that ends with `(` runs to its `)`
+    bool script = false;                          ///< JavaScript's forms: `import {` over lines, `require(` and `'use strict'`
 };
 
 inline constexpr LeadingSyntax kPythonLeading{"#", false, {"import ", "from "}, "#imports", "# region"};
@@ -29,32 +30,55 @@ inline constexpr LeadingSyntax kCFamilyLeading{"//", true, {"#include", {}}, "#i
 /// Recognize only the leading license/comment and include/import runs; markers and shebangs are separate source.
 inline void leadingTargets(std::vector<OutlineNode>& targets, const std::vector<std::string_view>& lines, const LeadingSyntax& syntax, std::size_t start = 0)
 {
-    bool inComment = false, inGroup = false;
+    bool inComment = false, inGroup = false, continued = false;
+    const bool preprocessed = syntax.imports[0] == "#include";
+    const bool script = syntax.script;
+    const std::size_t before = targets.size();
+    std::size_t includes = 0;   // one past the C include run, which later includes and their conditions extend
+    bool adjoinsCode = false;
     for (std::size_t i = start; i < lines.size(); ++i) {
         const auto raw = lines[i];
         const auto first = raw.find_first_not_of(" \t\r");
         const auto line = first == raw.npos ? std::string_view{} : raw.substr(first, raw.find_last_not_of(" \t\r") - first + 1);
-        if ((line.empty() && !inGroup) || (i == 0 && line.starts_with("#!"))) continue;
+        if (line.empty() && !inGroup) { adjoinsCode = false; continue; }
+        if (i == 0 && line.starts_with("#!")) continue;
         if (line.contains("#region") || line.contains("#endregion") || (!syntax.regionMarker.empty() && line.starts_with(syntax.regionMarker))) break;
+        const int number = static_cast<int>(i) + 1;
+        const bool imports = std::ranges::any_of(syntax.imports, [&](std::string_view prefix) { return !prefix.empty() && line.starts_with(prefix); }) ||
+                             (script && (line.starts_with("'use strict'") || line.starts_with("\"use strict\"") ||
+                                         ((line.starts_with("const ") || line.starts_with("let ") || line.starts_with("var ")) && line.contains("require("))));
+        if (includes != 0 && (continued || (line.starts_with('#') && !imports))) {   // a condition or define among the includes belongs to them
+            targets[includes - 1].last = number;
+            continued = line.ends_with('\\');
+            continue;
+        }
         std::string_view name;
         if (inGroup) {
             name = syntax.importsName;
-            inGroup = !line.starts_with(')');
-        } else if (std::ranges::any_of(syntax.imports, [&](std::string_view prefix) { return !prefix.empty() && line.starts_with(prefix); })) {
+            inGroup = script ? !line.contains('}') : !line.starts_with(')');
+        } else if (imports) {
             name = syntax.importsName;
-            inGroup = syntax.groupedImports && line.ends_with('(');
+            inGroup = (syntax.groupedImports && line.ends_with('(')) || (script && line.contains('{') && !line.contains('}'));
+            if (includes != 0) {
+                targets[includes - 1].last = number;
+                continue;
+            }
         } else if (inComment || line.starts_with(syntax.lineComment) || (syntax.blockComments && line.starts_with("/*"))) {
             name = "#header";
             if (line.starts_with("/*")) inComment = true;
             if (line.contains("*/")) inComment = false;
+            if (includes != 0) continue;   // a comment between includes does not end them
         } else {
+            // A comment directly above the first definition is that definition's, not the file's header.
+            if (adjoinsCode && targets.size() > before && targets.back().name == "#header") targets.pop_back();
             break;
         }
-        const int number = static_cast<int>(i) + 1;
+        adjoinsCode = name == "#header";
         if (!targets.empty() && targets.back().name == name && targets.back().last + 1 == number)
             targets.back().last = number;
         else
             targets.push_back({"boilerplate", std::string(name), std::string(name), number, number, number, 0, 0, scan::signatureOf(line), {}});
+        if (preprocessed && name == syntax.importsName) includes = targets.size();
     }
 }
 
@@ -122,6 +146,11 @@ inline bool mergeOutlineTargets(Outline& outline, std::vector<OutlineNode> targe
             const auto& parent = *ancestors.back();
             if (node.last > parent.last || (node.first == parent.first && node.last == parent.last)) {
                 if (node.last > parent.last) crossing = true;
+                else {
+                    auto& holder = *ancestors.back();
+                    holder.members.push_back({std::move(node.kind), std::move(node.qualifiedName)});
+                    for (auto& member : node.members) holder.members.push_back(std::move(member));
+                }
                 continue;
             }
         }
