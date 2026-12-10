@@ -131,6 +131,7 @@ v0.5.0 is a breaking tag for Sub0Squad. This is what changed since v0.4.0; Sub0S
 
 * `fold --request` and the session `fold` op: a document in `documents` must carry its `text` again, and a request holds at most 512 of them. To fold a
   repository, send the root with a `view` (no `documents`), or run `sub0canvas fold DIR [--rev REV]`.
+* Behaviour: a folder asked for by name (the root or a requested one) lists each file where it showed a run.
 * A project fold reads at most `FoldProjectPolicy::maxRead` files (512) and says how many it left at their names.
 * Added: `sub0canvas fold DIR`, `--rev`, and a root fold over a view ([DECISIONS.md](DECISIONS.md#14-the-terminal-is-the-product)).
 

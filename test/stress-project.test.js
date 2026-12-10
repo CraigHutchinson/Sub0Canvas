@@ -25,8 +25,10 @@ test('a root fold of the stress project costs a listing, then only the files it 
     assert.equal(overview.read, 0, 'the project at its default level reads nothing');
     assert.ok(overview.rows.some((row) => row.text === 'wide/  150 files'), 'the wide folder is one closed row');
     const opened = fold({ level: 'names', requests: [{ target: 'wide/', fold: 'names' }] });
-    assert.ok(opened.rows.some((row) => row.text === '... 150 files: f000.txt .. f149.txt (wide/)'), 'opened, its files are one run');
+    assert.equal(opened.rows.filter((row) => row.text.startsWith('wide/f')).length, 150, 'a folder asked for by name lists each file');
     assert.equal(opened.read, 0);
+    const passed = fold({ level: 'names', requests: [{ target: 'wide/f000.txt', fold: 'line' }] });
+    assert.ok(passed.rows.some((row) => row.text === '... 149 files: f001.txt .. f149.txt (wide/)'), 'a folder passed through keeps its run');
     const focused = fold({ level: 'names', requests: [{ target: 'src/core/mod001/', fold: 'declarations' }, { target: 'web/js/mod003.js', fold: 'full' }] });
     assert.equal(focused.read, 17, 'the 16 files of one module and the one named file');
     assert.ok(focused.rows.some((row) => row.kind === 'source' && row.path === 'web/js/mod003.js' && row.text.includes('function compute3')));

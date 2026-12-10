@@ -239,8 +239,6 @@ own piece of work, none waiting for the owner unless it says so:
 
 [DECISIONS.md](DECISIONS.md#14-the-terminal-is-the-product) says which layer owns what. Where the code does not yet follow it:
 
-* **First: `sub0canvas fold DIR` at its default level tells an agent little.** A folder at names collapses its files into one run (`... 67 files: a .. z`),
-  even when the folder is what was asked for. Decide the default an agent needs and what a requested folder lists (FOLDING.md 11.2, 11.3).
 * **The viewer reshapes a file's rows** (`compactBlankRows`, `combineSignatureRows` in `src/fold-model.js`), so a reader sees lines the text does not have
   that way. Decide for each whether the renderer should print it, which saves an agent's tokens, or the viewer should drop it.
 * **A single file is folded from text the page sends**, and the server reads the view's own copy for a root. Fold the file over the view too.

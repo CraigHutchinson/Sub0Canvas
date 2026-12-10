@@ -71,6 +71,7 @@ public:
 
     void project(const Node& top, const Node& tree, const std::string& rootPath, FoldLevel level)
     {
+        folderRoot_ = rootPath;
         folder(top, rootPath, folderLevel(rootPath, level, nullptr, std::nullopt), std::nullopt);
         // An address that names nothing is said, never dropped: the caller would otherwise read the view as if it had been applied.
         for (const auto& path : named_)
@@ -112,6 +113,7 @@ private:
     std::map<std::string, FoldLevel, std::less<>> fileLevels_;
     std::set<std::string, std::less<>> named_, ancestors_, insideFile_, folderRequests_, closed_;
     std::size_t held_ = 0;
+    std::string folderRoot_;
 
     void readRequests()
     {
@@ -235,6 +237,8 @@ private:
         }
         if (skipped > 0) units.push_back({FoldTreeRole::moreFolders, std::format("... {} more folders ({})", skipped, folderAddress(path)), folderAddress(path), std::nullopt});
 
+        // A folder asked for by name (the root, or one a request names) lists each of its files; runs are for the folders passed through.
+        const bool asked = path == folderRoot_ || folderRequests_.contains(path);
         std::vector<std::string> pending;
         for (const auto& name : node.files) {
             const auto childPath = joined(path, name);
@@ -242,7 +246,7 @@ private:
             if (subtree) childLevel = *subtree;
             if (setting && setting->children) childLevel = *setting->children;
             if (const auto at = fileLevels_.find(childPath); at != fileLevels_.end()) childLevel = at->second;
-            if (childLevel == FoldLevel::line && !named_.contains(childPath)) {
+            if (childLevel == FoldLevel::line && !asked && !named_.contains(childPath)) {
                 pending.push_back(name);
                 continue;
             }
