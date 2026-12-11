@@ -3,19 +3,24 @@
 
 Zero external dependencies (Python 3 stdlib only). Mirrors the workspace path
 safety and fold-budget contract of tools/vscode-fold.mjs while exposing:
-  - canvas_fold  (files or directory; ui://sub0canvas/viewer.html aux_pane + global)
-  - canvas_zoom  (progressive symbol/heading/range zoom-in with typo hint)
-  - canvas_info  (CLI readiness & capabilities)
+  - canvas_fold         (files or directory; ui://sub0canvas/viewer.html aux_pane + global)
+  - canvas_zoom         (progressive symbol/heading/range zoom-in with typo hint)
+  - canvas_edit_section (lock-safe, rebased, syntax-checked symbol/section edit)
+  - canvas_info         (CLI readiness & capabilities)
 """
 
 from __future__ import annotations
 
+import ast
+import fcntl
+import hashlib
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -143,12 +148,17 @@ def resolve_dir(root: Path, rel_path: str) -> str:
     return "." if rel == "" else rel
 
 
-def validate_range(reveal: str) -> str:
+def validate_range(reveal: Any) -> str:
+    if isinstance(reveal, list) and len(reveal) == 2 and all(isinstance(x, int) and not isinstance(x, bool) for x in reveal):
+        a, b = reveal
+        if a < 1 or a > b:
+            raise FoldToolError("reveal must be an ordered positive line range such as '12-24'")
+        return f"{a}-{b}"
     if not isinstance(reveal, str) or not RANGE_RE.match(reveal):
-        raise FoldToolError("reveal must be an ordered positive line range such as 12-24")
+        raise FoldToolError("reveal must be an ordered positive line range such as '12-24'")
     a, b = (int(x) for x in reveal.split("-", 1))
     if a < 1 or a > b:
-        raise FoldToolError("reveal must be an ordered positive line range such as 12-24")
+        raise FoldToolError("reveal must be an ordered positive line range such as '12-24'")
     return reveal
 
 
@@ -410,6 +420,13 @@ def handle_info(args: dict[str, Any]) -> dict[str, Any]:
             "foldFiles": {"files": ["api-spec.md", "calc.py"], "level": "context", "workspaceRoot": str(root)},
             "foldDir": {"dir": ".", "level": "context", "workspaceRoot": str(root)},
             "zoomSymbol": {"file": "calc.py", "target": "evaluate", "level": "context", "workspaceRoot": str(root)},
+            "editSection": {
+                "file": "calc.py",
+                "target": "evaluate",
+                "content": "def evaluate(expr: str) -> float:\n    return 0.0\n",
+                "actor": "agent-1",
+                "workspaceRoot": str(root),
+            },
         },
         "foldHelp": help_text,
     }
@@ -419,10 +436,154 @@ def handle_info(args: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _find_python_symbol_span(text: str, target: str) -> tuple[int, int, list[str]]:
+    tree = ast.parse(text)
+    available: list[str] = []
+    matches: dict[str, tuple[int, int]] = {}
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            start = node.decorator_list[0].lineno if node.decorator_list else node.lineno
+            end = node.end_lineno or node.lineno
+            available.append(node.name)
+            matches[node.name] = (start, end)
+            if isinstance(node, ast.ClassDef):
+                for sub in node.body:
+                    if isinstance(sub, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                        s2 = sub.decorator_list[0].lineno if sub.decorator_list else sub.lineno
+                        e2 = sub.end_lineno or sub.lineno
+                        qname = f"{node.name}.{sub.name}"
+                        available.append(qname)
+                        matches[qname] = (s2, e2)
+    if target in matches:
+        s, e = matches[target]
+        return s, e, available
+    raise FoldToolError(
+        f"Symbol {target!r} not found. Available Python symbols: {', '.join(available) or '(none)'}"
+    )
+
+
+def _find_cli_section_span(exe: Path, root: Path, portable: str, target: str) -> tuple[int, int]:
+    rendered = run_cli(
+        exe,
+        root,
+        [
+            "fold",
+            "--root",
+            str(root),
+            "--format",
+            "ranges",
+            "--line-numbers",
+            "all",
+            "--open",
+            f"{portable}#{target}",
+            "--",
+            portable,
+            "names",
+        ],
+    )
+    if "(nothing is named " in rendered:
+        raise FoldToolError(f"Target {target!r} not found in {portable}:\n{rendered.strip()}")
+    expanded_nums: list[int] = []
+    for line in rendered.splitlines():
+        m = re.match(r"^\s*(\d+)\|\s?(.*)$", line)
+        if m:
+            expanded_nums.append(int(m.group(1)))
+    if not expanded_nums:
+        raise FoldToolError(f"Could not determine line span for {portable}#{target}")
+    return min(expanded_nums), max(expanded_nums)
+
+
+def handle_edit_section(args: dict[str, Any]) -> dict[str, Any]:
+    root = resolve_root(args.get("workspaceRoot"))
+    file_arg = args.get("file")
+    target = args.get("target")
+    content = args.get("content")
+    actor = str(args.get("actor") or "agent")
+
+    if not isinstance(file_arg, str) or not file_arg:
+        raise FoldToolError("file is required for canvas_edit_section")
+    if not isinstance(target, str) or not target.strip():
+        raise FoldToolError("target (symbol, function, class, or heading) is required")
+    if not isinstance(content, str) or not content.strip():
+        raise FoldToolError("content must be a non-empty replacement string")
+    target = target.strip()
+
+    portable, _ = resolve_file(root, file_arg)
+    target_path = root / portable
+    lock_dir = root / ".sub0canvas-lock"
+    lock_dir.mkdir(parents=True, exist_ok=True)
+    escaped = portable.replace("%", "%25").replace("/", "%2F")
+    lock_path = lock_dir / f"{escaped}.lock"
+
+    exe = find_executable()
+    with open(lock_path, "a+", encoding="utf-8") as lock_fh:
+        fcntl.flock(lock_fh.fileno(), fcntl.LOCK_EX)
+        try:
+            current_text = target_path.read_text(encoding="utf-8")
+            if target_path.suffix == ".py":
+                start, end, _ = _find_python_symbol_span(current_text, target)
+            else:
+                start, end = _find_cli_section_span(exe, root, portable, target)
+
+            lines = current_text.splitlines()
+            replacement = content.rstrip("\n").splitlines()
+            new_lines = lines[: start - 1] + replacement + lines[end:]
+            new_text = "\n".join(new_lines) + ("\n" if new_lines else "")
+
+            if target_path.suffix == ".py":
+                try:
+                    ast.parse(new_text)
+                except SyntaxError as exc:
+                    raise FoldToolError(
+                        f"SyntaxError in replacement for {portable}#{target} (line {exc.lineno}): {exc.msg}; file unchanged"
+                    ) from exc
+
+            fd, tmp_name = tempfile.mkstemp(prefix=".s0c-edit-", dir=str(target_path.parent))
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8") as tmp_fh:
+                    tmp_fh.write(new_text)
+                os.replace(tmp_name, target_path)
+            except Exception:
+                try:
+                    os.unlink(tmp_name)
+                except OSError:
+                    pass
+                raise
+            digest = hashlib.sha256(new_text.encode("utf-8")).hexdigest()[:12]
+        finally:
+            fcntl.flock(lock_fh.fileno(), fcntl.LOCK_UN)
+
+    folded = handle_fold({"workspaceRoot": str(root), "files": [portable], "level": "context"})
+    summary = (
+        f"# edited {portable}#{target} (lines {start}-{end} -> {len(replacement)} lines, sha256={digest}, actor={actor})\n"
+        + folded["content"][0]["text"]
+    )
+    return {
+        "content": [{"type": "text", "text": summary}],
+        "structuredContent": {
+            "mode": "edit",
+            "workspaceRoot": str(root),
+            "file": portable,
+            "target": target,
+            "actor": actor,
+            "replacedLines": f"{start}-{end}",
+            "newLineCount": len(replacement),
+            "sha256": digest,
+            "rendered": folded["structuredContent"]["rendered"],
+        },
+    }
+
+
 READ_ONLY_ANNOTATIONS = {
     "readOnlyHint": True,
     "destructiveHint": False,
     "idempotentHint": True,
+    "openWorldHint": False,
+}
+EDIT_ANNOTATIONS = {
+    "readOnlyHint": False,
+    "destructiveHint": False,
+    "idempotentHint": False,
     "openWorldHint": False,
 }
 
@@ -540,6 +701,29 @@ TOOLS = [
             "additionalProperties": False,
         },
         "annotations": READ_ONLY_ANNOTATIONS,
+    },
+    {
+        "name": "canvas_edit_section",
+        "title": "Sub0Canvas Edit Section",
+        "description": (
+            "Atomically replace a single named symbol, function, class, or section inside a workspace file "
+            "under an exclusive per-file lock, re-resolving current line boundaries and validating Python syntax "
+            "before writing. Allows multiple concurrent agents to edit different sections of one file safely."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "workspaceRoot": {"type": "string", "description": "Workspace root directory."},
+                "file": {"type": "string", "description": "Workspace-relative path to the file."},
+                "target": {"type": "string", "description": "Top-level function, Class.method, or section name to replace."},
+                "content": {"type": "string", "description": "Complete replacement text for the target section (including def/class signature)."},
+                "actor": {"type": "string", "description": "Optional agent identifier for attribution (e.g. 'worker-1')."},
+            },
+            "required": ["file", "target", "content"],
+            "additionalProperties": False,
+        },
+        "annotations": EDIT_ANNOTATIONS,
+        "_meta": {"ui": {"resourceUri": APP_URI}},
     },
 ]
 
@@ -773,6 +957,8 @@ def dispatch(msg: dict[str, Any]) -> dict[str, Any] | None:
                 return ok(handle_zoom(arguments))
             if name == "canvas_info":
                 return ok(handle_info(arguments))
+            if name == "canvas_edit_section":
+                return ok(handle_edit_section(arguments))
             return err(-32601, f"Unknown tool: {name}")
         except FoldToolError as exc:
             return ok({"isError": True, "content": [{"type": "text", "text": str(exc)}]})

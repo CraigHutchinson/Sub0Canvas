@@ -1,0 +1,86 @@
+{
+  "name": "sub0canvas",
+  "displayName": "Sub0Canvas (Alpha)",
+  "description": "Layered document folding, progressive zoom-in, and multi-agent section views within a token budget for VS Code, Antigravity IDE, and Open VSX.",
+  "version": "0.1.0-alpha.1",
+  "publisher": "craighutchinson",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.95.0"
+  },
+  "homepage": "https://github.com/CraigHutchinson/Sub0Canvas#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/CraigHutchinson/Sub0Canvas.git"
+  },
+  "bugs": {
+    "url": "https://github.com/CraigHutchinson/Sub0Canvas/issues"
+  },
+  "categories": [
+    "Other",
+    "Programming Languages"
+  ],
+  "keywords": [
+    "sub0canvas",
+    "code-folding",
+    "context-budget",
+    "ai-agents",
+    "mcp"
+  ],
+  "main": "./extension.js",
+  "activationEvents": [
+    "onCommand:sub0canvas.foldActiveFile",
+    "onCommand:sub0canvas.foldFolder",
+    "onCommand:sub0canvas.checkCli"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "sub0canvas.foldActiveFile",
+        "title": "Sub0Canvas: Fold Active File"
+      },
+      {
+        "command": "sub0canvas.foldFolder",
+        "title": "Sub0Canvas: Fold Workspace Folder"
+      },
+      {
+        "command": "sub0canvas.checkCli",
+        "title": "Sub0Canvas: Check CLI Readiness"
+      }
+    ],
+    "configuration": {
+      "title": "Sub0Canvas",
+      "properties": {
+        "sub0canvas.executablePath": {
+          "type": "string",
+          "default": "",
+          "description": "Optional path to the sub0canvas CLI binary (defaults to PATH or SUB0CANVAS_EXE)."
+        },
+        "sub0canvas.defaultLevel": {
+          "type": "string",
+          "enum": [
+            "line",
+            "names",
+            "context",
+            "declarations",
+            "full"
+          ],
+          "default": "context",
+          "description": "Default Sub0Canvas fold detail level."
+        },
+        "sub0canvas.defaultBudget": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65536,
+          "default": 16000,
+          "description": "Default rendered byte budget."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "test": "python3 test_manifest.py",
+    "package": "npx @vscode/vsce package --pre-release",
+    "publish:ovsx": "npx ovsx publish --pre-release"
+  }
+}

@@ -6,6 +6,8 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+import tempfile
+import threading
 import unittest
 from pathlib import Path
 
@@ -61,7 +63,7 @@ class TestSub0CanvasMcp(unittest.TestCase):
     def test_tools_and_app_resource(self) -> None:
         tools = self.client.call("tools/list")["result"]["tools"]
         names = {t["name"] for t in tools}
-        self.assertEqual(names, {"canvas_fold", "canvas_zoom", "canvas_info"})
+        self.assertEqual(names, {"canvas_fold", "canvas_zoom", "canvas_edit_section", "canvas_info"})
 
         zoom_tool = next(t for t in tools if t["name"] == "canvas_zoom")
         self.assertIn("anyOf", zoom_tool["inputSchema"])
@@ -72,7 +74,8 @@ class TestSub0CanvasMcp(unittest.TestCase):
         self.assertEqual({e["type"] for e in eps}, {"aux_pane", "global"})
         for tool in tools:
             ann = tool.get("annotations") or {}
-            self.assertIs(ann.get("readOnlyHint"), True, f"{tool['name']} missing readOnlyHint")
+            expected_ro = tool["name"] != "canvas_edit_section"
+            self.assertIs(ann.get("readOnlyHint"), expected_ro, f"{tool['name']} readOnlyHint mismatch")
             self.assertIs(ann.get("destructiveHint"), False, f"{tool['name']} missing destructiveHint=False")
 
         res = self.client.call("resources/read", {"uri": "ui://sub0canvas/viewer.html"})["result"]["contents"][0]
@@ -206,6 +209,101 @@ class TestSub0CanvasMcp(unittest.TestCase):
             )["result"]
             self.assertFalse(folded_ignored.get("isError"), folded_ignored)
             self.assertIn("calc.py", folded_ignored["structuredContent"]["rendered"])
+
+        # Also accept [start, end] integer list in reveal
+        zoom_list = self.client.call(
+            "tools/call",
+            {
+                "name": "canvas_zoom",
+                "arguments": {"workspaceRoot": str(CANVAS_REPO), "file": "app/fold.cpp", "reveal": [1, 20]},
+            },
+        )["result"]
+        self.assertFalse(zoom_list.get("isError"), zoom_list)
+        self.assertIn("pathFrom", zoom_list["structuredContent"]["rendered"])
+
+    def test_concurrent_edit_section_single_file(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="s0c-edit-test-") as tmp:
+            root = Path(tmp)
+            target_file = root / "pipeline.py"
+            target_file.write_text(
+                "def part_a():\n    return 0\n\n"
+                "def part_b():\n    return 0\n\n"
+                "def part_c():\n    return 0\n",
+                encoding="utf-8",
+            )
+
+            # 1. Invalid syntax must be rejected without touching the file
+            bad = self.client.call(
+                "tools/call",
+                {
+                    "name": "canvas_edit_section",
+                    "arguments": {
+                        "workspaceRoot": str(root),
+                        "file": "pipeline.py",
+                        "target": "part_a",
+                        "content": "def part_a(:\n    return 1\n",
+                    },
+                },
+            )["result"]
+            self.assertTrue(bad.get("isError"))
+            self.assertIn("SyntaxError", bad["content"][0]["text"])
+            self.assertIn("return 0", target_file.read_text(encoding="utf-8"))
+
+            # 2. Unknown target lists available symbols
+            missing = self.client.call(
+                "tools/call",
+                {
+                    "name": "canvas_edit_section",
+                    "arguments": {
+                        "workspaceRoot": str(root),
+                        "file": "pipeline.py",
+                        "target": "part_missing",
+                        "content": "def part_missing():\n    return 1\n",
+                    },
+                },
+            )["result"]
+            self.assertTrue(missing.get("isError"))
+            self.assertIn("part_a", missing["content"][0]["text"])
+
+            # 3. 3 separate MCP server processes editing 3 sections of ONE file concurrently
+            errors: list[str] = []
+
+            def worker(fn_name: str, val: int) -> None:
+                c = McpClient()
+                try:
+                    c.call("initialize", {"protocolVersion": "2024-11-05"})
+                    res = c.call(
+                        "tools/call",
+                        {
+                            "name": "canvas_edit_section",
+                            "arguments": {
+                                "workspaceRoot": str(root),
+                                "file": "pipeline.py",
+                                "target": fn_name,
+                                "actor": fn_name,
+                                "content": f"def {fn_name}():\n    # multi-line replacement\n    x = {val}\n    return x\n",
+                            },
+                        },
+                    )["result"]
+                    if res.get("isError"):
+                        errors.append(f"{fn_name}: {res}")
+                finally:
+                    c.close()
+
+            threads = [
+                threading.Thread(target=worker, args=("part_a", 11)),
+                threading.Thread(target=worker, args=("part_b", 22)),
+                threading.Thread(target=worker, args=("part_c", 33)),
+            ]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join()
+
+            self.assertEqual(errors, [])
+            ns: dict[str, object] = {}
+            exec(target_file.read_text(encoding="utf-8"), ns)
+            self.assertEqual((ns["part_a"](), ns["part_b"](), ns["part_c"]()), (11, 22, 33))  # type: ignore[operator]
 
     def test_security_negative_controls(self) -> None:
         for bad_args in (
