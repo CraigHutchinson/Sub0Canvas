@@ -33,6 +33,7 @@ hold up on codebases of billions of lines.
 | [docs/AUTHORING.md](docs/AUTHORING.md) | the viewer becoming an authoring tool: the server, comments, inboxes, scenarios, slices V0-V5 |
 | [docs/AGENT_REVIEW.md](docs/AGENT_REVIEW.md) | the agent's `review-1` commands and the git-ref log |
 | [docs/CLI.md](docs/CLI.md) | the `sub0canvas` command line: every subcommand, its flags and its output |
+| [docs/HEADERS.md](docs/HEADERS.md) | every public header in `lib/include/sub0canvas/`, grouped by what it is for |
 | [docs/GIT_SOURCE.md](docs/GIT_SOURCE.md) | the local git source: live outlines, views pinned at a commit, the Web and Qt viewers |
 | [docs/NATIVE_PROTOCOL.md](docs/NATIVE_PROTOCOL.md) | the native block-table protocol, its Wasm proving ground and the C++26 verifier |
 | [docs/CHANGE_VIEWS.md](docs/CHANGE_VIEWS.md) | pull requests, spikes and local branches as layers, slices P0-P5 |
