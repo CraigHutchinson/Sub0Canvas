@@ -467,6 +467,7 @@ int main(int argc, char** argv)
         eprintln("       sub0canvas declared [--repo DIR] [--rev REV] [--json] [--] [PATHSPEC...]");
         eprintln("       sub0canvas uses NAME [--repo DIR] [--rev REV] [--json] [--] [PATHSPEC...]");
         eprintln("       sub0canvas fold FILE [LEVEL] [--fold TARGET LEVEL]... [--file FILE]... [--workspace-budget BYTES]");
+        eprintln("       sub0canvas fold DIR [LEVEL] [--fold ADDRESS LEVEL]... [--rev REVISION]   (sub0canvas fold --help)");
         eprintln("       sub0canvas fold --request < request.json");
         eprintln("       sub0canvas view < request.json");
         eprintln("       sub0canvas review <command> --as person/NAME|agent/NAME ...   (sub0canvas review --help)");

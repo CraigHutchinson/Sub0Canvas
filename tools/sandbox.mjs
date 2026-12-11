@@ -61,9 +61,11 @@ export function makeSandbox(dir) {
 }
 
 // One question each, asked of both callers: the command (`args`) and the server's fold over a view (`request`).
-const ask = (name, { dir = '', level = 'names', folds = [], reveals = [], budget, rev } = {}) => ({
+const ask = (name, { dir = '', level = 'names', folds = [], opens = [], reveals = [], budget, rev } = {}) => ({
     name, rev,
-    args: ['fold', dir || '.', level, ...folds.flatMap(([target, to]) => ['--fold', target, to]), ...reveals.flatMap((at) => ['--reveal', at]),
+    commandOnly: opens.length > 0,   // the server's request has no `open`
+    args: ['fold', dir || '.', level, ...folds.flatMap(([target, to]) => ['--fold', target, to]), ...opens.flatMap((at) => ['--open', at]),
+        ...reveals.flatMap((at) => ['--reveal', at]),
         ...(budget === undefined ? [] : ['--budget', String(budget)]), ...(rev ? ['--rev', rev] : [])],
     request: { root: dir, level, requests: [...folds.map(([target, fold]) => ({ target, fold })), ...reveals.map((reveal) => ({ reveal }))],
         ...(budget === undefined ? {} : { budget }) },
@@ -77,6 +79,7 @@ export const cases = [
     ask('one-file', { level: 'line', folds: [['src/app.js', 'full']] }),
     ask('one-target', { level: 'line', folds: [['src/app.js#Counter/add', 'full']] }),
     ask('reveal', { folds: [['src/core/engine.cpp', 'context']], reveals: ['src/core/engine.cpp#7-8'] }),
+    ask('open', { level: 'line', opens: ['src/app.js#Counter/add'] }),
     ask('run', { level: 'line', folds: [['src/gen/table0.csv', 'line']] }),
     ask('unavailable', { folds: [['assets/', 'full']] }),
     ask('absent', { folds: [['gone/', 'names'], ['src/none.js', 'full']] }),

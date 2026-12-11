@@ -179,7 +179,8 @@ private:
 
     void showFile(std::string path, FoldLevel level)
     {
-        if (level < FoldLevel::names && insideFile_.contains(path)) level = FoldLevel::names;
+        // Something inside the file is asked for: its structure is shown, so that what was asked can open within it.
+        if (level < FoldLevel::signatures && insideFile_.contains(path)) level = FoldLevel::signatures;
         if (level == FoldLevel::line) {
             closed_.insert(path);
             units.push_back({FoldTreeRole::file, path, path, std::nullopt});
