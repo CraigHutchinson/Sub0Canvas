@@ -45,7 +45,7 @@ The viewer and every query degrade the same way: a layer that has no source is a
   and templates; merge and squash subjects to numbers; each tested on captured, invented fixtures.
 * `app/` (or separate targets `sub0canvas::forge` and `sub0canvas::tracker`, so Sub0Squad never links a network adapter by accident) holds the runners:
   a small `Fetch` seam (`get(request) -> text`) with two implementations, `gh` and `curl`, and the `ItemSource` implementations over it.
-* `sub0canvas snapshot` gains `--layers pr,tracker` (default: every tier that is detected and approved). The result is the same bundle the viewer already
+* Planned, not built: `sub0canvas snapshot` is to gain `--layers pr,tracker` (default: every tier that is detected and approved). The snapshot parser accepts no `--layers` flag today. The result is the same bundle the viewer already
   reads, so no second format and no second tool.
 
 ### 4. Batching and cost (the monorepo lesson applied)
