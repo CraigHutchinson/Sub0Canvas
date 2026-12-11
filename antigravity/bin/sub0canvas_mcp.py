@@ -21,6 +21,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 from typing import Any
 
@@ -38,6 +39,7 @@ DEFAULT_BUDGET = 16_000
 MAX_BUDGET_BYTES = 64 * 1024
 MAX_OUTPUT_BYTES = 128 * 1024
 TIMEOUT_SEC = 30
+CLAIM_TTL_SEC = 60
 LEVELS = ("line", "names", "context", "declarations", "full")
 ZOOM_LEVELS = ("line", "names", "context", "declarations")
 LEVEL_DESCRIPTION = (
@@ -186,6 +188,76 @@ def run_cli(exe: Path, cwd: Path, args: list[str]) -> str:
     return proc.stdout.decode("utf-8", errors="replace")
 
 
+def _claim_op(root: Path, fn: Any) -> Any:
+    lock_dir = root / ".sub0canvas-lock"
+    lock_dir.mkdir(parents=True, exist_ok=True)
+    claims_path = lock_dir / "claims.json"
+    lock_path = lock_dir / "claims.lock"
+    now = time.time()
+    with open(lock_path, "a+", encoding="utf-8") as lfh:
+        fcntl.flock(lfh.fileno(), fcntl.LOCK_EX)
+        try:
+            raw: list[dict[str, Any]] = []
+            if claims_path.is_file():
+                try:
+                    loaded = json.loads(claims_path.read_text(encoding="utf-8"))
+                    if isinstance(loaded, list):
+                        raw = loaded
+                except (OSError, json.JSONDecodeError):
+                    raw = []
+            active = [c for c in raw if isinstance(c, dict) and float(c.get("expiresAt", 0)) > now]
+            result, updated = fn(active, now)
+            if updated is not None:
+                claims_path.write_text(json.dumps(updated, indent=2), encoding="utf-8")
+            return result
+        finally:
+            fcntl.flock(lfh.fileno(), fcntl.LOCK_UN)
+
+
+def _claims_for(root: Path, files: list[str] | None = None) -> list[dict[str, Any]]:
+    def _read(active: list[dict[str, Any]], _now: float) -> tuple[list[dict[str, Any]], list[dict[str, Any]] | None]:
+        out = [c for c in active if files is None or c.get("file") in files]
+        return out, active
+    return _claim_op(root, _read)
+
+
+def _acquire_claim(root: Path, portable: str, target: str, actor: str) -> tuple[str | None, int]:
+    def _acq(active: list[dict[str, Any]], now: float) -> tuple[tuple[str | None, int], list[dict[str, Any]] | None]:
+        for c in active:
+            if c.get("file") == portable and c.get("target") == target and c.get("actor") != actor:
+                ttl = max(1, int(float(c["expiresAt"]) - now))
+                return (str(c["actor"]), ttl), active
+        kept = [c for c in active if not (c.get("file") == portable and c.get("target") == target)]
+        kept.append({"file": portable, "target": target, "actor": actor, "expiresAt": now + CLAIM_TTL_SEC})
+        return (None, 0), kept
+    return _claim_op(root, _acq)
+
+
+def _assert_no_foreign_claim(root: Path, portable: str, target: str, actor: str) -> None:
+    def _chk(active: list[dict[str, Any]], now: float) -> tuple[tuple[str | None, int], None]:
+        for c in active:
+            if c.get("file") == portable and c.get("target") == target and c.get("actor") != actor:
+                ttl = max(1, int(float(c["expiresAt"]) - now))
+                return (str(c["actor"]), ttl), None
+        return (None, 0), None
+    holder, ttl = _claim_op(root, _chk)
+    if holder is not None:
+        raise FoldToolError(
+            f"Section {portable}#{target} is currently claimed by actor '{holder}' "
+            f"(expires in {ttl}s); wait or coordinate before editing."
+        )
+
+
+def _release_claim(root: Path, portable: str, target: str, actor: str) -> None:
+    def _rel(active: list[dict[str, Any]], _now: float) -> tuple[None, list[dict[str, Any]]]:
+        kept = [
+            c for c in active
+            if not (c.get("file") == portable and c.get("target") == target and c.get("actor") == actor)
+        ]
+        return None, kept
+    _claim_op(root, _rel)
+
+
 def handle_fold(args: dict[str, Any]) -> dict[str, Any]:
     root = resolve_root(args.get("workspaceRoot"))
     files = args.get("files")
@@ -255,7 +327,13 @@ def handle_fold(args: dict[str, Any]) -> dict[str, Any]:
         rendered = run_cli(exe, root, cli_args)
         out_bytes = len(rendered.encode("utf-8"))
         approx_tok = out_bytes // 4
-        header = f"# sub0canvas: dir={portable_dir} | level={level} | {out_bytes} B (~{approx_tok} tok)\n"
+        claims = _claims_for(root)
+        claims_line = (
+            "# active-claims: " + ", ".join(f"{c['file']}#{c['target']} ({c['actor']})" for c in claims) + "\n"
+            if claims
+            else ""
+        )
+        header = f"# sub0canvas: dir={portable_dir} | level={level} | {out_bytes} B (~{approx_tok} tok)\n" + claims_line
         return {
             "content": [{"type": "text", "text": header + rendered}],
             "structuredContent": {
@@ -267,6 +345,7 @@ def handle_fold(args: dict[str, Any]) -> dict[str, Any]:
                 "budget": budget,
                 "reveal": reveal,
                 "open": open_targets,
+                "activeClaims": claims,
                 "bytes": out_bytes,
                 "approxTokens": approx_tok,
                 "rendered": rendered,
@@ -312,7 +391,13 @@ def handle_fold(args: dict[str, Any]) -> dict[str, Any]:
     out_bytes = len(rendered.encode("utf-8"))
     approx_tok = out_bytes // 4
     targets_label = ", ".join(resolved_files)
-    header = f"# sub0canvas: {targets_label} | level={level} | {out_bytes} B (~{approx_tok} tok)\n"
+    claims = _claims_for(root, resolved_files)
+    claims_line = (
+        "# active-claims: " + ", ".join(f"{c['file']}#{c['target']} ({c['actor']})" for c in claims) + "\n"
+        if claims
+        else ""
+    )
+    header = f"# sub0canvas: {targets_label} | level={level} | {out_bytes} B (~{approx_tok} tok)\n" + claims_line
     return {
         "content": [{"type": "text", "text": header + rendered}],
         "structuredContent": {
@@ -323,6 +408,7 @@ def handle_fold(args: dict[str, Any]) -> dict[str, Any]:
             "budget": budget,
             "reveal": reveal,
             "open": open_targets,
+            "activeClaims": claims,
             "bytes": out_bytes,
             "approxTokens": approx_tok,
             "sourceBytes": total_bytes,
@@ -401,6 +487,17 @@ def handle_zoom(args: dict[str, Any]) -> dict[str, Any]:
             result["structuredContent"]["targetMatched"] = False
         else:
             result["structuredContent"]["targetMatched"] = True
+            actor = str(args.get("actor") or "").strip()
+            if actor:
+                root = resolve_root(args.get("workspaceRoot"))
+                portable, _ = resolve_file(root, file_arg)
+                holder, ttl = _acquire_claim(root, portable, str(target), actor)
+                if holder is not None:
+                    notice = f"# notice: {portable}#{target} currently claimed by '{holder}' (expires in {ttl}s)\n"
+                    result["content"][0]["text"] = notice + result["content"][0]["text"]
+                    result["structuredContent"]["claimedBy"] = holder
+                else:
+                    result["structuredContent"]["claimedBy"] = actor
     return result
 
 
@@ -507,8 +604,10 @@ def handle_edit_section(args: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(content, str) or not content.strip():
         raise FoldToolError("content must be a non-empty replacement string")
     target = target.strip()
+    keep_claim = bool(args.get("keepClaim", False))
 
     portable, _ = resolve_file(root, file_arg)
+    _assert_no_foreign_claim(root, portable, target, actor)
     target_path = root / portable
     lock_dir = root / ".sub0canvas-lock"
     lock_dir.mkdir(parents=True, exist_ok=True)
@@ -552,6 +651,9 @@ def handle_edit_section(args: dict[str, Any]) -> dict[str, Any]:
             digest = hashlib.sha256(new_text.encode("utf-8")).hexdigest()[:12]
         finally:
             fcntl.flock(lock_fh.fileno(), fcntl.LOCK_UN)
+
+    if not keep_claim:
+        _release_claim(root, portable, target, actor)
 
     folded = handle_fold({"workspaceRoot": str(root), "files": [portable], "level": "context"})
     summary = (
@@ -681,6 +783,7 @@ TOOLS = [
                     "maximum": MAX_BUDGET_BYTES,
                     "default": DEFAULT_BUDGET,
                 },
+                "actor": {"type": "string", "description": "Optional agent identifier; when zooming on target, records an active claim so collaborators see work in progress."},
             },
             "required": ["file"],
             "anyOf": [{"required": ["target"]}, {"required": ["reveal"]}],
@@ -717,7 +820,8 @@ TOOLS = [
                 "file": {"type": "string", "description": "Workspace-relative path to the file."},
                 "target": {"type": "string", "description": "Top-level function, Class.method, or section name to replace."},
                 "content": {"type": "string", "description": "Complete replacement text for the target section (including def/class signature)."},
-                "actor": {"type": "string", "description": "Optional agent identifier for attribution (e.g. 'worker-1')."},
+                "actor": {"type": "string", "description": "Optional agent identifier for attribution and claim ownership (e.g. 'worker-1')."},
+                "keepClaim": {"type": "boolean", "default": False, "description": "Keep actor's active claim after editing (default false releases it)."},
             },
             "required": ["file", "target", "content"],
             "additionalProperties": False,

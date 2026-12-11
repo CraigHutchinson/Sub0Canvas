@@ -305,6 +305,68 @@ class TestSub0CanvasMcp(unittest.TestCase):
             exec(target_file.read_text(encoding="utf-8"), ns)
             self.assertEqual((ns["part_a"](), ns["part_b"](), ns["part_c"]()), (11, 22, 33))  # type: ignore[operator]
 
+    def test_active_claim_and_encroachment_guard(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="s0c-claim-test-") as tmp:
+            root = Path(tmp)
+            target_file = root / "pipeline.py"
+            target_file.write_text("def part_a():\n    return 0\n\ndef part_b():\n    return 0\n", encoding="utf-8")
+
+            # Actor A zooms into part_a -> claims part_a
+            zoom_a = self.client.call(
+                "tools/call",
+                {
+                    "name": "canvas_zoom",
+                    "arguments": {"workspaceRoot": str(root), "file": "pipeline.py", "target": "part_a", "actor": "actor-a"},
+                },
+            )["result"]
+            self.assertFalse(zoom_a.get("isError"), zoom_a)
+            self.assertEqual(zoom_a["structuredContent"]["claimedBy"], "actor-a")
+
+            # Fold surfaces active claim to collaborators
+            folded = self.client.call(
+                "tools/call",
+                {"name": "canvas_fold", "arguments": {"workspaceRoot": str(root), "files": ["pipeline.py"], "level": "context"}},
+            )["result"]
+            self.assertIn("# active-claims: pipeline.py#part_a (actor-a)", folded["content"][0]["text"])
+
+            # Actor B encroaching on part_a is refused naming actor-a
+            encroach = self.client.call(
+                "tools/call",
+                {
+                    "name": "canvas_edit_section",
+                    "arguments": {
+                        "workspaceRoot": str(root),
+                        "file": "pipeline.py",
+                        "target": "part_a",
+                        "actor": "actor-b",
+                        "content": "def part_a():\n    return 99\n",
+                    },
+                },
+            )["result"]
+            self.assertTrue(encroach.get("isError"))
+            self.assertIn("actor-a", encroach["content"][0]["text"])
+
+            # Actor A edits part_a cleanly and releases claim
+            edit_a = self.client.call(
+                "tools/call",
+                {
+                    "name": "canvas_edit_section",
+                    "arguments": {
+                        "workspaceRoot": str(root),
+                        "file": "pipeline.py",
+                        "target": "part_a",
+                        "actor": "actor-a",
+                        "content": "def part_a():\n    return 7\n",
+                    },
+                },
+            )["result"]
+            self.assertFalse(edit_a.get("isError"), edit_a)
+            folded_after = self.client.call(
+                "tools/call",
+                {"name": "canvas_fold", "arguments": {"workspaceRoot": str(root), "files": ["pipeline.py"], "level": "context"}},
+            )["result"]
+            self.assertEqual(folded_after["structuredContent"]["activeClaims"], [])
+
     def test_security_negative_controls(self) -> None:
         for bad_args in (
             {"workspaceRoot": str(CANVAS_REPO), "files": ["../Sub0Squad/README.md"]},
