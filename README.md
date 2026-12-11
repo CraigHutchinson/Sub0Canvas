@@ -1,3 +1,5 @@
+![Sub0Canvas](docs/branding/banner.webp)
+
 # Sub0Canvas
 
 Sub0Canvas is a C++ library and a set of viewers for revisioned source and **layered documents**. In a layered document, diagnostics, review notes

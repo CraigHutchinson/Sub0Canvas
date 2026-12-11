@@ -77,7 +77,7 @@ hold up on codebases of billions of lines.
 * `fixtures/`: test data by kind, each with its origin, checking test and refresh command in [fixtures/README.md](fixtures/README.md).
 * `cmake/`: the CPM bootstrap, `sub0_deps.cmake` (the family's refs) and toolchain adapters. `CMakePresets.json`: presets and the quick, full and timing tiers.
 * `.githooks/pre-push` (the gate), `.github/workflows/` (`ci.yml` smoke, `ci-full.yml` full), `.ci/local.json` (the local CI levels).
-* `docs/`: the documents above; `docs/sessions/`: briefs for follow-up sessions.
+* `docs/`: the documents above; `docs/sessions/`: briefs for follow-up sessions; `docs/branding/`: canonical brand images (`banner.webp`, `icon.png`, `logo.png` — `vscode-extension/images/` keeps byte-identical copies enforced by `vscode-extension/test_manifest.py` and `tools/check_tracked_files.cmake`).
 
 ## Build and test
 
