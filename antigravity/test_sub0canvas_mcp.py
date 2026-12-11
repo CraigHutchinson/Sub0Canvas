@@ -56,6 +56,8 @@ class TestSub0CanvasMcp(unittest.TestCase):
         self.assertIn("result", init)
         self.assertIn("tools", init["result"]["capabilities"])
         self.assertIn("resources", init["result"]["capabilities"])
+        self.assertEqual(init["result"]["serverInfo"]["version"], "0.5.1")
+        self.assertIn("workspaceRoot", init["result"].get("instructions", ""))
 
     def tearDown(self) -> None:
         self.client.close()
@@ -403,6 +405,80 @@ class TestSub0CanvasMcp(unittest.TestCase):
             "tools/call", {"name": "canvas_zoom", "arguments": {"workspaceRoot": str(CANVAS_REPO), "file": "app/fold.cpp"}}
         )["result"]
         self.assertIn("foldCommand", missing_target["content"][0]["text"])
+
+    def test_ergonomic_paths_and_actionable_errors(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="s0c-ergo-test-") as tmp:
+            root = Path(tmp)
+            spec = root / "spec.md"
+            code = root / "code.py"
+            spec.write_text("# Spec\n\n## my_fn\nReturn 42.\n", encoding="utf-8")
+            code.write_text("def my_fn():\n    return 0\n\ndef other():\n    return 1\n", encoding="utf-8")
+
+            # 1. In-workspace absolute path normalizes cleanly without failing
+            zoom_abs = self.client.call(
+                "tools/call",
+                {
+                    "name": "canvas_zoom",
+                    "arguments": {"workspaceRoot": str(root), "file": str(spec), "target": "my_fn"},
+                },
+            )["result"]
+            self.assertFalse(zoom_abs.get("isError"), zoom_abs)
+            self.assertTrue(zoom_abs["structuredContent"]["targetMatched"])
+            self.assertIn("Return 42.", zoom_abs["structuredContent"]["rendered"])
+
+            # 2. Filename mistakenly placed in target without file -> actionable file hint
+            file_in_target = self.client.call(
+                "tools/call",
+                {"name": "canvas_zoom", "arguments": {"workspaceRoot": str(root), "target": "spec.md"}},
+            )["result"]
+            self.assertTrue(file_in_target.get("isError"))
+            self.assertIn("is a file", file_in_target["content"][0]["text"])
+            self.assertIn('"file":"spec.md"', file_in_target["content"][0]["text"])
+
+            # 3. Missing file surfaces workspaceRoot and available entries
+            missing_file = self.client.call(
+                "tools/call",
+                {"name": "canvas_zoom", "arguments": {"workspaceRoot": str(root), "file": "nope.py", "target": "my_fn"}},
+            )["result"]
+            self.assertTrue(missing_file.get("isError"))
+            self.assertIn(str(root), missing_file["content"][0]["text"])
+            self.assertIn("spec.md", missing_file["content"][0]["text"])
+
+            # 4. Batch canvas_fold with open + actor expands both and records claim
+            batched = self.client.call(
+                "tools/call",
+                {
+                    "name": "canvas_fold",
+                    "arguments": {
+                        "workspaceRoot": str(root),
+                        "files": ["spec.md", "code.py"],
+                        "open": ["spec.md#my_fn", "code.py#my_fn"],
+                        "level": "context",
+                        "actor": "ergo-worker",
+                    },
+                },
+            )["result"]
+            self.assertFalse(batched.get("isError"), batched)
+            self.assertIn("Return 42.", batched["structuredContent"]["rendered"])
+            self.assertIn("return 0", batched["structuredContent"]["rendered"])
+            self.assertIn("code.py#my_fn (ergo-worker)", batched["content"][0]["text"])
+
+            # 5. In-workspace abs path + file#target shorthand in canvas_edit_section
+            edited = self.client.call(
+                "tools/call",
+                {
+                    "name": "canvas_edit_section",
+                    "arguments": {
+                        "workspaceRoot": str(root),
+                        "target": f"{code}#my_fn",
+                        "actor": "ergo-worker",
+                        "content": "def my_fn():\n    return 42\n",
+                    },
+                },
+            )["result"]
+            self.assertFalse(edited.get("isError"), edited)
+            self.assertIn("return 42", code.read_text(encoding="utf-8"))
+            self.assertIn("return 1", code.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

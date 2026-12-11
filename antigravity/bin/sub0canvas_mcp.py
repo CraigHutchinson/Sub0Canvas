@@ -32,9 +32,18 @@ else:
 
 PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "sub0canvas"
-SERVER_VERSION = "0.5.0"
+SERVER_VERSION = "0.5.1"
 APP_URI = "ui://sub0canvas/viewer.html"
 APP_MIME = "text/html;profile=mcp-app"
+SERVER_INSTRUCTIONS = (
+    "Sub0Canvas folds files to fit a 16k budget. ALWAYS pass workspaceRoot explicitly.\n"
+    "1) Batch read: canvas_fold({\"workspaceRoot\":\"/abs/dir\",\"files\":[\"spec.md\",\"code.py\"],"
+    "\"open\":[\"spec.md#Heading\",\"code.py#fn\"],\"level\":\"context\",\"actor\":\"w1\"})\n"
+    "2) Single zoom (never level='full'): canvas_zoom({\"workspaceRoot\":\"/abs/dir\","
+    "\"file\":\"code.py\",\"target\":\"fn\",\"actor\":\"w1\"})\n"
+    "3) Edit section atomically: canvas_edit_section({\"workspaceRoot\":\"/abs/dir\","
+    "\"file\":\"code.py\",\"target\":\"fn\",\"actor\":\"w1\",\"content\":\"def fn(...): ...\"})"
+)
 
 MAX_FILE_PATH_LEN = 1024
 MAX_FILES = 16
@@ -92,8 +101,10 @@ def find_executable() -> Path:
     )
 
 
-def resolve_root(workspace_root: str | None) -> Path:
-    raw = (workspace_root or os.environ.get("SUB0CANVAS_WORKSPACE") or os.getcwd()).strip()
+def resolve_root_info(workspace_root: str | None) -> tuple[Path, bool]:
+    explicit = (workspace_root or "").strip()
+    defaulted = not bool(explicit)
+    raw = (explicit or os.environ.get("SUB0CANVAS_WORKSPACE") or os.getcwd()).strip()
     if not raw:
         raise FoldToolError("workspaceRoot cannot be empty")
     try:
@@ -102,6 +113,11 @@ def resolve_root(workspace_root: str | None) -> Path:
         raise FoldToolError(f"Cannot resolve workspaceRoot ({exc.strerror or exc}): {raw}") from exc
     if not root.is_dir():
         raise FoldToolError(f"workspaceRoot is not a directory: {raw}")
+    return root, defaulted
+
+
+def resolve_root(workspace_root: str | None) -> Path:
+    root, _ = resolve_root_info(workspace_root)
     return root
 
 
@@ -115,42 +131,64 @@ def is_within(root: Path, candidate: Path, allow_root: bool = False) -> bool:
     return True
 
 
-def _validate_rel_path(rel_path: str, kind: str) -> None:
+def _sample_root_entries(root: Path, limit: int = 10) -> str:
+    try:
+        entries = sorted(
+            (p.name + ("/" if p.is_dir() else ""))
+            for p in root.iterdir()
+            if not p.name.startswith(".sub0canvas-lock") and p.name != "__pycache__"
+        )
+    except OSError:
+        return ""
+    if not entries:
+        return "(empty directory)"
+    shown = ", ".join(entries[:limit])
+    if len(entries) > limit:
+        shown += f", ... (+{len(entries) - limit} more)"
+    return shown
+
+
+def _root_hint(root: Path, defaulted: bool) -> str:
+    src = "defaulted from CWD — pass workspaceRoot='/abs/path' explicitly" if defaulted else "explicit workspaceRoot"
+    entries = _sample_root_entries(root)
+    extra = f"; top-level entries: [{entries}]" if entries else ""
+    return f"workspaceRoot={root} ({src}){extra}"
+
+
+def _resolve_workspace_path(root: Path, defaulted: bool, rel_path: str, kind: str, allow_root: bool) -> Path:
     if (
         not isinstance(rel_path, str)
         or not rel_path
         or len(rel_path) > MAX_FILE_PATH_LEN
         or "\0" in rel_path
-        or os.path.isabs(rel_path)
-        or WIN_ROOT_RE.match(rel_path)
         or ".." in re.split(r"[\\/]", rel_path)
     ):
-        raise FoldToolError(f"{kind} must be a non-empty workspace-relative path: {rel_path!r}")
+        raise FoldToolError(f"{kind} must be a non-empty path inside workspaceRoot ({root}): {rel_path!r}")
 
-
-def resolve_file(root: Path, rel_path: str) -> tuple[str, int]:
-    _validate_rel_path(rel_path, "file")
+    is_abs = os.path.isabs(rel_path) or bool(WIN_ROOT_RE.match(rel_path))
+    raw_target = Path(rel_path) if is_abs else (root / rel_path)
     try:
-        candidate = (root / rel_path).resolve(strict=True)
+        candidate = raw_target.resolve(strict=True)
     except OSError as exc:
-        raise FoldToolError(f"Cannot resolve workspace file ({exc.strerror or exc}): {rel_path}") from exc
-    if not is_within(root, candidate):
-        raise FoldToolError(f"file must resolve inside workspaceRoot: {rel_path}")
+        raise FoldToolError(
+            f"Cannot resolve {kind} {rel_path!r} ({exc.strerror or exc}) under {_root_hint(root, defaulted)}"
+        ) from exc
+    if not is_within(root, candidate, allow_root=allow_root):
+        raise FoldToolError(f"{kind} must resolve inside workspaceRoot ({root}): {rel_path!r}")
+    return candidate
+
+
+def resolve_file(root: Path, rel_path: str, defaulted: bool = False) -> tuple[str, int]:
+    candidate = _resolve_workspace_path(root, defaulted, rel_path, "file", allow_root=False)
     if not candidate.is_file():
-        raise FoldToolError(f"file must be a regular file: {rel_path}")
+        raise FoldToolError(f"file must be a regular file under workspaceRoot ({root}): {rel_path!r}")
     return candidate.relative_to(root).as_posix(), candidate.stat().st_size
 
 
-def resolve_dir(root: Path, rel_path: str) -> str:
-    _validate_rel_path(rel_path, "dir")
-    try:
-        candidate = (root / rel_path).resolve(strict=True)
-    except OSError as exc:
-        raise FoldToolError(f"Cannot resolve workspace directory ({exc.strerror or exc}): {rel_path}") from exc
-    if not is_within(root, candidate, allow_root=True):
-        raise FoldToolError(f"dir must resolve inside workspaceRoot: {rel_path}")
+def resolve_dir(root: Path, rel_path: str, defaulted: bool = False) -> str:
+    candidate = _resolve_workspace_path(root, defaulted, rel_path, "dir", allow_root=True)
     if not candidate.is_dir():
-        raise FoldToolError(f"dir must be an existing directory: {rel_path}")
+        raise FoldToolError(f"dir must be an existing directory under workspaceRoot ({root}): {rel_path!r}")
     rel = candidate.relative_to(root).as_posix()
     return "." if rel == "" else rel
 
@@ -296,13 +334,14 @@ def _release_claim(root: Path, portable: str, target: str, actor: str) -> None:
 
 
 def handle_fold(args: dict[str, Any]) -> dict[str, Any]:
-    root = resolve_root(args.get("workspaceRoot"))
+    root, root_defaulted = resolve_root_info(args.get("workspaceRoot"))
     files = args.get("files")
     dir_arg = args.get("dir")
     level = args.get("level", DEFAULT_LEVEL)
     budget = args.get("budget", DEFAULT_BUDGET)
     reveal = args.get("reveal")
     open_targets = args.get("open") or []
+    actor = str(args.get("actor") or "").strip()
 
     if files and dir_arg:
         raise FoldToolError("Provide either files or dir, not both")
@@ -344,7 +383,7 @@ def handle_fold(args: dict[str, Any]) -> dict[str, Any]:
     exe = find_executable()
 
     if dir_arg:
-        portable_dir = resolve_dir(root, dir_arg)
+        portable_dir = resolve_dir(root, dir_arg, root_defaulted)
         cli_args = [
             "fold",
             "--root",
@@ -396,7 +435,7 @@ def handle_fold(args: dict[str, Any]) -> dict[str, Any]:
     seen: set[str] = set()
     total_bytes = 0
     for f in files:
-        portable, size = resolve_file(root, f)
+        portable, size = resolve_file(root, f, root_defaulted)
         total_bytes += size
         if total_bytes > MAX_SOURCE_BYTES:
             raise FoldToolError("Workspace inputs exceed 8 MiB; select fewer or smaller files")
@@ -428,6 +467,16 @@ def handle_fold(args: dict[str, Any]) -> dict[str, Any]:
     out_bytes = len(rendered.encode("utf-8"))
     approx_tok = out_bytes // 4
     targets_label = ", ".join(resolved_files)
+    if actor and open_targets and "(nothing is named " not in rendered:
+        for spec in open_targets:
+            if "#" in spec:
+                spec_file, spec_target = spec.split("#", 1)
+                if spec_file.strip() and spec_target.strip():
+                    try:
+                        p_file, _ = resolve_file(root, spec_file.strip(), root_defaulted)
+                        _acquire_claim(root, p_file, spec_target.strip(), actor)
+                    except FoldToolError:
+                        pass
     claims = _claims_for(root, resolved_files)
     claims_line = (
         "# active-claims: " + ", ".join(f"{c['file']}#{c['target']} ({c['actor']})" for c in claims) + "\n"
@@ -455,14 +504,31 @@ def handle_fold(args: dict[str, Any]) -> dict[str, Any]:
 
 
 def handle_zoom(args: dict[str, Any]) -> dict[str, Any]:
+    root, root_defaulted = resolve_root_info(args.get("workspaceRoot"))
     file_arg = args.get("file")
     target = args.get("target")
     if (not isinstance(file_arg, str) or not file_arg.strip()) and isinstance(target, str) and "#" in target:
         split_file, split_target = target.split("#", 1)
         file_arg = split_file.strip()
         target = split_target.strip()
-    if not isinstance(file_arg, str) or not file_arg:
-        raise FoldToolError("file is required for canvas_zoom")
+    if not isinstance(file_arg, str) or not file_arg.strip():
+        if isinstance(target, str) and target.strip():
+            cand_text = target.strip()
+            try:
+                cand_portable, _ = resolve_file(root, cand_text, root_defaulted)
+            except FoldToolError:
+                cand_portable = ""
+            if cand_portable:
+                raise FoldToolError(
+                    f"{cand_text!r} is a file under {root}, not a symbol. "
+                    f'Pass {{"workspaceRoot":"{root}","file":"{cand_portable}","target":"<symbol>"}} '
+                    f'or reveal="1-40" (or call canvas_fold).'
+                )
+        raise FoldToolError(
+            "file is required for canvas_zoom under "
+            f'{_root_hint(root, root_defaulted)}. Example: '
+            f'{{"workspaceRoot":"{root}","file":"spec.md","target":"my_fn","level":"context"}}'
+        )
     reveal = args.get("reveal")
     level = args.get("level", DEFAULT_LEVEL)
     budget = args.get("budget", DEFAULT_BUDGET)
@@ -476,7 +542,7 @@ def handle_zoom(args: dict[str, Any]) -> dict[str, Any]:
         try:
             outline = handle_fold(
                 {
-                    "workspaceRoot": args.get("workspaceRoot"),
+                    "workspaceRoot": str(root),
                     "files": [file_arg],
                     "level": "declarations",
                     "budget": budget,
@@ -489,17 +555,16 @@ def handle_zoom(args: dict[str, Any]) -> dict[str, Any]:
             "Provide either target (symbol/heading) or reveal (FIRST-LAST line range)." + hint
         )
 
+    portable, _ = resolve_file(root, file_arg, root_defaulted)
     fold_args: dict[str, Any] = {
-        "workspaceRoot": args.get("workspaceRoot"),
-        "files": [file_arg],
+        "workspaceRoot": str(root),
+        "files": [portable],
         "level": level,
         "budget": budget,
     }
     if reveal:
         fold_args["reveal"] = reveal
     if target:
-        root = resolve_root(args.get("workspaceRoot"))
-        portable, _ = resolve_file(root, file_arg)
         open_spec = target if target.startswith(f"{portable}#") else f"{portable}#{target}"
         fold_args["open"] = [open_spec]
 
@@ -512,8 +577,8 @@ def handle_zoom(args: dict[str, Any]) -> dict[str, Any]:
         if not unmatched:
             baseline = handle_fold(
                 {
-                    "workspaceRoot": args.get("workspaceRoot"),
-                    "files": [file_arg],
+                    "workspaceRoot": str(root),
+                    "files": [portable],
                     "level": level,
                     "budget": budget,
                 }
@@ -530,8 +595,6 @@ def handle_zoom(args: dict[str, Any]) -> dict[str, Any]:
             result["structuredContent"]["targetMatched"] = True
             actor = str(args.get("actor") or "").strip()
             if actor:
-                root = resolve_root(args.get("workspaceRoot"))
-                portable, _ = resolve_file(root, file_arg)
                 holder, ttl = _acquire_claim(root, portable, str(target), actor)
                 if holder is not None:
                     notice = f"# notice: {portable}#{target} currently claimed by '{holder}' (expires in {ttl}s)\n"
@@ -632,22 +695,32 @@ def _find_cli_section_span(exe: Path, root: Path, portable: str, target: str) ->
 
 
 def handle_edit_section(args: dict[str, Any]) -> dict[str, Any]:
-    root = resolve_root(args.get("workspaceRoot"))
+    root, root_defaulted = resolve_root_info(args.get("workspaceRoot"))
     file_arg = args.get("file")
     target = args.get("target")
     content = args.get("content")
     actor = str(args.get("actor") or "agent")
 
-    if not isinstance(file_arg, str) or not file_arg:
-        raise FoldToolError("file is required for canvas_edit_section")
+    if (not isinstance(file_arg, str) or not file_arg.strip()) and isinstance(target, str) and "#" in target:
+        split_file, split_target = target.split("#", 1)
+        file_arg = split_file.strip()
+        target = split_target.strip()
+    if not isinstance(file_arg, str) or not file_arg.strip():
+        raise FoldToolError(
+            f"file is required for canvas_edit_section under {_root_hint(root, root_defaulted)}. Example: "
+            f'{{"workspaceRoot":"{root}","file":"code.py","target":"my_fn","actor":"w1","content":"def my_fn(): ..."}}'
+        )
     if not isinstance(target, str) or not target.strip():
-        raise FoldToolError("target (symbol, function, class, or heading) is required")
+        raise FoldToolError(
+            "target (symbol, function, class, or heading) is required for canvas_edit_section. Example: "
+            f'{{"workspaceRoot":"{root}","file":"{file_arg}","target":"my_fn","actor":"w1","content":"def my_fn(): ..."}}'
+        )
     if not isinstance(content, str) or not content.strip():
-        raise FoldToolError("content must be a non-empty replacement string")
+        raise FoldToolError("content must be a non-empty replacement string (full symbol/section body including signature)")
     target = target.strip()
     keep_claim = bool(args.get("keepClaim", False))
 
-    portable, _ = resolve_file(root, file_arg)
+    portable, _ = resolve_file(root, file_arg, root_defaulted)
     _assert_no_foreign_claim(root, portable, target, actor)
     target_path = root / portable
     lock_dir = root / ".sub0canvas-lock"
@@ -732,27 +805,26 @@ TOOLS = [
         "name": "canvas_fold",
         "title": "Sub0Canvas Fold",
         "description": (
-            "Render 1-16 workspace files or a directory through Sub0Canvas folding within a byte budget. "
-            "Start with level='context' (signatures and Markdown headings) or 'names' to keep "
-            "a 16k context lean, then zoom in with canvas_zoom."
+            "Render 1-16 workspace files or a directory folded within a budget. Batch-open multiple sections in one turn: "
+            '{"workspaceRoot":"/abs/dir","files":["spec.md","code.py"],"open":["spec.md#Heading","code.py#fn"],"level":"context","actor":"w1"}'
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
                 "workspaceRoot": {
                     "type": "string",
-                    "description": "Absolute path to workspace root (defaults to current directory).",
+                    "description": "Absolute path to workspace root (ALWAYS pass explicitly in sandboxes/subfolders).",
                 },
                 "files": {
                     "type": "array",
                     "minItems": 1,
                     "maxItems": MAX_FILES,
                     "items": {"type": "string"},
-                    "description": "Workspace-relative file paths in display order (up to 8 MiB total; mutually exclusive with dir).",
+                    "description": "File paths relative to workspaceRoot (or inside it; mutually exclusive with dir).",
                 },
                 "dir": {
                     "type": "string",
-                    "description": "Workspace-relative directory to summarize cleanly across files (mutually exclusive with files).",
+                    "description": "Directory relative to workspaceRoot (mutually exclusive with files).",
                 },
                 "level": {
                     "type": "string",
@@ -770,12 +842,16 @@ TOOLS = [
                 "reveal": {
                     "type": "string",
                     "pattern": RANGE_RE.pattern,
-                    "description": "Positive 1-based line range in the first file, e.g. 12-40.",
+                    "description": "Positive 1-based line range in the first file, e.g. '12-40'.",
                 },
                 "open": {
                     "type": "array",
                     "items": {"type": "string"},
-                    "description": "Targets to expand, e.g. ['docs/tooling/cli-reference.md#Workflows and Inbox'].",
+                    "description": "Sections to expand in full while keeping other blocks folded, e.g. ['spec.md#my_fn','code.py#my_fn'].",
+                },
+                "actor": {
+                    "type": "string",
+                    "description": "Optional agent identifier; when paired with 'open', claims opened sections for concurrency visibility.",
                 },
             },
             "additionalProperties": False,
@@ -795,19 +871,28 @@ TOOLS = [
         "name": "canvas_zoom",
         "title": "Sub0Canvas Zoom",
         "description": (
-            "Progressive zoom-in on a single symbol, Markdown heading, or line range in a workspace file "
-            "while keeping surrounding sections folded."
+            "Progressive zoom-in on a single symbol, heading, or line range while keeping other sections folded. "
+            'Example: {"workspaceRoot":"/abs/dir","file":"code.py","target":"compute_stats","level":"context","actor":"w1"}'
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
-                "workspaceRoot": {"type": "string", "description": "Workspace root directory."},
-                "file": {"type": "string", "description": "Workspace-relative path to the file."},
-                "target": {"type": "string", "description": "Symbol or heading name to expand."},
+                "workspaceRoot": {
+                    "type": "string",
+                    "description": "Absolute path to workspace root (ALWAYS pass explicitly in sandboxes/subfolders).",
+                },
+                "file": {
+                    "type": "string",
+                    "description": "Path relative to workspaceRoot (or inside it), e.g. 'spec.md' or 'code.py'.",
+                },
+                "target": {
+                    "type": "string",
+                    "description": "Symbol, Class.method, or Markdown heading inside 'file' (e.g. 'compute_stats'); never a filename alone.",
+                },
                 "reveal": {
                     "type": "string",
                     "pattern": RANGE_RE.pattern,
-                    "description": "Line range to reveal, e.g. 25-60.",
+                    "description": "Line range string to reveal, e.g. '25-60'.",
                 },
                 "level": {
                     "type": "string",
@@ -821,7 +906,7 @@ TOOLS = [
                     "maximum": MAX_BUDGET_BYTES,
                     "default": DEFAULT_BUDGET,
                 },
-                "actor": {"type": "string", "description": "Optional agent identifier; when zooming on target, records an active claim so collaborators see work in progress."},
+                "actor": {"type": "string", "description": "Optional agent identifier; records an active section claim."},
             },
             "required": ["file"],
             "anyOf": [{"required": ["target"]}, {"required": ["reveal"]}],
@@ -837,7 +922,7 @@ TOOLS = [
         "inputSchema": {
             "type": "object",
             "properties": {
-                "workspaceRoot": {"type": "string", "description": "Optional workspace root directory."},
+                "workspaceRoot": {"type": "string", "description": "Absolute path to workspace root."},
             },
             "additionalProperties": False,
         },
@@ -847,18 +932,23 @@ TOOLS = [
         "name": "canvas_edit_section",
         "title": "Sub0Canvas Edit Section",
         "description": (
-            "Atomically replace a single named symbol, function, class, or section inside a workspace file "
-            "under an exclusive per-file lock, re-resolving current line boundaries and validating Python syntax "
-            "before writing. Allows multiple concurrent agents to edit different sections of one file safely."
+            "Atomically replace one symbol/section under a cross-platform per-file lock with AST syntax guard and claim check. "
+            'Example: {"workspaceRoot":"/abs/dir","file":"code.py","target":"compute_stats","actor":"w1","content":"def compute_stats(...): ..."}'
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
-                "workspaceRoot": {"type": "string", "description": "Workspace root directory."},
-                "file": {"type": "string", "description": "Workspace-relative path to the file."},
+                "workspaceRoot": {
+                    "type": "string",
+                    "description": "Absolute path to workspace root (ALWAYS pass explicitly in sandboxes/subfolders).",
+                },
+                "file": {
+                    "type": "string",
+                    "description": "Path relative to workspaceRoot (or inside it), e.g. 'pipeline.py'.",
+                },
                 "target": {"type": "string", "description": "Top-level function, Class.method, or section name to replace."},
                 "content": {"type": "string", "description": "Complete replacement text for the target section (including def/class signature)."},
-                "actor": {"type": "string", "description": "Optional agent identifier for attribution and claim ownership (e.g. 'worker-1')."},
+                "actor": {"type": "string", "description": "Agent identifier for attribution and claim ownership (e.g. 'worker-1')."},
                 "keepClaim": {"type": "boolean", "default": False, "description": "Keep actor's active claim after editing (default false releases it)."},
             },
             "required": ["file", "target", "content"],
@@ -1053,6 +1143,7 @@ def dispatch(msg: dict[str, Any]) -> dict[str, Any] | None:
                 "protocolVersion": client_ver,
                 "capabilities": {"tools": {}, "resources": {}},
                 "serverInfo": {"name": SERVER_NAME, "version": SERVER_VERSION},
+                "instructions": SERVER_INSTRUCTIONS,
             }
         )
     if method == "ping":
