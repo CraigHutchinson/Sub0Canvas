@@ -368,6 +368,8 @@ What it does and will do: [docs/FEATURES.md](docs/FEATURES.md). Start with [AGEN
 
 Every document, with what it holds, is listed once: in [AGENTS.md](AGENTS.md), "What this is".
 
+Which document answers which question: [docs/README.md](docs/README.md).
+
 The command line is documented once, in [docs/CLI.md](docs/CLI.md).
 
 ## Licence

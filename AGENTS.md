@@ -29,6 +29,7 @@ hold up on codebases of billions of lines.
 | [docs/FOLDING.md](docs/FOLDING.md) | folding as one model: targets, detail levels, policy, requests, budget, annotations, the elision syntax; the `regionView` review |
 | [docs/QUERY.md](docs/QUERY.md) | the `query-1` protocol: operations, bounds, cursors, the policy as data |
 | [docs/VIEWS.md](docs/VIEWS.md) | pinned and unpinned views, refresh forms, R-PIN-1..13 |
+| [docs/VIEWER.md](docs/VIEWER.md) | the viewer shell as built: what it does for a host and from a provider |
 | [docs/AUTHORING.md](docs/AUTHORING.md) | the viewer becoming an authoring tool: the server, comments, inboxes, scenarios, slices V0-V5 |
 | [docs/AGENT_REVIEW.md](docs/AGENT_REVIEW.md) | the agent's `review-1` commands and the git-ref log |
 | [docs/CLI.md](docs/CLI.md) | the `sub0canvas` command line: every subcommand, its flags and its output |
