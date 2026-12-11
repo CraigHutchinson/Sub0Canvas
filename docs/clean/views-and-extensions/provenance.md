@@ -9,7 +9,7 @@
 | `fixtures/front-door/extension.json`, `graph.json`, `fixtures/README.md` rows | the consumer examples | yes |
 | `docs/EXTENSIONS.md` | the contract text, compared rule by rule with the code | yes |
 | `docs/MODULES.md` lines on `extensions.js`, `view.js`, `graph.js` | part responsibilities | yes |
-| `docs/INTEGRATION.md` "viewer declarations" | the `title` to `label` change | yes (consumer.md section 8) |
+| `docs/INTEGRATION.md` "Unreleased / since v0.5.0" (entry "Viewer declarations") | the `title` to `label` change | yes (consumer.md section 8) |
 | `docs/DECISIONS.md` section 9 (W7 home row) | design D1 | yes |
 | `docs/sessions/canvas-front-door.md` rows FD5, FD8a, FD8b (and FD6, FD9, FD10, FD11 as exclusions) | status and the not-provided list | yes |
 | `docs/BACKLOG.md` item 21 | plan P6 | yes |
@@ -41,6 +41,6 @@ Carried out on the block's acceptance: `docs/EXTENSIONS.md` is deleted, and `doc
 
 | old text still standing | remove when | replaced by |
 |---|---|---|
-| `docs/INTEGRATION.md` "Next release breaking: viewer declarations" | the release that carries it is cut | consumer.md section 8 |
+| `docs/INTEGRATION.md` "Unreleased / since v0.5.0" (entry "Viewer declarations") | the release that carries it is cut | consumer.md section 8 |
 | `docs/DECISIONS.md` section 9, the Fabric W7 row | design D1 settles with Fabric (plan P8) | design.md D1 |
 | `docs/reviews/2026-12-05-view-specs-and-graph.md` | plan P3 is closed or declined | plan.md |

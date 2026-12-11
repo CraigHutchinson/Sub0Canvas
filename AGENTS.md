@@ -129,7 +129,7 @@ The same table and rule are to be shared through the Sub0Perf / Sub0Platform too
 * **Deterministic output** (docs/MOCK_SQUAD.md section 8): no `<random>` (engines, distributions, `std::shuffle`) outside `app/` and no `std::hash` in output paths: use `bench/rng.hpp` and a fixed hash; one generator
   draw per statement, never two in an argument list or operator chain. `tools/check_cxx_rules.cmake` (the quick-tier test `check_cxx_rules`) enforces this.
 * **One current account.** One `layered-doc-1` shape in every writer, fixture and reader, with no compatibility readers or options; one copy of each helper; no
-  dead code, stubs or unused options. A removed public symbol is listed under the next release's "breaking" heading in [INTEGRATION.md](docs/INTEGRATION.md) and added to
+  dead code, stubs or unused options. A removed public symbol is listed under the "Unreleased / since v0.5.0" section in [INTEGRATION.md](docs/INTEGRATION.md) and added to
   `tools/check_one_account.cmake` (the quick-tier test `check_one_account`), as is a new shared helper's home.
 * `[[nodiscard]]` on functions whose result matters; `std::format` and `std::print`; `std::expected` for fallible operations in new code.
 * Line length about 160; comments explain why, and cite the doc section a rule comes from.
