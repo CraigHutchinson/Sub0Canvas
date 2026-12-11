@@ -2,4 +2,3 @@ test_manifest.py
 PUBLISH_OPENVSX.md
 *.vsix
 .vscode/**
-images/logo.png

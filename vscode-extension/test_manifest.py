@@ -31,6 +31,13 @@ class TestOpenVsxPackage(unittest.TestCase):
         icon = EXT_DIR / pkg["icon"]
         self.assertTrue(icon.is_file(), "icon must exist")
         self.assertEqual(icon.read_bytes()[:8], b"\x89PNG\r\n\x1a\n", "Open VSX and the Marketplace accept a PNG icon only")
+        branding = EXT_DIR.parent / "docs" / "branding"
+        for name in ("icon.png", "banner.webp"):
+            self.assertEqual(
+                (EXT_DIR / "images" / name).read_bytes(),
+                (branding / name).read_bytes(),
+                f"images/{name} must stay a byte copy of docs/branding/{name}",
+            )
         self.assertEqual(pkg["repository"].get("directory"), "vscode-extension", "README image links resolve against this folder")
 
         cmds = {c["command"] for c in pkg["contributes"]["commands"]}
