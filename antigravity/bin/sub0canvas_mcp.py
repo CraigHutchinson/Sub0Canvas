@@ -12,7 +12,7 @@ safety and fold-budget contract of tools/vscode-fold.mjs while exposing:
 from __future__ import annotations
 
 import ast
-import fcntl
+import contextlib
 import hashlib
 import json
 import os
@@ -24,6 +24,11 @@ import tempfile
 import time
 from pathlib import Path
 from typing import Any
+
+if os.name == "nt":
+    import msvcrt
+else:
+    import fcntl
 
 PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "sub0canvas"
@@ -188,6 +193,41 @@ def run_cli(exe: Path, cwd: Path, args: list[str]) -> str:
     return proc.stdout.decode("utf-8", errors="replace")
 
 
+@contextlib.contextmanager
+def _exclusive_file_lock(fh: Any) -> Any:
+    """Acquire an advisory exclusive lock on an open lock file across POSIX and Windows."""
+    if os.name != "nt":
+        fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+        return
+
+    fh.seek(0, os.SEEK_END)
+    if fh.tell() == 0:
+        fh.write("\n")
+        fh.flush()
+    deadline = time.monotonic() + 15.0
+    locked = False
+    while True:
+        fh.seek(0)
+        try:
+            msvcrt.locking(fh.fileno(), msvcrt.LK_LOCK, 1)  # type: ignore[attr-defined]
+            locked = True
+            break
+        except OSError:
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(0.05)
+    try:
+        yield
+    finally:
+        if locked:
+            fh.seek(0)
+            msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)  # type: ignore[attr-defined]
+
+
 def _claim_op(root: Path, fn: Any) -> Any:
     lock_dir = root / ".sub0canvas-lock"
     lock_dir.mkdir(parents=True, exist_ok=True)
@@ -195,8 +235,7 @@ def _claim_op(root: Path, fn: Any) -> Any:
     lock_path = lock_dir / "claims.lock"
     now = time.time()
     with open(lock_path, "a+", encoding="utf-8") as lfh:
-        fcntl.flock(lfh.fileno(), fcntl.LOCK_EX)
-        try:
+        with _exclusive_file_lock(lfh):
             raw: list[dict[str, Any]] = []
             if claims_path.is_file():
                 try:
@@ -210,8 +249,6 @@ def _claim_op(root: Path, fn: Any) -> Any:
             if updated is not None:
                 claims_path.write_text(json.dumps(updated, indent=2), encoding="utf-8")
             return result
-        finally:
-            fcntl.flock(lfh.fileno(), fcntl.LOCK_UN)
 
 
 def _claims_for(root: Path, files: list[str] | None = None) -> list[dict[str, Any]]:
@@ -419,9 +456,13 @@ def handle_fold(args: dict[str, Any]) -> dict[str, Any]:
 
 def handle_zoom(args: dict[str, Any]) -> dict[str, Any]:
     file_arg = args.get("file")
+    target = args.get("target")
+    if (not isinstance(file_arg, str) or not file_arg.strip()) and isinstance(target, str) and "#" in target:
+        split_file, split_target = target.split("#", 1)
+        file_arg = split_file.strip()
+        target = split_target.strip()
     if not isinstance(file_arg, str) or not file_arg:
         raise FoldToolError("file is required for canvas_zoom")
-    target = args.get("target")
     reveal = args.get("reveal")
     level = args.get("level", DEFAULT_LEVEL)
     budget = args.get("budget", DEFAULT_BUDGET)
@@ -616,8 +657,7 @@ def handle_edit_section(args: dict[str, Any]) -> dict[str, Any]:
 
     exe = find_executable()
     with open(lock_path, "a+", encoding="utf-8") as lock_fh:
-        fcntl.flock(lock_fh.fileno(), fcntl.LOCK_EX)
-        try:
+        with _exclusive_file_lock(lock_fh):
             current_text = target_path.read_text(encoding="utf-8")
             if target_path.suffix == ".py":
                 start, end, _ = _find_python_symbol_span(current_text, target)
@@ -649,8 +689,6 @@ def handle_edit_section(args: dict[str, Any]) -> dict[str, Any]:
                     pass
                 raise
             digest = hashlib.sha256(new_text.encode("utf-8")).hexdigest()[:12]
-        finally:
-            fcntl.flock(lock_fh.fileno(), fcntl.LOCK_UN)
 
     if not keep_claim:
         _release_claim(root, portable, target, actor)

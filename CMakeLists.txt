@@ -8,6 +8,7 @@ if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
   set(SUB0CANVAS_TOP_LEVEL ON)
 endif()
 option(SUB0CANVAS_BUILD_IO "Build the native Git source and file log" ${SUB0CANVAS_TOP_LEVEL})
+option(SUB0CANVAS_BUILD_CLI "Build the sub0canvas CLI executable" ${SUB0CANVAS_TOP_LEVEL})
 option(SUB0CANVAS_BUILD_DESKTOP "Build the optional Qt 6 desktop Git viewer" OFF)
 option(SUB0CANVAS_BUILD_PYTHON "Build the optional native Python browse package" OFF)
 if(SUB0CANVAS_BUILD_PYTHON)
@@ -80,7 +81,7 @@ endif()
 
 # The command line (app/): the I/O the pure library may not do, such as reading a git repository for `sub0canvas snapshot`.
 # The Git source and the file log (app/) are also available to a native host embedding the backend.
-if(SUB0CANVAS_TOP_LEVEL OR SUB0CANVAS_BUILD_TESTING OR SUB0CANVAS_BUILD_IO OR SUB0CANVAS_BUILD_DESKTOP OR SUB0CANVAS_BUILD_PYTHON)
+if(SUB0CANVAS_TOP_LEVEL OR SUB0CANVAS_BUILD_TESTING OR SUB0CANVAS_BUILD_IO OR SUB0CANVAS_BUILD_CLI OR SUB0CANVAS_BUILD_DESKTOP OR SUB0CANVAS_BUILD_PYTHON)
   # Sub0Platform: the tools in app/ take its file lock and process runner, and the tests its check helper (sub0platform/testing/check.hpp). The library itself links neither. The
   # ref is in cmake/sub0_deps.cmake; CPM_Sub0Platform_SOURCE (a local checkout) overrides it.
   if(NOT TARGET Sub0Platform::sub0platform)
@@ -112,7 +113,7 @@ if(SUB0CANVAS_TOP_LEVEL OR SUB0CANVAS_BUILD_TESTING OR SUB0CANVAS_BUILD_IO OR SU
     target_link_libraries(sub0canvas_io PRIVATE libgit2package)
   endif()
 endif()
-if(SUB0CANVAS_TOP_LEVEL)
+if(SUB0CANVAS_BUILD_CLI)
   add_executable(sub0canvas_app app/sub0canvas.cpp app/history.cpp app/serve.cpp app/coverage.cpp app/names.cpp app/fold.cpp app/review_cli.cpp app/scope_cli.cpp)
   set_target_properties(sub0canvas_app PROPERTIES OUTPUT_NAME sub0canvas)
   target_compile_options(sub0canvas_app PRIVATE ${SUB0CANVAS_STRICT})
@@ -462,6 +463,15 @@ if(SUB0CANVAS_BUILD_TESTING)
     set_tests_properties(Sub0Canvas_K0_timing PROPERTIES TIMEOUT 3600 RUN_SERIAL TRUE SKIP_REGULAR_EXPRESSION "^SKIP timing")
   else()
     message(STATUS "Sub0Canvas: node not found; the viewer's tests (test_viewer) are not registered")
+  endif()
+  find_package(Python3 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME test_openvsx_manifest COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/vscode-extension/test_manifest.py)
+    if(TARGET sub0canvas_app)
+      add_test(NAME test_sub0canvas_mcp COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/antigravity/test_sub0canvas_mcp.py)
+      set_tests_properties(test_sub0canvas_mcp PROPERTIES ENVIRONMENT "SUB0CANVAS_EXE=$<TARGET_FILE:sub0canvas_app>" TIMEOUT 60)
+      set_property(GLOBAL APPEND PROPERTY SUB0CANVAS_AREA_TESTS "test_sub0canvas_mcp=app")
+    endif()
   endif()
   # Every test runs with no inherited git repository (the reset is at the end of this block). A git hook (the pre-push gate) exports GIT_DIR and friends;
   # test_git_source, the viewer's tests and the consumer rung run git in temporary repositories, and from a linked worktree an inherited GIT_DIR sends

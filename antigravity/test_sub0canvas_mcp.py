@@ -127,6 +127,21 @@ class TestSub0CanvasMcp(unittest.TestCase):
         self.assertTrue(zoomed_cpp["structuredContent"]["targetMatched"])
         self.assertIn("--workspace-budget", zoomed_cpp["structuredContent"]["rendered"])
 
+        # Shorthand target="file#symbol" without explicit file argument
+        zoomed_shorthand = self.client.call(
+            "tools/call",
+            {
+                "name": "canvas_zoom",
+                "arguments": {
+                    "workspaceRoot": str(CANVAS_REPO),
+                    "target": "app/fold.cpp#foldCommand",
+                },
+            },
+        )["result"]
+        self.assertFalse(zoomed_shorthand.get("isError"), zoomed_shorthand)
+        self.assertTrue(zoomed_shorthand["structuredContent"]["targetMatched"])
+        self.assertIn("--workspace-budget", zoomed_shorthand["structuredContent"]["rendered"])
+
         # Typo miss emits a helpful warning so small models self-correct in 1 turn
         missed_cpp = self.client.call(
             "tools/call",
