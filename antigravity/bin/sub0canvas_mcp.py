@@ -5,7 +5,8 @@ Zero external dependencies (Python 3 stdlib only). Mirrors the workspace path
 safety and fold-budget contract of tools/vscode-fold.mjs while exposing:
   - canvas_fold         (files or directory; ui://sub0canvas/viewer.html aux_pane + global)
   - canvas_zoom         (progressive symbol/heading/range zoom-in with typo hint)
-  - canvas_edit_section (lock-safe, rebased, syntax-checked symbol/section edit)
+  - canvas_edit_section (lock-safe, rebased, syntax-checked symbol/section or multi-edit)
+  - canvas_batch        (multi-action read/query/atomic-write pipeline in one round-trip)
   - canvas_info         (CLI readiness & capabilities)
 """
 
@@ -33,7 +34,7 @@ else:
 
 PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "sub0canvas"
-SERVER_VERSION = "0.5.3"
+SERVER_VERSION = "0.6.0"
 APP_URI = "ui://sub0canvas/viewer.html"
 APP_MIME = "text/html;profile=mcp-app"
 SERVER_INSTRUCTIONS = (
@@ -42,8 +43,10 @@ SERVER_INSTRUCTIONS = (
     "\"open\":[\"spec.md#Heading\",\"code.py#fn\"],\"level\":\"context\",\"actor\":\"w1\"})\n"
     "2) Single zoom (never level='full'): canvas_zoom({\"workspaceRoot\":\"/abs/dir\","
     "\"file\":\"code.py\",\"target\":\"fn\",\"actor\":\"w1\"})\n"
-    "3) Edit section atomically: canvas_edit_section({\"workspaceRoot\":\"/abs/dir\","
-    "\"file\":\"code.py\",\"target\":\"fn\",\"actor\":\"w1\",\"content\":\"def fn(...): ...\"})"
+    "3) Edit section atomically (set returnFold=false to omit re-fold): canvas_edit_section({\"workspaceRoot\":\"/abs/dir\","
+    "\"file\":\"code.py\",\"target\":\"fn\",\"actor\":\"w1\",\"content\":\"def fn(...): ...\"})\n"
+    "4) Multi-action read+query+atomic write pipeline: canvas_batch({\"workspaceRoot\":\"/abs/dir\","
+    "\"actor\":\"w1\",\"ops\":[{\"op\":\"grep\",\"pattern\":\"def \"},{\"op\":\"edit\",...}]})"
 )
 
 MAX_FILE_PATH_LEN = 1024
@@ -332,6 +335,58 @@ def _release_claim(root: Path, portable: str, target: str, actor: str) -> None:
         ]
         return None, kept
     _claim_op(root, _rel)
+
+
+def _cursor_op(root: Path, fn: Any) -> Any:
+    lock_dir = root / ".sub0canvas-lock"
+    lock_dir.mkdir(parents=True, exist_ok=True)
+    cursors_path = lock_dir / "cursors.json"
+    lock_path = lock_dir / "cursors.lock"
+    now = time.time()
+    with open(lock_path, "a+", encoding="utf-8") as lfh:
+        with _exclusive_file_lock(lfh):
+            data: dict[str, Any] = {}
+            if cursors_path.is_file():
+                try:
+                    loaded = json.loads(cursors_path.read_text(encoding="utf-8"))
+                    if isinstance(loaded, dict):
+                        data = loaded
+                except (OSError, json.JSONDecodeError):
+                    data = {}
+            res, updated = fn(data, now)
+            if updated is not None:
+                cursors_path.write_text(json.dumps(updated, indent=2), encoding="utf-8")
+            return res
+
+
+def _record_last_put(root: Path, actor: str, portable: str, target: str, start_line: int, line_count: int, digest: str) -> None:
+    def _put(data: dict[str, Any], now: float) -> tuple[None, dict[str, Any]]:
+        actor_map = data.get(actor) if isinstance(data.get(actor), dict) else {}
+        actor_map[portable] = {
+            "file": portable,
+            "target": target,
+            "line": start_line,
+            "newLineCount": line_count,
+            "sha256": digest,
+            "updatedAt": now,
+        }
+        data[actor] = actor_map
+        return None, data
+    _cursor_op(root, _put)
+
+
+def _get_last_put(root: Path, actor: str, portable: str | None = None) -> dict[str, Any] | None:
+    def _get(data: dict[str, Any], _now: float) -> tuple[dict[str, Any] | None, None]:
+        actor_map = data.get(actor)
+        if not isinstance(actor_map, dict) or not actor_map:
+            return None, None
+        if portable is not None:
+            rec = actor_map.get(portable)
+            return (rec if isinstance(rec, dict) else None), None
+        recs = [v for v in actor_map.values() if isinstance(v, dict)]
+        recs.sort(key=lambda r: float(r.get("updatedAt", 0.0)), reverse=True)
+        return (recs[0] if recs else None), None
+    return _cursor_op(root, _get)
 
 
 def handle_fold(args: dict[str, Any]) -> dict[str, Any]:
@@ -646,7 +701,7 @@ def handle_info(args: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _find_python_symbol_span(text: str, target: str) -> tuple[int, int, list[str]]:
+def _python_symbol_index(text: str) -> tuple[dict[str, tuple[int, int]], list[str]]:
     tree = ast.parse(text)
     available: list[str] = []
     matches: dict[str, tuple[int, int]] = {}
@@ -664,6 +719,11 @@ def _find_python_symbol_span(text: str, target: str) -> tuple[int, int, list[str
                         qname = f"{node.name}.{sub.name}"
                         available.append(qname)
                         matches[qname] = (s2, e2)
+    return matches, available
+
+
+def _find_python_symbol_span(text: str, target: str) -> tuple[int, int, list[str]]:
+    matches, available = _python_symbol_index(text)
     if target in matches:
         s, e = matches[target]
         return s, e, available
@@ -675,6 +735,204 @@ def _find_python_symbol_span(text: str, target: str) -> tuple[int, int, list[str
     raise FoldToolError(
         f"Symbol {target!r} not found. Available Python symbols: {', '.join(available) or '(none)'}"
     )
+
+
+def _enclosing_symbol_for_line(path: Path, text: str, lineno: int, cache: dict[str, Any]) -> str | None:
+    key = str(path)
+    if path.suffix == ".py":
+        if key not in cache:
+            try:
+                matches, _ = _python_symbol_index(text)
+                cache[key] = sorted(matches.items(), key=lambda kv: kv[1][1] - kv[1][0])
+            except SyntaxError:
+                cache[key] = []
+        for sym, (s, e) in cache[key]:
+            if s <= lineno <= e:
+                return sym
+        return None
+    if path.suffix in (".md", ".markdown"):
+        if key not in cache:
+            headings: list[tuple[int, str]] = []
+            for idx, ln in enumerate(text.splitlines(), 1):
+                mh = re.match(r"^#{1,6}\s+(.*)$", ln)
+                if mh:
+                    headings.append((idx, mh.group(1).strip()))
+            cache[key] = headings
+        cur: str | None = None
+        for h_line, title in cache[key]:
+            if h_line <= lineno:
+                cur = title
+            else:
+                break
+        return cur
+    return None
+
+
+SKIP_SCAN_DIRS = {".git", ".sub0canvas-lock", "__pycache__", "node_modules", ".venv", "venv"}
+BINARY_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".pdf", ".zip", ".gz", ".so", ".dll", ".exe", ".o", ".a"}
+
+
+def _iter_workspace_files(
+    root: Path,
+    subdir: str | None = None,
+    files: list[str] | None = None,
+    defaulted: bool = False,
+) -> list[str]:
+    if files:
+        out: list[str] = []
+        seen: set[str] = set()
+        for f in files:
+            portable, _ = resolve_file(root, f, defaulted)
+            if portable not in seen:
+                seen.add(portable)
+                out.append(portable)
+        return sorted(out)
+
+    rel_dir = resolve_dir(root, subdir or ".", defaulted)
+    base = root if rel_dir == "." else (root / rel_dir)
+    out = []
+    for cur, dirs, names in os.walk(base):
+        dirs[:] = sorted(d for d in dirs if d not in SKIP_SCAN_DIRS)
+        cur_p = Path(cur)
+        for name in sorted(names):
+            p = cur_p / name
+            if p.suffix.lower() in BINARY_EXTS:
+                continue
+            try:
+                if not p.is_file() or p.stat().st_size > MAX_SOURCE_BYTES:
+                    continue
+            except OSError:
+                continue
+            out.append(p.relative_to(root).as_posix())
+    return out
+
+
+def _ls_workspace(root: Path, subdir: str | None = None, limit: int = 50, defaulted: bool = False) -> dict[str, Any]:
+    if not isinstance(limit, int) or isinstance(limit, bool) or not (1 <= limit <= 200):
+        raise FoldToolError("limit must be an integer between 1 and 200")
+    files = _iter_workspace_files(root, subdir=subdir, defaulted=defaulted)
+    claims = _claims_for(root)
+    claims_by_file: dict[str, list[dict[str, Any]]] = {}
+    for c in claims:
+        claims_by_file.setdefault(str(c.get("file", "")), []).append(c)
+
+    entries: list[dict[str, Any]] = []
+    lines_out: list[str] = []
+    for portable in files[:limit]:
+        p = root / portable
+        try:
+            n_lines = len(p.read_text(encoding="utf-8", errors="replace").splitlines())
+        except OSError:
+            n_lines = 0
+        fclaims = claims_by_file.get(portable, [])
+        claim_txt = (
+            " [claims: " + ", ".join(f"{c['target']}({c['actor']})" for c in fclaims) + "]"
+            if fclaims
+            else ""
+        )
+        entries.append({"file": portable, "lines": n_lines, "claims": fclaims})
+        lines_out.append(f"{portable} ({n_lines} lines){claim_txt}")
+    if len(files) > limit:
+        lines_out.append(f"... ({len(files) - limit} more files; increase limit or narrow dir)")
+    return {"total": len(files), "entries": entries, "rendered": "\n".join(lines_out) or "(no files)"}
+
+
+def _grep_workspace(
+    root: Path,
+    pattern: str,
+    files: list[str] | None = None,
+    subdir: str | None = None,
+    regex: bool = False,
+    max_matches: int = 30,
+    defaulted: bool = False,
+) -> dict[str, Any]:
+    if not isinstance(pattern, str) or not pattern:
+        raise FoldToolError("grep requires a non-empty string pattern")
+    if not isinstance(max_matches, int) or isinstance(max_matches, bool) or not (1 <= max_matches <= 200):
+        raise FoldToolError("maxMatches must be an integer between 1 and 200")
+    compiled = None
+    if regex:
+        try:
+            compiled = re.compile(pattern)
+        except re.error as exc:
+            raise FoldToolError(f"Invalid grep regex {pattern!r}: {exc}") from exc
+
+    scan_files = _iter_workspace_files(root, subdir=subdir, files=files, defaulted=defaulted)
+    matches: list[dict[str, Any]] = []
+    lines_out: list[str] = []
+    sym_cache: dict[str, Any] = {}
+    truncated = False
+
+    for portable in scan_files:
+        p = root / portable
+        try:
+            text = p.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        for lineno, line_txt in enumerate(text.splitlines(), 1):
+            hit = bool(compiled.search(line_txt)) if compiled else (pattern in line_txt)
+            if not hit:
+                continue
+            if len(matches) >= max_matches:
+                truncated = True
+                break
+            sym = _enclosing_symbol_for_line(p, text, lineno, sym_cache)
+            loc = f"{portable}#{sym}" if sym else portable
+            matches.append({"file": portable, "line": lineno, "symbol": sym, "text": line_txt})
+            lines_out.append(f"{loc}:{lineno}: {line_txt}")
+        if truncated:
+            break
+    if truncated:
+        lines_out.append(f"... (truncated at maxMatches={max_matches})")
+    rendered = "\n".join(lines_out) if lines_out else f"(no matches for {pattern!r})"
+    return {"pattern": pattern, "matches": matches, "count": len(matches), "truncated": truncated, "rendered": rendered}
+
+
+def _read_near(
+    root: Path,
+    actor: str,
+    file_arg: str | None = None,
+    line: int | None = None,
+    before_lines: int = 10,
+    after_lines: int = 10,
+    defaulted: bool = False,
+) -> dict[str, Any]:
+    if not isinstance(before_lines, int) or isinstance(before_lines, bool) or before_lines < 0 or before_lines > 200:
+        raise FoldToolError("beforeLines must be an integer between 0 and 200")
+    if not isinstance(after_lines, int) or isinstance(after_lines, bool) or after_lines < 0 or after_lines > 200:
+        raise FoldToolError("afterLines must be an integer between 0 and 200")
+
+    anchor_src = "line"
+    if isinstance(file_arg, str) and file_arg.strip():
+        portable, _ = resolve_file(root, file_arg.strip(), defaulted)
+    else:
+        cursor = _get_last_put(root, actor, None)
+        if not cursor:
+            raise FoldToolError(f"No last_put cursor recorded for actor '{actor}'; pass file/line or edit first.")
+        portable = str(cursor["file"])
+
+    if line is None:
+        cursor = _get_last_put(root, actor, portable)
+        if not cursor:
+            raise FoldToolError(f"No last_put cursor recorded for actor '{actor}' on {portable}; pass explicit line.")
+        anchor = int(cursor["line"])
+        anchor_src = "last_put"
+    else:
+        if not isinstance(line, int) or isinstance(line, bool) or line < 1:
+            raise FoldToolError("line must be a positive integer")
+        anchor = line
+
+    lines = (root / portable).read_text(encoding="utf-8", errors="replace").splitlines()
+    start = max(1, anchor - before_lines)
+    end = min(len(lines), anchor + after_lines) if lines else 0
+    rendered_lines = [f"{i:5d}| {lines[i - 1]}" for i in range(start, end + 1)]
+    return {
+        "file": portable,
+        "anchor": anchor,
+        "anchorSource": anchor_src,
+        "range": f"{start}-{end}",
+        "rendered": f"# {portable} ({start}-{end}, anchor={anchor_src}@{anchor})\n" + "\n".join(rendered_lines),
+    }
 
 
 def _find_cli_section_span(exe: Path, root: Path, portable: str, target: str) -> tuple[int, int]:
@@ -708,79 +966,209 @@ def _find_cli_section_span(exe: Path, root: Path, portable: str, target: str) ->
     return min(expanded_nums), max(expanded_nums)
 
 
-def handle_edit_section(args: dict[str, Any]) -> dict[str, Any]:
-    root, root_defaulted = resolve_root_info(args.get("workspaceRoot"))
-    file_arg = args.get("file")
-    target = args.get("target")
-    content = args.get("content")
-    lines_arg = args.get("lines")
-    actor = str(args.get("actor") or "agent")
-
-    if (not isinstance(file_arg, str) or not file_arg.strip()) and isinstance(target, str) and "#" in target:
-        split_file, split_target = target.split("#", 1)
-        file_arg = split_file.strip()
-        target = split_target.strip()
-    if not isinstance(file_arg, str) or not file_arg.strip():
-        raise FoldToolError(
-            f"file is required for canvas_edit_section under {_root_hint(root, root_defaulted)}. Example: "
-            f'{{"workspaceRoot":"{root}","file":"code.py","target":"my_fn","actor":"w1","content":"def my_fn(): ..."}}'
-        )
-    if not isinstance(target, str) or not target.strip():
-        raise FoldToolError(
-            "target (symbol, function, class, or heading) is required for canvas_edit_section. Example: "
-            f'{{"workspaceRoot":"{root}","file":"{file_arg}","target":"my_fn","actor":"w1","content":"def my_fn(): ..."}}'
-        )
+def _extract_write_content(op: dict[str, Any], op_kind: str) -> str:
+    content = op.get("content")
+    lines_arg = op.get("lines")
     if content is not None and lines_arg is not None:
-        raise FoldToolError("Provide either content (string) or lines (array of lines), not both")
+        raise FoldToolError(f"Provide either content (string) or lines (array of lines) for {op_kind}, not both")
     if lines_arg is not None:
         if not isinstance(lines_arg, list) or not lines_arg or not all(isinstance(ln, str) for ln in lines_arg):
-            raise FoldToolError("lines must be a non-empty array of strings")
+            raise FoldToolError(f"lines must be a non-empty array of strings for {op_kind}")
         content = "\n".join(lines_arg)
     if not isinstance(content, str) or not content.strip():
-        raise FoldToolError("content (or lines) must be non-empty replacement code (full symbol/section body including signature)")
-    target = target.strip()
-    keep_claim = bool(args.get("keepClaim", False))
+        raise FoldToolError(f"content (or lines) must be non-empty for {op_kind}")
+    return content
 
-    portable, _ = resolve_file(root, file_arg, root_defaulted)
-    _assert_no_foreign_claim(root, portable, target, actor)
-    target_path = root / portable
-    lock_dir = root / ".sub0canvas-lock"
-    lock_dir.mkdir(parents=True, exist_ok=True)
-    escaped = portable.replace("%", "%25").replace("/", "%2F")
-    lock_path = lock_dir / f"{escaped}.lock"
+
+def _resolve_span_in_text(
+    exe: Path,
+    root: Path,
+    portable: str,
+    target_path: Path,
+    current_text: str,
+    target: str,
+    modified_flag: bool,
+) -> tuple[int, int]:
+    if target_path.suffix == ".py":
+        start, end, _ = _find_python_symbol_span(current_text, target)
+        return start, end
+    if not modified_flag:
+        return _find_cli_section_span(exe, root, portable, target)
+    with tempfile.TemporaryDirectory(prefix=".s0c-stage-") as stage_dir:
+        tmp_root = Path(stage_dir)
+        tmp_file = tmp_root / portable
+        tmp_file.parent.mkdir(parents=True, exist_ok=True)
+        tmp_file.write_text(current_text, encoding="utf-8")
+        return _find_cli_section_span(exe, tmp_root, portable, target)
+
+
+def _apply_staged_writes(
+    root: Path,
+    root_defaulted: bool,
+    actor: str,
+    write_ops: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Validate and apply one or more edit/append ops atomically across workspace files."""
+    if not write_ops:
+        return []
 
     exe = find_executable()
-    with open(lock_path, "a+", encoding="utf-8") as lock_fh:
-        with _exclusive_file_lock(lock_fh):
-            current_text = target_path.read_text(encoding="utf-8")
-            if target_path.suffix == ".py":
-                start, end, _ = _find_python_symbol_span(current_text, target)
+    normalized: list[dict[str, Any]] = []
+    files_needed: set[str] = set()
+
+    for idx, raw_op in enumerate(write_ops):
+        if not isinstance(raw_op, dict):
+            raise FoldToolError(f"Write op #{idx + 1} must be an object")
+        op = _normalize_tool_args(raw_op)
+        op_kind = str(op.get("op") or "edit").strip()
+        if op_kind not in ("edit", "append"):
+            raise FoldToolError(f"Unsupported write op {op_kind!r}; expected 'edit' or 'append'")
+
+        file_arg = op.get("file")
+        target = op.get("target")
+        if (not isinstance(file_arg, str) or not file_arg.strip()) and isinstance(target, str) and "#" in target:
+            split_file, split_target = target.split("#", 1)
+            file_arg = split_file.strip()
+            target = split_target.strip()
+        if not isinstance(file_arg, str) or not file_arg.strip():
+            raise FoldToolError(
+                f"file is required for {op_kind} under {_root_hint(root, root_defaulted)}. Example: "
+                f'{{"workspaceRoot":"{root}","file":"code.py","target":"my_fn","actor":"{actor}","content":"def my_fn(): ..."}}'
+            )
+        portable, _ = resolve_file(root, file_arg.strip(), root_defaulted)
+
+        pos = str(op.get("position") or "after").strip().lower()
+        if op_kind == "append" and pos not in ("front", "back", "before", "after"):
+            raise FoldToolError("append position must be one of: front, back, before, after")
+
+        needs_target = op_kind == "edit" or pos in ("before", "after")
+        target_str = str(target or "").strip()
+        if needs_target and not target_str:
+            raise FoldToolError(
+                f"target (symbol, function, class, or heading) is required for {op_kind} on {portable}. Example: "
+                f'{{"workspaceRoot":"{root}","file":"{portable}","target":"my_fn","actor":"{actor}","content":"def my_fn(): ..."}}'
+            )
+
+        content = _extract_write_content(op, op_kind)
+        keep_claim = bool(op.get("keepClaim", False))
+        ensure_nl = bool(op.get("ensureNewline", True))
+        op_actor = str(op.get("actor") or actor).strip() or "agent"
+        files_needed.add(portable)
+        normalized.append(
+            {
+                "op": op_kind,
+                "portable": portable,
+                "target": target_str,
+                "position": pos,
+                "content": content,
+                "keepClaim": keep_claim,
+                "ensureNewline": ensure_nl,
+                "actor": op_actor,
+            }
+        )
+
+    lock_dir = root / ".sub0canvas-lock"
+    lock_dir.mkdir(parents=True, exist_ok=True)
+    receipts: list[dict[str, Any]] = []
+
+    with contextlib.ExitStack() as stack:
+        for portable in sorted(files_needed):
+            escaped = portable.replace("%", "%25").replace("/", "%2F")
+            lock_path = lock_dir / f"{escaped}.lock"
+            lfh = stack.enter_context(open(lock_path, "a+", encoding="utf-8"))
+            stack.enter_context(_exclusive_file_lock(lfh))
+
+        # Check foreign claims up front before mutating any staged buffer
+        for step in normalized:
+            if step["target"]:
+                _assert_no_foreign_claim(root, step["portable"], step["target"], step["actor"])
+
+        staged: dict[str, str] = {
+            p: (root / p).read_text(encoding="utf-8") for p in sorted(files_needed)
+        }
+        modified_bufs: set[str] = set()
+
+        for step in normalized:
+            portable = step["portable"]
+            target_path = root / portable
+            cur_text = staged[portable]
+            lines = cur_text.splitlines()
+            rep_lines = step["content"].rstrip("\n").splitlines()
+
+            if step["op"] == "edit":
+                start, end = _resolve_span_in_text(
+                    exe, root, portable, target_path, cur_text, step["target"], portable in modified_bufs
+                )
+                orig_first = lines[start - 1]
+                base_indent = orig_first[: len(orig_first) - len(orig_first.lstrip(" \t"))]
+                first_rep = next((ln for ln in rep_lines if ln.strip()), "")
+                if base_indent and first_rep and not first_rep[:1].isspace():
+                    dedented = textwrap.dedent("\n".join(rep_lines)).splitlines()
+                    rep_lines = [(base_indent + ln if ln else "") for ln in dedented]
+                new_lines = lines[: start - 1] + rep_lines + lines[end:]
+                span_label = f"{start}-{end}"
+                anchor_line = start
             else:
-                start, end = _find_cli_section_span(exe, root, portable, target)
+                pos = step["position"]
+                if pos == "front":
+                    new_lines = rep_lines + lines
+                    span_label = "0-0"
+                    anchor_line = 1
+                elif pos == "back":
+                    anchor_line = len(lines) + 1
+                    new_lines = lines + rep_lines
+                    span_label = f"{anchor_line}-{anchor_line}"
+                else:
+                    start, end = _resolve_span_in_text(
+                        exe, root, portable, target_path, cur_text, step["target"], portable in modified_bufs
+                    )
+                    if pos == "before":
+                        new_lines = lines[: start - 1] + rep_lines + lines[start - 1 :]
+                        span_label = f"{start}-{start}"
+                        anchor_line = start
+                    else:  # after
+                        new_lines = lines[:end] + rep_lines + lines[end:]
+                        anchor_line = end + 1
+                        span_label = f"{anchor_line}-{anchor_line}"
 
-            lines = current_text.splitlines()
-            replacement = content.rstrip("\n").splitlines()
-            orig_first = lines[start - 1]
-            base_indent = orig_first[: len(orig_first) - len(orig_first.lstrip(" \t"))]
-            first_rep = next((ln for ln in replacement if ln.strip()), "")
-            if base_indent and first_rep and not first_rep[:1].isspace():
-                dedented = textwrap.dedent("\n".join(replacement)).splitlines()
-                replacement = [(base_indent + ln if ln else "") for ln in dedented]
-            new_lines = lines[: start - 1] + replacement + lines[end:]
-            new_text = "\n".join(new_lines) + ("\n" if new_lines else "")
+            trailing = "\n" if (new_lines and (step["ensureNewline"] or cur_text.endswith("\n"))) else ""
+            staged[portable] = "\n".join(new_lines) + trailing
+            modified_bufs.add(portable)
+            receipts.append(
+                {
+                    "op": step["op"],
+                    "file": portable,
+                    "target": step["target"] or pos,
+                    "actor": step["actor"],
+                    "keepClaim": step["keepClaim"],
+                    "replacedLines": span_label,
+                    "anchorLine": anchor_line,
+                    "newLineCount": len(rep_lines),
+                }
+            )
 
-            if target_path.suffix == ".py":
+        # Atomic pre-commit gate: validate every modified Python file BEFORE any disk write
+        digests: dict[str, str] = {}
+        for portable in sorted(files_needed):
+            new_text = staged[portable]
+            if (root / portable).suffix == ".py":
                 try:
                     ast.parse(new_text)
                 except SyntaxError as exc:
+                    rel_steps = [r["target"] for r in receipts if r["file"] == portable]
                     raise FoldToolError(
-                        f"SyntaxError in replacement for {portable}#{target} (line {exc.lineno}): {exc.msg}; file unchanged"
+                        f"SyntaxError in replacement for {portable}#{','.join(rel_steps)} "
+                        f"(line {exc.lineno}): {exc.msg}; file unchanged"
                     ) from exc
+            digests[portable] = hashlib.sha256(new_text.encode("utf-8")).hexdigest()[:12]
 
+        # Commit staged buffers to disk atomically per file
+        for portable in sorted(files_needed):
+            target_path = root / portable
             fd, tmp_name = tempfile.mkstemp(prefix=".s0c-edit-", dir=str(target_path.parent))
             try:
                 with os.fdopen(fd, "w", encoding="utf-8") as tmp_fh:
-                    tmp_fh.write(new_text)
+                    tmp_fh.write(staged[portable])
                 os.replace(tmp_name, target_path)
             except Exception:
                 try:
@@ -788,28 +1176,202 @@ def handle_edit_section(args: dict[str, Any]) -> dict[str, Any]:
                 except OSError:
                     pass
                 raise
-            digest = hashlib.sha256(new_text.encode("utf-8")).hexdigest()[:12]
 
-    if not keep_claim:
-        _release_claim(root, portable, target, actor)
+    # Update cursors & claims post-commit
+    for r in receipts:
+        portable = r["file"]
+        r["sha256"] = digests[portable]
+        _record_last_put(
+            root, r["actor"], portable, r["target"], r["anchorLine"], r["newLineCount"], digests[portable]
+        )
+        if not r["keepClaim"] and r["target"]:
+            _release_claim(root, portable, r["target"], r["actor"])
 
-    folded = handle_fold({"workspaceRoot": str(root), "files": [portable], "level": "context"})
-    summary = (
-        f"# edited {portable}#{target} (lines {start}-{end} -> {len(replacement)} lines, sha256={digest}, actor={actor})\n"
-        + folded["content"][0]["text"]
+    return receipts
+
+
+def handle_edit_section(args: dict[str, Any]) -> dict[str, Any]:
+    root, root_defaulted = resolve_root_info(args.get("workspaceRoot"))
+    actor = str(args.get("actor") or "agent").strip() or "agent"
+    return_fold = bool(args.get("returnFold", True))
+    edits_arg = args.get("edits")
+
+    if edits_arg is not None:
+        if not isinstance(edits_arg, list) or not edits_arg:
+            raise FoldToolError("edits must be a non-empty array of {file, target, content|lines} objects")
+        write_ops = [{"op": "edit", **dict(item)} if isinstance(item, dict) else item for item in edits_arg]
+        receipts = _apply_staged_writes(root, root_defaulted, actor, write_ops)
+        touched_files = sorted(dict.fromkeys(r["file"] for r in receipts))
+        header_lines = [
+            f"# edited {r['file']}#{r['target']} (lines {r['replacedLines']} -> {r['newLineCount']} lines, sha256={r['sha256']}, actor={r['actor']})"
+            for r in receipts
+        ]
+        rendered = ""
+        text_body = "\n".join(header_lines) + "\n"
+        if return_fold:
+            folded = handle_fold({"workspaceRoot": str(root), "files": touched_files, "level": "context"})
+            rendered = folded["structuredContent"]["rendered"]
+            text_body += folded["content"][0]["text"]
+        return {
+            "content": [{"type": "text", "text": text_body}],
+            "structuredContent": {
+                "mode": "edit",
+                "workspaceRoot": str(root),
+                "files": touched_files,
+                "edits": receipts,
+                "actor": actor,
+                "rendered": rendered,
+            },
+        }
+
+    single_op = {
+        "op": "edit",
+        "file": args.get("file"),
+        "target": args.get("target"),
+        "content": args.get("content"),
+        "lines": args.get("lines"),
+        "actor": actor,
+        "keepClaim": args.get("keepClaim", False),
+    }
+    rec = _apply_staged_writes(root, root_defaulted, actor, [single_op])[0]
+    portable = rec["file"]
+    rendered = ""
+    head = (
+        f"# edited {portable}#{rec['target']} (lines {rec['replacedLines']} -> "
+        f"{rec['newLineCount']} lines, sha256={rec['sha256']}, actor={actor})\n"
     )
+    if return_fold:
+        folded = handle_fold({"workspaceRoot": str(root), "files": [portable], "level": "context"})
+        rendered = folded["structuredContent"]["rendered"]
+        text_body = head + folded["content"][0]["text"]
+    else:
+        text_body = head
     return {
-        "content": [{"type": "text", "text": summary}],
+        "content": [{"type": "text", "text": text_body}],
         "structuredContent": {
             "mode": "edit",
             "workspaceRoot": str(root),
             "file": portable,
-            "target": target,
+            "target": rec["target"],
             "actor": actor,
-            "replacedLines": f"{start}-{end}",
-            "newLineCount": len(replacement),
-            "sha256": digest,
-            "rendered": folded["structuredContent"]["rendered"],
+            "replacedLines": rec["replacedLines"],
+            "newLineCount": rec["newLineCount"],
+            "sha256": rec["sha256"],
+            "rendered": rendered,
+        },
+    }
+
+
+def handle_batch(args: dict[str, Any]) -> dict[str, Any]:
+    """Execute ordered read/query/atomic-write ops in one MCP call."""
+    root, root_defaulted = resolve_root_info(args.get("workspaceRoot"))
+    actor = str(args.get("actor") or "agent").strip() or "agent"
+    ops_raw = args.get("ops")
+    return_fold = bool(args.get("returnFold", False))
+
+    if not isinstance(ops_raw, list) or not (1 <= len(ops_raw) <= 32):
+        raise FoldToolError("canvas_batch requires ops (array of 1 to 32 operation objects)")
+
+    norm_ops: list[dict[str, Any]] = []
+    write_ops: list[dict[str, Any]] = []
+    for idx, raw_op in enumerate(ops_raw):
+        if not isinstance(raw_op, dict):
+            raise FoldToolError(f"Batch op #{idx + 1} must be an object")
+        op = _normalize_tool_args(raw_op)
+        kind = str(op.get("op") or "").strip().lower()
+        if kind not in ("fold", "zoom", "grep", "ls", "read_near", "edit", "append"):
+            raise FoldToolError(
+                f"Batch op #{idx + 1} invalid op {kind!r}; expected fold|zoom|grep|ls|read_near|edit|append"
+            )
+        op["op"] = kind
+        op.setdefault("workspaceRoot", str(root))
+        op.setdefault("actor", actor)
+        norm_ops.append(op)
+        if kind in ("edit", "append"):
+            write_ops.append(op)
+
+    read_results: list[dict[str, Any]] = []
+    text_chunks: list[str] = []
+    writes_applied = False
+    receipts: list[dict[str, Any]] = []
+    write_idx = 0
+
+    def _ensure_writes() -> None:
+        nonlocal writes_applied, receipts
+        if not writes_applied and write_ops:
+            receipts = _apply_staged_writes(root, root_defaulted, actor, write_ops)
+            writes_applied = True
+
+    # Run read-before-write phases in order; execute all writes atomically on first write op
+    for step_num, op in enumerate(norm_ops, 1):
+        kind = op["op"]
+        if kind in ("edit", "append"):
+            _ensure_writes()
+            rec = receipts[write_idx]
+            write_idx += 1
+            read_results.append({"step": step_num, **rec})
+            text_chunks.append(
+                f"[{step_num} {kind}] {rec['file']}#{rec['target']} "
+                f"(lines {rec['replacedLines']} -> {rec['newLineCount']} lines, sha256={rec['sha256']})"
+            )
+        elif kind == "fold":
+            res = handle_fold(op)
+            sc = res["structuredContent"]
+            read_results.append({"step": step_num, "op": "fold", "bytes": sc.get("bytes"), "activeClaims": sc.get("activeClaims", [])})
+            text_chunks.append(f"[{step_num} fold]\n" + res["content"][0]["text"].rstrip())
+        elif kind == "zoom":
+            res = handle_zoom(op)
+            sc = res["structuredContent"]
+            read_results.append({"step": step_num, "op": "zoom", "targetMatched": sc.get("targetMatched"), "claimedBy": sc.get("claimedBy")})
+            text_chunks.append(f"[{step_num} zoom]\n" + res["content"][0]["text"].rstrip())
+        elif kind == "grep":
+            res = _grep_workspace(
+                root,
+                str(op.get("pattern") or ""),
+                files=op.get("files") or ([op["file"]] if isinstance(op.get("file"), str) else None),
+                subdir=op.get("dir"),
+                regex=bool(op.get("regex", False)),
+                max_matches=int(op.get("maxMatches", 30)),
+                defaulted=root_defaulted,
+            )
+            read_results.append({"step": step_num, "op": "grep", "count": res["count"], "matches": res["matches"]})
+            text_chunks.append(f"[{step_num} grep {res['count']} hits]\n" + res["rendered"])
+        elif kind == "ls":
+            res = _ls_workspace(
+                root,
+                subdir=op.get("dir"),
+                limit=int(op.get("limit", 50)),
+                defaulted=root_defaulted,
+            )
+            read_results.append({"step": step_num, "op": "ls", "total": res["total"], "entries": res["entries"]})
+            text_chunks.append(f"[{step_num} ls {res['total']} files]\n" + res["rendered"])
+        elif kind == "read_near":
+            res = _read_near(
+                root,
+                actor,
+                file_arg=op.get("file"),
+                line=op.get("line"),
+                before_lines=int(op.get("beforeLines", 10)),
+                after_lines=int(op.get("afterLines", 10)),
+                defaulted=root_defaulted,
+            )
+            read_results.append({"step": step_num, "op": "read_near", **{k: v for k, v in res.items() if k != "rendered"}})
+            text_chunks.append(f"[{step_num} read_near]\n" + res["rendered"])
+
+    if return_fold and receipts:
+        touched = sorted(dict.fromkeys(r["file"] for r in receipts))
+        folded = handle_fold({"workspaceRoot": str(root), "files": touched, "level": "context"})
+        text_chunks.append("[post-edit fold]\n" + folded["content"][0]["text"].rstrip())
+
+    return {
+        "content": [{"type": "text", "text": "\n".join(text_chunks) + "\n"}],
+        "structuredContent": {
+            "mode": "batch",
+            "workspaceRoot": str(root),
+            "actor": actor,
+            "opCount": len(norm_ops),
+            "writesApplied": len(receipts),
+            "results": read_results,
         },
     }
 
@@ -983,9 +1545,76 @@ TOOLS = [
                 },
                 "actor": {"type": "string", "description": "Agent identifier for attribution and claim ownership (e.g. 'worker-1')."},
                 "keepClaim": {"type": "boolean", "default": False, "description": "Keep actor's active claim after editing (default false releases it)."},
+                "returnFold": {"type": "boolean", "default": True, "description": "Return re-folded file view after edit (set false for compact 1-line receipt)."},
+                "edits": {
+                    "type": "array",
+                    "items": {"type": "object"},
+                    "description": "Optional atomic multi-section edit list of {file, target, content|lines, actor?, keepClaim?}.",
+                },
             },
-            "required": ["file", "target"],
-            "anyOf": [{"required": ["content"]}, {"required": ["lines"]}],
+            "anyOf": [
+                {"required": ["edits"]},
+                {"required": ["file", "target", "content"]},
+                {"required": ["file", "target", "lines"]},
+                {"required": ["target", "content"]},
+                {"required": ["target", "lines"]},
+            ],
+            "additionalProperties": False,
+        },
+        "annotations": EDIT_ANNOTATIONS,
+        "_meta": {"ui": {"resourceUri": APP_URI}},
+    },
+    {
+        "name": "canvas_batch",
+        "title": "Sub0Canvas Multi-Action Batch",
+        "description": (
+            "Execute ordered read/query/atomic-write ops in one turn (fold, zoom, grep, ls, read_near, edit, append). "
+            "All writes validate AST syntax before committing and roll back cleanly on any error."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "workspaceRoot": {
+                    "type": "string",
+                    "description": "Absolute path to workspace root (ALWAYS pass explicitly).",
+                },
+                "actor": {"type": "string", "description": "Agent identifier for claim ownership and last_put cursor tracking."},
+                "returnFold": {"type": "boolean", "default": False, "description": "Fold edited files after writes commit (default false)."},
+                "ops": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 32,
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "op": {"type": "string", "enum": ["fold", "zoom", "grep", "ls", "read_near", "edit", "append"]},
+                            "file": {"type": "string"},
+                            "files": {"type": "array", "items": {"type": "string"}},
+                            "dir": {"type": "string"},
+                            "level": {"type": "string", "enum": list(LEVELS)},
+                            "open": {"type": "array", "items": {"type": "string"}},
+                            "reveal": {"type": "string"},
+                            "target": {"type": "string"},
+                            "pattern": {"type": "string"},
+                            "regex": {"type": "boolean"},
+                            "maxMatches": {"type": "integer"},
+                            "limit": {"type": "integer"},
+                            "line": {"type": "integer"},
+                            "beforeLines": {"type": "integer"},
+                            "afterLines": {"type": "integer"},
+                            "position": {"type": "string", "enum": ["front", "back", "before", "after"]},
+                            "ensureNewline": {"type": "boolean"},
+                            "content": {"type": "string"},
+                            "lines": {"type": "array", "items": {"type": "string"}},
+                            "keepClaim": {"type": "boolean"},
+                            "actor": {"type": "string"},
+                        },
+                        "required": ["op"],
+                    },
+                    "description": "Ordered list of operations to run.",
+                },
+            },
+            "required": ["ops"],
             "additionalProperties": False,
         },
         "annotations": EDIT_ANNOTATIONS,
@@ -1175,6 +1804,18 @@ _ARG_ALIASES = {
     "Lines": "lines",
     "Actor": "actor",
     "KeepClaim": "keepClaim",
+    "Ops": "ops",
+    "Edits": "edits",
+    "ReturnFold": "returnFold",
+    "Pattern": "pattern",
+    "Position": "position",
+    "EnsureNewline": "ensureNewline",
+    "BeforeLines": "beforeLines",
+    "AfterLines": "afterLines",
+    "Regex": "regex",
+    "MaxMatches": "maxMatches",
+    "Limit": "limit",
+    "Line": "line",
 }
 
 
@@ -1269,6 +1910,8 @@ def dispatch(msg: dict[str, Any]) -> dict[str, Any] | None:
                 return ok(handle_info(arguments))
             if name == "canvas_edit_section":
                 return ok(handle_edit_section(arguments))
+            if name == "canvas_batch":
+                return ok(handle_batch(arguments))
             return err(-32601, f"Unknown tool: {name}")
         except FoldToolError as exc:
             return ok({"isError": True, "content": [{"type": "text", "text": str(exc)}]})

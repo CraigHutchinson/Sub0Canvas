@@ -56,7 +56,7 @@ class TestSub0CanvasMcp(unittest.TestCase):
         self.assertIn("result", init)
         self.assertIn("tools", init["result"]["capabilities"])
         self.assertIn("resources", init["result"]["capabilities"])
-        self.assertEqual(init["result"]["serverInfo"]["version"], "0.5.3")
+        self.assertEqual(init["result"]["serverInfo"]["version"], "0.6.0")
         self.assertIn("workspaceRoot", init["result"].get("instructions", ""))
 
     def tearDown(self) -> None:
@@ -65,7 +65,7 @@ class TestSub0CanvasMcp(unittest.TestCase):
     def test_tools_and_app_resource(self) -> None:
         tools = self.client.call("tools/list")["result"]["tools"]
         names = {t["name"] for t in tools}
-        self.assertEqual(names, {"canvas_fold", "canvas_zoom", "canvas_edit_section", "canvas_info"})
+        self.assertEqual(names, {"canvas_fold", "canvas_zoom", "canvas_edit_section", "canvas_batch", "canvas_info"})
 
         zoom_tool = next(t for t in tools if t["name"] == "canvas_zoom")
         self.assertIn("anyOf", zoom_tool["inputSchema"])
@@ -76,7 +76,7 @@ class TestSub0CanvasMcp(unittest.TestCase):
         self.assertEqual({e["type"] for e in eps}, {"aux_pane", "global"})
         for tool in tools:
             ann = tool.get("annotations") or {}
-            expected_ro = tool["name"] != "canvas_edit_section"
+            expected_ro = tool["name"] not in ("canvas_edit_section", "canvas_batch")
             self.assertIs(ann.get("readOnlyHint"), expected_ro, f"{tool['name']} readOnlyHint mismatch")
             self.assertIs(ann.get("destructiveHint"), False, f"{tool['name']} missing destructiveHint=False")
 
@@ -554,6 +554,131 @@ class TestSub0CanvasMcp(unittest.TestCase):
             ns: dict[str, object] = {}
             exec(cls_file.read_text(encoding="utf-8"), ns)
             self.assertEqual(ns["Engine"]().compute(3), 30)  # type: ignore[operator]
+
+    def test_multi_action_batch_grep_append_read_near_and_rollback(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="s0c-batch-test-") as tmp:
+            root = Path(tmp)
+            spec = root / "spec.md"
+            mod = root / "mod.py"
+            spec.write_text("# Spec\n\n## alpha\nReturn a + b.\n\n## beta\nReturn a * b.\n", encoding="utf-8")
+            mod.write_text(
+                "def alpha(a, b):\n    return 0\n\n"
+                "def beta(a, b):\n    return 0\n",
+                encoding="utf-8",
+            )
+
+            # 1. canvas_batch: ls + grep (symbol-tagged) + fold + atomic multi-edit + append + read_near
+            batch_res = self.client.call(
+                "tools/call",
+                {
+                    "name": "canvas_batch",
+                    "arguments": {
+                        "workspaceRoot": str(root),
+                        "actor": "batch-w1",
+                        "ops": [
+                            {"op": "ls"},
+                            {"op": "grep", "pattern": "return 0", "files": ["mod.py"]},
+                            {"op": "edit", "file": "mod.py", "target": "alpha", "lines": ["def alpha(a, b):", "    return a + b"]},
+                            {"op": "edit", "file": "mod.py", "target": "beta", "lines": ["def beta(a, b):", "    return a * b"]},
+                            {"op": "append", "file": "mod.py", "position": "back", "content": "\ndef gamma(x):\n    return x + 1\n"},
+                            {"op": "read_near", "file": "mod.py", "beforeLines": 3, "afterLines": 3},
+                        ],
+                    },
+                },
+            )["result"]
+            self.assertFalse(batch_res.get("isError"), batch_res)
+            batch_txt = batch_res["content"][0]["text"]
+            self.assertIn("mod.py#alpha:", batch_txt)
+            self.assertIn("anchor=last_put", batch_txt)
+            self.assertEqual(batch_res["structuredContent"]["writesApplied"], 3)
+
+            ns: dict[str, object] = {}
+            exec(mod.read_text(encoding="utf-8"), ns)
+            self.assertEqual((ns["alpha"](2, 3), ns["beta"](2, 3), ns["gamma"](5)), (5, 6, 6))  # type: ignore[operator]
+
+            # 2. Atomic rollback: second write fails AST check -> first file/section stays untouched
+            before_spec = spec.read_text(encoding="utf-8")
+            before_mod = mod.read_text(encoding="utf-8")
+            rollback_res = self.client.call(
+                "tools/call",
+                {
+                    "name": "canvas_batch",
+                    "arguments": {
+                        "workspaceRoot": str(root),
+                        "actor": "batch-w2",
+                        "ops": [
+                            {"op": "edit", "file": "spec.md", "target": "alpha", "content": "## alpha\nChanged?\n"},
+                            {"op": "edit", "file": "mod.py", "target": "alpha", "content": "def alpha(:\n    return 999\n"},
+                        ],
+                    },
+                },
+            )["result"]
+            self.assertTrue(rollback_res.get("isError"), rollback_res)
+            self.assertIn("SyntaxError", rollback_res["content"][0]["text"])
+            self.assertEqual(spec.read_text(encoding="utf-8"), before_spec)
+            self.assertEqual(mod.read_text(encoding="utf-8"), before_mod)
+
+            # 3. canvas_edit_section(returnFold=False) omits re-folded body & edits[] works atomically
+            compact_res = self.client.call(
+                "tools/call",
+                {
+                    "name": "canvas_edit_section",
+                    "arguments": {
+                        "workspaceRoot": str(root),
+                        "actor": "batch-w1",
+                        "returnFold": False,
+                        "edits": [
+                            {"file": "mod.py", "target": "alpha", "lines": ["def alpha(a, b):", "    return a + b + 1"]},
+                            {"file": "mod.py", "target": "beta", "lines": ["def beta(a, b):", "    return a * b + 1"]},
+                        ],
+                    },
+                },
+            )["result"]
+            self.assertFalse(compact_res.get("isError"), compact_res)
+            self.assertEqual(compact_res["structuredContent"]["rendered"], "")
+            self.assertNotIn("| def alpha", compact_res["content"][0]["text"])
+            ns2: dict[str, object] = {}
+            exec(mod.read_text(encoding="utf-8"), ns2)
+            self.assertEqual((ns2["alpha"](2, 3), ns2["beta"](2, 3)), (6, 7))  # type: ignore[operator]
+
+            # 4. Concurrent cross-process canvas_batch writes to different sections of ONE file
+            errors: list[str] = []
+
+            def worker(fn_name: str, val: int) -> None:
+                c = McpClient()
+                try:
+                    c.call("initialize", {"protocolVersion": "2024-11-05"})
+                    res = c.call(
+                        "tools/call",
+                        {
+                            "name": "canvas_batch",
+                            "arguments": {
+                                "workspaceRoot": str(root),
+                                "actor": fn_name,
+                                "ops": [
+                                    {"op": "fold", "files": ["mod.py"], "open": [f"mod.py#{fn_name}"], "level": "names"},
+                                    {"op": "edit", "file": "mod.py", "target": fn_name, "content": f"def {fn_name}(a, b):\n    return {val}\n"},
+                                ],
+                            },
+                        },
+                    )["result"]
+                    if res.get("isError"):
+                        errors.append(f"{fn_name}: {res}")
+                finally:
+                    c.close()
+
+            threads = [
+                threading.Thread(target=worker, args=("alpha", 101)),
+                threading.Thread(target=worker, args=("beta", 202)),
+            ]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join()
+            self.assertEqual(errors, [])
+            ns3: dict[str, object] = {}
+            exec(mod.read_text(encoding="utf-8"), ns3)
+            self.assertEqual((ns3["alpha"](0, 0), ns3["beta"](0, 0)), (101, 202))  # type: ignore[operator]
 
 
 if __name__ == "__main__":
