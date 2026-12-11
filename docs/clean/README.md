@@ -34,7 +34,7 @@ A block is one directory with the same six files ([BLOCK_TEMPLATE.md](BLOCK_TEMP
 
 ## Blocks
 
-The full list of 21 blocks, their code, sources and order is [BLOCK_MAP.md](BLOCK_MAP.md); how each is captured is [WORKFLOW.md](WORKFLOW.md).
+The full list of 22 blocks, their code, sources and order is [BLOCK_MAP.md](BLOCK_MAP.md); how each is captured is [WORKFLOW.md](WORKFLOW.md).
 
 | block | what it covers |
 |---|---|

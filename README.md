@@ -360,7 +360,7 @@ through the library (`test_attempt_replay`).
 
 When the consumer already provides `simdjson::simdjson`, that target is reused. For local development, set `CPM_Sub0Canvas_SOURCE` (the consumer's package name) to a checkout.
 
-The library came from Sub0Squad (imported from its commit d54758f on 2026-11-17). Changes are made here first, tagged, and reach Sub0Squad through a pull request there ([docs/INTEGRATION.md](docs/INTEGRATION.md)).
+The library came from Sub0Squad (imported from its commit d54758f on 2026-11-17). Changes are made here first. Sub0Squad follows `main` during development, and a production release pins a tag ([docs/INTEGRATION.md](docs/INTEGRATION.md)).
 
 ## Documentation
 

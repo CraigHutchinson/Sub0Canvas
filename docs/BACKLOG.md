@@ -266,17 +266,12 @@ Wrong answers the sandbox holds today (`fixtures/sandbox/expected/file/`):
 
 ## Documentation passes
 
-The open tasks of [issue 112](https://github.com/CraigHutchinson/Sub0Canvas/issues/112) (accuracy and gaps) and
-[issue 113](https://github.com/CraigHutchinson/Sub0Canvas/issues/113) (compaction and findability); each issue holds the evidence and the task text.
+The open tasks of [issue 112](https://github.com/CraigHutchinson/Sub0Canvas/issues/112) (accuracy and gaps),
+[issue 113](https://github.com/CraigHutchinson/Sub0Canvas/issues/113) (compaction and findability) and
+[issue 124](https://github.com/CraigHutchinson/Sub0Canvas/issues/124) (pass 3: what the December merges fixed, what is still open,
+and six new discrepancies); each issue holds the evidence and the task text. Issue #124 is the current list — it carries the
+still-open items from #112 and #113 plus the six new discrepancies from pass 3 — so this section does not duplicate the lists here.
 
-* **Any time:** D7 to D10 (status lines and dates, the agent summary's API map, status in a brief), C2 and C3 (one home for the root account; the numbering of
-  the list below), C5, C7, G1 (a CLI reference), G5 to G8 (issue 5's panel contract, issue 17's receiving work, a per-header API map, a changelog), P2-A6 (a
-  documentation index).
-* **Compaction, one change each:** C1 and P2-A3 (INTEGRATION's release sections), C4, P2-A2 (the ledgered retirements), P2-A4 before the folding capture,
-  P2-A5.
-* **The clean-room workflow:** P2-B2 to P2-B6, and the rest of P2-B1 (block-discovery's `spec.md` and `consumer.md` are over budget, held as exceptions in
-  `test/docs.test.js`).
-* **Owner decision:** P2-C1 (the end shape of the top-level documents), which the other P2-C tasks follow.
 * **Not checked:** the README's prerequisites table on a clean Linux machine and a clean Windows one, the `PATH` and old-compiler failures included. No CMake
   code checks the GCC 14 floor.
 
