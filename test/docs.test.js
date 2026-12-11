@@ -78,3 +78,68 @@ test('each captured block file is within its size budget', () => {
     }
     assert.deepEqual(faults, []);
 });
+
+test('every top-level document and captured block appears in an index', () => {
+    // AGENTS.md "What this is" is the one list of what each document holds; docs/README.md (P2-A6) routes by task.
+    // VIEWER.md is the recorded exception (2026-12-11): its AGENTS row is added by the P2-A6 draft; remove the exception when that lands.
+    const exceptions = new Set(['VIEWER.md']);
+    const faults = [];
+    const agents = read(path.join(root, 'AGENTS.md'));
+    const indexFile = path.join(root, 'docs', 'README.md');
+    const index = fs.existsSync(indexFile) ? read(indexFile) : null;
+    for (const entry of fs.readdirSync(path.join(root, 'docs'), { withFileTypes: true })) {
+        if (!entry.isFile() || !entry.name.endsWith('.md') || entry.name === 'README.md') continue;
+        if (!agents.includes(`(docs/${entry.name})`) && !exceptions.has(entry.name)) faults.push(`${entry.name}: not in the AGENTS.md document table`);
+        if (index !== null && !index.includes(`(${entry.name})`)) faults.push(`${entry.name}: not routed in docs/README.md`);
+    }
+    const cleanReadme = read(path.join(root, 'docs', 'clean', 'README.md'));
+    for (const entry of fs.readdirSync(path.join(root, 'docs', 'clean'), { withFileTypes: true })) {
+        if (entry.isDirectory() && !cleanReadme.includes(`(${entry.name}/README.md)`)) faults.push(`${entry.name}: not in the docs/clean/README.md Blocks table`);
+    }
+    assert.deepEqual(faults, []);
+});
+
+test('quoted-title references resolve to a real heading', () => {
+    // The D5 failure mode: a link followed by a quoted section title, which the anchor check cannot see.
+    const faults = [];
+    const headings = (file) => [...read(file).matchAll(/^#+ (.*)$/gm)].map((m) => m[1].trim());
+    for (const file of markdown(root)) {
+        const text = read(file);
+        const refs = [
+            ...[...text.matchAll(/\]\(([^)\s]+\.md)(?:#[^)]*)?\)\s*["“]([^"”]{3,80})["”]/g)].map((m) => [path.join(path.dirname(file), m[1]), m[2]]),
+            ...[...text.matchAll(/\b([A-Z][A-Za-z0-9_-]*\.md)\s+["“]([^"”]{3,80})["”]/g)]
+                .map((m) => [path.join(path.dirname(file), m[1]), m[2]]).filter(([dest]) => fs.existsSync(dest)),
+        ];
+        for (const [dest, title] of refs) {
+            if (!fs.existsSync(dest)) continue; // the link check above owns missing files
+            if (!headings(dest).some((h) => h === title || h.startsWith(`${title} `) || h.startsWith(`${title} (`)))
+                faults.push(`${path.relative(root, file)}: ${path.basename(dest)} has no heading "${title}"`);
+        }
+    }
+    assert.deepEqual(faults, []);
+});
+
+test('a captured block does not restate a legacy document', () => {
+    // 8-word shingles shared between a block's spec/consumer and any one legacy top-level document.
+    // Measured 2026-12-11: the largest overlap is 11 (block-discovery/spec.md against CLI.md); the threshold flags restatement, not shared terms.
+    const threshold = 20;
+    const shingles = (text) => {
+        const words = text.toLowerCase().match(/[a-z0-9]+/g) ?? [];
+        return new Set(words.slice(0, -7).map((_, i) => words.slice(i, i + 8).join(' ')));
+    };
+    const legacy = fs.readdirSync(path.join(root, 'docs'), { withFileTypes: true })
+        .filter((e) => e.isFile() && e.name.endsWith('.md'))
+        .map((e) => [e.name, shingles(read(path.join(root, 'docs', e.name)))]);
+    const faults = [];
+    const clean = path.join(root, 'docs', 'clean');
+    for (const entry of fs.readdirSync(clean, { withFileTypes: true }).filter((e) => e.isDirectory())) {
+        for (const name of ['spec.md', 'consumer.md']) {
+            const mine = shingles(read(path.join(clean, entry.name, name)));
+            for (const [doc, theirs] of legacy) {
+                const shared = [...mine].filter((s) => theirs.has(s)).length;
+                if (shared > threshold) faults.push(`${entry.name}/${name}: ${shared} 8-word runs shared with ${doc} (threshold ${threshold})`);
+            }
+        }
+    }
+    assert.deepEqual(faults, []);
+});
