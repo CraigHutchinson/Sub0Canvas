@@ -32,7 +32,7 @@ else:
 
 PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "sub0canvas"
-SERVER_VERSION = "0.5.1"
+SERVER_VERSION = "0.5.2"
 APP_URI = "ui://sub0canvas/viewer.html"
 APP_MIME = "text/html;profile=mcp-app"
 SERVER_INSTRUCTIONS = (
@@ -346,8 +346,16 @@ def handle_fold(args: dict[str, Any]) -> dict[str, Any]:
     if files and dir_arg:
         raise FoldToolError("Provide either files or dir, not both")
 
-    # Entrypoint launches call tools with {} — return a helpful default view.
+    # Entrypoint launches call tools with {} (or workspaceRoot only) — return a helpful default view.
+    # Reject non-empty calls with unknown/TitleCase keys (F12) instead of silently swallowing them.
     if not files and not dir_arg:
+        extra_keys = sorted(k for k in args.keys() if k not in ("workspaceRoot", "level", "budget"))
+        if extra_keys:
+            raise FoldToolError(
+                f"canvas_fold received unexpected parameter(s) {extra_keys} without lowercase 'files' or 'dir'. "
+                f'Example: {{"workspaceRoot":"{root}","files":["spec.md","code.py"],'
+                f'"open":["spec.md#Heading","code.py#fn"],"level":"context"}}'
+            )
         try:
             exe_str = str(find_executable())
         except FoldToolError as exc:
@@ -699,6 +707,7 @@ def handle_edit_section(args: dict[str, Any]) -> dict[str, Any]:
     file_arg = args.get("file")
     target = args.get("target")
     content = args.get("content")
+    lines_arg = args.get("lines")
     actor = str(args.get("actor") or "agent")
 
     if (not isinstance(file_arg, str) or not file_arg.strip()) and isinstance(target, str) and "#" in target:
@@ -715,8 +724,14 @@ def handle_edit_section(args: dict[str, Any]) -> dict[str, Any]:
             "target (symbol, function, class, or heading) is required for canvas_edit_section. Example: "
             f'{{"workspaceRoot":"{root}","file":"{file_arg}","target":"my_fn","actor":"w1","content":"def my_fn(): ..."}}'
         )
+    if content is not None and lines_arg is not None:
+        raise FoldToolError("Provide either content (string) or lines (array of lines), not both")
+    if lines_arg is not None:
+        if not isinstance(lines_arg, list) or not lines_arg or not all(isinstance(ln, str) for ln in lines_arg):
+            raise FoldToolError("lines must be a non-empty array of strings")
+        content = "\n".join(lines_arg)
     if not isinstance(content, str) or not content.strip():
-        raise FoldToolError("content must be a non-empty replacement string (full symbol/section body including signature)")
+        raise FoldToolError("content (or lines) must be non-empty replacement code (full symbol/section body including signature)")
     target = target.strip()
     keep_claim = bool(args.get("keepClaim", False))
 
@@ -948,10 +963,17 @@ TOOLS = [
                 },
                 "target": {"type": "string", "description": "Top-level function, Class.method, or section name to replace."},
                 "content": {"type": "string", "description": "Complete replacement text for the target section (including def/class signature)."},
+                "lines": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "minItems": 1,
+                    "description": "Alternative to 'content': array of source lines joined with newlines (avoids multiline escaping issues).",
+                },
                 "actor": {"type": "string", "description": "Agent identifier for attribution and claim ownership (e.g. 'worker-1')."},
                 "keepClaim": {"type": "boolean", "default": False, "description": "Keep actor's active claim after editing (default false releases it)."},
             },
-            "required": ["file", "target", "content"],
+            "required": ["file", "target"],
+            "anyOf": [{"required": ["content"]}, {"required": ["lines"]}],
             "additionalProperties": False,
         },
         "annotations": EDIT_ANNOTATIONS,

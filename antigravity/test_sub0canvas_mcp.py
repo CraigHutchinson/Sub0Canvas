@@ -56,7 +56,7 @@ class TestSub0CanvasMcp(unittest.TestCase):
         self.assertIn("result", init)
         self.assertIn("tools", init["result"]["capabilities"])
         self.assertIn("resources", init["result"]["capabilities"])
-        self.assertEqual(init["result"]["serverInfo"]["version"], "0.5.1")
+        self.assertEqual(init["result"]["serverInfo"]["version"], "0.5.2")
         self.assertIn("workspaceRoot", init["result"].get("instructions", ""))
 
     def tearDown(self) -> None:
@@ -479,6 +479,32 @@ class TestSub0CanvasMcp(unittest.TestCase):
             self.assertFalse(edited.get("isError"), edited)
             self.assertIn("return 42", code.read_text(encoding="utf-8"))
             self.assertIn("return 1", code.read_text(encoding="utf-8"))
+
+            # 6. TitleCase / unexpected fold keys fail fast instead of silent welcome (F12)
+            bad_case_fold = self.client.call(
+                "tools/call",
+                {"name": "canvas_fold", "arguments": {"workspaceRoot": str(root), "Files": ["spec.md"]}},
+            )["result"]
+            self.assertTrue(bad_case_fold.get("isError"), bad_case_fold)
+            self.assertIn("Files", bad_case_fold["content"][0]["text"])
+            self.assertIn('"files"', bad_case_fold["content"][0]["text"])
+
+            # 7. lines: string[] alternative in canvas_edit_section (F11)
+            edited_lines = self.client.call(
+                "tools/call",
+                {
+                    "name": "canvas_edit_section",
+                    "arguments": {
+                        "workspaceRoot": str(root),
+                        "file": "code.py",
+                        "target": "my_fn",
+                        "actor": "ergo-worker",
+                        "lines": ["def my_fn():", "    return 99"],
+                    },
+                },
+            )["result"]
+            self.assertFalse(edited_lines.get("isError"), edited_lines)
+            self.assertIn("return 99", code.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":
