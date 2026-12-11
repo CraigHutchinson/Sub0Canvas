@@ -34,7 +34,7 @@ else:
 
 PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "sub0canvas"
-SERVER_VERSION = "0.6.1"
+SERVER_VERSION = "0.6.2"
 APP_URI = "ui://sub0canvas/viewer.html"
 APP_MIME = "text/html;profile=mcp-app"
 SERVER_INSTRUCTIONS = (
@@ -398,6 +398,7 @@ def handle_fold(args: dict[str, Any]) -> dict[str, Any]:
     reveal = args.get("reveal")
     open_targets = args.get("open") or []
     actor = str(args.get("actor") or "").strip()
+    isolated = bool(args.get("isolated", False))
 
     if files and dir_arg:
         raise FoldToolError("Provide either files or dir, not both")
@@ -527,7 +528,12 @@ def handle_fold(args: dict[str, Any]) -> dict[str, Any]:
         cli_args.extend(["--file", extra])
     cli_args.extend(["--", resolved_files[0], level])
 
-    rendered = run_cli(exe, root, cli_args)
+    if isolated:
+        if not open_targets:
+            raise FoldToolError("isolated=true requires open=['file#target', ...] to select virtual sections")
+        rendered = _render_isolated_files(exe, root, root_defaulted, resolved_files, open_targets)
+    else:
+        rendered = run_cli(exe, root, cli_args)
     out_bytes = len(rendered.encode("utf-8"))
     approx_tok = out_bytes // 4
     targets_label = ", ".join(resolved_files)
@@ -966,6 +972,90 @@ def _find_cli_section_span(exe: Path, root: Path, portable: str, target: str) ->
     return min(expanded_nums), max(expanded_nums)
 
 
+def _render_isolated_files(
+    exe: Path,
+    root: Path,
+    root_defaulted: bool,
+    resolved_files: list[str],
+    open_targets: list[str],
+) -> str:
+    """Render ONLY opened sections with collapsed single-line stubs for unrelated sibling blocks."""
+    targets_by_file: dict[str, list[str]] = {f: [] for f in resolved_files}
+    for spec in open_targets:
+        if "#" in spec:
+            fpart, tpart = spec.split("#", 1)
+            p_file, _ = resolve_file(root, fpart.strip(), root_defaulted)
+            targets_by_file.setdefault(p_file, []).append(tpart.strip())
+        elif len(resolved_files) == 1:
+            targets_by_file[resolved_files[0]].append(spec.strip())
+        else:
+            raise FoldToolError(f"isolated open target {spec!r} must use 'file#target' format")
+
+    chunks: list[str] = []
+    multi = len(resolved_files) > 1
+    for portable in resolved_files:
+        p = root / portable
+        text = p.read_text(encoding="utf-8", errors="replace")
+        lines = text.splitlines()
+        n_lines = len(lines)
+        visible: set[int] = set()
+        tlist = targets_by_file.get(portable) or []
+        if not tlist and n_lines > 0:
+            chunks_inner = [f"1-{n_lines}| ... ({n_lines} lines folded)"]
+            if multi:
+                chunks.append(f"=== {portable} ===\n" + "\n".join(chunks_inner))
+            else:
+                chunks.append("\n".join(chunks_inner))
+            continue
+
+        if p.suffix == ".py":
+            matches, available = _python_symbol_index(text)
+            for tgt in tlist:
+                if tgt in matches:
+                    s, e = matches[tgt]
+                elif "." not in tgt:
+                    suf = [(k, v) for k, v in matches.items() if k.endswith(f".{tgt}")]
+                    if len(suf) != 1:
+                        raise FoldToolError(
+                            f"Symbol {tgt!r} not found in {portable}. Available: {', '.join(available) or '(none)'}"
+                        )
+                    tgt, (s, e) = suf[0]
+                else:
+                    raise FoldToolError(
+                        f"Symbol {tgt!r} not found in {portable}. Available: {', '.join(available) or '(none)'}"
+                    )
+                if "." in tgt:
+                    cls_name = tgt.split(".", 1)[0]
+                    if cls_name in matches:
+                        visible.add(matches[cls_name][0])
+                visible.update(range(s, e + 1))
+        else:
+            for tgt in tlist:
+                s, e = _find_cli_section_span(exe, root, portable, tgt)
+                visible.update(range(s, e + 1))
+
+        out_lines: list[str] = []
+        ln = 1
+        while ln <= n_lines:
+            if ln in visible:
+                out_lines.append(f"{ln:5d}| {lines[ln - 1]}")
+                ln += 1
+            else:
+                g_start = ln
+                while ln <= n_lines and ln not in visible:
+                    ln += 1
+                g_end = ln - 1
+                cnt = g_end - g_start + 1
+                if g_start == g_end:
+                    out_lines.append(f"{g_start}| ... (1 line folded)")
+                else:
+                    out_lines.append(f"{g_start}-{g_end}| ... ({cnt} lines folded)")
+        body = "\n".join(out_lines)
+        chunks.append(f"=== {portable} ===\n{body}" if multi else body)
+
+    return "\n".join(chunks) + ("\n" if chunks else "")
+
+
 def _extract_write_content(op: dict[str, Any], op_kind: str) -> str:
     content = op.get("content")
     lines_arg = op.get("lines")
@@ -1213,7 +1303,7 @@ def _apply_staged_writes(
 def handle_edit_section(args: dict[str, Any]) -> dict[str, Any]:
     root, root_defaulted = resolve_root_info(args.get("workspaceRoot"))
     actor = str(args.get("actor") or "agent").strip() or "agent"
-    return_fold = bool(args.get("returnFold", True))
+    return_fold = bool(args.get("returnFold", False))
     edits_arg = args.get("edits")
 
     if edits_arg is not None:
@@ -1340,8 +1430,20 @@ def _eval_canvas_script(
         open: list[str] | None = None,
         level: str = DEFAULT_LEVEL,
         budget: int = DEFAULT_BUDGET,
+        isolated: bool = False,
     ) -> str:
-        res = handle_fold({"workspaceRoot": str(root), "files": files, "dir": dir, "open": open or [], "level": level, "budget": budget, "actor": actor})
+        res = handle_fold(
+            {
+                "workspaceRoot": str(root),
+                "files": files,
+                "dir": dir,
+                "open": open or [],
+                "level": level,
+                "budget": budget,
+                "isolated": isolated,
+                "actor": actor,
+            }
+        )
         logs.append(res["content"][0]["text"].rstrip())
         return str(res["structuredContent"]["rendered"])
 
@@ -1798,6 +1900,11 @@ TOOLS = [
                     "type": "string",
                     "description": "Optional agent identifier; when paired with 'open', claims opened sections for concurrency visibility.",
                 },
+                "isolated": {
+                    "type": "boolean",
+                    "default": False,
+                    "description": "Collapse all non-opened sibling blocks into 1-line stubs so single-file views match standalone files.",
+                },
             },
             "additionalProperties": False,
         },
@@ -1901,7 +2008,7 @@ TOOLS = [
                 },
                 "actor": {"type": "string", "description": "Agent identifier for attribution and claim ownership (e.g. 'worker-1')."},
                 "keepClaim": {"type": "boolean", "default": False, "description": "Keep actor's active claim after editing (default false releases it)."},
-                "returnFold": {"type": "boolean", "default": True, "description": "Return re-folded file view after edit (set false for compact 1-line receipt)."},
+                "returnFold": {"type": "boolean", "default": False, "description": "Return re-folded file view after edit (default false keeps receipt compact)."},
                 "edits": {
                     "type": "array",
                     "items": {"type": "object"},
@@ -1967,6 +2074,7 @@ TOOLS = [
                             "content": {"type": "string"},
                             "lines": {"type": "array", "items": {"type": "string"}},
                             "keepClaim": {"type": "boolean"},
+                            "isolated": {"type": "boolean"},
                             "actor": {"type": "string"},
                         },
                         "required": ["op"],
@@ -2177,6 +2285,7 @@ _ARG_ALIASES = {
     "Limit": "limit",
     "Line": "line",
     "Script": "script",
+    "Isolated": "isolated",
 }
 
 

@@ -56,7 +56,7 @@ class TestSub0CanvasMcp(unittest.TestCase):
         self.assertIn("result", init)
         self.assertIn("tools", init["result"]["capabilities"])
         self.assertIn("resources", init["result"]["capabilities"])
-        self.assertEqual(init["result"]["serverInfo"]["version"], "0.6.1")
+        self.assertEqual(init["result"]["serverInfo"]["version"], "0.6.2")
         self.assertIn("workspaceRoot", init["result"].get("instructions", ""))
 
     def tearDown(self) -> None:
@@ -763,6 +763,98 @@ class TestSub0CanvasMcp(unittest.TestCase):
             ns2: dict[str, object] = {}
             exec(target.read_text(encoding="utf-8"), ns2)
             self.assertEqual((ns2["w1"](5), ns2["w2"](5)), (105, 25))  # type: ignore[operator]
+
+    def test_isolated_single_file_parity_and_compact_edit_default(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="s0c-iso-test-") as tmp:
+            root = Path(tmp)
+            standalone = root / "alone.py"
+            monolith = root / "bundle.py"
+            standalone.write_text(
+                "class Engine:\n"
+                "    def compute(self, x):\n"
+                "        return x * 2\n",
+                encoding="utf-8",
+            )
+            helpers = "\n".join(
+                f"def helper_{i}(v):\n    return v + {i}\n" for i in range(15)
+            )
+            monolith.write_text(
+                helpers
+                + "\nclass Engine:\n"
+                + "    def helper(self):\n"
+                + "        return 1\n\n"
+                + "    def compute(self, x):\n"
+                + "        return x * 2\n",
+                encoding="utf-8",
+            )
+
+            f_alone = self.client.call(
+                "tools/call",
+                {
+                    "name": "canvas_fold",
+                    "arguments": {
+                        "workspaceRoot": str(root),
+                        "files": ["alone.py"],
+                        "open": ["alone.py#Engine.compute"],
+                        "isolated": True,
+                        "actor": "iso-a",
+                    },
+                },
+            )["result"]
+            f_mono = self.client.call(
+                "tools/call",
+                {
+                    "name": "canvas_fold",
+                    "arguments": {
+                        "workspaceRoot": str(root),
+                        "files": ["bundle.py"],
+                        "open": ["bundle.py#Engine.compute"],
+                        "isolated": True,
+                        "actor": "iso-b",
+                    },
+                },
+            )["result"]
+            self.assertFalse(f_alone.get("isError"), f_alone)
+            self.assertFalse(f_mono.get("isError"), f_mono)
+            b_alone = f_alone["structuredContent"]["bytes"]
+            b_mono = f_mono["structuredContent"]["bytes"]
+            self.assertLess(abs(b_mono - b_alone), 120, f"bytes diverged: mono={b_mono}, alone={b_alone}")
+            self.assertIn("class Engine:", f_mono["structuredContent"]["rendered"])
+            self.assertIn("def compute(self, x):", f_mono["structuredContent"]["rendered"])
+            self.assertNotIn("helper_0", f_mono["structuredContent"]["rendered"])
+
+            # Default returnFold=False keeps edit receipt compact; explicit True returns folded view
+            ed_def = self.client.call(
+                "tools/call",
+                {
+                    "name": "canvas_edit_section",
+                    "arguments": {
+                        "workspaceRoot": str(root),
+                        "file": "bundle.py",
+                        "target": "Engine.compute",
+                        "actor": "iso-b",
+                        "lines": ["def compute(self, x):", "    return x * 3"],
+                    },
+                },
+            )["result"]
+            self.assertFalse(ed_def.get("isError"), ed_def)
+            self.assertEqual(ed_def["structuredContent"]["rendered"], "")
+
+            ed_full = self.client.call(
+                "tools/call",
+                {
+                    "name": "canvas_edit_section",
+                    "arguments": {
+                        "workspaceRoot": str(root),
+                        "file": "bundle.py",
+                        "target": "Engine.compute",
+                        "returnFold": True,
+                        "lines": ["def compute(self, x):", "    return x * 4"],
+                    },
+                },
+            )["result"]
+            self.assertFalse(ed_full.get("isError"), ed_full)
+            self.assertIn("helper_0", ed_full["structuredContent"]["rendered"])
 
 
 if __name__ == "__main__":
