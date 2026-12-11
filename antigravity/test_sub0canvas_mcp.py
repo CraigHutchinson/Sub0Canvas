@@ -1,0 +1,166 @@
+#!/usr/bin/env python3
+"""End-to-end integration test for the Sub0Canvas Antigravity MCP server & app."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+
+PLUGIN_DIR = Path(__file__).resolve().parent
+SERVER = PLUGIN_DIR / "bin" / "sub0canvas_mcp.py"
+CANVAS_REPO = PLUGIN_DIR.parent
+SQUAD_REPO = CANVAS_REPO.parent / "Sub0Squad"
+
+
+class McpClient:
+    def __init__(self) -> None:
+        self.proc = subprocess.Popen(
+            [sys.executable, str(SERVER)],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+        self._id = 0
+
+    def call(self, method: str, params: dict | None = None) -> dict:
+        self._id += 1
+        req = {"jsonrpc": "2.0", "id": self._id, "method": method}
+        if params is not None:
+            req["params"] = params
+        assert self.proc.stdin and self.proc.stdout
+        self.proc.stdin.write((json.dumps(req) + "\n").encode("utf-8"))
+        self.proc.stdin.flush()
+        line = self.proc.stdout.readline()
+        assert line, f"EOF from MCP server; stderr={self.proc.stderr.read().decode()}"
+        return json.loads(line.decode("utf-8"))
+
+    def close(self) -> None:
+        if self.proc.stdin:
+            self.proc.stdin.close()
+        self.proc.wait(timeout=5)
+        if self.proc.stdout:
+            self.proc.stdout.close()
+        if self.proc.stderr:
+            self.proc.stderr.close()
+
+
+class TestSub0CanvasMcp(unittest.TestCase):
+    def setUp(self) -> None:
+        self.client = McpClient()
+        init = self.client.call("initialize", {"protocolVersion": "2024-11-05"})
+        self.assertIn("result", init)
+        self.assertIn("tools", init["result"]["capabilities"])
+        self.assertIn("resources", init["result"]["capabilities"])
+
+    def tearDown(self) -> None:
+        self.client.close()
+
+    def test_tools_and_app_resource(self) -> None:
+        tools = self.client.call("tools/list")["result"]["tools"]
+        names = {t["name"] for t in tools}
+        self.assertEqual(names, {"sub0canvas_fold", "sub0canvas_zoom", "sub0canvas_info"})
+
+        fold_tool = next(t for t in tools if t["name"] == "sub0canvas_fold")
+        self.assertEqual(fold_tool["_meta"]["ui"]["resourceUri"], "ui://sub0canvas/viewer.html")
+        eps = fold_tool["_meta"]["com.google.antigravity/ui"]["entrypoints"]
+        self.assertEqual({e["type"] for e in eps}, {"aux_pane", "global"})
+
+        res = self.client.call("resources/read", {"uri": "ui://sub0canvas/viewer.html"})["result"]["contents"][0]
+        self.assertEqual(res["mimeType"], "text/html;profile=mcp-app")
+        self.assertIn("Sub0Canvas Fold Viewer", res["text"])
+        self.assertLess(len(res["text"].encode("utf-8")), 10 * 1024 * 1024)
+
+    def test_info_and_empty_entrypoint_launch(self) -> None:
+        info = self.client.call("tools/call", {"name": "sub0canvas_info", "arguments": {"workspaceRoot": str(CANVAS_REPO)}})
+        self.assertFalse(info["result"].get("isError"), info)
+        self.assertIn("sub0canvas fold", info["result"]["structuredContent"]["foldHelp"])
+
+        welcome = self.client.call("tools/call", {"name": "sub0canvas_fold", "arguments": {}})
+        self.assertFalse(welcome["result"].get("isError"), welcome)
+        self.assertEqual(welcome["result"]["structuredContent"]["mode"], "welcome")
+
+    def test_fold_and_zoom_markdown_and_cpp(self) -> None:
+        # 1. Fold C++ source at context level, then zoom into foldCommand
+        folded_cpp = self.client.call(
+            "tools/call",
+            {
+                "name": "sub0canvas_fold",
+                "arguments": {
+                    "workspaceRoot": str(CANVAS_REPO),
+                    "files": ["app/fold.cpp"],
+                    "level": "context",
+                    "budget": 8000,
+                },
+            },
+        )["result"]
+        self.assertFalse(folded_cpp.get("isError"), folded_cpp)
+        self.assertIn("foldCommand", folded_cpp["structuredContent"]["rendered"])
+        self.assertLess(folded_cpp["structuredContent"]["bytes"], folded_cpp["structuredContent"]["sourceBytes"])
+
+        zoomed_cpp = self.client.call(
+            "tools/call",
+            {
+                "name": "sub0canvas_zoom",
+                "arguments": {
+                    "workspaceRoot": str(CANVAS_REPO),
+                    "file": "app/fold.cpp",
+                    "target": "foldCommand",
+                },
+            },
+        )["result"]
+        self.assertFalse(zoomed_cpp.get("isError"), zoomed_cpp)
+        self.assertIn("--workspace-budget", zoomed_cpp["structuredContent"]["rendered"])
+
+        # 2. If Sub0Squad sibling exists, prove folded API doc token budget + heading zoom-in
+        cli_ref = SQUAD_REPO / "docs" / "tooling" / "cli-reference.md"
+        if cli_ref.is_file():
+            folded_doc = self.client.call(
+                "tools/call",
+                {
+                    "name": "sub0canvas_fold",
+                    "arguments": {
+                        "workspaceRoot": str(SQUAD_REPO),
+                        "files": ["docs/tooling/cli-reference.md"],
+                        "level": "context",
+                        "budget": 4000,
+                    },
+                },
+            )["result"]
+            self.assertFalse(folded_doc.get("isError"), folded_doc)
+            self.assertIn("Lifecycle and Daemon", folded_doc["structuredContent"]["rendered"])
+            self.assertIn("Workflows and Inbox", folded_doc["structuredContent"]["rendered"])
+            self.assertLess(
+                folded_doc["structuredContent"]["bytes"],
+                folded_doc["structuredContent"]["sourceBytes"],
+            )
+
+            zoomed = self.client.call(
+                "tools/call",
+                {
+                    "name": "sub0canvas_zoom",
+                    "arguments": {
+                        "workspaceRoot": str(SQUAD_REPO),
+                        "file": "docs/tooling/cli-reference.md",
+                        "target": "Engine Spec Format",
+                    },
+                },
+            )["result"]
+            self.assertFalse(zoomed.get("isError"), zoomed)
+            self.assertIn("EngineProfile::parse", zoomed["structuredContent"]["rendered"])
+
+    def test_security_negative_controls(self) -> None:
+        for bad_args in (
+            {"workspaceRoot": str(CANVAS_REPO), "files": ["../Sub0Squad/README.md"]},
+            {"workspaceRoot": str(CANVAS_REPO), "files": ["/etc/passwd"]},
+            {"workspaceRoot": str(CANVAS_REPO), "files": ["README.md"], "level": "invalid"},
+            {"workspaceRoot": str(CANVAS_REPO), "files": ["README.md"], "reveal": "50-10"},
+        ):
+            res = self.client.call("tools/call", {"name": "sub0canvas_fold", "arguments": bad_args})["result"]
+            self.assertTrue(res.get("isError"), f"Expected error for {bad_args}, got {res}")
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
