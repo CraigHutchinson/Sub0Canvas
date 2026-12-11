@@ -8,7 +8,8 @@ if(NOT REPO)
 endif()
 get_filename_component(REPO "${REPO}" ABSOLUTE)
 
-set(binaryAllowed "^docs/screenshots/[^/]+\\.(png|gif)$" "^fixtures/git/.+\\.z$")
+set(binaryAllowed "^docs/screenshots/[^/]+\\.(png|gif)$" "^fixtures/git/.+\\.z$"
+  "^(docs/branding|vscode-extension/images)/[^/]+\\.(png|webp)$")
 set(maxBytes 524288)
 
 find_program(GIT git)
