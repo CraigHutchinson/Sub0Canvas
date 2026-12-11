@@ -277,6 +277,8 @@ still-open items from #112 and #113 plus the six new discrepancies from pass 3 â
 
 ## Ordered list
 
+Numbers are stable citations (briefs cite items by number), so the list is not renumbered when an item leaves: there is no item 9, and item 17 is the consolidation heading whose changes follow as items 18 onward.
+
 1. **The Canvas backbone's viewer, the front door of the portal view** (owner, 2026-12-01). The shell, its providers and the server are built
    ([VIEWER.md](VIEWER.md), [QUERY.md](QUERY.md)). Left: the [front-door brief](sessions/canvas-front-door.md), windowing and K0 first, and
    [the server's list](#the-viewer-and-its-server-what-is-left). **Before a producer writes much data** (owner, 2026-12-02): capture every step and model call

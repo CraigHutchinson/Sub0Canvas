@@ -1,6 +1,6 @@
 # Scale: very large repositories and the work around them
 
-Status: partly built (2026-11-25); sections 6.0 to 6.3 hold the measurements. This is the one home for scale: the target profiles, the requirements they set,
+Status: partly built; sections 6.0 to 6.8 hold the measurements (latest passes 2026-12-09). This is the one home for scale: the target profiles, the requirements they set,
 the design that answers them, and the budgets. It consolidates what was in USE_CASES.md (U4), BACKBONE.md section 12 and the scale rows of
 REQUIREMENTS.md, which now point here.
 

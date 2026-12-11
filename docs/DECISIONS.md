@@ -1,6 +1,6 @@
 # Decisions
 
-Status: the record of what is decided and why (2026-11-25). Each row is a decision, its one-line reason, and the seam that keeps it revisable; options and their pros and cons appear only where an arm is still open (section 9). A decision
+Status: the record of what is decided and why (entries to 2026-12-09). Issue #5's Node-bridge check names section 7; that decision is in section 5 ("Native HTTP is the local default"), and section 7 is the Sub0 libraries. Each row is a decision, its one-line reason, and the seam that keeps it revisable; options and their pros and cons appear only where an arm is still open (section 9). A decision
 changes by a new row here with its date, never by an edit that hides the old one. The reasoning that produced them is in git history (tags v0.3.0 and v0.4.0 hold the documents as they were); the design each decision serves is in
 [BACKBONE.md](BACKBONE.md) (amendments A1-A22 in section 14.2, the register of open arms in 14.3), [SCALE.md](SCALE.md), [VIEWS.md](VIEWS.md) and [CHANGE_VIEWS.md](CHANGE_VIEWS.md).
 

@@ -1,5 +1,7 @@
 # Local Git source and outline delivery
 
+Status: built. The live outline over a named local Git repository, in JSON and native form; what is left is in [BACKLOG.md](BACKLOG.md) item 11.
+
 The loopback viewer can now request a live outline from a named local Git repository. Both formats use the same `GitSource` and
 `RevisionIndex`. The JSON arm uses the same block projection as query and snapshot. The binary arm uses the native protocol.
 

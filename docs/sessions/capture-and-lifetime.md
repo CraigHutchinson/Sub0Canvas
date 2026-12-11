@@ -1,6 +1,6 @@
 # Follow-up session: capture everything, and give it a lifetime
 
-Status: brief and design, 2026-12-02; built so far: CL1 (file log and store), CL2, and first slices of CL3 and CL5. Backlog: item 1, needed by F1.
+Backlog: item 1, needed by F1. What is built and what is left: [RESUME.md](../RESUME.md) and [BACKLOG.md](../BACKLOG.md); the as-built notes below are the design record.
 
 ## Goal
 As the backbone, the canvas can capture every step a consumer takes, including model requests and replies, and can later remove an area, a task or a project's

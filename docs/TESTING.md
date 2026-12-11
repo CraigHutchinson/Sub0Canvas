@@ -1,6 +1,6 @@
 # Testing: the proving ladder
 
-Status: in force (2026-11-25). L0, L1, L2 (the git fixture and the mirror), L3 at 10^5 lines, L4a and L4 run today.
+Status: in force. L0, L1, L2 (the git fixture and the mirror), L3 at 10^5 lines, L4a and L4 run today; folding tests run over the sandbox ("The folding sandbox" below).
 
 Every change climbs the ladder as far as its kind requires (the table at the end), **in this repository first**, before it is integrated into
 Sub0Squad ([INTEGRATION.md](INTEGRATION.md)). A rung that is skipped is said so in the commit or pull request, never skipped silently.

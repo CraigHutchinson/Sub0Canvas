@@ -144,7 +144,7 @@ assistant's local memory, a chat, a session card). When the owner gives a new st
 
 * **Git is the record of work done** (owner, 2026-12-02). Status pages, the backlog and briefs hold what is current and open: when work lands, remove its entry and add no log of what was built.
 * **Keep a clean ship** (owner, 2026-12-02: "we are forward looking and shall keep a clean ship so we shall be willing to cleanup and remove tech debt as we come to
-  improved architecture with a coherant backbone approach"). A slice that brings a better mechanism removes what it replaces, here and in the consumer, or names the
+  improved architecture with a coherant [sic] backbone approach"). A slice that brings a better mechanism removes what it replaces, here and in the consumer, or names the
   slice that will; no compatibility path is kept just in case. A single file and many files are viewed through very similar views.
 * **Move toward the final state** (owner, 2026-12-07: "we always move towards the final forward-looking state and minimise legacy upkeep where a logical
   consolidation and improvement work takes precedence"). When a fix or feature could patch a mechanism that is already slated for replacement, do the
@@ -184,8 +184,8 @@ assistant's local memory, a chat, a session card). When the owner gives a new st
 * **Keep terminal and agent actions direct** (owner, 2026-12-04). A local operation that takes ordinary arguments should be usable as a short command with readable text output.
   JSON is an interchange form for Web and programmatic clients. All forms map to the same typed operation in the backbone. See [DECISIONS.md](docs/DECISIONS.md#13-terminal-commands-and-interchange).
 * **Ask before downloads, installs or credentials.** **Tree-sitter grammar downloads are approved** (owner, 2026-12-03: "All listed grammars", then of
-  HTML, JSON, YAML, XML and CSS: "Add them and extend the list as we should fully utilise what tree-splitter can provide our project (licenses permitting if
-  the grammers may have independnet licenses)"): fetch through CMake CPM, pin to a release and build. **Each grammar has its own licence:** check it before
+  HTML, JSON, YAML, XML and CSS: "Add them and extend the list as we should fully utilise what tree-splitter [sic: tree-sitter] can provide our project (licenses permitting if
+  the grammers [sic] may have independnet [sic] licenses)"): fetch through CMake CPM, pin to a release and build. **Each grammar has its own licence:** check it before
   use and ship its notice; ask the owner when it is not permissive, is unclear, or the grammar needs more than C or C++ sources to build.
 * **Do not stop at an open question** (2026-11-30): take the best-judgment choice, record it as provisional in [DECISIONS.md](docs/DECISIONS.md) section 9 with each
   arm's pros and cons and the real data or use case that would settle it, and reassess it when that exists; where one must be settled to go on, measure the arms

@@ -1,5 +1,7 @@
 # Sub0Canvas agent summary
 
+Status: living summary. Where the work stands is [RESUME.md](RESUME.md); this page is the compact API map.
+
 Sub0Canvas is a pure C++23 library and a static viewer for revisioned, layered documents. A consumer supplies files and evidence, drives work, and publishes the resulting document. It owns execution, I/O, model calls, tool permissions, and restart policy. Start with the [repository guide](https://github.com/CraigHutchinson/Sub0Canvas), then [Canvas transactions](https://github.com/CraigHutchinson/Sub0Canvas/blob/main/docs/CANVAS.md) and the [layered document format](https://github.com/CraigHutchinson/Sub0Canvas/blob/main/docs/LAYERED_DOCUMENT.md).
 
 ## Build and consume

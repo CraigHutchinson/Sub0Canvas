@@ -1,5 +1,7 @@
 # Native block-table protocol
 
+Status: built (the `sub0canvas_protocol` target and the S0BLOCK1 table); the WebAssembly viewer below is a proving ground, opt-in.
+
 The native path projects one scoped, immutable Canvas replay for a local C++ consumer. The current Web viewer loads [JSON bundles](BACKBONE.md#git-replay-and-frontends). Tools can still read the portable S0BLOCK1 table. In-process clients that already hold a replay may use its typed blocks directly.
 
 ## Frame and records

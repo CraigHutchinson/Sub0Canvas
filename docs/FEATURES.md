@@ -1,6 +1,6 @@
 # Features: what Sub0Canvas does, and what it is going to do
 
-Status: living (2026-12-03). Change it in the same commit as a feature that lands or is newly required. The detail is in [REQUIREMENTS.md](REQUIREMENTS.md)
+Status: living. Change it in the same commit as a feature that lands or is newly required. The detail is in [REQUIREMENTS.md](REQUIREMENTS.md)
 (what is promised and which test checks it), [USE_CASES.md](USE_CASES.md) (who it is for), [RESUME.md](RESUME.md) (where the work stands) and
 [BACKLOG.md](BACKLOG.md) (the order of what is left).
 
