@@ -129,56 +129,21 @@ The page uses classic scripts, not ES modules, so it runs when opened straight f
 ### Interactive folding lab
 
 A lab for the folding model and saved views, not a product page. The Canvas viewer folds a repository's files the same way (`index.html?repo=`): choose a level
-above the code, give one scope another level, open a folded row, then undo or fold back. A Markdown file has a **Rendered** button: a click on a paragraph,
-list or table there selects its section. Links to web and mail addresses open; other links and pictures are shown as text.
+above the code, give one scope another level, open a folded row, then undo or fold back.
 
-Build the CLI, run `npm run serve`, and open the [folding lab](http://127.0.0.1:8765/fold-lab.html).
-It opens a small route-planning project with Python, CMake and Markdown files. Choose a folder and file on the left, change
-the file summary, or apply a detail level to a named target or line range. In the canvas, use a line gutter to select its
-range. Select a named scope and choose its **Summary level**. **Apply level to** selects the scope itself, its direct children, or its entire subtree.
-Drag a sidebar level chip horizontally to preview a level and vertically to preview its application scope. A collapsed parent can keep its children's levels until you open the parent again.
-Use **Reveal range** for a positional source range and **Undo scope change** to restore earlier choices.
-**Raw command** shows a terminal replay from the checkout root and its JSON equivalent, without superseded actions. Open **Command** on an applied action
-to replay that action by itself. For an active saved view, both show requests for the current projection session. **Raw canvas text** uses range prefixes such as `8-9| __init__`;
-choose which source lines are numbered. **Copy canvas** copies the selected text format.
-The canvas compacts adjacent blank lines into the surrounding rows and preserves their source coordinates and copied text.
-Adjacent body folds share their single-line function or method signature. **File structure** shows the same hierarchy the
-fold planner uses. **Auto-expand bodies up to (lines)** defaults to zero.
-The view budget limits rendered content. A requested unfold takes priority over background detail, and recent requests take precedence when space runs out. The planner keeps at least a one-line summary per visible range. The lab reads its tracked sample files.
+Build the CLI, run `npm run serve`, and open the [folding lab](http://127.0.0.1:8765/fold-lab.html). It opens a small route-planning project with Python, CMake
+and Markdown files. The controls, API choices and scenarios come from [the capability manifest](fixtures/fold-lab/capabilities.json); **Run checks** exercises
+the scenarios it declares, and when both API modes are configured it also compares their rows and rendered text. Both modes call the same C++ folding utility
+through `sub0canvas fold --request` or `sub0canvas.fold_json(request_json)`.
 
-**Run checks** exercises the scenarios declared in [the capability manifest](fixtures/fold-lab/capabilities.json). When
-both API modes are configured, it also compares their rows and rendered text. The controls, API choices, and scenarios
-come from that manifest. Both modes call the same C++ folding utility through `sub0canvas fold --request` or
-`sub0canvas.fold_json(request_json)`. The utility takes JSON containing `path` (language detection), `text` (inline source),
-`level`, optional `budget` (bytes), and optional ordered `requests`. Each request supplies a `target` and a `kind`.
-Use `{"target":"src/routes.py#Route/*","fold":"names"}` to set an exact level or `{"reveal":"8-9"}` to reveal a positional range. Add `autoExpandBodyLines` only for a positive limit.
-The result carries `path`, `rendered`, and structured `rows` with source line numbers or fold ranges. See the
-[folding request contract](docs/FOLDING.md#44-requests) for the text options and existing client commands.
+The contracts live with their owners, not here: the folding request and its text options in the
+[folding request contract](docs/FOLDING.md#44-requests), the terminal forms (`sub0canvas fold FILE|DIR`, levels, `--fold`, `--reveal`, budgets) in
+[docs/CLI.md](docs/CLI.md), and saved views — composition, replay, the catalog — in the
+[saved-view contract](docs/VIEWS.md#9-saved-definitions-composition-and-catalog-review). The CLI evaluator for a saved view is `sub0canvas view < request.json`;
+the SDK equivalent is `sub0canvas.evaluate_view_json(request_json)`.
 
-From a checkout, a terminal or shell agent can read a file and choose its level directly:
-
-```sh
-sub0canvas fold src/routes.py context
-sub0canvas fold src/routes.py context --fold 'src/routes.py#Route/*' names --reveal 8-9
-sub0canvas fold src/routes.py full --file tests/test_routes.py --workspace-budget 512 --reveal 'src/routes.py#12-15'
-sub0canvas fold . names --fold src/ declarations                  # the project, one folder opened further
-sub0canvas fold src declarations --rev HEAD~1                     # a folder as a commit holds it
-```
-
-A folder or `.` folds the tree (git's, else the directory's) and prints repository paths, which `--fold` takes back: `DIR/`, `DIR/**`, `PATH`,
-`PATH#NAME`. `context` is the signatures/headings level. Quote wildcard targets in the shell. Run `sub0canvas fold --help` for text and budget options.
-
-For an out-of-tree build, set `SUB0CANVAS_EXE` to the built CLI. To enable the Python SDK mode, set
-`SUB0CANVAS_SDK_PYTHON` to the Python interpreter used for the SDK build and `SUB0CANVAS_SDK_PATH` to the build's
-`python` directory before running the server.
-
-Open **Saved views** in the lab, filter by tag, and append **Maths & Geometry** as a reference or an independent copy.
-The current file and the appended files appear in one budgeted canvas. Select a file heading to work on its folds.
-Publish an example view or geometry-index update in a second tab to test how a reference follows changes. Choose **Preview update** and **Accept update**, or enable automatic follow
-for the selected resource. **Copy bookmark** captures exact accepted revisions. The CLI evaluator is
-`sub0canvas view < request.json` and the SDK equivalent is `sub0canvas.evaluate_view_json(request_json)`.
-See the [saved-view contract](docs/VIEWS.md#9-saved-definitions-composition-and-catalog-review) for composition and replay.
-
+For an out-of-tree build, set `SUB0CANVAS_EXE` to the built CLI. To enable the Python SDK mode, set `SUB0CANVAS_SDK_PYTHON` to the Python interpreter used for
+the SDK build and `SUB0CANVAS_SDK_PATH` to the build's `python` directory before running the server.
 
 ## Viewing a local Git repository
 
@@ -324,6 +289,8 @@ The canvas tooling that writes `layered-doc-1` lives here too, as a C++23 librar
 | `sub0canvas/canvas.hpp` | The revisioned canvas: files at revisions, transactions (LINES, AFTER, SYMBOL), conflict detection, the revision log, and the reply parser. |
 | `sub0canvas/doc_layers.hpp` | Stable block ids (`BlockIndex`: reconciliation through edits, rewrites, renames, splits, merges and moves), layers and items with 1-N anchors, the issues layer, summaries, the first issues inline (`layerInline`) and READ ISSUE detail, and the `layered-doc-1` writer. |
 
+All 46 public headers, grouped by what they are for: [docs/HEADERS.md](docs/HEADERS.md).
+
 Before those commands will run, you need:
 
 | Need | Version / notes |
@@ -368,7 +335,11 @@ What it does and will do: [docs/FEATURES.md](docs/FEATURES.md). Start with [AGEN
 
 Every document, with what it holds, is listed once: in [AGENTS.md](AGENTS.md), "What this is".
 
+Which document answers which question: [docs/README.md](docs/README.md).
+
 The command line is documented once, in [docs/CLI.md](docs/CLI.md).
+
+What changed, by version: [CHANGELOG.md](CHANGELOG.md).
 
 ## Licence
 

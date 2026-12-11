@@ -15,4 +15,6 @@ States what is not supported, and what to use instead.
 **plan.md**: open work only, ordered, each with the test to be seen failing first and the dependency. Nothing done stays here.
 
 **provenance.md**: (1) sources covered, with the sections used; (2) conflicts between sources and the code, and which way each was settled; (3) gaps no source covers;
-(4) the removal ledger: each old text that may go once the block is accepted, and what replaces it (a link, or nothing).
+(4) the removal ledger, quantitative: one row per old text that may go once the block is accepted — `| old text still standing | lines | remove when | replaced by | log home |`.
+`lines` is the old text's line count when ledgered; `log home` names where a decision-log or status copy of the topic lives after step 14 (WORKFLOW.md step 7e), or `-`.
+A row not carried out within the next two captures after acceptance becomes a BACKLOG item (WORKFLOW.md step 14).
