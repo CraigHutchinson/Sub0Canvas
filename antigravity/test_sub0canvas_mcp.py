@@ -67,6 +67,10 @@ class TestSub0CanvasMcp(unittest.TestCase):
         self.assertEqual(fold_tool["_meta"]["ui"]["resourceUri"], "ui://sub0canvas/viewer.html")
         eps = fold_tool["_meta"]["com.google.antigravity/ui"]["entrypoints"]
         self.assertEqual({e["type"] for e in eps}, {"aux_pane", "global"})
+        for tool in tools:
+            ann = tool.get("annotations") or {}
+            self.assertIs(ann.get("readOnlyHint"), True, f"{tool['name']} missing readOnlyHint")
+            self.assertIs(ann.get("destructiveHint"), False, f"{tool['name']} missing destructiveHint=False")
 
         res = self.client.call("resources/read", {"uri": "ui://sub0canvas/viewer.html"})["result"]["contents"][0]
         self.assertEqual(res["mimeType"], "text/html;profile=mcp-app")

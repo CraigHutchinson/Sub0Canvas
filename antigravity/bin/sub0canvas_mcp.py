@@ -388,6 +388,13 @@ def handle_info(args: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+READ_ONLY_ANNOTATIONS = {
+    "readOnlyHint": True,
+    "destructiveHint": False,
+    "idempotentHint": True,
+    "openWorldHint": False,
+}
+
 TOOLS = [
     {
         "name": "canvas_fold",
@@ -441,6 +448,7 @@ TOOLS = [
             },
             "additionalProperties": False,
         },
+        "annotations": READ_ONLY_ANNOTATIONS,
         "_meta": {
             "ui": {"resourceUri": APP_URI},
             "com.google.antigravity/ui": {
@@ -485,6 +493,7 @@ TOOLS = [
             "required": ["file"],
             "additionalProperties": False,
         },
+        "annotations": READ_ONLY_ANNOTATIONS,
         "_meta": {"ui": {"resourceUri": APP_URI}},
     },
     {
@@ -498,6 +507,7 @@ TOOLS = [
             },
             "additionalProperties": False,
         },
+        "annotations": READ_ONLY_ANNOTATIONS,
     },
 ]
 
