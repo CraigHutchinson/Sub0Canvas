@@ -1,6 +1,6 @@
 # The query protocol: `query-1`
 
-Status: **built** (2026-11-24, slice V1a-q): `lib/include/sub0canvas/query.hpp`, `lib/src/query.cpp`, `lib/tests/test_query.cpp`, `bench/bench_query.cpp`. This is the one
+Status: **built**. First slice 2026-11-24 (V1a-q): `lib/include/sub0canvas/query.hpp`, `lib/src/query.cpp`, `lib/tests/test_query.cpp`, `bench/bench_query.cpp`. Later sections add the live scoped event provider, saved transcripts and offline archive replay (section 2) and the git-backed source with the server and its sessions (section 10). This is the one
 home of the request and response schema. Design: [AUTHORING.md](AUTHORING.md) section 3.1 (live views), decision D7 (protocol first, independent of transport) and D11
 (one projection definition) of [DECISIONS.md](DECISIONS.md) section 5; requirements R-AUTH-1, R-AUTH-13, R-AUTH-14,
 R-AUTH-16, R-AUTH-17 ([REQUIREMENTS.md](REQUIREMENTS.md)).

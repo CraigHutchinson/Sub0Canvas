@@ -1,6 +1,6 @@
 # Adapters out of the box: git, forge and tracker without a side pipeline
 
-Design only. Backlog: item 16 (the scale extraction) and the adoption goal in [DIRECTION.md](DIRECTION.md). Builds on [BACKBONE.md](BACKBONE.md) section 5
+Status: design only. Backlog: item 16 (the scale extraction) and the adoption goal in [DIRECTION.md](DIRECTION.md). Builds on [BACKBONE.md](BACKBONE.md) section 5
 (`DocumentSource`, `ItemSource`, rules 1-5), [CHANGE_VIEWS.md](CHANGE_VIEWS.md) section 5 and [sessions/scale-extraction.md](sessions/scale-extraction.md).
 
 ## Question
