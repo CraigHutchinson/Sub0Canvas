@@ -378,3 +378,5 @@ Not done, and each its own change.
   process runner, so that its pin can be a tag again ([DECISIONS.md](DECISIONS.md) section 9).
 * **Needs the owner:** the decisions in the [findings table](#open-review-findings) (graph pixel bound, item identity name, `detailFormat`, the
   no-lost-commit rule) and the two-clone review round ([package 08](sessions/agent-review/README.md)).
+22. **Parked (owner, 2026-12-11): publish the VS Code extension alpha to Open VSX.** The extension ([vscode-extension/](../vscode-extension/)) packages and installs locally and its icon and banner are in; the publish waits on the
+    `craighutchinson` namespace claim, tracked in [EclipseFdn/open-vsx.org#17109](https://github.com/EclipseFdn/open-vsx.org/issues/17109). Resume with [PUBLISH_OPENVSX.md](../vscode-extension/PUBLISH_OPENVSX.md) once the namespace is granted.

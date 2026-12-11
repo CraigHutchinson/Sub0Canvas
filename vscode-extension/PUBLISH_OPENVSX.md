@@ -2,6 +2,8 @@
 
 Target registry: https://open-vsx.org/publish
 
+**Status: parked (2026-12-11).** The `craighutchinson` namespace claim is in progress: [EclipseFdn/open-vsx.org#17109](https://github.com/EclipseFdn/open-vsx.org/issues/17109). Publish once it is granted.
+
 ## Prerequisites (Owner / Credentials — Never Stored in Repo)
 
 1. Sign in to https://open-vsx.org/ and claim publisher namespace **`craighutchinson`** (matching `publisher` in `package.json`).
