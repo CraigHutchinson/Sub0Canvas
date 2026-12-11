@@ -56,7 +56,7 @@ class TestSub0CanvasMcp(unittest.TestCase):
         self.assertIn("result", init)
         self.assertIn("tools", init["result"]["capabilities"])
         self.assertIn("resources", init["result"]["capabilities"])
-        self.assertEqual(init["result"]["serverInfo"]["version"], "0.6.0")
+        self.assertEqual(init["result"]["serverInfo"]["version"], "0.6.1")
         self.assertIn("workspaceRoot", init["result"].get("instructions", ""))
 
     def tearDown(self) -> None:
@@ -679,6 +679,90 @@ class TestSub0CanvasMcp(unittest.TestCase):
             ns3: dict[str, object] = {}
             exec(mod.read_text(encoding="utf-8"), ns3)
             self.assertEqual((ns3["alpha"](0, 0), ns3["beta"](0, 0)), (101, 202))  # type: ignore[operator]
+
+    def test_canvas_script_ast_sandbox_and_f11_recovery(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="s0c-script-test-") as tmp:
+            root = Path(tmp)
+            target = root / "workers.py"
+            target.write_text(
+                "def w1(x):\n    return TODO_1\n\n"
+                "def w2(x):\n    return TODO_2\n",
+                encoding="utf-8",
+            )
+
+            # 1. Restricted script loops over grep hits and edits both atomically in 1 call
+            res = self.client.call(
+                "tools/call",
+                {
+                    "name": "canvas_batch",
+                    "arguments": {
+                        "workspaceRoot": str(root),
+                        "actor": "script-agent",
+                        "script": (
+                            "hits = grep('TODO_', files=['workers.py'])\n"
+                            "for idx, h in enumerate(hits, 1):\n"
+                            "    sym = h['symbol']\n"
+                            "    edit('workers.py', sym, lines=[f'def {sym}(x):', f'    return x + {idx * 10}'])\n"
+                            "print('staged', len(hits))"
+                        ),
+                    },
+                },
+            )["result"]
+            self.assertFalse(res.get("isError"), res)
+            self.assertEqual(res["structuredContent"]["writesApplied"], 2)
+            self.assertIn("staged 2", res["content"][0]["text"])
+            ns: dict[str, object] = {}
+            exec(target.read_text(encoding="utf-8"), ns)
+            self.assertEqual((ns["w1"](5), ns["w2"](5)), (15, 25))  # type: ignore[operator]
+
+            # 2. Security controls block imports, dunders, open(), and runaway loops without modifying files
+            snap = target.read_text(encoding="utf-8")
+            for bad_script in (
+                "import os\nos.system('id')",
+                "x = ''.__class__.__mro__",
+                "open('/etc/passwd')",
+                "for i in range(100):\n    print(i)",
+            ):
+                bad_res = self.client.call(
+                    "tools/call",
+                    {"name": "canvas_batch", "arguments": {"workspaceRoot": str(root), "script": bad_script}},
+                )["result"]
+                self.assertTrue(bad_res.get("isError"), f"expected rejection for {bad_script!r}")
+            self.assertEqual(target.read_text(encoding="utf-8"), snap)
+
+            # 3. F11 double-escaped quote recovery heals \\\"\\\"\\\" while real syntax errors still roll back
+            f11 = self.client.call(
+                "tools/call",
+                {
+                    "name": "canvas_edit_section",
+                    "arguments": {
+                        "workspaceRoot": str(root),
+                        "file": "workers.py",
+                        "target": "w1",
+                        "actor": "f11-agent",
+                        "returnFold": False,
+                        "content": 'def w1(x):\n    \\"\\"\\"Healed doc.\\"\\"\\"\n    return x + 100\n',
+                    },
+                },
+            )["result"]
+            self.assertFalse(f11.get("isError"), f11)
+            real_err = self.client.call(
+                "tools/call",
+                {
+                    "name": "canvas_edit_section",
+                    "arguments": {
+                        "workspaceRoot": str(root),
+                        "file": "workers.py",
+                        "target": "w2",
+                        "actor": "f11-agent",
+                        "content": 'def w2(x:\n    \\"\\"\\"Broken.\\"\\"\\"\n    return x\n',
+                    },
+                },
+            )["result"]
+            self.assertTrue(real_err.get("isError"))
+            ns2: dict[str, object] = {}
+            exec(target.read_text(encoding="utf-8"), ns2)
+            self.assertEqual((ns2["w1"](5), ns2["w2"](5)), (105, 25))  # type: ignore[operator]
 
 
 if __name__ == "__main__":

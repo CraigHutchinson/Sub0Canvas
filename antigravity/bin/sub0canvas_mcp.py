@@ -34,7 +34,7 @@ else:
 
 PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "sub0canvas"
-SERVER_VERSION = "0.6.0"
+SERVER_VERSION = "0.6.1"
 APP_URI = "ui://sub0canvas/viewer.html"
 APP_MIME = "text/html;profile=mcp-app"
 SERVER_INSTRUCTIONS = (
@@ -1086,18 +1086,17 @@ def _apply_staged_writes(
         staged: dict[str, str] = {
             p: (root / p).read_text(encoding="utf-8") for p in sorted(files_needed)
         }
+        orig_staged = dict(staged)
         modified_bufs: set[str] = set()
+        per_file_steps: dict[str, list[dict[str, Any]]] = {}
 
-        for step in normalized:
-            portable = step["portable"]
-            target_path = root / portable
-            cur_text = staged[portable]
-            lines = cur_text.splitlines()
-            rep_lines = step["content"].rstrip("\n").splitlines()
-
+        def _apply_one(text: str, step: dict[str, Any], mod_flag: bool, fix_f11: bool = False) -> tuple[str, str, int, int]:
+            lines = text.splitlines()
+            rep_src = step["content"].replace('\\"', '"') if fix_f11 else step["content"]
+            rep_lines = rep_src.rstrip("\n").splitlines()
             if step["op"] == "edit":
                 start, end = _resolve_span_in_text(
-                    exe, root, portable, target_path, cur_text, step["target"], portable in modified_bufs
+                    exe, root, step["portable"], root / step["portable"], text, step["target"], mod_flag
                 )
                 orig_first = lines[start - 1]
                 base_indent = orig_first[: len(orig_first) - len(orig_first.lstrip(" \t"))]
@@ -1120,30 +1119,37 @@ def _apply_staged_writes(
                     span_label = f"{anchor_line}-{anchor_line}"
                 else:
                     start, end = _resolve_span_in_text(
-                        exe, root, portable, target_path, cur_text, step["target"], portable in modified_bufs
+                        exe, root, step["portable"], root / step["portable"], text, step["target"], mod_flag
                     )
                     if pos == "before":
                         new_lines = lines[: start - 1] + rep_lines + lines[start - 1 :]
                         span_label = f"{start}-{start}"
                         anchor_line = start
-                    else:  # after
+                    else:
                         new_lines = lines[:end] + rep_lines + lines[end:]
                         anchor_line = end + 1
                         span_label = f"{anchor_line}-{anchor_line}"
+            trailing = "\n" if (new_lines and (step["ensureNewline"] or text.endswith("\n"))) else ""
+            return "\n".join(new_lines) + trailing, span_label, anchor_line, len(rep_lines)
 
-            trailing = "\n" if (new_lines and (step["ensureNewline"] or cur_text.endswith("\n"))) else ""
-            staged[portable] = "\n".join(new_lines) + trailing
+        for step in normalized:
+            portable = step["portable"]
+            next_text, span_label, anchor_line, rep_count = _apply_one(
+                staged[portable], step, portable in modified_bufs, fix_f11=False
+            )
+            staged[portable] = next_text
             modified_bufs.add(portable)
+            per_file_steps.setdefault(portable, []).append(step)
             receipts.append(
                 {
                     "op": step["op"],
                     "file": portable,
-                    "target": step["target"] or pos,
+                    "target": step["target"] or step["position"],
                     "actor": step["actor"],
                     "keepClaim": step["keepClaim"],
                     "replacedLines": span_label,
                     "anchorLine": anchor_line,
-                    "newLineCount": len(rep_lines),
+                    "newLineCount": rep_count,
                 }
             )
 
@@ -1155,11 +1161,25 @@ def _apply_staged_writes(
                 try:
                     ast.parse(new_text)
                 except SyntaxError as exc:
-                    rel_steps = [r["target"] for r in receipts if r["file"] == portable]
-                    raise FoldToolError(
-                        f"SyntaxError in replacement for {portable}#{','.join(rel_steps)} "
-                        f"(line {exc.lineno}): {exc.msg}; file unchanged"
-                    ) from exc
+                    repaired_ok = False
+                    steps_for_file = per_file_steps.get(portable, [])
+                    if any('\\"' in s["content"] for s in steps_for_file):
+                        cand_text = orig_staged[portable]
+                        for idx_s, s in enumerate(steps_for_file):
+                            cand_text, _, _, _ = _apply_one(cand_text, s, idx_s > 0, fix_f11=True)
+                        try:
+                            ast.parse(cand_text)
+                            staged[portable] = cand_text
+                            new_text = cand_text
+                            repaired_ok = True
+                        except SyntaxError:
+                            repaired_ok = False
+                    if not repaired_ok:
+                        rel_steps = [r["target"] for r in receipts if r["file"] == portable]
+                        raise FoldToolError(
+                            f"SyntaxError in replacement for {portable}#{','.join(rel_steps)} "
+                            f"(line {exc.lineno}): {exc.msg}; file unchanged"
+                        ) from exc
             digests[portable] = hashlib.sha256(new_text.encode("utf-8")).hexdigest()[:12]
 
         # Commit staged buffers to disk atomically per file
@@ -1262,15 +1282,351 @@ def handle_edit_section(args: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+MAX_SCRIPT_STEPS = 250
+MAX_LOOP_ITERS = 64
+SAFE_METHODS = {
+    "str": {"strip", "lstrip", "rstrip", "lower", "upper", "replace", "split", "splitlines", "join", "startswith", "endswith", "find"},
+    "list": {"append", "extend"},
+    "dict": {"get", "keys", "values", "items"},
+}
+
+
+def _eval_canvas_script(
+    root: Path,
+    root_defaulted: bool,
+    actor: str,
+    script: str,
+    return_fold: bool,
+) -> dict[str, Any]:
+    """Evaluate a strictly whitelisted Python-AST expression script over Canvas ops."""
+    if not isinstance(script, str) or not script.strip():
+        raise FoldToolError("script must be a non-empty Python-subset string")
+    if len(script) > 16384:
+        raise FoldToolError("script exceeds 16 KiB limit")
+    try:
+        tree = ast.parse(script, mode="exec")
+    except SyntaxError as exc:
+        raise FoldToolError(f"SyntaxError in script (line {exc.lineno}): {exc.msg}") from exc
+
+    staged_writes: list[dict[str, Any]] = []
+    logs: list[str] = []
+    steps = 0
+
+    def _tick() -> None:
+        nonlocal steps
+        steps += 1
+        if steps > MAX_SCRIPT_STEPS:
+            raise FoldToolError(f"canvas_batch script exceeded {MAX_SCRIPT_STEPS} AST steps")
+
+    def _fn_ls(dir: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
+        res = _ls_workspace(root, subdir=dir, limit=limit, defaulted=root_defaulted)
+        logs.append(f"[ls {res['total']} files]\n{res['rendered']}")
+        return list(res["entries"])
+
+    def _fn_grep(
+        pattern: str,
+        files: list[str] | None = None,
+        dir: str | None = None,
+        regex: bool = False,
+        maxMatches: int = 30,
+    ) -> list[dict[str, Any]]:
+        res = _grep_workspace(root, pattern, files=files, subdir=dir, regex=regex, max_matches=maxMatches, defaulted=root_defaulted)
+        logs.append(f"[grep {res['count']} hits]\n{res['rendered']}")
+        return list(res["matches"])
+
+    def _fn_fold(
+        files: list[str] | None = None,
+        dir: str | None = None,
+        open: list[str] | None = None,
+        level: str = DEFAULT_LEVEL,
+        budget: int = DEFAULT_BUDGET,
+    ) -> str:
+        res = handle_fold({"workspaceRoot": str(root), "files": files, "dir": dir, "open": open or [], "level": level, "budget": budget, "actor": actor})
+        logs.append(res["content"][0]["text"].rstrip())
+        return str(res["structuredContent"]["rendered"])
+
+    def _fn_zoom(file: str, target: str | None = None, reveal: str | None = None, level: str = DEFAULT_LEVEL) -> str:
+        res = handle_zoom({"workspaceRoot": str(root), "file": file, "target": target, "reveal": reveal, "level": level, "actor": actor})
+        logs.append(res["content"][0]["text"].rstrip())
+        return str(res["structuredContent"]["rendered"])
+
+    def _fn_read_near(file: str | None = None, line: int | None = None, beforeLines: int = 10, afterLines: int = 10) -> str:
+        res = _read_near(root, actor, file_arg=file, line=line, before_lines=beforeLines, after_lines=afterLines, defaulted=root_defaulted)
+        logs.append(res["rendered"])
+        return str(res["rendered"])
+
+    def _fn_edit(
+        file: str,
+        target: str,
+        content: str | None = None,
+        lines: list[str] | None = None,
+        keepClaim: bool = False,
+    ) -> dict[str, Any]:
+        op = {"op": "edit", "file": file, "target": target, "content": content, "lines": lines, "keepClaim": keepClaim, "actor": actor}
+        staged_writes.append(op)
+        return {"staged": True, "op": "edit", "file": file, "target": target}
+
+    def _fn_append(
+        file: str,
+        content: str | None = None,
+        lines: list[str] | None = None,
+        target: str | None = None,
+        position: str = "after",
+        ensureNewline: bool = True,
+    ) -> dict[str, Any]:
+        op = {"op": "append", "file": file, "target": target, "position": position, "content": content, "lines": lines, "ensureNewline": ensureNewline, "actor": actor}
+        staged_writes.append(op)
+        return {"staged": True, "op": "append", "file": file, "position": position}
+
+    def _fn_print(*parts: Any) -> None:
+        logs.append(" ".join(str(p) for p in parts))
+
+    env: dict[str, Any] = {
+        "ls": _fn_ls,
+        "grep": _fn_grep,
+        "fold": _fn_fold,
+        "zoom": _fn_zoom,
+        "read_near": _fn_read_near,
+        "edit": _fn_edit,
+        "append": _fn_append,
+        "print": _fn_print,
+        "len": len,
+        "sorted": sorted,
+        "min": min,
+        "max": max,
+        "range": range,
+        "enumerate": enumerate,
+        "str": str,
+        "int": int,
+        "bool": bool,
+        "list": list,
+        "dict": dict,
+    }
+
+    def _eval_expr(node: ast.AST) -> Any:
+        _tick()
+        if isinstance(node, ast.Constant):
+            return node.value
+        if isinstance(node, ast.Name):
+            if node.id.startswith("_"):
+                raise FoldToolError(f"Disallowed private/dunder identifier in script: {node.id!r}")
+            if node.id not in env:
+                raise FoldToolError(f"Unknown name in script: {node.id!r}")
+            return env[node.id]
+        if isinstance(node, ast.List):
+            return [_eval_expr(e) for e in node.elts]
+        if isinstance(node, ast.Tuple):
+            return tuple(_eval_expr(e) for e in node.elts)
+        if isinstance(node, ast.Dict):
+            return {(_eval_expr(k) if k is not None else None): _eval_expr(v) for k, v in zip(node.keys, node.values)}
+        if isinstance(node, ast.JoinedStr):
+            return "".join(str(_eval_expr(v)) for v in node.values)
+        if isinstance(node, ast.FormattedValue):
+            return _eval_expr(node.value)
+        if isinstance(node, ast.Subscript):
+            obj = _eval_expr(node.value)
+            if isinstance(node.slice, ast.Slice):
+                lo = _eval_expr(node.slice.lower) if node.slice.lower is not None else None
+                hi = _eval_expr(node.slice.upper) if node.slice.upper is not None else None
+                st = _eval_expr(node.slice.step) if node.slice.step is not None else None
+                return obj[lo:hi:st]
+            return obj[_eval_expr(node.slice)]
+        if isinstance(node, ast.Attribute):
+            if node.attr.startswith("_"):
+                raise FoldToolError(f"Disallowed private/dunder attribute in script: {node.attr!r}")
+            obj = _eval_expr(node.value)
+            allowed = (
+                SAFE_METHODS["str"] if isinstance(obj, str)
+                else SAFE_METHODS["list"] if isinstance(obj, list)
+                else SAFE_METHODS["dict"] if isinstance(obj, dict)
+                else set()
+            )
+            if node.attr not in allowed:
+                raise FoldToolError(f"Disallowed attribute {node.attr!r} on {type(obj).__name__}")
+            return getattr(obj, node.attr)
+        if isinstance(node, ast.UnaryOp):
+            val = _eval_expr(node.operand)
+            if isinstance(node.op, ast.Not):
+                return not val
+            if isinstance(node.op, ast.USub):
+                return -val
+            raise FoldToolError(f"Unsupported unary op: {type(node.op).__name__}")
+        if isinstance(node, ast.BoolOp):
+            if isinstance(node.op, ast.And):
+                res: Any = True
+                for v in node.values:
+                    res = _eval_expr(v)
+                    if not res:
+                        return res
+                return res
+            if isinstance(node.op, ast.Or):
+                res = False
+                for v in node.values:
+                    res = _eval_expr(v)
+                    if res:
+                        return res
+                return res
+            raise FoldToolError(f"Unsupported bool op: {type(node.op).__name__}")
+        if isinstance(node, ast.Compare):
+            left = _eval_expr(node.left)
+            for cmp_op, comp_node in zip(node.ops, node.comparators):
+                right = _eval_expr(comp_node)
+                ok_cmp = (
+                    (left == right) if isinstance(cmp_op, ast.Eq)
+                    else (left != right) if isinstance(cmp_op, ast.NotEq)
+                    else (left < right) if isinstance(cmp_op, ast.Lt)
+                    else (left <= right) if isinstance(cmp_op, ast.LtE)
+                    else (left > right) if isinstance(cmp_op, ast.Gt)
+                    else (left >= right) if isinstance(cmp_op, ast.GtE)
+                    else (left in right) if isinstance(cmp_op, ast.In)
+                    else (left not in right) if isinstance(cmp_op, ast.NotIn)
+                    else None
+                )
+                if ok_cmp is None:
+                    raise FoldToolError(f"Unsupported comparison op: {type(cmp_op).__name__}")
+                if not ok_cmp:
+                    return False
+                left = right
+            return True
+        if isinstance(node, ast.BinOp):
+            lval, rval = _eval_expr(node.left), _eval_expr(node.right)
+            if isinstance(node.op, ast.Add):
+                return lval + rval
+            if isinstance(node.op, ast.Sub):
+                return lval - rval
+            if isinstance(node.op, ast.Mult):
+                return lval * rval
+            raise FoldToolError(f"Unsupported binary op: {type(node.op).__name__}")
+        if isinstance(node, ast.ListComp):
+            if len(node.generators) != 1 or node.generators[0].is_async:
+                raise FoldToolError("Only single synchronous list comprehensions are allowed")
+            gen = node.generators[0]
+            if not isinstance(gen.target, ast.Name) or gen.target.id.startswith("_"):
+                raise FoldToolError("Disallowed comprehension loop target")
+            items = list(_eval_expr(gen.iter))[:MAX_LOOP_ITERS]
+            saved = env.get(gen.target.id, _MISSING)
+            out_list: list[Any] = []
+            try:
+                for it in items:
+                    env[gen.target.id] = it
+                    if all(_eval_expr(c) for c in gen.ifs):
+                        out_list.append(_eval_expr(node.elt))
+            finally:
+                if saved is _MISSING:
+                    env.pop(gen.target.id, None)
+                else:
+                    env[gen.target.id] = saved
+            return out_list
+        if isinstance(node, ast.Call):
+            fn = _eval_expr(node.func)
+            if not callable(fn):
+                raise FoldToolError("Target of call in script is not callable")
+            pos_args = [_eval_expr(a) for a in node.args]
+            kw_args: dict[str, Any] = {}
+            for kw in node.keywords:
+                if kw.arg is None:
+                    raise FoldToolError("**kwargs unpacking not allowed in script")
+                kw_args[kw.arg] = _eval_expr(kw.value)
+            return fn(*pos_args, **kw_args)
+        raise FoldToolError(f"Disallowed AST expression node in canvas script: {type(node).__name__}")
+
+    def _exec_stmts(stmts: list[ast.stmt]) -> None:
+        for st in stmts:
+            _tick()
+            if isinstance(st, ast.Assign):
+                if len(st.targets) != 1 or not isinstance(st.targets[0], ast.Name) or st.targets[0].id.startswith("_"):
+                    raise FoldToolError("Script assignments must target a single simple variable")
+                env[st.targets[0].id] = _eval_expr(st.value)
+            elif isinstance(st, ast.AugAssign):
+                if not isinstance(st.target, ast.Name) or st.target.id not in env or st.target.id.startswith("_"):
+                    raise FoldToolError("Invalid augmented assignment target in script")
+                if not isinstance(st.op, (ast.Add, ast.Sub)):
+                    raise FoldToolError("Script only allows += and -= augmented assignments")
+                cur_v = env[st.target.id]
+                delta = _eval_expr(st.value)
+                env[st.target.id] = (cur_v + delta) if isinstance(st.op, ast.Add) else (cur_v - delta)
+            elif isinstance(st, ast.Expr):
+                _eval_expr(st.value)
+            elif isinstance(st, ast.If):
+                if _eval_expr(st.test):
+                    _exec_stmts(st.body)
+                elif st.orelse:
+                    _exec_stmts(st.orelse)
+            elif isinstance(st, ast.For):
+                if st.orelse:
+                    raise FoldToolError("For loops in script do not support an else clause")
+                if isinstance(st.target, ast.Name) and not st.target.id.startswith("_"):
+                    bind_names = [st.target.id]
+                    unpack = False
+                elif (
+                    isinstance(st.target, ast.Tuple)
+                    and st.target.elts
+                    and all(isinstance(e, ast.Name) and not e.id.startswith("_") for e in st.target.elts)
+                ):
+                    bind_names = [e.id for e in st.target.elts]  # type: ignore[union-attr]
+                    unpack = True
+                else:
+                    raise FoldToolError("For loops in script require simple identifier or flat tuple targets")
+                seq = list(_eval_expr(st.iter))
+                if len(seq) > MAX_LOOP_ITERS:
+                    raise FoldToolError(f"Script for-loop exceeds {MAX_LOOP_ITERS} iterations")
+                for item in seq:
+                    if unpack:
+                        vals = list(item)
+                        if len(vals) != len(bind_names):
+                            raise FoldToolError("Tuple unpack mismatch in script for-loop")
+                        for bn, bv in zip(bind_names, vals):
+                            env[bn] = bv
+                    else:
+                        env[bind_names[0]] = item
+                    _exec_stmts(st.body)
+            else:
+                raise FoldToolError(f"Disallowed statement in canvas script: {type(st).__name__}")
+
+    _exec_stmts(tree.body)
+    receipts = _apply_staged_writes(root, root_defaulted, actor, staged_writes) if staged_writes else []
+    for rec in receipts:
+        logs.append(
+            f"[script {rec['op']}] {rec['file']}#{rec['target']} "
+            f"(lines {rec['replacedLines']} -> {rec['newLineCount']} lines, sha256={rec['sha256']})"
+        )
+    if return_fold and receipts:
+        touched = sorted(dict.fromkeys(r["file"] for r in receipts))
+        folded = handle_fold({"workspaceRoot": str(root), "files": touched, "level": "context"})
+        logs.append("[post-edit fold]\n" + folded["content"][0]["text"].rstrip())
+
+    rendered_txt = ("\n".join(logs) + "\n") if logs else "# script executed (0 ops staged)\n"
+    return {
+        "content": [{"type": "text", "text": rendered_txt}],
+        "structuredContent": {
+            "mode": "script",
+            "workspaceRoot": str(root),
+            "actor": actor,
+            "writesApplied": len(receipts),
+            "receipts": receipts,
+            "stepsExecuted": steps,
+        },
+    }
+
+
+_MISSING = object()
+
+
 def handle_batch(args: dict[str, Any]) -> dict[str, Any]:
-    """Execute ordered read/query/atomic-write ops in one MCP call."""
+    """Execute ordered read/query/atomic-write ops or a restricted script in one MCP call."""
     root, root_defaulted = resolve_root_info(args.get("workspaceRoot"))
     actor = str(args.get("actor") or "agent").strip() or "agent"
     ops_raw = args.get("ops")
+    script_raw = args.get("script")
     return_fold = bool(args.get("returnFold", False))
 
+    if script_raw is not None and ops_raw is not None:
+        raise FoldToolError("Provide either ops or script to canvas_batch, not both")
+    if script_raw is not None:
+        return _eval_canvas_script(root, root_defaulted, actor, script_raw, return_fold)
+
     if not isinstance(ops_raw, list) or not (1 <= len(ops_raw) <= 32):
-        raise FoldToolError("canvas_batch requires ops (array of 1 to 32 operation objects)")
+        raise FoldToolError("canvas_batch requires ops (1..32 objects) or script (restricted Python expression)")
 
     norm_ops: list[dict[str, Any]] = []
     write_ops: list[dict[str, Any]] = []
@@ -1580,6 +1936,10 @@ TOOLS = [
                 },
                 "actor": {"type": "string", "description": "Agent identifier for claim ownership and last_put cursor tracking."},
                 "returnFold": {"type": "boolean", "default": False, "description": "Fold edited files after writes commit (default false)."},
+                "script": {
+                    "type": "string",
+                    "description": "Optional restricted Python-AST expression/loop calling ls/grep/fold/zoom/edit/append/read_near atomically (mutually exclusive with ops).",
+                },
                 "ops": {
                     "type": "array",
                     "minItems": 1,
@@ -1611,10 +1971,10 @@ TOOLS = [
                         },
                         "required": ["op"],
                     },
-                    "description": "Ordered list of operations to run.",
+                    "description": "Ordered list of operations to run (mutually exclusive with script).",
                 },
             },
-            "required": ["ops"],
+            "anyOf": [{"required": ["ops"]}, {"required": ["script"]}],
             "additionalProperties": False,
         },
         "annotations": EDIT_ANNOTATIONS,
@@ -1816,6 +2176,7 @@ _ARG_ALIASES = {
     "MaxMatches": "maxMatches",
     "Limit": "limit",
     "Line": "line",
+    "Script": "script",
 }
 
 
