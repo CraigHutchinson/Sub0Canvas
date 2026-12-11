@@ -17,6 +17,7 @@ complete list and this page is the one to fix.
 * Run the command line: [CLI.md](CLI.md)
 * Consume the library from Sub0Squad, and what changed since v0.5.0: [INTEGRATION.md](INTEGRATION.md)
 * What a consumer may rely on, and which test checks it: [REQUIREMENTS.md](REQUIREMENTS.md)
+* Which public header declares what: [HEADERS.md](HEADERS.md)
 * Drive the viewer, or host it: [VIEWER.md](VIEWER.md); add pages and panels as data:
   [clean/views-and-extensions/](clean/views-and-extensions/README.md)
 * Ask the query protocol: [QUERY.md](QUERY.md); pin and refresh views: [VIEWS.md](VIEWS.md)
