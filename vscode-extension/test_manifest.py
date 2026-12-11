@@ -28,6 +28,11 @@ class TestOpenVsxPackage(unittest.TestCase):
         self.assertIn("vscode", pkg["engines"])
         self.assertTrue((EXT_DIR / pkg["main"]).is_file())
 
+        icon = EXT_DIR / pkg["icon"]
+        self.assertTrue(icon.is_file(), "icon must exist")
+        self.assertEqual(icon.read_bytes()[:8], b"\x89PNG\r\n\x1a\n", "Open VSX and the Marketplace accept a PNG icon only")
+        self.assertEqual(pkg["repository"].get("directory"), "vscode-extension", "README image links resolve against this folder")
+
         cmds = {c["command"] for c in pkg["contributes"]["commands"]}
         self.assertEqual(
             cmds,

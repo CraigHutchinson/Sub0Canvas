@@ -5,13 +5,15 @@
   "version": "0.1.0-alpha.1",
   "publisher": "craighutchinson",
   "license": "MIT",
+  "icon": "images/icon.png",
   "engines": {
     "vscode": "^1.95.0"
   },
   "homepage": "https://github.com/CraigHutchinson/Sub0Canvas#readme",
   "repository": {
     "type": "git",
-    "url": "https://github.com/CraigHutchinson/Sub0Canvas.git"
+    "url": "https://github.com/CraigHutchinson/Sub0Canvas.git",
+    "directory": "vscode-extension"
   },
   "bugs": {
     "url": "https://github.com/CraigHutchinson/Sub0Canvas/issues"

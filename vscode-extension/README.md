@@ -1,3 +1,5 @@
+![Sub0Canvas](images/banner.webp)
+
 # Sub0Canvas (Alpha)
 
 Layered document folding, progressive zoom-in, and multi-agent section views within a token budget for VS Code-compatible IDEs (Antigravity IDE, VS Code, VSCodium).

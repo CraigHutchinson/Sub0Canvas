@@ -22,3 +22,7 @@ core.[0-9]*
 *.gcno
 *.profraw
 *.profdata
+
+# Packaged extension and the MCP server's runtime claim directory
+*.vsix
+.sub0canvas-lock/
