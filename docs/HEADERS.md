@@ -1,7 +1,7 @@
 # Public headers: the map
 
 Status: living. Every header in `lib/include/sub0canvas/` (46), grouped by what it is for. Each line is taken from the
-header's own opening comment; the header is the contract, this page only routes to it. The four entry points a consumer
+header (its opening comment where it has one); the header is the contract, this page only routes to it. The four entry points a consumer
 meets first are in [README.md](../README.md), "The C++ library".
 
 ## Blocks, folding and names

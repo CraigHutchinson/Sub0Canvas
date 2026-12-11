@@ -39,8 +39,8 @@ Not read: the provider seam's own code beyond the cut handling, `docs/VIEWS.md` 
 Carried out on the block's acceptance: `docs/EXTENSIONS.md` is deleted, and `docs/MODULES.md`, `docs/RESUME.md`, `docs/VIEWER.md`, `README.md` and
 `fixtures/README.md` point here.
 
-| old text still standing | remove when | replaced by |
-|---|---|---|
-| `docs/INTEGRATION.md` "Unreleased / since v0.5.0" (entry "Viewer declarations") | the release that carries it is cut | consumer.md section 8 |
-| `docs/DECISIONS.md` section 9, the Fabric W7 row | design D1 settles with Fabric (plan P8) | design.md D1 |
-| `docs/reviews/2026-12-05-view-specs-and-graph.md` | plan P3 is closed or declined | plan.md |
+| old text still standing | lines | remove when | replaced by | log home |
+|---|---:|---|---|---|
+| `docs/INTEGRATION.md` "Unreleased / since v0.5.0" (entry "Viewer declarations") | 2 | the release that carries it is cut | consumer.md section 8 | `CHANGELOG.md` (the version index over INTEGRATION's entries) |
+| `docs/DECISIONS.md` section 9, the Fabric W7 row | 1 | design D1 settles with Fabric (plan P8) | design.md D1 | `docs/DECISIONS.md` section 9 |
+| `docs/reviews/2026-12-05-view-specs-and-graph.md` | 28 | plan P3 is closed or declined | plan.md | none (a dated review record) |

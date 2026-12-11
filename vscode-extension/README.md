@@ -20,4 +20,4 @@ Layered document folding, progressive zoom-in, and multi-agent section views wit
 
 ## Antigravity IDE Integration
 
-For full agent MCP tools (`canvas_fold`, `canvas_zoom`, `canvas_edit_section`, `canvas_info`) and the interactive MCP App viewer (`ui://sub0canvas/viewer.html`), see `antigravity/` in [Sub0Canvas](https://github.com/CraigHutchinson/Sub0Canvas).
+For full agent MCP tools (`canvas_fold`, `canvas_zoom`, `canvas_edit_section`, `canvas_batch`, `canvas_info`) and the interactive MCP App viewer (`ui://sub0canvas/viewer.html`), see `antigravity/` in [Sub0Canvas](https://github.com/CraigHutchinson/Sub0Canvas).

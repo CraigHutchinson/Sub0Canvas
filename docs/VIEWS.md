@@ -94,7 +94,7 @@ refusal naming the pin.
 * **Sub0Squad's loop**: a **worker is a pinned view per turn**: pinned at turn start, edits rebased on submit, `since` brief at the next turn's start,
   advance between turns; a retry is a fork of that turn's view. A **reviewer or portal** is an unpinned view, with a channel when it is a page.
 
-**Proposed requirements** (not added to REQUIREMENTS.md; `R-VIEW-` is already taken by folded views, so `R-PIN-`):
+**Requirements** (adopted in [REQUIREMENTS.md](REQUIREMENTS.md), "Pinned and unpinned views, sessions"; `R-VIEW-` was already taken by folded views, so `R-PIN-`):
 
 | id | requirement |
 |---|---|
@@ -192,7 +192,7 @@ Files: `lib/include/sub0canvas/view.hpp` and `session.hpp`, `lib/src/view.cpp` a
   required capabilities, touch granularity as JSON); expiry compares numbers (`idleTtl`, `sweep(now)`, `attach(.., now)`).
 * **Costs and limits to know.** `currentPosition` and `makeDelta` scan the canvas's paths, so a whole-canvas scope should be narrowed by path prefixes at scale; `Canvas::textAt`
   returns copies; an atomic `land` over several base revisions copies the canvas (so does `applyReply`'s all-or-nothing); the caller keeps its `BlockIndex` fed, and `advance` resolves held anchors against
-  the index as it stands (the session's own landed lines are not yet in it). The channel (R-PIN-8) and peer patches (R-PIN-13) are not built; `openChannel` refuses a pinned view naming the pin.
+  the index as it stands (the session's own landed lines are not yet in it). The channel (R-PIN-8) and peer patches (no requirement row yet) are not built; `openChannel` refuses a pinned view naming the pin.
 * **Limits left.** Need design: the canvas-path scan in `currentPosition` and `makeDelta` (a per-scope change index), `Canvas::textAt` copies, the canvas copy on atomic land (a canvas undo), the workspace feeding the `BlockIndex`, paging inside a form, the channel (R-PIN-8, with Fabric W4), peer patches (R-PIN-13).
 
 ## 9. Saved definitions, composition, and catalog review

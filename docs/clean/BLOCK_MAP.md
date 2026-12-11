@@ -5,7 +5,7 @@ The list of blocks the clean-room documentation will cover, how they relate to t
 places (C++, JavaScript, Wasm). Where a module is the wrong size, the block map can be right first; the code follows only by a separate, owner-approved change
 ([../MODULES.md](../MODULES.md) section 2).
 
-Evidence marks: **measured** (counted from the tree on 2026-12-05, `cmake/modules.cmake` and `wc -l`), **read** (seen in the source), **inferred** (from names and sizes; confirm when the block is written).
+Evidence marks: **measured** (counted from the tree on 2026-12-05, `cmake/modules.cmake` and `wc -l`; the `app/`/`src/` figures below re-measured 2026-12-11), **read** (seen in the source), **inferred** (from names and sizes; confirm when the block is written).
 
 ## 1. Measured facts the map rests on
 
@@ -25,7 +25,7 @@ Evidence marks: **measured** (counted from the tree on 2026-12-05, `cmake/module
 | `view_definition` | 2 | 454 | 0 | 2 | 0 |
 | `log`, `git`, `envelope`, `source`, `table_reader`, `layers` | 2 to 4 each | 81 to 326 | 0 to 77 | 0 to 2 | 1 to 5 |
 
-Outside the modules: `app/` 6,356 lines (not module-enforced; sees the library's public headers and `lib/internal`, [MODULES.md](../MODULES.md) section 2); `src/*.js` 4,275 lines, of which `src/view.js` is 1,813;
+Outside the modules: `app/` 10,747 lines of `.cpp`/`.hpp` (not module-enforced; sees the library's public headers and `lib/internal`, [MODULES.md](../MODULES.md) section 2); `src/*.js` 4,907 lines, of which `src/view.js` is 2,507;
 `protocol/` and `wasm/` (native block-table frames and three decoders); `python/`; `consumer/mock_squad`; `tools/`, `perf/`, `bench/`.
 
 ## 2. The blocks
@@ -66,8 +66,8 @@ Each is a proposal. The block map already treats the proposed shape; the code st
 | # | finding | evidence | proposal | cost | settles |
 |---|---|---|---|---|---|
 | M1 | `review` is five concerns in one module | measured: 4,505 lines (24% of the library), 13 files, 9 dependencies; read: `scope_removal.hpp` is pure planning of segment removal, a storage-lifetime concern that includes `claims.hpp`, `event.hpp`, `store.hpp` | split into anchors and resolver, claims, views and sessions; move scope removal with the capture-lifetime code (B14). Blocks B11 to B14 follow it | medium; dependencies point upward only if done carelessly (claims read the block index's events, MODULES section 1) | owner |
-| M2 | `app/` is 6,356 lines outside any enforced module and mixes four blocks | measured; read in MODULES section 3 (it shares `lib/internal` with the library) | split `app/` into directories that match B10, B14, B15, B19 and give each a target | large, mechanical | owner, with BACKLOG item 18 |
-| M3 | `src/view.js` is 1,813 lines holding the shell, follow, replay, live text and the renderer registry; JavaScript has no enforced modules | measured; read: route state, focus and replay messages, stream phases and graph live marks all in one file | split by B22's parts (shell, follow, replay, live text, renderers) behind the existing `mount` interface, with a JavaScript boundary check like `check_modules` | medium | owner |
+| M2 | `app/` is 10,747 lines outside any enforced module and mixes four blocks | measured; read in MODULES section 3 (it shares `lib/internal` with the library) | split `app/` into directories that match B10, B14, B15, B19 and give each a target | large, mechanical | owner, with BACKLOG item 18 |
+| M3 | `src/view.js` is 2,507 lines holding the shell, follow, replay, live text and the renderer registry; JavaScript has no enforced modules | measured; read: route state, focus and replay messages, stream phases and graph live marks all in one file | split by B22's parts (shell, follow, replay, live text, renderers) behind the existing `mount` interface, with a JavaScript boundary check like `check_modules` | medium | owner |
 | M4 | `store` mixes the store, inboxes, durable activity projections and tag visibility | measured: 2,297 lines, 7 files; inferred concerns from file names | document as one block (B7) with three parts first; split the module only if the documentation shows separate contracts | low until B7 is written | B7's design file |
 | M5 | `doc_layers.hpp` still re-exports everything that moved out of it | read: MODULES section 1 says so; it includes 14 headers | legacy debt: list in B8's removal ledger, remove when callers include precise headers | small | B8 |
 | M6 | `layers` is 81 lines with five dependents and no tests of its own | measured | document as the foundation block B2 and give it its own tests as part of capturing it | small | B2 |
@@ -106,7 +106,7 @@ Marks as in section 1.
 | N3 | **view** | five meanings: `lib/src/view.cpp` (saved and pinned views, sessions), module `view_definition` (saved selections), `src/view.js` (the viewer shell), `view-spec-1` (a drawn view), `test_views.cpp` (a replies-module test) | one word per meaning: *session* or *pin* for `view.cpp`, *saved selection* for `view_definition`, *shell* for `view.js`, *view spec* kept |
 | N4 | `replies` module | holds the revisioned canvas, edits, skeletons and turn control; the name covers one part (read) | `canvas`, with reply handling as a part |
 | N5 | `document` module | is the snapshot writer, the projection and layer text; the document model itself is the canvas (read) | `snapshot` or `projection` |
-| N6 | outline / fold / blocks | `outline.cpp` (the largest file, 1,190 lines) lives in module `folding`; `blocks` has `outline_targets.hpp` (measured, read) | B3's capture found `outline_targets.hpp` private to the providers, so it stays in `blocks`; where `outline.cpp` belongs is B6's to decide |
+| N6 | outline / fold / blocks | `outline.cpp` (the largest file, 1,323 lines) lives in module `folding`; `blocks` has `outline_targets.hpp` (measured, read) | B3's capture found `outline_targets.hpp` private to the providers, so it stays in `blocks`; where `outline.cpp` belongs is B6's to decide |
 | N7 | `log` and `store` | the family has Sub0Log and Sub0Fabric's own log and store; the same words mean different packages (DECISIONS section 5) | qualify in docs; rename only if consumers confuse them |
 | N8 | `identity` module | means *block* identity; items also have identity (the key) | `block_identity` |
 | N9 | `layers` module | holds only the flat item types (81 lines) while "layer" also names store layers | `layer_item` |
@@ -129,7 +129,7 @@ A register for **follow-up reviews**, not instructions. Each needs its own revie
 | D6 | `doc_layers.hpp` re-exports everything that moved out of it | `lib/include/sub0canvas/doc_layers.hpp`, 14 includes | measured; MODULES section 1 | remove when callers include precise headers |
 | D8 | no hand-written outliner is left; `OutlineSupport::legacy` and `OutlineProvider::legacy()` have no built-in user; legacy string presets stay in the folding consumer | `blocks.hpp`, the folding consumer | read in B3's capture | keep `legacy` for a consumer's own provider or remove it with a breaking release; the presets go with B6 |
 | D9 | item scratch field on the public type | `StoredItem::touchedBy` in `store.hpp` | read | side table inside `putLayer` ([layer-item plan](layer-item/plan.md) P5) |
-| D10 | same file name, two roles: `src/saved-views.mjs` (215 lines, the client) and `tools/saved-views.mjs` (661 lines, a local server) | `src/`, `tools/` | measured | rename by role; check for shared logic |
+| D10 | same file name, two roles: `src/saved-views.mjs` (232 lines, the client) and `tools/saved-views.mjs` (779 lines, a local server) | `src/`, `tools/` | measured | rename by role; check for shared logic |
 | D11 | the native block table is read by C++ (`table_reader`), three Wasm decoders and JavaScript | `lib/src/read_native_block_table.cpp`, `wasm/` | read in MODULES section 3 and NATIVE_PROTOCOL | **parity by design**: keep, and keep the parity check; not debt |
 | D12 | `view.js` is over 2,000 lines in one file | `src/view.js` | measured | split (M3) |
 | D13 | the order a change's files are applied in (removals, then by growth) is written twice | `app/sub0canvas.cpp`, `lib/src/revision_index.cpp` | read | one library call ([block identity plan](block-identity/plan.md) P5) |

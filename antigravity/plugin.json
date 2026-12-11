@@ -5,8 +5,8 @@
   "description": "Layered document folding and progressive zoom-in for small-context agents, with an interactive Sub0Canvas viewer MCP App.",
   "repository": "https://github.com/CraigHutchinson/Sub0Canvas",
   "suggestedPrompts": [
-    "Use canvas_fold on docs/tooling/cli-reference.md at context level and summarize its capabilities",
-    "Use canvas_fold on dir docs/tooling, then canvas_zoom into Engine Spec Format",
+    "Use canvas_fold on docs/CLI.md at context level and summarize its capabilities",
+    "Use canvas_fold on dir docs, then canvas_zoom into The `sub0canvas` command line",
     "Check Sub0Canvas CLI readiness with canvas_info"
   ]
 }

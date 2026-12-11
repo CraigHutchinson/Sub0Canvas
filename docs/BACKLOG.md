@@ -298,7 +298,7 @@ Numbers are stable citations (briefs cite items by number), so the list is not r
 4. **Mock-squad leftovers** ([MOCK_SQUAD.md](MOCK_SQUAD.md) section 4.1): a pinned actor's reads show the pin; an `advance` that lands edits through the loop; views with claims; fork; atomic land over two base revisions; `advance` with a moved held block; the inbox half of B2.
    Regenerate `fixtures/mock` only for an intended byte change, with an "identical modulo" check.
 5. **Views and sessions, the limits** ([VIEWS.md](VIEWS.md) section 8): what is left needs design (a per-scope change index, a canvas undo, paging inside a form). The channel (R-PIN-8, with Fabric W4)
-   and peer patches (R-PIN-13) stay planned; the seams are in place.
+   and peer patches stay planned; the seams are in place.
 6. **Sub0Fabric** (its own repository; F0 is lifted and CI is green): W2's rest (the read-only Sub0Log codec adapter, the budgets as benchmarks), **W3** the `query-1` protocol and the projection shared with `layeredJson`, with transport-independent contract tests;
    **W4** the transports: the `IHttpFront` / `IHttpClient` seam, implementation A (Sub0Squad's HTTP/1.1 lifted onto Platform `net`, plus SSE), implementation B (Boost.Beast), the HTTP/2 route ([DECISIONS.md](DECISIONS.md) section 9); Canvas itself stays free of I/O (R-BB-7);
    **W5** Sub0Squad's journal onto Fabric behind an option off by default (frames against lines: `lines` is the journal-1 file unchanged, `frames` is checksummed), the work overview reading through the merged reader, a deep link from a portal row to its canvas view;
@@ -363,6 +363,8 @@ Numbers are stable citations (briefs cite items by number), so the list is not r
 26. **Production-readiness naming review** (owner, 2026-12-06). Consider **Mylar** as a candidate name for Sub0Canvas when the project is ready
     for production consideration. The name decision is open. At that review, assess name availability and the impact on repository links,
     packages, CLI names, and consumers. Any rename depends on the review and an explicit decision.
+27. **Parked (owner, 2026-12-11): publish the VS Code extension alpha to Open VSX.** The extension ([vscode-extension/](../vscode-extension/)) packages and installs locally and its icon and banner are in; the publish waits on the
+    `craighutchinson` namespace claim, tracked in [EclipseFdn/open-vsx.org#17109](https://github.com/EclipseFdn/open-vsx.org/issues/17109). Resume with [PUBLISH_OPENVSX.md](../vscode-extension/PUBLISH_OPENVSX.md) once the namespace is granted.
 
 ## Git access: what is left
 
@@ -378,5 +380,3 @@ Not done, and each its own change.
   process runner, so that its pin can be a tag again ([DECISIONS.md](DECISIONS.md) section 9).
 * **Needs the owner:** the decisions in the [findings table](#open-review-findings) (graph pixel bound, item identity name, `detailFormat`, the
   no-lost-commit rule) and the two-clone review round ([package 08](sessions/agent-review/README.md)).
-22. **Parked (owner, 2026-12-11): publish the VS Code extension alpha to Open VSX.** The extension ([vscode-extension/](../vscode-extension/)) packages and installs locally and its icon and banner are in; the publish waits on the
-    `craighutchinson` namespace claim, tracked in [EclipseFdn/open-vsx.org#17109](https://github.com/EclipseFdn/open-vsx.org/issues/17109). Resume with [PUBLISH_OPENVSX.md](../vscode-extension/PUBLISH_OPENVSX.md) once the namespace is granted.

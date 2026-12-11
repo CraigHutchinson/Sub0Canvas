@@ -1,6 +1,6 @@
 # Follow-up session: one unbounded extraction of an active area, and its anonymised mirror
 
-Backlog: item 16 (low priority). Design: [SCALE.md](../SCALE.md) 6.1 (profile B), [BACKBONE.md](../BACKBONE.md) section 6, [MIRROR.md](../MIRROR.md), [CHANGE_VIEWS.md](../CHANGE_VIEWS.md).
+Backlog: item 16 (low priority). Design: [scale-measurements.md](scale-measurements.md) 6.1 (profile B), [BACKBONE.md](../BACKBONE.md) section 6, [MIRROR.md](../MIRROR.md), [CHANGE_VIEWS.md](../CHANGE_VIEWS.md).
 
 ## Goal
 Stress the history and the viewer with one real extraction instead of fixed-size windows: an active area of the owner's private monorepo over about a month, with its commits, its pull requests and, where the forge allows, their comments and reviews, and the bug tickets whose traces land in it. The point is to find what breaks as the scope grows, not to ship a feature. A week of one area (21 commits, 1,218 files) touched 190 of 14,036 blocks and only 3 of them twice, so it cannot show the cases that matter: a block changed by several commits in different places, a change confined to part of a block, and long-lived blocks whose history must stay readable.
@@ -77,7 +77,7 @@ tools/replica/ (seed, --scale, --focus) --> out/replica/<seed>/ repository + for
 | G6 bundle and measure | det | G2 to G5 | gold.bundle.json, metrics.json (counts, histograms), K0 samples | scale-check passes the new minimums; the viewer opens on the latest turn |
 | G7 distil and leak check | det | metrics, histograms | profile candidate | every check in section 7 passes; the owner reviews the diff before it is copied to `fixtures/` |
 
-Starting point: `tools/gold/run.mjs` (G0, G1 and a first cut of G2), pinned by `test/gold.test.js`; its cost is in [SCALE.md](../SCALE.md) 6.4. Cost rule: one batched
+Starting point: `tools/gold/run.mjs` (G0, G1 and a first cut of G2), pinned by `test/gold.test.js`; its cost is in [scale-measurements.md](scale-measurements.md) 6.4. Cost rule: one batched
 git walk per stage, pathspecs split only to fit a command line.
 
 **Git settings.** Every git call in the gold stages and in `sub0canvas` runs with `diff.renameLimit=32767` (git's maximum), passed per command and never written to a user's config, because above 1,000 files git skips rename detection and a moved file reads as a delete plus an add. The census found commits large enough to trip it.
@@ -133,7 +133,7 @@ git walk per stage, pathspecs split only to fit a command line.
 
 * **Quick tier** (every push, under 60 s): schema and leak test over `fixtures/profile`; the import-separation test; the replica at `--scale 0.05`, seed 1 (about 60 files, about 30 turns); `sub0canvas snapshot`; `scale-check --profile --scale 0.05`; `loadEntries` and the latest-turn default; byte-identical regeneration of a small pinned replica fixture.
 * **Full tier** (release tags): the replica at scale 1 and one `--focus ticket` subset; gate the deterministic metrics against `targets` within the tolerances. Timing is never gated in CI.
-* **Local release check** (owner): gold and replica side by side through K0 in a foreground window; numbers by scope size only go to SCALE.md 6.1.
+* **Local release check** (owner): gold and replica side by side through K0 in a foreground window; numbers by scope size only go to scale-measurements.md 6.1.
 
 ## 11. Risks
 
@@ -161,7 +161,7 @@ git walk per stage, pathspecs split only to fit a command line.
 
 ## 14. Follow-ups from the first measurement, in order
 
-The measurement is [SCALE.md](../SCALE.md) 6.4.
+The measurement is [scale-measurements.md](scale-measurements.md) 6.4.
 
 1. **Say why a hunk is outside.** Extend `diffHunks` from `{total, outside}` to a count per cause: file added or deleted, inside an added block, between blocks (gap), before the first block, after the last block, and in a file where block discovery found no block. Cheap, in the library, and it turns the 32% into a table. Then classify the gap text with the heuristic in `hunkKind`.
 2. **Decide the design response from that table.** Candidates: a file-level "header" pseudo-block (include and using lines, preprocessor, file comments); a "globals" pseudo-block per file for top-level declarations; attaching a leading comment to the block it documents; counting gap hunks on the file in the commits layer so a commit's footprint stays complete. Choose by the share each recovers; none before the numbers.

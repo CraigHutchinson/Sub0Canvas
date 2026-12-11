@@ -1,5 +1,7 @@
 # The `sub0canvas` command line
 
+Status: living. Every subcommand of the `sub0canvas` executable, its flags, defaults and output; the code's parsers in `app/` are the contract, this page is checked against them.
+
 The `sub0canvas` executable is the terminal form of the library: it does the
 I/O the pure library may not (running git, reading files, writing stdout).
 The terminal text is the product ([DECISIONS.md](DECISIONS.md#14-the-terminal-is-the-product)):
@@ -16,18 +18,22 @@ this file and the code are right.
 ## Conventions
 
 - A command is `sub0canvas <subcommand> [flags] [operands]`. With no
-  subcommand, or an unknown one, the usage is printed and the exit code is 2.
+  subcommand, or an unknown one (`--help` included: it is not a command),
+  the usage is printed and the exit code is 2.
 - `--` ends the options: everything after it is an operand, even if it
-  starts with `-`. An unknown option is a usage error.
-- A failure prints `sub0canvas: <message>` on stderr. Exit codes: **0** the
+  starts with `-` (not in `serve`, which takes flag/value pairs only; in
+  `scope` only after the subcommand). An unknown option is a usage error.
+- A failure prints `sub0canvas: <message>` on stderr (usage texts and
+  `view` errors are printed without the prefix). Exit codes: **0** the
   command ran, **2** the command could not be understood (a bad flag, a
   missing required argument, an unresolvable revision), **1** the command was
   understood and could not be done (a git failure, an unreadable file).
   `review` states its own codes below; `snapshot` and `history` only ever
   fail with 2.
-- `--help` prints the command's own usage where the command has one (`fold`,
-  `review`, `scope`). `review --help` is written to be enough for an agent
-  on its own.
+- `--help` prints the command's own usage where the command has one:
+  `fold` (sole argument), `scope` (first argument; `-h` also works) and
+  `review` (anywhere; `-h` and `help` also work). `review --help` is
+  written to be enough for an agent on its own.
 - Defaults are stated per command. A `--repo` that is not given defaults to
   `.` where the command says so; `snapshot` and `history` require it.
 
@@ -54,9 +60,11 @@ unavailable revisions, bytes.
 | `--repo DIR` | **Required.** The repository to read. |
 | `--rev REV` | The revision to end at. Default `HEAD`. |
 | `--history N` | Turns to include. Default 8; 1..200. |
-| `--worktree` | Add the uncommitted state as a turn. Takes no `--rev`. |
-| `--max-files N` | Files held at once. Default 150. |
-| `--max-file-bytes N` | Largest blob or worktree file read, in bytes. Default 200000. |
+| `--worktree` | Add the uncommitted state as a turn. `--rev` may only be `HEAD` with it. |
+| `--max-files N` | Files held at once. Default 150; no floor (0 omits everything). |
+| `--max-file-bytes N` | Largest blob or worktree file read, in bytes. Default 200000; no floor. |
+
+Repeated single-use flags: the last wins.
 | `PATHSPEC...` | **Required, at least one.** A view is scoped, never the whole repository. |
 
 A commit whose `.sub0canvas/config.json` cannot be used keeps the policy
@@ -85,10 +93,10 @@ revision and that commit's subject. `--blocks` lists the live blocks at REV.
 | `--repo DIR` | **Required.** The repository to read. |
 | `--rev REV` | The revision to end at. Default `HEAD`. |
 | `--max N` | Replay at most this many revisions back from the head. Default 0, which means all; older ones form the baseline. |
-| `--checkpoint N` | Checkpoint every N revisions. Default 50. |
+| `--checkpoint N` | Checkpoint every N revisions. Default 50; 0 is treated as 1. |
 | `--no-follow` | Do not follow renames. |
 | `--name NAME` | Repeatable. Report the blocks of this name at REV. |
-| `--blocks` | List the live blocks at REV instead of the named ones. |
+| `--blocks` | List the live blocks at REV; may be combined with `--name` (both are reported), not with the other `--blocks*` forms. |
 | `--blocks-binary` | Write the versioned binary block table to stdout instead of JSON. |
 | `--blocks-native` | Write the native block table to stdout instead of JSON. |
 | `--blocks-json` | Write the replay as JSON (requested and indexed revisions, cut flag, unknown paths, live blocks) instead of the history object. |
@@ -107,19 +115,21 @@ sub0canvas serve [--repo NAME=DIR]... [--as person/<name>|agent/<name> [--doc NA
 ```
 
 One request per line on standard input, one response per line, until the
-input ends. The requests are the `query-1` envelope ([QUERY.md](QUERY.md#the-server-and-its-sessions);
+input ends (with `--workers`, each answer is prefixed with its request
+number and answers may arrive out of order). Requests over 2 MiB are
+refused. The requests are the `query-1` envelope ([QUERY.md](QUERY.md#the-server-and-its-sessions);
 the Git-backed source is QUERY §10). Flags come in pairs; an unknown flag,
 a missing value, or a repeated single-use flag prints the usage and exits 2.
 
 | flag | meaning |
 |---|---|
-| `--repo NAME=DIR` | Repeatable. A repository the server answers, under this name. |
+| `--repo NAME=DIR` | Repeatable. A repository the server answers, under this name; a repeated NAME replaces the earlier directory. |
 | `--as person/<name>` or `agent/<name>` | The actor the server writes as. |
-| `--doc NAME` | The review document. Used with `--as`. |
+| `--doc NAME` | The review document (accepted without `--as`). |
 | `--views DIR` | The saved-view catalog directory. |
-| `--vouched yes` | The actors are vouched. Used with `--views`. |
-| `--workers N` | Worker threads. 1..16. |
-| `--archive DIR` | Serve a verified directory archive instead of live repositories. |
+| `--vouched yes` | The actors are vouched (accepted without `--views`; may repeat). |
+| `--workers N` | Worker threads, 1..16. Default: none — answers are serial and in order. With workers, each answer is prefixed `<n> ` (request number from 1) and answers may arrive out of order. |
+| `--archive DIR` | Serve a verified directory archive; an independent source, may be given with `--live`. |
 | `--live ROOT` | A live managed directory root. |
 | `--feeds DIR` | Feeds for the live root. Only with `--live`. |
 | `--source-scope SCOPE` | The scope whose source the live viewer serves. Only with `--live`. |
@@ -131,7 +141,8 @@ sub0canvas coverage [--repo DIR] [--rev REV] [--json] [--] [PATHSPEC...]
 ```
 
 The files of a revision that no tree-sitter grammar reads (R-BLK-16).
-`--repo` defaults to `.`, `--rev` to `HEAD`; PATHSPEC is optional. Prints
+`--repo` defaults to `.`, `--rev` to `HEAD`; PATHSPEC is optional. Every
+failure of `coverage`, `declared` and `uses` exits 2. Prints
 one line per language and reader, then `N of M files are read by no
 tree-sitter grammar`. A file without an extension is read, to see what it
 holds; a legacy reader is marked `-- migrate`. With `--json` the output is
@@ -156,9 +167,10 @@ sub0canvas uses NAME [--repo DIR] [--rev REV] [--json] [--] [PATHSPEC...]
 ```
 
 Where a revision's files write a name (R-BLK-14). NAME is the first operand
-and is required; the flags are `declared`'s. Text output is one line per
-use: `path:line:column  kind  [on qualifier]  [in within]`; files that
-could not be read reliably are listed first. With `--json` the output is
+(flags may precede it) and is required; the flags are `declared`'s. Text
+output is one line per use: `path:line:column  kind  [on qualifier]  [in
+within]`; files that could not be read reliably are listed after the uses,
+then a summary line `N uses in M of F files. …`. With `--json` the output is
 `{"name":NAME,"uses":[{path, line, column, kind, qualifier?, within?}],
 "files":N,"unread":[{path, why}]}`. A use made by a macro, a string,
 reflection or a function pointer is not seen.
@@ -166,7 +178,7 @@ reflection or a function pointer is not seen.
 ## `fold` — a file, a folder or the project, folded
 
 ```
-sub0canvas fold FILE [LEVEL] [--fold TARGET LEVEL]... [--reveal FIRST-LAST]...
+sub0canvas fold FILE [LEVEL] [--fold TARGET LEVEL]... [--open TARGET]... [--reveal FIRST-LAST]...
 sub0canvas fold DIR [LEVEL] [--fold ADDRESS LEVEL]... [--open PATH#NAME]... [--reveal PATH#FIRST-LAST]... [--rev REVISION]
 sub0canvas fold --request < request.json
 sub0canvas fold --help
@@ -179,8 +191,8 @@ as one folded view; the tree is `rev`'s, else the working tree's, else
 --request` reads one JSON folding request (at most 1 MiB) from standard
 input and prints the tool's JSON answer.
 
-Levels: `line`, `names`, `context`, `declarations`, `full`. `context` is
-the signatures/headings level. A file folds at `context` unless a LEVEL is
+Levels: `line`, `names`, `context` (alias `signatures`), `declarations`,
+`full`. `context` is the signatures/headings level. A file folds at `context` unless a LEVEL is
 given; a folder, the project or a file folded with `--rev` folds at `names`. Addresses in a folder, as
 its output prints them: `DIR/`, `DIR/*`, `DIR/**`, `PATH`, `PATH#NAME`.
 Targets in a file: `FILE`, `FILE#*`, `FILE#**`, `FILE#NAME`,
@@ -190,13 +202,13 @@ Targets in a file: `FILE`, `FILE#*`, `FILE#**`, `FILE#NAME`,
 |---|---|
 | `--fold TARGET LEVEL` | Repeatable. Fold this target at this level. |
 | `--open TARGET` | Repeatable. Open a name or a `FIRST-LAST` range. In a folder, `PATH#NAME` or `PATH#FIRST-LAST`. |
-| `--reveal RANGE` | Reveal this range. A file takes `FIRST-LAST`; a folder takes `PATH#FIRST-LAST`. |
+| `--reveal RANGE` | Repeatable. Reveal this range. A file takes `FIRST-LAST`; a folder takes `PATH#FIRST-LAST`. |
 | `--root DIR` | The directory the operand is resolved against. |
 | `--rev REVISION` | Fold the tree as a commit holds it. A folder or a revision is a tree, so `--file` cannot be used with it. |
-| `--file FILE` | Repeatable. Extra files in the same workspace fold; each prints under an `=== path ===` heading. |
-| `--workspace-budget BYTES` | Combined content bytes across the pinned files. |
-| `--budget BYTES` | Content bytes for a file, at most 1 MiB. For a folder it is the workspace budget, shared by the files shown. |
-| `--short-bodies LINES` | Show a callable body in full when its source line count is at most this value; at most 262144. |
+| `--file FILE` | Repeatable. Extra files in the same workspace fold; each prints under an `=== path ===` heading. Values must be distinct, non-empty, and differ from the primary file. |
+| `--workspace-budget BYTES` | Combined content bytes across the pinned files. Default: none; in a folder fold `--budget` overrides it. |
+| `--budget BYTES` | Content bytes for a file, at most 1 MiB. Default: none. For a folder it is the workspace budget, shared by the files shown. |
+| `--short-bodies LINES` | Show a callable body in full when its source line count is at most this value; at most 262144. Default 0. |
 | `--format descriptive\|ranges` | How the text is rendered. Default `descriptive`. |
 | `--line-numbers all\|nonWhitespace\|folds` | Which lines are numbered. Default `all`. |
 
@@ -206,10 +218,10 @@ Targets in a file: `FILE`, `FILE#*`, `FILE#**`, `FILE#NAME`,
 sub0canvas view < request.json
 ```
 
-Reads one JSON request from standard input (at most 1 MiB plus one byte),
+Reads one JSON request from standard input (over 1 MiB is refused),
 evaluates it with the library's `evaluateViewJson`, and prints the JSON
-answer. A request that cannot be evaluated prints its error to stderr and
-exits 2. The request is a view definition: composition and replay are the
+answer. `view` takes no arguments. A request that cannot be evaluated
+prints its error (no prefix) to stderr and exits 2. The request is a view definition: composition and replay are the
 saved-view contract in [VIEWS.md](VIEWS.md#9-saved-definitions-composition-and-catalog-review).
 
 ## `review` — take part in a review round
@@ -229,11 +241,11 @@ not run.
 
 | command | flags |
 |---|---|
-| `subscribe` | `--sub <id> [--from start\|now]` — start following the review; use your own short id. Run once, before `inbox`. |
+| `subscribe` | `--sub <id> [--owner <actor>] [--query '<json>'] [--from start\|now]` — start following the review; use your own short id. `--owner` defaults to the actor (and must be the actor); `--query` is a JSON object using the `SubscriptionQuery` member names (default: the `review` layer). Run once, before `inbox`. |
 | `inbox` | `--sub <id> [--limit <n>] [--cursor <next>] [--wait [--timeout <seconds>]]` — what others did that you have not acknowledged. Each item has its `key`. The last page also has a `frontier`. With `--wait`, waits until another actor has written something not acknowledged: exit 0 with it, 124 when the timeout passes first (the empty inbox is printed). Without `--timeout` it waits for ever. |
 | `list` | `[--limit <n>] [--cursor <next>]` — every comment and reply, with its state. |
-| `comment` | `--body <text> [--title <text>] [--anchor <path>:<line>] [--key <key>]` — a new comment; `--anchor` points it at a committed line of a file. |
-| `reply` | `--to <key> --body <text> [--key <key>]`. |
+| `comment` | `--body <text> [--title <text>] [--anchor <path>:<line>] [--key <key>] [--format text\|markdown]` — a new comment; `--anchor` points it at a committed line of a file; `--format` defaults to `text`. |
+| `reply` | `--to <key> --body <text> [--title <text>] [--key <key>]`. |
 | `state` | `--key <key> --state open\|held\|done\|verified\|dropped [--reason <text>]` — `--reason` is required for `done` and `dropped`. |
 | `acknowledge` | `--sub <id> --frontier '<the frontier JSON object from inbox>'` — marks what that inbox showed as seen. Pass the whole object, in single quotes. |
 | `unsubscribe` | `--sub <id>`. |
@@ -242,8 +254,12 @@ Common flags: `--repo <dir>` (the repository; default the current
 directory), `--doc <name>` (the review document; default
 `.sub0canvas/config.json`'s `document`, else `main`), `--local` (keep what
 the command writes in the private store, which is never pushed),
-`--body-file <file>` and `--frontier-file <file>` (read that value from a
-file; `-` is standard input), `--brief` (less detail). One round:
+`--body-file <file>` (comment/reply) and `--frontier-file <file>`
+(acknowledge) read that value from a file (`-` is standard input);
+`--brief` is less detail (inbox/list only). `--limit` defaults to 20 and
+is clamped to 100; a body is at most 32 KiB and a request at most 64 KiB.
+`--stdin` takes no command or command flags, skips empty lines, and exits
+with the worst line's code (a host failure stops it at 1). One round:
 `subscribe`, then `inbox`, then for each item: do the work, `reply`, and set
 its `state`; then `acknowledge` with the inbox's frontier.
 
@@ -268,7 +284,7 @@ Canvas merge order.
 | `archive ROOT SCOPE DESTINATION [--body ID]... [--snapshot FILE]` | Archive the scope to DESTINATION. `--body` is repeatable; `--snapshot` reads the source snapshot from a file (it must not be empty). Prints `archived SCOPE to DESTINATION`. |
 | `verify ARCHIVE` | Verify the archive. Prints `verified N events`. |
 | `events ARCHIVE` | Print the archive's events, one JSON object per line, in Canvas merge order. |
-| `replay ARCHIVE` | Print the `canvas-replay-1` document: the publication, its entries, history, source versions, layer cut and touches. The export is refused over 64 MiB. |
+| `replay ARCHIVE` | Print the `canvas-replay-1` document: `publication`, `entries` (`[]` when no visible snapshot), `touches`, and — when present — `history`, `sourceVersions`, the layer cut and `transcripts`. Refused at 64 MiB or more. `--snapshot` may be given once. |
 | `publish-source ROOT SCOPE SNAPSHOT` | Publish the source snapshot; prints the sequence id. |
 
 A scope name must be a valid scope name, or the command fails.

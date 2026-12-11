@@ -59,11 +59,11 @@ hold up on codebases of billions of lines.
 * `lib/tests/`: C++ tests, one executable per area, those of `app/` included. Requirement tests go through `doc_driver.hpp` so they survive architectural change
   (TESTING.md). The helper is Sub0Platform's `sub0platform/testing/check.hpp`, fetched for the tests only.
 * `app/`: the code that does the I/O, never under `src/` (the viewer's). The static library `sub0canvas_io`: `git_source` (the git `DocumentSource` and process
-  runner, the optional libgit2 adapter), `file_log` (the file `Log`), `browse_session`. The executable `sub0canvas` (`snapshot`, `history`, `serve`, `fold`, `view`, `review`, `scope`). The optional Qt viewer `sub0canvas-desktop` (`SUB0CANVAS_BUILD_DESKTOP`).
+  runner, the optional libgit2 adapter), `file_log` (the file `Log`), `browse_session`. The executable `sub0canvas` (`snapshot`, `history`, `serve`, `coverage`, `declared`, `uses`, `fold`, `view`, `review`, `scope`; [docs/CLI.md](docs/CLI.md)). The optional Qt viewer `sub0canvas-desktop` (`SUB0CANVAS_BUILD_DESKTOP`).
 * `index.html`, `src/`: **the** Web viewer, the Canvas shell (no build step, no dependencies). `index.html?repo=NAME` reads a local
   repository on demand through the server. Other pages are not products: `fold-lab.html` (the folding lab), `wasm/outline.html` (the opt-in Wasm experiment).
   `test/*.test.js`: the node tests of the viewer and the tools (ctest `test_viewer`).
-* `tools/`: the viewer's tools (`gen-fixtures`, `serve` and its routes `rpc`, `fold-lab`, `saved-views` with `view-catalog`; `vscode-fold`, `screenshots`, `scale-check`); `git-fixture.mjs` (the invented 200-commit repository, captured in
+* `tools/`: the viewer's tools (`gen-fixtures`, `serve` and its routes `rpc`, `fold-lab`, `saved-views`; `vscode-fold`, `screenshots`, `scale-check`); `git-fixture.mjs` (the invented 200-commit repository, captured in
   `fixtures/git`); `check_modules.cmake` and `area_gate.cmake` (module boundaries and area gates, [docs/TESTING.md](docs/TESTING.md)); `trace/` (needs against rules, code and tests, [its README](tools/trace/README.md)); `mirror/` ([docs/MIRROR.md](docs/MIRROR.md), `npm run mirror -- <mode>`); `k0/` ([docs/K0.md](docs/K0.md), label `timing`, budgets and baselines in
   `perf/k0/`); `gold/` (the local-only extraction, output under `out/gold/`); `format/` (the format's content ids); `check_*.cmake` (the quick-tier rule checks).
 * `wasm/`: the opt-in Wasm reader experiment, built when `SUB0CANVAS_WASM_COMPILER` is set (NATIVE_PROTOCOL.md).
@@ -77,7 +77,9 @@ hold up on codebases of billions of lines.
 * `fixtures/`: test data by kind, each with its origin, checking test and refresh command in [fixtures/README.md](fixtures/README.md).
 * `cmake/`: the CPM bootstrap, `sub0_deps.cmake` (the family's refs) and toolchain adapters. `CMakePresets.json`: presets and the quick, full and timing tiers.
 * `.githooks/pre-push` (the gate), `.github/workflows/` (`ci.yml` smoke, `ci-full.yml` full), `.ci/local.json` (the local CI levels).
-* `docs/`: the documents above; `docs/sessions/`: briefs for follow-up sessions; `docs/branding/`: canonical brand images (`banner.webp`, `icon.png`, `logo.png` — `vscode-extension/images/` keeps byte-identical copies enforced by `vscode-extension/test_manifest.py` and `tools/check_tracked_files.cmake`).
+* `antigravity/`: the Antigravity plugin and its MCP server (`bin/sub0canvas_mcp.py`, `plugin.json`, `skills/`).
+* `vscode-extension/`: the VS Code extension alpha (`package.json`, `extension.js`; publishing parked, [BACKLOG.md](docs/BACKLOG.md) item 27).
+* `docs/`: the documents above; `docs/clean/`: the clean-room blocks; `docs/sessions/`: briefs for follow-up sessions; `docs/reviews/`: dated review records; `docs/screenshots/`: the README/GIT_SOURCE images; `docs/branding/`: canonical brand images (`banner.webp`, `icon.png`, `logo.png` — `vscode-extension/images/` keeps byte-identical copies enforced by `vscode-extension/test_manifest.py` and `tools/check_tracked_files.cmake`).
 
 ## Build and test
 
