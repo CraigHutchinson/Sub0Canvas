@@ -26,3 +26,8 @@ None block the work. Scratch blocks have three, with defaults (FOLDING.md 16). T
 [AGENTS.md](../../../AGENTS.md). Sub0Squad builds from this checkout: push here first, then read both CI runs.
 
 [Summary levels across the Canvas](09-summary-levels.md) covers the remaining shared projection and preset migration.
+
+## Records moved out of FOLDING.md
+
+- [regionview-review.md](regionview-review.md) — the sixteen `regionView` defects F0 fixed, with status (was FOLDING.md section 2; moved 2026-12-11, P2-A4).
+- [prior-art.md](prior-art.md) — folding prior art searched 2026-12-02 (was FOLDING.md section 10; moved 2026-12-11, P2-A4).
