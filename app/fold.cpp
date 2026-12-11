@@ -73,9 +73,11 @@ int foldTree(const std::string& operand, const std::optional<std::string>& base,
         if (request.kind == FoldRequestKind::summary) request = io::foldTreeSetting(revision, request.target, *request.level);
         else if (const auto split = request.target.find('#'); split != std::string::npos) {
             request.path = request.target.substr(0, split);
-            request.target.erase(0, split + 1);
+            // A range is addressed within its file; a name keeps the whole `PATH#NAME` address, as its output prints it.
+            if (request.kind == FoldRequestKind::revealRange || request.target.find_first_not_of("0123456789-", split + 1) == std::string::npos)
+                request.target.erase(0, split + 1);
             request.revisionSeen = revision;
-        } else fail("--reveal in a folder takes PATH#FIRST-LAST");
+        } else fail("--open in a folder takes PATH#NAME or PATH#FIRST-LAST, and --reveal PATH#FIRST-LAST");
     }
     if (spec.budget) spec.workspaceBudget = std::exchange(spec.budget, std::nullopt);
     constexpr auto kMax = io::BrowseSession::kMaxFileBytes;
@@ -101,7 +103,7 @@ int foldCommand(int argc, char** argv)
     }
     if (argc == 3 && std::string_view(argv[2]) == "--help") {
         std::println("sub0canvas fold FILE [LEVEL] [--fold TARGET LEVEL]... [--reveal FIRST-LAST]...");
-        std::println("sub0canvas fold DIR [LEVEL] [--fold ADDRESS LEVEL]... [--reveal PATH#FIRST-LAST]... [--rev REVISION]");
+        std::println("sub0canvas fold DIR [LEVEL] [--fold ADDRESS LEVEL]... [--open PATH#NAME]... [--reveal PATH#FIRST-LAST]... [--rev REVISION]");
         std::println("Levels: line, names, context, declarations, full");
         std::println("Addresses in a folder, as its output prints them: DIR/, DIR/*, DIR/**, PATH, PATH#NAME");
         std::println("Targets: FILE, FILE#*, FILE#**, FILE#NAME, FILE#NAME/* or FILE#NAME/**");

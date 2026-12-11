@@ -62,7 +62,7 @@ test('the server answers every sandbox case with the same text', { skip }, async
     const rpc = async (body) => (await fetch(origin + '/rpc', { method: 'POST', headers: { 'content-type': 'application/json', origin },
         body: JSON.stringify({ schema: 'session-1', ...body }) })).json();
     const { session } = await rpc({ op: 'open' });
-    for (const one of cases) {
+    for (const one of cases.filter((each) => !each.commandOnly)) {
         const { view } = await rpc({ op: 'view.open', session, repo: 'sandbox', pin: one.rev ?? 'worktree' });
         const reply = await rpc({ op: 'fold', session, view, request: one.request });
         assert.equal(reply.result?.rendered, stored(expected, one.name), one.name);

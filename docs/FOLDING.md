@@ -429,6 +429,7 @@ They nest above the targets of 4.1: folder, then file, then region, namespace an
 full shows its files at signatures and its folders at names (the policy default, since full must never pull a subtree's text in). A request on a folder (a path
 ending in `/`, `apply` target, children or subtree) or on a file sets that node; the nearest request wins and a later one beats an earlier. An ancestor of any
 request is raised to at least names, so the surface keeps the tree's shape.
+A file something inside is asked for shows at least its signatures, so that what was asked opens within it.
 A folder asked for by name (the root, or one a request names) lists each of its files, its subfolders still at their name lines; runs (11.3) are for the
 folders passed through (owner, 2026-12-10). `FoldProjectPolicy` (data) sets the shortest run (3) and the most closed subfolder lines
 a folder lists (64, the rest counted in one line).

@@ -167,7 +167,7 @@ reflection or a function pointer is not seen.
 
 ```
 sub0canvas fold FILE [LEVEL] [--fold TARGET LEVEL]... [--reveal FIRST-LAST]...
-sub0canvas fold DIR [LEVEL] [--fold ADDRESS LEVEL]... [--reveal PATH#FIRST-LAST]... [--rev REVISION]
+sub0canvas fold DIR [LEVEL] [--fold ADDRESS LEVEL]... [--open PATH#NAME]... [--reveal PATH#FIRST-LAST]... [--rev REVISION]
 sub0canvas fold --request < request.json
 sub0canvas fold --help
 ```
@@ -181,7 +181,7 @@ input and prints the tool's JSON answer.
 
 Levels: `line`, `names`, `context`, `declarations`, `full`. `context` is
 the signatures/headings level. A file folds at `context` unless a LEVEL is
-given; a folder or the project folds at `names`. Addresses in a folder, as
+given; a folder, the project or a file folded with `--rev` folds at `names`. Addresses in a folder, as
 its output prints them: `DIR/`, `DIR/*`, `DIR/**`, `PATH`, `PATH#NAME`.
 Targets in a file: `FILE`, `FILE#*`, `FILE#**`, `FILE#NAME`,
 `FILE#NAME/*`, `FILE#NAME/**`. Quote wildcard targets in the shell.
@@ -189,13 +189,13 @@ Targets in a file: `FILE`, `FILE#*`, `FILE#**`, `FILE#NAME`,
 | flag | meaning |
 |---|---|
 | `--fold TARGET LEVEL` | Repeatable. Fold this target at this level. |
-| `--open TARGET` | Expand this target. In a folder, the target is a `PATH#NAME` address. |
+| `--open TARGET` | Repeatable. Open a name or a `FIRST-LAST` range. In a folder, `PATH#NAME` or `PATH#FIRST-LAST`. |
 | `--reveal RANGE` | Reveal this range. A file takes `FIRST-LAST`; a folder takes `PATH#FIRST-LAST`. |
 | `--root DIR` | The directory the operand is resolved against. |
 | `--rev REVISION` | Fold the tree as a commit holds it. A folder or a revision is a tree, so `--file` cannot be used with it. |
 | `--file FILE` | Repeatable. Extra files in the same workspace fold; each prints under an `=== path ===` heading. |
 | `--workspace-budget BYTES` | Combined content bytes across the pinned files. |
-| `--budget BYTES` | Content bytes per file, at most 1 MiB. |
+| `--budget BYTES` | Content bytes for a file, at most 1 MiB. For a folder it is the workspace budget, shared by the files shown. |
 | `--short-bodies LINES` | Show a callable body in full when its source line count is at most this value; at most 262144. |
 | `--format descriptive\|ranges` | How the text is rendered. Default `descriptive`. |
 | `--line-numbers all\|nonWhitespace\|folds` | Which lines are numbered. Default `all`. |

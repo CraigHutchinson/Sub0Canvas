@@ -1,0 +1,33 @@
+./  40 files
+assets/  2 files
+docs/  1 file
+edge/  25 files
+src/  10 files
+src/core/  3 files
+src/gen/  4 files
+src/added.js
+=== src/app.js worktree ===
+   1| import { total } from './util.js';
+   2| 
+   3| const LIMIT = 5;
+   4| 
+   5| // Adds the values the caller passes, up to the limit.
+   6| export function start(values) {
+      ... (2 lines folded: 7-8; start)
+   9| }
+  10| 
+  11| export class Counter {
+  12|     count = 0;
+  13| 
+  14|     add(value) {
+  15|         this.count += value;
+  16|         return this.count;
+  17|     }
+  18| 
+  19|     reset() {
+      ... (1 lines folded: 20-20; reset)
+  21|     }
+  22| }
+src/util.js
+.gitignore
+README.md
