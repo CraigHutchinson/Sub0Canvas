@@ -142,6 +142,15 @@ partial clone) against the same truth. A new adapter is checked the same way: ca
 including real-world edge cases the canvas does not handle yet. `test/mirror.test.js` keeps the fixture equal to its generator. Change views
 (P0-P2) and the git adapter (G1) are checked against it.
 
+## The folding sandbox
+
+Folding tests run over the sandbox, never this repository's own sources (AGENTS.md, "Folding tests read the sandbox, not our own sources").
+`fixtures/sandbox/` holds a frozen project (`tree/`, with the awkward shapes in `tree/edge/`) and the text `sub0canvas fold` answers for each case
+over it (`expected/`). `tools/sandbox.mjs` builds it into a git repository with fixed commits and working changes, and `test/sandbox.test.js`
+compares the command's and the server's text over it. A gap found on a production file is added to `tree/edge/` in the change that finds it
+(AGENTS.md, "A gap found on a production file goes into the sandbox"); refresh with `npm run fixtures:sandbox` and review the diff. The full
+directory table is in [fixtures/README.md](../fixtures/README.md).
+
 ## The mock squad (L4a)
 
 `consumer/mock_squad/` ([MOCK_SQUAD.md](MOCK_SQUAD.md)) is a CMake project of its own: it fetches this checkout through CPM, as Sub0Squad's
