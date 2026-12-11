@@ -324,6 +324,8 @@ The canvas tooling that writes `layered-doc-1` lives here too, as a C++23 librar
 | `sub0canvas/canvas.hpp` | The revisioned canvas: files at revisions, transactions (LINES, AFTER, SYMBOL), conflict detection, the revision log, and the reply parser. |
 | `sub0canvas/doc_layers.hpp` | Stable block ids (`BlockIndex`: reconciliation through edits, rewrites, renames, splits, merges and moves), layers and items with 1-N anchors, the issues layer, summaries, the first issues inline (`layerInline`) and READ ISSUE detail, and the `layered-doc-1` writer. |
 
+All 46 public headers, grouped by what they are for: [docs/HEADERS.md](docs/HEADERS.md).
+
 Before those commands will run, you need:
 
 | Need | Version / notes |
