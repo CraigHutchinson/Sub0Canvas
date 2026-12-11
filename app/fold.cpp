@@ -35,10 +35,13 @@ int foldTree(const std::string& operand, const std::optional<std::string>& base,
     auto probe = at;
     while (!std::filesystem::is_directory(probe, error) && probe.has_relative_path()) probe = probe.parent_path();
     // Asked only where there is a `.git` above, so a plain directory gets no git complaint.
+    // When `--root` is given without `--rev`, stop searching at `--root` so an ignored subfolder (e.g. `out/`) is folded as a plain directory.
+    const auto bound = (base && !rev) ? std::filesystem::weakly_canonical(from, error) : std::filesystem::path{};
     bool repository = false;
     for (auto up = probe; !repository; up = up.parent_path()) {
         repository = std::filesystem::exists(up / ".git", error);
-        if (up == up.parent_path()) break;
+        if (repository || up == up.parent_path()) break;
+        if (!bound.empty() && up == bound) break;
     }
     const auto tip = repository ? WorktreeTip::open(portablePath(probe)) : nullptr;
 

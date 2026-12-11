@@ -12,9 +12,10 @@ Parallel integration to `tools/vscode-fold.mjs` (VS Code / Copilot), packaging S
 cmake --preset default -G Ninja -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++
 cmake --build --preset default --target sub0canvas_app -j2
 
-# 2. Install into Antigravity's plugin directory (symlink keeps edits live)
+# 2. Install into Antigravity's plugin directory (copy keeps read_file inside ~/.gemini; symlink keeps dev edits live)
 mkdir -p ~/.gemini/config/plugins
-ln -sfn "$PWD/antigravity" ~/.gemini/config/plugins/sub0canvas
+cp -r "$PWD/antigravity" ~/.gemini/config/plugins/sub0canvas
+# (For live local development where agents don't read SKILL.md directly via read_file: ln -sfn "$PWD/antigravity" ~/.gemini/config/plugins/sub0canvas)
 
 # 3. Run the end-to-end MCP test suite
 python3 antigravity/test_sub0canvas_mcp.py

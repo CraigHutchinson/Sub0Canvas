@@ -34,9 +34,14 @@ MAX_BUDGET_BYTES = 64 * 1024
 MAX_OUTPUT_BYTES = 128 * 1024
 TIMEOUT_SEC = 30
 LEVELS = ("line", "names", "context", "declarations", "full")
+ZOOM_LEVELS = ("line", "names", "context", "declarations")
 LEVEL_DESCRIPTION = (
     "Detail level: line (1 line/file), names (top-level), "
     "context (signatures & headings, recommended), declarations, full."
+)
+ZOOM_LEVEL_DESCRIPTION = (
+    "Detail level for SURROUNDING folded context (keep 'context' default; "
+    "target/reveal already expands the selected block in full)."
 )
 RANGE_RE = re.compile(r"^[0-9]{1,7}-[0-9]{1,7}$")
 WIN_ROOT_RE = re.compile(r"^[A-Za-z]:[\\/]|^\\\\")
@@ -322,11 +327,31 @@ def handle_zoom(args: dict[str, Any]) -> dict[str, Any]:
         raise FoldToolError("file is required for canvas_zoom")
     target = args.get("target")
     reveal = args.get("reveal")
-    if not target and not reveal:
-        raise FoldToolError("Provide either target (symbol/heading) or reveal (FIRST-LAST line range)")
-
     level = args.get("level", DEFAULT_LEVEL)
     budget = args.get("budget", DEFAULT_BUDGET)
+    if level == "full":
+        raise FoldToolError(
+            "canvas_zoom keeps surrounding context folded and does not accept level='full'; "
+            "use level='context' with target/reveal (or call canvas_fold with level='full')."
+        )
+    if not target and not reveal:
+        hint = ""
+        try:
+            outline = handle_fold(
+                {
+                    "workspaceRoot": args.get("workspaceRoot"),
+                    "files": [file_arg],
+                    "level": "declarations",
+                    "budget": budget,
+                }
+            )["structuredContent"]["rendered"]
+            hint = f"\nAvailable sections/symbols in {file_arg}:\n{outline.strip()}"
+        except FoldToolError:
+            pass
+        raise FoldToolError(
+            "Provide either target (symbol/heading) or reveal (FIRST-LAST line range)." + hint
+        )
+
     fold_args: dict[str, Any] = {
         "workspaceRoot": args.get("workspaceRoot"),
         "files": [file_arg],
@@ -379,7 +404,13 @@ def handle_info(args: dict[str, Any]) -> dict[str, Any]:
         "executable": str(exe),
         "workspaceRoot": str(root),
         "levels": list(LEVELS),
+        "zoomLevels": list(ZOOM_LEVELS),
         "maxBudgetBytes": MAX_BUDGET_BYTES,
+        "mcpExamples": {
+            "foldFiles": {"files": ["api-spec.md", "calc.py"], "level": "context", "workspaceRoot": str(root)},
+            "foldDir": {"dir": ".", "level": "context", "workspaceRoot": str(root)},
+            "zoomSymbol": {"file": "calc.py", "target": "evaluate", "level": "context", "workspaceRoot": str(root)},
+        },
         "foldHelp": help_text,
     }
     return {
@@ -479,9 +510,9 @@ TOOLS = [
                 },
                 "level": {
                     "type": "string",
-                    "enum": list(LEVELS),
+                    "enum": list(ZOOM_LEVELS),
                     "default": DEFAULT_LEVEL,
-                    "description": LEVEL_DESCRIPTION,
+                    "description": ZOOM_LEVEL_DESCRIPTION,
                 },
                 "budget": {
                     "type": "integer",
@@ -491,6 +522,7 @@ TOOLS = [
                 },
             },
             "required": ["file"],
+            "anyOf": [{"required": ["target"]}, {"required": ["reveal"]}],
             "additionalProperties": False,
         },
         "annotations": READ_ONLY_ANNOTATIONS,
