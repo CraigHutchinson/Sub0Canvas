@@ -243,7 +243,7 @@ its slice is built.
 
 ### Folding (R-FOLD; FOLDING.md)
 
-Folding is a core feature (owner, 2026-12-02). Slices F0-F8 are FOLDING.md section 9; the defects F0 fixes are its section 2.
+Folding is a core feature (owner, 2026-12-02). Slices F0-F8 are FOLDING.md section 9; the defects F0 fixes are recorded in [sessions/folding/regionview-review.md](sessions/folding/regionview-review.md).
 
 | id | requirement | serves | slice | status | check |
 |---|---|---|---|---|---|

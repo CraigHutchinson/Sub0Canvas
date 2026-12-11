@@ -1,6 +1,6 @@
 # Folding: one model for what a view hides, how much it says about it, and how an agent asks for more
 
-Status: design, partly built (F0, M1-M3, F2; M4, F3 and O1 in part: [BACKLOG.md](BACKLOG.md) lists what is open). Section 2 reviews the code before F0. Requirements: R-FOLD in [REQUIREMENTS.md](REQUIREMENTS.md). Order of work:
+Status: design, partly built (F0, M1-M3, F2; M4, F3 and O1 in part: [BACKLOG.md](BACKLOG.md) lists what is open). The review of the code before F0 is [sessions/folding/regionview-review.md](sessions/folding/regionview-review.md). Requirements: R-FOLD in [REQUIREMENTS.md](REQUIREMENTS.md). Order of work:
 section 9 and [BACKLOG.md](BACKLOG.md). The views it generalises are in [CANVAS.md](CANVAS.md) ("Folded views and reads"); the outline it reads is
 [block discovery](clean/block-discovery/README.md); who decides what is shown is its design D6 and R-BLK-12. Where texts come from (the source seam) and other
 layers in a view (overlays inline): section 13.
@@ -22,35 +22,7 @@ Read as: folding is core and must be solid; a fold is not only "hidden or shown"
 
 ## 2. `regionView` reviewed (HEAD `15ba68b`)
 
-`regionView(path, text, open)` (`lib/src/outline.cpp:272-290`) nests marker regions over the path's outline (`nestInMarkerRegions`, `lib/src/blocks.cpp:571-615`),
-folds every region outside `open` to one line naming its functions, and inside a region that holds an opened name folds each function body. It passes its
-one test (`region-fold-full-file`, `lib/tests/test_outline.cpp:277-296`), which covers JavaScript, two flat regions and leaf names only. Read in code, not run:
-
-| # | defect | where | test that should fail today | status |
-|---|---|---|---|---|
-| 1 | **Views and claims see different regions.** The view nests over the provider's outline, so a marker inside a function body is dropped (`insideBlock`); claims nest over an empty outline (`nestInMarkerRegions({}, before)`), so the same marker is a region there. One text, two region sets, depending on the caller (against R-BLK-11). | `outline.cpp:275`, `blocks.cpp:573-575,586`, `claims.cpp:539` | `region-set-same-for-every-caller` | Fixed in F0 (`test_claims` `region-set-same-for-every-caller`) |
-| 2 | **An unnamed `// #region` re-pairs the markers.** `// #region` with no name is not a begin (the begin test needs the trailing space, and trailing blanks are trimmed first), but its `// #endregion` is an end, so it closes the enclosing region early; the real end then closes nothing. | `blocks.cpp:584-585,595-602` | `region-unnamed-marker-keeps-pairing` | Fixed in F0 |
-| 3 | **`// #endregion name` is not checked** against the region it closes: mismatched nesting is accepted silently. | `blocks.cpp:585,597-602` | `region-endregion-name-mismatch-partial` | Fixed in F0 |
-| 4 | **Only `// #region` is a marker.** `//#region` (VS Code's own TypeScript and JavaScript form), Python `# region` / `#region`, C# `#region`, C++ `#pragma region`, `<!-- #region -->`, `/* #region */` are not read, so Python, C#, HTML and CSS files have no regions, in views or claims, and nothing reports it. | `blocks.cpp:585` | `region-markers-per-comment-style` | Fixed in F0 |
-| 5 | **Opening by qualified name never works.** `named` compares the leaf `n.name` (braces set it to the leaf, `blocks.cpp:294`) with the request, then the leaf of the leaf: `Parser::term` matches nothing. The K0 brief's `app.core.startLoop` (region-qualified) is not supported either. `sectionView` accepts qualified names, so the two views disagree. | `outline.cpp:236-239` | `region-view-opens-qualified-name` | Fixed in F0 |
-| 6 | **Names are ambiguous and nothing says so.** A bare name opens every function of that name in every region and any region of that name (a function and a region sharing a name both open); two regions with one name are both opened, and a claim on `path#name` covers both. | `outline.cpp:238`, `claims.cpp:546` | `region-duplicate-name-reported` | Fixed in F0 |
-| 7 | **Two nesting rules.** Claims nest by dotted prefix (`app.games` holds `app.games.racer` wherever it is written); the view nests by position. A region `app.games.racer` written outside `app.games` is covered by a claim on `app.games` but not opened with it. | `claims.cpp:183-188`, `blocks.cpp:607-610` | `region-nesting-dotted-agrees-with-position` | Fixed in part in F0 (reported; claims still nest by name) |
-| 8 | **Folds that save nothing.** A one-line body becomes a one-line fold marker, longer than the line it hides; the test pins it (`(1 lines folded: 7-7; stopLoop)`). An empty region (its two marker lines) folds to one line. R-VIEW-2 says bodies of one or two lines never fold. Also "1 lines". | `outline.cpp:259,265,283`; `test_outline.cpp:294` | `region-view-never-folds-short-bodies` | Fixed in F0 (`region-fold-full-file` changed) |
-| 9 | **Python bodies lose their last line.** The view hides `bodyFrom..bodyTo-1` for every language; for `indent@2` `bodyTo` is the last body line, which must be hidden too. Latent until defect 4 lets Python have regions. | `outline.cpp:259` | `region-view-python-folds-whole-body` | Fixed in F0 |
-| 10 | **`partial` is dropped.** An unbalanced, mismatched or cut marker makes the outline partial, and the view shows the file as if nothing were wrong (a region whose end sits inside a function is silently not a region). Separately, `nestInMarkerRegions` drops a node a region boundary cuts (`if (!placeInRegion(...)) partial = true`), so it is neither listed nor openable; unreachable from the view today, reachable for any outline whose nodes overlap markers. | `outline.cpp:275-289`, `blocks.cpp:610-612` | `region-view-reports-partial` | Fixed in F0 |
-| 11 | **Markers in comments and strings count.** A `// #region` line inside a `/* */` comment or a multi-line string is a marker (R-BLK-5 not met for markers). | `blocks.cpp:578-586` | `region-marker-in-comment-or-string-ignored` | Fixed in F0 |
-| 12 | **The name is the whole rest of the line.** `// #region app.core loop and timers` names the region `app.core loop and timers`, so claims by dotted name and opening by name break as soon as an author adds a description (the usual editor convention is free text after the marker). Trailing tabs stay in the name (only blanks and CR are trimmed). | `blocks.cpp:584,590` | `region-name-first-word-rest-description` | Fixed in F0 |
-| 13 | **The fold label is unbounded and flat.** A folded region lists every function name of every nested region in one line, with no cap and without the nested regions' own names; an unnamed function folds with an empty label (`; )`). | `outline.cpp:246-252,259,265` | `region-label-capped-and-nested` | Fixed in F0; capped labels in §4.2, tested by `region-label-capped-and-nested` |
-| 14 | **A region cannot be read by name.** `answerRead` resolves `SYMBOL` over `foldRegions` (functions only), so `=== READ: a.js SYMBOL app.core ===` answers "no function named"; and `regionView` has no footer saying how to ask (`foldedView` has one, `outline.cpp:219`). | `outline.cpp:219,329` | `read-symbol-opens-region` | Fixed in F0 |
-| 15 | **CRLF leaks.** Lines keep their CR (`scan::splitViews` keeps it), so view rows end `\r\n` while fold rows end `\n`. Shared with the other views. | `outline.cpp:287` | `region-view-crlf-rows` | Open for the older views |
-| 16 | **The fold line is a contract nobody owns.** Sub0Squad's `compactFolds` parses it with a regex and replaces it with `... B5 ...`, dropping the label: in its compact modes region names and their function lists vanish. A change of wording here silently breaks it. | Sub0Squad `src/canvas_agent.cpp:145-152` | `fold-view-structured-matches-text` (here); the squad's `compact-folds-keep-label` | Open — F1 (structured folds) |
-
-Worst, in order: 1 (two region sets), 2 and 3 (silent re-pairing, which moves claim boundaries), 5 and 6 (cannot name what to open), 4 (most languages
-have no regions), 8 (contradicts R-VIEW-2).
-
-**As fixed (2026-12-02, slice F0):** defects 1 to 6, 8 to 14 are fixed and tested (`test_outline`, `test_claims`). Left: 7 in part (a region written outside the
-one its dotted name puts it in is now reported; claims still nest by name), 15 for the older views. F1 addresses 16 with structured folds. Known limits of the marker
-reader: a `/*` inside a script regular expression opens a comment to it, and multi-line strings of languages other than script and Python are not followed.
+Moved to [sessions/folding/regionview-review.md](sessions/folding/regionview-review.md) (2026-12-11, P2-A4): the sixteen defects F0 fixed, with their status. Defects 15 (CRLF in the older views) and 16 (the fold line as a contract, F1) are still open; see section 9 and [BACKLOG.md](BACKLOG.md).
 
 ## 3. What the outline providers can supply
 
@@ -322,12 +294,12 @@ only).
 
 ## 9. Slices, in order
 
-Each: test written first and seen failing; quick tier green; no consumer change needed unless said. F0 is done (section 2). The source seam and layers
+Each: test written first and seen failing; quick tier green; no consumer change needed unless said. F0 is done (the defects are recorded in [sessions/folding/regionview-review.md](sessions/folding/regionview-review.md)). The source seam and layers
 amend M2, M4, F1, F3 and F4 and add O1 (overlays inline) and O2 (layers folded at levels): section 13.3, which also gives the whole order. Folding tests run over the sandbox, not this repository's own sources ([TESTING.md](TESTING.md#the-folding-sandbox)).
 
 | slice | what | test (`test_outline` unless named) | switch |
 |---|---|---|---|
-| **F0** | Fix the section 2 defects: one marker reader for views and claims (comment styles, unnamed and named ends, name = first word, comments and strings skipped, duplicates and mismatches reported, no dropped node); `regionView` opens qualified and region-qualified names, refuses ambiguous ones, never folds under three lines, folds Python bodies whole, caps labels, reports `partial`, ends with the request footer; `answerRead` reads a region by name | the sixteen named in section 2 (`test_claims` for `region-set-same-for-every-caller` and `region-nesting-dotted-agrees-with-position`); `region-fold-full-file` changed for defect 8 | none: `regionView` has no caller; claims change only for texts with the faulty markers |
+| **F0** | Fix the [recorded defects](sessions/folding/regionview-review.md): one marker reader for views and claims (comment styles, unnamed and named ends, name = first word, comments and strings skipped, duplicates and mismatches reported, no dropped node); `regionView` opens qualified and region-qualified names, refuses ambiguous ones, never folds under three lines, folds Python bodies whole, caps labels, reports `partial`, ends with the request footer; `answerRead` reads a region by name | the sixteen named in the review (`test_claims` for `region-set-same-for-every-caller` and `region-nesting-dotted-agrees-with-position`); `region-fold-full-file` changed for defect 8 | none: `regionView` has no caller; claims change only for texts with the faulty markers |
 | **F1** | A view returns its folds as data beside the text; the fold line pinned as an R-REN rendering | `fold-view-structured-matches-text` | none (additive); Sub0Squad's `compactFolds` moves to the data behind its `SUB0SQUAD_FOLDS` |
 | **F2** | Container nodes (class, struct, namespace, enum; Python `class`), access sections, declarations without bodies, boilerplate ranges, from the built-in providers | `container-nodes-identities-unchanged` (the identity projection and folding tests preserve names and ranges, as D0's dump) | none, gated by the byte-identical dump |
 | **F3** | `foldView(path, text, spec)` with the five levels and the two requests; the three existing views become presets of it | `fold-levels-superset`, `more-raises-one-level`, `fold-never-moves-a-block`, `file-target-line-and-names` (section 11.8) | none in Canvas; Sub0Squad behind `SUB0SQUAD_FOLDS=levels` |
@@ -339,31 +311,7 @@ amend M2, M4, F1, F3 and F4 and add O1 (overlays inline) and O2 (layers folded a
 
 ## 10. Prior art (searched 2026-12-02)
 
-**Our own spikes (Sub0Squad).** The first slice (commit `367194e`, 2026-11-11, its `docs/FOLDED_VIEWS.md` of that commit) took the budgeted outline from
-Aider's repository map, the window with an explicit move request from SWE-agent, and expand-on-demand from editor folding. A later smoke run saw the same ranges
-read again and again and a fold marker copied into a search edit; reads now stay open in the view.
-
-The syntax comparison (its `docs/sessions/canvas-reasoning-workflow.md`, "Folded source syntax experiment"; **one seed, one model, and the marker and the read
-command changed together**, so it decides nothing about either alone):
-
-| display | behaviour | read replies | prompt tokens | generated tokens |
-|---|---|---:|---:|---:|
-| `... (N lines folded: a-b; name)` | 16/16, on the second candidate | 2 | 34,713 | 4,223 |
-| `... B5 ...` | 15/16 | 0 | 32,666 | 5,074 |
-| `...(B5@5lines)...` | 15/16 | 0 | 31,299 | 4,933 |
-
-For section 5: the short-id arms saved prompt tokens and their workers **never asked to expand**. So the comparison must vary the marker with the request
-wording fixed, and count requests made, not only tokens. Its first compact run silently measured the standard arm because the switch did not reach the worker:
-each arm must be checked in the view actually sent.
-
-**Public work** (web pages read by a small search agent; not re-checked here):
-* [Aider's repository map](https://aider.chat/docs/repomap.html): ranked definitions and signatures sized to a token budget.
-* [LSP 3.17 `FoldingRange`](https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/): ranges with a kind (comment,
-  imports, region) and an optional `collapsedText`, a ready shape for folds returned as data (section 6).
-* [SWE-agent](https://arxiv.org/abs/2405.15793) (abstract only read) and [SWE-Pruner](https://arxiv.org/abs/2601.16746) (abstract only; learned pruning, not
-  skeletons).
-* No published comparison of elision markers, of detail levels against a token budget, or of models copying markers into edits was found. The search was short:
-  that is not proof there is none.
+Moved to [sessions/folding/prior-art.md](sessions/folding/prior-art.md) (2026-12-11, P2-A4): dated search notes, nothing normative. The comparison it informs is section 5, still live for F7.
 
 ## 11. One surface: the project as a flattened view
 
