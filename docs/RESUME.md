@@ -1,4 +1,4 @@
-# Where Sub0Canvas stands (2026-12-09)
+# Where Sub0Canvas stands (2026-12-10)
 
 Status: living. Rewritten at the end of each working session. What is next is [BACKLOG.md](BACKLOG.md); why things are as they are is [DECISIONS.md](DECISIONS.md); a task with its own brief is in [sessions/](sessions/README.md).
 
@@ -59,6 +59,7 @@ Sub0Squad's adoption is parked (owner, 2026-12-07) until the major Sub0Canvas wo
   arms in Firefox; the folding lab in a browser since its catalog moved. Sub0Squad's full tier has not passed against the new outline providers (what still fails is in its own backlog).
 * Not run on the 2026-12-09 changes: any timing since the committed baseline (the grouped index update, the longer merge chains and the hunk counting have no
   figure); the viewer's retry of a failed first read in a browser (node tests only; a bundle with the new hunk count was opened); the private-name check.
+* Not run on the 2026-12-10 changes (#120–#122: the folding sandbox, fold labels, the terminal fold): any timing since the committed baseline.
 * **A crash, unexplained (2026-12-09):** `Sub0Canvas_Bench_smoke` ended with exit code `0xc0000409` (a fail-fast abort) in one parallel quick-tier run inside the pre-push hook (Release, MinGW UCRT64 GCC 15.2). It passed alone (41 s) and in an earlier parallel run on the same sources; no output was kept. Record any recurrence here with its log, the load and the commit; run the hook's ctest with `--output-on-failure`.
 * The Windows toolchain needs `C:/msys64/ucrt64/bin` first on PATH: without it the build stops at `sub0canvas_toolchain_check` ([toolchain gate](../cmake/toolchain_gate.cmake)), which names the directory; `test_review_cli` can time out under
   load and passes alone.
