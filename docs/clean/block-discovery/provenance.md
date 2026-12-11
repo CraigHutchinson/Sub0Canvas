@@ -38,10 +38,7 @@ Not read: `docs/FOLDING.md` beyond the lines naming markers and names (the foldi
 
 ## 4. Removal ledger
 
-Carried out on the block's acceptance. Removed: `docs/BLOCK_DISCOVERY.md` except section 4.6 (its prior art and measurements are in git history; the reasons they
+Carried out on the block's acceptance. Removed: `docs/BLOCK_DISCOVERY.md` in full, including section 4.6 (its prior art and measurements are in git history; the reasons they
 supported are in [design.md](design.md)) and `docs/sessions/treesitter-language-rollout.md` (open work is in [plan.md](plan.md), the grammar download approval in
-`AGENTS.md`). Inbound links and code comments point here, and the R-BLK rows of `docs/REQUIREMENTS.md` cite the rules.
+`AGENTS.md`). Section 4.6's removal was recorded here when block identity (B4) was accepted: the text it gated on is gone with the file. Inbound links and code comments point here, and the R-BLK rows of `docs/REQUIREMENTS.md` cite the rules.
 
-| old text still standing | remove when | replaced by |
-|---|---|---|
-| `docs/BLOCK_DISCOVERY.md` 4.6, what a change of provider does to identity | block identity is captured | that block |
