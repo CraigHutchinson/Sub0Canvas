@@ -56,7 +56,7 @@ class TestSub0CanvasMcp(unittest.TestCase):
         self.assertIn("result", init)
         self.assertIn("tools", init["result"]["capabilities"])
         self.assertIn("resources", init["result"]["capabilities"])
-        self.assertEqual(init["result"]["serverInfo"]["version"], "0.5.2")
+        self.assertEqual(init["result"]["serverInfo"]["version"], "0.5.3")
         self.assertIn("workspaceRoot", init["result"].get("instructions", ""))
 
     def tearDown(self) -> None:
@@ -480,14 +480,21 @@ class TestSub0CanvasMcp(unittest.TestCase):
             self.assertIn("return 42", code.read_text(encoding="utf-8"))
             self.assertIn("return 1", code.read_text(encoding="utf-8"))
 
-            # 6. TitleCase / unexpected fold keys fail fast instead of silent welcome (F12)
+            # 6. Unknown fold keys fail fast (F12), while harmless TitleCase/path/nested aliases normalize cleanly (0.5.3)
             bad_case_fold = self.client.call(
                 "tools/call",
-                {"name": "canvas_fold", "arguments": {"workspaceRoot": str(root), "Files": ["spec.md"]}},
+                {"name": "canvas_fold", "arguments": {"workspaceRoot": str(root), "BogusKey": ["spec.md"]}},
             )["result"]
             self.assertTrue(bad_case_fold.get("isError"), bad_case_fold)
-            self.assertIn("Files", bad_case_fold["content"][0]["text"])
+            self.assertIn("BogusKey", bad_case_fold["content"][0]["text"])
             self.assertIn('"files"', bad_case_fold["content"][0]["text"])
+
+            alias_fold = self.client.call(
+                "tools/call",
+                {"name": "canvas_fold", "arguments": {"Arguments": {"WorkspaceRoot": str(root), "Files": ["spec.md"]}}},
+            )["result"]
+            self.assertFalse(alias_fold.get("isError"), alias_fold)
+            self.assertIn("my_fn", alias_fold["structuredContent"]["rendered"])
 
             # 7. lines: string[] alternative in canvas_edit_section (F11)
             edited_lines = self.client.call(
@@ -496,7 +503,7 @@ class TestSub0CanvasMcp(unittest.TestCase):
                     "name": "canvas_edit_section",
                     "arguments": {
                         "workspaceRoot": str(root),
-                        "file": "code.py",
+                        "path": "code.py",
                         "target": "my_fn",
                         "actor": "ergo-worker",
                         "lines": ["def my_fn():", "    return 99"],
@@ -505,6 +512,48 @@ class TestSub0CanvasMcp(unittest.TestCase):
             )["result"]
             self.assertFalse(edited_lines.get("isError"), edited_lines)
             self.assertIn("return 99", code.read_text(encoding="utf-8"))
+
+            # 8. Class.method dedented edit & unambiguous method lookup preserve class indentation (0.5.3)
+            cls_file = root / "engine.py"
+            cls_file.write_text(
+                "class Engine:\n"
+                "    def factor(self):\n"
+                "        return 10\n\n"
+                "    def compute(self, x):\n"
+                "        return x\n",
+                encoding="utf-8",
+            )
+            edit_m1 = self.client.call(
+                "tools/call",
+                {
+                    "name": "canvas_edit_section",
+                    "arguments": {
+                        "workspaceRoot": str(root),
+                        "file": "engine.py",
+                        "target": "Engine.compute",
+                        "actor": "ergo-worker",
+                        "content": "def compute(self, x):\n    return x + self.factor()\n",
+                    },
+                },
+            )["result"]
+            self.assertFalse(edit_m1.get("isError"), edit_m1)
+            edit_m2 = self.client.call(
+                "tools/call",
+                {
+                    "name": "canvas_edit_section",
+                    "arguments": {
+                        "workspaceRoot": str(root),
+                        "file": "engine.py",
+                        "target": "compute",
+                        "actor": "ergo-worker",
+                        "lines": ["def compute(self, x):", "    return x * self.factor()"],
+                    },
+                },
+            )["result"]
+            self.assertFalse(edit_m2.get("isError"), edit_m2)
+            ns: dict[str, object] = {}
+            exec(cls_file.read_text(encoding="utf-8"), ns)
+            self.assertEqual(ns["Engine"]().compute(3), 30)  # type: ignore[operator]
 
 
 if __name__ == "__main__":

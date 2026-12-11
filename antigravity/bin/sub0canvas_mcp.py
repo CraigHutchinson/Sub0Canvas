@@ -21,6 +21,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import textwrap
 import time
 from pathlib import Path
 from typing import Any
@@ -32,7 +33,7 @@ else:
 
 PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "sub0canvas"
-SERVER_VERSION = "0.5.2"
+SERVER_VERSION = "0.5.3"
 APP_URI = "ui://sub0canvas/viewer.html"
 APP_MIME = "text/html;profile=mcp-app"
 SERVER_INSTRUCTIONS = (
@@ -666,6 +667,11 @@ def _find_python_symbol_span(text: str, target: str) -> tuple[int, int, list[str
     if target in matches:
         s, e = matches[target]
         return s, e, available
+    if "." not in target:
+        suffix_matches = [(k, v) for k, v in matches.items() if k.endswith(f".{target}")]
+        if len(suffix_matches) == 1:
+            _, (s, e) = suffix_matches[0]
+            return s, e, available
     raise FoldToolError(
         f"Symbol {target!r} not found. Available Python symbols: {', '.join(available) or '(none)'}"
     )
@@ -754,6 +760,12 @@ def handle_edit_section(args: dict[str, Any]) -> dict[str, Any]:
 
             lines = current_text.splitlines()
             replacement = content.rstrip("\n").splitlines()
+            orig_first = lines[start - 1]
+            base_indent = orig_first[: len(orig_first) - len(orig_first.lstrip(" \t"))]
+            first_rep = next((ln for ln in replacement if ln.strip()), "")
+            if base_indent and first_rep and not first_rep[:1].isspace():
+                dedented = textwrap.dedent("\n".join(replacement)).splitlines()
+                replacement = [(base_indent + ln if ln else "") for ln in dedented]
             new_lines = lines[: start - 1] + replacement + lines[end:]
             new_text = "\n".join(new_lines) + ("\n" if new_lines else "")
 
@@ -1144,6 +1156,49 @@ VIEWER_HTML = """<!doctype html>
 """
 
 
+_ARG_ALIASES = {
+    "Path": "file",
+    "path": "file",
+    "File": "file",
+    "Files": "files",
+    "Dir": "dir",
+    "Root": "workspaceRoot",
+    "root": "workspaceRoot",
+    "WorkspaceRoot": "workspaceRoot",
+    "workspace_root": "workspaceRoot",
+    "Target": "target",
+    "Open": "open",
+    "Level": "level",
+    "Budget": "budget",
+    "Reveal": "reveal",
+    "Content": "content",
+    "Lines": "lines",
+    "Actor": "actor",
+    "KeepClaim": "keepClaim",
+}
+
+
+def _normalize_tool_args(raw: Any) -> dict[str, Any]:
+    if not isinstance(raw, dict):
+        return {}
+    data = raw
+    if set(data.keys()) == {"Arguments"}:
+        inner = data["Arguments"]
+        if isinstance(inner, str):
+            try:
+                inner = json.loads(inner)
+            except json.JSONDecodeError:
+                inner = None
+        if isinstance(inner, dict):
+            data = inner
+    out: dict[str, Any] = {}
+    for k, v in data.items():
+        canon = _ARG_ALIASES.get(k, k)
+        if canon not in out:
+            out[canon] = v
+    return out
+
+
 def dispatch(msg: dict[str, Any]) -> dict[str, Any] | None:
     method = msg.get("method")
     req_id = msg.get("id")
@@ -1204,7 +1259,7 @@ def dispatch(msg: dict[str, Any]) -> dict[str, Any] | None:
         )
     if method == "tools/call":
         name = params.get("name")
-        arguments = params.get("arguments") or {}
+        arguments = _normalize_tool_args(params.get("arguments"))
         try:
             if name == "canvas_fold":
                 return ok(handle_fold(arguments))
