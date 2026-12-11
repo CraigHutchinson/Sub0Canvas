@@ -67,6 +67,7 @@ and the rest become one-line changelog entries (the seed of the G8 changelog); n
   `tools/view-catalog.mjs` is gone, catalog revisions are 40-digit content ids, and a catalog written before is not read.
 - **Block ids (2026-12-08, breaking for stored ids).** `snapshot` and `history` seed new block ids with the commit (`kStartRevision` where a replay
   starts), so ids differ from those given before; the anchor resolver re-finds a review anchor by revision and line.
+  A retired id returns to another file only with a similar body.
 - **Event provider pins (breaking).** A `canvas-event-provider-1` pin is now the base64url of the cut, for live and archived sources alike; the JSON
   pin an archive offered before no longer opens. `changes`, `state`, `document` and `transcript` take `pin`; the last page of `changes` carries the
   pin of its cut. `ScopedLayerProjection` is unchanged. JavaScript: `pinnedProvider(provider, pin)`.
@@ -92,6 +93,7 @@ and the rest become one-line changelog entries (the seed of the G8 changelog); n
   or protocol lines inside a file, need `UNTIL <token>` or `BYTES <n>`. A malformed reply is refused before any write, partial mode included, and
   `SEARCH` is no longer read inside a `FILE` body. ([DECISIONS](DECISIONS.md), "Reply framing and whole-file writes".) Region and block claims exclude
   each other by source nesting; bind a region claim with `bindClaimRegions` before taking it.
+  A consumer's prompts must teach these forms.
 - **Concurrent server (2026-12-08, breaking for a caller of `app::GitSource::commands()`).** Nothing is recorded until `keepCommands()`.
 - **Review placement and the local server (2026-12-07, breaking).** `sub0canvas browse` and the local server's `/browse` and `/fold` routes are gone;
   `sub0canvas serve --repo NAME=DIR` answers [`session-1` and `query-1`](QUERY.md#the-server-and-its-sessions) on standard input, and over HTTP at
@@ -103,6 +105,7 @@ and the rest become one-line changelog entries (the seed of the G8 changelog); n
   `git-browser.html` is gone; use `index.html?repo=NAME[&rev=REV]`. `src/fold-lab-rows.mjs` and `src/fold-lab-actions.mjs` are one classic script,
   `src/fold-model.js`. `anchor.hpp` no longer includes `layer.hpp`, `view.hpp` no longer includes `anchor.hpp` and `session.hpp` no longer includes
   `resolver.hpp` — include what you use.
+  A page that offers editing loads `src/commands.js` before `src/view.js`.
 - **Content-derived languages (2026-12-07, breaking).** `Languages::setFallback` is removed; a file no provider serves has no code blocks and
   `Outline::support` is `none`. `Languages::detect(path, text)` takes the file's text, not its first line, and may name another language than the
   extension does ([spec](clean/block-discovery/spec.md) §3). JavaScript, HTML, CSS and Markdown are outlined by tree-sitter
@@ -139,6 +142,7 @@ and the rest become one-line changelog entries (the seed of the G8 changelog); n
   `worktreeChanges` takes the pathspec as a list. Names and revisions holding `$`, quotes, `;`, `&` and the like are no longer refused; a revision
   starting with `-` is. `app/process.hpp` is gone: git is started with Sub0Platform's runner, whose ref is now `main`. A `GitSource` keeps a `git
   cat-file --batch` running from its second question, until it has gone 2 s unused or is 10 s old.
+  A consumer that pins its own Sub0Platform needs `main`. `GitSource::commands()` joins arguments with spaces, without quotes.
 
 ### Additive and behaviour changes
 
@@ -157,6 +161,8 @@ and the rest become one-line changelog entries (the seed of the G8 changelog); n
   `identityDocComments` in snapshots; `DocumentConfig::contentLanguages` (`"off"` / `"extensionless"`); `BlockIndex::update(span<const FileUpdate>)`
   for multi-file changes; `SnapshotSpec::hunkCounts` is now a struct; `planEdit` takes `Canvas&`; `Canvas::replaceText` takes text by value;
   `DocumentEditor` is move-only and keeps what it has read; the block index splits tokens on ASCII letters, digits and `_` whatever the locale.
+  `SnapshotSpec::hunkCounts` is `HunkCounts {total, outside, unshown}`, no longer a pair, and a caller of `planEdit` holding a const canvas
+  copies it itself.
 - **Edit and search performance (2026-12-09, behaviour).** Changed lines are found for paths git quotes and whatever the user's diff settings; a merge
   chain of any length resolves; a provider with neither `changes` nor `live` is asked again, ever less often, until it has answered once.
 - **Agent review (2026-12-01, additive).** `Store::putItem`, `Store::frontier`, `Store::frontierUpTo`, `Store::writer`, `Frontier`,
