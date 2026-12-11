@@ -61,9 +61,9 @@ class TestSub0CanvasMcp(unittest.TestCase):
     def test_tools_and_app_resource(self) -> None:
         tools = self.client.call("tools/list")["result"]["tools"]
         names = {t["name"] for t in tools}
-        self.assertEqual(names, {"sub0canvas_fold", "sub0canvas_zoom", "sub0canvas_info"})
+        self.assertEqual(names, {"canvas_fold", "canvas_zoom", "canvas_info"})
 
-        fold_tool = next(t for t in tools if t["name"] == "sub0canvas_fold")
+        fold_tool = next(t for t in tools if t["name"] == "canvas_fold")
         self.assertEqual(fold_tool["_meta"]["ui"]["resourceUri"], "ui://sub0canvas/viewer.html")
         eps = fold_tool["_meta"]["com.google.antigravity/ui"]["entrypoints"]
         self.assertEqual({e["type"] for e in eps}, {"aux_pane", "global"})
@@ -71,23 +71,24 @@ class TestSub0CanvasMcp(unittest.TestCase):
         res = self.client.call("resources/read", {"uri": "ui://sub0canvas/viewer.html"})["result"]["contents"][0]
         self.assertEqual(res["mimeType"], "text/html;profile=mcp-app")
         self.assertIn("Sub0Canvas Fold Viewer", res["text"])
+        self.assertIn("canvas_zoom", res["text"])
         self.assertLess(len(res["text"].encode("utf-8")), 10 * 1024 * 1024)
 
     def test_info_and_empty_entrypoint_launch(self) -> None:
-        info = self.client.call("tools/call", {"name": "sub0canvas_info", "arguments": {"workspaceRoot": str(CANVAS_REPO)}})
+        info = self.client.call("tools/call", {"name": "canvas_info", "arguments": {"workspaceRoot": str(CANVAS_REPO)}})
         self.assertFalse(info["result"].get("isError"), info)
         self.assertIn("sub0canvas fold", info["result"]["structuredContent"]["foldHelp"])
+        self.assertIn("[--open TARGET]...", info["result"]["structuredContent"]["foldHelp"])
 
-        welcome = self.client.call("tools/call", {"name": "sub0canvas_fold", "arguments": {}})
+        welcome = self.client.call("tools/call", {"name": "canvas_fold", "arguments": {}})
         self.assertFalse(welcome["result"].get("isError"), welcome)
         self.assertEqual(welcome["result"]["structuredContent"]["mode"], "welcome")
 
     def test_fold_and_zoom_markdown_and_cpp(self) -> None:
-        # 1. Fold C++ source at context level, then zoom into foldCommand
         folded_cpp = self.client.call(
             "tools/call",
             {
-                "name": "sub0canvas_fold",
+                "name": "canvas_fold",
                 "arguments": {
                     "workspaceRoot": str(CANVAS_REPO),
                     "files": ["app/fold.cpp"],
@@ -97,13 +98,14 @@ class TestSub0CanvasMcp(unittest.TestCase):
             },
         )["result"]
         self.assertFalse(folded_cpp.get("isError"), folded_cpp)
+        self.assertTrue(folded_cpp["content"][0]["text"].startswith("# sub0canvas: app/fold.cpp | level=context |"))
         self.assertIn("foldCommand", folded_cpp["structuredContent"]["rendered"])
         self.assertLess(folded_cpp["structuredContent"]["bytes"], folded_cpp["structuredContent"]["sourceBytes"])
 
         zoomed_cpp = self.client.call(
             "tools/call",
             {
-                "name": "sub0canvas_zoom",
+                "name": "canvas_zoom",
                 "arguments": {
                     "workspaceRoot": str(CANVAS_REPO),
                     "file": "app/fold.cpp",
@@ -112,15 +114,31 @@ class TestSub0CanvasMcp(unittest.TestCase):
             },
         )["result"]
         self.assertFalse(zoomed_cpp.get("isError"), zoomed_cpp)
+        self.assertTrue(zoomed_cpp["structuredContent"]["targetMatched"])
         self.assertIn("--workspace-budget", zoomed_cpp["structuredContent"]["rendered"])
 
-        # 2. If Sub0Squad sibling exists, prove folded API doc token budget + heading zoom-in
+        # Typo miss emits a helpful warning so small models self-correct in 1 turn
+        missed_cpp = self.client.call(
+            "tools/call",
+            {
+                "name": "canvas_zoom",
+                "arguments": {
+                    "workspaceRoot": str(CANVAS_REPO),
+                    "file": "app/fold.cpp",
+                    "target": "nonexistentSymbolXYZ",
+                },
+            },
+        )["result"]
+        self.assertFalse(missed_cpp.get("isError"), missed_cpp)
+        self.assertFalse(missed_cpp["structuredContent"]["targetMatched"])
+        self.assertIn("# warning: target 'nonexistentSymbolXYZ' did not match", missed_cpp["content"][0]["text"])
+
         cli_ref = SQUAD_REPO / "docs" / "tooling" / "cli-reference.md"
         if cli_ref.is_file():
             folded_doc = self.client.call(
                 "tools/call",
                 {
-                    "name": "sub0canvas_fold",
+                    "name": "canvas_fold",
                     "arguments": {
                         "workspaceRoot": str(SQUAD_REPO),
                         "files": ["docs/tooling/cli-reference.md"],
@@ -140,7 +158,7 @@ class TestSub0CanvasMcp(unittest.TestCase):
             zoomed = self.client.call(
                 "tools/call",
                 {
-                    "name": "sub0canvas_zoom",
+                    "name": "canvas_zoom",
                     "arguments": {
                         "workspaceRoot": str(SQUAD_REPO),
                         "file": "docs/tooling/cli-reference.md",
@@ -149,16 +167,37 @@ class TestSub0CanvasMcp(unittest.TestCase):
                 },
             )["result"]
             self.assertFalse(zoomed.get("isError"), zoomed)
+            self.assertTrue(zoomed["structuredContent"]["targetMatched"])
             self.assertIn("EngineProfile::parse", zoomed["structuredContent"]["rendered"])
+
+    def test_directory_folding(self) -> None:
+        folded_dir = self.client.call(
+            "tools/call",
+            {
+                "name": "canvas_fold",
+                "arguments": {
+                    "workspaceRoot": str(CANVAS_REPO),
+                    "dir": "antigravity",
+                    "level": "context",
+                    "budget": 8000,
+                },
+            },
+        )["result"]
+        self.assertFalse(folded_dir.get("isError"), folded_dir)
+        self.assertEqual(folded_dir["structuredContent"]["mode"], "dir")
+        self.assertTrue(folded_dir["content"][0]["text"].startswith("# sub0canvas: dir=antigravity | level=context |"))
+        self.assertIn("antigravity/", folded_dir["structuredContent"]["rendered"])
 
     def test_security_negative_controls(self) -> None:
         for bad_args in (
             {"workspaceRoot": str(CANVAS_REPO), "files": ["../Sub0Squad/README.md"]},
             {"workspaceRoot": str(CANVAS_REPO), "files": ["/etc/passwd"]},
+            {"workspaceRoot": str(CANVAS_REPO), "dir": "../Sub0Squad"},
+            {"workspaceRoot": str(CANVAS_REPO), "dir": "antigravity", "files": ["README.md"]},
             {"workspaceRoot": str(CANVAS_REPO), "files": ["README.md"], "level": "invalid"},
             {"workspaceRoot": str(CANVAS_REPO), "files": ["README.md"], "reveal": "50-10"},
         ):
-            res = self.client.call("tools/call", {"name": "sub0canvas_fold", "arguments": bad_args})["result"]
+            res = self.client.call("tools/call", {"name": "canvas_fold", "arguments": bad_args})["result"]
             self.assertTrue(res.get("isError"), f"Expected error for {bad_args}, got {res}")
 
 

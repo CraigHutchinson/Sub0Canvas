@@ -1,7 +1,7 @@
 # Sub0Canvas Plugin for Antigravity IDE
 
-Parallel integration to `tools/vscode-fold.mjs` (VS Code / Copilot), packaging Sub0Canvas as a native Antigravity plugin with:
-- **MCP Server (`bin/sub0canvas_mcp.py`):** exposes `sub0canvas_fold`, `sub0canvas_zoom`, and `sub0canvas_info` over stdio JSON-RPC 2.0 using the built `sub0canvas` CLI.
+Parallel integration to `tools/vscode-fold.mjs` (VS Code / Copilot), packaging Sub0Canvas as a native Antigravity plugin (`sub0canvas_canvas` MCP server) with:
+- **MCP Server (`bin/sub0canvas_mcp.py`):** exposes `canvas_fold` (files or directory), `canvas_zoom` (with typo detection), and `canvas_info` over stdio JSON-RPC 2.0 using the built `sub0canvas` CLI.
 - **MCP App (`ui://sub0canvas/viewer.html`):** interactive fold & zoom viewer openable inline, in the side pane (`aux_pane`), or from the sidebar (`global`).
 - **Agent Skill (`skills/sub0canvas-folding/SKILL.md`):** compact ~300-token API card teaching agents to start folded and zoom in on demand.
 

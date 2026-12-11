@@ -3,9 +3,9 @@
 
 Zero external dependencies (Python 3 stdlib only). Mirrors the workspace path
 safety and fold-budget contract of tools/vscode-fold.mjs while exposing:
-  - sub0canvas_fold  (with ui://sub0canvas/viewer.html aux_pane + global app)
-  - sub0canvas_zoom  (progressive symbol/heading/range zoom-in)
-  - sub0canvas_info  (CLI readiness & capabilities)
+  - canvas_fold  (files or directory; ui://sub0canvas/viewer.html aux_pane + global)
+  - canvas_zoom  (progressive symbol/heading/range zoom-in with typo hint)
+  - canvas_info  (CLI readiness & capabilities)
 """
 
 from __future__ import annotations
@@ -34,6 +34,10 @@ MAX_BUDGET_BYTES = 64 * 1024
 MAX_OUTPUT_BYTES = 128 * 1024
 TIMEOUT_SEC = 30
 LEVELS = ("line", "names", "context", "declarations", "full")
+LEVEL_DESCRIPTION = (
+    "Detail level: line (1 line/file), names (top-level), "
+    "context (signatures & headings, recommended), declarations, full."
+)
 RANGE_RE = re.compile(r"^[0-9]{1,7}-[0-9]{1,7}$")
 WIN_ROOT_RE = re.compile(r"^[A-Za-z]:[\\/]|^\\\\")
 
@@ -51,7 +55,6 @@ def find_executable() -> Path:
         raise FoldToolError(f"SUB0CANVAS_EXE is not an executable file: {p}")
 
     exe_name = "sub0canvas.exe" if os.name == "nt" else "sub0canvas"
-    # Resolve relative to <repo>/antigravity/bin/sub0canvas_mcp.py (following symlinks)
     repo_root = Path(__file__).resolve().parents[2]
     candidates = [
         repo_root / "build" / "default" / exe_name,
@@ -85,15 +88,17 @@ def resolve_root(workspace_root: str | None) -> Path:
     return root
 
 
-def is_within(root: Path, candidate: Path) -> bool:
+def is_within(root: Path, candidate: Path, allow_root: bool = False) -> bool:
     try:
         rel = candidate.relative_to(root)
     except ValueError:
         return False
-    return str(rel) not in ("", ".")
+    if str(rel) in ("", "."):
+        return allow_root
+    return True
 
 
-def resolve_file(root: Path, rel_path: str) -> tuple[str, int]:
+def _validate_rel_path(rel_path: str, kind: str) -> None:
     if (
         not isinstance(rel_path, str)
         or not rel_path
@@ -103,20 +108,34 @@ def resolve_file(root: Path, rel_path: str) -> tuple[str, int]:
         or WIN_ROOT_RE.match(rel_path)
         or ".." in re.split(r"[\\/]", rel_path)
     ):
-        raise FoldToolError(f"file must be a non-empty workspace-relative path: {rel_path!r}")
+        raise FoldToolError(f"{kind} must be a non-empty workspace-relative path: {rel_path!r}")
 
+
+def resolve_file(root: Path, rel_path: str) -> tuple[str, int]:
+    _validate_rel_path(rel_path, "file")
     try:
         candidate = (root / rel_path).resolve(strict=True)
     except OSError as exc:
         raise FoldToolError(f"Cannot resolve workspace file ({exc.strerror or exc}): {rel_path}") from exc
-
     if not is_within(root, candidate):
         raise FoldToolError(f"file must resolve inside workspaceRoot: {rel_path}")
     if not candidate.is_file():
         raise FoldToolError(f"file must be a regular file: {rel_path}")
+    return candidate.relative_to(root).as_posix(), candidate.stat().st_size
 
-    portable = candidate.relative_to(root).as_posix()
-    return portable, candidate.stat().st_size
+
+def resolve_dir(root: Path, rel_path: str) -> str:
+    _validate_rel_path(rel_path, "dir")
+    try:
+        candidate = (root / rel_path).resolve(strict=True)
+    except OSError as exc:
+        raise FoldToolError(f"Cannot resolve workspace directory ({exc.strerror or exc}): {rel_path}") from exc
+    if not is_within(root, candidate, allow_root=True):
+        raise FoldToolError(f"dir must resolve inside workspaceRoot: {rel_path}")
+    if not candidate.is_dir():
+        raise FoldToolError(f"dir must be an existing directory: {rel_path}")
+    rel = candidate.relative_to(root).as_posix()
+    return "." if rel == "" else rel
 
 
 def validate_range(reveal: str) -> str:
@@ -155,21 +174,24 @@ def run_cli(exe: Path, cwd: Path, args: list[str]) -> str:
 def handle_fold(args: dict[str, Any]) -> dict[str, Any]:
     root = resolve_root(args.get("workspaceRoot"))
     files = args.get("files")
+    dir_arg = args.get("dir")
     level = args.get("level", DEFAULT_LEVEL)
     budget = args.get("budget", DEFAULT_BUDGET)
     reveal = args.get("reveal")
     open_targets = args.get("open") or []
 
+    if files and dir_arg:
+        raise FoldToolError("Provide either files or dir, not both")
+
     # Entrypoint launches call tools with {} — return a helpful default view.
-    if not files:
-        exe_str = ""
+    if not files and not dir_arg:
         try:
             exe_str = str(find_executable())
         except FoldToolError as exc:
             exe_str = f"(unavailable: {exc})"
         summary = (
             f"Sub0Canvas ready.\nWorkspace: {root}\nCLI: {exe_str}\n"
-            "Pass files (workspace-relative paths) to fold at line|names|context|declarations|full."
+            "Pass files (workspace-relative paths) or dir to fold at line|names|context|declarations|full."
         )
         return {
             "content": [{"type": "text", "text": summary}],
@@ -186,8 +208,6 @@ def handle_fold(args: dict[str, Any]) -> dict[str, Any]:
             },
         }
 
-    if not isinstance(files, list) or not (1 <= len(files) <= MAX_FILES):
-        raise FoldToolError(f"files must contain between 1 and {MAX_FILES} workspace-relative paths")
     if level not in LEVELS:
         raise FoldToolError(f"level must be one of: {', '.join(LEVELS)}")
     if not isinstance(budget, int) or isinstance(budget, bool) or not (0 <= budget <= MAX_BUDGET_BYTES):
@@ -196,6 +216,50 @@ def handle_fold(args: dict[str, Any]) -> dict[str, Any]:
         reveal = validate_range(reveal)
     if not isinstance(open_targets, list) or not all(isinstance(t, str) and t for t in open_targets):
         raise FoldToolError("open must be an array of non-empty FILE#TARGET strings")
+
+    exe = find_executable()
+
+    if dir_arg:
+        portable_dir = resolve_dir(root, dir_arg)
+        cli_args = [
+            "fold",
+            "--root",
+            str(root),
+            "--format",
+            "ranges",
+            "--line-numbers",
+            "all",
+            "--budget",
+            str(budget),
+        ]
+        if reveal is not None:
+            cli_args.extend(["--reveal", reveal])
+        for target in open_targets:
+            cli_args.extend(["--open", target])
+        cli_args.extend(["--", portable_dir, level])
+        rendered = run_cli(exe, root, cli_args)
+        out_bytes = len(rendered.encode("utf-8"))
+        approx_tok = out_bytes // 4
+        header = f"# sub0canvas: dir={portable_dir} | level={level} | {out_bytes} B (~{approx_tok} tok)\n"
+        return {
+            "content": [{"type": "text", "text": header + rendered}],
+            "structuredContent": {
+                "mode": "dir",
+                "workspaceRoot": str(root),
+                "dir": portable_dir,
+                "files": [],
+                "level": level,
+                "budget": budget,
+                "reveal": reveal,
+                "open": open_targets,
+                "bytes": out_bytes,
+                "approxTokens": approx_tok,
+                "rendered": rendered,
+            },
+        }
+
+    if not isinstance(files, list) or not (1 <= len(files) <= MAX_FILES):
+        raise FoldToolError(f"files must contain between 1 and {MAX_FILES} workspace-relative paths")
 
     resolved_files: list[str] = []
     seen: set[str] = set()
@@ -210,7 +274,6 @@ def handle_fold(args: dict[str, Any]) -> dict[str, Any]:
         seen.add(portable)
         resolved_files.append(portable)
 
-    exe = find_executable()
     cli_args = [
         "fold",
         "--root",
@@ -232,8 +295,11 @@ def handle_fold(args: dict[str, Any]) -> dict[str, Any]:
 
     rendered = run_cli(exe, root, cli_args)
     out_bytes = len(rendered.encode("utf-8"))
+    approx_tok = out_bytes // 4
+    targets_label = ", ".join(resolved_files)
+    header = f"# sub0canvas: {targets_label} | level={level} | {out_bytes} B (~{approx_tok} tok)\n"
     return {
-        "content": [{"type": "text", "text": rendered}],
+        "content": [{"type": "text", "text": header + rendered}],
         "structuredContent": {
             "mode": "fold",
             "workspaceRoot": str(root),
@@ -243,7 +309,7 @@ def handle_fold(args: dict[str, Any]) -> dict[str, Any]:
             "reveal": reveal,
             "open": open_targets,
             "bytes": out_bytes,
-            "approxTokens": out_bytes // 4,
+            "approxTokens": approx_tok,
             "sourceBytes": total_bytes,
             "rendered": rendered,
         },
@@ -253,17 +319,19 @@ def handle_fold(args: dict[str, Any]) -> dict[str, Any]:
 def handle_zoom(args: dict[str, Any]) -> dict[str, Any]:
     file_arg = args.get("file")
     if not isinstance(file_arg, str) or not file_arg:
-        raise FoldToolError("file is required for sub0canvas_zoom")
+        raise FoldToolError("file is required for canvas_zoom")
     target = args.get("target")
     reveal = args.get("reveal")
     if not target and not reveal:
         raise FoldToolError("Provide either target (symbol/heading) or reveal (FIRST-LAST line range)")
 
+    level = args.get("level", DEFAULT_LEVEL)
+    budget = args.get("budget", DEFAULT_BUDGET)
     fold_args: dict[str, Any] = {
         "workspaceRoot": args.get("workspaceRoot"),
         "files": [file_arg],
-        "level": args.get("level", DEFAULT_LEVEL),
-        "budget": args.get("budget", DEFAULT_BUDGET),
+        "level": level,
+        "budget": budget,
     }
     if reveal:
         fold_args["reveal"] = reveal
@@ -272,7 +340,33 @@ def handle_zoom(args: dict[str, Any]) -> dict[str, Any]:
         portable, _ = resolve_file(root, file_arg)
         open_spec = target if target.startswith(f"{portable}#") else f"{portable}#{target}"
         fold_args["open"] = [open_spec]
-    return handle_fold(fold_args)
+
+    result = handle_fold(fold_args)
+
+    # Detect unmatched target misses so small models self-correct in one turn.
+    if target and level != "full":
+        rendered = result["structuredContent"]["rendered"]
+        unmatched = "(nothing is named " in rendered
+        if not unmatched:
+            baseline = handle_fold(
+                {
+                    "workspaceRoot": args.get("workspaceRoot"),
+                    "files": [file_arg],
+                    "level": level,
+                    "budget": budget,
+                }
+            )
+            unmatched = rendered == baseline["structuredContent"]["rendered"]
+        if unmatched:
+            warn = (
+                f"# warning: target {target!r} did not match any symbol or heading; "
+                "check exact names below:\n"
+            )
+            result["content"][0]["text"] = warn + result["content"][0]["text"]
+            result["structuredContent"]["targetMatched"] = False
+        else:
+            result["structuredContent"]["targetMatched"] = True
+    return result
 
 
 def handle_info(args: dict[str, Any]) -> dict[str, Any]:
@@ -296,12 +390,12 @@ def handle_info(args: dict[str, Any]) -> dict[str, Any]:
 
 TOOLS = [
     {
-        "name": "sub0canvas_fold",
+        "name": "canvas_fold",
         "title": "Sub0Canvas Fold",
         "description": (
-            "Render 1-16 workspace files through Sub0Canvas folding within a byte budget. "
+            "Render 1-16 workspace files or a directory through Sub0Canvas folding within a byte budget. "
             "Start with level='context' (signatures and Markdown headings) or 'names' to keep "
-            "a 16k context lean, then zoom in via open=['FILE#Symbol'] or reveal='12-24'."
+            "a 16k context lean, then zoom in with canvas_zoom."
         ),
         "inputSchema": {
             "type": "object",
@@ -315,13 +409,17 @@ TOOLS = [
                     "minItems": 1,
                     "maxItems": MAX_FILES,
                     "items": {"type": "string"},
-                    "description": "Workspace-relative file paths in display order (up to 8 MiB total).",
+                    "description": "Workspace-relative file paths in display order (up to 8 MiB total; mutually exclusive with dir).",
+                },
+                "dir": {
+                    "type": "string",
+                    "description": "Workspace-relative directory to summarize cleanly across files (mutually exclusive with files).",
                 },
                 "level": {
                     "type": "string",
                     "enum": list(LEVELS),
                     "default": DEFAULT_LEVEL,
-                    "description": "Detail level: line, names, context, declarations, or full.",
+                    "description": LEVEL_DESCRIPTION,
                 },
                 "budget": {
                     "type": "integer",
@@ -354,7 +452,7 @@ TOOLS = [
         },
     },
     {
-        "name": "sub0canvas_zoom",
+        "name": "canvas_zoom",
         "title": "Sub0Canvas Zoom",
         "description": (
             "Progressive zoom-in on a single symbol, Markdown heading, or line range in a workspace file "
@@ -371,7 +469,12 @@ TOOLS = [
                     "pattern": RANGE_RE.pattern,
                     "description": "Line range to reveal, e.g. 25-60.",
                 },
-                "level": {"type": "string", "enum": list(LEVELS), "default": DEFAULT_LEVEL},
+                "level": {
+                    "type": "string",
+                    "enum": list(LEVELS),
+                    "default": DEFAULT_LEVEL,
+                    "description": LEVEL_DESCRIPTION,
+                },
                 "budget": {
                     "type": "integer",
                     "minimum": 0,
@@ -385,7 +488,7 @@ TOOLS = [
         "_meta": {"ui": {"resourceUri": APP_URI}},
     },
     {
-        "name": "sub0canvas_info",
+        "name": "canvas_info",
         "title": "Sub0Canvas Info",
         "description": "Verify Sub0Canvas CLI readiness, binary path, and supported fold options.",
         "inputSchema": {
@@ -443,7 +546,7 @@ VIEWER_HTML = """<!doctype html>
 </head>
 <body>
   <div class="bar">
-    <input id="file" placeholder="workspace-relative file (e.g. docs/tooling/cli-reference.md)" style="flex:1;min-width:220px" />
+    <input id="file" placeholder="file or dir (e.g. docs/tooling/cli-reference.md)" style="flex:1;min-width:200px" />
     <select id="level">
       <option value="line">line</option>
       <option value="names">names</option>
@@ -451,7 +554,8 @@ VIEWER_HTML = """<!doctype html>
       <option value="declarations">declarations</option>
       <option value="full">full</option>
     </select>
-    <input id="reveal" placeholder="reveal 1-40" style="width:110px" />
+    <input id="target" placeholder="symbol/heading" style="width:140px" />
+    <input id="reveal" placeholder="reveal 1-40" style="width:95px" />
     <button id="go">Fold</button>
   </div>
   <div class="meta" id="meta">Connecting to Antigravity host...</div>
@@ -475,6 +579,7 @@ VIEWER_HTML = """<!doctype html>
     if (!data) return;
     if (data.workspaceRoot) lastRoot = data.workspaceRoot;
     if (data.files && data.files.length) $("file").value = data.files[0];
+    else if (data.dir) $("file").value = data.dir;
     if (data.level) $("level").value = data.level;
     $("meta").textContent = [
       data.workspaceRoot ? "root: " + data.workspaceRoot : "",
@@ -518,12 +623,22 @@ VIEWER_HTML = """<!doctype html>
   $("go").addEventListener("click", async () => {
     const file = $("file").value.trim();
     if (!file) return;
-    const args = { files: [file], level: $("level").value };
-    if (lastRoot) args.workspaceRoot = lastRoot;
+    const tgt = $("target").value.trim();
     const rev = $("reveal").value.trim();
-    if (rev) args.reveal = rev;
+    const level = $("level").value;
+    let tool = "canvas_fold";
+    let args;
+    if (tgt) {
+      tool = "canvas_zoom";
+      args = { file, target: tgt, level };
+      if (rev) args.reveal = rev;
+    } else {
+      args = { files: [file], level };
+      if (rev) args.reveal = rev;
+    }
+    if (lastRoot) args.workspaceRoot = lastRoot;
     try {
-      const res = await sendRpc("tools/call", { name: "sub0canvas_fold", arguments: args });
+      const res = await sendRpc("tools/call", { name: tool, arguments: args });
       if (res && res.structuredContent) renderData(res.structuredContent);
       else if (res && res.content && res.content[0]) $("out").textContent = res.content[0].text || "";
     } catch (e) {
@@ -610,11 +725,11 @@ def dispatch(msg: dict[str, Any]) -> dict[str, Any] | None:
         name = params.get("name")
         arguments = params.get("arguments") or {}
         try:
-            if name == "sub0canvas_fold":
+            if name == "canvas_fold":
                 return ok(handle_fold(arguments))
-            if name == "sub0canvas_zoom":
+            if name == "canvas_zoom":
                 return ok(handle_zoom(arguments))
-            if name == "sub0canvas_info":
+            if name == "canvas_info":
                 return ok(handle_info(arguments))
             return err(-32601, f"Unknown tool: {name}")
         except FoldToolError as exc:

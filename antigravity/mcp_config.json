@@ -1,6 +1,6 @@
 {
   "mcpServers": {
-    "sub0canvas": {
+    "canvas": {
       "command": "python3",
       "args": ["${PLUGIN_ROOT}/bin/sub0canvas_mcp.py"]
     }

@@ -102,7 +102,7 @@ int foldCommand(int argc, char** argv)
         return 0;
     }
     if (argc == 3 && std::string_view(argv[2]) == "--help") {
-        std::println("sub0canvas fold FILE [LEVEL] [--fold TARGET LEVEL]... [--reveal FIRST-LAST]...");
+        std::println("sub0canvas fold FILE [LEVEL] [--fold TARGET LEVEL]... [--open TARGET]... [--reveal FIRST-LAST]...");
         std::println("sub0canvas fold DIR [LEVEL] [--fold ADDRESS LEVEL]... [--open PATH#NAME]... [--reveal PATH#FIRST-LAST]... [--rev REVISION]");
         std::println("Levels: line, names, context, declarations, full");
         std::println("Addresses in a folder, as its output prints them: DIR/, DIR/*, DIR/**, PATH, PATH#NAME");
