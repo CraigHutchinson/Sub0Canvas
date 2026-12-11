@@ -370,6 +370,8 @@ Every document, with what it holds, is listed once: in [AGENTS.md](AGENTS.md), "
 
 The command line is documented once, in [docs/CLI.md](docs/CLI.md).
 
+What changed, by version: [CHANGELOG.md](CHANGELOG.md).
+
 ## Licence
 
 MIT, see [LICENSE.md](LICENSE.md). `protocol/` also carries its own copy ([protocol/LICENSE](protocol/LICENSE)), so it can be taken on its own.

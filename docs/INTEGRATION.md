@@ -57,7 +57,7 @@ squashed away, and links between the PR, the tag and the doc section that record
 ## Unreleased / since v0.5.0
 
 Changes landed on `main` since the v0.5.0 tag, not yet taken by Sub0Squad. When a tag is cut, the breaking entries move under that tag's own heading
-and the rest become one-line changelog entries (the seed of the G8 changelog); nothing is kept for compatibility after the tag.
+in [CHANGELOG.md](../CHANGELOG.md) and the rest become one-line entries there; nothing is kept for compatibility after the tag.
 
 ### Breaking, not yet taken
 
