@@ -15,7 +15,7 @@ complete list and this page is the one to fix.
 ## Use it
 
 * Run the command line: [CLI.md](CLI.md)
-* Consume the library from Sub0Squad, and what changed since v0.5.0: [INTEGRATION.md](INTEGRATION.md)
+* Consume the library from Sub0Squad, and what changed since v0.6.2: [INTEGRATION.md](INTEGRATION.md)
 * What a consumer may rely on, and which test checks it: [REQUIREMENTS.md](REQUIREMENTS.md)
 * Which public header declares what: [HEADERS.md](HEADERS.md)
 * Drive the viewer, or host it: [VIEWER.md](VIEWER.md); add pages and panels as data:

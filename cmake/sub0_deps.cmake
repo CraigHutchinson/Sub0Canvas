@@ -5,4 +5,4 @@
 set(SUB0_REF_Sub0Platform "main")    # its process runner with piped input has no release yet
 set(SUB0_REF_Sub0Perf "v0.4.0")
 set(SUB0_REF_Sub0Fabric "main")      # untagged until its v0.1.0: the shared contracts; a TEST-ONLY dependency
-set(SUB0_REF_Sub0Canvas "v0.5.0")    # the release the consumer rung fetches when it is not given a source
+set(SUB0_REF_Sub0Canvas "v0.6.2")    # the release the consumer rung fetches when it is not given a source

@@ -317,7 +317,7 @@ On Windows, select the `default` configure preset in VS Code. To change generato
 To consume the library from another CMake project, name a release tag (the Sub0 projects follow `main` while in development):
 
 ```cmake
-CPMAddPackage(NAME Sub0Canvas GIT_REPOSITORY https://github.com/CraigHutchinson/Sub0Canvas.git GIT_TAG v0.5.0)
+CPMAddPackage(NAME Sub0Canvas GIT_REPOSITORY https://github.com/CraigHutchinson/Sub0Canvas.git GIT_TAG v0.6.2)
 target_link_libraries(my_target PRIVATE sub0canvas::sub0canvas)
 ```
 

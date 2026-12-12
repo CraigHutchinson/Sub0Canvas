@@ -2236,7 +2236,7 @@ VIEWER_HTML = """<!doctype html>
   });
 
   sendRpc("ui/initialize", {
-    appInfo: { name: "Sub0Canvas", version: "0.5.0" },
+    appInfo: { name: "Sub0Canvas", version: "0.6.2" },
     appCapabilities: {},
     protocolVersion: "2026-01-26"
   }).then((res) => {

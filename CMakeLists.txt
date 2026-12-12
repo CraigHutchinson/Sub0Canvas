@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
 # Sub0Canvas: the layered document's C++ library (lib/) beside its static viewer (index.html, src/*.js). The viewer has no build step; this file builds
 # only the library and its tests. Sub0Squad consumes the library through CPM (CPMAddPackage NAME Sub0Canvas), following `main` until production.
-project(sub0canvas VERSION 0.5.0 LANGUAGES C CXX)
+project(sub0canvas VERSION 0.6.2 LANGUAGES C CXX)
 
 set(SUB0CANVAS_TOP_LEVEL OFF)
 if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
