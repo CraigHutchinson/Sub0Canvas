@@ -4,14 +4,38 @@
 from __future__ import annotations
 
 import json
-import re
+import os
+import subprocess
+import sys
+import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 
 EXT_DIR = Path(__file__).resolve().parent
 
 
 class TestOpenVsxPackage(unittest.TestCase):
+    @unittest.skipUnless(os.environ.get("SUB0CANVAS_TEST_VSIX"), "set SUB0CANVAS_TEST_VSIX to verify a built archive")
+    def test_vsix_includes_shared_mcp_runtime(self) -> None:
+        repo = EXT_DIR.parent
+        with zipfile.ZipFile(os.environ["SUB0CANVAS_TEST_VSIX"]) as archive:
+            for name in ("bin/sub0canvas_mcp.py", "bin/canvas_script.py", "skills/sub0canvas-folding/SKILL.md"):
+                self.assertEqual(archive.read(f"extension/{name}"), (repo / "antigravity" / name).read_bytes())
+            self.assertIn("extension/extension.js", archive.namelist())
+            self.assertTrue(any(name.lower().startswith("extension/license") for name in archive.namelist()))
+            self.assertNotIn("extension/test_extension.js", archive.namelist())
+
+    def test_staged_package_includes_shared_mcp_runtime(self) -> None:
+        repo = EXT_DIR.parent
+        with tempfile.TemporaryDirectory() as tmp:
+            subprocess.run([sys.executable, str(repo / "tools/stage-mcp-plugin.py"), "vscode", tmp], check=True)
+            staged = Path(tmp)
+            for name in ("bin/sub0canvas_mcp.py", "bin/canvas_script.py", "skills/sub0canvas-folding/SKILL.md"):
+                self.assertEqual((staged / name).read_bytes(), (repo / "antigravity" / name).read_bytes())
+            self.assertEqual((staged / "LICENSE").read_bytes(), (repo / "LICENSE.md").read_bytes())
+            self.assertFalse((staged / "test_extension.js").exists())
+
     def test_required_files_exist(self) -> None:
         for name in ("package.json", "extension.js", "README.md", "CHANGELOG.md", "LICENSE", ".vscodeignore", "PUBLISH_OPENVSX.md"):
             self.assertTrue((EXT_DIR / name).is_file(), f"Missing required file: {name}")

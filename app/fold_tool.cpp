@@ -412,6 +412,7 @@ void writeDocument(json::Writer& out, const PlannedDocument& document, FoldTextO
         for (const auto& scope : structure->scopes) {
             out.beginObject().kv("kind", scope.kind).kv("name", scope.name).kv("target", scope.target)
                 .kv("first", scope.first).kv("nameLine", scope.nameLine).kv("last", scope.last);
+            if (scope.wholeLines) out.kvBool("wholeLines", true);
             if (scope.level) out.kv("level", kLevels[static_cast<std::size_t>(*scope.level)]);
             writeLevelResult(out, scope.levelResult);
             if (scope.parent) out.kv("parent", static_cast<std::int64_t>(*scope.parent));

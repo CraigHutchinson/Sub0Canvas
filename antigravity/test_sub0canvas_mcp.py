@@ -3,18 +3,30 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
+import os
+import stat
 import subprocess
 import sys
 import tempfile
 import threading
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 PLUGIN_DIR = Path(__file__).resolve().parent
 SERVER = PLUGIN_DIR / "bin" / "sub0canvas_mcp.py"
 CANVAS_REPO = PLUGIN_DIR.parent
 SQUAD_REPO = CANVAS_REPO.parent / "Sub0Squad"
+
+
+def load_server():
+    spec = importlib.util.spec_from_file_location("sub0canvas_mcp", SERVER)
+    assert spec is not None and spec.loader is not None
+    server = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(server)
+    return server
 
 
 class McpClient:
@@ -49,6 +61,26 @@ class McpClient:
             self.proc.stderr.close()
 
 
+class TestMcpNegotiation(unittest.TestCase):
+    def test_supported_revision_and_fallback(self) -> None:
+        for requested in ("2024-11-05", "2099-01-01"):
+            with self.subTest(requested=requested):
+                client = McpClient()
+                self.addCleanup(client.close)
+                reply = client.call("initialize", {"protocolVersion": requested})
+                self.assertEqual(reply["result"]["protocolVersion"], "2024-11-05")
+
+    def test_rejects_malformed_version(self) -> None:
+        client = McpClient()
+        self.addCleanup(client.close)
+        for params in ({}, {"protocolVersion": 12}, {"protocolVersion": " "}):
+            with self.subTest(params=params):
+                reply = client.call("initialize", params)
+                self.assertEqual(reply["error"]["code"], -32602)
+        reply = client.call("initialize", {"protocolVersion": "2024-11-05"})
+        self.assertEqual(reply["result"]["protocolVersion"], "2024-11-05")
+
+
 class TestSub0CanvasMcp(unittest.TestCase):
     def setUp(self) -> None:
         self.client = McpClient()
@@ -61,6 +93,247 @@ class TestSub0CanvasMcp(unittest.TestCase):
 
     def tearDown(self) -> None:
         self.client.close()
+
+    def test_canvas_script_ast_sandbox_and_f11_recovery(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="s0c-script-test-") as tmp:
+            root = Path(tmp)
+            target = root / "workers.py"
+            target.write_text(
+                "def w1(x):\n    return TODO_1\n\n"
+                "def w2(x):\n    return TODO_2\n",
+                encoding="utf-8",
+            )
+
+            # 1. Restricted script loops over grep hits and edits both atomically in 1 call
+            res = self.client.call(
+                "tools/call",
+                {
+                    "name": "canvas_batch",
+                    "arguments": {
+                        "workspaceRoot": str(root),
+                        "actor": "script-agent",
+                        "script": (
+                            "hits = grep('TODO_', files=['workers.py'])\n"
+                            "for idx, h in enumerate(hits, 1):\n"
+                            "    sym = h['symbol']\n"
+                            "    edit('workers.py', sym, lines=[f'def {sym}(x):', f'    return x + {idx * 10}'])\n"
+                            "print('staged', len(hits))"
+                        ),
+                    },
+                },
+            )["result"]
+            self.assertFalse(res.get("isError"), res)
+            self.assertEqual(res["structuredContent"]["writesApplied"], 2)
+            self.assertIn("staged 2", res["content"][0]["text"])
+            ns: dict[str, object] = {}
+            exec(target.read_text(encoding="utf-8"), ns)
+            self.assertEqual((ns["w1"](5), ns["w2"](5)), (15, 25))  # type: ignore[operator]
+
+            # 2. Security controls block imports, dunders, open(), and runaway loops without modifying files
+            snap = target.read_text(encoding="utf-8")
+            for bad_script in (
+                "import os\nos.system('id')",
+                "x = ''.__class__.__mro__",
+                "open('/etc/passwd')",
+                "for i in range(100):\n    print(i)",
+            ):
+                bad_res = self.client.call(
+                    "tools/call",
+                    {"name": "canvas_batch", "arguments": {"workspaceRoot": str(root), "script": bad_script}},
+                )["result"]
+                self.assertTrue(bad_res.get("isError"), f"expected rejection for {bad_script!r}")
+            self.assertEqual(target.read_text(encoding="utf-8"), snap)
+
+            # 3. F11 double-escaped quote recovery heals \\\"\\\"\\\" while real syntax errors still roll back
+            f11 = self.client.call(
+                "tools/call",
+                {
+                    "name": "canvas_edit_section",
+                    "arguments": {
+                        "workspaceRoot": str(root),
+                        "file": "workers.py",
+                        "target": "w1",
+                        "actor": "f11-agent",
+                        "returnFold": False,
+                        "content": 'def w1(x):\n    \\"\\"\\"Healed doc.\\"\\"\\"\n    return x + 100\n',
+                    },
+                },
+            )["result"]
+            self.assertFalse(f11.get("isError"), f11)
+            real_err = self.client.call(
+                "tools/call",
+                {
+                    "name": "canvas_edit_section",
+                    "arguments": {
+                        "workspaceRoot": str(root),
+                        "file": "workers.py",
+                        "target": "w2",
+                        "actor": "f11-agent",
+                        "content": 'def w2(x:\n    \\"\\"\\"Broken.\\"\\"\\"\n    return x\n',
+                    },
+                },
+            )["result"]
+            self.assertTrue(real_err.get("isError"))
+            ns2: dict[str, object] = {}
+            exec(target.read_text(encoding="utf-8"), ns2)
+            self.assertEqual((ns2["w1"](5), ns2["w2"](5)), (105, 25))  # type: ignore[operator]
+
+    def test_script_observes_staged_writes_and_discards_failed_actions(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            file = root / "demo.py"
+            file.write_bytes(b"def old(): return 0\r\n# keep")
+            extra = root / "extra.txt"
+            extra.write_text("keep", encoding="utf-8")
+            args = {"workspaceRoot": tmp, "actor": "script-view", "returnFold": True}
+
+            def run(script: str) -> dict:
+                return self.client.call("tools/call", {
+                    "name": "canvas_batch", "arguments": {**args, "script": script}
+                })["result"]
+
+            script = (
+                "edit('demo.py', 'old', content='def renamed(): return 1')\n"
+                "hits = grep('renamed', files=['demo.py'])\n"
+                "if len(hits) == 1:\n"
+                "    edit('demo.py', hits[0]['symbol'], content='def renamed(): return 2')\n"
+                "print(read_near('demo.py', beforeLines=0, afterLines=0))"
+            )
+            result = run(script)
+            self.assertFalse(result.get("isError"), result)
+            self.assertEqual(result["structuredContent"]["writesApplied"], 2)
+            self.assertIn("def renamed(): return 2", result["content"][0]["text"])
+            committed = b"def renamed(): return 2\r\n# keep"
+            self.assertEqual(file.read_bytes(), committed)
+            metadata = root / ".sub0canvas-lock"
+            snapshot = {p.name: p.read_bytes() for p in metadata.glob("*.json")}
+            for ending in ("unknown_function()", "append('extra.txt', position='back', content='extra')",
+                           "grep('demo', regex=True)"):
+                with self.subTest(ending=ending):
+                    result = run("zoom('demo.py', 'renamed')\n"
+                                 "edit('demo.py', 'renamed', content='def renamed(): return 9')\n" + ending)
+                    self.assertTrue(result.get("isError"), result)
+                    self.assertEqual(file.read_bytes(), committed)
+                    self.assertEqual(extra.read_text(encoding="utf-8"), "keep")
+                    self.assertEqual({p.name: p.read_bytes() for p in metadata.glob("*.json")}, snapshot)
+
+    def test_script_revalidates_read_input_before_publish(self) -> None:
+        server = load_server()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "source.txt"
+            source.write_bytes(b"before")
+            target = root / "target.txt"
+            target.write_bytes(b"original")
+            publish = server._BatchView.publish
+
+            def change_source_then_publish(view, replace_file):
+                source.write_bytes(b"other writer")
+                return publish(view, replace_file)
+
+            with patch.object(server._BatchView, "publish", change_source_then_publish), \
+                 patch.object(sys, "path", [str(SERVER.parent), *sys.path]):
+                with self.assertRaisesRegex(server.FoldToolError, "source.txt changed"):
+                    server.handle_batch({"workspaceRoot": tmp, "script": (
+                        "if grep('before', files=['source.txt']):\n"
+                        "    append('target.txt', position='back', content='update')"
+                    )})
+            self.assertEqual(target.read_bytes(), b"original")
+            self.assertEqual(source.read_bytes(), b"other writer")
+            self.assertFalse((root / ".sub0canvas-lock/cursors.json").exists())
+
+    def test_isolated_single_file_parity_and_compact_edit_default(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="s0c-iso-test-") as tmp:
+            root = Path(tmp)
+            standalone = root / "alone.py"
+            monolith = root / "bundle.py"
+            standalone.write_text(
+                "class Engine:\n"
+                "    def compute(self, x):\n"
+                "        return x * 2\n",
+                encoding="utf-8",
+            )
+            helpers = "\n".join(
+                f"def helper_{i}(v):\n    return v + {i}\n" for i in range(15)
+            )
+            monolith.write_text(
+                helpers
+                + "\nclass Engine:\n"
+                + "    def helper(self):\n"
+                + "        return 1\n\n"
+                + "    def compute(self, x):\n"
+                + "        return x * 2\n",
+                encoding="utf-8",
+            )
+
+            f_alone = self.client.call(
+                "tools/call",
+                {
+                    "name": "canvas_fold",
+                    "arguments": {
+                        "workspaceRoot": str(root),
+                        "files": ["alone.py"],
+                        "open": ["alone.py#Engine.compute"],
+                        "isolated": True,
+                        "actor": "iso-a",
+                    },
+                },
+            )["result"]
+            f_mono = self.client.call(
+                "tools/call",
+                {
+                    "name": "canvas_fold",
+                    "arguments": {
+                        "workspaceRoot": str(root),
+                        "files": ["bundle.py"],
+                        "open": ["bundle.py#Engine.compute"],
+                        "isolated": True,
+                        "actor": "iso-b",
+                    },
+                },
+            )["result"]
+            self.assertFalse(f_alone.get("isError"), f_alone)
+            self.assertFalse(f_mono.get("isError"), f_mono)
+            b_alone = f_alone["structuredContent"]["bytes"]
+            b_mono = f_mono["structuredContent"]["bytes"]
+            self.assertLess(abs(b_mono - b_alone), 120, f"bytes diverged: mono={b_mono}, alone={b_alone}")
+            self.assertIn("class Engine:", f_mono["structuredContent"]["rendered"])
+            self.assertIn("def compute(self, x):", f_mono["structuredContent"]["rendered"])
+            self.assertNotIn("helper_0", f_mono["structuredContent"]["rendered"])
+
+            # Default returnFold=False keeps edit receipt compact; explicit True returns folded view
+            ed_def = self.client.call(
+                "tools/call",
+                {
+                    "name": "canvas_edit_section",
+                    "arguments": {
+                        "workspaceRoot": str(root),
+                        "file": "bundle.py",
+                        "target": "Engine.compute",
+                        "actor": "iso-b",
+                        "lines": ["def compute(self, x):", "    return x * 3"],
+                    },
+                },
+            )["result"]
+            self.assertFalse(ed_def.get("isError"), ed_def)
+            self.assertEqual(ed_def["structuredContent"]["rendered"], "")
+
+            ed_full = self.client.call(
+                "tools/call",
+                {
+                    "name": "canvas_edit_section",
+                    "arguments": {
+                        "workspaceRoot": str(root),
+                        "file": "bundle.py",
+                        "target": "Engine.compute",
+                        "returnFold": True,
+                        "lines": ["def compute(self, x):", "    return x * 4"],
+                    },
+                },
+            )["result"]
+            self.assertFalse(ed_full.get("isError"), ed_full)
+            self.assertIn("helper_0", ed_full["structuredContent"]["rendered"])
+
 
     def test_tools_and_app_resource(self) -> None:
         tools = self.client.call("tools/list")["result"]["tools"]
@@ -76,9 +349,9 @@ class TestSub0CanvasMcp(unittest.TestCase):
         self.assertEqual({e["type"] for e in eps}, {"aux_pane", "global"})
         for tool in tools:
             ann = tool.get("annotations") or {}
-            expected_ro = tool["name"] not in ("canvas_edit_section", "canvas_batch")
+            expected_ro = tool["name"] == "canvas_info"
             self.assertIs(ann.get("readOnlyHint"), expected_ro, f"{tool['name']} readOnlyHint mismatch")
-            self.assertIs(ann.get("destructiveHint"), False, f"{tool['name']} missing destructiveHint=False")
+            self.assertIs(ann.get("destructiveHint"), tool["name"] in ("canvas_edit_section", "canvas_batch"))
 
         res = self.client.call("resources/read", {"uri": "ui://sub0canvas/viewer.html"})["result"]["contents"][0]
         self.assertEqual(res["mimeType"], "text/html;profile=mcp-app")
@@ -680,181 +953,220 @@ class TestSub0CanvasMcp(unittest.TestCase):
             exec(mod.read_text(encoding="utf-8"), ns3)
             self.assertEqual((ns3["alpha"](0, 0), ns3["beta"](0, 0)), (101, 202))  # type: ignore[operator]
 
-    def test_canvas_script_ast_sandbox_and_f11_recovery(self) -> None:
-        with tempfile.TemporaryDirectory(prefix="s0c-script-test-") as tmp:
+
+    def test_batch_reads_see_only_preceding_writes(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="s0c-batch-order-") as tmp:
             root = Path(tmp)
-            target = root / "workers.py"
-            target.write_text(
-                "def w1(x):\n    return TODO_1\n\n"
-                "def w2(x):\n    return TODO_2\n",
-                encoding="utf-8",
+            file = root / "spec.md"
+            file.write_bytes("# Spec\r\n\r\nUNCHANGED\u2028TEXT\r\n".encode())
+            if os.name != "nt":
+                file.chmod(0o751)
+            result = self.client.call("tools/call", {
+                "name": "canvas_batch",
+                "arguments": {"workspaceRoot": tmp, "returnFold": True, "ops": [
+                    {"op": "append", "file": "spec.md", "position": "back", "content": "## First\r\nphase_one"},
+                    {"op": "grep", "pattern": "phase_", "files": ["spec.md"]},
+                    {"op": "fold", "files": ["spec.md"], "level": "full"},
+                    {"op": "zoom", "file": "spec.md", "target": "First", "level": "names"},
+                    {"op": "ls"},
+                    {"op": "read_near", "beforeLines": 0, "afterLines": 1},
+                    {"op": "append", "file": "spec.md", "position": "back", "content": "## Second\r\nphase_two"},
+                    {"op": "grep", "pattern": "phase_", "files": ["spec.md"]},
+                ]},
+            })["result"]
+            self.assertFalse(result.get("isError"), result)
+            steps = result["structuredContent"]["results"]
+            self.assertEqual([step["step"] for step in steps], list(range(1, 9)))
+            self.assertEqual([hit["text"] for hit in steps[1]["matches"]], ["phase_one"])
+            self.assertTrue(steps[3]["targetMatched"])
+            self.assertEqual(steps[4]["entries"][0]["file"], "spec.md")
+            self.assertEqual(steps[5]["anchorSource"], "last_put")
+            self.assertEqual(steps[5]["anchor"], 4)
+            self.assertNotEqual(steps[0]["sha256"], steps[6]["sha256"])
+            self.assertEqual([hit["text"] for hit in steps[7]["matches"]], ["phase_one", "phase_two"])
+            text = result["content"][0]["text"]
+            fold = text.split("[3 fold]", 1)[1].split("[4 zoom]", 1)[0]
+            self.assertIn("phase_one", fold)
+            self.assertNotIn("phase_two", fold)
+            self.assertIn("phase_one", text.split("[6 read_near]", 1)[1].split("[7 append]", 1)[0])
+            self.assertIn("First, Second", text.split("[post-edit fold]", 1)[1])
+            self.assertEqual(
+                file.read_bytes(),
+                "# Spec\r\n\r\nUNCHANGED\u2028TEXT\r\n## First\r\nphase_one\r\n## Second\r\nphase_two\r\n".encode(),
             )
+            if os.name != "nt":
+                self.assertEqual(stat.S_IMODE(file.stat().st_mode), 0o751)
 
-            # 1. Restricted script loops over grep hits and edits both atomically in 1 call
-            res = self.client.call(
-                "tools/call",
-                {
-                    "name": "canvas_batch",
-                    "arguments": {
-                        "workspaceRoot": str(root),
-                        "actor": "script-agent",
-                        "script": (
-                            "hits = grep('TODO_', files=['workers.py'])\n"
-                            "for idx, h in enumerate(hits, 1):\n"
-                            "    sym = h['symbol']\n"
-                            "    edit('workers.py', sym, lines=[f'def {sym}(x):', f'    return x + {idx * 10}'])\n"
-                            "print('staged', len(hits))"
-                        ),
-                    },
-                },
-            )["result"]
-            self.assertFalse(res.get("isError"), res)
-            self.assertEqual(res["structuredContent"]["writesApplied"], 2)
-            self.assertIn("staged 2", res["content"][0]["text"])
-            ns: dict[str, object] = {}
-            exec(target.read_text(encoding="utf-8"), ns)
-            self.assertEqual((ns["w1"](5), ns["w2"](5)), (15, 25))  # type: ignore[operator]
-
-            # 2. Security controls block imports, dunders, open(), and runaway loops without modifying files
-            snap = target.read_text(encoding="utf-8")
-            for bad_script in (
-                "import os\nos.system('id')",
-                "x = ''.__class__.__mro__",
-                "open('/etc/passwd')",
-                "for i in range(100):\n    print(i)",
-            ):
-                bad_res = self.client.call(
-                    "tools/call",
-                    {"name": "canvas_batch", "arguments": {"workspaceRoot": str(root), "script": bad_script}},
-                )["result"]
-                self.assertTrue(bad_res.get("isError"), f"expected rejection for {bad_script!r}")
-            self.assertEqual(target.read_text(encoding="utf-8"), snap)
-
-            # 3. F11 double-escaped quote recovery heals \\\"\\\"\\\" while real syntax errors still roll back
-            f11 = self.client.call(
-                "tools/call",
-                {
-                    "name": "canvas_edit_section",
-                    "arguments": {
-                        "workspaceRoot": str(root),
-                        "file": "workers.py",
-                        "target": "w1",
-                        "actor": "f11-agent",
-                        "returnFold": False,
-                        "content": 'def w1(x):\n    \\"\\"\\"Healed doc.\\"\\"\\"\n    return x + 100\n',
-                    },
-                },
-            )["result"]
-            self.assertFalse(f11.get("isError"), f11)
-            real_err = self.client.call(
-                "tools/call",
-                {
-                    "name": "canvas_edit_section",
-                    "arguments": {
-                        "workspaceRoot": str(root),
-                        "file": "workers.py",
-                        "target": "w2",
-                        "actor": "f11-agent",
-                        "content": 'def w2(x:\n    \\"\\"\\"Broken.\\"\\"\\"\n    return x\n',
-                    },
-                },
-            )["result"]
-            self.assertTrue(real_err.get("isError"))
-            ns2: dict[str, object] = {}
-            exec(target.read_text(encoding="utf-8"), ns2)
-            self.assertEqual((ns2["w1"](5), ns2["w2"](5)), (105, 25))  # type: ignore[operator]
-
-    def test_isolated_single_file_parity_and_compact_edit_default(self) -> None:
-        with tempfile.TemporaryDirectory(prefix="s0c-iso-test-") as tmp:
+    def test_batch_refusals_leave_worktree_cursors_and_claims_unchanged(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="s0c-batch-refusal-") as tmp:
             root = Path(tmp)
-            standalone = root / "alone.py"
-            monolith = root / "bundle.py"
-            standalone.write_text(
-                "class Engine:\n"
-                "    def compute(self, x):\n"
-                "        return x * 2\n",
-                encoding="utf-8",
-            )
-            helpers = "\n".join(
-                f"def helper_{i}(v):\n    return v + {i}\n" for i in range(15)
-            )
-            monolith.write_text(
-                helpers
-                + "\nclass Engine:\n"
-                + "    def helper(self):\n"
-                + "        return 1\n\n"
-                + "    def compute(self, x):\n"
-                + "        return x * 2\n",
-                encoding="utf-8",
-            )
+            files = {"a.md": b"# A\n", "b.md": b"# B\n"}
+            for file, content in files.items():
+                (root / file).write_bytes(content)
+            append_a = {"op": "append", "file": "a.md", "position": "back", "content": "## New\nstaged"}
+            cases = [
+                (
+                    [
+                        append_a,
+                        {"op": "zoom", "file": "a.md", "target": "New"},
+                        {"op": "grep", "pattern": "[", "regex": True},
+                    ],
+                    "Invalid grep regex",
+                ),
+                (
+                    [append_a, {"op": "append", "file": "b.md", "position": "back", "content": "also staged"}],
+                    "multiple worktree files",
+                ),
+                ([append_a, {"op": "fold", "dir": "."}], "explicit files for fold"),
+            ]
+            for ops, message in cases:
+                with self.subTest(message=message):
+                    result = self.client.call("tools/call", {
+                        "name": "canvas_batch",
+                        "arguments": {"workspaceRoot": tmp, "actor": "batch-refusal", "ops": ops},
+                    })["result"]
+                    self.assertTrue(result.get("isError"), result)
+                    self.assertIn(message, result["content"][0]["text"])
+                    for file, content in files.items():
+                        self.assertEqual((root / file).read_bytes(), content)
+                    self.assertFalse((root / ".sub0canvas-lock" / "cursors.json").exists())
+                    self.assertFalse((root / ".sub0canvas-lock" / "claims.json").exists())
 
-            f_alone = self.client.call(
-                "tools/call",
-                {
-                    "name": "canvas_fold",
-                    "arguments": {
-                        "workspaceRoot": str(root),
-                        "files": ["alone.py"],
-                        "open": ["alone.py#Engine.compute"],
-                        "isolated": True,
-                        "actor": "iso-a",
-                    },
-                },
-            )["result"]
-            f_mono = self.client.call(
-                "tools/call",
-                {
-                    "name": "canvas_fold",
-                    "arguments": {
-                        "workspaceRoot": str(root),
-                        "files": ["bundle.py"],
-                        "open": ["bundle.py#Engine.compute"],
-                        "isolated": True,
-                        "actor": "iso-b",
-                    },
-                },
-            )["result"]
-            self.assertFalse(f_alone.get("isError"), f_alone)
-            self.assertFalse(f_mono.get("isError"), f_mono)
-            b_alone = f_alone["structuredContent"]["bytes"]
-            b_mono = f_mono["structuredContent"]["bytes"]
-            self.assertLess(abs(b_mono - b_alone), 120, f"bytes diverged: mono={b_mono}, alone={b_alone}")
-            self.assertIn("class Engine:", f_mono["structuredContent"]["rendered"])
-            self.assertIn("def compute(self, x):", f_mono["structuredContent"]["rendered"])
-            self.assertNotIn("helper_0", f_mono["structuredContent"]["rendered"])
+    def test_read_only_batch_can_fold_directory_without_metadata_files(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="s0c-batch-directory-") as tmp:
+            root = Path(tmp)
+            (root / "spec.md").write_bytes(b"# Spec\n")
+            (root / ".gitignore").write_bytes(b"ignored.md\n")
+            (root / "ignored.md").write_bytes(b"# Ignored\n")
+            git = ["git", "-C", tmp]
+            subprocess.run([*git, "init", "-q"], check=True, capture_output=True)
+            subprocess.run([*git, "add", "spec.md", ".gitignore"], check=True, capture_output=True)
+            subprocess.run([
+                *git, "-c", "user.name=Test", "-c", "user.email=test@example.test",
+                "commit", "-qm", "Create directory fold fixture",
+            ], check=True, capture_output=True)
+            result = self.client.call("tools/call", {
+                "name": "canvas_batch",
+                "arguments": {"workspaceRoot": tmp, "ops": [{"op": "fold", "dir": ".", "level": "full"}]},
+            })["result"]
+            self.assertFalse(result.get("isError"), result)
+            self.assertIn("spec.md", result["content"][0]["text"])
+            self.assertNotIn("# Ignored", result["content"][0]["text"])
+            self.assertFalse((root / ".sub0canvas-lock").exists())
 
-            # Default returnFold=False keeps edit receipt compact; explicit True returns folded view
-            ed_def = self.client.call(
-                "tools/call",
-                {
-                    "name": "canvas_edit_section",
-                    "arguments": {
-                        "workspaceRoot": str(root),
-                        "file": "bundle.py",
-                        "target": "Engine.compute",
-                        "actor": "iso-b",
-                        "lines": ["def compute(self, x):", "    return x * 3"],
-                    },
-                },
-            )["result"]
-            self.assertFalse(ed_def.get("isError"), ed_def)
-            self.assertEqual(ed_def["structuredContent"]["rendered"], "")
+    def test_batch_claim_conflict_at_publication_prevents_write(self) -> None:
+        server = load_server()
+        with tempfile.TemporaryDirectory(prefix="s0c-batch-claim-race-") as tmp:
+            root = Path(tmp)
+            file = root / "spec.md"
+            original = b"# Spec\n\n## Existing\nOriginal body\n"
+            file.write_bytes(original)
+            publish = server._BatchView.publish
 
-            ed_full = self.client.call(
-                "tools/call",
-                {
-                    "name": "canvas_edit_section",
-                    "arguments": {
-                        "workspaceRoot": str(root),
-                        "file": "bundle.py",
-                        "target": "Engine.compute",
-                        "returnFold": True,
-                        "lines": ["def compute(self, x):", "    return x * 4"],
-                    },
-                },
-            )["result"]
-            self.assertFalse(ed_full.get("isError"), ed_full)
-            self.assertIn("helper_0", ed_full["structuredContent"]["rendered"])
+            def claim_then_publish(view, replace_file):
+                server._acquire_claim(root, "spec.md", "Existing", "other-agent")
+                return publish(view, replace_file)
+
+            with patch.object(server._BatchView, "publish", claim_then_publish):
+                with self.assertRaisesRegex(server.FoldToolError, "Section claims changed"):
+                    server.handle_batch({
+                        "workspaceRoot": tmp,
+                        "actor": "writing-agent",
+                        "ops": [
+                            {"op": "edit", "file": "spec.md", "target": "Existing", "content": "## Existing\nNew body"},
+                            {"op": "zoom", "file": "spec.md", "target": "Existing"},
+                        ],
+                    })
+            self.assertEqual(file.read_bytes(), original)
+            self.assertEqual(server._claims_for(root)[0]["actor"], "other-agent")
+            self.assertFalse((root / ".sub0canvas-lock" / "cursors.json").exists())
+
+    def test_batch_detects_cursor_change_before_publication(self) -> None:
+        server = load_server()
+        with tempfile.TemporaryDirectory(prefix="s0c-batch-cursor-race-") as tmp:
+            root = Path(tmp)
+            file = root / "cursors"
+            original = b"first\nsecond\n"
+            file.write_bytes(original)
+            server._record_last_put(root, "agent", "cursors", "front", 1, 1, "initial")
+            publish = server._BatchView.publish
+
+            def change_cursor_then_publish(view, replace_file):
+                server._record_last_put(root, "agent", "cursors", "back", 2, 1, "concurrent")
+                return publish(view, replace_file)
+
+            with patch.object(server._BatchView, "publish", change_cursor_then_publish):
+                with self.assertRaisesRegex(server.FoldToolError, "Last-put cursors changed"):
+                    server.handle_batch({
+                        "workspaceRoot": tmp,
+                        "ops": [
+                            {"op": "read_near", "file": "cursors"},
+                            {"op": "append", "file": "cursors", "position": "back", "content": "third"},
+                        ],
+                    })
+            self.assertEqual(file.read_bytes(), original)
+            self.assertEqual(server._get_last_put(root, "agent", "cursors")["sha256"], "concurrent")
+
+    def test_batch_rejects_retargeted_symlink_before_publication(self) -> None:
+        server = load_server()
+        with tempfile.TemporaryDirectory(prefix="s0c-batch-alias-race-") as tmp:
+            root = Path(tmp)
+            first, second, alias = (root / name for name in ("first.md", "second.md", "alias.md"))
+            first.write_bytes(b"# First\n")
+            second.write_bytes(b"# Second\n")
+            try:
+                alias.symlink_to(first.name)
+            except OSError:
+                self.skipTest("File symlinks are unavailable")
+            publish = server._BatchView.publish
+
+            def retarget_then_publish(view, replace_file):
+                alias.unlink()
+                alias.symlink_to(second.name)
+                return publish(view, replace_file)
+
+            with patch.object(server._BatchView, "publish", retarget_then_publish):
+                for ops in (
+                    [
+                        {"op": "grep", "pattern": "First"},
+                        {"op": "append", "file": first.name, "position": "back", "content": "staged"},
+                    ],
+                    [{"op": "append", "file": alias.name, "position": "back", "content": "staged"}],
+                ):
+                    with self.subTest(ops=ops):
+                        with self.assertRaisesRegex(server.FoldToolError, "alias.md resolved to a different file"):
+                            server.handle_batch({"workspaceRoot": tmp, "ops": ops})
+                        self.assertEqual(first.read_bytes(), b"# First\n")
+                        self.assertEqual(second.read_bytes(), b"# Second\n")
+                        self.assertFalse((root / ".sub0canvas-lock" / "cursors.json").exists())
+                        alias.unlink()
+                        alias.symlink_to(first.name)
+
+    def test_batch_reports_committed_source_after_metadata_failure(self) -> None:
+        server = load_server()
+        with tempfile.TemporaryDirectory(prefix="s0c-batch-metadata-failure-") as tmp:
+            root = Path(tmp)
+            file = root / "spec"
+            file.write_bytes(b"original\n")
+            server._record_last_put(root, "agent", "spec", "front", 1, 1, "initial")
+            cursor_path = root / ".sub0canvas-lock" / "cursors.json"
+            old_cursor = cursor_path.read_bytes()
+            replace = os.replace
+
+            def fail_cursor_replace(source, destination):
+                if destination == cursor_path:
+                    raise OSError("injected cursor rename failure")
+                return replace(source, destination)
+
+            with patch.object(server.os, "replace", fail_cursor_replace):
+                result = server.handle_batch({
+                    "workspaceRoot": tmp,
+                    "ops": [{"op": "append", "file": "spec", "position": "back", "content": "added"}],
+                })
+            self.assertEqual(file.read_bytes(), b"original\nadded\n")
+            self.assertEqual(cursor_path.read_bytes(), old_cursor)
+            self.assertEqual(result["structuredContent"]["writesApplied"], 1)
+            self.assertIn("Worktree file committed", result["structuredContent"]["warnings"][0])
 
 
 if __name__ == "__main__":

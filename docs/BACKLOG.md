@@ -359,7 +359,8 @@ Numbers are stable citations (briefs cite items by number), so the list is not r
 25. **Safe Canvas writes and Unix-style tooling** ([Astra-reviewed brief](sessions/write-tooling.md)). Start with virtual draft files that materialize through
     create-if-absent, directional insertion with explicit newline policy, and last-put reads. Then prove guarded continuation seams and ordered batches with
     typed references and transactional publication. Define a narrow Unix-style CLI and tool subset first, with exact patching and constrained awk/sed later.
-    Reuse the edit-bound and scratch-block contracts, and give every tool explicit defaults and repair hints.
+    Reuse the edit-bound and scratch-block contracts, and give every tool explicit defaults and repair hints. The [MCP portability brief](sessions/mcp-portability.md)
+    covers shared host packages, canonical claims, and the independent cross-runner shootout.
 26. **Production-readiness naming review** (owner, 2026-12-06). Consider **Mylar** as a candidate name for Sub0Canvas when the project is ready
     for production consideration. The name decision is open. At that review, assess name availability and the impact on repository links,
     packages, CLI names, and consumers. Any rename depends on the review and an explicit decision.

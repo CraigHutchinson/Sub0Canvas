@@ -177,7 +177,11 @@ section 11). A folder, the project or (at a commit) a file of a repository
 as one folded view; the tree is `rev`'s, else the working tree's, else
 (outside git) the directory's. `fold --help` lists the forms; `fold
 --request` reads one JSON folding request (at most 1 MiB) from standard
-input and prints the tool's JSON answer.
+input and prints the tool's JSON answer. A document request with `structure: true` includes
+`structure.scopes`. Each scope gives its canonical `target` and inclusive, 1-based `first` and
+`last` lines. An optional `wholeLines: true` certifies that the target owns both boundary lines
+apart from indentation and trailing whitespace. An absent flag means the provider has supplied
+no such guarantee. See the [block discovery specification](clean/block-discovery/spec.md#1-vocabulary).
 
 Levels: `line`, `names`, `context`, `declarations`, `full`. `context` is
 the signatures/headings level. A file folds at `context` unless a LEVEL is

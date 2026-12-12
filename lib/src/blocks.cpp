@@ -286,6 +286,7 @@ void mapLines(OutlineNode& node, const std::vector<int>& lineOf)
     const auto map = [&](int& line) {
         if (line > 0) line = lineOf[std::min(static_cast<std::size_t>(line), lineOf.size()) - 1];
     };
+    node.wholeLines = false;   // embedded bytes are mapped into host lines, which can also hold host text
     for (int* line : {&node.first, &node.last, &node.nameLine, &node.bodyFrom, &node.bodyTo, &node.closer}) map(*line);
     for (auto& child : node.children) mapLines(child, lineOf);
 }

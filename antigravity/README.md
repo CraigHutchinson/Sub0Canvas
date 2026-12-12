@@ -1,9 +1,11 @@
 # Sub0Canvas Plugin for Antigravity IDE
 
 Parallel integration to `tools/vscode-fold.mjs` (VS Code / Copilot), packaging Sub0Canvas as a native Antigravity plugin (`sub0canvas_canvas` MCP server) with:
-- **MCP Server (`bin/sub0canvas_mcp.py`):** exposes `canvas_fold` (files or directory), `canvas_zoom` (with typo detection), `canvas_edit_section` (lock-safe concurrent section editing with AST syntax check), and `canvas_info` over stdio JSON-RPC 2.0 using the built `sub0canvas` CLI.
+- **MCP Server (`bin/sub0canvas_mcp.py`):** exposes `canvas_fold`, `canvas_zoom`, `canvas_edit_section`, `canvas_batch`, and `canvas_info` over stdio JSON-RPC 2.0 using the built `sub0canvas` CLI.
 - **MCP App (`ui://sub0canvas/viewer.html`):** interactive fold & zoom viewer openable inline, in the side pane (`aux_pane`), or from the sidebar (`global`).
 - **Agent Skill (`skills/sub0canvas-folding/SKILL.md`):** compact ~300-token API card teaching agents to start folded and zoom in on demand.
+
+The stdio server supports MCP revision `2024-11-05` and returns that revision during initialization. Clients that request a different revision can continue if they support `2024-11-05`.
 
 ## Build & Install
 
@@ -22,3 +24,22 @@ python3 antigravity/test_sub0canvas_mcp.py
 ```
 
 Set `SUB0CANVAS_EXE` if the `sub0canvas` binary is outside `<Sub0Canvas>/build/default/sub0canvas`.
+
+Named section writes require the matching current CLI. They accept Python definitions, Markdown headings and C/C++ functions whose outline certifies that they occupy complete source lines. Ambiguous or uncertified targets and files above 256 KiB are refused. A batch can change one worktree file; multi-file publication awaits the transactional store described in [write tooling](../docs/sessions/write-tooling.md). A mutating batch must name files explicitly for folds. Claims currently compare target strings exactly and do not guard aliases or overlapping parent and child sections. External writers do not participate in the server's locks.
+
+`canvas_batch` also accepts a bounded Python-subset `script` over the same staged operations. Script `grep` accepts literal patterns only. Isolated folds require explicit files and targets, context level, and no line reveal; they honor the byte budget and refuse unsupported or ambiguous boundaries.
+
+`canvas_batch` accepts either an ordered `ops` array or a bounded Python-subset `script`. Script reads observe prior edits in the same request. Script grep accepts literal patterns. Use the `ops` form for regular-expression searches. A script can issue 32 Canvas calls and return 128 KiB of log output. A failed script discards staged edits, claims and cursors. Successful section edits return a compact receipt by default. Set `returnFold` to `true` to include a view.
+
+## Portable packages
+
+The same server and skill can be staged for Antigravity, Claude Code or VS Code. The destination must be absent or empty; the packages need Python 3 and the native CLI, resolved via `SUB0CANVAS_EXE` or `PATH`.
+
+```bash
+python3 tools/stage-mcp-plugin.py antigravity /tmp/sub0canvas-antigravity
+python3 tools/stage-mcp-plugin.py claude /tmp/sub0canvas-claude
+python3 tools/stage-mcp-plugin.py vscode /tmp/sub0canvas-vscode
+SUB0CANVAS_EXE=/path/to/sub0canvas python3 tools/test_stage_mcp_plugin.py
+```
+
+The packages are tested by launching their server from a separate working directory. Host discovery and viewer rendering still require in-host testing. See the [portability brief](../docs/sessions/mcp-portability.md).

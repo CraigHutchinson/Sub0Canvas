@@ -1,6 +1,7 @@
 "use strict";
 
 const { execFile } = require("node:child_process");
+const { existsSync } = require("node:fs");
 const path = require("node:path");
 const vscode = require("vscode");
 
@@ -43,6 +44,24 @@ async function showFoldOutput(title, content) {
 }
 
 function activate(context) {
+    const server = context.asAbsolutePath("bin/sub0canvas_mcp.py");
+    if (vscode.lm?.registerMcpServerDefinitionProvider && vscode.McpStdioServerDefinition && existsSync(server)) {
+        const definitionsChanged = new vscode.EventEmitter();
+        const settingsChanged = vscode.workspace.onDidChangeConfiguration(event => {
+            if (event.affectsConfiguration("sub0canvas.executablePath")) definitionsChanged.fire();
+        });
+        const provider = vscode.lm.registerMcpServerDefinitionProvider("sub0canvas.canvas", {
+            onDidChangeMcpServerDefinitions: definitionsChanged.event,
+            provideMcpServerDefinitions() {
+                const configured = vscode.workspace.getConfiguration("sub0canvas").get("executablePath")?.trim();
+                const env = configured ? { SUB0CANVAS_EXE: configured } : {};
+                const python = process.platform === "win32" ? "python" : "python3";
+                return [new vscode.McpStdioServerDefinition("Sub0Canvas", python, [server], env)];
+            },
+        });
+        context.subscriptions.push(definitionsChanged, settingsChanged, provider);
+    }
+
     const foldFile = vscode.commands.registerCommand("sub0canvas.foldActiveFile", async () => {
         const editor = vscode.window.activeTextEditor;
         if (!editor) {

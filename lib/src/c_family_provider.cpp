@@ -409,6 +409,14 @@ void projectC(TSParser* parser, const Tree& parsed, std::string_view original, O
                                .first = withDocComments(header, lineOf(ts_node_start_point(header)), lines), .last = last, .nameLine = nameLine,
                                .bodyFrom = function ? std::min(bodyStart + 1, closer) : 0, .bodyTo = function ? closer : 0,
                                .signature = scan::signatureOf(lines[static_cast<std::size_t>(nameLine - 1)]), .children = {}, .closer = closer};
+            if (function && !parseHasErrors && blanked.empty()) {
+                const auto begin = ts_node_start_point(header), end = ts_node_end_point(header);
+                // Check the original bytes at both ends. A second same-line declaration need not have its own outline node.
+                result.wholeLines = result.first == lineOf(begin) && result.last == lineOf(end) &&
+                    begin.row < lines.size() && end.row < lines.size() &&
+                    lines[begin.row].substr(0, begin.column).find_first_not_of(" \t") == std::string_view::npos &&
+                    lines[end.row].substr(end.column).find_first_not_of(" \t\r") == std::string_view::npos;
+            }
             if (syntaxKind == "enum_specifier")
                 for (std::uint32_t i = 0; i < ts_node_named_child_count(body); ++i)
                     if (const auto value = ts_node_named_child(body, i); kindOf(value) == "enumerator")

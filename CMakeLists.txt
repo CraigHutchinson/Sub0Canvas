@@ -457,6 +457,8 @@ if(SUB0CANVAS_BUILD_TESTING)
       set_property(TEST test_viewer APPEND PROPERTY ENVIRONMENT
         "SUB0CANVAS_SDK_PYTHON=${Python_EXECUTABLE}" "SUB0CANVAS_SDK_PATH=${CMAKE_CURRENT_BINARY_DIR}/python")
     endif()
+    add_test(NAME test_vscode_mcp_provider COMMAND ${SUB0CANVAS_NODE} --test ${CMAKE_CURRENT_SOURCE_DIR}/vscode-extension/test_extension.js)
+    set_property(GLOBAL APPEND PROPERTY SUB0CANVAS_AREA_TESTS "test_vscode_mcp_provider=app")
     # K0, the viewer's interactivity timing (docs/K0.md): headless Edge or Chrome over DevTools, local only, label timing (set below, so quick and full exclude
     # it). It prints a line beginning "SKIP timing" and exits 0 on battery, on a busy machine or without a browser; ctest then reports it skipped.
     add_test(NAME Sub0Canvas_K0_timing COMMAND ${SUB0CANVAS_TIMED} ${SUB0CANVAS_NODE} tools/k0/run.mjs WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
@@ -469,8 +471,12 @@ if(SUB0CANVAS_BUILD_TESTING)
     add_test(NAME test_openvsx_manifest COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/vscode-extension/test_manifest.py)
     if(TARGET sub0canvas_app)
       add_test(NAME test_sub0canvas_mcp COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/antigravity/test_sub0canvas_mcp.py)
-      set_tests_properties(test_sub0canvas_mcp PROPERTIES ENVIRONMENT "SUB0CANVAS_EXE=$<TARGET_FILE:sub0canvas_app>" TIMEOUT 60)
-      set_property(GLOBAL APPEND PROPERTY SUB0CANVAS_AREA_TESTS "test_sub0canvas_mcp=app")
+      add_test(NAME test_mcp_section_spans COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/antigravity/test_section_spans.py)
+      add_test(NAME test_mcp_isolated_fold COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/antigravity/test_isolated_fold.py)
+      add_test(NAME test_mcp_canvas_script COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/antigravity/test_canvas_script.py)
+      add_test(NAME test_mcp_packages COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_stage_mcp_plugin.py)
+      set_tests_properties(test_sub0canvas_mcp test_mcp_section_spans test_mcp_isolated_fold test_mcp_canvas_script test_mcp_packages PROPERTIES ENVIRONMENT "SUB0CANVAS_EXE=$<TARGET_FILE:sub0canvas_app>" TIMEOUT 60)
+      set_property(GLOBAL APPEND PROPERTY SUB0CANVAS_AREA_TESTS "test_sub0canvas_mcp=app" "test_mcp_section_spans=app" "test_mcp_isolated_fold=app" "test_mcp_canvas_script=app" "test_mcp_packages=app")
     endif()
   endif()
   # Every test runs with no inherited git repository (the reset is at the end of this block). A git hook (the pre-push gate) exports GIT_DIR and friends;

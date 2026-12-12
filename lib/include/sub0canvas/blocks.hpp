@@ -39,6 +39,7 @@ struct OutlineNode
     int closer = 0;              ///< the line of a closing delimiter, or zero when there is none
     std::string_view separator{"::"};   ///< what its language writes between the scopes of `qualifiedName`, "" when it has none; a static literal
     std::vector<OutlineMember> members{};   ///< fold targets only: same-line definitions and enumerators, for labels
+    bool wholeLines = false;  ///< the provider verified this target owns both boundary lines, apart from indentation and trailing whitespace
 };
 
 /// Outline kinds with editable function spans.

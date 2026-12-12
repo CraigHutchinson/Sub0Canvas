@@ -772,7 +772,7 @@ FoldStructure structureOf(const Outline& outline, std::string_view text)
     result.scopes.reserve(targets.size());
     for (const auto& target : targets) {
         const auto& node = *target.node;
-        result.scopes.push_back({node.kind, node.name, target.address, node.first, node.nameLine, node.last, target.parent});
+        result.scopes.push_back({node.kind, node.name, target.address, node.first, node.nameLine, node.last, target.parent, {}, {}, node.wholeLines});
     }
     return result;
 }

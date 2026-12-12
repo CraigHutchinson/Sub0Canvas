@@ -16,6 +16,7 @@ carry identity.
 
 ## Known issues
 
+* Whole-line edit certification currently covers Markdown sections and eligible C/C++ functions ([spec](spec.md#1-vocabulary)).
 * **Two grammar limits:** a one-line Kotlin type body reads as damaged, and `.mm` files are read without their C++ ([spec](spec.md) section 11).
 * **A snapshot chooses files by path** unless `snapshot.contentLanguages` says otherwise, so a language that only the content shows is not taken in by default (spec S54); only extensionless files can be asked for.
 * **No size or time budget** is stated for outlining a file, and nothing is cached by content, so long histories read slowly (P8).

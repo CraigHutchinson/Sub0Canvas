@@ -10,7 +10,7 @@ Test key (all under the repository root):
 ## 1. Vocabulary
 
 * **Outline**: what one file holds, as a tree of **nodes**, plus the language, the **provider** that read it, and how well it was read.
-* **Node**: `kind`, `name`, `qualifiedName`, `signature`, lines `first`, `last`, `nameLine`, a body range, and children. Lines are 1-based and inclusive.
+* **Node**: `kind`, `name`, `qualifiedName`, `signature`, inclusive 1-based lines, body range, children and `wholeLines` (certified edit boundaries; [CLI contract](../../CLI.md)).
 * **Provider**: the reader of one language, named with a version (`treesitter-cpp@2`).
 * **Registry** (`Languages`): chooses a file's language and its provider. `defaultLanguages()` is the built-in one.
 * **Blocks** and **fold targets**: the two details of an outline. Blocks are what carries identity; fold targets are what a view can close.

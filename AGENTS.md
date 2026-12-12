@@ -167,8 +167,8 @@ assistant's local memory, a chat, a session card). When the owner gives a new st
   direct question with options only when the right resolution is not clear.
   When you spot a concrete opportunity to unify implementations, reuse shared code, clarify module boundaries, deprecate obsolete APIs or remove
   technical debt, fix it within the active scope or record the owning backlog item or brief for follow-up.
-* **Plans and reviews get a strong model** (owner, 2026-12-02): a new decision, requirement or aspect outside the plan is planned by an Opus agent, or written and
-  then reviewed by one, before it is treated as settled. This is standing permission to start that agent.
+* **Delegate design and testing** (owner, 2026-12-11): use a Sol agent for everyday design work and an Astra agent for complex work; use the smallest available model
+  for MCP model testing. A new decision, requirement or aspect outside the plan is planned or reviewed at the appropriate level before it is treated as settled.
 * **The one gate that may be skipped, for now:** the timing gate, deferred as [TESTING.md](docs/TESTING.md#performance) says; never the others.
 * **The backbone is C++** (owner, 2026-12-03). Sub0Canvas and Sub0Squad are built as a C++ backbone: outlining, folding, edits and claims have one
   implementation, in C++. The Python viewer is wanted and stays, as a client of the C++ browse API; it implements none of the backbone.

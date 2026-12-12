@@ -193,6 +193,7 @@ struct FoldScope
     std::optional<std::size_t> parent;
     std::optional<FoldLevel> level{};
     std::optional<FoldLevelResult> levelResult{};
+    bool wholeLines = false;   ///< the provider verified that this span can be edited as whole lines
 };
 
 /// File scope and its addressable children in preorder, with provider provenance.

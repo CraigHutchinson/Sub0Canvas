@@ -146,6 +146,8 @@ in [CHANGELOG.md](../CHANGELOG.md) and the rest become one-line entries there; n
 
 ### Additive and behaviour changes
 
+- **Outline line ownership.** `OutlineNode` and `FoldScope` expose `wholeLines`, and structured fold scopes may carry `wholeLines: true` when the provider certifies both boundary lines. Recompile consumers of these public structures; absent or false means the span is not certified for whole-line replacement.
+
 - **Python outlining.** Pinned tree-sitter grammar through `defaultLanguages()`; the removed `indentProvider()` and standalone tree-sitter provider
   target were C++ API breaks — use the language registry and path-based fold/read entry points.
 - **Identity policy (additive).** `IdentityPolicy`, `OutlineProvider::identityKinds`, `identityOutline`, `BlockIndex::setIdentityPolicy`,

@@ -384,7 +384,7 @@ void projectMarkdown(TSParser*, const Tree& tree, std::string_view text, Outline
                 break;
             }
         sections.push_back({.kind = "heading", .name = h.title, .qualifiedName = h.title, .first = h.line, .last = last, .nameLine = h.line,
-                            .bodyFrom = nested ? 0 : h.line, .bodyTo = last, .signature = h.signature, .children = {}, .separator = ""});
+                            .bodyFrom = nested ? 0 : h.line, .bodyTo = last, .signature = h.signature, .children = {}, .separator = "", .wholeLines = true});
     }
     std::vector<OutlineNode> all;
     std::ranges::merge(sections, code, std::back_inserter(all), {}, &OutlineNode::first, &OutlineNode::first);
