@@ -297,10 +297,10 @@ Before those commands will run, you need:
 
 | Need | Version / notes |
 |---|---|
-| Platform | Windows or Linux. On Windows the toolchain is MSYS2 MinGW UCRT64; macOS does not build yet. |
-| Compiler | A C++23 compiler. GCC 14 or newer is the floor (`std::println` needs `<print>`); Clang and MSVC also build. |
+| Platform | Windows or Linux. On Windows the hosted toolchain is MSYS2 MinGW UCRT64 (MinGW GCC 16 on the owner's machine); macOS does not build yet, so AppleClang is not a supported route today. |
+| Compiler | A C++23 compiler with a standard library that provides `<print>` (`std::println`). GCC 14 or newer is the floor. Clang also builds, but only paired with libstdc++ 14 or newer headers: the Clang version alone is not enough, because `<print>` comes from the standard library headers Clang is pointed at. The Clang versions exercised are 19 with libstdc++ (Linux CI) and 22 (Windows); no declared Clang floor is stated yet. MSVC builds locally, with no minimum version stated and no hosted MSVC leg. No build leg uses libc++, so libc++ is not a tested configuration. The full account is [docs/TESTING.md](docs/TESTING.md#the-toolchain-floor). |
 | CMake | 3.24 or newer (3.25 or newer for the optional C++26 reflection verifier). |
-| Generator | Ninja, as in the commands below. |
+| Generator | Ninja is what the commands below use, but it is not required: the presets do not pin a generator, so omitting `-G Ninja` uses your platform's default generator. |
 | Git and network | A first configure fetches the dependencies through CPM: simdjson and Tree-sitter with its grammars for the library, and Sub0Platform, Sub0Fabric and Sub0Perf for the tests and benchmarks. `CPM_SOURCE_CACHE` shares the tagged ones between builds. |
 | On Windows | Put `C:/msys64/ucrt64/bin` first on `PATH`, or the build stops at `sub0canvas_toolchain_check`, which names the directory. |
 
@@ -311,6 +311,17 @@ cmake --preset default -G Ninja   # fetches the dependencies through CPM (set CP
 cmake --build --preset default
 ctest --preset quick
 ```
+
+That configure line names no compiler, so CMake picks the platform default, which may be older than the floor. To choose explicitly, in a fresh build directory:
+
+```bash
+# GCC (14 or newer)
+cmake --preset default -G Ninja -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++
+# Clang (with libstdc++ 14 or newer headers installed alongside it)
+cmake --preset default -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
+```
+
+Nothing checks the floor for you at configure time. The build-time `sub0canvas_toolchain_check` gate only proves the chosen GNU, Clang or AppleClang compiler can run its back end (it exists for the MSYS2 `PATH` failure in the table above; MSVC is exempt from it). It does not check any compiler or standard-library version, so a too-old compiler or a Clang paired with too-old headers configures successfully and then fails while compiling, typically on a missing `<print>` or another C++23 library feature.
 
 On Windows, select the `default` configure preset in VS Code. To change generators or compilers in an existing build directory, run **CMake: Delete Cache and Reconfigure** first.
 
