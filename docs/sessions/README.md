@@ -44,6 +44,7 @@ Backlog: <item>. Design: <BACKBONE.md section and slice>.
 | [identity-modes.md](identity-modes.md) | Review and make configurable how far block ids agree across replays, and what revives or moves one |
 | [write-tooling.md](write-tooling.md) | Virtual draft files, safe writes, cursor reads, ordered batches and Unix-style CLI operations |
 | [mcp-portability.md](mcp-portability.md) | Shared MCP runtime, host packages and a reproducible cross-runner shootout |
+| [write-tooling-unix-cli-design.md](write-tooling-unix-cli-design.md) | Design for the initial Unix-style CLI subset of item 25: `ls`, `grep`, `head`/`tail`, then exact `patch` |
 | [canvas-front-door.md](canvas-front-door.md) | **Part of the Canvas backbone:** what is left of the viewer as the portal's front door: windowing, a pushed channel, replay by frontier, capture |
 | [capture-and-lifetime.md](capture-and-lifetime.md) | Finish producer capture, general body reachability and Windows directory durability |
 | [agent-review/](agent-review/README.md) | The agent takes part in a review round: review commands, git-ref log, `sub0canvas review` (one package left, run with the owner) |

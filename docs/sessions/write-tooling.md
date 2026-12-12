@@ -71,6 +71,9 @@ For the distinction between transaction success and what concurrent readers can 
 
 ## 4. Unix-style coverage and tool discovery
 
+The initial subset is designed in [write-tooling-unix-cli-design.md](write-tooling-unix-cli-design.md): scope, namespace options,
+command forms, exit codes, typed-operation mapping, refusal rules, fixtures and the owner's open decisions.
+
 - Start with paged `ls`, bounded literal `grep -n` and `head -n`/`tail -n` on a pinned snapshot. Specify stable ordering, line and byte bounds, and `--` handling.
   Where CLI compatibility is claimed, check output and exit status against fixtures for the documented subset, including grep match, no match and error.
 - Add exact unified-diff `patch` with dry run and apply through the same transaction path. Refuse fuzz, unsupported forms and paths, and mismatched context
