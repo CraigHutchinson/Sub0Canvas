@@ -1,6 +1,7 @@
 #pragma once
 // What the commands of `sub0canvas` share: one error channel, one walk over the arguments and one way to write bytes. Nothing here ends the process: a failure
 // travels to `main`, which prints it and returns its code, so a test can run a command's parsing in process.
+#include <cstddef>
 #include <cstdio>
 #include <expected>
 #include <format>
@@ -60,6 +61,9 @@ private:
     int next_;
     bool operandsOnly_ = false;
 };
+
+/// The count `option` was given, read whole: empty, signed, trailing junk ("8abc") and overflow are a usage error, never a partial read or a wrap.
+[[nodiscard]] std::expected<std::size_t, CliError> parseCount(const std::string& option, const std::string& value);
 
 /// A usage error when `value` is empty or holds a line break: git is asked about names one per line.
 [[nodiscard]] std::expected<void, CliError> requireValue(const std::string& what, const std::string& value);

@@ -50,6 +50,18 @@ int main()
         CHECK(!requireValue("a path", "a\nb").has_value());
     }
     {
+        CHECK_EQ(parseCount("--max-files", "0").value_or(1), std::size_t{0});
+        CHECK_EQ(parseCount("--max-files", "150").value_or(0), std::size_t{150});
+        CHECK_EQ(parseCount("--max-file-bytes", "200000").value_or(0), std::size_t{200000});
+        // Read whole or refused: no partial read, no sign wrapping to a huge count, no overflow.
+        for (const char* bad : {"", "abc", "8abc", "8 ", " 8", "-1", "+8", "0x10", "99999999999999999999999999"}) {
+            const auto refused = parseCount("--max-files", bad);
+            CHECK(!refused.has_value());
+            CHECK_EQ(refused.error_or(CliError{}).code, 2);
+            CHECK_EQ(refused.error_or(CliError{}).message, std::string{"invalid value for --max-files"});
+        }
+    }
+    {
         int code = 0;
         std::string message;
         try {

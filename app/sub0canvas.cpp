@@ -412,15 +412,17 @@ Options parse(int argc, char** argv)
         if (arg->operand) o.pathspecs.push_back(a);
         else if (a == "--repo") o.repo = next();
         else if (a == "--rev") o.rev = next();
-        else if (a == "--history") o.history = std::stoi(next());
-        else if (a == "--worktree") o.worktree = true;
-        else if (a == "--max-files") o.maxFiles = std::stoul(next());
-        else if (a == "--max-file-bytes") o.maxFileBytes = std::stoul(next());
+        else if (a == "--history") {
+            const auto turns = app::orFail(app::parseCount(a, next()));
+            if (turns < 1 || turns > 200) fail("--history is 1..200");
+            o.history = static_cast<int>(turns);
+        } else if (a == "--worktree") o.worktree = true;
+        else if (a == "--max-files") o.maxFiles = app::orFail(app::parseCount(a, next()));
+        else if (a == "--max-file-bytes") o.maxFileBytes = app::orFail(app::parseCount(a, next()));
         else fail("unknown option " + a);
     }
     if (o.repo.empty()) fail("snapshot needs --repo DIR");
     if (o.pathspecs.empty()) fail("snapshot needs at least one pathspec: a view is scoped, never the whole repository");
-    if (o.history < 1 || o.history > 200) fail("--history is 1..200");
     if (o.worktree && o.rev != "HEAD") fail("--worktree shows what HEAD's checkout holds: it takes no --rev");
     app::orFail(app::requireValue("--repo", o.repo));
     app::orFail(app::requireRevision("--rev", o.rev));

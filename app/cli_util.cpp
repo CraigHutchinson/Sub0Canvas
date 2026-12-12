@@ -3,6 +3,9 @@
 
 #include "git_source.hpp"
 
+#include <charconv>
+#include <system_error>
+
 #ifdef _WIN32
 #include <fcntl.h>
 #include <io.h>
@@ -30,6 +33,15 @@ std::expected<std::string, CliError> Args::value(const std::string& option)
 {
     if (next_ >= argc_) return std::unexpected(CliError{kUsageError, option + " needs a value"});
     return std::string{argv_[next_++]};
+}
+
+std::expected<std::size_t, CliError> parseCount(const std::string& option, const std::string& value)
+{
+    std::size_t count = 0;
+    const auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), count);
+    if (error != std::errc{} || end != value.data() + value.size())
+        return std::unexpected(CliError{kUsageError, "invalid value for " + option});
+    return count;
 }
 
 std::expected<void, CliError> requireValue(const std::string& what, const std::string& value)

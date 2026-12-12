@@ -50,8 +50,8 @@ Options parse(int argc, char** argv)
         if (arg->operand) o.scope.push_back(a);
         else if (a == "--repo") o.repo = next();
         else if (a == "--rev") o.rev = next();
-        else if (a == "--max") o.max = std::stoul(next());
-        else if (a == "--checkpoint") o.checkpoint = std::stoul(next());
+        else if (a == "--max") o.max = orFail(parseCount(a, next()));
+        else if (a == "--checkpoint") o.checkpoint = orFail(parseCount(a, next()));
         else if (a == "--no-follow") o.follow = false;
         else if (a == "--name") o.names.push_back(next());
         else if (a == "--blocks") o.blocks = true;

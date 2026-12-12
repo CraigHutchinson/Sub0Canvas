@@ -112,6 +112,12 @@ test('git history refuses what it must not pass to git, and an unscoped request'
         const res = spawnSync(exe, args, { encoding: 'utf8' });
         assert.notEqual(res.status, 0, args.join(' '));
     }
+    // A count is read whole or refused with exit 2: no abort on junk, no partial read, no negative wrap.
+    for (const args of [['history', '--repo', r.full, '--max', 'abc', 'src'], ['history', '--repo', r.full, '--max', '8abc', 'src'],
+        ['history', '--repo', r.full, '--max', '-1', 'src'], ['history', '--repo', r.full, '--checkpoint', '1.5', 'src']]) {
+        const res = spawnSync(exe, args, { encoding: 'utf8' });
+        assert.equal(res.status, 2, args.join(' '));
+    }
 });
 
 function portableBlockTable(bytes) {
