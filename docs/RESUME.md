@@ -4,7 +4,7 @@ Status: living. Rewritten at the end of each working session. What is next is [B
 
 ## What exists
 
-Released: **v0.5.0**. Sub0Squad builds from `main` while both are in development ([INTEGRATION.md](INTEGRATION.md)).
+Latest published tag: **v0.5.0**. Current development version: **0.6.2**; its milestone and earlier untagged milestones are in [CHANGELOG.md](../CHANGELOG.md). Sub0Squad builds from `main` while both are in development ([INTEGRATION.md](INTEGRATION.md)).
 
 | area | design doc |
 |---|---|

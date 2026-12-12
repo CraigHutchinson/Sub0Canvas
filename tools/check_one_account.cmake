@@ -121,9 +121,10 @@ foreach(file IN LISTS codeFiles)
 endforeach()
 
 file(READ "${REPO}/docs/INTEGRATION.md" integration)
+file(READ "${REPO}/CHANGELOG.md" changelog)
 foreach(symbol IN LISTS removedPublic)
-  if(NOT integration MATCHES "${symbol}")
-    report("docs/INTEGRATION.md" "the removed symbol '${symbol}' is not listed for consumers")
+  if(NOT integration MATCHES "${symbol}" AND NOT changelog MATCHES "${symbol}")
+    report("docs/INTEGRATION.md or CHANGELOG.md" "the removed symbol '${symbol}' is not listed for consumers")
   endif()
 endforeach()
 

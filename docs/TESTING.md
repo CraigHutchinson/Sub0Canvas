@@ -221,9 +221,12 @@ holds the lease shared. A refused command names the holder and what frees it; de
 
 | Timing entry point | Takes the lease |
 |---|---|
-| `_check`, `_compare` and `_baseline` targets, `ctest --preset timing`'s benchmark run, the pre-push gate, the full tier's `perf` step | yes, in Sub0Perf's commands |
+| `_json`, `_runs`, `_check`, `_compare`, `_baseline` and profiling targets; module benchmark gates; `ctest --preset timing`'s benchmark run; the pre-push gate; the full tier's `perf` step | yes, in Sub0Perf's commands. `_check` and `_baseline` first run `_runs`. |
+| Optional post-build timing (`SUB0PERF_ON_BUILD`) | yes, through Sub0Perf's `auto` command |
 | `ctest --preset timing`'s K0 run and the `Sub0Canvas_Wasm_bench` target | yes, through `bench_check.py timed-exec` (CMakeLists.txt) when Sub0Perf is configured |
 | By hand: `node tools/k0/run.mjs`, `node wasm/browser.mjs`, `node wasm/bench.mjs`, `Sub0Canvas_Bench` itself | **no**. Prefix the command with `python <Sub0Perf>/tools/perf/bench_check.py timed-exec --`, with `SUB0PERF_PLATFORM_DIR` set (a build directory records both in `sub0perf_tooling_dir.txt` and `sub0perf_platform_dir.txt`) |
+
+[Issue #17](https://github.com/CraigHutchinson/Sub0Canvas/issues/17) tracks receiving this scheduling workflow in Canvas. Direct invocations still need the explicit wrapper; K0 and Wasm CMake paths can also fall back to unwrapped commands if Sub0Perf tooling is unavailable. Sub0Perf tests the common lease's busy and release paths, but a Canvas receiving test must still demonstrate that a shared inference holder blocks Canvas timing, that timing is admitted after release, and that deterministic metrics and smoke remain available during contention. Keep the accepted metric spec and baselines unchanged for that proof.
 
 ```bash
 export SUB0PERF_OUTPUT=brief                           # one verdict line per command (the improve loop is Sub0Perf docs/PERF_LOOP.md)

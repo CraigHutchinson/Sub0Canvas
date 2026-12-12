@@ -41,6 +41,6 @@ Carried out on the block's acceptance: `docs/EXTENSIONS.md` is deleted, and `doc
 
 | old text still standing | lines | remove when | replaced by | log home |
 |---|---:|---|---|---|
-| `docs/INTEGRATION.md` "Unreleased / since v0.5.0" (entry "Viewer declarations") | 2 | the release that carries it is cut | consumer.md section 8 | `CHANGELOG.md` (the version index over INTEGRATION's entries) |
+| `CHANGELOG.md` v0.5.1 milestone (entry "Viewer declarations") | 2 | the milestone record stands | consumer.md section 8 | `CHANGELOG.md` |
 | `docs/DECISIONS.md` section 9, the Fabric W7 row | 1 | design D1 settles with Fabric (plan P8) | design.md D1 | `docs/DECISIONS.md` section 9 |
 | `docs/reviews/2026-12-05-view-specs-and-graph.md` | 28 | plan P3 is closed or declined | plan.md | none (a dated review record) |
