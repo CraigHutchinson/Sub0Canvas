@@ -33,6 +33,7 @@ without overwriting each other, and attach what they know to the code it is abou
 | Search and replace and line edits with tolerant matching | built |
 | Reply parsing and atomic application, with strict framing for whole files | built |
 | One contiguous edit stays inside one file | built; the project view's folder and file rows come with that view |
+| [MCP tools and editor packages](../antigravity/README.md) for folded reads and staged edits | partly; worktree publication is limited to one file and host discovery still needs in-host proof |
 | Turn control: runaway and cut-off replies | built |
 
 ### Reading

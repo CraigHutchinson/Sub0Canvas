@@ -6,6 +6,7 @@ See [DECISIONS.md §13](../DECISIONS.md#13-terminal-commands-and-interchange).
 
 ## Gaps in the existing path
 
+- The [MCP adapter](../../antigravity/README.md) provides staged single-worktree-file edits, append, `read_near`, `ls`, `grep` and ordered batches. These are adapter operations; the native shared write and durable multi-file publication contracts below remain open.
 - `applyReply` already works on a copy for atomic in-memory replies. It groups work by operation type around a shared base revision. An ordered transaction needs
   per-file revisions, typed results of earlier steps and one publication of changes, receipts and cursors. Squad's Canvas executor opts into partial replies for its
   current loop. Adoption must be deliberate so a batch request cannot silently enter that partial path.

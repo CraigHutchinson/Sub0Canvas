@@ -23,7 +23,7 @@ cp -r "$PWD/antigravity" ~/.gemini/config/plugins/sub0canvas
 python3 antigravity/test_sub0canvas_mcp.py
 ```
 
-Set `SUB0CANVAS_EXE` if the `sub0canvas` binary is outside `<Sub0Canvas>/build/default/sub0canvas`.
+For a copied plugin, put the CLI on `PATH` or set `SUB0CANVAS_EXE` to its absolute path in the host environment. When run from the source checkout, the server can also discover `<Sub0Canvas>/build/default/sub0canvas`.
 
 Named section writes require the matching current CLI. They accept Python definitions, Markdown headings and C/C++ functions whose outline certifies that they occupy complete source lines. Ambiguous or uncertified targets and files above 256 KiB are refused. A batch can change one worktree file; multi-file publication awaits the transactional store described in [write tooling](../docs/sessions/write-tooling.md). A mutating batch must name files explicitly for folds. Claims currently compare target strings exactly and do not guard aliases or overlapping parent and child sections. External writers do not participate in the server's locks.
 

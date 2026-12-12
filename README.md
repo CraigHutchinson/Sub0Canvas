@@ -10,6 +10,7 @@ and other items attach to stable block IDs and resolve to source lines at the se
 
 - **Explore layers and history.** Open `index.html` in a browser, then load the demo, drop files onto the page, or open an attempt directory.
 - **Browse a local Git revision.** Start the [Web Git browser](#viewing-a-local-git-repository) or build the [optional Qt viewer](#optional-native-desktop-viewer).
+- **Use agent tools.** Set up the [MCP server and host packages](antigravity/README.md) or the [VS Code extension](vscode-extension/README.md) for folded reads and section edits.
 
 ![Native Qt viewer browsing Sub0Canvas, with lib/src/query.cpp open and the pageSize block highlighted at lines 372–384](docs/screenshots/desktop-git.png)
 
