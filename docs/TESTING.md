@@ -54,6 +54,8 @@ Tests state what consumers rely on, so that the architecture can move under them
 
 ```bash
 cmake --preset default -G Ninja -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++   # CPM_SOURCE_CACHE set to share a cache
+# Clang instead (needs libstdc++ 14 or newer headers; see "The toolchain floor" below):
+# cmake --preset default -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
 cmake --build --preset default
 ctest --preset quick          # L0 and L1 (what the pre-push gate and CI smoke run)
 ctest --preset full           # everything except the timing run
@@ -61,6 +63,8 @@ ctest --preset timing         # the local timing run (Sub0Canvas_Bench_check); m
 npm test                      # the viewer's tests alone
 python ../CraigHutchinson.github/tools/ci/local_ci.py --level quick   # the declared local checks (.ci/local.json), all local compilers
 ```
+
+Ninja in those commands is a choice, not a requirement: `CMakePresets.json` pins no generator (the `default` preset's description says it uses the platform default generator), so omitting `-G Ninja` configures with whatever generator CMake defaults to on the platform. Naming the compiler is likewise the command's job, not the preset's: a configure line with no `-DCMAKE_C_COMPILER`/`-DCMAKE_CXX_COMPILER` takes the platform default compiler, which may be below the floor below.
 
 The test presets run git with [test/ctest.gitconfig](../test/ctest.gitconfig) as the global configuration, not your own: it carries Git for Windows' line-ending
 default, so a test that expects a checkout to hold the bytes it committed fails on every platform. A test's own repository sets what it needs. This covers
@@ -247,6 +251,18 @@ To keep the pre-push performance gate off in a clone, configure with `-DSUB0PERF
 
 gcc 14 (Linux CI, `-Werror`), clang 19 with libstdc++ (Linux CI), MinGW gcc 16 (the owner's machine), clang 22 (Windows). Available on all four: `print`/`println`, `ranges::to`, `enumerate`, `zip`, `to_underlying`, `unreachable`, `expected`,
 `move_only_function`. **Not** on gcc 14 or clang 19 with libstdc++ 14: `flat_map`/`flat_set` and `mdspan` (libstdc++ 15 and later), so they stay unused until the floor rises, then guarded by `__cpp_lib_flat_map`; `std::generator` is partial on clang 19.
+
+Those four are the combinations exercised, which is not quite the same as a declared support floor for each compiler:
+
+* **GCC** is the one stated floor: 14 or newer, because `std::println` needs `<print>`, which libstdc++ provides from 14.
+* **Clang** builds only when paired with libstdc++ 14 or newer headers. The pairing is the requirement, not the Clang version on its own: `<print>` and the other C++23 library features above come from the standard-library headers Clang finds, so a new Clang pointed at libstdc++ 13 headers (or at no libstdc++ headers) fails, and the headers have to be installed alongside Clang. Configure it explicitly, in a fresh build directory: `cmake --preset default -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++`. Whether clang 19 is the declared floor or merely the version Linux CI happens to run is not yet decided; 19 (Linux) and 22 (Windows) are the versions exercised.
+* **libc++** is used by no build leg, hosted or local, so it is not a tested configuration; whether it is unsupported or merely untested is not yet decided. Apple's libc++ is known to lack `std::views::enumerate` (see "Legs outside the full tier" below).
+* **MSVC** is supported locally and its `/W3 /WX` warning set is in the build, but the shared workflow's MSVC leg remains off (`.github/workflows/ci-full.yml`), the only hosted run on record is the one-off `windows-2022` pass for v0.5.0 below, and no minimum MSVC version and no MSVC configure command are stated anywhere yet.
+* **MinGW** is the Windows toolchain of the hosted full tier (MSYS2 UCRT64, `windows-toolchain: mingw-ucrt`) and of the owner's machine (gcc 16); its `bin` directory must be first on `PATH`, for the reason the gate below exists.
+* **macOS / AppleClang** does not build yet (Linux-only POSIX sources in Sub0Platform, and the missing `enumerate` above), even though the gate below includes AppleClang in its compiler list. Inclusion in that list is not a claim that macOS builds.
+
+**Nothing enforces this floor.** There is no `CMAKE_CXX_COMPILER_VERSION` check anywhere in the CMake, and [BACKLOG.md](BACKLOG.md) records the same gap ("No CMake code checks the GCC 14 floor"). The one gate that exists, `sub0canvas_toolchain_check` (`cmake/toolchain_gate.cmake`, running `cmake/toolchain_probe.cmake`), is a runnability probe, not a version check: at build time it compiles one trivial C and one trivial C++ file with the configured compilers and fails, naming the compiler's `bin` directory, when either cannot run its back end — the MSYS2 failure where `cc1`/`cc1plus` cannot load their DLLs because that directory is not on `PATH`. It applies only when both compilers are GNU, Clang or AppleClang; MSVC (and any other driver) is exempt and gets no probe at all. So a compiler below the floor, or a Clang paired with too-old libstdc++ headers, passes configure and passes the probe, and the first sign of trouble is a compile error on `<print>` or another missing C++23 feature.
+
 Hot paths measured by the performance gate (the JSON writers, projection, event and store snapshots, claims, query, view, session, resolver, inbox, the `BlockIndex` update path, the corpus emission order) are not rewritten with views or ranges
 without an interleaved A/B on a quiet machine, and the byte-exact writers never; public `std::function` signatures (`Clock`, `Reducer`) stay (`move_only_function` would make `Store` non-copyable for every consumer). The determinism rules are enforced
 by `tools/check_cxx_rules.cmake` (AGENTS.md, "Code style"). `tools/check_one_account.cmake` guards the one format, the one home of each shared helper and the removed
