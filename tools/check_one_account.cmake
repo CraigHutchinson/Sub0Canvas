@@ -69,6 +69,7 @@ set(removedPattern "(^|[^A-Za-z0-9_])(${publicPattern}|${privatePattern})([^A-Za
 set(homes
   "eprintln@void eprintln[ ]*[(]@app/cli_util.hpp"
   "fail@noreturn<RB><RB> void fail[ ]*[(]@app/cli_util.hpp,app/cli_util.cpp"
+  "parseCount@expected<std::size_t, CliError> parseCount[ ]*[(]@app/cli_util.hpp,app/cli_util.cpp"
   "carryName@(string|string_view|char[ ]*[*])[ ]+(projection::)?carryName[ ]*[(]@lib/src/block_index.cpp,lib/internal/block_json.hpp,lib/tests/test_support.hpp"
   "confidenceName@(string|string_view|char[ ]*[*])[ ]+(projection::)?confidenceName[ ]*[(]@lib/src/layer.cpp,lib/src/layer_json.hpp,lib/tests/test_support.hpp"
   "namedChild@TSNode namedChild[ ]*[(]@lib/src/treesitter_engine.hpp"

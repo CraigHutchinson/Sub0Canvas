@@ -26,7 +26,11 @@ test('a snapshot of this repository loads in the viewer', { skip: !exe && 'sub0c
 });
 
 test('a snapshot refuses what it must not pass to git, and an unscoped request', { skip: !exe && 'sub0canvas is not built' }, () => {
-    for (const args of [['snapshot', '--repo', root, 'lib/src;calc'], ['snapshot', '--repo', root], ['snapshot', '--repo', root, '--rev', 'HEAD&x', 'lib']]) {
+    for (const args of [['snapshot', '--repo', root, 'lib/src;calc'], ['snapshot', '--repo', root], ['snapshot', '--repo', root, '--rev', 'HEAD&x', 'lib'],
+        // A count is read whole or refused with exit 2: no abort on junk, no partial read, no negative wrap.
+        ['snapshot', '--repo', root, '--history', 'abc', 'lib'], ['snapshot', '--repo', root, '--history', '8abc', 'lib'],
+        ['snapshot', '--repo', root, '--history', '0', 'lib'], ['snapshot', '--repo', root, '--history', '201', 'lib'],
+        ['snapshot', '--repo', root, '--max-files', '-1', 'lib'], ['snapshot', '--repo', root, '--max-file-bytes', '1.5', 'lib']]) {
         const r = spawnSync(exe, args, { encoding: 'utf8' });
         assert.equal(r.status, 2, args.join(' '));
     }

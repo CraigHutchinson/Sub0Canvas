@@ -210,6 +210,9 @@ in [CHANGELOG.md](../CHANGELOG.md) and the rest become one-line entries there; n
 - **Stream guards that keep their place (2026-12-08, additive).** `RunawayGuard` and `EditOverrunGuard` (`turn_control.hpp`) take each streamed piece
   once and answer what `detectRunaway` and `detectEditOverrun` answer for everything taken; a caller that runs those functions on the growing reply
   pays the square of its length.
+- **CLI counts read whole (2026-12-12, behaviour).** `snapshot --history`/`--max-files`/`--max-file-bytes` and `history --max`/`--checkpoint` refuse a
+  value that is not a whole non-negative number (`abc`, `8abc`, `-1`) with exit 2; they terminated on junk, read `8abc` as 8, and wrapped `-1`. No
+  public symbol changes.
 
 ## v0.5.0 breaking (what Sub0Squad changes when it takes the next tag)
 
