@@ -94,19 +94,7 @@ refusal naming the pin.
 * **Sub0Squad's loop**: a **worker is a pinned view per turn**: pinned at turn start, edits rebased on submit, `since` brief at the next turn's start,
   advance between turns; a retry is a fork of that turn's view. A **reviewer or portal** is an unpinned view, with a channel when it is a page.
 
-**Proposed requirements** (not added to REQUIREMENTS.md; `R-VIEW-` is already taken by folded views, so `R-PIN-`):
-
-| id | requirement |
-|---|---|
-| R-PIN-1 | Every read through a pinned view returns the same bytes until the view is re-pinned, whatever is written meanwhile. |
-| R-PIN-2 | An edit through a pinned view is rebased over non-overlapping changes since its base, or refused naming the other actor and revision. |
-| R-PIN-3 | `since` on a pinned view returns a brief within its scope and changes nothing; a pinned view never receives pushed events. |
-| R-PIN-4 | Advance returns a rebase report, and re-anchors held anchors with authority following the resolution. |
-| R-PIN-5 | A fork records parent, position and fingerprint; addresses issued to one branch are refused in the other; a mismatched checkpoint is reported. |
-| R-PIN-6 | A refresh in any form, applied to the view's old state, gives the view's new state (compacted and full agree on the end state). |
-| R-PIN-7 | A refresh's cost is proportional to the changes in scope; `brief` is bounded independently of edit size. |
-| R-PIN-8 | A channel resumes from its position without loss or duplicate, coalesces under back-pressure and says so, and answers `gone` past what is held. |
-| R-PIN-9 | Views and their positions replay from the log to the same state. |
+[Pinned and unpinned view requirements R-PIN-1 through R-PIN-9](REQUIREMENTS.md#pinned-and-unpinned-views-sessions-r-pin-viewsmd) cover this model.
 
 **Mock-squad scenarios to prove it**: two workers pinned at r10 in one file, disjoint blocks, both land (B8 extended); overlapping edits, the second
 refused with actor and revision, both scratch histories kept (B14); a pinned worker's `since` brief names the overlap without moving anything; advance
@@ -159,8 +147,7 @@ without changing it.
 * **Extension points** (each an interface with one implementation first): `ViewStore` (where views persist), `ScratchLayer` (the overlay), `SessionPolicy` (quotas, expiry, capabilities; data),
   `PresenceProvider` (peers; `PresenceTable`), `ConflictView` (how overlapping patches render; none at first), `Compactor` (how `compacted` merges; by block at first).
 
-Requirements this adds (to be numbered with R-PIN-1..9 when promoted into REQUIREMENTS.md): a session is the only holder of views; one session cannot read another's pending edits; a resumed
-session has the same views and positions it had; quotas refuse with a structured error naming the limit; presence never reaches the durable log.
+[Session requirements R-PIN-10 through R-PIN-13](REQUIREMENTS.md#pinned-and-unpinned-views-sessions-r-pin-viewsmd) cover isolation, resume, limits and presence.
 
 
 ## 8. As built (2026-11-24)
@@ -192,8 +179,8 @@ Files: `lib/include/sub0canvas/view.hpp` and `session.hpp`, `lib/src/view.cpp` a
   required capabilities, touch granularity as JSON); expiry compares numbers (`idleTtl`, `sweep(now)`, `attach(.., now)`).
 * **Costs and limits to know.** `currentPosition` and `makeDelta` scan the canvas's paths, so a whole-canvas scope should be narrowed by path prefixes at scale; `Canvas::textAt`
   returns copies; an atomic `land` over several base revisions copies the canvas (so does `applyReply`'s all-or-nothing); the caller keeps its `BlockIndex` fed, and `advance` resolves held anchors against
-  the index as it stands (the session's own landed lines are not yet in it). The channel (R-PIN-8) and peer patches (R-PIN-13) are not built; `openChannel` refuses a pinned view naming the pin.
-* **Limits left.** Need design: the canvas-path scan in `currentPosition` and `makeDelta` (a per-scope change index), `Canvas::textAt` copies, the canvas copy on atomic land (a canvas undo), the workspace feeding the `BlockIndex`, paging inside a form, the channel (R-PIN-8, with Fabric W4), peer patches (R-PIN-13).
+  the index as it stands (the session's own landed lines are not yet in it). The channel (R-PIN-8) and peer patches are not built; `openChannel` refuses a pinned view naming the pin.
+* **Limits left.** Need design: the canvas-path scan in `currentPosition` and `makeDelta` (a per-scope change index), `Canvas::textAt` copies, the canvas copy on atomic land (a canvas undo), the workspace feeding the `BlockIndex`, paging inside a form, the channel (R-PIN-8, with Fabric W4), peer patches.
 
 ## 9. Saved definitions, composition, and catalog review
 

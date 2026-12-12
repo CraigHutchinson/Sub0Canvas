@@ -1,5 +1,5 @@
 #pragma once
-// Sample texts and outline checks shared by test_blocks (what a provider returns) and test_outline (what views make of it).
+// Sample texts and outline checks shared by test_blocks (what a provider returns) and test_folding (what views make of it).
 #include "sub0canvas/blocks.hpp"
 
 #include <algorithm>

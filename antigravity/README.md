@@ -27,7 +27,7 @@ Set `SUB0CANVAS_EXE` if the `sub0canvas` binary is outside `<Sub0Canvas>/build/d
 
 Named section writes require the matching current CLI. They accept Python definitions, Markdown headings and C/C++ functions whose outline certifies that they occupy complete source lines. Ambiguous or uncertified targets and files above 256 KiB are refused. A batch can change one worktree file; multi-file publication awaits the transactional store described in [write tooling](../docs/sessions/write-tooling.md). A mutating batch must name files explicitly for folds. Claims currently compare target strings exactly and do not guard aliases or overlapping parent and child sections. External writers do not participate in the server's locks.
 
-`canvas_batch` also accepts a bounded Python-subset `script` over the same staged operations. Script `grep` accepts literal patterns only. Isolated folds require explicit files and targets, context level, and no line reveal; they honor the byte budget and refuse unsupported or ambiguous boundaries.
+Isolated folds require explicit files and targets, context level, and no line reveal; they honor the byte budget and refuse unsupported or ambiguous boundaries.
 
 `canvas_batch` accepts either an ordered `ops` array or a bounded Python-subset `script`. Script reads observe prior edits in the same request. Script grep accepts literal patterns. Use the `ops` form for regular-expression searches. A script can issue 32 Canvas calls and return 128 KiB of log output. A failed script discards staged edits, claims and cursors. Successful section edits return a compact receipt by default. Set `returnFold` to `true` to include a view.
 

@@ -1,6 +1,6 @@
 # Integration with Sub0Squad: an iterative, parallel proving loop
 
-Status: in force (2026-11-18). The process every change the squad consumes follows.
+Status: in force. The process every change the squad consumes follows.
 
 Sub0Squad ([github.com/CraigHutchinson/Sub0Squad](https://github.com/CraigHutchinson/Sub0Squad)) is this library's first and most demanding consumer.
 It is where a change meets real models and real agent loops. But it is **not** where a change is first proved: every change is proved here first, by

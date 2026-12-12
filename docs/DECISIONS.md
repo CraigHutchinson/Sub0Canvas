@@ -76,8 +76,7 @@ projection computed once per refresh and shared across clients; indexes and cach
 
 ## 6. Views
 
-Decided in [VIEWS.md](VIEWS.md) section 6: sessions and server-side containment of many users are the foundation (section 7); presence and peer patches are planned, not built. The extension points stay open and are named there with their requirement rows
-(R-PIN-8, R-PIN-13): `ViewStore`, `ScratchLayer`, `SessionPolicy`, `PresenceProvider`, `ConflictView`, `Compactor`, and `Session::openChannel` (which answers `not-supported` until the channel exists).
+Decided in [VIEWS.md](VIEWS.md) section 6: sessions and server-side containment of many users are the foundation (section 7); peer patches are planned and presence is built (section 7, R-PIN-13). Section 7 also names the extension points: `ViewStore`, `ScratchLayer`, `SessionPolicy`, `PresenceProvider`, `ConflictView`, `Compactor`, and `Session::openChannel` (which answers `not-supported` until the channel exists).
 
 Source already on screen when access to it is refused is kept and marked as no longer readable, not removed (owner, 2026-12-08): a passing refusal
 does not blank a reader's page. Removing it at once stays open as a choice for a host ([provider seam plan](clean/provider-seam/plan.md) P1).

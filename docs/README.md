@@ -15,6 +15,7 @@ complete list and this page is the one to fix.
 ## Use it
 
 * Run the command line: [CLI.md](CLI.md)
+* Set up the [MCP integration](../antigravity/README.md) or the [VS Code extension](../vscode-extension/README.md).
 * Consume the library from Sub0Squad, and what changed since v0.5.0: [INTEGRATION.md](INTEGRATION.md)
 * What a consumer may rely on, and which test checks it: [REQUIREMENTS.md](REQUIREMENTS.md)
 * Which public header declares what: [HEADERS.md](HEADERS.md)

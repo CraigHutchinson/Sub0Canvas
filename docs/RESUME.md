@@ -13,7 +13,7 @@ Released: **v0.5.0**. Sub0Squad builds from `main` while both are in development
 | the issues layer, `layered-doc-1` | [LAYERED_DOCUMENT.md](LAYERED_DOCUMENT.md) |
 | block discovery behind a provider seam (Tree-sitter for every language read: Python, CMake, C, C++, JavaScript, TypeScript, Go, Rust, Java, C#, Kotlin, Swift, Objective-C, Bash, PowerShell, HTML, CSS, JSON, YAML, TOML, XML and Markdown), the language decided by content, embedded languages included; which kinds carry identity set per document | [block discovery](clean/block-discovery/README.md) |
 | store core, event log (`FileLog`), inboxes, claims and notes, source anchors and the resolver | [BACKBONE.md](BACKBONE.md) (the "As built" paragraphs of sections 3 to 5) |
-| git document source, per-scope `RevisionIndex`, `sub0canvas history`, `sub0canvas snapshot` | [BACKBONE.md](BACKBONE.md) section 6, [SCALE.md](SCALE.md) 6.2 |
+| git document source, per-scope `RevisionIndex`, `sub0canvas history`, `sub0canvas snapshot` | [BACKBONE.md](BACKBONE.md) section 6, [sessions/scale-measurements.md](sessions/scale-measurements.md) 6.2 |
 | the query layer `query-1` (pure, no transport) | [QUERY.md](QUERY.md) |
 | store-backed layers in snapshots, queries and scoped live/archive/replay, typed backlinks, and viewer layer metadata and links | [LAYERED_DOCUMENT.md](LAYERED_DOCUMENT.md), [scoped layer cuts](QUERY.md#scoped-document-layers) |
 | semantic link receipts, policy audits and bounded link-health reads | [BACKBONE.md](BACKBONE.md#link-receipts-and-policy), [QUERY.md](QUERY.md) |
@@ -28,7 +28,7 @@ Released: **v0.5.0**. Sub0Squad builds from `main` while both are in development
 | the mock squad: a consumer project over the public API, its scenarios and the consumer contract | [MOCK_SQUAD.md](MOCK_SQUAD.md) |
 | the library as modules the build enforces, with area test and timing gates | [MODULES.md](MODULES.md), [TESTING.md](TESTING.md) "Area gates" |
 | agent review: `sub0canvas review`, the `review-1` handler, per-writer acknowledgement and the `fabric-ref-1` git ref store, proved by Sub0Fabric's contract suite; a Claude Haiku 5.5 low-effort worker completed the [agent smoke](TESTING.md#the-agent-smoke) 3 of 3 times | [AGENT_REVIEW.md](AGENT_REVIEW.md) |
-| the scale harness (seeded corpus, `Sub0Canvas_Bench`, deterministic metrics in every tier, timing local) | [TESTING.md](TESTING.md), [SCALE.md](SCALE.md) 6.0 |
+| the scale harness (seeded corpus, `Sub0Canvas_Bench`, deterministic metrics in every tier, timing local) | [TESTING.md](TESTING.md), [sessions/scale-measurements.md](sessions/scale-measurements.md) 6.0 |
 | the synthetic mirror (an invented project, its truth and edge cases) | [MIRROR.md](MIRROR.md) |
 | requirements and the proving ladder | [REQUIREMENTS.md](REQUIREMENTS.md), [TESTING.md](TESTING.md) |
 
@@ -62,7 +62,7 @@ Sub0Squad's adoption is parked (owner, 2026-12-07) until the major Sub0Canvas wo
 * Not run on the 2026-12-10 changes (#120–#122: the folding sandbox, fold labels, the terminal fold): any timing since the committed baseline.
 * **A crash, unexplained (2026-12-09):** `Sub0Canvas_Bench_smoke` ended with exit code `0xc0000409` (a fail-fast abort) in one parallel quick-tier run inside the pre-push hook (Release, MinGW UCRT64 GCC 15.2). It passed alone (41 s) and in an earlier parallel run on the same sources; no output was kept. Record any recurrence here with its log, the load and the commit; run the hook's ctest with `--output-on-failure`.
   Recurrence (2026-12-11, commit `2933d7e`, a change of images only): `Sub0Canvas_Bench_metrics` (smoke) failed in the pre-push hook's parallel quick run (518 s); the hook kept no output. It passed alone in 40 s straight after.
-* **VS Code extension alpha, publish parked (2026-12-11):** [vscode-extension/](../vscode-extension/) stages and packages with `npm run package`; the previous alpha was installed locally. Publishing to Open VSX waits on the namespace claim, [EclipseFdn/open-vsx.org#17109](https://github.com/EclipseFdn/open-vsx.org/issues/17109) ([BACKLOG.md](BACKLOG.md) item 22).
+* **VS Code extension alpha, publish parked (2026-12-11):** [vscode-extension/](../vscode-extension/) stages and packages with `npm run package`; the previous alpha was installed locally. Publishing to Open VSX waits on the namespace claim, [EclipseFdn/open-vsx.org#17109](https://github.com/EclipseFdn/open-vsx.org/issues/17109) ([BACKLOG.md](BACKLOG.md) item 27).
 * **MCP host portability:** one server and skill stage into Antigravity, Claude Code and a VS Code VSIX; package and provider mocks pass, while in-host discovery remains to be proved. Named edits now use certified structured spans and batches publish at most one worktree file. Canonical claim overlap, durable multi-file publication and a comparable cross-runner shootout remain open ([brief](sessions/mcp-portability.md), [write tooling](sessions/write-tooling.md)).
 * The Windows toolchain needs `C:/msys64/ucrt64/bin` first on PATH: without it the build stops at `sub0canvas_toolchain_check` ([toolchain gate](../cmake/toolchain_gate.cmake)), which names the directory; `test_review_cli` can time out under
   load and passes alone.

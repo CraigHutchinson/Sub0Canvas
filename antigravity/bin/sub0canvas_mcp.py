@@ -2135,7 +2135,7 @@ VIEWER_HTML = """<!doctype html>
 </head>
 <body>
   <div class="bar">
-    <input id="file" placeholder="file or dir (e.g. docs/tooling/cli-reference.md)" style="flex:1;min-width:200px" />
+    <input id="file" placeholder="file or dir (e.g. docs/CLI.md)" style="flex:1;min-width:200px" />
     <select id="level">
       <option value="line">line</option>
       <option value="names">names</option>

@@ -30,4 +30,4 @@ With `vsce` from `@vscode/vsce` on `PATH`, run `npm run package` in `vscode-exte
 
 ## Antigravity IDE Integration
 
-For full agent MCP tools (`canvas_fold`, `canvas_zoom`, `canvas_edit_section`, `canvas_info`) and the interactive MCP App viewer (`ui://sub0canvas/viewer.html`), see `antigravity/` in [Sub0Canvas](https://github.com/CraigHutchinson/Sub0Canvas).
+For MCP tool usage and the interactive MCP App viewer (`ui://sub0canvas/viewer.html`), see `antigravity/` in [Sub0Canvas](https://github.com/CraigHutchinson/Sub0Canvas).

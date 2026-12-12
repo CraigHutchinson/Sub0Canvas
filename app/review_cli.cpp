@@ -34,15 +34,17 @@ Always pass --as, your own name: person/<name> or agent/<name>. Every command pr
 "ok":false carries error.code, error.field and error.message saying what to fix. Exit code: 0 ok, 2 bad request, 1 could not run.
 
 commands (flags in [] are optional):
-  subscribe    --sub <id> [--from start|now]     start following the review; use your own short id. Run once, before inbox.
+  subscribe    --sub <id> [--owner <actor>] [--query '<json>'] [--from start|now]
+               start following the review; use your own short id. --owner defaults to the actor; --query is a JSON object
+               using the SubscriptionQuery member names (default: the review layer). Run once, before inbox.
   inbox        --sub <id> [--limit <n>] [--cursor <next>]
                [--wait [--timeout <seconds>]]  wait until another actor has written something not acknowledged: exit 0 with it,
                124 when the timeout passes first (the empty inbox is printed). Without --timeout it waits for ever.
                what others did that you have not acknowledged. Each item has its "key". The last page also has "frontier".
   list         [--limit <n>] [--cursor <next>]   every comment and reply, with its state
-  comment      --body <text> [--title <text>] [--anchor <path>:<line>] [--key <key>]
+  comment      --body <text> [--title <text>] [--anchor <path>:<line>] [--key <key>] [--format text|markdown]
                a new comment; --anchor points it at a committed line of a file
-  reply        --to <key> --body <text> [--key <key>]
+  reply        --to <key> --body <text> [--title <text>] [--key <key>]
   state        --key <key> --state open|held|done|verified|dropped [--reason <text>]     (--reason is required for done and dropped)
   acknowledge  --sub <id> --frontier '<the frontier JSON object from inbox>'
                marks what that inbox showed as seen. Pass the whole object, in single quotes.
@@ -53,6 +55,7 @@ common flags:
   --doc <name>   the review document (default: .sub0canvas/config.json "document", else main)
   --local        keep what this command writes in the private store, which is never pushed
   --body-file <file>, --frontier-file <file>     read that value from a file ("-": standard input)
+  --brief        less detail
 
 one round: subscribe, then inbox, then for each item: do the work, reply, and set its state; then acknowledge with the inbox's frontier.
 )";

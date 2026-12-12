@@ -81,15 +81,13 @@ test('each captured block file is within its size budget', () => {
 
 test('every top-level document and captured block appears in an index', () => {
     // AGENTS.md "What this is" is the one list of what each document holds; docs/README.md (P2-A6) routes by task.
-    // VIEWER.md is the recorded exception (2026-12-11): its AGENTS row is added by the P2-A6 draft; remove the exception when that lands.
-    const exceptions = new Set(['VIEWER.md']);
     const faults = [];
     const agents = read(path.join(root, 'AGENTS.md'));
     const indexFile = path.join(root, 'docs', 'README.md');
     const index = fs.existsSync(indexFile) ? read(indexFile) : null;
     for (const entry of fs.readdirSync(path.join(root, 'docs'), { withFileTypes: true })) {
         if (!entry.isFile() || !entry.name.endsWith('.md') || entry.name === 'README.md') continue;
-        if (!agents.includes(`(docs/${entry.name})`) && !exceptions.has(entry.name)) faults.push(`${entry.name}: not in the AGENTS.md document table`);
+        if (!agents.includes(`(docs/${entry.name})`)) faults.push(`${entry.name}: not in the AGENTS.md document table`);
         if (index !== null && !index.includes(`(${entry.name})`)) faults.push(`${entry.name}: not routed in docs/README.md`);
     }
     const cleanReadme = read(path.join(root, 'docs', 'clean', 'README.md'));
@@ -102,12 +100,13 @@ test('every top-level document and captured block appears in an index', () => {
 test('quoted-title references resolve to a real heading', () => {
     // The D5 failure mode: a link followed by a quoted section title, which the anchor check cannot see.
     const faults = [];
-    const headings = (file) => [...read(file).matchAll(/^#+ (.*)$/gm)].map((m) => m[1].trim());
+    // Headings and bold lead-ins are both citable titles (AGENTS.md's standing rules are bold lead-ins).
+    const headings = (file) => [...read(file).matchAll(/^(?:#+ |\*\*)(.*)$/gm)].map((m) => m[1].trim().replace(/\*\*.*$/, '').replace(/:$/, ''));
     for (const file of markdown(root)) {
         const text = read(file);
         const refs = [
-            ...[...text.matchAll(/\]\(([^)\s]+\.md)(?:#[^)]*)?\)\s*["“]([^"”]{3,80})["”]/g)].map((m) => [path.join(path.dirname(file), m[1]), m[2]]),
-            ...[...text.matchAll(/\b([A-Z][A-Za-z0-9_-]*\.md)\s+["“]([^"”]{3,80})["”]/g)]
+            ...[...text.matchAll(/\]\(([^)\s]+\.md)(?:#[^)]*)?\)\s*,?\s*["“]([^"”]{3,80})["”]/g)].map((m) => [path.join(path.dirname(file), m[1]), m[2]]),
+            ...[...text.matchAll(/\b([A-Z][A-Za-z0-9_-]*\.md)\s*,?\s+["“]([^"”]{3,80})["”]/g)]
                 .map((m) => [path.join(path.dirname(file), m[1]), m[2]]).filter(([dest]) => fs.existsSync(dest)),
         ];
         for (const [dest, title] of refs) {
