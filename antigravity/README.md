@@ -25,6 +25,13 @@ python3 antigravity/test_sub0canvas_mcp.py
 
 For a copied plugin, put the CLI on `PATH` or set `SUB0CANVAS_EXE` to its absolute path in the host environment. When run from the source checkout, the server can also discover `<Sub0Canvas>/build/default/sub0canvas`.
 
+Hosts that consume tool results as text can set
+`SUB0CANVAS_MCP_COMPACT_RESPONSES=1` in the server environment. When the full
+rendered body is already in the text content, the server omits its duplicate
+from `structuredContent.rendered` and keeps the remaining structured fields.
+Leave the option unset for the MCP App viewer and clients that read the
+structured rendering.
+
 Named section writes require the matching current CLI. They accept Python definitions, Markdown headings and C/C++ functions whose outline certifies that they occupy complete source lines. Ambiguous or uncertified targets and files above 256 KiB are refused. A batch can change one worktree file; multi-file publication awaits the transactional store described in [write tooling](../docs/sessions/write-tooling.md). A mutating batch must name files explicitly for folds. Claims currently compare target strings exactly and do not guard aliases or overlapping parent and child sections. External writers do not participate in the server's locks.
 
 Isolated folds require explicit files and targets, context level, and no line reveal; they honor the byte budget and refuse unsupported or ambiguous boundaries.
