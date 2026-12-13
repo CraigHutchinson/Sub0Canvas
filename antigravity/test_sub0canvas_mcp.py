@@ -30,13 +30,20 @@ def load_server():
 
 
 class McpClient:
-    def __init__(self, *, compact: bool = False) -> None:
+    def __init__(self, *, compact: bool | str = False, env_extra: dict[str, str] | None = None) -> None:
+        env = {**os.environ}
+        if isinstance(compact, str):
+            env["SUB0CANVAS_MCP_COMPACT_RESPONSES"] = compact
+        else:
+            env["SUB0CANVAS_MCP_COMPACT_RESPONSES"] = "1" if compact else "0"
+        if env_extra:
+            env.update(env_extra)
         self.proc = subprocess.Popen(
             [sys.executable, str(SERVER)],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
-            env={**os.environ, "SUB0CANVAS_MCP_COMPACT_RESPONSES": "1" if compact else "0"},
+            env=env,
         )
         self._id = 0
 
@@ -1181,6 +1188,83 @@ class TestSub0CanvasMcp(unittest.TestCase):
             self.assertEqual(cursor_path.read_bytes(), old_cursor)
             self.assertEqual(result["structuredContent"]["writesApplied"], 1)
             self.assertIn("Worktree file committed", result["structuredContent"]["warnings"][0])
+
+    def test_compact_text_mode_env_workspace_f18_hint_and_doc_claim_filter(self) -> None:
+        server = load_server()
+        with tempfile.TemporaryDirectory(prefix="s0c-text-env-test-") as tmp:
+            root = Path(tmp)
+            spec = root / "design.md"
+            code = root / "code.py"
+            spec.write_text("# Top\n## work_fn\nSpec rules.\n", encoding="utf-8")
+            code.write_text("def work_fn(x):\n    return x\n", encoding="utf-8")
+
+            # 1. SUB0CANVAS_COMPACT_RESPONSES=text omits structuredContent completely while =1 keeps metadata
+            text_client = McpClient(compact="text", env_extra={"SUB0CANVAS_WORKSPACE": str(root)})
+            self.addCleanup(text_client.close)
+            init = text_client.call("initialize", {"protocolVersion": "2024-11-05"})
+            self.assertIn("result", init)
+
+            folded = text_client.call(
+                "tools/call",
+                {
+                    "name": "canvas_fold",
+                    "arguments": {
+                        "files": ["design.md", "code.py"],
+                        "open": ["*#work_fn"],
+                        "isolated": True,
+                        "actor": "w1",
+                    },
+                },
+            )["result"]
+            self.assertFalse(folded.get("isError"), folded)
+            self.assertNotIn("structuredContent", folded)
+            rendered_text = folded["content"][0]["text"]
+            self.assertIn("Spec rules.", rendered_text)
+            self.assertIn("return x", rendered_text)
+            # Doc section omitted from active claims while code section is claimed
+            self.assertIn("# active-claims: code.py#work_fn (w1)", rendered_text)
+            self.assertNotIn("design.md#work_fn", rendered_text)
+
+            # 2. Edit omitting workspaceRoot works via SUB0CANVAS_WORKSPACE
+            edited = text_client.call(
+                "tools/call",
+                {
+                    "name": "canvas_edit_section",
+                    "arguments": {
+                        "file": "code.py",
+                        "target": "work_fn",
+                        "actor": "w1",
+                        "content": "def work_fn(x):\n    return x + 1",
+                    },
+                },
+            )["result"]
+            self.assertFalse(edited.get("isError"), edited)
+            self.assertNotIn("structuredContent", edited)
+            self.assertIn("return x + 1", code.read_text(encoding="utf-8"))
+
+            # 3. F18: omitted workspaceRoot & omitted SUB0CANVAS_WORKSPACE with external abs path yields actionable hint
+            outside = root / "code.py"
+            with patch.dict(os.environ, {}, clear=False):
+                os.environ.pop("SUB0CANVAS_WORKSPACE", None)
+                cwd_client = McpClient(compact="text")
+                self.addCleanup(cwd_client.close)
+                cwd_client.call("initialize", {"protocolVersion": "2024-11-05"})
+                err = cwd_client.call(
+                    "tools/call",
+                    {
+                        "name": "canvas_edit_section",
+                        "arguments": {
+                            "file": str(outside),
+                            "target": "work_fn",
+                            "actor": "w1",
+                            "content": "def work_fn(x):\n    return x + 2",
+                        },
+                    },
+                )["result"]
+                self.assertTrue(err.get("isError"), err)
+                err_txt = err["content"][0]["text"]
+                self.assertIn(f'workspaceRoot="{root.resolve()}"', err_txt)
+                self.assertIn("SUB0CANVAS_WORKSPACE", err_txt)
 
 
 if __name__ == "__main__":

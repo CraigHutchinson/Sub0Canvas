@@ -26,15 +26,16 @@ python3 antigravity/test_sub0canvas_mcp.py
 For a copied plugin, put the CLI on `PATH` or set `SUB0CANVAS_EXE` to its absolute path in the host environment. When run from the source checkout, the server can also discover `<Sub0Canvas>/build/default/sub0canvas`.
 
 Hosts that consume tool results as text can set
-`SUB0CANVAS_MCP_COMPACT_RESPONSES=1` in the server environment. When the full
-rendered body is already in the text content, the server omits its duplicate
-from `structuredContent.rendered` and keeps the remaining structured fields.
-Leave the option unset for the MCP App viewer and clients that read the
-structured rendering.
+`SUB0CANVAS_MCP_COMPACT_RESPONSES=1` in the server environment (drops duplicate
+`structuredContent.rendered` while keeping metadata) or
+`SUB0CANVAS_MCP_COMPACT_RESPONSES=text` (omits `structuredContent` entirely
+when text content is present). Leave the option unset for the MCP App viewer
+and clients that read the structured rendering. Setting `SUB0CANVAS_WORKSPACE`
+in the server environment also lets callers omit `workspaceRoot`.
 
-Named section writes require the matching current CLI. They accept Python definitions, Markdown headings and C/C++ functions whose outline certifies that they occupy complete source lines. Ambiguous or uncertified targets and files above 256 KiB are refused. A batch can change one worktree file; multi-file publication awaits the transactional store described in [write tooling](../docs/sessions/write-tooling.md). A mutating batch must name files explicitly for folds. Claims currently compare target strings exactly and do not guard aliases or overlapping parent and child sections. External writers do not participate in the server's locks.
+Named section writes require the matching current CLI. They accept Python definitions, Markdown headings and C/C++ functions whose outline certifies that they occupy complete source lines. Ambiguous or uncertified targets and files above 256 KiB are refused. A batch can change one worktree file; multi-file publication awaits the transactional store described in [write tooling](../docs/sessions/write-tooling.md). A mutating batch must name files explicitly for folds. Claims currently compare target strings exactly and do not guard aliases or overlapping parent and child sections. On mixed doc+code `canvas_fold`, open doc headings are left unclaimed while code targets are still claimed. External writers do not participate in the server's locks.
 
-Isolated folds require explicit files and targets, context level, and no line reveal; they honor the byte budget and refuse unsupported or ambiguous boundaries.
+Isolated folds require explicit files and targets, context level, and no line reveal; they honor the byte budget and refuse unsupported or ambiguous boundaries. Wildcard `open` entries (`*#TARGET`) expand across every matching selected file (e.g. both `design.md#fn` and `code.py#fn`).
 
 `canvas_batch` accepts either an ordered `ops` array or a bounded Python-subset `script`. Script reads observe prior edits in the same request. Script grep accepts literal patterns. Use the `ops` form for regular-expression searches. A script can issue 32 Canvas calls and return 128 KiB of log output. A failed script discards staged edits, claims and cursors. Successful section edits return a compact receipt by default. Set `returnFold` to `true` to include a view.
 

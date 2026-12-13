@@ -82,6 +82,22 @@ class TestIsolatedFold(unittest.TestCase):
         self.assertTrue(result.get("isError"), result)
         self.assertEqual(path.read_bytes(), b"# New\nreplacement\n# Other\nuntouched\n")
 
+    def test_wildcard_cross_file_open_expands_and_rejects_missing(self):
+        (self.root / "design.md").write_text("# Overview\nintro\n## helper\nSpec note.\n", encoding="utf-8")
+        (self.root / "code.py").write_text("def other():\n    return 0\n\ndef helper():\n    return 42\n", encoding="utf-8")
+        res = self.call("canvas_fold", files=["design.md", "code.py"], open=["*#helper"], isolated=True, actor="wild")
+        self.assertFalse(res.get("isError"), res)
+        rendered = res["structuredContent"]["rendered"]
+        self.assertIn("Spec note.", rendered)
+        self.assertIn("return 42", rendered)
+        self.assertNotIn("return 0", rendered)
+        # Only code section claimed, read-only design.md excluded
+        claims = res["structuredContent"]["activeClaims"]
+        self.assertEqual([(c["file"], c["target"], c["actor"]) for c in claims], [("code.py", "helper", "wild")])
+
+        missing = self.call("canvas_fold", files=["design.md", "code.py"], open=["*#nonexistent"], isolated=True)
+        self.assertTrue(missing.get("isError"), missing)
+
 
 if __name__ == "__main__":
     unittest.main()

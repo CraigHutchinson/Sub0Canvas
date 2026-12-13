@@ -39,9 +39,9 @@ SERVER_VERSION = "0.6.2"
 APP_URI = "ui://sub0canvas/viewer.html"
 APP_MIME = "text/html;profile=mcp-app"
 SERVER_INSTRUCTIONS = (
-    "Sub0Canvas folds files to fit a 16k budget. ALWAYS pass workspaceRoot explicitly.\n"
+    "Sub0Canvas folds files to fit a 16k budget. Pass workspaceRoot explicitly (unless SUB0CANVAS_WORKSPACE is set).\n"
     "1) Batch read: canvas_fold({\"workspaceRoot\":\"/abs/dir\",\"files\":[\"spec.md\",\"code.py\"],"
-    "\"open\":[\"spec.md#Heading\",\"code.py#fn\"],\"level\":\"context\",\"actor\":\"w1\"})\n"
+    "\"open\":[\"*#fn\"],\"level\":\"context\",\"isolated\":true,\"actor\":\"w1\"})\n"
     "2) Single zoom (never level='full'): canvas_zoom({\"workspaceRoot\":\"/abs/dir\","
     "\"file\":\"code.py\",\"target\":\"fn\",\"actor\":\"w1\"})\n"
     "3) Edit section atomically (set returnFold=true to include a re-fold): canvas_edit_section({\"workspaceRoot\":\"/abs/dir\","
@@ -71,6 +71,7 @@ ZOOM_LEVEL_DESCRIPTION = (
 )
 RANGE_RE = re.compile(r"^[0-9]{1,7}-[0-9]{1,7}$")
 WIN_ROOT_RE = re.compile(r"^[A-Za-z]:[\\/]|^\\\\")
+_DOC_SUFFIXES = {".md", ".markdown", ".txt", ".rst"}
 
 
 class FoldToolError(Exception):
@@ -108,8 +109,9 @@ def find_executable() -> Path:
 
 def resolve_root_info(workspace_root: str | None) -> tuple[Path, bool]:
     explicit = (workspace_root or "").strip()
-    defaulted = not bool(explicit)
-    raw = (explicit or os.environ.get("SUB0CANVAS_WORKSPACE") or os.getcwd()).strip()
+    env_root = os.environ.get("SUB0CANVAS_WORKSPACE", "").strip()
+    defaulted = not bool(explicit or env_root)
+    raw = explicit or env_root or os.getcwd()
     if not raw:
         raise FoldToolError("workspaceRoot cannot be empty")
     try:
@@ -179,6 +181,13 @@ def _resolve_workspace_path(root: Path, defaulted: bool, rel_path: str, kind: st
             f"Cannot resolve {kind} {rel_path!r} ({exc.strerror or exc}) under {_root_hint(root, defaulted)}"
         ) from exc
     if not is_within(root, candidate, allow_root=allow_root):
+        if defaulted and is_abs:
+            parent = candidate.parent if kind == "file" else candidate
+            leaf = candidate.name if kind == "file" else "."
+            raise FoldToolError(
+                f"{kind} must resolve inside workspaceRoot ({root}, defaulted from CWD): {rel_path!r}. "
+                f'Pass workspaceRoot="{parent}" and {kind}="{leaf}" (or set SUB0CANVAS_WORKSPACE).'
+            )
         raise FoldToolError(f"{kind} must resolve inside workspaceRoot ({root}): {rel_path!r}")
     return candidate
 
@@ -485,6 +494,58 @@ def _render_isolated_files(
     return "".join(rows), False
 
 
+def _expand_wildcard_open_targets(
+    exe: Path,
+    root: Path,
+    resolved_files: list[str],
+    open_targets: list[str],
+    view: _BatchView | None,
+) -> list[str]:
+    """Expand explicit `*#TARGET` open specs across all matching selected files."""
+    if not any(spec.startswith("*#") for spec in open_targets):
+        return list(open_targets)
+
+    decoded: dict[str, str] = {}
+    remaining = MAX_SOURCE_BYTES
+    for portable in resolved_files:
+        raw = view.bytes(portable) if view else (root / portable).read_bytes()
+        remaining -= len(raw)
+        if remaining < 0:
+            raise FoldToolError("Workspace inputs exceed 8 MiB; select fewer or smaller files")
+        try:
+            decoded[portable] = raw.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise FoldToolError(f"Cannot decode {portable} as UTF-8 for '*#' target match: {exc}") from exc
+
+    expanded: list[str] = []
+    seen_specs: set[str] = set()
+    for spec in open_targets:
+        if not spec.startswith("*#"):
+            if spec not in seen_specs:
+                seen_specs.add(spec)
+                expanded.append(spec)
+            continue
+        target = spec[2:].strip()
+        if not target:
+            raise FoldToolError(f"wildcard open target must name a section: {spec!r}")
+        matched = False
+        for portable in resolved_files:
+            try:
+                _resolve_span_in_text(exe, root, portable, decoded[portable], target)
+            except FoldToolError as exc:
+                if "not found" in str(exc).lower():
+                    continue
+                raise
+            concrete = f"{portable}#{target}"
+            if concrete not in seen_specs:
+                seen_specs.add(concrete)
+                expanded.append(concrete)
+            matched = True
+        if not matched:
+            raise FoldToolError(f"open target {spec!r} did not match any section in {resolved_files}")
+    return expanded
+
+
 def handle_fold(args: dict[str, Any], view: _BatchView | None = None) -> dict[str, Any]:
     root, root_defaulted = resolve_root_info(args.get("workspaceRoot"))
     files = args.get("files")
@@ -609,6 +670,8 @@ def handle_fold(args: dict[str, Any], view: _BatchView | None = None) -> dict[st
         seen.add(portable)
         resolved_files.append(portable)
 
+    open_targets = _expand_wildcard_open_targets(exe, root, resolved_files, open_targets, view)
+
     cli_args = [
         "fold",
         "--root",
@@ -637,6 +700,7 @@ def handle_fold(args: dict[str, Any], view: _BatchView | None = None) -> dict[st
     out_bytes = len(rendered.encode("utf-8"))
     approx_tok = out_bytes // 4
     targets_label = ", ".join(resolved_files)
+    has_code_file = any(Path(p).suffix.lower() not in _DOC_SUFFIXES for p in resolved_files)
     if actor and open_targets and not isolation.get("truncated") and "(nothing is named " not in rendered:
         for spec in open_targets:
             if "#" in spec:
@@ -644,6 +708,8 @@ def handle_fold(args: dict[str, Any], view: _BatchView | None = None) -> dict[st
                 if spec_file.strip() and spec_target.strip():
                     try:
                         p_file, _ = view.resolve_file(spec_file.strip()) if view else resolve_file(root, spec_file.strip(), root_defaulted)
+                        if len(resolved_files) > 1 and has_code_file and Path(p_file).suffix.lower() in _DOC_SUFFIXES:
+                            continue
                         _acquire_claim(root, p_file, spec_target.strip(), actor, view)
                     except FoldToolError:
                         pass
@@ -2310,13 +2376,20 @@ def _normalize_tool_args(raw: Any) -> dict[str, Any]:
     return out
 
 
-def compact_tool_result(result: dict[str, Any]) -> dict[str, Any]:
-    """Remove the structured copy only when the full rendering is in text."""
+def compact_tool_result(result: dict[str, Any], *, mode: str = "1") -> dict[str, Any]:
+    """Remove duplicate rendered text (mode='1') or all structuredContent (mode='text')."""
+    content = result.get("content", [])
+    has_text = isinstance(content, list) and any(
+        isinstance(item, dict) and item.get("type") == "text" and isinstance(item.get("text"), str)
+        for item in content
+    )
+    if mode == "text":
+        return {key: value for key, value in result.items() if key != "structuredContent"} if has_text else result
     structured = result.get("structuredContent")
     rendered = structured.get("rendered") if isinstance(structured, dict) else None
     if isinstance(rendered, str) and any(
-        item.get("type") == "text" and rendered in item.get("text", "")
-        for item in result.get("content", [])
+        isinstance(item, dict) and item.get("type") == "text" and rendered in item.get("text", "")
+        for item in content
     ):
         return {
             **result,
@@ -2334,8 +2407,9 @@ def dispatch(msg: dict[str, Any]) -> dict[str, Any] | None:
         return None
 
     def ok(result: Any) -> dict[str, Any]:
-        if method == "tools/call" and os.environ.get("SUB0CANVAS_MCP_COMPACT_RESPONSES") == "1":
-            result = compact_tool_result(result)
+        compact_mode = os.environ.get("SUB0CANVAS_MCP_COMPACT_RESPONSES", "").strip().lower()
+        if method == "tools/call" and compact_mode in ("1", "text"):
+            result = compact_tool_result(result, mode=compact_mode)
         return {"jsonrpc": "2.0", "id": req_id, "result": result}
 
     def err(code: int, message: str) -> dict[str, Any]:
