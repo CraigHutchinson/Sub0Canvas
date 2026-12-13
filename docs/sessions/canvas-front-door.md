@@ -31,7 +31,7 @@ What is built is [the viewer shell](../VIEWER.md). Each item is a change of its 
 | **Anchors across several receiving documents** need an explicit binding of each to its source | nothing |
 | **Forms for an extension's declared commands**; the one command today is `document.edit` | an extension that declares one |
 | **Producer capture:** nothing writes captured text into the growing-text binding; verify an immutable body once across its pages, authorizing each request | [capture and lifetime](capture-and-lifetime.md) |
-| **The consumer's pages** (run, home, evidence, engine) and the new-project panel, where a prompt is iterated with a scoping agent | the squad's adoption, parked |
+| **The consumer's pages** (run, home, evidence, engine) and the new-project panel, where a prompt is iterated with a scoping agent | Sub0Squad F1–F5 (SQ0–SQ7) landed 2026-12-13 (viewer shell, concerns layer, controls + scoping preview, `presence@1` + live claims, `resolve` deep links, `?archive=1` archive mode); declarative shell-side command forms remain |
 
 ## Done means
 

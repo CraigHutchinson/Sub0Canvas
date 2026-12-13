@@ -4,14 +4,18 @@ Status: living. What changed, by version, for a reader who is not Sub0Squad. A v
 2026-12-12): one number for the library, the command line, the viewer, the MCP server and the Antigravity plugin, so
 `CMakeLists.txt`, `package.json`, `antigravity/plugin.json`, the MCP server's `SERVER_VERSION` and its viewer `appInfo` all
 carry it. The VS Code extension alpha keeps its own `0.1.0-alpha.1` until it is published. The v0.5.1–v0.6.2 headings below
-record development milestones, not tagged releases: v0.5.0 is the latest published tag. A change is recorded as it lands
+record intermediate development milestones; **v0.6.3** is the latest published tag. A change is recorded as it lands
 under "Unreleased" in [docs/INTEGRATION.md](docs/INTEGRATION.md). A production consumer pins a published tag;
 development follows `main` ([docs/INTEGRATION.md](docs/INTEGRATION.md), "How Sub0Squad consumes the library").
 
 ## Unreleased
 
-Changes on `main` since the v0.5.0 release include the v0.5.1–v0.6.2 milestones below and the later changes in
-[docs/INTEGRATION.md](docs/INTEGRATION.md), "Unreleased / since v0.5.0".
+No unreleased changes since `v0.6.3`.
+
+## v0.6.3 (2026-12-13)
+
+- **MCP server.** Compact text mode (`compact=text`), `SUB0CANVAS_WORKSPACE` default workspace resolution, wildcard `*#TARGET` cross-file open, doc-claim filtering, and `F18` hint (`a65ed8c`, `acab30c`, `4ecbc28`).
+- **Release & documentation alignment.** Whole-product version aligned to `0.6.3` across CMake, npm, Antigravity plugin, and MCP server; synchronized `RESUME.md`, `INTEGRATION.md`, and `sessions/canvas-front-door.md` with Sub0Squad Front Door F1–F5 adoption.
 
 ## v0.6.2 (2026-12-11)
 

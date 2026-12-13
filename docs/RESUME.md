@@ -1,10 +1,10 @@
-# Where Sub0Canvas stands (2026-12-10)
+# Where Sub0Canvas stands (2026-12-13)
 
 Status: living. Rewritten at the end of each working session. What is next is [BACKLOG.md](BACKLOG.md); why things are as they are is [DECISIONS.md](DECISIONS.md); a task with its own brief is in [sessions/](sessions/README.md).
 
 ## What exists
 
-Latest published tag: **v0.5.0**. Current development version: **0.6.2**; its milestone and earlier untagged milestones are in [CHANGELOG.md](../CHANGELOG.md). Sub0Squad builds from `main` while both are in development ([INTEGRATION.md](INTEGRATION.md)).
+Latest published tag: **v0.6.3**. Whole-product version: **0.6.3** (library, CLI, Web viewer, MCP server, and Antigravity plugin; see [CHANGELOG.md](../CHANGELOG.md)). Sub0Squad builds from `main` while both are in development ([INTEGRATION.md](INTEGRATION.md)).
 
 | area | design doc |
 |---|---|
@@ -23,6 +23,8 @@ Latest published tag: **v0.5.0**. Current development version: **0.6.2**; its mi
 | the saved-view catalog: owned, versioned definitions with readers, in the C++ store | [VIEWS.md](VIEWS.md#9-saved-definitions-composition-and-catalog-review) |
 | scope capture, sealing, archives and offline replay | [sessions/capture-and-lifetime.md](sessions/capture-and-lifetime.md), [QUERY.md](QUERY.md#offline-archive-replay) |
 | versioned extension views with bounded list, table and compound graph renderers | [views and extensions](clean/views-and-extensions/README.md) |
+| Antigravity plugin & MCP server (`canvas_fold`, `canvas_zoom`, `canvas_info`, `canvas_edit_section`, `canvas_batch`, `compact=text`, `SUB0CANVAS_WORKSPACE`, `*#TARGET`) | `antigravity/README.md`, `antigravity/skills/sub0canvas-folding/SKILL.md` |
+| VS Code extension alpha (`0.1.0-alpha.1`, publishing parked) | `vscode-extension/README.md`, [BACKLOG.md](BACKLOG.md) item 27 |
 | a local repository in the Web viewer, and C++ Qt and Python Qt viewers, each for a pinned Git revision | [GIT_SOURCE.md](GIT_SOURCE.md#views-pinned-at-a-commit), [desktop walkthrough](../README.md#optional-native-desktop-viewer) |
 | the native block-table protocol (`sub0canvas_protocol`), the Wasm reader proof, the opt-in C++26 verifier | [NATIVE_PROTOCOL.md](NATIVE_PROTOCOL.md) |
 | the mock squad: a consumer project over the public API, its scenarios and the consumer contract | [MOCK_SQUAD.md](MOCK_SQUAD.md) |
@@ -76,4 +78,4 @@ Sub0Squad's adoption is parked (owner, 2026-12-07) until the major Sub0Canvas wo
 
 ## Where things are
 
-Repository: [github.com/CraigHutchinson/Sub0Canvas](https://github.com/CraigHutchinson/Sub0Canvas) (public). Consumer: [Sub0Squad](https://github.com/CraigHutchinson/Sub0Squad), whose canvas loop is `src/canvas_agent.cpp` and whose measurements are its `docs/LAYERED_DOCUMENT.md`. Family CI standard: CraigHutchinson/.github `docs/ci-strategy.md`.
+Repository: [github.com/CraigHutchinson/Sub0Canvas](https://github.com/CraigHutchinson/Sub0Canvas) (public). Consumer: [Sub0Squad](https://github.com/CraigHutchinson/Sub0Squad), whose canvas loop is `src/canvas_agent.cpp` and whose MCP/folding measurements are in its `docs/proving/mcp-shootout.md`. Family CI standard: CraigHutchinson/.github `docs/ci-strategy.md`.

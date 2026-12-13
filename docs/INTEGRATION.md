@@ -1,6 +1,6 @@
 # Integration with Sub0Squad: an iterative, parallel proving loop
 
-Status: in force (2026-11-18). The process every change the squad consumes follows.
+Status: living. The process every change the squad consumes follows.
 
 Sub0Squad ([github.com/CraigHutchinson/Sub0Squad](https://github.com/CraigHutchinson/Sub0Squad)) is this library's first and most demanding consumer.
 It is where a change meets real models and real agent loops. But it is **not** where a change is first proved: every change is proved here first, by
@@ -25,7 +25,7 @@ the ladder in [TESTING.md](TESTING.md), and only then integrated, one iteration 
 2. **Here: push.** The full tier and a version tag are for a release (owner-run); an ordinary iteration needs neither.
 3. **Sub0Squad: the squad side** (an adapter, the loop's use of a new API, a switch to measure it), with tests, pushed after this repository.
 4. **Sub0Squad: prove it there.** Locally: `test_blocks`, `test_canvas_agent` and the full suite. When what a model sees changes: a tier 0 A/B with an
-   off arm, 5 runs per arm or more (Sub0Squad `validation/tiers/run_t0.sh`, `gate_t0.py`). Write the result into Sub0Squad's `docs/LAYERED_DOCUMENT.md`,
+   off arm, 5 runs per arm or more (Sub0Squad `validation/tiers/run_t0.sh`, `gate_t0.py`). Write the result into Sub0Squad's `docs/proving/experiments.md` (or `docs/proving/mcp-shootout.md` for MCP/folding runs),
    every regression named.
 5. **Keep or revert** as the squad's evidence supports. A regression found at step 4 goes back to step 1 here, as a new iteration.
 
