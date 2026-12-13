@@ -30,12 +30,13 @@ def load_server():
 
 
 class McpClient:
-    def __init__(self) -> None:
+    def __init__(self, *, compact: bool = False) -> None:
         self.proc = subprocess.Popen(
             [sys.executable, str(SERVER)],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
+            env={**os.environ, "SUB0CANVAS_MCP_COMPACT_RESPONSES": "1" if compact else "0"},
         )
         self._id = 0
 
@@ -82,6 +83,19 @@ class TestMcpNegotiation(unittest.TestCase):
 
 
 class TestSub0CanvasMcp(unittest.TestCase):
+    def test_compact_fold_keeps_text_and_metadata(self) -> None:
+        compact = McpClient(compact=True)
+        self.addCleanup(compact.close)
+        args = {"name": "canvas_fold", "arguments": {
+            "workspaceRoot": str(CANVAS_REPO), "files": ["antigravity/README.md"], "level": "full",
+        }}
+        full = self.client.call("tools/call", args)["result"]
+        reduced = compact.call("tools/call", args)["result"]
+        rendered = full["structuredContent"].pop("rendered")
+        self.assertTrue(rendered)
+        self.assertIn(rendered, full["content"][0]["text"])
+        self.assertEqual(full, reduced)
+
     def setUp(self) -> None:
         self.client = McpClient()
         init = self.client.call("initialize", {"protocolVersion": "2024-11-05"})

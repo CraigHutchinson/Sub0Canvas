@@ -2310,6 +2310,21 @@ def _normalize_tool_args(raw: Any) -> dict[str, Any]:
     return out
 
 
+def compact_tool_result(result: dict[str, Any]) -> dict[str, Any]:
+    """Remove the structured copy only when the full rendering is in text."""
+    structured = result.get("structuredContent")
+    rendered = structured.get("rendered") if isinstance(structured, dict) else None
+    if isinstance(rendered, str) and any(
+        item.get("type") == "text" and rendered in item.get("text", "")
+        for item in result.get("content", [])
+    ):
+        return {
+            **result,
+            "structuredContent": {key: value for key, value in structured.items() if key != "rendered"},
+        }
+    return result
+
+
 def dispatch(msg: dict[str, Any]) -> dict[str, Any] | None:
     method = msg.get("method")
     req_id = msg.get("id")
@@ -2319,6 +2334,8 @@ def dispatch(msg: dict[str, Any]) -> dict[str, Any] | None:
         return None
 
     def ok(result: Any) -> dict[str, Any]:
+        if method == "tools/call" and os.environ.get("SUB0CANVAS_MCP_COMPACT_RESPONSES") == "1":
+            result = compact_tool_result(result)
         return {"jsonrpc": "2.0", "id": req_id, "result": result}
 
     def err(code: int, message: str) -> dict[str, Any]:
