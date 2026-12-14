@@ -78,4 +78,4 @@ Sub0Squad's adoption is parked (owner, 2026-12-07) until the major Sub0Canvas wo
 
 ## Where things are
 
-Repository: [github.com/CraigHutchinson/Sub0Canvas](https://github.com/CraigHutchinson/Sub0Canvas) (public). Consumer: [Sub0Squad](https://github.com/CraigHutchinson/Sub0Squad), whose canvas loop is `src/canvas_agent.cpp` and whose MCP/folding measurements are in its `docs/proving/mcp-shootout.md`. Family CI standard: CraigHutchinson/.github `docs/ci-strategy.md`.
+Repository: [github.com/CraigHutchinson/Sub0Canvas](https://github.com/CraigHutchinson/Sub0Canvas) (public). Consumer: [Sub0Squad](https://github.com/CraigHutchinson/Sub0Squad), whose canvas loop is `src/canvas_agent.cpp` and whose MCP/folding measurements are in its `docs/proving/shootout/README.md`. Family CI standard: CraigHutchinson/.github `docs/ci-strategy.md`.

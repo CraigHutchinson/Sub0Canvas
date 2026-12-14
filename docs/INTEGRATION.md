@@ -25,7 +25,7 @@ the ladder in [TESTING.md](TESTING.md), and only then integrated, one iteration 
 2. **Here: push.** The full tier and a version tag are for a release (owner-run); an ordinary iteration needs neither.
 3. **Sub0Squad: the squad side** (an adapter, the loop's use of a new API, a switch to measure it), with tests, pushed after this repository.
 4. **Sub0Squad: prove it there.** Locally: `test_blocks`, `test_canvas_agent` and the full suite. When what a model sees changes: a tier 0 A/B with an
-   off arm, 5 runs per arm or more (Sub0Squad `validation/tiers/run_t0.sh`, `gate_t0.py`). Write the result into Sub0Squad's `docs/proving/experiments.md` (or `docs/proving/mcp-shootout.md` for MCP/folding runs),
+   off arm, 5 runs per arm or more (Sub0Squad `validation/tiers/run_t0.sh`, `gate_t0.py`). Write the result into Sub0Squad's `docs/proving/experiments.md` (or `docs/proving/shootout/README.md` for MCP/folding runs),
    every regression named.
 5. **Keep or revert** as the squad's evidence supports. A regression found at step 4 goes back to step 1 here, as a new iteration.
 

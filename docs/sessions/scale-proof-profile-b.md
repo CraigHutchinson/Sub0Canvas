@@ -1,6 +1,6 @@
 # Follow-up session: prove Canvas on profile B with one real work item
 
-Backlog: none yet (point it from the scale items when picked up). Design: [SCALE.md](../SCALE.md) section 2 (profile B) and section 7 (rung S3-private); agent evidence: the MCP shootout in Sub0Squad's `docs/proving/mcp-shootout.md`.
+Backlog: none yet (point it from the scale items when picked up). Design: [SCALE.md](../SCALE.md) section 2 (profile B) and section 7 (rung S3-private); agent evidence: the MCP shootout in Sub0Squad's `docs/proving/shootout/README.md`.
 
 ## Goal
 
