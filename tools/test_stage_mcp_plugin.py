@@ -16,7 +16,7 @@ HOSTS = {
     "antigravity": ("mcp_config.json", "${PLUGIN_ROOT}"),
     "claude": (".mcp.json", "${CLAUDE_PLUGIN_ROOT}"),
 }
-EXPECTED_TOOLS = {"canvas_fold", "canvas_zoom", "canvas_edit_section", "canvas_batch", "canvas_info"}
+EXPECTED_TOOLS = {"canvas_fold", "canvas_zoom", "canvas_edit_section", "canvas_grep"}   # the default tool set; batch and info stay callable but unlisted
 
 
 def run_stager(host: str, destination: Path) -> subprocess.CompletedProcess:

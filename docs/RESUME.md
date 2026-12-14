@@ -4,7 +4,7 @@ Status: living. Rewritten at the end of each working session. What is next is [B
 
 ## What exists
 
-Latest published tag: **v0.6.3**. Whole-product version: **0.6.3** (library, CLI, Web viewer, MCP server, and Antigravity plugin; see [CHANGELOG.md](../CHANGELOG.md)). Sub0Squad builds from `main` while both are in development ([INTEGRATION.md](INTEGRATION.md)).
+Latest published tag: **v0.6.4**. Whole-product version: **0.6.4** (library, CLI, Web viewer, MCP server, and Antigravity plugin; see [CHANGELOG.md](../CHANGELOG.md)). Sub0Squad builds from `main` while both are in development ([INTEGRATION.md](INTEGRATION.md)).
 
 | area | design doc |
 |---|---|

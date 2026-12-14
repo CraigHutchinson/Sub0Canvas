@@ -35,7 +35,7 @@ else:
 
 PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "sub0canvas"
-SERVER_VERSION = "0.6.3"
+SERVER_VERSION = "0.6.4"
 APP_URI = "ui://sub0canvas/viewer.html"
 APP_MIME = "text/html;profile=mcp-app"
 SERVER_INSTRUCTIONS = (
@@ -2248,7 +2248,7 @@ VIEWER_HTML = """<!doctype html>
   });
 
   sendRpc("ui/initialize", {
-    appInfo: { name: "Sub0Canvas", version: "0.6.3" },
+    appInfo: { name: "Sub0Canvas", version: "0.6.4" },
     appCapabilities: {},
     protocolVersion: "2026-01-26"
   }).then((res) => {

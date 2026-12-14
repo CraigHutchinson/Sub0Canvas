@@ -110,7 +110,7 @@ class TestSub0CanvasMcp(unittest.TestCase):
         self.assertIn("result", init)
         self.assertIn("tools", init["result"]["capabilities"])
         self.assertIn("resources", init["result"]["capabilities"])
-        self.assertEqual(init["result"]["serverInfo"]["version"], "0.6.3")
+        self.assertEqual(init["result"]["serverInfo"]["version"], "0.6.4")
         self.assertIn("workspaceRoot", init["result"].get("instructions", ""))
 
     def tearDown(self) -> None:

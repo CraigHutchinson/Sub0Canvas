@@ -1,6 +1,6 @@
 {
   "name": "sub0canvas",
-  "version": "0.6.3",
+  "version": "0.6.4",
   "description": "Sub0Canvas: a library and viewer for layered documents, a codebase seen through layers bound to stable block ids. This package holds the viewer, its tests and tools.",
   "private": true,
   "license": "MIT",

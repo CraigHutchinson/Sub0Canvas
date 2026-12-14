@@ -4,13 +4,18 @@ Status: living. What changed, by version, for a reader who is not Sub0Squad. A v
 2026-12-12): one number for the library, the command line, the viewer, the MCP server and the Antigravity plugin, so
 `CMakeLists.txt`, `package.json`, `antigravity/plugin.json`, the MCP server's `SERVER_VERSION` and its viewer `appInfo` all
 carry it. The VS Code extension alpha keeps its own `0.1.0-alpha.1` until it is published. The v0.5.1–v0.6.2 headings below
-record intermediate development milestones; **v0.6.3** is the latest published tag. A change is recorded as it lands
+record intermediate development milestones; **v0.6.4** is the latest published tag. A change is recorded as it lands
 under "Unreleased" in [docs/INTEGRATION.md](docs/INTEGRATION.md). A production consumer pins a published tag;
 development follows `main` ([docs/INTEGRATION.md](docs/INTEGRATION.md), "How Sub0Squad consumes the library").
 
 ## Unreleased
 
-No unreleased changes since `v0.6.3`.
+No unreleased changes since `v0.6.4`.
+
+## v0.6.4 (2026-12-14)
+
+- **MCP server.** Default tool set is fold, zoom, edit_section and the new read-only `canvas_grep` (`SUB0CANVAS_MCP_TOOLS=core|default|all` selects another); tool text is about 40% smaller, which lowers the per-request schema floor. Spec headings with a signature match by leading identifier, an omitted `actor` reuses the session's last named actor, isolated views keep module imports, and Claude Code and Codex get text-compact responses by default.
+- **JavaScript editing.** The JavaScript, TypeScript and TSX providers mark functions as whole-line editable, so `canvas_edit_section` no longer refuses every JavaScript target.
 
 ## v0.6.3 (2026-12-13)
 
