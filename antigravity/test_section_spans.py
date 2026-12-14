@@ -120,6 +120,15 @@ class TestSectionSpans(unittest.TestCase):
                 self.assertIn(replacement.strip().splitlines()[0].strip(), text)
                 self.assertTrue(text.startswith("class C\n{\n"), text)
 
+    def test_cpp_function_stays_editable_when_the_file_has_damage_elsewhere(self):
+        path = self.root / "damaged.cpp"
+        path.write_bytes(b"#include \"x.h\"\nnamespace N\n{\n    int f(int x)\n    {\n        return x;\n    }\n}\n// after\nvoid g(;\nint h() { return 1; }\n")
+        result = self.edit(path.name, "f", "    int f(int x)\n    {\n        return x + 1;\n    }")
+        self.assertFalse(result.get("isError"), result)
+        text = path.read_bytes().decode()
+        self.assertIn("return x + 1;", text)
+        self.assertIn("}\n}\n// after\n", text)
+
     def test_ineligible_targets_preserve_source(self):
         cases = [
             ("notes.md", "Repeated", "# A\n## Repeated\nfirst\n# B\n## Repeated\nsecond\n", "Ambiguous"),
