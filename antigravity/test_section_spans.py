@@ -68,6 +68,43 @@ class TestSectionSpans(unittest.TestCase):
         self.assertFalse(result.get("isError"), result)
         self.assertEqual(path.read_bytes(), b"const before = 1;\nfunction f(x) {\n  return x + 1;\n}\nconst keep = 2;\n")
 
+    # Every language the CLI outlines must accept a line-based edit of a plain function between two neighbours; a provider that
+    # leaves `wholeLines` unset makes the server refuse every edit in that language.
+    EDITABLE = (
+        ("code.py", "def f(x):\n    return x\n", "def f(x):\n    return x + 1"),
+        ("code.js", "function f(x) {\n  return x;\n}\n", "function f(x) {\n  return x + 1;\n}"),
+        ("code.ts", "function f(x: number): number {\n  return x;\n}\n", "function f(x: number): number {\n  return x + 1;\n}"),
+        ("code.c", "int f(int x) {\n  return x;\n}\n", "int f(int x) {\n  return x + 1;\n}"),
+        ("code.cpp", "int f(int x) {\n  return x;\n}\n", "int f(int x) {\n  return x + 1;\n}"),
+        ("Code.cs", "class C {\n    int f(int x) {\n        return x;\n    }\n}\n", "    int f(int x) {\n        return x + 1;\n    }"),
+        ("Code.java", "class C {\n    int f(int x) {\n        return x;\n    }\n}\n", "    int f(int x) {\n        return x + 1;\n    }"),
+        ("code.go", "package p\n\nfunc f(x int) int {\n\treturn x\n}\n", "func f(x int) int {\n\treturn x + 1\n}"),
+        ("code.rs", "fn f(x: i32) -> i32 {\n    x\n}\n", "fn f(x: i32) -> i32 {\n    x + 1\n}"),
+        ("code.kt", "fun f(x: Int): Int {\n    return x\n}\n", "fun f(x: Int): Int {\n    return x + 1\n}"),
+        ("code.swift", "func f(x: Int) -> Int {\n    return x\n}\n", "func f(x: Int) -> Int {\n    return x + 1\n}"),
+    )
+
+    def test_function_edit_preserves_neighbours_in_every_language(self):
+        for filename, function, replacement in self.EDITABLE:
+            for documented in (False, True):
+                with self.subTest(filename=filename, documented=documented):
+                    comment = "#" if filename.endswith(".py") else "//"
+                    # The blank line keeps this comment a neighbour; a comment directly above the function belongs to it.
+                    before = f"{comment} before\n\n"
+                    lines = function.split("\n")
+                    if documented:   # attach the comment to the function, inside the class when the sample has one
+                        at = 1 if lines[0].startswith("class ") else 0
+                        indent = lines[at][:len(lines[at]) - len(lines[at].lstrip())]
+                        lines.insert(at, f"{indent}{comment} documents f")
+                    source = before + "\n".join(lines) + f"\n{comment} after\n"
+                    path = self.root / filename
+                    path.write_bytes(source.encode())
+                    result = self.edit(filename, "f", replacement)
+                    self.assertFalse(result.get("isError"), result)
+                    text = path.read_bytes().decode()
+                    self.assertTrue(text.startswith(f"{comment} before\n\n") and text.endswith(f"{comment} after\n"), text)
+                    self.assertIn("x + 1", text)
+
     def test_ineligible_targets_preserve_source(self):
         cases = [
             ("notes.md", "Repeated", "# A\n## Repeated\nfirst\n# B\n## Repeated\nsecond\n", "Ambiguous"),

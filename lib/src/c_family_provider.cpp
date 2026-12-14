@@ -412,7 +412,7 @@ void projectC(TSParser* parser, const Tree& parsed, std::string_view original, O
             if (function && !parseHasErrors && blanked.empty()) {
                 const auto begin = ts_node_start_point(header), end = ts_node_end_point(header);
                 // Check the original bytes at both ends. A second same-line declaration need not have its own outline node.
-                result.wholeLines = result.first == lineOf(begin) && result.last == lineOf(end) &&
+                result.wholeLines = result.first <= lineOf(begin) && result.last == lineOf(end) &&   // leading doc comments are whole lines of the span
                     begin.row < lines.size() && end.row < lines.size() &&
                     lines[begin.row].substr(0, begin.column).find_first_not_of(" \t") == std::string_view::npos &&
                     lines[end.row].substr(end.column).find_first_not_of(" \t\r") == std::string_view::npos;
