@@ -105,6 +105,21 @@ class TestSectionSpans(unittest.TestCase):
                     self.assertTrue(text.startswith(f"{comment} before\n\n") and text.endswith(f"{comment} after\n"), text)
                     self.assertIn("x + 1", text)
 
+    def test_csharp_bodyless_members_and_types_are_editable(self):
+        source = ("class C\n{\n    [Attr]\n    public static extern void f(int x);\n\n    public int P { get; set; }\n}\n\n"
+                  "class D\n{\n    void g() {}\n}\n")
+        cases = (("f", "    public static extern void f(long x);"), ("P", "    public long P { get; set; }"),
+                 ("D", "class D\n{\n    void h() {}\n}"))
+        for target, replacement in cases:
+            with self.subTest(target=target):
+                path = self.root / "Code.cs"
+                path.write_bytes(source.encode())
+                result = self.edit(path.name, target, replacement)
+                self.assertFalse(result.get("isError"), result)
+                text = path.read_bytes().decode()
+                self.assertIn(replacement.strip().splitlines()[0].strip(), text)
+                self.assertTrue(text.startswith("class C\n{\n"), text)
+
     def test_ineligible_targets_preserve_source(self):
         cases = [
             ("notes.md", "Repeated", "# A\n## Repeated\nfirst\n# B\n## Repeated\nsecond\n", "Ambiguous"),

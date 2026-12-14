@@ -333,7 +333,7 @@ void project(const Declarations& language, const Tree& tree, std::string_view te
         const std::string_view kind = function ? rule->kind : rule->role == Role::function ? std::string_view("declaration") : refinedKind(node, rule->kind);
         // The statement must start and end its lines apart from whitespace, so a line-based edit cannot clip a neighbour on the same line.
         const auto begin = ts_node_start_point(whole), end = ts_node_end_point(whole);
-        const bool wholeLines = function && !ts_node_has_error(whole) && last == lineOf(end) && begin.row < lines.size() && end.row < lines.size() &&
+        const bool wholeLines = !ts_node_has_error(whole) && last == lineOf(end) && begin.row < lines.size() && end.row < lines.size() &&
             lines[begin.row].substr(0, begin.column).find_first_not_of(" \t") == std::string_view::npos &&
             lines[end.row].substr(end.column).find_first_not_of(" \t\r") == std::string_view::npos;
         (function ? out.nodes : extras).push_back({.kind = std::string(kind), .name = name.leaf, .qualifiedName = std::move(qualified), .first = std::min(firstLine(whole, language, lines), nameLine),
