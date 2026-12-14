@@ -41,13 +41,30 @@ Isolated folds require explicit files and targets, context level, and no line re
 
 ## Portable packages
 
-The same server and skill can be staged for Antigravity, Claude Code or VS Code. The destination must be absent or empty; the packages need Python 3 and the native CLI, resolved via `SUB0CANVAS_EXE` or `PATH`.
+The same server and skill can be staged for Antigravity, Claude Code, Codex or VS Code. The destination must be absent or empty; the packages need Python 3 and the native CLI, resolved via `SUB0CANVAS_EXE` or `PATH`.
 
 ```bash
 python3 tools/stage-mcp-plugin.py antigravity /tmp/sub0canvas-antigravity
 python3 tools/stage-mcp-plugin.py claude /tmp/sub0canvas-claude
+python3 tools/stage-mcp-plugin.py codex /path/to/sub0canvas-marketplace
 python3 tools/stage-mcp-plugin.py vscode /tmp/sub0canvas-vscode
 SUB0CANVAS_EXE=/path/to/sub0canvas python3 tools/test_stage_mcp_plugin.py
 ```
+
+### Codex local installation
+
+Stage into a persistent directory, then register its absolute path with
+`codex plugin marketplace add /path/to/sub0canvas-marketplace`. Restart the
+desktop app, open Plugins, select **Sub0Canvas Local**, and install **Sub0Canvas**.
+Keep the staged marketplace directory available for refreshes.
+[Codex marketplace documentation](https://developers.openai.com/plugins/build/plugins#add-a-marketplace-from-the-cli)
+
+Put Python 3 and the matching native `sub0canvas` CLI on the desktop host's
+`PATH`, or supply an absolute `SUB0CANVAS_EXE` in the host environment for the
+native binary. In a new chat, invoke the **sub0canvas-folding** skill, run
+`canvas_info`, and call `canvas_fold` with the project’s absolute
+`workspaceRoot` and an existing file. Pass `workspaceRoot` explicitly unless
+`SUB0CANVAS_WORKSPACE` is set in the host environment. The server's working
+directory is the installed plugin package.
 
 The packages are tested by launching their server from a separate working directory. Host discovery and viewer rendering still require in-host testing. See the [portability brief](../docs/sessions/mcp-portability.md).

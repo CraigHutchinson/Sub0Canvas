@@ -6,6 +6,8 @@ A single paired smoke used `gpt-5.6-luna` through this session's agent runner, w
 
 ## Open findings
 
+- Codex resolves a bundled stdio server’s relative working directory from the installed package. Callers supply the absolute workspace root or set `SUB0CANVAS_WORKSPACE`. Desktop marketplace discovery and tool smoke still need in-host verification. [Codex launch resolution](https://github.com/openai/codex/discussions/28145)
+
 - Claim identities still compare target strings; aliases and parent/child spans can overlap without conflict. Move resolution and conflict decisions to native canonical identities before treating these claims as hard ownership.
 - The worktree publisher coordinates cooperating MCP writers only; uncooperative external writers can race the final check and rename. A multi-file atomic generation and crash recovery require the transaction design in [write tooling](write-tooling.md).
 - MCP app metadata is still Antigravity-specific in the staged packages. Version negotiation advertises the tested 2024-11-05 revision; newer revisions need their own conformance tests. The VS Code MCP provider and copied server have passed package and mock tests, but not in-host discovery or viewer checks. Implement and prove the host-neutral boundary in [MCP portability](mcp-portability.md).
