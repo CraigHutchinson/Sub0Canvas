@@ -1,5 +1,6 @@
 """Check MCP section writes against a real CLI and disposable sources."""
 
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -33,12 +34,39 @@ class TestSectionSpans(unittest.TestCase):
         self.assertFalse(result.get("isError"), result)
         self.assertEqual(path.read_bytes(), b"intro\r\n# Parent\r\n## New\r\nupdated\r\n# Neighbor\r\ntail")
 
+    def test_heading_with_signature_or_markup_matches_its_leading_identifier(self):
+        path = self.root / "spec.md"
+        path.write_bytes(b"# Spec\n## normalize_records(raw)\nold\n## `compute_stats` (records)\nold\n## Other\ntail\n")
+        for target, heading in (("normalize_records", "## normalize_records(raw)"), ("compute_stats", "## `compute_stats` (records)")):
+            result = self.edit(path.name, target, heading + "\nnew")
+            self.assertFalse(result.get("isError"), result)
+        self.assertEqual(path.read_bytes(), b"# Spec\n## normalize_records(raw)\nnew\n## `compute_stats` (records)\nnew\n## Other\ntail\n")
+
+    def test_leading_identifier_that_matches_two_headings_is_ambiguous(self):
+        path = self.root / "spec.md"
+        path.write_bytes(b"## price(a)\nx\n## price(b)\ny\n")
+        result = self.edit(path.name, "price", "## price(a)\nz")
+        self.assertTrue(result.get("isError"), result)
+        self.assertIn("Ambiguous", result["content"][0]["text"])
+
+    def test_model_facing_tool_surface_stays_small(self):
+        tools = self.client.call("tools/list", {})["result"]["tools"]
+        chars = sum(len(json.dumps({k: t[k] for k in ("name", "description", "inputSchema")}, separators=(",", ":"))) for t in tools)
+        self.assertLess(chars, 5200, "tool schemas are resent with every model request; keep them lean")
+
     def test_cpp_function_preserves_surroundings(self):
         path = self.root / "code.cpp"
         path.write_bytes(b"namespace N {\r\nint f() { return 1; }\r\n}\r\nint keep = 2;")
         result = self.edit(path.name, "N::f", "int f() { return 3; }")
         self.assertFalse(result.get("isError"), result)
         self.assertEqual(path.read_bytes(), b"namespace N {\r\nint f() { return 3; }\r\n}\r\nint keep = 2;")
+
+    def test_javascript_function_preserves_surroundings(self):
+        path = self.root / "code.js"
+        path.write_bytes(b"const before = 1;\nfunction f(x) {\n  return x;\n}\nconst keep = 2;\n")
+        result = self.edit(path.name, "f", "function f(x) {\n  return x + 1;\n}")
+        self.assertFalse(result.get("isError"), result)
+        self.assertEqual(path.read_bytes(), b"const before = 1;\nfunction f(x) {\n  return x + 1;\n}\nconst keep = 2;\n")
 
     def test_ineligible_targets_preserve_source(self):
         cases = [

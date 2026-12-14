@@ -6,6 +6,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import shutil
 import stat
 import subprocess
 import sys
@@ -356,10 +357,58 @@ class TestSub0CanvasMcp(unittest.TestCase):
             self.assertIn("helper_0", ed_full["structuredContent"]["rendered"])
 
 
+    def test_tool_set_follows_the_environment(self) -> None:
+        for choice, expected in (("core", {"canvas_fold", "canvas_edit_section"}), ("all", {"canvas_fold", "canvas_zoom", "canvas_edit_section", "canvas_grep", "canvas_batch", "canvas_info"}),
+                                 ("canvas_zoom, canvas_info", {"canvas_zoom", "canvas_info"})):
+            client = McpClient(env_extra={"SUB0CANVAS_MCP_TOOLS": choice})
+            self.addCleanup(client.close)
+            self.assertEqual({t["name"] for t in client.call("tools/list")["result"]["tools"]}, expected, choice)
+
+    def test_grep_alternation_without_regex_flag_falls_back_to_a_regex(self) -> None:
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root, True)
+        (Path(root) / "code.py").write_text("def alpha():\n    pass\n\ndef beta():\n    pass\n", encoding="utf-8")
+        result = self.client.call("tools/call", {"name": "canvas_batch", "arguments": {"workspaceRoot": root, "ops": [
+            {"op": "grep", "pattern": "def (alpha|beta)"}, {"op": "grep", "pattern": "a|b|c(", "regex": False}]}})["result"]
+        self.assertFalse(result.get("isError"), result)
+        text = result["content"][0]["text"]
+        self.assertIn("2 hits", text)
+        self.assertIn("matched as a regex", text)
+
+    def test_grep_tool_reports_hits_with_symbols_and_retries_regex_syntax(self) -> None:
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root, True)
+        (Path(root) / "code.py").write_text("def alpha():\n    return 1\n\ndef beta():\n    return 2\n", encoding="utf-8")
+        for pattern, regex in (("def beta", False), ("alpha|beta", False), ("def (alpha|beta)", True)):
+            result = self.client.call("tools/call", {"name": "canvas_grep", "arguments": {"workspaceRoot": root, "pattern": pattern, "regex": regex}})["result"]
+            self.assertFalse(result.get("isError"), result)
+            self.assertGreaterEqual(result["structuredContent"]["count"], 1, pattern)
+        self.assertIn("code.py#beta:4:", result["content"][0]["text"])
+
+    def test_an_omitted_actor_is_the_sessions_last_named_actor(self) -> None:
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root, True)
+        (Path(root) / "code.py").write_text("def f():\n    return 1\n", encoding="utf-8")
+        fold = self.client.call("tools/call", {"name": "canvas_fold", "arguments": {"workspaceRoot": root, "files": ["code.py"], "open": ["code.py#f"], "actor": "w1"}})["result"]
+        self.assertFalse(fold.get("isError"), fold)
+        edit = self.client.call("tools/call", {"name": "canvas_edit_section", "arguments": {"workspaceRoot": root, "file": "code.py", "target": "f", "content": "def f():\n    return 2"}})["result"]
+        self.assertFalse(edit.get("isError"), edit)
+        self.assertIn("actor=w1", edit["content"][0]["text"])
+
+    def test_isolated_python_view_keeps_the_module_imports(self) -> None:
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root, True)
+        (Path(root) / "code.py").write_text("from __future__ import annotations\nimport math\n\ndef other():\n    return 0\n\ndef chosen():\n    return math.pi\n", encoding="utf-8")
+        result = self.client.call("tools/call", {"name": "canvas_fold", "arguments": {"workspaceRoot": root, "files": ["code.py"], "open": ["chosen"], "isolated": True}})["result"]
+        text = result["structuredContent"]["rendered"]
+        self.assertIn("import math", text)
+        self.assertIn("return math.pi", text)
+        self.assertNotIn("def other", text)
+
     def test_tools_and_app_resource(self) -> None:
         tools = self.client.call("tools/list")["result"]["tools"]
         names = {t["name"] for t in tools}
-        self.assertEqual(names, {"canvas_fold", "canvas_zoom", "canvas_edit_section", "canvas_batch", "canvas_info"})
+        self.assertEqual(names, {"canvas_fold", "canvas_zoom", "canvas_edit_section", "canvas_grep"})
 
         zoom_tool = next(t for t in tools if t["name"] == "canvas_zoom")
         self.assertIn("anyOf", zoom_tool["inputSchema"])
@@ -370,7 +419,7 @@ class TestSub0CanvasMcp(unittest.TestCase):
         self.assertEqual({e["type"] for e in eps}, {"aux_pane", "global"})
         for tool in tools:
             ann = tool.get("annotations") or {}
-            expected_ro = tool["name"] == "canvas_info"
+            expected_ro = tool["name"] in ("canvas_info", "canvas_grep")
             self.assertIs(ann.get("readOnlyHint"), expected_ro, f"{tool['name']} readOnlyHint mismatch")
             self.assertIs(ann.get("destructiveHint"), tool["name"] in ("canvas_edit_section", "canvas_batch"))
 

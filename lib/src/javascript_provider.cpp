@@ -165,10 +165,16 @@ void projectJavaScript(TSParser*, const Tree& tree, std::string_view text, Outli
         const int closer = braced ? endLine(body, lines.size()) : 0;
         const int bodyFrom = function && braced ? std::min(lineOf(ts_node_start_point(body)) + 1, closer) : 0;
         const std::string_view outline = type ? (typed.empty() ? "class" : typed) : declaration ? "declaration" : method ? "method" : "function";
+        // The statement must start and end its lines apart from whitespace, so a line-based edit cannot clip a neighbour on the same line.
+        const auto begin = ts_node_start_point(decorated), end = ts_node_end_point(whole);
+        const bool wholeLines = function && !ts_node_has_error(whole) && last == lineOf(end) &&
+            begin.row < lines.size() && end.row < lines.size() &&
+            lines[begin.row].substr(0, begin.column).find_first_not_of(" \t") == std::string_view::npos &&
+            lines[end.row].substr(end.column).find_first_not_of(" \t\r") == std::string_view::npos;
         (function ? out.nodes : extras).push_back({.kind = std::string(outline), .name = name.leaf,
                          .qualifiedName = scopesOf(node, text) + name.path, .first = first, .last = last, .nameLine = nameLine,
                          .bodyFrom = bodyFrom, .bodyTo = bodyFrom ? closer : 0,
-                         .signature = scan::signatureOf(lines[static_cast<std::size_t>(nameLine - 1)]), .children = {}, .closer = closer, .separator = "."});
+                         .signature = scan::signatureOf(lines[static_cast<std::size_t>(nameLine - 1)]), .children = {}, .closer = closer, .separator = ".", .wholeLines = wholeLines});
     });
     const auto order = [](const OutlineNode& a, const OutlineNode& b) { return a.first != b.first ? a.first < b.first : a.last > b.last; };
     detail::keepFirstOfSharedLines(out.nodes);

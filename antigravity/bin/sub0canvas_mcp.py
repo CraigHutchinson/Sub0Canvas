@@ -39,15 +39,9 @@ SERVER_VERSION = "0.6.3"
 APP_URI = "ui://sub0canvas/viewer.html"
 APP_MIME = "text/html;profile=mcp-app"
 SERVER_INSTRUCTIONS = (
-    "Sub0Canvas folds files to fit a 16k budget. Pass workspaceRoot explicitly (unless SUB0CANVAS_WORKSPACE is set).\n"
-    "1) Batch read: canvas_fold({\"workspaceRoot\":\"/abs/dir\",\"files\":[\"spec.md\",\"code.py\"],"
-    "\"open\":[\"*#fn\"],\"level\":\"context\",\"isolated\":true,\"actor\":\"w1\"})\n"
-    "2) Single zoom (never level='full'): canvas_zoom({\"workspaceRoot\":\"/abs/dir\","
-    "\"file\":\"code.py\",\"target\":\"fn\",\"actor\":\"w1\"})\n"
-    "3) Edit section atomically (set returnFold=true to include a re-fold): canvas_edit_section({\"workspaceRoot\":\"/abs/dir\","
-    "\"file\":\"code.py\",\"target\":\"fn\",\"actor\":\"w1\",\"content\":\"def fn(...): ...\"})\n"
-    "4) Ordered read and single-file write pipeline: canvas_batch({\"workspaceRoot\":\"/abs/dir\","
-    "\"actor\":\"w1\",\"ops\":[{\"op\":\"grep\",\"pattern\":\"def \"},{\"op\":\"edit\",...}]})"
+    "Folded file access. To change symbol or heading X: canvas_fold({files:[spec,code],open:['*#X'],isolated:true}) reads the spec "
+    "section and the code in one call, then canvas_edit_section({file,target:'X',content}) replaces it and returns a receipt; no re-read needed. "
+    "canvas_grep finds symbols across files. Pass workspaceRoot (absolute) unless the server has one, and actor (your id)."
 )
 
 MAX_FILE_PATH_LEN = 1024
@@ -479,6 +473,9 @@ def _render_isolated_files(
                            if isinstance(node, ast.ClassDef) and node.end_lineno is not None
                            and any(node.lineno < first <= last <= node.end_lineno for first, last in spans)]
                 spans.extend(headers)
+                # What an edit may call is decided by the module's imports; they are a few lines and never private source.
+                spans.extend((node.lineno, node.end_lineno) for node in ast.parse(text).body
+                             if isinstance(node, (ast.Import, ast.ImportFrom)) and node.end_lineno is not None)
         except (UnicodeDecodeError, SyntaxError) as exc:
             raise FoldToolError(f"Cannot resolve isolated sections in {portable}: {exc}") from exc
         sections.append((portable, text, spans))
@@ -559,8 +556,10 @@ def handle_fold(args: dict[str, Any], view: _BatchView | None = None) -> dict[st
 
     if not isinstance(isolated, bool):
         raise FoldToolError("isolated must be a boolean")
-    if isolated and (not files or dir_arg or not open_targets or reveal is not None or level != DEFAULT_LEVEL):
-        raise FoldToolError("isolated=true requires files and open targets at context level, without dir or reveal")
+    if isolated and (not files or dir_arg or not open_targets or reveal is not None):
+        raise FoldToolError("isolated=true requires files and open targets, without dir or reveal")
+    if isolated:
+        level = DEFAULT_LEVEL  # an isolated view is a context view; refusing another level only costs the caller a request
     if files and dir_arg:
         raise FoldToolError("Provide either files or dir, not both")
 
@@ -840,6 +839,16 @@ def handle_zoom(args: dict[str, Any], view: _BatchView | None = None) -> dict[st
                 else:
                     result["structuredContent"]["claimedBy"] = actor
     return result
+
+
+def handle_grep(args: dict[str, Any]) -> dict[str, Any]:
+    root, root_defaulted = resolve_root_info(args.get("workspaceRoot"))
+    files = args.get("files")
+    if files is not None and not (isinstance(files, list) and all(isinstance(f, str) for f in files)):
+        raise FoldToolError("files must be an array of strings")
+    result = _grep_workspace(root, args.get("pattern"), files=files, subdir=args.get("dir"), regex=bool(args.get("regex", False)),
+                             max_matches=args.get("maxMatches", 30), defaulted=root_defaulted)
+    return {"content": [{"type": "text", "text": result["rendered"]}], "structuredContent": {"mode": "grep", "workspaceRoot": str(root), **result}}
 
 
 def handle_info(args: dict[str, Any]) -> dict[str, Any]:
@@ -1146,6 +1155,9 @@ def _ls_workspace(root: Path, subdir: str | None = None, limit: int = 50, defaul
     return {"total": len(files), "entries": entries, "rendered": "\n".join(lines_out) or "(no files)"}
 
 
+_REGEX_HINT = re.compile(r"\||\\[bdswBDSW.]|\^|\$|\.\*|\[[^\]]+\]|\(\?")
+
+
 def _grep_workspace(
     root: Path,
     pattern: str,
@@ -1155,6 +1167,7 @@ def _grep_workspace(
     max_matches: int = 30,
     defaulted: bool = False,
     view: _BatchView | None = None,
+    _literal_only: bool = False,
 ) -> dict[str, Any]:
     if not isinstance(pattern, str) or not pattern:
         raise FoldToolError("grep requires a non-empty string pattern")
@@ -1166,6 +1179,19 @@ def _grep_workspace(
             compiled = re.compile(pattern)
         except re.error as exc:
             raise FoldToolError(f"Invalid grep regex {pattern!r}: {exc}") from exc
+    elif not _literal_only and _REGEX_HINT.search(pattern):
+        # Callers often write alternation or anchors without regex=true; a literal search for that text finds nothing.
+        literal = _grep_workspace(root, pattern, files, subdir, False, max_matches, defaulted, view, _literal_only=True)
+        if literal["count"]:
+            return literal
+        try:
+            as_regex = _grep_workspace(root, pattern, files, subdir, True, max_matches, defaulted, view)
+        except FoldToolError:
+            return literal
+        if as_regex["count"]:
+            as_regex["rendered"] = "(no literal match; matched as a regex)\n" + as_regex["rendered"]
+            return as_regex
+        return literal
 
     scan_files = view.scan(subdir, files) if view else _iter_workspace_files(root, subdir=subdir, files=files, defaulted=defaulted)
     matches: list[dict[str, Any]] = []
@@ -1247,6 +1273,14 @@ def _read_near(
     }
 
 
+_LEADING_IDENTIFIER = re.compile(r"[`*_ ]*([A-Za-z_][\w.:/-]*)")
+
+
+def _leading_identifier(name: str) -> str:
+    match = _LEADING_IDENTIFIER.match(name)
+    return match.group(1) if match else ""
+
+
 def _find_cli_section_span(exe: Path, root: Path, portable: str, text: str, target: str) -> tuple[int, int]:
     if len(text.encode("utf-8")) > 256 * 1024:
         raise FoldToolError("Native section resolution accepts up to 256 KiB of source per file")
@@ -1262,6 +1296,9 @@ def _find_cli_section_span(exe: Path, root: Path, portable: str, text: str, targ
         matches = [scope for scope in scopes if scope["target"] == address]
         if not matches:
             matches = [scope for scope in scopes if scope["name"] == target or scope["target"].endswith("/" + address)]
+        if not matches:
+            # A heading may carry a signature or markup ("name(args)", "`name`"); accept its leading identifier.
+            matches = [scope for scope in scopes if _leading_identifier(scope["name"]) == target]
         if not matches:
             raise FoldToolError(f"Target {target!r} not found in {portable}")
         if len(matches) != 1:
@@ -1921,59 +1958,21 @@ TOOLS = [
         "name": "canvas_fold",
         "title": "Sub0Canvas Fold",
         "description": (
-            "Render 1-16 workspace files or a directory folded within a budget. Batch-open multiple sections in one turn: "
-            '{"workspaceRoot":"/abs/dir","files":["spec.md","code.py"],"open":["spec.md#Heading","code.py#fn"],"level":"context","actor":"w1"}'
+            "Always pass open: files=[spec,code], open=['*#Name'], isolated=true returns the Name section of every file in one call "
+            "(an outline-only call, without open, costs an extra request)."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
-                "workspaceRoot": {
-                    "type": "string",
-                    "description": "Absolute path to workspace root (ALWAYS pass explicitly in sandboxes/subfolders).",
-                },
-                "files": {
-                    "type": "array",
-                    "minItems": 1,
-                    "maxItems": MAX_FILES,
-                    "items": {"type": "string"},
-                    "description": "File paths relative to workspaceRoot (or inside it; mutually exclusive with dir).",
-                },
-                "dir": {
-                    "type": "string",
-                    "description": "Directory relative to workspaceRoot (mutually exclusive with files).",
-                },
-                "level": {
-                    "type": "string",
-                    "enum": list(LEVELS),
-                    "default": DEFAULT_LEVEL,
-                    "description": LEVEL_DESCRIPTION,
-                },
-                "budget": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": MAX_BUDGET_BYTES,
-                    "default": DEFAULT_BUDGET,
-                    "description": "Rendered byte budget (default 16000 bytes, ~4k tokens).",
-                },
-                "reveal": {
-                    "type": "string",
-                    "pattern": RANGE_RE.pattern,
-                    "description": "Positive 1-based line range in the first file, e.g. '12-40'.",
-                },
-                "open": {
-                    "type": "array",
-                    "items": {"type": "string"},
-                    "description": "Sections to expand in full while keeping other blocks folded, e.g. ['spec.md#my_fn','code.py#my_fn'].",
-                },
-                "isolated": {
-                    "type": "boolean",
-                    "default": False,
-                    "description": "Show only exact open sections with numbered gaps. Requires explicit files and open targets at context level.",
-                },
-                "actor": {
-                    "type": "string",
-                    "description": "Optional agent identifier; when paired with 'open', claims opened sections for concurrency visibility.",
-                },
+                "workspaceRoot": {"type": "string", "description": "Absolute workspace directory."},
+                "files": {"type": "array", "minItems": 1, "maxItems": MAX_FILES, "items": {"type": "string"}, "description": "Paths under the workspace (or use dir)."},
+                "dir": {"type": "string", "description": "Directory under the workspace (instead of files)."},
+                "level": {"type": "string", "enum": list(LEVELS), "default": DEFAULT_LEVEL, "description": LEVEL_DESCRIPTION},
+                "budget": {"type": "integer", "minimum": 0, "maximum": MAX_BUDGET_BYTES, "default": DEFAULT_BUDGET, "description": "Output bytes."},
+                "reveal": {"type": "string", "pattern": RANGE_RE.pattern, "description": "Line range in the first file, e.g. '12-40'."},
+                "open": {"type": "array", "items": {"type": "string"}, "description": "Sections to expand: 'file#Name', or '*#Name' in every file that has it."},
+                "isolated": {"type": "boolean", "default": False, "description": "Show only the open sections (needs files and open)."},
+                "actor": {"type": "string", "description": "Your id; claims the open sections."},
             },
             "additionalProperties": False,
         },
@@ -1991,43 +1990,17 @@ TOOLS = [
     {
         "name": "canvas_zoom",
         "title": "Sub0Canvas Zoom",
-        "description": (
-            "Progressive zoom-in on a single symbol, heading, or line range while keeping other sections folded. "
-            'Example: {"workspaceRoot":"/abs/dir","file":"code.py","target":"compute_stats","level":"context","actor":"w1"}'
-        ),
+        "description": "Expand one symbol, heading or line range, keeping the rest folded.",
         "inputSchema": {
             "type": "object",
             "properties": {
-                "workspaceRoot": {
-                    "type": "string",
-                    "description": "Absolute path to workspace root (ALWAYS pass explicitly in sandboxes/subfolders).",
-                },
-                "file": {
-                    "type": "string",
-                    "description": "Path relative to workspaceRoot (or inside it), e.g. 'spec.md' or 'code.py'.",
-                },
-                "target": {
-                    "type": "string",
-                    "description": "Symbol, Class.method, or Markdown heading inside 'file' (e.g. 'compute_stats'); never a filename alone.",
-                },
-                "reveal": {
-                    "type": "string",
-                    "pattern": RANGE_RE.pattern,
-                    "description": "Line range string to reveal, e.g. '25-60'.",
-                },
-                "level": {
-                    "type": "string",
-                    "enum": list(ZOOM_LEVELS),
-                    "default": DEFAULT_LEVEL,
-                    "description": ZOOM_LEVEL_DESCRIPTION,
-                },
-                "budget": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": MAX_BUDGET_BYTES,
-                    "default": DEFAULT_BUDGET,
-                },
-                "actor": {"type": "string", "description": "Optional agent identifier; records an active section claim."},
+                "workspaceRoot": {"type": "string", "description": "Absolute workspace directory."},
+                "file": {"type": "string", "description": "Path under the workspace."},
+                "target": {"type": "string", "description": "Symbol, Class.method or heading in file."},
+                "reveal": {"type": "string", "pattern": RANGE_RE.pattern, "description": "Line range, e.g. '25-60'."},
+                "level": {"type": "string", "enum": list(ZOOM_LEVELS), "default": DEFAULT_LEVEL},
+                "budget": {"type": "integer", "minimum": 0, "maximum": MAX_BUDGET_BYTES, "default": DEFAULT_BUDGET},
+                "actor": {"type": "string", "description": "Your id."},
             },
             "required": ["file"],
             "anyOf": [{"required": ["target"]}, {"required": ["reveal"]}],
@@ -2037,14 +2010,31 @@ TOOLS = [
         "_meta": {"ui": {"resourceUri": APP_URI}},
     },
     {
-        "name": "canvas_info",
-        "title": "Sub0Canvas Info",
-        "description": "Verify Sub0Canvas CLI readiness, binary path, and supported fold options.",
+        "name": "canvas_grep",
+        "title": "Sub0Canvas Grep",
+        "description": "Find lines in workspace files; each hit names its enclosing symbol. A pattern with | or other regex syntax is retried as a regex.",
         "inputSchema": {
             "type": "object",
             "properties": {
-                "workspaceRoot": {"type": "string", "description": "Absolute path to workspace root."},
+                "workspaceRoot": {"type": "string", "description": "Absolute workspace directory."},
+                "pattern": {"type": "string", "description": "Text to find."},
+                "regex": {"type": "boolean", "default": False, "description": "Treat pattern as a regex."},
+                "files": {"type": "array", "items": {"type": "string"}, "description": "Limit to these paths."},
+                "dir": {"type": "string", "description": "Limit to this directory."},
+                "maxMatches": {"type": "integer", "minimum": 1, "maximum": 200, "default": 30},
             },
+            "required": ["pattern"],
+            "additionalProperties": False,
+        },
+        "annotations": READ_ONLY_ANNOTATIONS,
+    },
+    {
+        "name": "canvas_info",
+        "title": "Sub0Canvas Info",
+        "description": "Check the Sub0Canvas CLI is ready.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"workspaceRoot": {"type": "string", "description": "Absolute workspace directory."}},
             "additionalProperties": False,
         },
         "annotations": READ_ONLY_ANNOTATIONS,
@@ -2052,37 +2042,19 @@ TOOLS = [
     {
         "name": "canvas_edit_section",
         "title": "Sub0Canvas Edit Section",
-        "description": (
-            "Atomically replace one symbol/section under a cross-platform per-file lock with AST syntax guard and claim check. "
-            'Example: {"workspaceRoot":"/abs/dir","file":"code.py","target":"compute_stats","actor":"w1","content":"def compute_stats(...): ..."}'
-        ),
+        "description": "Replace one symbol or section atomically (syntax-checked, claim-checked); returns a receipt.",
         "inputSchema": {
             "type": "object",
             "properties": {
-                "workspaceRoot": {
-                    "type": "string",
-                    "description": "Absolute path to workspace root (ALWAYS pass explicitly in sandboxes/subfolders).",
-                },
-                "file": {
-                    "type": "string",
-                    "description": "Path relative to workspaceRoot (or inside it), e.g. 'pipeline.py'.",
-                },
-                "target": {"type": "string", "description": "Top-level function, Class.method, or section name to replace."},
-                "content": {"type": "string", "description": "Complete replacement text for the target section (including def/class signature)."},
-                "lines": {
-                    "type": "array",
-                    "items": {"type": "string"},
-                    "minItems": 1,
-                    "description": "Alternative to 'content': array of source lines joined with newlines (avoids multiline escaping issues).",
-                },
-                "actor": {"type": "string", "description": "Agent identifier for attribution and claim ownership (e.g. 'worker-1')."},
-                "keepClaim": {"type": "boolean", "default": False, "description": "Keep actor's active claim after editing (default false releases it)."},
-                "returnFold": {"type": "boolean", "default": False, "description": "Include a re-folded view with the edit receipt."},
-                "edits": {
-                    "type": "array",
-                    "items": {"type": "object"},
-                    "description": "Optional atomic multi-section edit list of {file, target, content|lines, actor?, keepClaim?}.",
-                },
+                "workspaceRoot": {"type": "string", "description": "Absolute workspace directory."},
+                "file": {"type": "string", "description": "Path under the workspace."},
+                "target": {"type": "string", "description": "Function, Class.method or heading to replace."},
+                "content": {"type": "string", "description": "Complete replacement, including the signature."},
+                "lines": {"type": "array", "items": {"type": "string"}, "minItems": 1, "description": "Instead of content: the lines."},
+                "actor": {"type": "string", "description": "Your id."},
+                "keepClaim": {"type": "boolean", "default": False, "description": "Keep your claim after the edit."},
+                "returnFold": {"type": "boolean", "default": False, "description": "Also return a re-fold."},
+                "edits": {"type": "array", "items": {"type": "object"}, "description": "Several edits atomically: {file, target, content|lines}."},
             },
             "anyOf": [
                 {"required": ["edits"]},
@@ -2100,52 +2072,26 @@ TOOLS = [
         "name": "canvas_batch",
         "title": "Sub0Canvas Multi-Action Batch",
         "description": (
-            "Execute fold, zoom, grep, ls, read_near, edit and append in order against staged content. "
-            "Validation precedes publication. A batch can change one worktree file and must then name explicit files for fold."
+            "Run fold, zoom, grep, ls, read_near, edit, append in order on staged content; validated before publishing. "
+            "Changes at most one file, then folds only named files."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
-                "workspaceRoot": {
-                    "type": "string",
-                    "description": "Absolute path to workspace root (ALWAYS pass explicitly).",
-                },
-                "actor": {"type": "string", "description": "Agent identifier for claim ownership and last_put cursor tracking."},
-                "returnFold": {"type": "boolean", "default": False, "description": "Include a fold of the final staged content (default false)."},
-                "script": {"type": "string", "description": "A bounded Python-subset script over the same staged Canvas operations."},
+                "workspaceRoot": {"type": "string", "description": "Absolute workspace directory."},
+                "actor": {"type": "string", "description": "Your id."},
+                "returnFold": {"type": "boolean", "default": False, "description": "Also fold the final content."},
+                "script": {"type": "string", "description": "A bounded Python-subset script over the same operations."},
                 "ops": {
                     "type": "array",
                     "minItems": 1,
                     "maxItems": 32,
                     "items": {
                         "type": "object",
-                        "properties": {
-                            "op": {"type": "string", "enum": ["fold", "zoom", "grep", "ls", "read_near", "edit", "append"]},
-                            "file": {"type": "string"},
-                            "files": {"type": "array", "items": {"type": "string"}},
-                            "dir": {"type": "string"},
-                            "level": {"type": "string", "enum": list(LEVELS)},
-                            "open": {"type": "array", "items": {"type": "string"}},
-                            "isolated": {"type": "boolean"},
-                            "reveal": {"type": "string"},
-                            "target": {"type": "string"},
-                            "pattern": {"type": "string"},
-                            "regex": {"type": "boolean"},
-                            "maxMatches": {"type": "integer"},
-                            "limit": {"type": "integer"},
-                            "line": {"type": "integer"},
-                            "beforeLines": {"type": "integer"},
-                            "afterLines": {"type": "integer"},
-                            "position": {"type": "string", "enum": ["front", "back", "before", "after"]},
-                            "ensureNewline": {"type": "boolean"},
-                            "content": {"type": "string"},
-                            "lines": {"type": "array", "items": {"type": "string"}},
-                            "keepClaim": {"type": "boolean"},
-                            "actor": {"type": "string"},
-                        },
+                        "properties": {"op": {"type": "string", "enum": ["fold", "zoom", "grep", "ls", "read_near", "edit", "append"]}},
                         "required": ["op"],
                     },
-                    "description": "Ordered list of operations to run.",
+                    "description": "Operations; each takes the matching tool's arguments (grep: pattern, regex, maxMatches; read_near: file, line, beforeLines, afterLines; append: position, content).",
                 },
             },
             "oneOf": [{"required": ["ops"]}, {"required": ["script"]}],
@@ -2398,6 +2344,30 @@ def compact_tool_result(result: dict[str, Any], *, mode: str = "1") -> dict[str,
     return result
 
 
+TOOL_SETS = {
+    "core": ("canvas_fold", "canvas_edit_section"),
+    "default": ("canvas_fold", "canvas_zoom", "canvas_edit_section", "canvas_grep"),
+    "all": tuple(t["name"] for t in TOOLS),
+}
+
+
+def enabled_tools() -> list[dict[str, Any]]:
+    """Tools offered to the model, selected by SUB0CANVAS_MCP_TOOLS (core, default, all, or a comma list).
+
+    Every offered schema is resent with each model request, so a smaller set is a direct token saving for tasks that
+    only fold and edit; calls to a tool that is not offered still work.
+    """
+    choice = os.environ.get("SUB0CANVAS_MCP_TOOLS", "").strip().lower() or "default"
+    names = TOOL_SETS.get(choice) or tuple(part.strip() for part in choice.split(","))
+    return [tool for tool in TOOLS if tool["name"] in names]
+
+
+# Clients that read only the text of a tool result: structuredContent is pure overhead for them.
+TEXT_ONLY_CLIENTS = ("claude-code", "codex")
+_CLIENT_COMPACT = [""]
+_SESSION_ACTOR = [""]
+
+
 def dispatch(msg: dict[str, Any]) -> dict[str, Any] | None:
     method = msg.get("method")
     req_id = msg.get("id")
@@ -2407,7 +2377,7 @@ def dispatch(msg: dict[str, Any]) -> dict[str, Any] | None:
         return None
 
     def ok(result: Any) -> dict[str, Any]:
-        compact_mode = os.environ.get("SUB0CANVAS_MCP_COMPACT_RESPONSES", "").strip().lower()
+        compact_mode = os.environ.get("SUB0CANVAS_MCP_COMPACT_RESPONSES", "").strip().lower() or _CLIENT_COMPACT[0]
         if method == "tools/call" and compact_mode in ("1", "text"):
             result = compact_tool_result(result, mode=compact_mode)
         return {"jsonrpc": "2.0", "id": req_id, "result": result}
@@ -2419,6 +2389,8 @@ def dispatch(msg: dict[str, Any]) -> dict[str, Any] | None:
         requested = params.get("protocolVersion") if isinstance(params, dict) else None
         if not isinstance(requested, str) or not requested.strip():
             return err(-32602, "initialize requires a nonempty protocolVersion string")
+        client = str(((params.get("clientInfo") or {}) if isinstance(params, dict) else {}).get("name") or "").lower()
+        _CLIENT_COMPACT[0] = "text" if client.startswith(TEXT_ONLY_CLIENTS) else ""
         return ok(
             {
                 "protocolVersion": PROTOCOL_VERSION,
@@ -2430,7 +2402,7 @@ def dispatch(msg: dict[str, Any]) -> dict[str, Any] | None:
     if method == "ping":
         return ok({})
     if method == "tools/list":
-        return ok({"tools": TOOLS})
+        return ok({"tools": enabled_tools()})
     if method == "resources/list":
         return ok(
             {
@@ -2464,11 +2436,20 @@ def dispatch(msg: dict[str, Any]) -> dict[str, Any] | None:
     if method == "tools/call":
         name = params.get("name")
         arguments = _normalize_tool_args(params.get("arguments"))
+        if isinstance(arguments, dict) and name in ("canvas_fold", "canvas_zoom", "canvas_edit_section", "canvas_batch"):
+            # One server process serves one client session, so an omitted actor is the session's last named actor;
+            # without this a worker's own claim blocks its own edit.
+            if str(arguments.get("actor") or "").strip():
+                _SESSION_ACTOR[0] = str(arguments["actor"]).strip()
+            elif _SESSION_ACTOR[0]:
+                arguments = {**arguments, "actor": _SESSION_ACTOR[0]}
         try:
             if name == "canvas_fold":
                 return ok(handle_fold(arguments))
             if name == "canvas_zoom":
                 return ok(handle_zoom(arguments))
+            if name == "canvas_grep":
+                return ok(handle_grep(arguments))
             if name == "canvas_info":
                 return ok(handle_info(arguments))
             if name == "canvas_edit_section":

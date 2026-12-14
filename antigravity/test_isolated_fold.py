@@ -48,10 +48,16 @@ class TestIsolatedFold(unittest.TestCase):
         (self.root / "other.py").write_text("def chosen():\n    return 2\n", encoding="utf-8")
         for overrides in ({"open": ["other.py#chosen"]}, {"open": ["chosen"], "files": ["code.py", "other.py"]},
                           {"open": ["missing"]}, {"open": ["code.py#"]}, {"open": []}, {"dir": "."},
-                          {"reveal": "1-2"}, {"level": "full"}, {"isolated": "true"}):
+                          {"reveal": "1-2"}, {"isolated": "true"}):
             with self.subTest(overrides=overrides):
                 response = self.call("canvas_fold", **{"files": ["code.py"], "open": ["chosen"], "isolated": True, **overrides})
                 self.assertTrue(response.get("isError"), response)
+
+    def test_another_level_is_served_as_context_instead_of_failing(self):
+        (self.root / "code.py").write_text("def chosen():\n    return 1\n", encoding="utf-8")
+        response = self.call("canvas_fold", files=["code.py"], open=["chosen"], isolated=True, level="full")
+        self.assertFalse(response.get("isError"), response)
+        self.assertEqual(response["structuredContent"]["level"], "context")
 
     def test_ambiguous_and_shared_line_targets_are_rejected(self):
         (self.root / "notes.md").write_text("# Parent A\n## Duplicate\nleft\n# Parent B\n## Duplicate\nright\n", encoding="utf-8")
