@@ -129,6 +129,13 @@ class TestSectionSpans(unittest.TestCase):
         self.assertIn("return x + 1;", text)
         self.assertIn("}\n}\n// after\n", text)
 
+    def test_cpp_prototype_on_its_own_line_is_editable(self):
+        path = self.root / "code.h"
+        path.write_bytes(b"// before\n\nint f(int x);\nint g();\n")
+        result = self.edit(path.name, "f", "int f(long x);")
+        self.assertFalse(result.get("isError"), result)
+        self.assertEqual(path.read_bytes(), b"// before\n\nint f(long x);\nint g();\n")
+
     def test_ineligible_targets_preserve_source(self):
         cases = [
             ("notes.md", "Repeated", "# A\n## Repeated\nfirst\n# B\n## Repeated\nsecond\n", "Ambiguous"),
@@ -136,7 +143,6 @@ class TestSectionSpans(unittest.TestCase):
             ("code.cpp", "f", "int f() {return 1;} int g() {return 2;}\n", "complete source lines"),
             ("code.cpp", "f", "int a; int f() {return 2;}\n", "complete source lines"),
             ("code.cpp", "f", "int f() {return 1;} // keep this note\n", "complete source lines"),
-            ("code.cpp", "f", "int f();\n", "complete source lines"),
             ("code.js", "f", "function f() {return 1;} const a = 2;\n", "complete source lines"),
             ("code.py", "f", "def f(): pass\ndef f(): pass\n", "Ambiguous"),
             ("code.py", "f", "def f(): return 'é'  # retained comment\n", "complete source lines"),

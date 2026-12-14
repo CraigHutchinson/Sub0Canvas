@@ -412,7 +412,7 @@ void projectC(TSParser* parser, const Tree& parsed, std::string_view original, O
             // Damage or blanking elsewhere in a file (a macro-heavy header, a stray directive) says nothing about this function's own lines.
             const auto from = ts_node_start_byte(header), to = ts_node_end_byte(header);
             const bool untouched = !ts_node_has_error(header) && (blanked.empty() || blanked.compare(from, to - from, original, from, to - from) == 0);
-            if (function && untouched) {
+            if (untouched) {
                 const auto begin = ts_node_start_point(header), end = ts_node_end_point(header);
                 // Check the original bytes at both ends. A second same-line declaration need not have its own outline node.
                 result.wholeLines = result.first <= lineOf(begin) && result.last == lineOf(end) &&   // leading doc comments are whole lines of the span
