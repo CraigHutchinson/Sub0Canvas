@@ -90,6 +90,52 @@ class TestMcpNegotiation(unittest.TestCase):
         self.assertEqual(reply["result"]["protocolVersion"], "2024-11-05")
 
 
+class TestPromptCensus(unittest.TestCase):
+    """Served MCP wording is byte-pinned by testdata/prompt-census.json.
+
+    Wording lives in prompts/ (per-tool files plus common/ partials); any
+    wording change must update the census in the same change, so the diff
+    shows exactly what a model will read differently.
+    """
+
+    def test_served_wording_matches_census(self) -> None:
+        census = json.loads((PLUGIN_DIR / "testdata" / "prompt-census.json").read_text(encoding="utf-8"))
+        client = McpClient()
+        self.addCleanup(client.close)
+        init = client.call("initialize", {"protocolVersion": "2024-11-05"})
+        self.assertEqual(init["result"]["instructions"], census["instructions"])
+        # tools/list may offer a subset (SUB0CANVAS_MCP_TOOLS); every offered
+        # tool's wording must match the census exactly.
+        for tool in client.call("tools/list")["result"]["tools"]:
+            expected = census["tools"][tool["name"]]
+            self.assertEqual(tool["description"], expected["description"], tool["name"])
+            for param, description in expected["params"].items():
+                served = tool["inputSchema"]["properties"][param].get("description")
+                self.assertEqual(served, description, f"{tool['name']}.{param}")
+
+    def test_every_tool_is_named_in_skill_and_readme(self) -> None:
+        census = json.loads((PLUGIN_DIR / "testdata" / "prompt-census.json").read_text(encoding="utf-8"))
+        skill = (PLUGIN_DIR / "skills" / "sub0canvas-folding" / "SKILL.md").read_text(encoding="utf-8")
+        readme = (PLUGIN_DIR / "README.md").read_text(encoding="utf-8")
+        for name in census["tools"]:
+            self.assertIn(name, skill)
+            self.assertIn(name, readme)
+
+    def test_missing_prompt_file_fails_loudly(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="s0c-prompts-test-") as tmp:
+            plugin = Path(tmp) / "plugin"
+            shutil.copytree(PLUGIN_DIR / "bin", plugin / "bin")
+            shutil.copytree(PLUGIN_DIR / "prompts", plugin / "prompts")
+            (plugin / "prompts" / "tools" / "canvas_fold.md").unlink()
+            result = subprocess.run(
+                [sys.executable, str(plugin / "bin" / "sub0canvas_mcp.py")],
+                input="", text=True, capture_output=True, timeout=30,
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("missing MCP prompt file", result.stderr)
+            self.assertIn("canvas_fold.md", result.stderr)
+
+
 class TestSub0CanvasMcp(unittest.TestCase):
     def test_compact_fold_keeps_text_and_metadata(self) -> None:
         compact = McpClient(compact=True)

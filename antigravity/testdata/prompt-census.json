@@ -1,0 +1,69 @@
+{
+  "instructions": "Folded file access. To change symbol or heading X: canvas_fold({files:[spec,code],open:['*#X'],isolated:true}) reads the spec section and the code in one call, then canvas_edit_section({file,target:'X',content}) replaces it and returns a receipt; no re-read needed. canvas_grep finds symbols across files. Pass workspaceRoot (absolute) unless the server has one, and actor (your id).",
+  "tools": {
+    "canvas_fold": {
+      "description": "Always pass open: files=[spec,code], open=['*#Name'], isolated=true returns the Name section of every file in one call (an outline-only call, without open, costs an extra request).",
+      "params": {
+        "workspaceRoot": "Absolute workspace directory.",
+        "files": "Paths under the workspace (or use dir).",
+        "dir": "Directory under the workspace (instead of files).",
+        "level": "Detail level: line (1 line/file), names (top-level), context (signatures & headings, recommended), declarations, full.",
+        "budget": "Output bytes.",
+        "reveal": "Line range in the first file, e.g. '12-40'.",
+        "open": "Sections to expand: 'file#Name', or '*#Name' in every file that has it.",
+        "isolated": "Show only the open sections (needs files and open).",
+        "actor": "Your id; claims the open sections."
+      }
+    },
+    "canvas_zoom": {
+      "description": "Expand one symbol, heading or line range, keeping the rest folded.",
+      "params": {
+        "workspaceRoot": "Absolute workspace directory.",
+        "file": "Path under the workspace.",
+        "target": "Symbol, Class.method or heading in file.",
+        "reveal": "Line range, e.g. '25-60'.",
+        "actor": "Your id."
+      }
+    },
+    "canvas_grep": {
+      "description": "Find lines in workspace files; each hit names its enclosing symbol. A pattern with | or other regex syntax is retried as a regex.",
+      "params": {
+        "workspaceRoot": "Absolute workspace directory.",
+        "pattern": "Text to find.",
+        "regex": "Treat pattern as a regex.",
+        "files": "Limit to these paths.",
+        "dir": "Limit to this directory."
+      }
+    },
+    "canvas_info": {
+      "description": "Check the Sub0Canvas CLI is ready.",
+      "params": {
+        "workspaceRoot": "Absolute workspace directory."
+      }
+    },
+    "canvas_edit_section": {
+      "description": "Replace one symbol or section atomically (syntax-checked, claim-checked); returns a receipt.",
+      "params": {
+        "workspaceRoot": "Absolute workspace directory.",
+        "file": "Path under the workspace.",
+        "target": "Function, Class.method or heading to replace.",
+        "content": "Complete replacement, including the signature.",
+        "lines": "Instead of content: the lines.",
+        "actor": "Your id.",
+        "keepClaim": "Keep your claim after the edit.",
+        "returnFold": "Also return a re-fold.",
+        "edits": "Several edits atomically: {file, target, content|lines}."
+      }
+    },
+    "canvas_batch": {
+      "description": "Run fold, zoom, grep, ls, read_near, edit, append in order on staged content; validated before publishing. Changes at most one file, then folds only named files.",
+      "params": {
+        "workspaceRoot": "Absolute workspace directory.",
+        "actor": "Your id.",
+        "returnFold": "Also fold the final content.",
+        "script": "A bounded Python-subset script over the same operations.",
+        "ops": "Operations; each takes the matching tool's arguments (grep: pattern, regex, maxMatches; read_near: file, line, beforeLines, afterLines; append: position, content)."
+      }
+    }
+  }
+}
