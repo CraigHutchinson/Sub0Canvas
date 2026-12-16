@@ -446,8 +446,22 @@ CanvasReply parseCanvasReply(const std::string& original, const FoldEchoes& echo
     for (const auto& frame : *frames) {
         const std::string head(frame.head);
         if (frame.kind == detail::ReplyKind::read) continue;
-        const bool whole = frame.kind == detail::ReplyKind::file;
+        bool whole = frame.kind == detail::ReplyKind::file;
         const std::string pathKey = whole ? head : head.substr(0, head.find_first_of(" \t"));
+        if (frame.wrapped) {   // an EDIT holding a FILE block of the same path: read only where it means the same either way, the whole file
+            std::istringstream address(head);
+            std::string path, kind, spec, extra;
+            address >> path >> kind >> spec;
+            int from = 0, to = 0;
+            const auto before = base.find(path);
+            whole = kind.empty() || ((kind == "LINES" || kind == "LINE") && detail::parseEditAddress(kind, spec, from, to) && !(address >> extra) &&
+                                     from == 1 && before != base.end() && to >= lineCount(before->second));
+            if (!whole) {
+                out.error = "the EDIT of '" + path + "' holds a FILE block but does not replace the whole file: put only the new lines between EDIT and END EDIT, "
+                            "or write the FILE block on its own";
+                return out;
+            }
+        }
         auto scoped = window ? window->forPath(pathKey) : FoldEchoes{};
         if (window) scoped.insert(echoes.begin(), echoes.end());
         const auto& issued = window ? scoped : echoes;
@@ -455,17 +469,17 @@ CanvasReply parseCanvasReply(const std::string& original, const FoldEchoes& echo
             const auto found = base.find(path);
             return found == base.end() ? std::string_view{} : found->second;
         };
-        if (frame.kind == detail::ReplyKind::file) {
+        if (whole) {
             if (!frame.literal && !issued.empty()) {
-                const auto filtered = detail::filterReplyRows(frame.body, issued, lookup(head));
+                const auto filtered = detail::filterReplyRows(frame.body, issued, lookup(pathKey));
                 if (filtered.removed != 0) {
                     out.foldEchoesRemoved += filtered.removed;
                     out.error = "a plain FILE contains copied view rows; use a source-only body or FILE BYTES";
                     return out;
                 }
             }
-            if (!out.wholeFiles.try_emplace(head, frame.body).second) {
-                out.error = "more than one FILE block names '" + head + "'";
+            if (!out.wholeFiles.try_emplace(pathKey, frame.body).second) {
+                out.error = "more than one FILE block names '" + pathKey + "'";
                 return out;
             }
             continue;

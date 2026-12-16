@@ -1,0 +1,9 @@
+# name: error-prose-after-a-file
+# expect-error: may be followed only by further FILE blocks
+--- base a.md
+one
+--- reply
+=== FILE: a.md ===
+The closing line of a file block is
+=== END FILE ===
+and it may not be followed by prose like this.

@@ -1,0 +1,11 @@
+# name: error-edit-wrapping-another-file
+# expect-error: a protocol marker occurs before the matching end
+# allowed: a.js b.js
+--- base a.js
+one
+--- reply
+=== EDIT: a.js LINES 1 ===
+=== FILE: b.js ===
+two
+=== END FILE ===
+=== END EDIT ===

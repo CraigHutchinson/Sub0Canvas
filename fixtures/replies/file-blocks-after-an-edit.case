@@ -1,0 +1,37 @@
+# name: file-blocks-after-an-edit
+# classic: no
+# allowed: plan.json src/add.js src/sub.js
+--- base plan.json
+{
+  "reasons": [
+    "one module"
+  ],
+  "items": []
+}
+--- reply
+Looking at the problem: only two items can start at once. The fix is to split the module.
+
+=== EDIT: plan.json LINES 2-4 ===
+  "reasons": [
+    "one module per operation"
+  ],
+=== END EDIT ===
+
+=== FILE: src/add.js ===
+export function add(a, b) { return 0; }
+=== END FILE ===
+
+=== FILE: src/sub.js ===
+export function sub(a, b) { return 0; }
+=== END FILE ===
+--- want plan.json
+{
+  "reasons": [
+    "one module per operation"
+  ],
+  "items": []
+}
+--- want src/add.js
+export function add(a, b) { return 0; }
+--- want src/sub.js
+export function sub(a, b) { return 0; }

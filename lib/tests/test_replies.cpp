@@ -97,7 +97,7 @@ std::string runReplyCase(const ReplyCase& c)
     for (std::size_t i = 0; i < c.replies.size(); ++i) text = i == 0 ? c.replies[i] : joinContinuation(text, c.replies[i]);
     Canvas canvas;
     for (const auto& [p, t] : c.base) canvas.addFile(p, t);
-    const CanvasReply parsed = parseCanvasReply(text);
+    const CanvasReply parsed = parseCanvasReply(text, {}, c.base);   // as applyReplyText does: a reply is read against the files it is about
     if (c.expectReads >= 0) {
         if (parsed.hasEdits()) return "expected only read requests, but the reply holds an edit";
         if (static_cast<int>(parsed.reads.size()) != c.expectReads) return "expected " + std::to_string(c.expectReads) + " read request(s), found " + std::to_string(parsed.reads.size());

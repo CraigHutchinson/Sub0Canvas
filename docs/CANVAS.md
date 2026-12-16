@@ -54,10 +54,13 @@ The forms are the ones models already write, read as transactions, plus one:
 === READ: ISSUE n ===                           -> an issue in full (doc_layers.hpp, parseIssueReads)
 ```
 
-Write reply controls on their own lines. End each FILE or EDIT with its matching end marker.
-A plain FILE is the last block and cannot contain control or SEARCH marker lines. For a literal
-file or a file followed by another block, use FILE BYTES. Its byte count excludes the header,
-any separator newline needed before the closing marker, and the closing marker itself.
+Write reply controls on their own lines. End each FILE or EDIT with its matching end marker; blocks stand side by side, never one inside another.
+A plain FILE cannot contain control or SEARCH marker lines, and after its END FILE only blank lines and further FILE blocks may follow: EDIT blocks
+come first. For a literal file that holds such lines, or a file followed by another kind of block, use FILE BYTES or FILE UNTIL. The byte count excludes the header, any separator newline needed before the closing marker, and the
+closing marker itself.
+
+One wrapping slip is read: an EDIT whose body is nothing but a FILE block of the same path, when the EDIT names no lines or all of them, writes that file
+whole. Over part of a file it is refused, because the block could be the new lines or the whole file.
 
 Operations on one path form one transaction. A number column copied from the view (`  12| code`) is stripped only when **every** line of the block
 has it (code that starts with `1| x` survives), and a markdown fence is removed. A block that cannot be read is named in `error`, and then nothing in
