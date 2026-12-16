@@ -16,6 +16,7 @@ struct ReplyFrame
     ReplyKind kind;
     std::string_view head, body;
     bool literal = false;
+    bool wrapped = false;   ///< an EDIT whose whole body is a FILE block of its own path; `body` is what that block holds
 };
 
 inline std::string_view trimReplyField(std::string_view field)
@@ -58,6 +59,48 @@ inline std::size_t findReplyMarker(std::string_view text, std::string_view marke
         if (trimmed == marker) return first + static_cast<std::size_t>(trimmed.data() - line.data());
     }
     return text.npos;
+}
+
+/// Whether only blank lines stand between `cursor` and the next FILE header or the end of the reply.
+inline bool onlyFilesFollow(std::string_view text, std::size_t cursor)
+{
+    while (cursor < text.size()) {
+        const auto line = takeReplyLine(text, cursor);
+        if (!trimReplyField(line).empty()) return replyKind(line) == ReplyKind::file;
+    }
+    return true;
+}
+
+/// A model sometimes writes an EDIT's new text as a FILE block: `=== FILE: <the EDIT's path> ===`, the text, `=== END FILE ===`, `=== END EDIT ===`.
+/// `header` is the line after the EDIT header's and `cursor` follows it. Only that exact shape, with nothing else in the body, is read; then `body` holds the
+/// inner text and `cursor` follows END EDIT.
+inline bool takeWrappedFile(std::string_view text, std::string_view header, std::string_view editHead, std::size_t& cursor, std::string_view& body)
+{
+    if (replyKind(header) != ReplyKind::file) return false;
+    auto path = trimReplyField(header.substr(9));
+    if (!path.ends_with("===")) return false;
+    path = trimReplyField(path.substr(0, path.size() - 3));
+    if (path != editHead.substr(0, editHead.find_first_of(" \t"))) return false;
+    auto at = cursor;
+    while (at < text.size()) {
+        const auto start = at;
+        const auto line = takeReplyLine(text, at);
+        if (line == "=== END FILE ===") {
+            auto next = at;
+            while (next < text.size()) {
+                const auto after = takeReplyLine(text, next);
+                if (trimReplyField(after).empty()) continue;
+                if (after != "=== END EDIT ===") return false;
+                body = text.substr(cursor, start - cursor);
+                cursor = next;
+                return true;
+            }
+            return false;
+        }
+        const auto trimmed = trimReplyField(line);
+        if (replyKind(line) || line.starts_with("=== END ") || trimmed == "<<<<<<< SEARCH" || trimmed == ">>>>>>> REPLACE") return false;
+    }
+    return false;
 }
 
 /// Validate every block before any write and retain borrowed byte spans for its payload.
@@ -134,8 +177,9 @@ inline std::expected<std::vector<ReplyFrame>, std::string> frameReply(std::strin
             const auto start = cursor;
             const auto line = takeReplyLine(text, cursor);
             if (line == endMarker) {
-                if (file && text.find_first_not_of(" \t\r\n", cursor) != text.npos)
-                    return std::unexpected("an unframed FILE for '" + std::string(head) + "' must be the last block; use FILE BYTES for literal controls");
+                if (file && !onlyFilesFollow(text, cursor))
+                    return std::unexpected("an unframed FILE for '" + std::string(head) + "' may be followed only by further FILE blocks: put every EDIT "
+                                           "before the first FILE; use FILE BYTES for literal controls");
                 frames.push_back({*kind, head, text.substr(bodyStart, start - bodyStart)});
                 closed = true;
                 break;
@@ -144,8 +188,17 @@ inline std::expected<std::vector<ReplyFrame>, std::string> frameReply(std::strin
                 bodyStart = cursor;   // A repeated EDIT header with no body introduces the same block.
                 continue;
             }
+            if (!file && text.substr(bodyStart, start - bodyStart).find_first_not_of(" \t\r\n") == text.npos) {
+                std::string_view inner;
+                if (takeWrappedFile(text, line, head, cursor, inner)) {
+                    frames.push_back({*kind, head, inner, false, true});
+                    closed = true;
+                    break;
+                }
+            }
             if (replyKind(line) || line.starts_with("=== END "))
-                return std::unexpected("a protocol marker occurs before the matching end of '" + std::string(head) + "'");
+                return std::unexpected("a protocol marker occurs before the matching end of '" + std::string(head) +
+                                       "': end each block before the next one starts, never one inside another");
             const auto trimmed = trimReplyField(line);
             if (file && (trimmed == "<<<<<<< SEARCH" || trimmed == ">>>>>>> REPLACE"))
                 return std::unexpected("a plain FILE contains SEARCH framing in '" + std::string(head) + "'; use EDIT or FILE BYTES");

@@ -180,6 +180,7 @@ std::expected<std::map<std::string, std::string>, std::string> applyEditsFrom(co
     std::set<std::string> searched;
     for (const auto& frame : *frames) {
         if (frame.kind != detail::ReplyKind::edit) continue;
+        if (frame.wrapped) return std::unexpected(std::string{"a FILE cannot be applied as a SEARCH or line edit"});
         std::string path(frame.head);
 
         CanvasOp le;

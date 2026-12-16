@@ -1,0 +1,12 @@
+# name: error-edit-wrapping-a-file-over-part
+# expect-error: does not replace the whole file
+--- base a.js
+one
+two
+three
+--- reply
+=== EDIT: a.js LINES 2 ===
+=== FILE: a.js ===
+TWO
+=== END FILE ===
+=== END EDIT ===
