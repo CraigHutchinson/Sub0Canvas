@@ -5,6 +5,7 @@
 #include "sub0platform/testing/check.hpp"
 #include "sub0canvas/canvas.hpp"
 #include "sub0canvas/edits.hpp"
+#include "sub0canvas/reply_forms.hpp"
 #include "sub0canvas/turn_control.hpp"
 #include "test_support.hpp"
 
@@ -138,9 +139,39 @@ std::string runReplyCase(const ReplyCase& c)
 
 }  // namespace
 
+/// Every form a model is taught (reply_forms.hpp), with its placeholders filled in, is read by the parser and changes the file as the form says.
+static void taughtForms()
+{
+    const auto filled = [](std::string_view form, std::initializer_list<std::pair<std::string_view, std::string_view>> values) {
+        std::string out{form};
+        for (const auto& [name, value] : values) {
+            const auto at = out.find(name);
+            CHECK(at != std::string::npos);
+            if (at != std::string::npos) out.replace(at, name.size(), value);
+        }
+        return out;
+    };
+    const std::map<std::string, std::string> files{{"a.cpp", "int f() {\n    return 1;\n}\n"}};
+    const std::set<std::string> allowed{"a.cpp"};
+
+    const auto replaced = applyEdits(filled(reply_forms::kSearchReplace, {{"<path>", "a.cpp"}, {"<a few lines copied exactly from the file, without the line numbers>", "    return 1;"}, {"<what replaces them>", "    return 2;"}}), files, allowed);
+    CHECK(replaced.has_value() && replaced->at("a.cpp") == "int f() {\n    return 2;\n}\n");
+
+    const CanvasReply symbol = parseCanvasReply(filled(reply_forms::kSymbol, {{"<path>", "a.cpp"}, {"<function name>", "f"}, {"<the whole function, from its signature to its last line>", "int f() {\n    return 3;\n}"}}));
+    CHECK(symbol.error.empty() && symbol.transactions.size() == 1);
+
+    const CanvasReply whole = parseCanvasReply(filled(reply_forms::kFile, {{"<path>", "a.cpp"}, {"<file content>", "int g();"}}));
+    CHECK(whole.error.empty() && whole.wholeFiles.contains("a.cpp") && whole.wholeFiles.at("a.cpp") == "int g();\n");
+
+    std::string until = filled(reply_forms::kFileUntil, {{"<path>", "a.cpp"}, {"<file content>", "=== END FILE ==="}});
+    const CanvasReply literal = parseCanvasReply(until);
+    CHECK(literal.error.empty() && literal.wholeFiles.contains("a.cpp") && literal.wholeFiles.at("a.cpp") == "=== END FILE ===\n");
+}
+
 int main(int argc, char** argv)
 {
     if (argc < 2) { std::fprintf(stderr, "usage: test_replies <fixtures/replies>\n"); return 2; }
+    taughtForms();
     {   // E5: a whole-file reply is pinned and line terminators are payload bytes.
         Canvas canvas;
         canvas.addFile("a.cpp", "original\n");
