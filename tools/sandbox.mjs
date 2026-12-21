@@ -12,10 +12,17 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const tree = path.join(root, 'fixtures', 'sandbox', 'tree');
 export const expected = path.join(root, 'fixtures', 'sandbox', 'expected');
 
+// An empty file, not os.devNull: git on Windows cannot open `\\\\.\\nul` as a configuration file.
+function emptyConfig() {
+    const file = path.join(os.tmpdir(), 's0c-empty-gitconfig');
+    fs.writeFileSync(file, '');
+    return file;
+}
+
 /** What git is run with in a sandbox: no configuration of the machine's, and a fixed author and date, so commit ids repeat. */
 export const gitEnv = {
     ...process.env,
-    GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: os.devNull,
+    GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: emptyConfig(),
     GIT_AUTHOR_NAME: 'sandbox', GIT_AUTHOR_EMAIL: 'sandbox@example.invalid', GIT_AUTHOR_DATE: '2001-02-03T04:05:06Z',
     GIT_COMMITTER_NAME: 'sandbox', GIT_COMMITTER_EMAIL: 'sandbox@example.invalid', GIT_COMMITTER_DATE: '2001-02-03T04:05:06Z',
 };
@@ -46,6 +53,7 @@ export function makeSandbox(dir) {
     plainSandbox(dir);
     git('init', '-q', '-b', 'main', '--object-format=sha1');
     git('config', 'core.autocrlf', 'false');
+    git('config', 'core.filemode', 'false');   // the commit ids in the expected text must not depend on the checkout's file system marking files executable
     commit('the frozen tree');
 
     edit(dir, 'src/util.js', 'export function total', 'export function largest(values) {\n    return Math.max(...values);\n}\n\nexport function total');

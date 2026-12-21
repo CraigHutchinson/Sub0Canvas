@@ -9,6 +9,7 @@ meets first are in [README.md](../README.md), "The C++ library".
 | header | what it is |
 |---|---|
 | `blocks.hpp` | block discovery behind one seam: every language's provider turns a text into the same `Outline`; `Languages` chooses the provider |
+| `reply_forms.hpp` | the reply forms a model is taught (SEARCH/REPLACE, SYMBOL, FILE, FILE UNTIL), for consumers' prompts; each is tested against the parser |
 | `outline.hpp` | folded views of source files (`foldView`, levels and overlays; the older `foldRegions`, `foldedView`, `sectionView`), READ requests and answers |
 | `fold_budget.hpp` | fitting a fold to a byte budget: demand, reduction, policy and the audit of what was reduced |
 | `markers.hpp` | region markers in a file's own comments (`#region` and its forms), laid over its outline |
