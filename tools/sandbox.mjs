@@ -46,6 +46,7 @@ export function makeSandbox(dir) {
     plainSandbox(dir);
     git('init', '-q', '-b', 'main', '--object-format=sha1');
     git('config', 'core.autocrlf', 'false');
+    git('config', 'core.filemode', 'false');   // the commit ids in the expected text must not depend on the checkout's file system marking files executable
     commit('the frozen tree');
 
     edit(dir, 'src/util.js', 'export function total', 'export function largest(values) {\n    return Math.max(...values);\n}\n\nexport function total');
