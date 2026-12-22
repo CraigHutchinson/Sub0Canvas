@@ -110,6 +110,17 @@ exact lookup path and defer it until similarity results show where it would help
 * **Structural edit bounds in the project view.** F8 must exclude derived folder, file, and run rows from edit ranges. F6 owns the provisional
   virtual-region rule ([FOLDING.md](FOLDING.md) 15, R-FOLD-29 and 30).
 
+* **A budget band and vendor token counts** (owner, 2026-12-22; a consumer is Sub0Squad's [move to canvas views](https://github.com/CraigHutchinson/Sub0Squad/blob/main/docs/sessions/canvas-view-adoption.md)).
+  * **Start from focus.** Everything is one line (or a short context) except the areas of interest. From there the view grows to a useful first size: a budget
+    with a **minimum and a maximum**, not only a cap. Below the minimum, related context unfolds (nearest and most relevant first); nothing passes the maximum.
+    So small work gets what it needs at once and pays no turns to unfold, and large work starts focused and unfolds what it was not given.
+    Today the ranked pass ([FOLDING.md](FOLDING.md) 4.5) only folds down to a cap; its "pinned floors" follow-up is related but keeps chosen content, it does
+    not fill up to a floor. What fills the band, and in what order, should be able to grow smarter without changing callers.
+  * **Count in the model's tokens.** Budgets are bytes, or characters through a cost function; consumers estimate tokens as characters over three. Allow a
+    vendor's tokenizer (or its counting service) behind the cost seam, so a budget and its tolerance are exact for the model that reads the view. To establish
+    first: which vendors publish a usable tokenizer, its licence and cost to run in-process, and whether an estimate with a measured margin is enough elsewhere.
+    The library itself stays free of any one tokenizer.
+
 **Direction (owner, 2026-12-02):** one view for one file or many, and a clean ship: a slice that brings a better mechanism removes what it replaces
 ([FOLDING.md](FOLDING.md) section 11).
 
