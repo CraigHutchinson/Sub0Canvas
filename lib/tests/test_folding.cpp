@@ -146,6 +146,39 @@ int main(int argc, char** argv)
         });
         CHECK(floor.outcome == FoldBudgetOutcome::minimum && floor.bytes == 4);
     }
+    {   // A floor raises whole files until the view carries that much: a small project comes back whole, a budget is never passed, and the same inputs
+        // give the same bytes.
+        const std::string one = "def first():\n    a = 1\n    return a\n\ndef second():\n    b = 2\n    return b\n";
+        const MemorySource::Files files{{"a.py", one}, {"b.py", one}};
+        const MemorySource source(files);
+        const std::vector<FileRef> refs{{"worktree", "a.py"}, {"worktree", "b.py"}};
+        const auto size = [](const std::vector<FoldFileView>& views) {
+            std::size_t bytes = 0;
+            for (const auto& v : views) bytes += foldViewCost(v.view);
+            return bytes;
+        };
+        const auto text = [](const std::vector<FoldFileView>& views) {
+            std::string out;
+            for (const auto& v : views) out += renderFoldView(v.view);
+            return out;
+        };
+        FoldSpec spec{FoldLevel::line, {}};
+        const auto folded = foldView(source, refs, spec);
+        spec.floor = 100000;
+        const auto whole = foldView(source, refs, spec);
+        CHECK(size(whole) > size(folded) && text(whole).contains("return b") && text(whole) == text(foldView(source, refs, spec)));
+        spec.workspaceBudget = size(whole) - 1;   // the floor cannot be met: nothing passes the budget, and something was still raised
+        const auto held = foldView(source, refs, spec);
+        CHECK(size(held) <= *spec.workspaceBudget && size(held) > size(folded));
+        FoldSpec asked{FoldLevel::line, {{"b.py", "", FoldRequestKind::detail, FoldLevel::full}}};
+        asked.floor = size(foldView(source, refs, asked)) + 1;   // what was asked for is kept, and the rest is raised around it
+        CHECK(text(foldView(source, refs, asked)).contains("return b"));
+        const auto project = foldProject(source, "worktree", "", FoldSpec{FoldLevel::line, {}});
+        FoldSpec filled{FoldLevel::line, {}};
+        filled.floor = 100000;
+        const auto raised = foldProject(source, "worktree", "", filled);
+        CHECK(foldViewCost(raised.view) > foldViewCost(project.view) && renderFoldView(raised.view).contains("return b"));
+    }
     {   // One workspace allowance. Reclaim background and then the oldest demand before the newest.
         const auto body = [](std::string_view word) {
             std::string text;

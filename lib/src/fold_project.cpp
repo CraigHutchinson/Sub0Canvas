@@ -1,6 +1,7 @@
 // A folded project, folder or file (docs/FOLDING.md 11.2 to 11.6): the listing of a root becomes a tree, the tree is walked in the one total order, and only the
 // files shown above their name line are read, as one batch through `foldView`.
 #include "sub0canvas/outline.hpp"
+#include "fold_floor.hpp"
 
 #include <algorithm>
 #include <format>
@@ -282,7 +283,22 @@ bool wellFormed(std::string_view path)
 
 }  // namespace
 
+namespace {
+FoldProjectView foldProjectOnce(const DocumentSource& source, const std::string& revision, std::string_view rootPath, const FoldSpec& spec);
+}  // namespace
+
 FoldProjectView foldProject(const DocumentSource& source, const std::string& revision, std::string_view rootPath, const FoldSpec& spec)
+{
+    if (!spec.floor) return foldProjectOnce(source, revision, rootPath, spec);
+    const auto root = trimmed(rootPath);
+    std::vector<std::string> paths;
+    paths = source.list(revision, root.empty() ? Scope{} : Scope{root}).paths;
+    const auto cost = [&](const FoldSpec& of) { return foldViewCost(foldProjectOnce(source, revision, rootPath, of).view, of.textOptions); };
+    return foldProjectOnce(source, revision, rootPath, detail::raisedToFloor(spec, std::move(paths), cost));
+}
+
+namespace {
+FoldProjectView foldProjectOnce(const DocumentSource& source, const std::string& revision, std::string_view rootPath, const FoldSpec& spec)
 {
     FoldProjectView out;
     const auto root = trimmed(rootPath);
@@ -354,5 +370,6 @@ FoldProjectView foldProject(const DocumentSource& source, const std::string& rev
     for (std::size_t i = refs.size(); i < views.size(); ++i) append(views[i], views[i].file.path);
     return out;
 }
+}  // namespace
 
 }  // namespace sub0canvas

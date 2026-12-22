@@ -4,6 +4,7 @@
 #include "fold_labels.hpp"
 #include "sub0canvas/markers.hpp"
 
+#include "fold_floor.hpp"
 #include "fold_overlays.hpp"
 #include "fold_plan.hpp"
 #include "reply_framing.hpp"
@@ -1120,7 +1121,59 @@ std::string blockReference(std::string_view path, std::string_view target, int f
     return out + ")";
 }
 
+namespace {
+std::vector<FoldFileView> foldViewOnce(const DocumentSource& source, const std::vector<FileRef>& files, const FoldSpec& spec, FoldBudgetAudit* audit);
+}  // namespace
+
 std::vector<FoldFileView> foldView(const DocumentSource& source, const std::vector<FileRef>& files, const FoldSpec& spec, FoldBudgetAudit* audit)
+{
+    if (!spec.floor) return foldViewOnce(source, files, spec, audit);
+    std::vector<std::string> paths;
+    for (const auto& file : files) paths.push_back(file.path);
+    const auto cost = [&](const FoldSpec& of) {
+        std::size_t bytes = 0;
+        for (const auto& file : foldViewOnce(source, files, of, nullptr)) bytes += foldViewCost(file.view, of.textOptions);
+        return bytes;
+    };
+    return foldViewOnce(source, files, detail::raisedToFloor(spec, std::move(paths), cost), audit);
+}
+
+FoldSpec detail::raisedToFloor(const FoldSpec& spec, std::vector<std::string> paths, const std::function<std::size_t(const FoldSpec&)>& cost)
+{
+    FoldSpec out = spec;
+    out.floor.reset();
+    FoldSpec probe = out;
+    probe.workspaceBudget.reset();   // a raise is judged as it would render, not after the budget pass has cut it back
+    std::size_t at = cost(probe);
+    // What was asked for is raised first: its neighbourhood is what the reader is looking at.
+    std::ranges::stable_partition(paths, [&](const std::string& path) {
+        return std::ranges::any_of(spec.requests, [&](const FoldRequest& request) { return request.path == path; });
+    });
+    std::map<std::string, FoldLevel, std::less<>> raised;   // one raise per file: a later level replaces the earlier one
+    const auto with = [&](const std::map<std::string, FoldLevel, std::less<>>& levels) {
+        FoldSpec next = probe;   // in front of the reader's requests, which rank above and still win
+        std::vector<FoldRequest> fills;
+        for (const auto& [path, level] : levels) fills.push_back({path, "", FoldRequestKind::summary, level});
+        next.requests.insert(next.requests.begin(), fills.begin(), fills.end());
+        return next;
+    };
+    for (auto level = static_cast<int>(spec.level) + 1; level <= static_cast<int>(FoldLevel::full) && at < *spec.floor; ++level)
+        for (const auto& path : paths) {
+            if (at >= *spec.floor) break;
+            auto trial = raised;
+            trial[path] = static_cast<FoldLevel>(level);
+            const std::size_t bytes = cost(with(trial));
+            // More detail by definition, whatever its size: a fold's marker can be longer than the little it hides. Only the maximum refuses it.
+            if (spec.workspaceBudget && bytes > *spec.workspaceBudget) continue;
+            raised = std::move(trial);
+            at = bytes;
+        }
+    out.requests = with(raised).requests;
+    return out;
+}
+
+namespace {
+std::vector<FoldFileView> foldViewOnce(const DocumentSource& source, const std::vector<FileRef>& files, const FoldSpec& spec, FoldBudgetAudit* audit)
 {
     const auto texts = source.read(files);
     std::map<std::string_view, std::vector<detail::OrderedFoldRequest>, std::less<>> requestsByPath;
@@ -1167,6 +1220,7 @@ std::vector<FoldFileView> foldView(const DocumentSource& source, const std::vect
     if (!spec.overlays.empty()) detail::placeFoldOverlays(views, spec);
     return views;
 }
+}  // namespace
 
 std::size_t detail::foldRowCost(const FoldView& view, const FoldRow& row, FoldTextOptions options)
 {

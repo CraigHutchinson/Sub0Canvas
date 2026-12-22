@@ -45,6 +45,8 @@ without overwriting each other, and attach what they know to the code it is abou
 | One folding model over files, regions, classes and functions, with five levels and requests for more | built (library and `sub0canvas fold`); some older string views remain |
 | Records shown inline below their lines, and counted on fold lines | partly: placement built; policy and consumer use not |
 | Skeletons expanded into files; READ requests by lines or symbol | built |
+| A project, folder or file folded to a shared byte budget, with a record of what was folded | built (`foldProject`, `workspaceBudget`) |
+| A budget band: a view under its floor raises whole files, those asked for first, never past the budget | built (`FoldSpec::floor`); ranking by distance from focus and header rows in the cost are planned |
 
 ### Knowing and sharing
 
@@ -77,7 +79,7 @@ Roughly in order; the order that counts is [BACKLOG.md](BACKLOG.md).
 |---|---|---|
 | **More languages:** tree-sitter grammars as a use appears (PHP, Ruby, Lua, SQL, Dockerfile, diff) | one general, dependable way to find blocks | [plan](clean/block-discovery/plan.md) P6 |
 | **Declared and used names:** what a block declares, and where a call of a name occurs (not which definition) | summaries, API audits, integration checks | [spec](clean/block-discovery/spec.md) section 8 |
-| **Folding finished:** a budget picker, fold policy and annotations | a view that always fits, chosen the same way every time | [FOLDING.md](FOLDING.md) 9 |
+| **Folding finished:** ranking by distance from focus, header rows and a consumer's cost in the budget, fold policy and annotations | a view that always fits, chosen the same way every time | [FOLDING.md](FOLDING.md) 9 |
 | **Volatile regions:** temporary named ranges, also inside a function | handing out areas of existing code | [FOLDING.md](FOLDING.md) 4.6, 15 |
 | **Scratch blocks:** a virtual file or region with a record of who, what and why | a place for shared or pre-integration work that an integrator can judge without reading it all | [FOLDING.md](FOLDING.md) 16 |
 | **The project as one view:** folders and files fold, runs of untouched files collapse, any of project, folder or file is the root. The root is built in `sub0canvas fold DIR`; the viewer draws it as a proof of concept | one surface for one file or a whole project: a module request with core modules at declarations and the rest at names | [FOLDING.md](FOLDING.md) 11, [BACKLOG.md](BACKLOG.md) |

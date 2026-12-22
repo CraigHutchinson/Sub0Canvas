@@ -114,8 +114,8 @@ exact lookup path and defer it until similarity results show where it would help
   * **Start from focus.** Everything is one line (or a short context) except the areas of interest. From there the view grows to a useful first size: a budget
     with a **minimum and a maximum**, not only a cap. Below the minimum, related context unfolds (nearest and most relevant first); nothing passes the maximum.
     So small work gets what it needs at once and pays no turns to unfold, and large work starts focused and unfolds what it was not given.
-    Today the ranked pass ([FOLDING.md](FOLDING.md) 4.5) only folds down to a cap; its "pinned floors" follow-up is related but keeps chosen content, it does
-    not fill up to a floor. What fills the band, and in what order, should be able to grow smarter without changing callers.
+    **Built:** the floor (`FoldSpec::floor`, [FOLDING.md](FOLDING.md) 4.5). **Left:** order by distance from focus, header and listing rows inside the
+    cost so the maximum is hard, a consumer's cost function, and pricing a raise without a full render.
   * **Count in the model's tokens.** Budgets are bytes, or characters through a cost function; consumers estimate tokens as characters over three. Allow a
     vendor's tokenizer (or its counting service) behind the cost seam, so a budget and its tolerance are exact for the model that reads the view. To establish
     first: which vendors publish a usable tokenizer, its licence and cost to run in-process, and whether an estimate with a measured margin is enough elsewhere.

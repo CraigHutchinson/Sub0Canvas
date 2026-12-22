@@ -236,6 +236,9 @@ struct FoldSpec
     FoldTextOptions textOptions{};        ///< format used to measure the content budget
     std::optional<std::size_t> workspaceBudget{}; ///< combined content bytes across this batch of pinned files
     bool includeBudgetDemands = false;     ///< retain resolved demands for later projection
+    /// The least content, in bytes, a view should carry when the project has it: the other end of `workspaceBudget`. While the view is under it, whole files
+    /// are raised a level at a time (those already asked for first), never past `workspaceBudget`, so a small project comes back whole and needs no request.
+    std::optional<std::size_t> floor{};
     FoldBudgetPolicy budgetPolicy{};
     FoldProjectPolicy project{};
 };
