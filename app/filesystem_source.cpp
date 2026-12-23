@@ -109,7 +109,8 @@ Listing FileSystemSource::list(const std::string& revision, const Scope& scope) 
         }
         if (!fs::is_directory(status)) continue;
         for (fs::recursive_directory_iterator it(*path, error), end; !error && it != end; it.increment(error)) {
-            if (fs::is_regular_file(it->symlink_status(error))) add(it->path());
+            if (it->path().filename() == ".git") it.disable_recursion_pending();   // a repository's own store is not the project's content
+            else if (fs::is_regular_file(it->symlink_status(error))) add(it->path());
         }
         if (error) return {};
     }

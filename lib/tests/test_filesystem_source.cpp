@@ -16,6 +16,8 @@ int main(int argc, char** argv)
     std::ofstream(root / "src" / "b.cpp", std::ios::binary) << "b\r\n";
     std::ofstream(root / "src" / "a.cpp", std::ios::binary) << "a\n";
 
+    fs::create_directories(root / "src" / ".git" / "objects");   // a nested repository's store is never listed
+    std::ofstream(root / "src" / ".git" / "objects" / "ab", std::ios::binary) << "blob";
     const app::FileSystemSource source(root);
     const auto listing = source.list("worktree", {});
     CHECK(listing.known && listing.paths == (std::vector<std::string>{"src/a.cpp", "src/b.cpp", "z.txt"}));
