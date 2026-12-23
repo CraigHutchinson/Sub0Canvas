@@ -282,6 +282,102 @@ bool wellFormed(std::string_view path)
     return path.find("//") == std::string_view::npos;
 }
 
+/// A root's listing as the tree it is planned from.
+struct Rooted
+{
+    Node tree;
+    std::string root;
+    std::size_t files = 0;
+    bool fileRoot = false;
+
+    Rooted(const Listing& listing, std::string rootPath) : root(std::move(rootPath))
+    {
+        for (const auto& path : listing.paths)
+            if (wellFormed(path)) {
+                insert(tree, path);
+                ++files;
+            }
+        // A listing of one path equal to the root is a file root; anything else is the folder (possibly empty) at the root.
+        fileRoot = !root.empty() && files == 1 && listing.paths.front() == root;
+    }
+
+    void plan(Planner& planner, FoldLevel level) const
+    {
+        if (fileRoot) {
+            planner.file(root, level);
+        } else {
+            const Node* top = &tree;
+            for (std::string_view rest = root; !rest.empty();) {
+                const auto slash = rest.find('/');
+                top = &top->dirs.find(rest.substr(0, slash))->second;
+                rest = slash == std::string_view::npos ? std::string_view{} : rest.substr(slash + 1);
+            }
+            planner.project(*top, tree, root, level);
+        }
+        planner.finish();
+    }
+};
+
+/// The bytes a project view has with some files raised, as `raisedToFloor` asks it: the listing is planned afresh (a raised file leaves its run), and each
+/// file's rows are measured once per level.
+class FloorCost
+{
+public:
+    FloorCost(const DocumentSource& source, const std::string& revision, const std::string& root, const FoldSpec& spec)
+        : source_(source), revision_(revision), rooted_(source.list(revision, root.empty() ? Scope{} : Scope{root}), root), probe_(spec)
+    {
+        probe_.floor.reset();
+        probe_.workspaceBudget.reset();   // a raise is judged as it would render, not after the budget pass has cut it back
+    }
+
+    std::size_t operator()(const detail::RaisedLevels& raised)
+    {
+        if (rooted_.files == 0) return 0;
+        const FoldSpec spec = detail::withRaised(probe_, raised);
+        Planner plan(spec, revision_);
+        rooted_.plan(plan, spec.level);
+        std::vector<FileRef> refs;
+        for (const auto& item : plan.shown) refs.push_back({revision_, item.path});
+        const auto texts = source_.read(refs);   // one batch for the files not seen before
+        const FoldSpec files = plan.fileSpec();
+        std::map<std::string_view, std::vector<FoldRequest>, std::less<>> requests;
+        for (const auto& request : files.requests) requests[request.path].push_back(request);
+        std::size_t bytes = 0;
+        for (const auto& unit : plan.units) {
+            bytes += unit.text.size() + 1;
+            if (!unit.shown) continue;
+            if (texts[*unit.shown].presence != Presence::present) {
+                bytes += unavailable(unit.path).size() + 1;
+                continue;
+            }
+            const auto [at, fresh] = known_.try_emplace({unit.path, plan.shown[*unit.shown].level});
+            if (fresh) {
+                FoldSpec one = files;
+                one.requests = requests[unit.path];
+                for (const auto& file : foldView(source_, {refs[*unit.shown]}, one)) at->second += foldViewCost(file.view, one.textOptions);
+            }
+            bytes += at->second;
+        }
+        // Rows for requests that name no shown file.
+        FoldSpec unviewed = files;
+        std::erase_if(unviewed.requests, [&](const FoldRequest& request) {
+            return std::ranges::any_of(plan.shown, [&](const Shown& item) { return item.path == request.path; });
+        });
+        if (!unviewed.requests.empty())
+            for (const auto& file : foldView(source_, {}, unviewed)) bytes += foldViewCost(file.view, unviewed.textOptions);
+        return bytes;
+    }
+
+    static std::string unavailable(std::string_view path) { return std::format("(source unavailable for {})", path); }
+
+private:
+    const DocumentSource& source_;
+    std::string revision_;
+    Rooted rooted_;
+    FoldSpec probe_;
+    std::map<std::pair<std::string, FoldLevel>, std::size_t> known_;
+};
+
 }  // namespace
 
 namespace {
@@ -293,14 +389,15 @@ FoldSpec withClosed(const FoldSpec& spec, const std::vector<std::string>& folder
 FoldProjectView foldProject(const DocumentSource& source, const std::string& revision, std::string_view rootPath, const FoldSpec& spec)
 {
     if (!spec.floor && !spec.workspaceBudget) return foldProjectOnce(source, revision, rootPath, spec);
+    const detail::ReadOnceSource held(source);
     const auto root = trimmed(rootPath);
-    const auto paths = source.list(revision, root.empty() ? Scope{} : Scope{root}).paths;
+    const auto paths = held.list(revision, root.empty() ? Scope{} : Scope{root}).paths;
     FoldSpec wanted = spec;
     if (spec.floor) {
-        const auto cost = [&](const FoldSpec& of) { return foldViewCost(foldProjectOnce(source, revision, rootPath, of).view, of.textOptions); };
-        wanted = detail::raisedToFloor(spec, paths, cost);
+        FloorCost floorCost(held, revision, root, spec);
+        wanted = detail::raisedToFloor(spec, paths, std::ref(floorCost));
     }
-    auto view = foldProjectOnce(source, revision, rootPath, wanted);
+    auto view = foldProjectOnce(held, revision, rootPath, wanted);
     if (!wanted.workspaceBudget || foldViewCost(view.view, wanted.textOptions) <= *wanted.workspaceBudget) return view;
 
     // Over the maximum with the files already folded: the listing folds too, the folders furthest from the focus first. Fewest closed that fits.
@@ -309,14 +406,14 @@ FoldProjectView foldProject(const DocumentSource& source, const std::string& rev
     std::size_t low = 1, high = folders.size();
     while (low <= high) {
         const std::size_t mid = low + (high - low) / 2;
-        auto trial = foldProjectOnce(source, revision, rootPath, withClosed(wanted, folders, mid));
+        auto trial = foldProjectOnce(held, revision, rootPath, withClosed(wanted, folders, mid));
         if (foldViewCost(trial.view, wanted.textOptions) <= *wanted.workspaceBudget) {
             fitted = std::move(trial);
             high = mid - 1;
         } else low = mid + 1;
     }
     // A maximum nothing can meet closes nothing: the listing stays whole and the files share the allowance, rather than lose both and still be over.
-    return fitted ? std::move(*fitted) : foldProjectOnce(source, revision, rootPath, wanted, false);
+    return fitted ? std::move(*fitted) : foldProjectOnce(held, revision, rootPath, wanted, false);
 }
 
 namespace {
@@ -367,32 +464,15 @@ FoldProjectView foldProjectOnce(const DocumentSource& source, const std::string&
         return out;
     }
 
-    Node tree;
-    for (const auto& path : listing.paths)
-        if (wellFormed(path)) {
-            insert(tree, path);
-            ++out.files;
-        }
-    // A listing of one path equal to the root is a file root; anything else is the folder (possibly empty) at the root.
-    const bool fileRoot = !root.empty() && out.files == 1 && listing.paths.front() == root;
+    const Rooted rooted(listing, root);
+    out.files = rooted.files;
     if (out.files == 0) {
         notice(std::format("({} is not in the tree at {})", root.empty() ? "the project" : root, revision));
         return out;
     }
 
     Planner plan(spec, revision);
-    if (fileRoot) plan.file(root, spec.level);
-    else {
-        const Node* top = &tree;
-        for (std::string_view rest = root; !rest.empty();) {
-            const auto slash = rest.find('/');
-            top = &top->dirs.find(rest.substr(0, slash))->second;
-            rest = slash == std::string_view::npos ? std::string_view{} : rest.substr(slash + 1);
-        }
-        plan.project(*top, tree, root, spec.level);
-    }
-
-    plan.finish();
+    rooted.plan(plan, spec.level);
 
     std::vector<FileRef> refs;
     for (const auto& item : plan.shown) refs.push_back({revision, item.path});
@@ -426,7 +506,7 @@ FoldProjectView foldProjectOnce(const DocumentSource& source, const std::string&
         if (!unit.shown) continue;
         auto& file = views[*unit.shown];
         if (file.presence != Presence::present) {
-            out.view.rows.push_back({FoldRowKind::notice, std::format("(source unavailable for {})", unit.path)});
+            out.view.rows.push_back({FoldRowKind::notice, FloorCost::unavailable(unit.path)});
             out.view.rows.back().role = FoldTreeRole::unavailable;
             out.rowPath.push_back(unit.path);
         } else append(file, unit.path);

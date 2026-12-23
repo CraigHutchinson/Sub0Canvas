@@ -20,6 +20,26 @@
 using namespace sub0canvas;
 using namespace outline_cases;
 
+namespace {
+
+/// Counts what a view asks of its source.
+class CountingSource final : public DocumentSource
+{
+public:
+    explicit CountingSource(const DocumentSource& base) : base_(base) {}
+    mutable std::size_t texts = 0, listings = 0;
+    History history(const std::string& to, const Scope& scope, std::size_t limit) const override { return base_.history(to, scope, limit); }
+    std::optional<std::vector<PathChange>> changes(const std::string& a, const std::string& b) const override { return base_.changes(a, b); }
+    std::vector<FileText> read(const std::vector<FileRef>& refs) const override { texts += refs.size(); return base_.read(refs); }
+    Listing list(const std::string& revision, const Scope& scope) const override { ++listings; return base_.list(revision, scope); }
+    std::optional<std::string> resolve(const std::string& name) const override { return base_.resolve(name); }
+
+private:
+    const DocumentSource& base_;
+};
+
+}  // namespace
+
 int main(int argc, char** argv)
 {
     {   // ambiguous-candidates-addressable, inline-method-container-address
@@ -200,6 +220,21 @@ int main(int argc, char** argv)
         filled.floor = 100000;
         const auto raised = foldProject(source, "worktree", "", filled);
         CHECK(foldViewCost(raised.view) > foldViewCost(project.view) && renderFoldView(raised.view).contains("return b"));
+        {   // Raising to a floor asks many questions of the same files: each text is read once, whatever the number of files and levels.
+            MemorySource::Files many;
+            for (int i = 0; i < 12; ++i) many["m" + std::to_string(i) + ".py"] = one;
+            const MemorySource memory(many);
+            const CountingSource counted(memory);
+            FoldSpec wide{FoldLevel::line, {}};
+            wide.floor = 100000;
+            CHECK(renderFoldView(foldProject(counted, "worktree", "", wide).view).contains("return b"));
+            CHECK(counted.texts == many.size() && counted.listings == 1);
+            std::vector<FileRef> all;
+            for (const auto& [path, text] : many) all.push_back({"worktree", path});
+            counted.texts = 0;
+            const auto viewed = foldView(counted, all, wide);
+            CHECK(counted.texts == many.size() && renderFoldView(viewed.back().view).contains("return b"));
+        }
     }
     {   // Mounts side by side are one project to a fold, and pending edits over it are what an attempt sees.
         const MemorySource::Files code{{"src/a.py", "def a():\n    return 1\n"}, {"src/old.py", "x = 1\n"}, {"@plan/hidden.md", "shadowed\n"}};

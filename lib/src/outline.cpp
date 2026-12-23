@@ -1128,49 +1128,78 @@ std::vector<FoldFileView> foldViewOnce(const DocumentSource& source, const std::
 std::vector<FoldFileView> foldView(const DocumentSource& source, const std::vector<FileRef>& files, const FoldSpec& spec, FoldBudgetAudit* audit)
 {
     if (!spec.floor) return foldViewOnce(source, files, spec, audit);
+    const detail::ReadOnceSource held(source);
+    (void)held.read(files);   // one batch, whatever the probes then ask for
     std::vector<std::string> paths;
-    for (const auto& file : files) paths.push_back(file.path);
-    const auto cost = [&](const FoldSpec& of) {
+    std::set<std::string_view> viewed;
+    for (const auto& file : files) {
+        paths.push_back(file.path);
+        viewed.insert(file.path);
+    }
+    FoldSpec probe = spec;
+    probe.floor.reset();
+    probe.workspaceBudget.reset();   // a raise is judged as it would render, not after the budget pass has cut it back
+    probe.requests.clear();
+    const auto bytesOf = [&](const std::vector<FileRef>& of, const FoldSpec& with) {
         std::size_t bytes = 0;
-        for (const auto& file : foldViewOnce(source, files, of, nullptr)) bytes += foldViewCost(file.view, of.textOptions);
+        for (const auto& file : foldViewOnce(held, of, with, nullptr)) bytes += foldViewCost(file.view, with.textOptions);
         return bytes;
     };
-    return foldViewOnce(source, files, detail::raisedToFloor(spec, std::move(paths), cost), audit);
+    FoldSpec unviewed = probe;   // what the view says of requests that name none of its files: the same at every probe
+    for (const auto& request : spec.requests)
+        if (!viewed.contains(request.path)) unviewed.requests.push_back(request);
+    const std::size_t fixed = bytesOf({}, unviewed);
+    std::map<std::pair<std::size_t, int>, std::size_t> known;   // (file, raised level or -1) to its bytes
+    const auto cost = [&](const detail::RaisedLevels& raised) {
+        std::size_t bytes = fixed;
+        for (std::size_t i = 0; i < files.size(); ++i) {
+            const auto level = raised.find(files[i].path);
+            const auto [at, fresh] = known.try_emplace({i, level == raised.end() ? -1 : static_cast<int>(level->second)});
+            if (fresh) {
+                FoldSpec one = probe;
+                for (const auto& request : spec.requests)
+                    if (request.path == files[i].path) one.requests.push_back(request);
+                if (level != raised.end()) one = detail::withRaised(std::move(one), {*level});
+                at->second = bytesOf({files[i]}, one);
+            }
+            bytes += at->second;
+        }
+        return bytes;
+    };
+    return foldViewOnce(held, files, detail::raisedToFloor(spec, std::move(paths), cost), audit);
 }
 
-FoldSpec detail::raisedToFloor(const FoldSpec& spec, std::vector<std::string> paths, const std::function<std::size_t(const FoldSpec&)>& cost)
+FoldSpec detail::withRaised(FoldSpec spec, const RaisedLevels& raised)
 {
-    FoldSpec out = spec;
-    out.floor.reset();
-    FoldSpec probe = out;
-    probe.workspaceBudget.reset();   // a raise is judged as it would render, not after the budget pass has cut it back
-    std::size_t at = cost(probe);
+    std::vector<FoldRequest> fills;
+    for (const auto& [path, level] : raised) fills.push_back({path, "", FoldRequestKind::summary, level});
+    spec.requests.insert(spec.requests.begin(), fills.begin(), fills.end());
+    return spec;
+}
+
+FoldSpec detail::raisedToFloor(const FoldSpec& spec, std::vector<std::string> paths, const std::function<std::size_t(const RaisedLevels&)>& cost)
+{
     // What was asked for is raised first, then what the caller says is nearest to it, then the rest as listed.
     const auto rank = [&](const std::string& path) {
         if (std::ranges::any_of(spec.requests, [&](const FoldRequest& request) { return request.path == path; })) return std::size_t{0};
         return static_cast<std::size_t>(std::ranges::find(spec.nearest, path) - spec.nearest.begin()) + 1;
     };
     std::ranges::stable_sort(paths, {}, rank);
-    std::map<std::string, FoldLevel, std::less<>> raised;   // one raise per file: a later level replaces the earlier one
-    const auto with = [&](const std::map<std::string, FoldLevel, std::less<>>& levels) {
-        FoldSpec next = probe;   // in front of the reader's requests, which rank above and still win
-        std::vector<FoldRequest> fills;
-        for (const auto& [path, level] : levels) fills.push_back({path, "", FoldRequestKind::summary, level});
-        next.requests.insert(next.requests.begin(), fills.begin(), fills.end());
-        return next;
-    };
+    RaisedLevels raised;   // one raise per file: a later level replaces the earlier one
+    std::size_t at = cost(raised);
     for (auto level = static_cast<int>(spec.level) + 1; level <= static_cast<int>(FoldLevel::full) && at < *spec.floor; ++level)
         for (const auto& path : paths) {
             if (at >= *spec.floor) break;
             auto trial = raised;
             trial[path] = static_cast<FoldLevel>(level);
-            const std::size_t bytes = cost(with(trial));
+            const std::size_t bytes = cost(trial);
             // More detail by definition, whatever its size: a fold's marker can be longer than the little it hides. Only the maximum refuses it.
             if (spec.workspaceBudget && bytes > *spec.workspaceBudget) continue;
             raised = std::move(trial);
             at = bytes;
         }
-    out.requests = with(raised).requests;
+    FoldSpec out = withRaised(spec, raised);
+    out.floor.reset();
     return out;
 }
 
