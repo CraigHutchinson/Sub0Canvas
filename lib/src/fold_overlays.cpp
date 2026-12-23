@@ -129,7 +129,7 @@ void insertRows(FoldView& view, FileSites& sites, std::size_t perLine, std::set<
 
 }  // namespace
 
-void placeFoldOverlays(std::vector<FoldFileView>& files, const FoldSpec& spec)
+void placeFoldOverlays(std::vector<FoldFileView>& files, const FoldSpec& spec, std::size_t perLine)
 {
     using Pin = std::pair<std::string_view, std::string_view>;
     std::map<Pin, std::size_t> pins;
@@ -163,11 +163,11 @@ void placeFoldOverlays(std::vector<FoldFileView>& files, const FoldSpec& spec)
     }
     std::set<const FoldOverlayItem*> shown;
     for (std::size_t i = 0; i < files.size(); ++i)
-        insertRows(files[i].view, sites[i], spec.overlaysPerLine, shown);
+        insertRows(files[i].view, sites[i], perLine, shown);
     if (!unplaced.stale.empty()) {
         FoldFileView summary;
         summary.view.rows.push_back({FoldRowKind::notice, "(overlays not placed in the view)"});
-        insertRows(summary.view, unplaced, spec.overlaysPerLine, shown);
+        insertRows(summary.view, unplaced, perLine, shown);
         files.push_back(std::move(summary));
     }
 }

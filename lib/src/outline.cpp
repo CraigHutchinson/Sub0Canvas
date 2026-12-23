@@ -1142,6 +1142,7 @@ std::vector<FoldFileView> foldView(const DocumentSource& source, const std::vect
     probe.floor.reset();
     probe.workspaceBudget.reset();   // a raise is judged as it would render, not after the budget pass has cut it back
     probe.requests.clear();
+    probe.overlays.clear();   // records are not content, and one file probed alone would read the others' records as unplaced
     const auto bytesOf = [&](const std::vector<FileRef>& of, const FoldSpec& with) {
         std::size_t bytes = 0;
         for (const auto& file : foldViewOnce(held, of, with, nullptr)) bytes += foldViewCost(file.view, with.textOptions);
@@ -1206,6 +1207,62 @@ FoldSpec detail::raisedToFloor(const FoldSpec& spec, std::vector<std::string> pa
 }
 
 namespace {
+/// The maximum with records over the view: their rows are paid from the same allowance. Content folds first; where the most folded content with every record
+/// row is still over, records give up rows a line at a time and end as counts. A view nothing brings under says what it uses.
+void fitWithOverlays(std::vector<FoldFileView>& views, const FoldSpec& spec, FoldBudgetAudit* audit)
+{
+    const std::size_t budget = *spec.workspaceBudget;
+    struct Trial
+    {
+        std::vector<FoldFileView> views;
+        std::size_t bytes = 0;
+        bool reduced = false;
+    };
+    const auto attempt = [&](std::size_t content, std::size_t perLine) {
+        Trial trial{views};
+        trial.reduced = budgetFoldViews(trial.views, content, spec.textOptions, nullptr, spec.budgetPolicy).outcome != FoldBudgetOutcome::requested;
+        detail::placeFoldOverlays(trial.views, spec, perLine);
+        for (const auto& file : trial.views) trial.bytes += foldViewCost(file.view, spec.textOptions);
+        return trial;
+    };
+    std::optional<Trial> chosen;
+    std::size_t content = budget, perLine = spec.overlaysPerLine;
+    for (;; --perLine) {
+        if (auto whole = attempt(budget, perLine); whole.bytes <= budget) {
+            content = budget;
+            chosen = std::move(whole);
+            break;
+        }
+        auto least = attempt(0, perLine);
+        if (least.bytes <= budget) {
+            // The most content that still fits with its records.
+            std::size_t low = 0, high = budget;
+            content = 0;
+            chosen = std::move(least);
+            while (high - low > 1) {
+                const std::size_t mid = low + (high - low) / 2;
+                if (auto trial = attempt(mid, perLine); trial.bytes <= budget) {
+                    low = content = mid;
+                    chosen = std::move(trial);
+                } else high = mid;
+            }
+            break;
+        }
+        if (perLine == 0) {
+            content = 0;
+            chosen = std::move(least);
+            break;
+        }
+    }
+    if (audit) {
+        auto again = views;
+        (void)budgetFoldViews(again, content, spec.textOptions, audit, spec.budgetPolicy);
+    }
+    const bool said = chosen->reduced || perLine != spec.overlaysPerLine || chosen->bytes > budget;
+    views = std::move(chosen->views);
+    if (said && !views.empty()) views.front().view.rows.push_back({FoldRowKind::notice, detail::budgetNotice(budget, chosen->bytes)});
+}
+
 std::vector<FoldFileView> foldViewOnce(const DocumentSource& source, const std::vector<FileRef>& files, const FoldSpec& spec, FoldBudgetAudit* audit)
 {
     const auto texts = source.read(files);
@@ -1244,12 +1301,16 @@ std::vector<FoldFileView> foldViewOnce(const DocumentSource& source, const std::
                 file.view.rows.push_back({FoldRowKind::notice, "(source unavailable for " + request.path + ")"});
         }
     }
+    if (spec.workspaceBudget && !spec.overlays.empty()) {
+        fitWithOverlays(views, spec, audit);
+        return views;
+    }
     if (spec.workspaceBudget) {
         const auto result = budgetFoldViews(views, *spec.workspaceBudget, spec.textOptions, audit, spec.budgetPolicy);
         if (result.outcome != FoldBudgetOutcome::requested && !views.empty())
             views.front().view.rows.push_back({FoldRowKind::notice, detail::budgetNotice(*spec.workspaceBudget, result.bytes)});
     }
-    if (!spec.overlays.empty()) detail::placeFoldOverlays(views, spec);
+    if (!spec.overlays.empty()) detail::placeFoldOverlays(views, spec, spec.overlaysPerLine);
     return views;
 }
 }  // namespace

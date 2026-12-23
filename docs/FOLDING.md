@@ -148,10 +148,10 @@ the same planner. Each command renders its input request from the specified file
 ### 4.5 The budget picks levels deterministically
 
 The planner measures the output in the selected text format. The per-file budget and the combined workspace budget are independent.
-The latter covers content across the pinned file batch. File headers, diagnostics and overlays are outside the content allowance of a file batch. A project
+The latter covers content across the pinned file batch. File headers and diagnostics are outside the content allowance of a file batch. Overlay rows and the counts they leave on fold lines are inside it: content folds to make room for them, and where the most folded content is still over, records give up their rows, a line at a time, down to counts. A floor counts content only. A project
 view (section 11) holds its files and listing to it: folder and file-header lines are charged first, and where that is still too much, the folders that hold
 nothing asked for or ranked nearest close to one line each, deepest first. Where no closing can meet the maximum, nothing is closed and the view goes over, saying so. Overlay rows are
-not charged yet, so a view with layers can pass the maximum by what they add.
+charged, as in a file batch.
 A saved view measures the clipped projection so text outside the selection cannot consume its allowance.
 
 The ranked budget pass resolves explicit unfolds to source intervals. A sweep assigns each visible row its latest covering request.

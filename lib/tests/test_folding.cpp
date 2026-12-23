@@ -334,6 +334,42 @@ int main(int argc, char** argv)
             CHECK(renderFoldView(files[2].view).contains("outside.cpp"));
         }
     }
+    {   // The maximum holds with records over the view: their rows are paid from it, and give way to counts.
+        std::string text;
+        for (int f = 0; f < 6; ++f) text += std::format("int f{}() {{\n    step();\n    step();\n    return {};\n}}\n", f, f);
+        const MemorySource::Files texts{{"a.cpp", text}, {"b.cpp", text}};
+        const MemorySource source(texts);
+        const std::vector<FileRef> files{{"worktree", "a.cpp"}, {"worktree", "b.cpp"}};
+        FoldSpec spec{FoldLevel::full, {}};
+        std::vector<FoldOverlayItem> items;
+        for (int i = 0; i < 12; ++i)
+            items.push_back({{"issues", i + 1, "warning", "A record long enough to weigh on the view", {}, {}, std::format("w{}", i)}, {{files[0], 2 + i}}});
+        spec.overlays = {{'I', items}};
+        const auto used = [&](const std::vector<FoldFileView>& views) {
+            std::size_t bytes = 0;
+            for (auto file : views) {
+                std::erase_if(file.view.rows, [](const FoldRow& row) { return row.kind == FoldRowKind::notice && row.text.starts_with("(workspace view budget"); });
+                bytes += foldViewCost(file.view);
+            }
+            return bytes;
+        };
+        spec.workspaceBudget = 0;
+        const std::size_t least = used(foldView(source, files, spec));
+        const std::size_t all = used(foldView(source, files, {FoldLevel::full, {}, spec.overlays}));
+        CHECK(least < all);
+        for (std::size_t budget = least; budget <= all + 40; budget += 37) {
+            spec.workspaceBudget = budget;
+            const auto views = foldView(source, files, spec);
+            CHECK(used(views) <= budget);
+            CHECK_EQ(renderFoldView(views[0].view), renderFoldView(foldView(source, files, spec)[0].view));
+        }
+        spec.workspaceBudget = all;
+        CHECK(renderFoldView(foldView(source, files, spec)[0].view).contains("I1 warning"));
+        // A floor raises by content alone: records of one file do not make another look too dear to open.
+        spec.level = FoldLevel::line;
+        spec.floor = all;
+        CHECK(renderFoldView(foldView(source, files, spec)[1].view).contains("return 5;"));
+    }
     {   // A refused full-file request keeps its outcome and reports the grade the final budget pass left (folding/09, review of 2026-12-06).
         const MemorySource::Files texts{{"a.py", "def f():\n    first = 1\n    return first\n"}};
         const MemorySource source(texts);

@@ -327,6 +327,7 @@ public:
         : source_(source), revision_(revision), rooted_(source.list(revision, root.empty() ? Scope{} : Scope{root}), root), probe_(spec)
     {
         probe_.floor.reset();
+        probe_.overlays.clear();   // as `foldView`'s floor: records are not content
         probe_.workspaceBudget.reset();   // a raise is judged as it would render, not after the budget pass has cut it back
     }
 
