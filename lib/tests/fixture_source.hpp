@@ -5,7 +5,7 @@
 ///   * `FixtureSource` serves the captured plumbing output of fixtures/git/tinycalc: the whole-repository log, the texts of every change under src/, the trees
 ///     of the windows' base revisions. It EMULATES what a pathspec does to `git log` (a rename with one side outside the pathspec shows as an addition or a
 ///     deletion), and test_revision_index checks that emulation against git's own path-limited logs, also captured, so it is evidence rather than an assumption.
-///   * `CanvasSource` is the second implementation of the seam: a `Canvas` (a consumer's in-process revisions) read as a document source. It lives here, in a test,
+///   * `SteppedCanvasSource` is the second implementation of the seam: a `Canvas` (a consumer's in-process revisions) read as a document source. It lives here, in a test,
 ///     because the library's source seam must not depend on a consumer (docs/MOCK_SQUAD.md).
 #include "sub0canvas/canvas.hpp"
 #include "sub0canvas/git_plumbing.hpp"
@@ -187,11 +187,11 @@ private:
 /// A `Canvas` as a document source: the second implementation of the seam. A canvas numbers revisions per FILE, a source needs one line of revisions, so the
 /// adapter is given the STEPS that made it: step k lists the files (and their per-file revision) that the k-th revision of the whole changed. Revision ids are
 /// "r0" (the files at their revision 1) and "r1", "r2", ... : opaque strings (R-SRC-5), not canvas revision numbers.
-class CanvasSource final : public DocumentSource
+class SteppedCanvasSource final : public DocumentSource
 {
 public:
     using Step = std::vector<std::pair<std::string, int>>;
-    CanvasSource(const Canvas& canvas, std::vector<Step> steps) : canvas_(canvas), steps_(std::move(steps)) {}
+    SteppedCanvasSource(const Canvas& canvas, std::vector<Step> steps) : canvas_(canvas), steps_(std::move(steps)) {}
 
     [[nodiscard]] static std::string idOf(std::size_t k) { return "r" + std::to_string(k); }
 

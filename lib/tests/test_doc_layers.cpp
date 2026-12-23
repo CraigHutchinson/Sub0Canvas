@@ -60,8 +60,8 @@ int main()
         canvas.addFile(path, original);
         CHECK(canvas.replaceText(path, current, "writer", 1).ok);
         const auto log = canvas.logJson();
-        fixture::CanvasSource source(canvas, {{{path, 1}}, {{path, 2}}});
-        const sub0canvas::FileRef pin{fixture::CanvasSource::idOf(0), path};
+        fixture::SteppedCanvasSource source(canvas, {{{path, 1}}, {{path, 2}}});
+        const sub0canvas::FileRef pin{fixture::SteppedCanvasSource::idOf(0), path};
         const sub0canvas::MemorySource::Files texts{{path, original}};
         const sub0canvas::MemorySource memory(texts, pin.revision);
         req::Doc document;

@@ -2,6 +2,8 @@
 // ones and reverts, checked after every step. The model restates the canvas's rules from the requirements, not from its code, so the canvas may be
 // rewritten freely as long as it still agrees. First written as Sub0Squad's `canvasModelCheck` (test_blocks, block 5); it uses only the library's API,
 // so it lives with the library.
+#include "sub0canvas/canvas_source.hpp"
+#include "sub0canvas/outline.hpp"
 #include "sub0platform/testing/check.hpp"
 #include "sub0canvas/canvas.hpp"
 #include "bench/rng.hpp"
@@ -345,6 +347,19 @@ int main()
             const std::string gone = !missing ? missing.error() : missing->skipped.empty() ? std::string{} : missing->skipped.front();
             CHECK(gone.contains("base revision 9 does not exist"));
         }
+    }
+    {   // A canvas is a document source: a project view folds its files where they are, a pinned one holds them as later edits land.
+        Canvas canvas;
+        canvas.addFile("src/a.py", "def a():\n    return 1\n");
+        const CanvasSource tip(canvas), pinned(canvas, CanvasSource::pinsAtTip(canvas), "p1");
+        CHECK(canvas.replaceText("src/a.py", "def a():\n    return 2\n", "w").ok);
+        canvas.addFile("src/b.py", "x = 1\n");
+        const FoldSpec open{FoldLevel::full, {{"src/a.py", "", FoldRequestKind::detail, FoldLevel::full}}};
+        const auto now = renderFoldView(foldProject(tip, "worktree", "", open).view);
+        const auto then = renderFoldView(foldProject(pinned, "p1", "", open).view);
+        CHECK(now.contains("return 2") && now.contains("src/b.py") && then.contains("return 1") && !then.contains("src/b.py"));
+        const auto read = pinned.read({{"p1", "src/b.py"}, {"other", "src/a.py"}});
+        CHECK(read[0].presence == Presence::absent && read[1].presence == Presence::unknown);
     }
     return finish();
 }

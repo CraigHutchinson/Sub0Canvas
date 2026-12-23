@@ -492,7 +492,7 @@ int main(int argc, char** argv)
         Canvas canvas;
         canvas.addFile("notes.section", "group outer\nsection inner\noriginal\nend\n");
         CHECK(canvas.replaceText("notes.section", "group outer\nsection inner\nupdated\nend\n", "test").ok);
-        fixture::CanvasSource source(canvas, {{{"notes.section", 1}}, {{"notes.section", 2}}});
+        fixture::SteppedCanvasSource source(canvas, {{{"notes.section", 1}}, {{"notes.section", 2}}});
         auto registry = std::make_shared<Languages>(defaultLanguages());
         registry->detects("sections", {".section"});
         registry->add("sections", std::make_shared<Provider>(), 0);
@@ -525,7 +525,7 @@ int main(int argc, char** argv)
         canvas.addFile("notes.md", "# Release 1.2 notes\n\nDetails\n");
         canvas.addFile("deps.cmake", "function(release.notes)\n  message(Ready)\nendfunction()\n");
         canvas.addFile("service.py", "class Service:\n    def run(self):\n        return True\n");
-        fixture::CanvasSource source(canvas, {{{"notes.md", 1}, {"deps.cmake", 1}, {"service.py", 1}}});
+        fixture::SteppedCanvasSource source(canvas, {{{"notes.md", 1}, {"deps.cmake", 1}, {"service.py", 1}}});
         RevisionIndex index(source);
         const auto count = [&](const std::string& path, const std::string& name) {
             return index.named({path}, "HEAD", name, path).value().size();
@@ -550,7 +550,7 @@ int main(int argc, char** argv)
         canvas.addFile("src/calc.cpp", fixture::slurp(attempt / sub0canvas::revisionFileName("src/calc.cpp", 1)));
         for (int r = 2; r <= 5; ++r) CHECK(canvas.replaceText("src/calc.cpp", fixture::slurp(attempt / sub0canvas::revisionFileName("src/calc.cpp", r)), "attempt").ok);
         canvas.addFile("src/geometry.cpp", fixture::slurp(attempt / sub0canvas::revisionFileName("src/geometry.cpp", 1)));
-        fixture::CanvasSource source(canvas, {{{"src/calc.cpp", 1}}, {{"src/calc.cpp", 2}}, {{"src/calc.cpp", 3}}, {{"src/calc.cpp", 4}, {"src/geometry.cpp", 1}}, {{"src/calc.cpp", 5}}});
+        fixture::SteppedCanvasSource source(canvas, {{{"src/calc.cpp", 1}}, {{"src/calc.cpp", 2}}, {{"src/calc.cpp", 3}}, {{"src/calc.cpp", 4}, {"src/geometry.cpp", 1}}, {{"src/calc.cpp", 5}}});
         RevisionIndex index(source);
         const Scope scope{"src/"};
         const auto head = index.at(scope, "HEAD");

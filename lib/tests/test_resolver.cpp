@@ -3,7 +3,7 @@
 //   * `unit`: small texts with the answer worked out per case (unchanged, an unrelated insertion, whitespace, equal quotes, a moved block, a block deleted and
 //     revived, a rewritten block, a missing file, policy changes);
 //   * `mock`: 26 anchors made at revision 1 (or later) of the mock squad's attempts (fixtures/mock), resolved at each attempt's last revision, the expectations
-//     read off the revisions' diffs by hand (the table sits beside the anchors); the same anchors run again through the RevisionIndex over a `CanvasSource`
+//     read off the revisions' diffs by hand (the table sits beside the anchors); the same anchors run again through the RevisionIndex over a `SteppedCanvasSource`
 //     (the DocumentSource seam), which must agree outcome for outcome;
 //   * `stream`: 24 anchors made on a seeded corpus (bench/corpus.hpp) and resolved after its edit stream; the truth is the generator's own record of each edit
 //     (renamed, moved, removed, revived, split, merged), read by an independent oracle that finds the function by name and the quote line by text.
@@ -32,7 +32,7 @@
 
 using namespace sub0canvas;
 namespace fs = std::filesystem;
-using fixture::CanvasSource;
+using fixture::SteppedCanvasSource;
 
 namespace {
 
@@ -535,7 +535,7 @@ struct Replay
     std::vector<SourceAnchor> anchors;
     std::vector<std::string> stepOfRound;   // round -> "r<step>" (the revision id the DocumentSource uses)
     std::string finalRevision;
-    std::vector<CanvasSource::Step> steps;
+    std::vector<SteppedCanvasSource::Step> steps;
     std::unique_ptr<Canvas> canvas;
 };
 
@@ -546,7 +546,7 @@ Replay replayAttempt(const Attempt& at, const std::vector<const MockAnchor*>& sp
     rp.stepOfRound.assign(static_cast<std::size_t>(at.maxRevision) + 1, "");
     std::size_t step = 0;
     for (int round = 1; round <= at.maxRevision; ++round) {
-        CanvasSource::Step changed;
+        SteppedCanvasSource::Step changed;
         for (const auto& [path, revs] : at.texts) {
             const auto it = revs.find(round);
             if (it == revs.end()) continue;
@@ -557,7 +557,7 @@ Replay replayAttempt(const Attempt& at, const std::vector<const MockAnchor*>& sp
         }
         if (changed.empty()) continue;
         rp.steps.push_back(std::move(changed));
-        rp.stepOfRound[static_cast<std::size_t>(round)] = CanvasSource::idOf(step++);
+        rp.stepOfRound[static_cast<std::size_t>(round)] = SteppedCanvasSource::idOf(step++);
         for (const MockAnchor* m : specs) {
             if (m->madeRound != round) continue;
             const std::string& text = rp.doc.files.at(m->path);
@@ -566,7 +566,7 @@ Replay replayAttempt(const Attempt& at, const std::vector<const MockAnchor*>& sp
             rp.anchors.push_back(std::move(a));
         }
     }
-    rp.finalRevision = CanvasSource::idOf(step - 1);
+    rp.finalRevision = SteppedCanvasSource::idOf(step - 1);
     return rp;
 }
 
@@ -585,7 +585,7 @@ void testMock(const fs::path& fixtures)
         CHECK_EQ(ordered.size(), rp.anchors.size());
         const CanvasDocument view = rp.doc.view(rp.finalRevision);
         AnchorResolver resolver(view);
-        CanvasSource source(*rp.canvas, rp.steps);
+        SteppedCanvasSource source(*rp.canvas, rp.steps);
         RevisionIndex history(source);
         for (std::size_t i = 0; i < ordered.size() && i < rp.anchors.size(); ++i) {
             const MockAnchor& m = *ordered[i];
