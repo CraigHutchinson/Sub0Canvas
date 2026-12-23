@@ -156,7 +156,11 @@ std::string interpreterOf(std::string_view shebang)
         return std::string(rest.substr(b, pos - b));
     };
     std::string word = lastComponent(next());
-    if (word == "env") word = lastComponent(next());
+    if (word == "env") {
+        do word = next();
+        while (word.starts_with('-') || word.contains('='));   // `env -S python3 -u`, `env LANG=C perl`: options and settings come first
+        word = lastComponent(word);
+    }
     while (!word.empty() && (std::isdigit(static_cast<unsigned char>(word.back())) || word.back() == '.')) word.pop_back();   // python3.12 -> python
     return word;
 }
