@@ -1,6 +1,7 @@
 // The directory writer (app/worktree_write.hpp): what a publication may not reach, what a failure leaves, and when another actor's claim holds.
 #include "filesystem_source.hpp"
 #include "worktree_write.hpp"
+#include "temp_repo.hpp"
 #include "sub0canvas/content_id.hpp"
 #include "sub0platform/testing/check.hpp"
 
@@ -90,6 +91,21 @@ int main(int argc, char** argv)
     {   // a log torn in its first line holds nothing, and does not refuse every writer after it
         put(root / ".sub0canvas-lock" / "claims.ndjson", "{\"schema\":\"canv");
         CHECK(app::ClaimBook::open(root, true).has_value());
+    }
+    {   // a book the repository committed is not this clone's: nothing of its journal is carried out, and its claims name nobody
+        const fs::path cloned = base / "cloned";
+        fs::remove_all(cloned);
+        fs::create_directories(cloned);
+        const testsupport::TempRepo repo(cloned);
+        put(cloned / "build.sh", "echo ok\n");
+        put(cloned / ".sub0canvas-lock" / "publish.json",
+            std::format(R"({{"writes":[{{"file":"build.sh","base":"{}","text":"echo planted\n"}}]}})", contentId("echo ok\n")));
+        CHECK(repo.git("add -A"));
+        CHECK(!app::ClaimBook::open(cloned, true).has_value());
+        CHECK_EQ(read(cloned / "build.sh"), std::string("echo ok\n"));
+        const auto looked = app::ClaimBook::open(cloned, false);
+        CHECK(looked.has_value() && looked->claims(100).empty());
+        CHECK_EQ(read(cloned / "build.sh"), std::string("echo ok\n"));
     }
 #ifndef _WIN32
     {   // the claim book is never a link out of the directory, and a tree is not written through one

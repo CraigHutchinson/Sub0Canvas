@@ -21,6 +21,7 @@
 #include <QSplitter>
 #include <QStyleFactory>
 #include <QTextBlock>
+#include <QTextDocument>
 #include <QTreeWidget>
 #include <QTreeWidgetItemIterator>
 #include <QVBoxLayout>
@@ -47,6 +48,12 @@ constexpr auto kMuted = "#90969e";
 QString utf8(std::string_view text)
 {
     return QString::fromUtf8(text.data(), static_cast<qsizetype>(text.size()));
+}
+
+/// Repository text as a tooltip shows it: Qt takes text that looks like markup for markup, which would draw a name or a heading and load what it names.
+QString plainTip(const QString& text)
+{
+    return Qt::convertFromPlainText(text);
 }
 
 std::string bytes(QByteArray data)
@@ -434,7 +441,7 @@ void Viewer::loadTree(QTreeWidgetItem* folder, std::uint64_t cursor)
                 auto* item = new QTreeWidgetItem(parent, {utf8(entry.name)});
                 const auto name = QByteArray(entry.name.data(), static_cast<qsizetype>(entry.name.size()));
                 item->setData(0, kPath, prefix.isEmpty() ? name : prefix + '/' + name);
-                item->setToolTip(0, utf8(entry.name));
+                item->setToolTip(0, plainTip(utf8(entry.name)));
                 item->setData(0, kKind, entry.folder ? folderItem : fileItem);
                 item->setIcon(0, entry.folder ? folderIcon : fileIcon);
                 if (entry.folder) item->setChildIndicatorPolicy(QTreeWidgetItem::ShowIndicator);
@@ -458,7 +465,7 @@ void Viewer::openFile(QTreeWidgetItem* item)
     auto path = item->data(0, kPath).toByteArray();
     clearFile(QStringLiteral("Loading source…"));
     filePath_->setText(QString::fromUtf8(path));
-    filePath_->setToolTip(filePath_->text());
+    filePath_->setToolTip(plainTip(filePath_->text()));
     QMetaObject::invokeMethod(worker_, [this, generation, selection, path = bytes(path)] {
         if (sessionVersion_ != generation || fileVersion_ != selection || !session_) return;
         auto result = session_->file(path);
@@ -500,7 +507,7 @@ void Viewer::showFile(io::BrowseFile file)
         }
         auto* item = new QTreeWidgetItem(ancestors.empty() ? outline_->invisibleRootItem() : ancestors.back());
         item->setText(0, utf8(block.name.empty() ? block.signature : block.name));
-        item->setToolTip(0, utf8(block.signature));
+        item->setToolTip(0, plainTip(utf8(block.signature)));
         item->setText(1, block.first == block.last ? QString::number(block.first) : QStringLiteral("%1–%2").arg(block.first).arg(block.last));
         item->setTextAlignment(1, Qt::AlignRight | Qt::AlignVCenter);
         item->setForeground(1, QColor(kMuted));
@@ -509,7 +516,7 @@ void Viewer::showFile(io::BrowseFile file)
         item->setData(0, kReference, utf8(block.reference));
         if (!block.signature.empty() && block.signature != block.name) {
             auto* signature = new QTreeWidgetItem(item, {utf8(block.signature)});
-            signature->setToolTip(0, utf8(block.signature));
+            signature->setToolTip(0, plainTip(utf8(block.signature)));
             signature->setForeground(0, QColor(kMuted));
             signature->setData(0, kFirst, block.first);
             signature->setData(0, kLast, block.last);

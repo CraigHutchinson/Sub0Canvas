@@ -116,20 +116,17 @@ std::map<std::string, std::string> readBlobs(const Options& o, const std::string
 
 struct Commit { std::string sha, author, date, subject; };
 
-/// What the worktree holds for `paths`, under the same bounds as a blob. A symbolic link is not followed: it could name a file outside the repository.
+/// What the worktree holds for `paths`, under the same bounds as a blob. No link is followed, a folder's either: it could name a file outside the repository.
 std::map<std::string, std::string> readWorktree(const Options& o, const std::filesystem::path& top, const std::vector<std::string>& paths)
 {
     std::map<std::string, std::string> out;
+    const app::FileSystemSource files(top);
     for (const auto& path : paths) {
-        const auto file = top / std::filesystem::path(std::u8string(path.begin(), path.end()));
-        std::error_code error;
-        if (!std::filesystem::is_regular_file(std::filesystem::symlink_status(file, error))) continue;
-        const auto size = std::filesystem::file_size(file, error);
-        if (error || size > o.maxFileBytes) continue;
-        std::ifstream in(file, std::ios::binary);
-        std::string text(static_cast<std::size_t>(size), '\0');
-        if (!in.read(text.data(), static_cast<std::streamsize>(text.size())) || text.contains('\0')) continue;
-        out.emplace(path, std::move(text));
+        const auto stat = files.stat(path);
+        if (stat.presence != Presence::present || stat.size > o.maxFileBytes) continue;
+        auto read = files.read({{kWorktreeRevision, path}}).front();
+        if (read.presence != Presence::present || read.text.contains('\0')) continue;
+        out.emplace(path, std::move(read.text));
     }
     return out;
 }

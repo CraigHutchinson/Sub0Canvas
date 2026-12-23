@@ -149,3 +149,45 @@ inputs their user names.
 Still not read line by line: most of `bench/bench_canvas.cpp`, `bench/corpus.cpp` and the rest of `tools/k0` (searched only for what they delete, start or
 write). No sanitizer build, Windows build, browser check or timing run.
 
+## Round 5
+
+One surface: every way content of a repository or workspace (files, names, links, git configuration, the claim book and review records, event payloads) could run
+code, or read, write or disclose outside the workspace. The surface was listed first, then attacked. "Major" is **high**. 2 major findings; both are fixed, none
+remains open.
+
+### Inventory and guard
+
+| surface | where | guard |
+|---|---|---|
+| process: git | `git_reader` `gitProcess` (all git runs), the kept `cat-file` | one builder: argv, no shell; repository variables dropped; no fetch or prompt; `safe.bareRepository=explicit`, a bare repository named only by `ownBareRepository` (**#60**) |
+| process: Python syntax check | `worktree_write` `pythonRefusal` | `-I`, text on standard input, only parsed |
+| process: the CLI | MCP server, VS Code extension, Copilot tool, `serve.mjs`, line workers | argv; executable from a setting, the checkout or absolute `PATH` entries; on Windows Sub0Platform looks up bare names on `PATH` alone |
+| git arguments | revisions, pathspecs, ref names, object ids | `revisionName`, `--`, `--literal-pathspecs`, `encodeRefName`, hex checks |
+| path join: working tree reads | `FileSystemSource` (fold, worktree tip, editor, snapshot **#64**) | `pathOf`: relative, no `..`, no link on the way |
+| path join: agent writes | `edit`, journal recovery, `materialise` | `fileIn`, `writableUnder` (inside the root, never git's folder or the book's) |
+| path join: MCP server | files, dirs, grep, listing, batch shadow folder, noted cursor | resolve then within the root (and the lock); listed links held to the same |
+| path join: program state in a directory | claim book, scope metadata, body store | `linkIn` (**#61**); committed book unused (**#63**); ids checked |
+| path join: stores and archives | scope segments, archive manifest, live text channels, review and edit journals | regular files only, names checked against the listing; journals are in git's folder |
+| local server | `serve.mjs` routes, static files, `/rpc`, `/outline`; `sub0canvas serve` handlers | loopback, own host and origin, token; repositories by name; static allow-list; edit paths must be listed files |
+| rendering | Web viewer, MCP app viewer, VS Code, Qt and PySide viewers | DOM text nodes and `textContent`; links only `http`, `https`, `mailto`; images named, not fetched; plain-text documents; tooltips escaped (**#62**) |
+| hooks and tools | pre-push, Copilot extension, `tools/` | developer code of this checkout, run on inputs its user names |
+
+### Findings
+
+| # | sev. | finding (a test fails without the fix) | for | against | taken |
+|---|---|---|---|---|---|
+| 60 | high | A cloned repository with the files of a bare layout committed at its root ran the command its committed `config` named, on a fold of it (verified) | cloning and looking is the ordinary use | none | a folder holding `.git` is never taken as bare |
+| 61 | high | A scope root or body store holding a link had sealing, locks or bodies written through it, over any file the person can write | as #43 | needs `scope` run on a directory someone else filled | any link in the metadata, or a linked body folder, is refused |
+| 62 | medium | A heading, signature or name shaped like markup was drawn as markup in a desktop tooltip, loading what it named (on Windows, a network share) | hovering is enough | a tooltip no longer renders intended emphasis, which no source has | escaped, in both desktop viewers |
+| 63 | medium | A committed claim book: its journal rewrote files at the first edit, and its claims held sections and put its own actor names in front of the agent | round 4 weighed it as the author's content; but the rewrite happens later, out of review | a team cannot share claims through git, which they could not rely on anyway | a book git tracks is unused; writers refuse and say why |
+| 64 | low | The worktree snapshot read `.sub0canvas/config.json` through a linked folder | | | read as every working file is |
+
+Re-weighed from round 4: the committed journal and claim book are reversed (#63); K0 and the benchmarks as developer tools stands.
+
+Weighed and left: a repository's **own** `.git/config` (monitor, filter and signature commands) is obeyed as git itself obeys it, which a clone does not carry but a
+directory copied with its `.git` does; a bare layout with no checkout around it, named by the person (`--repo`, `--rev`), is their repository; a path inside `.git`
+can be read when asked for by name, a link to it included, since it is inside the workspace; VS Code resolves the MCP provider's `python` itself; the folding lab's
+Python mode imports from the server's own directory.
+
+The C++ desktop test was run in a build with Qt, and the PySide test against a local PySide6; neither is in the default build. Not run: Windows, a browser,
+sanitizers, timing.

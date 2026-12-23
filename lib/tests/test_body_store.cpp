@@ -75,5 +75,17 @@ int main()
         CHECK_EQ(files.get(id).value_or("?"), std::string("hello\n"));
     }
     fs::remove_all(dir, ec);
+#ifndef _WIN32
+    {   // a store that came with a link for a folder writes nothing through it
+        const auto base = std::filesystem::temp_directory_path() / "sub0canvas_test_body_link";
+        std::filesystem::remove_all(base);
+        std::filesystem::create_directories(base / "outside");
+        std::filesystem::create_directory_symlink(base / "outside", base / ".bodies");
+        sub0canvas::app::FileBodyStore linked(base / ".bodies");
+        CHECK(!linked.put("text").has_value());
+        CHECK(std::filesystem::is_empty(base / "outside"));
+        std::filesystem::remove_all(base);
+    }
+#endif
     return finish();
 }

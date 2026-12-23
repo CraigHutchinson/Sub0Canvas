@@ -1,4 +1,5 @@
 #include "scope_dir.hpp"
+#include "filesystem_source.hpp"
 #include "source_publication.hpp"
 
 #include "file_log.hpp"
@@ -168,6 +169,8 @@ std::expected<ScopeAccess, std::string> ScopeAccess::lock(const fs::path& root, 
     if (*enclosing && directory.parent_path() != directory) return std::unexpected("scope roots cannot be nested");
     if (create) fs::create_directories(directory, ec);
     if (ec || !fs::is_directory(directory, ec)) return std::unexpected(std::format("{} is not a scope root", root.string()));
+    // Locks, markers and segments being sealed are written here, so a root that came with a link in it would have them written elsewhere.
+    if (const auto link = linkIn(directory / kScopeMetadata)) return std::unexpected(std::format("{} is a link: remove it", link->string()));
     auto held = lease(directory / kScopeMetadata / "admission.lock");
     if (!held) return std::unexpected(held.error());
     return ScopeAccess(directory, std::move(*held));

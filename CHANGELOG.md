@@ -10,6 +10,7 @@ development follows `main` ([docs/INTEGRATION.md](docs/INTEGRATION.md), "How Sub
 
 ## Unreleased
 
+- **Opening untrusted repositories.** A repository that commits the files of a bare layout at its root no longer has its committed `config` read by git. A claim book committed in a repository is no longer used. A scope root or body store with a link in it is refused. The desktop viewers show repository text in tooltips as text, and the worktree snapshot follows no linked folder.
 - **Editing across languages.** The Go, Rust, Java, C#, Kotlin, Swift and Objective-C providers mark functions as whole-line editable, and the C and C++ check accepts a function that has leading doc comments. `canvas_edit_section` previously refused every C# edit and every edit of a documented C or C++ function. A table-driven test now edits a function, with and without a doc comment, in every outlined language.
 
 ## v0.6.4 (2026-12-14)

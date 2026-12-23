@@ -245,7 +245,8 @@ sub0canvas claim take|release|list|cursor --root DIR [--actor NAME] [--ttl SECON
 ```
 
 A claim is a lease (60 s unless `--ttl` says otherwise) on `PATH#TARGET`. The log is `.sub0canvas-lock/claims.ndjson` at the repository's top, else at
-`DIR`. `take` answers `{}` or `{holder, expiresIn}`; `list` the live claims; `cursor` where `NAME` last wrote. `edit` and `serve`'s `document.edit` refuse
+`DIR`. A book that git tracks came with the repository and is not used: `edit` and `claim take|release` refuse until it is removed, and nothing is read
+from it. A link anywhere in the folder is refused. `take` answers `{}` or `{holder, expiresIn}`; `list` the live claims; `cursor` where `NAME` last wrote. `edit` and `serve`'s `document.edit` refuse
 to change a line of a section another actor holds.
 
 ## `view` — evaluate a view request

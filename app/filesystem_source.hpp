@@ -15,6 +15,10 @@ struct FileStat
     std::int64_t modified = 0;      ///< of a present file: its time of last change, in the filesystem clock's own units
 };
 
+/// The first link at or under `directory`, if it holds one (or is one). For a folder of the program's own state inside a directory someone else may have
+/// filled, such as a clone: a link there would take what is written out of it.
+[[nodiscard]] std::optional<std::filesystem::path> linkIn(const std::filesystem::path& directory);
+
 /// A read-only live directory with the single revision worktree. Repo paths use forward slashes.
 class FileSystemSource final : public DocumentSource
 {

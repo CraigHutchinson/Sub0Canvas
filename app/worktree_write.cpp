@@ -1,6 +1,8 @@
 #include "worktree_write.hpp"
 
 #include "file_log.hpp"
+#include "filesystem_source.hpp"
+#include "git_source.hpp"
 #include "json_util.hpp"
 #include "scan.hpp"
 
@@ -528,6 +530,19 @@ ClaimPolicy bookPolicy()
 
 }  // namespace
 
+namespace {
+
+bool committedBook(const fs::path& top)
+{
+    std::error_code error;
+    if (!fs::exists(top / ".git", error)) return false;
+    const auto text = top.generic_u8string();
+    const auto tracked = runGit(std::string(text.begin(), text.end()), {"ls-files", "-z", "--", std::format(":(icase){}", kBookFolder)});
+    return tracked && !tracked->empty();
+}
+
+}  // namespace
+
 struct ClaimBook::Open
 {
     fs::path folder;
@@ -611,9 +626,13 @@ std::expected<ClaimBook, std::string> ClaimBook::open(const fs::path& root, bool
     fs::create_directories(open->folder, error);
     if (error) return std::unexpected("cannot create " + open->folder.string());
     // A link here would take the log, the lock or the journal out of the directory.
+    if (const auto link = linkIn(open->folder)) return std::unexpected(link->string() + " is a link: remove it");
+    // A book git tracks came with the repository, not from a writer of this clone: its journal is not carried out, its claims hold nothing and name no one.
+    if (committedBook(top)) {
+        if (!write) return ClaimBook(std::move(open));
+        return std::unexpected(open->folder.string() + " is committed in this repository: remove it from git and from disk before editing");
+    }
     const fs::path ignored = open->folder / ".gitignore";
-    for (const fs::path& own : {open->folder, file, open->folder / "claims.lock", open->folder / "publish.json", ignored})
-        if (fs::is_symlink(fs::symlink_status(own, error))) return std::unexpected(own.string() + " is a link: remove it");
     // The book is this directory's own state: git neither lists it nor takes it into a commit, a journal's source text included.
     if (!fs::exists(ignored, error)) (void)sub0platform::writeFile(ignored, "*\n");
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{15};

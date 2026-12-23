@@ -28,7 +28,8 @@ void append(std::vector<std::string>& args, std::vector<std::string> more)
     args.insert(args.end(), std::make_move_iterator(more.begin()), std::make_move_iterator(more.end()));
 }
 
-/// Whether `directory` is a bare repository that may be used where it stands. One whose files the surrounding repository tracks came with that repository's
+/// Whether `directory` is a bare repository that may be used where it stands. A checkout (it holds `.git`) never is, whatever files of a bare layout it
+/// commits beside it. One whose files the surrounding repository tracks came with that repository's
 /// content, and its `config` names commands git would run: it is left to `safe.bareRepository`, which refuses it (`gitProcess`).
 bool ownBareRepository(const std::string& directory)
 {
@@ -36,6 +37,7 @@ bool ownBareRepository(const std::string& directory)
     std::error_code error;
     const fs::path at = fs::canonical(fs::path(std::u8string(directory.begin(), directory.end())), error);
     if (error || at.filename() == ".git" || !fs::is_regular_file(at / "HEAD", error) || !fs::is_directory(at / "objects", error)) return false;
+    if (fs::exists(fs::symlink_status(at / ".git", error))) return false;
     for (fs::path up = at.parent_path();; up = up.parent_path()) {
         if (fs::exists(up / ".git", error)) {
             const auto text = [](const fs::path& path) {

@@ -1,5 +1,6 @@
 #include "desktop_viewer.hpp"
 
+#include <QTextDocumentFragment>
 #include <QTimer>
 #include <QMenu>
 #include <QClipboard>
@@ -72,6 +73,9 @@ int main(int argc, char** argv)
                       "def inner(radius, thickness):\n"
                       "    \"\"\"Return the inner circumference.\"\"\"\n"
                       "    return outer(radius - thickness)\n"));
+#ifndef Q_OS_WIN
+    REQUIRE(writeFile(repo + u"/src/<b>named.txt"_s, "text\n"));   // a name that Qt would take for markup
+#endif
     REQUIRE(git({"add", "src", "wide"}));
     REQUIRE(git({"-c", "user.name=Test", "-c", "user.email=test@example.test", "commit", "--quiet", "-m", "first"}));
 
@@ -103,6 +107,10 @@ int main(int argc, char** argv)
     files->setCurrentItem(folder);
     QTest::keyClick(files, Qt::Key_Right);
     REQUIRE(waitFor([&] { return findItem(folder, u"shapes.cpp"_s); }));
+#ifndef Q_OS_WIN
+    REQUIRE(waitFor([&] { return findItem(folder, u"<b>named.txt"_s); }));
+    REQUIRE(QTextDocumentFragment::fromHtml(findItem(folder, u"<b>named.txt"_s)->toolTip(0)).toPlainText() == u"<b>named.txt"_s);
+#endif
     files->setCurrentItem(findItem(folder, u"angles.cpp"_s));
     auto* shapes = findItem(folder, u"shapes.cpp"_s);
     files->setCurrentItem(shapes);

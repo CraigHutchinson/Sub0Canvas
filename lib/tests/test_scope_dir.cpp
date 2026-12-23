@@ -147,6 +147,20 @@ int main()
         const auto parentLog = FileLog::read(root / "p/r1/clean.ndjson");
         CHECK(parentLog.has_value() && parentLog->size() == 2);
     }
+#ifndef _WIN32
+    {   // a root that came with a link among its metadata writes nothing through it
+        const fs::path linked = root.string() + "_linked", outside = root.string() + "_outside";
+        fs::remove_all(linked, ec);
+        write(linked, "p/r1", "run", put("run", 1, "plan"), "p/r1");
+        std::ofstream(outside) << "mine\n";
+        fs::create_directories(linked / ".canvas-scopes/sealing/p/r1");
+        fs::create_symlink(outside, linked / ".canvas-scopes/sealing/p/r1/run.ndjson");
+        CHECK(!app::sealScope(linked, "p/r1").has_value());
+        CHECK_EQ(slurp(outside), std::string("mine\n"));
+        fs::remove_all(linked, ec);
+        fs::remove(outside, ec);
+    }
+#endif
     {
         // A hidden directory in the deletion tree is unexpected retained data.
         fs::create_directories(root / "p/r1/hidden/.notes");

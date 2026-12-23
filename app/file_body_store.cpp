@@ -43,6 +43,9 @@ std::expected<std::string, std::string> FileBodyStore::put(std::string_view body
     if (get(id)) return id;
     const std::filesystem::path path = dir_ / bodyPath(id);
     std::error_code ec;
+    for (const auto& folder : {dir_, path.parent_path()})
+        if (std::filesystem::is_symlink(std::filesystem::symlink_status(folder, ec)))
+            return std::unexpected(std::format("{} is a link: remove it", folder.string()));
     std::filesystem::create_directories(path.parent_path(), ec);
     std::random_device random;   // two writers of one body must not share a temporary
     std::filesystem::path temporary = path;

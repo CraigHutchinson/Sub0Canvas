@@ -18,6 +18,17 @@ bool missing(const std::error_code& error)
 
 }  // namespace
 
+std::optional<fs::path> linkIn(const fs::path& directory)
+{
+    std::error_code error;
+    const auto status = fs::symlink_status(directory, error);
+    if (fs::is_symlink(status)) return directory;
+    if (!fs::is_directory(status)) return std::nullopt;
+    for (fs::recursive_directory_iterator it(directory, error), end; !error && it != end; it.increment(error))
+        if (fs::is_symlink(it->symlink_status(error))) return it->path();
+    return std::nullopt;
+}
+
 FileSystemSource::FileSystemSource(const fs::path& root)
 {
     std::error_code error;

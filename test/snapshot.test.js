@@ -470,3 +470,20 @@ test('a snapshot chooses its files by path; a scoped history read also recognise
         fs.rmSync(dir, { recursive: true, force: true });
     }
 });
+
+test('the worktree snapshot reads no setting through a linked folder', { skip: (!exe && 'sub0canvas is not built') || (process.platform === 'win32' && 'needs links') }, (t) => {
+    const base = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'sub0canvas-linked-'));
+    t.after(() => fs.rmSync(base, { recursive: true, force: true }));
+    const dir = path.join(base, 'repo');
+    fs.mkdirSync(path.join(base, 'outside'));
+    fs.writeFileSync(path.join(base, 'outside', 'config.json'), 'not the repository\'s');
+    fs.mkdirSync(dir);
+    const git = (...args) => assert.equal(spawnSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args]).status, 0, args.join(' '));
+    git('init', '-q');
+    fs.writeFileSync(path.join(dir, 'a.cpp'), 'int a() { return 1; }\n');
+    fs.symlinkSync(path.join(base, 'outside'), path.join(dir, '.sub0canvas'));
+    git('add', '-A');
+    git('commit', '-qm', 'one');
+    const run = spawnSync(exe, ['snapshot', '--repo', dir, '--worktree', '--', '.'], { encoding: 'utf8' });
+    assert.equal(run.status, 0, run.stderr);
+});

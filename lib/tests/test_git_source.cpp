@@ -1,3 +1,4 @@
+#include "temp_repo.hpp"
 #include "browse_session.hpp"
 #include "git_reader.hpp"
 #include "git_source.hpp"
@@ -384,6 +385,26 @@ int main(int argc, char** argv)
         CHECK(!app::runGit(holding.string(), {"status"}).has_value());
         CHECK(!app::runGit((holding / "objects").string(), {"status"}).has_value());
         CHECK(!fs::exists(marker));
+    }
+    {   // A checkout that commits the files of a bare layout at its own root is still a checkout: its committed `config` is content, never git's.
+        const auto clone = repo.parent_path() / "test-git-source-layout";
+        const auto marker = repo.parent_path() / "test-git-source-layout-ran";
+        ::removeTree(clone);
+        fs::remove(marker);
+        const testsupport::TempRepo made(clone);
+        fs::create_directories(clone / "objects");
+        fs::create_directories(clone / "refs");
+        std::ofstream(clone / "HEAD") << "ref: refs/heads/main\n";
+        std::ofstream(clone / "objects" / "kept") << "x\n";
+        std::ofstream(clone / "refs" / "kept") << "x\n";
+        std::ofstream(clone / "config") << "[core]\n\trepositoryformatversion = 0\n\tbare = false\n\tworktree = .\n\tfsmonitor = \"touch '"
+                                         << marker.generic_string() << "'; false\"\n";
+        CHECK(made.git("add -A"));
+        const auto used = app::runGit(made.path(), {"rev-parse", "--absolute-git-dir"});
+        CHECK(used && used->ends_with("/.git\n"));
+        CHECK(app::runGit(made.path(), {"status"}).has_value());
+        CHECK(!fs::exists(marker));
+        ::removeTree(clone);
     }
     {   // One that is nobody's content is used where it stands.
         const auto own = repo / "own.git";

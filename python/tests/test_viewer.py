@@ -7,10 +7,11 @@ if importlib.util.find_spec("PySide6") is None:
     sys.exit(77)
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QTextDocumentFragment
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QDockWidget, QLabel
 
-from sub0canvas.viewer import Viewer, apply_style
+from sub0canvas.viewer import BLOCK, Viewer, apply_style
 from test_browse import fixture, git
 
 
@@ -65,6 +66,9 @@ def main():
             window.outline.setCurrentItem(block)
             assert window.source.textCursor().blockNumber() == 0
             assert window.source.extraSelections()
+            # A tooltip holds repository text as text: never as markup for Qt to draw and load from.
+            tip = block.toolTip(0)
+            assert tip.startswith("<p") and QTextDocumentFragment.fromHtml(tip).toPlainText() == block.data(0, BLOCK).signature
             QTest.keyClick(window.outline, Qt.Key.Key_Right)
             assert block.isExpanded()
             dock = window.findChild(QDockWidget)

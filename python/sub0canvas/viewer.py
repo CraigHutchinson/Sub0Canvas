@@ -3,6 +3,7 @@
 import argparse
 import os
 from concurrent.futures import ThreadPoolExecutor
+from html import escape
 from pathlib import Path
 
 from PySide6.QtCore import QByteArray, QObject, QRect, Qt, Signal
@@ -18,6 +19,11 @@ from . import BrowseSession, FileStatus
 
 PATH = Qt.ItemDataRole.UserRole
 KIND, CURSOR, BLOCK = PATH + 1, PATH + 2, PATH + 3
+
+
+def plain_tip(text):
+    # Qt takes a tooltip that looks like markup for markup, which would draw a heading or a signature and load what it names.
+    return "<p style='white-space:pre-wrap'>" + escape(text, quote=False) + "</p>"
 
 
 def display(text):
@@ -466,7 +472,7 @@ class Viewer(QMainWindow):
             self._pending_file.cancel()
         self._clear_file("Loading source…")
         self.file_path.setText(display(path))
-        self.file_path.setToolTip(display(path))
+        self.file_path.setToolTip(plain_tip(display(path)))
 
         def loaded(file):
             if self._file_version == selection:
@@ -498,13 +504,13 @@ class Viewer(QMainWindow):
                 span = str(block.first) if block.first == block.last else f"{block.first}–{block.last}"
                 item = QTreeWidgetItem(root, [block.name or block.signature, span])
                 item.setData(0, BLOCK, block)
-                item.setToolTip(0, block.signature)
+                item.setToolTip(0, plain_tip(block.signature))
                 item.setTextAlignment(1, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
                 item.setForeground(1, QColor("#90969e"))
                 if block.signature and block.signature != block.name:
                     signature = QTreeWidgetItem(item, [block.signature])
                     signature.setData(0, BLOCK, block)
-                    signature.setToolTip(0, block.signature)
+                    signature.setToolTip(0, plain_tip(block.signature))
                     signature.setForeground(0, QColor("#90969e"))
                 ancestors.append(item)
         elif file.status == FileStatus.BINARY:
