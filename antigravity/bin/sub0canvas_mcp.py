@@ -480,15 +480,26 @@ def _render_isolated_files(
             raise FoldToolError(f"Cannot resolve isolated sections in {portable}: {exc}") from exc
         sections.append((portable, text, spans))
 
-    rows = []
-    remaining = budget
-    for portable, text, spans in sections:
-        for row in _isolated_rows(portable, text, spans, len(files) > 1):
-            remaining -= len(row.encode("utf-8"))
-            if remaining < 0:
-                return "".join(rows), True
-            rows.append(row)
-    return "".join(rows), False
+    def render(shown: list[list[tuple[int, int]]]) -> str:
+        return "".join(row for (portable, text, _), spans in zip(sections, shown)
+                       for row in _isolated_rows(portable, text, spans, len(files) > 1))
+
+    # A section is shown whole or stays folded, never cut part-way: each is added, in file order, while the view still fits.
+    shown: list[list[tuple[int, int]]] = [[] for _ in sections]
+    rendered = render(shown)
+    if len(rendered.encode("utf-8")) > budget:
+        return "", True
+    truncated = False
+    for index, (_, _, spans) in enumerate(sections):
+        for span in sorted(spans):
+            trial = [list(kept) for kept in shown]
+            trial[index].append(span)
+            candidate = render(trial)
+            if len(candidate.encode("utf-8")) > budget:
+                truncated = True
+                continue
+            shown, rendered = trial, candidate
+    return rendered, truncated
 
 
 def _expand_wildcard_open_targets(
@@ -1500,6 +1511,14 @@ def _stage_write(view: _BatchView, step: dict[str, Any]) -> dict[str, Any]:
     return receipt
 
 
+def _lock_name(portable: str) -> str:
+    """The lock file of one workspace path: readable, and by digest where the escaped path would pass a file system's name limit."""
+    escaped = portable.replace("%", "%25").replace("/", "%2F")
+    if len(escaped.encode("utf-8")) > 200:
+        escaped = "sha256-" + hashlib.sha256(portable.encode("utf-8")).hexdigest()
+    return f"{escaped}.lock"
+
+
 @contextlib.contextmanager
 def _write_locks(root: Path, files_needed: set[str]):
     lock_dir = root / ".sub0canvas-lock" / "files"
@@ -1508,8 +1527,7 @@ def _write_locks(root: Path, files_needed: set[str]):
 
     with contextlib.ExitStack() as stack:
         for portable in sorted(files_needed):
-            escaped = portable.replace("%", "%25").replace("/", "%2F")
-            lock_path = lock_dir / f"{escaped}.lock"
+            lock_path = lock_dir / _lock_name(portable)
             lfh = stack.enter_context(open(lock_path, "a+", encoding="utf-8"))
             stack.enter_context(_exclusive_file_lock(lfh))
         yield

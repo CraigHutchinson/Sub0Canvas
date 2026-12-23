@@ -39,9 +39,25 @@ class TestIsolatedFold(unittest.TestCase):
                 self.assertFalse(response.get("isError"), response)
                 view = response["structuredContent"]
                 self.assertTrue(view["truncated"])
-                expected = "    1| def chosen():\n" if budget else ""
+                expected = ""   # even the folded outline does not fit
                 self.assertEqual(view["rendered"], expected)
                 self.assertEqual(view["bytes"], len(expected.encode("utf-8")))
+
+    def test_a_section_is_shown_whole_or_stays_folded(self):
+        (self.root / "code.py").write_text(
+            "def big():\n" + "    x = 1\n" * 20 + "def small():\n    return 2\n", encoding="utf-8")
+        view = self.call("canvas_fold", files=["code.py"], open=["big", "small"], isolated=True, budget=120)["structuredContent"]
+        self.assertTrue(view["truncated"])
+        self.assertEqual(view["rendered"], "1-21| ... (21 lines folded)\n   22| def small():\n   23|     return 2\n")
+
+    def test_a_path_past_the_name_limit_can_still_be_edited(self):
+        folder = self.root.joinpath(*(["d" * 60] * 4))
+        folder.mkdir(parents=True)
+        (folder / "code.py").write_text("def chosen():\n    return 1\n", encoding="utf-8")
+        result = self.call("canvas_edit_section", file="/".join(["d" * 60] * 4) + "/code.py", target="chosen",
+                           content="def chosen():\n    return 2\n", actor="a")
+        self.assertFalse(result.get("isError"), result)
+        self.assertIn("return 2", (folder / "code.py").read_text(encoding="utf-8"))
 
     def test_invalid_selection_and_unsupported_options(self):
         (self.root / "code.py").write_text("def chosen():\n    return 1\n", encoding="utf-8")
