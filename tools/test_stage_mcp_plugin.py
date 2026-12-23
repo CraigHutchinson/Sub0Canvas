@@ -78,9 +78,13 @@ class PluginPackages(unittest.TestCase):
                     shutil.copytree(staging, plugin)
                     shutil.rmtree(staging)
                     manifest = "plugin.json" if host == "antigravity" else ".claude-plugin/plugin.json"
+                    prompt_files = {
+                        p.relative_to(REPO / "antigravity").as_posix()
+                        for p in (REPO / "antigravity" / "prompts").rglob("*.md")
+                    }
                     self.assertEqual({p.relative_to(plugin).as_posix() for p in plugin.rglob("*") if p.is_file()}, {
                         config_name, manifest, "LICENSE.md", "bin/sub0canvas_mcp.py", "bin/canvas_script.py", "skills/sub0canvas-folding/SKILL.md",
-                    })
+                    } | prompt_files)
                     self.assertEqual((plugin / "LICENSE.md").read_bytes(), (REPO / "LICENSE.md").read_bytes())
 
                     config = json.loads((plugin / config_name).read_text(encoding="utf-8"))["mcpServers"]["canvas"]

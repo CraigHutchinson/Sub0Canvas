@@ -4,6 +4,7 @@ Parallel integration to `tools/vscode-fold.mjs` (VS Code / Copilot), packaging S
 - **MCP Server (`bin/sub0canvas_mcp.py`):** exposes `canvas_fold`, `canvas_zoom`, `canvas_edit_section`, `canvas_batch`, and `canvas_info` over stdio JSON-RPC 2.0 using the built `sub0canvas` CLI.
 - **MCP App (`ui://sub0canvas/viewer.html`):** interactive fold & zoom viewer openable inline, in the side pane (`aux_pane`), or from the sidebar (`global`).
 - **Agent Skill (`skills/sub0canvas-folding/SKILL.md`):** compact ~300-token API card teaching agents to start folded and zoom in on demand.
+- **MCP prompts (`prompts/`):** the server instructions and tool/parameter descriptions as per-tool Markdown files plus `common/` partials, loaded relative to `bin/sub0canvas_mcp.py`; a missing prompt file fails loudly at startup. Served wording is byte-pinned by `testdata/prompt-census.json` — update it in the same change as any wording edit.
 
 The stdio server supports MCP revision `2024-11-05` and returns that revision during initialization. Clients that request a different revision can continue if they support `2024-11-05`.
 

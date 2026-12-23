@@ -70,6 +70,7 @@ def stage(host: str, destination: Path) -> None:
     package_path = Path("plugins/sub0canvas") if host == "codex" else Path()
     package = destination / package_path
     files = {SERVER: SOURCE / SERVER, SCRIPT: SOURCE / SCRIPT, SKILL: SOURCE / SKILL, LICENSE: REPO / LICENSE}
+    files.update({path.relative_to(SOURCE): path for path in sorted((SOURCE / "prompts").rglob("*.md"))})
     if host == "antigravity":
         files.update({Path(name): SOURCE / name for name in ("plugin.json", "mcp_config.json")})
     elif host == "vscode":

@@ -38,11 +38,6 @@ SERVER_NAME = "sub0canvas"
 SERVER_VERSION = "0.6.4"
 APP_URI = "ui://sub0canvas/viewer.html"
 APP_MIME = "text/html;profile=mcp-app"
-SERVER_INSTRUCTIONS = (
-    "Folded file access. To change symbol or heading X: canvas_fold({files:[spec,code],open:['*#X'],isolated:true}) reads the spec "
-    "section and the code in one call, then canvas_edit_section({file,target:'X',content}) replaces it and returns a receipt; no re-read needed. "
-    "canvas_grep finds symbols across files. Pass workspaceRoot (absolute) unless the server has one, and actor (your id)."
-)
 
 MAX_FILE_PATH_LEN = 1024
 MAX_FILES = 16
@@ -55,14 +50,61 @@ TIMEOUT_SEC = 30
 CLAIM_TTL_SEC = 60
 LEVELS = ("line", "names", "context", "declarations", "full")
 ZOOM_LEVELS = ("line", "names", "context", "declarations")
-LEVEL_DESCRIPTION = (
-    "Detail level: line (1 line/file), names (top-level), "
-    "context (signatures & headings, recommended), declarations, full."
-)
-ZOOM_LEVEL_DESCRIPTION = (
-    "Detail level for SURROUNDING folded context (keep 'context' default; "
-    "target/reveal already expands the selected block in full)."
-)
+# MCP wording lives in antigravity/prompts/ (per-tool files plus common/
+# partials, in the shape of Sub0Squad's registry/prompts/), loaded relative
+# to this file so a copied plugin tree keeps working. A missing prompt file
+# or section is a hard error: wording is part of the product, and a silent
+# embedded fallback would be a second source of truth.
+_PROMPTS_DIR = Path(__file__).resolve().parents[1] / "prompts"
+_PROMPT_CACHE: dict[str, dict[str, str]] = {}
+_PROMPT_VALUES = {
+    "maxFiles": str(MAX_FILES),
+    "defaultBudget": str(DEFAULT_BUDGET),
+    "maxBudgetBytes": str(MAX_BUDGET_BYTES),
+}
+
+
+def _prompt_file(relative: str) -> Path:
+    path = _PROMPTS_DIR / relative
+    if not path.is_file():
+        raise RuntimeError(f"missing MCP prompt file: {path} (the prompts/ tree must be installed beside bin/)")
+    return path
+
+
+def _render_prompt(text: str) -> str:
+    def partial(match: re.Match[str]) -> str:
+        return _prompt_file(match.group(1).strip() + ".md").read_text(encoding="utf-8").strip("\n")
+
+    text = re.sub(r"\{\{>\s*([^}]+)\}\}", partial, text)
+    for key, value in _PROMPT_VALUES.items():
+        text = text.replace("{{" + key + "}}", value)
+    return text
+
+
+def _prompt_text(relative: str) -> str:
+    return _render_prompt(_prompt_file(relative).read_text(encoding="utf-8").strip("\n"))
+
+
+def _prompt_section(tool: str, section: str) -> str:
+    relative = f"tools/{tool}.md"
+    if relative not in _PROMPT_CACHE:
+        sections: dict[str, str] = {}
+        current = None
+        for line in _prompt_file(relative).read_text(encoding="utf-8").splitlines():
+            if line.startswith("## "):
+                current = line[3:].strip()
+                sections[current] = ""
+            elif current is not None:
+                sections[current] += line + "\n"
+        _PROMPT_CACHE[relative] = {key: value.strip("\n") for key, value in sections.items()}
+    try:
+        return _render_prompt(_PROMPT_CACHE[relative][section])
+    except KeyError:
+        raise RuntimeError(f"missing section '## {section}' in MCP prompt file: {_PROMPTS_DIR / relative}") from None
+
+SERVER_INSTRUCTIONS = _prompt_text("server-instructions.md")
+LEVEL_DESCRIPTION = _prompt_text("common/level.md")
+ZOOM_LEVEL_DESCRIPTION = _prompt_text("common/zoom-level.md")
 RANGE_RE = re.compile(r"^[0-9]{1,7}-[0-9]{1,7}$")
 WIN_ROOT_RE = re.compile(r"^[A-Za-z]:[\\/]|^\\\\")
 _DOC_SUFFIXES = {".md", ".markdown", ".txt", ".rst"}
@@ -1976,21 +2018,20 @@ TOOLS = [
         "name": "canvas_fold",
         "title": "Sub0Canvas Fold",
         "description": (
-            "Always pass open: files=[spec,code], open=['*#Name'], isolated=true returns the Name section of every file in one call "
-            "(an outline-only call, without open, costs an extra request)."
+            _prompt_section("canvas_fold", "description")
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
-                "workspaceRoot": {"type": "string", "description": "Absolute workspace directory."},
-                "files": {"type": "array", "minItems": 1, "maxItems": MAX_FILES, "items": {"type": "string"}, "description": "Paths under the workspace (or use dir)."},
-                "dir": {"type": "string", "description": "Directory under the workspace (instead of files)."},
-                "level": {"type": "string", "enum": list(LEVELS), "default": DEFAULT_LEVEL, "description": LEVEL_DESCRIPTION},
-                "budget": {"type": "integer", "minimum": 0, "maximum": MAX_BUDGET_BYTES, "default": DEFAULT_BUDGET, "description": "Output bytes."},
-                "reveal": {"type": "string", "pattern": RANGE_RE.pattern, "description": "Line range in the first file, e.g. '12-40'."},
-                "open": {"type": "array", "items": {"type": "string"}, "description": "Sections to expand: 'file#Name', or '*#Name' in every file that has it."},
-                "isolated": {"type": "boolean", "default": False, "description": "Show only the open sections (needs files and open)."},
-                "actor": {"type": "string", "description": "Your id; claims the open sections."},
+                "workspaceRoot": {"type": "string", "description": _prompt_section("canvas_fold", "param:workspaceRoot")},
+                "files": {"type": "array", "minItems": 1, "maxItems": MAX_FILES, "items": {"type": "string"}, "description": _prompt_section("canvas_fold", "param:files")},
+                "dir": {"type": "string", "description": _prompt_section("canvas_fold", "param:dir")},
+                "level": {"type": "string", "enum": list(LEVELS), "default": DEFAULT_LEVEL, "description": _prompt_section("canvas_fold", "param:level")},
+                "budget": {"type": "integer", "minimum": 0, "maximum": MAX_BUDGET_BYTES, "default": DEFAULT_BUDGET, "description": _prompt_section("canvas_fold", "param:budget")},
+                "reveal": {"type": "string", "pattern": RANGE_RE.pattern, "description": _prompt_section("canvas_fold", "param:reveal")},
+                "open": {"type": "array", "items": {"type": "string"}, "description": _prompt_section("canvas_fold", "param:open")},
+                "isolated": {"type": "boolean", "default": False, "description": _prompt_section("canvas_fold", "param:isolated")},
+                "actor": {"type": "string", "description": _prompt_section("canvas_fold", "param:actor")},
             },
             "additionalProperties": False,
         },
@@ -2008,17 +2049,17 @@ TOOLS = [
     {
         "name": "canvas_zoom",
         "title": "Sub0Canvas Zoom",
-        "description": "Expand one symbol, heading or line range, keeping the rest folded.",
+        "description": _prompt_section("canvas_zoom", "description"),
         "inputSchema": {
             "type": "object",
             "properties": {
-                "workspaceRoot": {"type": "string", "description": "Absolute workspace directory."},
-                "file": {"type": "string", "description": "Path under the workspace."},
-                "target": {"type": "string", "description": "Symbol, Class.method or heading in file."},
-                "reveal": {"type": "string", "pattern": RANGE_RE.pattern, "description": "Line range, e.g. '25-60'."},
+                "workspaceRoot": {"type": "string", "description": _prompt_section("canvas_zoom", "param:workspaceRoot")},
+                "file": {"type": "string", "description": _prompt_section("canvas_zoom", "param:file")},
+                "target": {"type": "string", "description": _prompt_section("canvas_zoom", "param:target")},
+                "reveal": {"type": "string", "pattern": RANGE_RE.pattern, "description": _prompt_section("canvas_zoom", "param:reveal")},
                 "level": {"type": "string", "enum": list(ZOOM_LEVELS), "default": DEFAULT_LEVEL},
                 "budget": {"type": "integer", "minimum": 0, "maximum": MAX_BUDGET_BYTES, "default": DEFAULT_BUDGET},
-                "actor": {"type": "string", "description": "Your id."},
+                "actor": {"type": "string", "description": _prompt_section("canvas_zoom", "param:actor")},
             },
             "required": ["file"],
             "anyOf": [{"required": ["target"]}, {"required": ["reveal"]}],
@@ -2030,15 +2071,15 @@ TOOLS = [
     {
         "name": "canvas_grep",
         "title": "Sub0Canvas Grep",
-        "description": "Find lines in workspace files; each hit names its enclosing symbol. A pattern with | or other regex syntax is retried as a regex.",
+        "description": _prompt_section("canvas_grep", "description"),
         "inputSchema": {
             "type": "object",
             "properties": {
-                "workspaceRoot": {"type": "string", "description": "Absolute workspace directory."},
-                "pattern": {"type": "string", "description": "Text to find."},
-                "regex": {"type": "boolean", "default": False, "description": "Treat pattern as a regex."},
-                "files": {"type": "array", "items": {"type": "string"}, "description": "Limit to these paths."},
-                "dir": {"type": "string", "description": "Limit to this directory."},
+                "workspaceRoot": {"type": "string", "description": _prompt_section("canvas_grep", "param:workspaceRoot")},
+                "pattern": {"type": "string", "description": _prompt_section("canvas_grep", "param:pattern")},
+                "regex": {"type": "boolean", "default": False, "description": _prompt_section("canvas_grep", "param:regex")},
+                "files": {"type": "array", "items": {"type": "string"}, "description": _prompt_section("canvas_grep", "param:files")},
+                "dir": {"type": "string", "description": _prompt_section("canvas_grep", "param:dir")},
                 "maxMatches": {"type": "integer", "minimum": 1, "maximum": 200, "default": 30},
             },
             "required": ["pattern"],
@@ -2049,10 +2090,10 @@ TOOLS = [
     {
         "name": "canvas_info",
         "title": "Sub0Canvas Info",
-        "description": "Check the Sub0Canvas CLI is ready.",
+        "description": _prompt_section("canvas_info", "description"),
         "inputSchema": {
             "type": "object",
-            "properties": {"workspaceRoot": {"type": "string", "description": "Absolute workspace directory."}},
+            "properties": {"workspaceRoot": {"type": "string", "description": _prompt_section("canvas_info", "param:workspaceRoot")}},
             "additionalProperties": False,
         },
         "annotations": READ_ONLY_ANNOTATIONS,
@@ -2060,19 +2101,19 @@ TOOLS = [
     {
         "name": "canvas_edit_section",
         "title": "Sub0Canvas Edit Section",
-        "description": "Replace one symbol or section atomically (syntax-checked, claim-checked); returns a receipt.",
+        "description": _prompt_section("canvas_edit_section", "description"),
         "inputSchema": {
             "type": "object",
             "properties": {
-                "workspaceRoot": {"type": "string", "description": "Absolute workspace directory."},
-                "file": {"type": "string", "description": "Path under the workspace."},
-                "target": {"type": "string", "description": "Function, Class.method or heading to replace."},
-                "content": {"type": "string", "description": "Complete replacement, including the signature."},
-                "lines": {"type": "array", "items": {"type": "string"}, "minItems": 1, "description": "Instead of content: the lines."},
-                "actor": {"type": "string", "description": "Your id."},
-                "keepClaim": {"type": "boolean", "default": False, "description": "Keep your claim after the edit."},
-                "returnFold": {"type": "boolean", "default": False, "description": "Also return a re-fold."},
-                "edits": {"type": "array", "items": {"type": "object"}, "description": "Several edits atomically: {file, target, content|lines}."},
+                "workspaceRoot": {"type": "string", "description": _prompt_section("canvas_edit_section", "param:workspaceRoot")},
+                "file": {"type": "string", "description": _prompt_section("canvas_edit_section", "param:file")},
+                "target": {"type": "string", "description": _prompt_section("canvas_edit_section", "param:target")},
+                "content": {"type": "string", "description": _prompt_section("canvas_edit_section", "param:content")},
+                "lines": {"type": "array", "items": {"type": "string"}, "minItems": 1, "description": _prompt_section("canvas_edit_section", "param:lines")},
+                "actor": {"type": "string", "description": _prompt_section("canvas_edit_section", "param:actor")},
+                "keepClaim": {"type": "boolean", "default": False, "description": _prompt_section("canvas_edit_section", "param:keepClaim")},
+                "returnFold": {"type": "boolean", "default": False, "description": _prompt_section("canvas_edit_section", "param:returnFold")},
+                "edits": {"type": "array", "items": {"type": "object"}, "description": _prompt_section("canvas_edit_section", "param:edits")},
             },
             "anyOf": [
                 {"required": ["edits"]},
@@ -2090,16 +2131,15 @@ TOOLS = [
         "name": "canvas_batch",
         "title": "Sub0Canvas Multi-Action Batch",
         "description": (
-            "Run fold, zoom, grep, ls, read_near, edit, append in order on staged content; validated before publishing. "
-            "Changes at most one file, then folds only named files."
+            _prompt_section("canvas_batch", "description")
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
-                "workspaceRoot": {"type": "string", "description": "Absolute workspace directory."},
-                "actor": {"type": "string", "description": "Your id."},
-                "returnFold": {"type": "boolean", "default": False, "description": "Also fold the final content."},
-                "script": {"type": "string", "description": "A bounded Python-subset script over the same operations."},
+                "workspaceRoot": {"type": "string", "description": _prompt_section("canvas_batch", "param:workspaceRoot")},
+                "actor": {"type": "string", "description": _prompt_section("canvas_batch", "param:actor")},
+                "returnFold": {"type": "boolean", "default": False, "description": _prompt_section("canvas_batch", "param:returnFold")},
+                "script": {"type": "string", "description": _prompt_section("canvas_batch", "param:script")},
                 "ops": {
                     "type": "array",
                     "minItems": 1,
@@ -2109,7 +2149,7 @@ TOOLS = [
                         "properties": {"op": {"type": "string", "enum": ["fold", "zoom", "grep", "ls", "read_near", "edit", "append"]}},
                         "required": ["op"],
                     },
-                    "description": "Operations; each takes the matching tool's arguments (grep: pattern, regex, maxMatches; read_near: file, line, beforeLines, afterLines; append: position, content).",
+                    "description": _prompt_section("canvas_batch", "param:ops"),
                 },
             },
             "oneOf": [{"required": ["ops"]}, {"required": ["script"]}],
