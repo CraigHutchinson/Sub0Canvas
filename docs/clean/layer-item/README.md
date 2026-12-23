@@ -18,8 +18,6 @@ The item exists in five writers and under two names for identity; that is the bl
 ## Known issues
 
 * **One identity has two names:** `id` in the interchange and `key` in the other four forms ([plan](plan.md) P1, P2).
-* **The store accepts any `detailFormat`**, while only two values mean anything (P9).
-* **A flat layer's `number` is trusted** as supplied: nothing checks it is unique or ordered ([design](design.md); P10).
 
 **Owns (code):** `lib/include/sub0canvas/layer.hpp`, `lib/src/layer.cpp`, `lib/src/layer_json.hpp` (module `layers`); the item types in `store.hpp` (`StoredItem`, `Link`, `ItemState`, `ItemInput`); the item's use of `link_policy.hpp` (`LinkHealth`) and `source_anchor.hpp` (`DocumentAnchor`), whose rules belong to other blocks;
 the item writers in `lib/src/snapshot.cpp`; the item reading in `src/model.js` (`validateTurn`'s layer part, `normaliseLayers`).

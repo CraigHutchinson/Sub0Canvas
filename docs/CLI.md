@@ -212,9 +212,36 @@ Targets in a file: `FILE`, `FILE#*`, `FILE#**`, `FILE#NAME`,
 | `--file FILE` | Repeatable. Extra files in the same workspace fold; each prints under an `=== path ===` heading. Values must be distinct, non-empty, and differ from the primary file. |
 | `--workspace-budget BYTES` | Combined content bytes across the pinned files. Default: none; in a folder fold `--budget` overrides it. |
 | `--budget BYTES` | Content bytes for a file, at most 1 MiB. Default: none. For a folder it is the workspace budget, shared by the files shown. |
+| `--floor BYTES` | The least content the view should carry when the tree has it: whole files are raised a level at a time, nearest the focus first, never past the budget. |
+| `--nearest PATH` | Repeatable, nearest first. Ranks files for `--floor` ahead of the tool's own ranking (the files asked for, what they include or import, their folders, then the tree). |
 | `--short-bodies LINES` | Show a callable body in full when its source line count is at most this value; at most 262144. Default 0. |
 | `--format descriptive\|ranges` | How the text is rendered. Default `descriptive`. |
 | `--line-numbers all\|nonWhitespace\|folds` | Which lines are numbered. Default `all`. |
+
+## `edit` — write one section of a file
+
+```
+sub0canvas edit --root DIR --request - < request.json
+```
+
+The one writer an agent's tools go through (the MCP server calls it). Any directory; no git repository is needed. One JSON request on standard input,
+paths relative to `--root`:
+
+| request | answer |
+|---|---|
+| `{path, op, target, content, ensureNewline?, text?}` | The file's text (or `text`, one the caller has staged) after the edit, written nowhere: `{text, first, last, newLines}`. `op` is `replace`, `before` or `after` a target, or `front` or `back` of the file. Line ends, the byte order mark and indentation are kept; a target that is missing, ambiguous or not on whole lines is refused, as is a result that no longer parses. |
+| `{path, op: "locate", target, text?}` | `{first, last}` of the target. |
+| `{publish: true, actor, path?, base?, text?, reads?, targets?, claim?, release?, puts?}` | Under the claim log's lock: every `reads` file still holds its content id, no section another actor claims is changed, then `path` (still holding `base`) is replaced at once and the claims and last-put notes are recorded. `{written, warning}`. |
+
+## `claim` — the claims every writer of a directory shares
+
+```
+sub0canvas claim take|release|list|cursor --root DIR [--actor NAME] [--ttl SECONDS] [PATH[#TARGET]]
+```
+
+A claim is a lease (60 s unless `--ttl` says otherwise) on `PATH#TARGET`. The log is `.sub0canvas-lock/claims.ndjson` at the repository's top, else at
+`DIR`. `take` answers `{}` or `{holder, expiresIn}`; `list` the live claims; `cursor` where `NAME` last wrote. `edit` and `serve`'s `document.edit` refuse
+to change a line of a section another actor holds.
 
 ## `view` — evaluate a view request
 

@@ -83,7 +83,7 @@ The parts round 1 did not review closely, N1, N4 and a second pass over round 1'
 | 42 | low | `#!/usr/bin/env -S python3` named no language | | | options and settings skipped |
 
 Planned: #18 (N4) stays **high** and open. There is no claim command and no claim store for a directory without git, so it is three seams of work, set out
-in [mcp-native-writes.md](mcp-native-writes.md). N1's consumer cost function stays planned: a feature, not a way past the maximum.
+in a brief (done since: `sub0canvas edit` and `claim`). N1's consumer cost function stays planned: a feature, not a way past the maximum.
 
 Weighed and left: a file removed from a block index still counts in its outliner list; `blockHistory` materialises the log once per merge depth; an edit
 cancelled in the Web viewer while the server is preparing it leaves a confirmation nobody answers; the VS Code folder fold takes the first workspace folder;

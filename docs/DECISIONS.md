@@ -154,6 +154,11 @@ Work goes on with the choice in the second column (AGENTS.md: do not stop at an 
 | Does a block's one-line folded form show the brief line of its doc comment? | no: the folded form shows the signature line, as before; the comment is inside the span and folds away with the body, and the `docComments` setting does not change that | for: the one-line form stays one line of the declaration, with one rule for every language, and nothing in a stored log changes. Against: a reader of a folded file sees no description of what a function is for | yes, the first sentence of the comment after the signature: for it, the folded view reads as a table of contents; against: a comment has no grammar to say which line is the brief (a `@brief` tag, the first sentence, a Rust `///` line), so each language needs a rule and the folded line gets long | a reader's use of the folded view (does an agent open a block to learn what it is for?) and a count of how many declarations in real code have a comment worth showing |
 | Are doc comments a canvas layer that can be shown, merged and held apart from the code? | not built; the shape if built: a derived `comments` layer, one item per block with a doc comment, anchored to the block, with the comment's lines as its text, produced by the snapshot from the same comment ranges the `docComments: outside` setting uses | for: a canvas can show the comments of the functions of interest and merge them with other layers without the code; the span of a block stays only code under `outside`. Against: a second copy of text that is also in the file, and a layer item per declaration, which grows the layer by the declaration count | no layer, the setting alone (built): for it, nothing to keep in step with the file; against: no way to hold the comments apart from the code beyond reading a file under `outside` | a consumer that needs the comments of chosen functions without their bodies (the squad's review round is the likely first), and the layer item's size budget on a real repository |
 
+**Provisional (2026-12-23).** A graph's pixel size is its author's: the node budget is the bound, since a pixel cap would need layout metrics the contract does
+not hold (against: a deep chain draws very tall; settles it: a real view that does). `detailFormat` is an open value, drawn as plain text when unknown, so a
+producer can add a format without a store change (against: a misspelling is kept silently). Item numbers are the producer's to keep distinct; the store
+does not check them (settles it: a consumer that was misled by a repeated number).
+
 ## 10. Agent review (2026-11-30)
 
 From a review of the first agent command-line plan against the code. The contracts are in [AGENT_REVIEW.md](AGENT_REVIEW.md); the work is in
@@ -230,6 +235,12 @@ Web, SDK, and other programmatic clients. Native clients can pass typed requests
 The wildcard suffixes in [the folding request contract](FOLDING.md#44-requests) are a provisional convenience. They separate the file syntax from
 the outline syntax and collapse target and scope into one operand. The explicit scope form is useful for literal addresses and remains accepted.
 Revisit the shorthand when the same commands operate on folders and saved views across multiple repositories.
+
+**Writers and claims (2026-12-23).** Section edits, symbol resolution and claims have one implementation, in C++: `sub0canvas edit` and `claim`. Claims work
+in a directory with no git repository (the owner's decision), so their log is a file, `.sub0canvas-lock/claims.ndjson` at the repository's top, in a
+repository too: a claim guards the files of one working tree, which the branch-named review log does not describe (it changes with `HEAD` and travels to
+clones that have other files). A claim names `path#target` and is resolved against the text being written; following a rename needs block identities that
+survive the process, which waits for a saved block index ([BACKLOG.md](BACKLOG.md#known-issues-of-captured-blocks)).
 
 ## 14. The terminal is the product
 

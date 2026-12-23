@@ -25,7 +25,7 @@ Not read: the remainder of `store.cpp` (events, reducers), `claims`, `resolver`,
 
 | C4 | `lib/tests/test_query.cpp`, the `deficiencies` layer | the draft read an assertion of a link as `{kind, key}` only, from a tree older than link health; the test asserts `health` and `seen` and passes | settled: no disagreement; L9 stands |
 | C5 | this block's first draft | written against the tree before FD9 and FD11 landed (links without `health`, no document anchors); caught at merge | spec L7, L9, L12a updated |
-| C6 | `lib/src/store.cpp` (`item.put` reducer) | `store.hpp` and L11 give `detailFormat` two values; the store keeps and projects any string, and only `review-1` filters to `markdown` | recorded, not changed (plan P9) |
+| C6 | `lib/src/store.cpp` (`item.put` reducer) | `store.hpp` and L11 give `detailFormat` two values; the store keeps and projects any string, and only `review-1` filters to `markdown` | settled: the value is open (DECISIONS 9) |
 
 ## 3. Gaps
 

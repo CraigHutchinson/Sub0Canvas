@@ -16,7 +16,7 @@ which layer of a document to read and how to draw it; the viewer does all readin
 
 ## Known issues
 
-* **A drawn graph has no pixel bound:** a deeply nested one is very large ([spec](spec.md) S24; [plan](plan.md) P3).
+* **A drawn graph has no pixel bound:** a deeply nested one is very large ([spec](spec.md) S24; the author's choice, [DECISIONS](../../DECISIONS.md) 9).
 * **The contract's home is provisional**, so its files may move ([design](design.md) D1; P8).
 * **A manifest written for one viewer version** has no stated validity in a later one (P10).
 * **A view has no root.** A view definition names a layer and how to draw it; the pane's code data is the files read so far. A folded canvas anchored at the

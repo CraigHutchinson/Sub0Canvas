@@ -64,6 +64,17 @@ those milestone tags have not been created. The entries below are changes since 
 
 ### Additive and behaviour changes
 
+- **A consumer's cost function (additive).** `FoldTextOptions::cost` prices each rendered line; budgets and floors are in its unit, and their notices say
+  `units`. `foldViewCost`, `renderFoldView` and `budgetFoldViews` take the options by const reference.
+- **The floor ranks from the focus (behaviour, rendered text changes).** After what was asked for and `nearest`: the files the focused ones include or import,
+  their folders, then steps through the tree. Folders far from the focus close first.
+- **Views keep folds (additive).** `ViewRecord::folds`, `Session::keepFold`, `dropFold` and `foldProject`; `advance` follows them. `view.hpp` now includes
+  `outline.hpp`.
+- **`foldSetting`, `foldTreeSetting`, `foldStructure` are in the library** (`outline.hpp`, namespace `sub0canvas`; the first two were `sub0canvas::io` in `app/`).
+- **One writer and claim store (behaviour).** The MCP server writes through `sub0canvas edit` and claims through `sub0canvas claim`; `claims.json` and
+  `cursors.json` are no longer written or read. `document.edit` refuses a change to a section another actor claims.
+- **Outliners (behaviour, rendered text changes).** A `= default` or `= delete` member is a named declaration; a wrapped Python import is one import run;
+  lines that only close scopes join the fold before them or print; Python definitions report `wholeLines`.
 - **The store takes only UTF-8 (behaviour).** `putLayer` counts an item holding other bytes in `rejected`, and `putItem`, `setState`, `link` and `tag` return
   an error; before, the fold skipped it. A producer of compiler or model output checks `rejected` or replaces the bytes first.
 - **Private items stay out of inboxes (behaviour).** An inbox no longer delivers a link or tag event that names a private item or tag. `hiddenStoreItem` and

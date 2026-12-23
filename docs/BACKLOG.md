@@ -10,14 +10,8 @@ In order. Each makes the project view the one way a project is seen (the [end st
 
 | # | why | change | proven by | needs |
 |---|---|---|---|---|
-| N1 | A budget in bytes is not the reader's tokens, and the order of giving way is fixed | A consumer's cost function in `FoldSpec` (pure; bytes by default); one search that also closes folders against overlays | no view over a property sweep of budgets, overlays and a non-linear cost exceeds its maximum unless it says nothing can; same input, same bytes | none |
-| N2 | The caller has to rank files itself (`FoldSpec::nearest`) | The library ranks from the focus: the focused blocks, their file, the files it includes or imports, its folder, then tree distance; `nearest` overrides | sandbox expected text for a focus in a deep folder | none |
-| N3 | Expansions are lost between calls, so an agent asks again | A view record holds its requests as anchors (path, target, level) and replays them through `foldProject`; fork copies them | a restarted process gives the same bytes; an anchor follows a rename or reports `moved` | N1 |
-| N4 | Two sets of file writers: the MCP server splices, claims and resolves symbols in Python beside the C++ canvas ([DECISIONS.md](DECISIONS.md) section 13) | Three seams: one symbol resolver, one writer, one claim store ([brief](sessions/mcp-native-writes.md)) | the MCP tests pass with the Python resolver, splicer and claim file removed; one claim is seen by both | owner: claims in a directory without git |
 | N5 | Three string views repeat the fold planner, one with its own size estimate | Remove `foldedViewFor`, `sectionViewFor` and `regionView`; a READ of a path answers from `foldView` | `check_one_account` names them as removed; the consumer builds | Sub0Squad moves to `foldProject` first |
 | N6 | Work cannot be handed out inside a file that has no marker regions | Volatile regions and scratch blocks as anchored records that fold and are claimed as marker regions are ([F6](sessions/folding/06-volatile-regions.md), [F7](sessions/folding/07-scratch-blocks.md)) | two writers in one function body; an edit outside a claim is refused | N3 |
-| N7 | The band is library only, so a terminal or MCP agent cannot ask for it | `sub0canvas fold DIR --floor BYTES --nearest PATH`, and `canvas_fold` passes them | sandbox expected text; the MCP fold test | N1 |
-| N8 | The sandbox records wrong answers an agent reads today | A wrapped import's tail keeps its opening line; scope-closing lines join the fold above; a `= default` destructor is named | the expected files under `fixtures/sandbox/` change to the right text | none |
 | N9 | A few parts were sampled or not read on 2026-12-23 ([ledger](sessions/canvas-review-2026-12-23.md#round-2)): `src/view.js`, the benchmarks, the mirror, gold and k0 tools | Review them, each finding weighed and verified first; split `view.js` by pane as it is read | a ledger with every finding's outcome | none |
 
 ## Open review findings
@@ -27,10 +21,8 @@ Every finding a review left open, in one place; a fixed one leaves this list. Fi
 | finding | source | next |
 |---|---|---|
 | Sub0Squad has two copies of `leaf()` | review of 2026-12-04 | during adoption (item 2), use the provider's local names and the shared outline kind predicates |
-| A 100-deep containment chain draws a 3468 x 6200 px graph: the budget bounds nodes, not pixels | [view review](reviews/2026-12-05-view-specs-and-graph.md) 3; [views](clean/views-and-extensions/plan.md) P3 | **owner decision**: a cap in `view-spec-1`, or the author's choice |
 | One item identity has two names (`id`, `key`) across projections; five writers repeat the item's members | [layer item plan](clean/layer-item/plan.md) P1, P2 | **owner decision** on the name, then consolidate |
 | The no-lost-commit check cannot be written as worded for whole-text revisions (`replaceText`, `revertTo`, SEARCH edits): the log says they touched every line, so a stale overwrite passes | [no-lost-commit check](#smaller-each-its-own-change) | **owner decision**: require the shown revision on every whole-text write (refuses the overwrite at its source), or report a whole-text revision that removes another author's lines |
-| The store accepts any `detailFormat` | [layer item plan](clean/layer-item/plan.md) P9 | **owner decision**: refuse, or declare the value open |
 
 Decisions the owner holds; the folding work packages are in [sessions/folding/](sessions/folding/README.md).
 
@@ -48,7 +40,6 @@ already in the findings table above (graph pixel bound, item identity name, `det
 | Reach the memory aim and bound what only grows | [block identity](clean/block-identity/plan.md) P3, P4 | a public `Block` change; capture and lifetime CL3 |
 | Prove the outliners: a conformance corpus per language, then linearity | [block discovery](clean/block-discovery/plan.md) P1, P3 | parked as documented gaps (owner, 2026-12-09) |
 | A budget for outlining, then caching and reading in pieces | [block discovery](clean/block-discovery/plan.md) P8, P9 | a stated budget |
-| Item numbers: check them or state the duty | [layer item](clean/layer-item/plan.md) P10 | **owner decision** |
 | Offer removing a refused source at once; bound what the page keeps | [provider seam](clean/provider-seam/plan.md) P1, P2 | a consumer that needs removal; a stated limit |
 | Report a lost edit as unknown | [provider seam](clean/provider-seam/plan.md) P5 | what the server can say of a request made in another session |
 | A view root: the project, a folder or a file anchors a view definition | [views](clean/views-and-extensions/plan.md) P11 | the viewer's root (proof of concept built) |
@@ -139,12 +130,12 @@ own piece of work, none waiting for the owner unless it says so:
 * **A view with no budget is not bounded.** `foldProject` reads at most 512 files and says what it left; no limit covers the bytes answered.
 * **The viewer cannot show the command for a root view** (`foldTerminalCommand` covers one file and names the lab's fixtures), and a working-tree root view
   is not folded again when a file changes on disk.
-* **A submodule is left out of its parent's fold without a word, and an ignored folder answers "nothing to fold"** without saying why.
+* **A submodule is left out of its parent's fold without a word.**
 * **`--fold` addresses are paths from the repository's top**, also when the command runs in a folder below it.
 
 ## Folding test sandbox
 
-The wrong answers the sandbox holds are N8. **Other tests still read this repository's sources** (`test/snapshot.test.js` over `lib/src`, `test/git-outline.test.js` over `app`): move them to the
+**Other tests still read this repository's sources** (`test/snapshot.test.js` over `lib/src`, `test/git-outline.test.js` over `app`): move them to the
 sandbox or another fixture.
 
 ## History, commits and pull requests in the viewer (owner, 2026-12-08)
@@ -249,7 +240,7 @@ quick ones; a forge login is the owner's to approve.
   file summaries (11.7); workspace composition as one selection for flat text and tree; copy and reference appends through that projection
   ([VIEWS.md](VIEWS.md#appending-a-saved-selection-across-files)); finer summary candidates, pinned floors and reuse across expansions
   ([summary levels](sessions/folding/09-summary-levels.md)). The R-FOLD rows still naming tests that do not exist get them ([work packages](sessions/folding/README.md)).
-* **A budget in the model's tokens** (owner, 2026-12-22): after N1's cost function, establish which vendors publish a usable tokenizer, its licence and cost, and
+* **A budget in the model's tokens** (owner, 2026-12-22): over `FoldTextOptions::cost`, establish which vendors publish a usable tokenizer, its licence and cost, and
   whether an estimate with a measured margin is enough. The library stays free of any one tokenizer.
 * **A no-lost-commit check** over a canvas's transaction log (every committed line is at the tip or was replaced by a later commit that touched it), beside
   `applyWithinClaims`; see the owner decision above on whole-text writes.
