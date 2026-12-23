@@ -601,8 +601,11 @@ std::expected<ClaimBook, std::string> ClaimBook::open(const fs::path& root, bool
     fs::create_directories(open->folder, error);
     if (error) return std::unexpected("cannot create " + open->folder.string());
     // A link here would take the log, the lock or the journal out of the directory.
-    for (const fs::path& own : {open->folder, file, open->folder / "claims.lock", open->folder / "publish.json"})
+    const fs::path ignored = open->folder / ".gitignore";
+    for (const fs::path& own : {open->folder, file, open->folder / "claims.lock", open->folder / "publish.json", ignored})
         if (fs::is_symlink(fs::symlink_status(own, error))) return std::unexpected(own.string() + " is a link: remove it");
+    // The book is this directory's own state: git neither lists it nor takes it into a commit, a journal's source text included.
+    if (!fs::exists(ignored, error)) (void)sub0platform::writeFile(ignored, "*\n");
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{15};
     for (;;) {
         auto taken = sub0platform::FileLock::tryExclusive(open->folder / "claims.lock");

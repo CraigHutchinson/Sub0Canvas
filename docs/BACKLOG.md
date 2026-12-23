@@ -10,7 +10,7 @@ In order. Each makes the project view the one way a project is seen (the [end st
 
 | # | why | change | proven by | needs |
 |---|---|---|---|---|
-| N9 | Parts not yet read closely: most of `src/view.js`, the benchmarks, the mirror, gold and k0 tools, the Sub0Perf half of `CMakeLists.txt` (on 2026-12-23 `markdown.js`, `graph.js` and `extensions.js` were read in full, and `view.js` for markup injection, stored data and timers: nothing to change) | Review them, each finding weighed and verified first; split `view.js` by pane as it is read | a ledger with every finding's outcome | none |
+| N9 | Not yet read closely: most of `bench/`, the mirror generator, `tools/k0`'s scenarios and large-bundle and history walkers (the [review ledger](sessions/canvas-review-2026-12-23.md) says what was) | Review them, each finding weighed and verified first | a ledger with every finding's outcome | none |
 
 ## Open review findings
 

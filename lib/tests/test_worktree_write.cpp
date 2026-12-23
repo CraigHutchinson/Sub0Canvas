@@ -1,4 +1,5 @@
 // The directory writer (app/worktree_write.hpp): what a publication may not reach, what a failure leaves, and when another actor's claim holds.
+#include "filesystem_source.hpp"
 #include "worktree_write.hpp"
 #include "sub0canvas/content_id.hpp"
 #include "sub0platform/testing/check.hpp"
@@ -78,6 +79,13 @@ int main(int argc, char** argv)
             CHECK(!book->crossed("big.cpp", big, big, "two", 100).has_value());
             CHECK(!book->crossed("big.cpp", big, after, "one", 100).has_value());
         }
+    }
+    {   // the book is neither the project's content nor git's
+        CHECK_EQ(read(root / ".sub0canvas-lock" / ".gitignore"), std::string("*\n"));
+        const app::FileSystemSource folder(root);
+        const auto listing = folder.list(kWorktreeRevision, {});
+        CHECK(listing.known && !listing.paths.empty());
+        for (const auto& path : listing.paths) CHECK(!path.starts_with(".sub0canvas-lock/"));
     }
     {   // a log torn in its first line holds nothing, and does not refuse every writer after it
         put(root / ".sub0canvas-lock" / "claims.ndjson", "{\"schema\":\"canv");

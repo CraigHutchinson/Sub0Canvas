@@ -94,3 +94,36 @@ frontier, file log, anchors, resolver, query, view catalog, revision index, bloc
 directory and removal, browse and workspace sessions, the Python, desktop and VS Code viewers, the server's Node bridge and guard, module checks.
 Sampled only: `src/view.js` (patching, repository, presence, edit and provider paths). Not read: `bench/`, the Sub0Perf half of `CMakeLists.txt`, the mirror,
 gold and k0 tools, `src/graph.js`, `markdown.js` and `extensions.js`. No timing run of the benchmarks, sanitizer build, Windows build or browser check.
+
+## Round 3
+
+The code the backlog work added since round 2 (the C++ writer and claim book, virtual blocks, kept folds, focus ranking and cost, `foldText`, several-file
+publication), then the parts no round had read. "Major" is **high** above. 2 major findings; both are fixed.
+
+| # | sev. | finding (verified; a test fails without the fix unless said) | for | against | taken |
+|---|---|---|---|---|---|
+| 43 | high | A publication journal found in the directory was carried out for any path it named: a repository holding `.sub0canvas-lock/publish.json` wrote files outside itself, or a git hook, at the next edit | a repository's files are not trusted input | someone who can put files there could edit many of them anyway, but not outside it, nor in `.git` | recovery and publication write only under the directory, never in git's folder or the book's; a tree is not written through a link |
+| 44 | high | A file was created through a temporary file of one fixed name. After a process ended between linking and removing it, that name was a second name of a real file, and the next creation overwrote it | lost data | the window is small | a temporary name nothing holds, for creation as for replacement; synced before it takes the name |
+| 45 | medium | A several-file publication that failed part way left the earlier files written, against "all or nothing" | the caller retries the whole and meets its own half | putting back can itself fail | what was written is put back; the message says so when it cannot |
+| 46 | medium | A claim on a section of a file too large to outline, or in Python with lone carriage returns, held nothing | another actor's claimed lines were overwritten | such a claim now holds the whole file for up to its time | where no section can be told, the claim holds the file |
+| 47 | medium | The claim book followed a link out of the directory; a log torn in its first line refused every writer until removed by hand | | | a link is refused; the torn log, which holds nothing, is removed |
+| 48 | low | The claim book was listed as project content and could be committed, the journal's source text with it (as the Python server's was) | | a team might want claims in git; they expire in a minute | the book ignores itself and the directory source skips it |
+| 49 | low | A malformed `puts` entry was reported as a failure after the files were written; a claim writer name with a bad `%` escape ended the process (no test) | | | read before anything is written; decoded without throwing |
+| 50 | medium | A batch that had searched past a file that is not UTF-8 could not publish: every file read was decoded again (a regression against the Python writer) | | | a file only read is compared as bytes |
+| 51 | medium | A Python import wrapped other than after its opening bracket, or over a backslash, ended its import run early, so an isolated view hid part of the statement | | | brackets are counted |
+| 52 | medium | A scratch block ignored claims: any writer replaced or discarded another's claimed block | FOLDING 16: a block is claimed as a file is | a signature change (`now`); no consumer calls it yet | refused under another writer's write claim |
+| 53 | medium | A region or scratch record that was not UTF-8 reported success, was skipped by the fold, and stopped a file log | as round 2's #34 | | refused |
+| 54 | low | An unpinned view kept a fold of a folder it does not have; `dropFold` asked for no capability (no test for the second) | | | refused |
+| 55 | low | K0 left the headless browser running when it never answered | | | stopped, and its profile removed |
+
+Also done from the backlog: the project view prints each scratch block's card (R-FOLD-33) and names a submodule it leaves out; the snapshot and outline tests
+read the sandbox.
+
+Weighed and left: `src/view.js` was read in full and not split (its panes share one state and render closure, so a split passes that state around and finds no
+fault; the owner sets no line limit); the Web editor lets a person save Python that does not parse (the refusal is the agents' writer's), and takes the claim
+book only to look, so a claim taken between its check and its write is not seen; two names for one section can each be claimed, and the second writer is refused
+at the write; a removed or closed-folder record is still charged to a project view's listing.
+
+Read in part only: `bench/` (the rows changed since round 2 and `bench_session.cpp`), `tools/k0` (`run`, `env`, `cdp`, `judge`), `tools/mirror` (`cli`,
+`outputs`, not the generator). No timing run, sanitizer build, Windows build or browser check.
+
