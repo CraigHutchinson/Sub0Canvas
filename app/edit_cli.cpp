@@ -133,7 +133,9 @@ std::string published(const std::filesystem::path& root, simdjson::dom::element 
     const Instant now = nowSeconds();
     for (const auto read : arrayOf(request, "reads")) {
         const std::string path = relativePath(stringOf(read, "path"));
-        if (contentId(textOf(fileIn(root, path), path)) != stringOf(read, "base"))
+        // Bytes, whatever they are: what was only read is compared, never decoded.
+        const auto held = sub0platform::readFile(fileIn(root, path));
+        if (!held || contentId(*held) != stringOf(read, "base"))
             fail(std::format("{} changed since it was read; retry", path), kOperationalError);
     }
     const auto unclaimed = [&](const std::string& path, const std::string& target) {

@@ -11,6 +11,8 @@
 #include <algorithm>
 #include <cctype>
 #include <format>
+#include <initializer_list>
+#include <optional>
 
 namespace sub0canvas {
 namespace {
@@ -50,6 +52,22 @@ bool goodName(std::string_view name)
 {
     return !name.empty() && name.size() <= 128 &&
            std::ranges::all_of(name, [](unsigned char c) { return std::isalnum(c) || c == '.' || c == '_' || c == '-'; });
+}
+
+/// The store takes no text that is not UTF-8: said, rather than a call that appears to have worked.
+bool utf8(std::initializer_list<std::string_view> texts)
+{
+    return std::ranges::all_of(texts, [](std::string_view text) { return simdjson::validate_utf8(text.data(), text.size()); });
+}
+
+/// Who else holds a write claim on `block` or a part of it, as the refusal says it.
+std::optional<std::string> heldByAnother(const Store& store, const std::string& block, Instant now)
+{
+    const std::string path = std::string(kScratchPrefix) + block;
+    for (const Claim& claim : liveClaims(store, now))
+        if (claim.path == path && claim.mode == "write" && claim.holder != store.writer())
+            return std::format("{} is held by {}/{} until {}", claim.target, claim.holder.ns, claim.holder.writer, claim.expires);
+    return std::nullopt;
 }
 
 }  // namespace
@@ -113,6 +131,7 @@ std::expected<void, std::string> putRegion(Store& store, const std::string& path
 {
     const auto lines = static_cast<int>(scan::splitViews(text).size());
     if (!goodName(name)) return std::unexpected("a region's name is letters, digits, '.', '_' and '-'");
+    if (!utf8({path, text})) return std::unexpected("a region stands in UTF-8 text");
     if (first < 1 || last < first || last > lines) return std::unexpected(std::format("lines {}-{} are not a range of the {} lines of {}", first, last, lines, path));
     for (const auto& other : regionsIn(store, path, text))
         if (other.name != name && first <= other.last && last >= other.first && !(first >= other.first && last <= other.last) &&
@@ -172,6 +191,9 @@ std::expected<void, std::string> createScratch(Store& store, const ScratchReques
         return std::unexpected("a scratch block is named as a relative path");
     if (request.what.empty() || request.why.empty()) return std::unexpected("say what the scratch block is to contain and why");
     if (findScratch(store, request.name)) return std::unexpected("there is a scratch block " + request.name + " already");
+    if (!utf8({request.name, request.what, request.why, request.where, request.base}) ||
+        !std::ranges::all_of(request.promises, [](const std::string& name) { return utf8({name}); }))
+        return std::unexpected("a scratch block's record is UTF-8 text");
     json::Writer w;
     w.beginObject().kv("what", request.what).kv("why", request.why).kv("where", request.where).kv("base", request.base).key("promises").beginArray();
     for (const auto& name : request.promises) w.str(name);
@@ -180,22 +202,25 @@ std::expected<void, std::string> createScratch(Store& store, const ScratchReques
     return {};
 }
 
-std::expected<void, std::string> writeScratch(Store& store, const std::string& name, const std::string& text)
+std::expected<void, std::string> writeScratch(Store& store, const std::string& name, const std::string& text, Instant now)
 {
     const ScratchBlock* block = findScratch(store, name);
     if (!block || block->state >= ScratchState::integrated) return std::unexpected("no open scratch block " + name);
+    if (!utf8({text})) return std::unexpected("a scratch block holds UTF-8 text");
+    if (const auto held = heldByAnother(store, name, now)) return std::unexpected(*held);
     json::Writer w;
     w.beginObject().kv("text", text).endObject();
-    if (!simdjson::validate_utf8(text)) return std::unexpected("a scratch block holds UTF-8 text");
     (void)store.emit(std::string{kScratchWrite}, name, w.take());
     return {};
 }
 
-std::expected<void, std::string> setScratchState(Store& store, const std::string& name, ScratchState state, const std::string& wentTo)
+std::expected<void, std::string> setScratchState(Store& store, const std::string& name, ScratchState state, Instant now, const std::string& wentTo)
 {
     const ScratchBlock* block = findScratch(store, name);
     if (!block || block->state >= ScratchState::integrated) return std::unexpected("no open scratch block " + name);
     if (state == ScratchState::integrated && wentTo.empty()) return std::unexpected("say where the integrated content went");
+    if (!utf8({wentTo})) return std::unexpected("where the content went is UTF-8 text");
+    if (const auto held = heldByAnother(store, name, now)) return std::unexpected(*held);
     json::Writer w;
     w.beginObject().kv("state", toString(state)).kv("wentTo", wentTo).endObject();
     (void)store.emit(std::string{kScratchState}, name, w.take());

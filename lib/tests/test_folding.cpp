@@ -962,5 +962,11 @@ int main(int argc, char** argv)
         const MemorySource source(files);
         CHECK(!renderFoldView(foldView(source, {{"worktree", "a.py"}}, FoldSpec{FoldLevel::full, {}})[0].view).contains(mark));
     }
+    {   // An import statement wrapped anywhere inside its brackets, or over a backslash, is one run with all its lines.
+        const std::string wrapped = "import os\nfrom a import (b,\n    c)\nimport d, \\\n    e\n\nx = 1\n";
+        const auto structure = foldStructure("m.py", wrapped);
+        const auto at = std::ranges::find(structure.scopes, "#imports", &FoldScope::name);
+        CHECK(at != structure.scopes.end() && at->first == 1 && at->last == 5);
+    }
     return finish();
 }

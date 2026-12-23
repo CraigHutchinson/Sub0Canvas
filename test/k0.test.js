@@ -250,3 +250,17 @@ test('the folder sample requires a freshly rendered row with the opposite expans
     assert.match(failed.error, /expected folder src expanded=false/);
     assert.equal(failed['folder-toggle'], undefined);
 });
+
+test('a browser that never answers is not left running', { skip: process.platform === 'win32' }, async (t) => {
+    const os = require('node:os');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 's0c-k0-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const pid = path.join(dir, 'pid'), browser = path.join(dir, 'browser.sh');
+    fs.writeFileSync(browser, `#!/bin/sh\necho $$ > "${pid}"\nexec sleep 30\n`, { mode: 0o755 });
+    const { launchBrowser } = await tool('cdp');
+    await assert.rejects(launchBrowser(browser, { timeoutMs: 1000 }), /DevToolsActivePort/);
+    const started = Number(fs.readFileSync(pid, 'utf8'));
+    const alive = () => { try { process.kill(started, 0); return true; } catch { return false; } };
+    for (let i = 0; i < 50 && alive(); ++i) await new Promise((r) => setTimeout(r, 20));
+    assert.equal(alive(), false);
+});

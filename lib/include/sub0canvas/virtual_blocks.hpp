@@ -4,6 +4,7 @@
 /// store and anchored to its first and last lines, so work can be handed out inside a file that has no marker regions. A scratch block is a named virtual file
 /// whose text the store holds, with a record of who made it, what it is to contain and why. Neither is ever a block in the identity index. Everything is an
 /// event; the reducers are added by `registerVirtualBlockReducers`, so replay gives the same blocks. Pure: no I/O, no clock reads.
+#include "sub0canvas/claims.hpp"
 #include "sub0canvas/outline.hpp"
 #include "sub0canvas/source.hpp"
 #include "sub0canvas/source_anchor.hpp"
@@ -62,10 +63,12 @@ struct ScratchRequest
 };
 /// Refused without a name not yet taken, what it is to contain and why.
 [[nodiscard]] std::expected<void, std::string> createScratch(Store& store, const ScratchRequest& request);
-/// Replaces the text of an open or ready block.
-[[nodiscard]] std::expected<void, std::string> writeScratch(Store& store, const std::string& name, const std::string& text);
-/// Open to ready and back, or to its end: integrated (saying where) or discarded. An ended block is not changed again.
-[[nodiscard]] std::expected<void, std::string> setScratchState(Store& store, const std::string& name, ScratchState state, const std::string& wentTo = {});
+/// Replaces the text of an open or ready block. Refused while another writer than the store's holds a write claim on it, or on a part of it, at `now`.
+[[nodiscard]] std::expected<void, std::string> writeScratch(Store& store, const std::string& name, const std::string& text, Instant now);
+/// Open to ready and back, or to its end: integrated (saying where) or discarded. An ended block is not changed again. Refused under another writer's claim, as a
+/// write is.
+[[nodiscard]] std::expected<void, std::string> setScratchState(Store& store, const std::string& name, ScratchState state, Instant now,
+                                                               const std::string& wentTo = {});
 [[nodiscard]] const ScratchBlock* findScratch(const Store& store, std::string_view name);
 /// Every block, ended ones included, by name.
 [[nodiscard]] std::vector<const ScratchBlock*> scratchBlocks(const Store& store);

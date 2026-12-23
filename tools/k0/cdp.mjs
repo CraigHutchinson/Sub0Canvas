@@ -62,10 +62,10 @@ export class Cdp {
     close() { try { this.ws.close(); } catch { /* already closed */ } }
 }
 
-async function waitForEndpoint(profile, child) {
+async function waitForEndpoint(profile, child, timeoutMs) {
     child.stderr.on('data', () => {});   // drained, never read: the file is the source
     const file = join(profile, 'DevToolsActivePort');
-    const end = Date.now() + 30000;
+    const end = Date.now() + timeoutMs;
     while (Date.now() < end) {
         if (existsSync(file)) {
             const [port, path] = readFileSync(file, 'utf8').split(/\r?\n/);
@@ -73,20 +73,25 @@ async function waitForEndpoint(profile, child) {
         }
         await new Promise((r) => setTimeout(r, 100));
     }
-    throw new Error('the browser wrote no DevToolsActivePort in 30 s');
+    throw new Error(`the browser wrote no DevToolsActivePort in ${timeoutMs / 1000} s`);
 }
 
 /** Launch the browser headless with a throwaway profile; resolves `{ cdp, version, stop }`. */
-export async function launchBrowser(exe, { width = 1440, height = 900 } = {}) {
+export async function launchBrowser(exe, { width = 1440, height = 900, timeoutMs = 30000 } = {}) {
     const profile = mkdtempSync(join(tmpdir(), 'sub0canvas-k0-'));
     const child = spawn(exe, ['--headless=new', '--disable-gpu', '--hide-scrollbars', '--no-first-run', '--no-default-browser-check', '--disable-extensions',
         '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--remote-debugging-port=0',
         `--user-data-dir=${profile}`, `--window-size=${width},${height}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true });
     // Some builds (Edge) start the browser from a launcher process that exits at once, so the child's life says nothing; the browser writes its port and
     // browser endpoint to <profile>/DevToolsActivePort (Chrome also prints the URL on stderr).
-    const url = await waitForEndpoint(profile, child);
-    const cdp = await Cdp.connect(url);
-    const version = await cdp.send('Browser.getVersion');
+    const giveUp = (error) => {   // a browser that never answered is not left running
+        child.kill();
+        rmSync(profile, { recursive: true, force: true, maxRetries: 3 });
+        throw error;
+    };
+    const url = await waitForEndpoint(profile, child, timeoutMs).catch(giveUp);
+    const cdp = await Cdp.connect(url).catch(giveUp);
+    const version = await cdp.send('Browser.getVersion').catch(giveUp);
     const stop = () => {
         cdp.send('Browser.close').catch(() => {});
         setTimeout(() => cdp.close(), 500).unref();

@@ -98,7 +98,7 @@ int main()
         CHECK(!createScratch(*r.store, {"shared/clamp.py", "", "two items need it"}).has_value());
         CHECK(createScratch(*r.store, {"shared/clamp.py", "a shared clamp", "two items need it", "lib/clamp.py", {"clamp", "LIMIT"}, "r4"}).has_value());
         CHECK(!createScratch(*r.store, {"shared/clamp.py", "again", "again"}).has_value());
-        CHECK(writeScratch(*r.store, "shared/clamp.py", "def clamp(x):\n    return max(0, min(x, 9))\n\ndef helper():\n    pass\n").has_value());
+        CHECK(writeScratch(*r.store, "shared/clamp.py", "def clamp(x):\n    return max(0, min(x, 9))\n\ndef helper():\n    pass\n", 0).has_value());
 
         const ScratchSource scratch(*r.store);
         const MemorySource::Files code{{"app.py", "import x\n"}};
@@ -117,15 +117,31 @@ int main()
         CHECK(card.missing == std::vector<std::string>{"LIMIT"});
         CHECK(card.unpromised == std::vector<std::string>{"helper"});
 
-        CHECK(!setScratchState(*r.store, "shared/clamp.py", ScratchState::integrated).has_value());
-        CHECK(setScratchState(*r.store, "shared/clamp.py", ScratchState::ready).has_value());
-        CHECK(setScratchState(*r.store, "shared/clamp.py", ScratchState::integrated, "lib/clamp.py").has_value());
-        CHECK(!writeScratch(*r.store, "shared/clamp.py", "x = 1\n").has_value());
+        CHECK(!setScratchState(*r.store, "shared/clamp.py", ScratchState::integrated, 0).has_value());
+        CHECK(setScratchState(*r.store, "shared/clamp.py", ScratchState::ready, 0).has_value());
+        CHECK(setScratchState(*r.store, "shared/clamp.py", ScratchState::integrated, 0, "lib/clamp.py").has_value());
+        CHECK(!writeScratch(*r.store, "shared/clamp.py", "x = 1\n", 0).has_value());
         CHECK(scratch.list("worktree", {}).paths.empty());
         Rig replay("replica", false);
         replay.store->replay(r.log);
         const ScratchBlock* again = findScratch(*replay.store, "shared/clamp.py");
         CHECK(again != nullptr && again->state == ScratchState::integrated && again->wentTo == "lib/clamp.py" && again->text.contains("helper"));
+    }
+    {   // Another writer's claim holds a scratch block's text and its end; a record that is not UTF-8 is refused, not accepted and lost.
+        Rig r("ann");
+        CHECK(!createScratch(*r.store, {"bad.py", "a \xff name", "why"}).has_value());
+        CHECK(findScratch(*r.store, "bad.py") == nullptr);
+        CHECK(createScratch(*r.store, {"mine.py", "a helper", "one item needs it"}).has_value());
+        CHECK(!setScratchState(*r.store, "mine.py", ScratchState::integrated, 0, "lib/\xff.py").has_value());
+        const ClaimPolicy policy = ClaimPolicy::standard();
+        Rig ben("ben");
+        ben.store->replay(r.log);
+        CHECK(takeClaim(*ben.store, policy, ben.store->writer(), {TargetKind::block, "@scratch/mine.py", "@scratch/mine.py", "write", 60}, 0).has_value());
+        r.store->merge(ben.log.since(0));
+        const auto refused = writeScratch(*r.store, "mine.py", "x = 1\n", 1);
+        CHECK(!refused.has_value() && refused.error().contains("run/ben"));
+        CHECK(!setScratchState(*r.store, "mine.py", ScratchState::discarded, 1).has_value());
+        CHECK(writeScratch(*r.store, "mine.py", "x = 1\n", 61).has_value());   // the claim has run out
     }
     return finish();
 }

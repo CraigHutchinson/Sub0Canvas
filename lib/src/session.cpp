@@ -591,7 +591,9 @@ Result<void> Session::keepFold(const std::string& view, const std::string& targe
     if (path.ends_with('/')) {
         const std::string folder = path == "./" ? std::string{} : path;
         const bool held = std::ranges::any_of(r.pin.texts, [&](const auto& entry) { return entry.first.starts_with(folder); });
-        if (r.state == PinState::pinned && !held) return fail("not-found", std::format("view '{}' has no folder '{}'", view, path));
+        const bool atTip = r.state != PinState::pinned && std::ranges::any_of(pinAtTip(ws_.canvas_, r.scope.paths).texts,
+                                                                              [&](const auto& entry) { return entry.first.starts_with(folder); });
+        if (!held && !atTip) return fail("not-found", std::format("view '{}' has no folder '{}'", view, path));
     } else {
         if (!inScope(r.scope.paths, path)) return fail("out-of-scope", std::format("'{}' is outside the scope of view '{}'", path, view));
         const auto read = this->read(view, path);
@@ -613,6 +615,7 @@ Result<void> Session::keepFold(const std::string& view, const std::string& targe
 
 Result<void> Session::dropFold(const std::string& view, const std::string& target)
 {
+    if (auto a = allow("view.read"); !a) return std::unexpected(a.error());
     auto rec = mine(view);
     if (!rec) return std::unexpected(rec.error());
     ViewRecord r = **rec;

@@ -31,6 +31,7 @@ inline constexpr LeadingSyntax kCFamilyLeading{"//", true, {"#include", {}}, "#i
 inline void leadingTargets(std::vector<OutlineNode>& targets, const std::vector<std::string_view>& lines, const LeadingSyntax& syntax, std::size_t start = 0)
 {
     bool inComment = false, inGroup = false, continued = false;
+    int depth = 0;   // brackets an import statement has opened and not closed (Python, Go)
     const bool preprocessed = syntax.imports[0] == "#include";
     const bool script = syntax.script;
     const std::size_t before = targets.size();
@@ -53,12 +54,19 @@ inline void leadingTargets(std::vector<OutlineNode>& targets, const std::vector<
             continue;
         }
         std::string_view name;
+        // Whether a bracketed import goes on after this line: a wrapped import is one statement, wherever its lines break.
+        const auto goesOn = [&] {
+            const auto code = line.substr(0, line.find(syntax.lineComment));
+            depth += static_cast<int>(std::ranges::count(code, '(') - std::ranges::count(code, ')'));
+            return depth > 0 || code.ends_with('\\');
+        };
         if (inGroup) {
             name = syntax.importsName;
-            inGroup = script ? !line.contains('}') : !line.starts_with(')');
+            inGroup = script ? !line.contains('}') : goesOn();
         } else if (imports) {
             name = syntax.importsName;
-            inGroup = (syntax.groupedImports && line.ends_with('(')) || (script && line.contains('{') && !line.contains('}'));
+            depth = 0;
+            inGroup = (syntax.groupedImports && goesOn()) || (script && line.contains('{') && !line.contains('}'));
             if (includes != 0) {
                 targets[includes - 1].last = number;
                 continue;

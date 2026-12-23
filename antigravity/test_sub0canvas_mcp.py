@@ -590,6 +590,16 @@ class TestSub0CanvasMcp(unittest.TestCase):
             self.assertFalse(batch.get("isError"), batch)
             self.assertEqual(((root / "a.py").read_text(), (root / "b.py").read_text()), ("x = 4\nw = 1\n", "y = 1\nv = 1\n"))
 
+    def test_a_batch_that_searched_past_a_file_that_is_not_text_still_publishes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "a.py").write_text("x = 1\n")
+            (root / "latin.txt").write_bytes(b"caf\xe9\n")
+            result = self.client.call("tools/call", {"name": "canvas_batch", "arguments": {"workspaceRoot": tmp, "ops": [
+                {"op": "grep", "pattern": "x ="}, {"op": "append", "file": "a.py", "position": "back", "content": "y = 2"}]}})["result"]
+            self.assertFalse(result.get("isError"), result)
+            self.assertEqual((root / "a.py").read_text(), "x = 1\ny = 2\n")
+
     def test_a_locked_server_refuses_another_root(self) -> None:
         server = load_server()
         with tempfile.TemporaryDirectory() as own, tempfile.TemporaryDirectory() as other:
