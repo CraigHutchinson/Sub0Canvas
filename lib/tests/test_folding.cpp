@@ -663,6 +663,9 @@ int main(int argc, char** argv)
         const std::string racer = opened("a.js", page, {"app.games.racer"});
         CHECK(racer.find("  11|   go();") != std::string::npos && racer.find("tick();") == std::string::npos);
         CHECK(opened("a.js", page, {"startLoop"}).find("tock();") != std::string::npos);
+        const std::vector<int> method{4};
+        const std::string js = "class A {\n  go() {\n    one();\n    two();\n    three();\n  }\n}\n";
+        CHECK(renderFoldView(foldText("m.js", js, {FoldLevel::declarations, openAtLines("m.js", js, method)})).find("three();") != std::string::npos);
         const std::vector<int> failure{12, 99};
         const auto at = renderFoldView(foldText("a.js", page, {FoldLevel::declarations, openAtLines("a.js", page, failure)}));
         CHECK(at.find("go();") != std::string::npos && at.find("gone();") != std::string::npos && at.find("tick();") == std::string::npos);

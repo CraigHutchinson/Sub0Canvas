@@ -10,7 +10,7 @@ In order. Each makes the project view the one way a project is seen (the [end st
 
 | # | why | change | proven by | needs |
 |---|---|---|---|---|
-| N9 | A few parts were sampled or not read on 2026-12-23 ([ledger](sessions/canvas-review-2026-12-23.md#round-2)): `src/view.js`, the benchmarks, the mirror, gold and k0 tools | Review them, each finding weighed and verified first; split `view.js` by pane as it is read | a ledger with every finding's outcome | none |
+| N9 | Parts not yet read closely: most of `src/view.js`, the benchmarks, the mirror, gold and k0 tools, the Sub0Perf half of `CMakeLists.txt` (on 2026-12-23 `markdown.js`, `graph.js` and `extensions.js` were read in full, and `view.js` for markup injection, stored data and timers: nothing to change) | Review them, each finding weighed and verified first; split `view.js` by pane as it is read | a ledger with every finding's outcome | none |
 
 ## Open review findings
 
@@ -18,7 +18,6 @@ Every finding a review left open, in one place; a fixed one leaves this list. Fi
 
 | finding | source | next |
 |---|---|---|
-| Sub0Squad has two copies of `leaf()` | review of 2026-12-04 | during adoption (item 2), use the provider's local names and the shared outline kind predicates |
 | One item identity has two names (`id`, `key`) across projections; five writers repeat the item's members | [layer item plan](clean/layer-item/plan.md) P1, P2 | **owner decision** on the name, then consolidate |
 
 Decisions the owner holds; the folding work packages are in [sessions/folding/](sessions/folding/README.md).

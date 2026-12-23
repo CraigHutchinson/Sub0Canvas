@@ -349,7 +349,7 @@ Owner, same day: keep a clean ship and remove tech debt as the backbone improves
 
 | replaced | by | slice |
 |---|---|---|
-| `foldedView`, `sectionView`, `regionView` as separate renderers | presets of `foldView`, then the callers move and the three functions go | F3, removed once Sub0Squad has moved |
+| `foldedView`, `sectionView`, `regionView` as separate renderers | removed 2026-12-23: `foldText`, `openNamed`, `openAtLines` | done |
 | the `bool python` parameters | the language chosen from the path | F3 |
 | Sub0Squad's regex over the fold line (`compactFolds`) | folds returned as data | F1 |
 

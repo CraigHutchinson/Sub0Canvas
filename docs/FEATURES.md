@@ -43,7 +43,7 @@ This page has three parts, kept apart on purpose: the [current state](#current-s
 |---|---|
 | Block outlines by tree-sitter: Python, CMake, C, C++, JavaScript, TypeScript, Go, Rust, Java, C#, Kotlin, Swift, Objective-C, Bash, PowerShell, HTML, CSS, JSON, YAML, TOML, XML and Markdown | built |
 | What a file or scope declares, and every place a name is used (`sub0canvas declared` and `uses`) | built: library and command line |
-| One folding model over files, regions, classes and functions, with five levels and requests for more | built (library and `sub0canvas fold`); three older string views remain (`foldedViewFor`, `sectionViewFor`, `regionView`) |
+| One folding model over files, regions, classes and functions, with five levels and requests for more | built (library and `sub0canvas fold`; `foldText` for a held text) |
 | Records shown inline below their lines, and counted on fold lines | partly: placement built; policy and consumer use not |
 | Skeletons expanded into files; READ requests by lines or symbol | built |
 | A project, folder or file folded to a shared byte budget, with a record of what was folded | built (`foldProject`, `workspaceBudget`) |
@@ -108,7 +108,7 @@ Every view an agent, a person or a tool sees is a view into one project, made by
 | budget | a band in the reader's own tokens: everything outside the focus starts as one line, the view grows to the minimum and never passes the maximum | a consumer's cost function (bytes by default); Canvas holds no tokenizer |
 | omission | a whole unit is folded or left out and says so; nothing is cut part-way | built for view rows, names and isolated sections; fold labels quote prose as an excerpt |
 | persistence | a view keeps its levels and expansions as anchors that move with the code, and can be forked, replayed and audited | built in the library; no server hosts a session |
-| delegation | a virtual block (a region, a range or a new file) is handed to one agent with a claim; its view shows the block open and the rest around it folded | claims bind marker regions and blocks; no virtual or scratch blocks |
+| delegation | a virtual block (a region, a range or a new file) is handed to one agent with a claim; its view shows the block open and the rest around it folded | claims bind marker regions, volatile regions and blocks; scratch blocks are data a consumer mounts |
 | writes | every change to project files is a transaction on the canvas; workspaces and products are written out from it | the MCP server writes through `sub0canvas edit`; it and the Web editor share one atomic replace and one claim log, not yet the canvas transaction log |
 
 ## What it does not do

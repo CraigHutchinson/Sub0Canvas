@@ -275,7 +275,7 @@ std::vector<FoldRequest> openAtLines(std::string_view path, std::string_view tex
         if (line < 1 || line > structure.lines) continue;
         std::pair<int, int> innermost{line, line};
         for (const auto& scope : structure.scopes)   // preorder: a later scope holding the line is inside the earlier one
-            if (scope.kind == "function" && scope.first <= line && line <= scope.last) innermost = {scope.first, scope.last};
+            if (hasFoldableBody(scope.kind) && scope.first <= line && line <= scope.last) innermost = {scope.first, scope.last};
         shown.insert(innermost);
     }
     std::vector<FoldRequest> out;
