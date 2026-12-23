@@ -79,6 +79,8 @@ set(homes
   "joinLines@string[ ]+joinLines[ ]*[(]@lib/internal/scan.hpp,lib/tests/test_support.hpp"
   "readStrings@void readStrings[ ]*[(]@lib/internal/json_util.hpp"
   "excerpt@string[ ]+excerpt[ ]*[(]@lib/internal/scan.hpp"
+  "rawText@string[ ]+raw(Text|Value)[ ]*[(]@lib/internal/json_util.hpp"
+  "hiddenByTags@bool hiddenByTags[ ]*[(]@lib/include/sub0canvas/visibility.hpp"
   "Once@struct Once([^A-Za-z0-9_]|$)@bench/bench_support.hpp"
   "slurp@string slurp[ ]*[(]@lib/tests/test_support.hpp,consumer/mock_squad/tests/test_consumer_contract.cpp"
   "repositories@^@(export )?function repositories[ ]*[(]@tools/repos.mjs"

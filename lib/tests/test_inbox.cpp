@@ -53,6 +53,14 @@ SubscriptionQuery layerQuery(const std::string& layer)
     return q;
 }
 
+/// Every kind and payload an inbox delivers, as one text.
+std::string payloadsOf(const Inbox& in)
+{
+    std::string out;
+    for (const Event& e : in.events) out += e.kind + " " + e.subject + " " + e.payload + "\n";
+    return out;
+}
+
 std::vector<std::string> kindsOf(const Inbox& in)
 {
     std::vector<std::string> out;
@@ -499,6 +507,38 @@ int main()
         CHECK(subscribe(s, "q", "tester", q).has_value());
         const auto in = inbox(s, "q");
         CHECK(in && in->events.size() == 1 && in->events.front().writer.writer == "agent/other");
+    }
+    {   // An event that names a private item or tag beyond its subject is no more delivered than the item (R-BB-10).
+        Store store(options());
+        CHECK(subscribe(store, "s", "agent/a", SubscriptionQuery{}).has_value());
+        CHECK(store.putItem("review", "src", mk("open", "open item")).has_value());
+        CHECK(store.putItem("review", "src", mk("secret", "private item")).has_value());
+        CHECK(store.tag("secret", "private/p", "person/p").value());
+        CHECK(store.link("open", "discusses", "secret", "person/p").value());
+        CHECK(store.tag("open", "private/q", "person/q").value());
+        CHECK(store.untag("open", "private/q", "person/q").value());
+        const auto got = inbox(store, "s");
+        CHECK(got.has_value());
+        if (got) {
+            const std::string all = payloadsOf(*got);
+            CHECK(!all.contains("secret"));
+            CHECK(!all.contains("private/"));
+            CHECK(all.contains("item.put@1 open"));
+        }
+    }
+    {   // A reader kept across a restore indexes the store's new history, not the one it first saw.
+        Store store(options());
+        const Checkpoint empty = Store(options()).checkpoint();
+        CHECK(subscribe(store, "s", "agent/a", layerQuery("wanted")).has_value());
+        CHECK(store.putItem("other", "src", mk("a", "first history")).has_value());
+        InboxReader reader(store);
+        CHECK(reader.inbox("s").value().events.empty());
+        Store second(options());
+        CHECK(subscribe(second, "s", "agent/a", layerQuery("wanted")).has_value());
+        CHECK(second.putItem("wanted", "src", mk("b", "second history")).has_value());
+        CHECK(store.restore(empty).has_value());
+        store.merge(second.events());
+        CHECK_EQ(reader.inbox("s").value().events.size(), std::size_t{1});
     }
     return finish();
 }

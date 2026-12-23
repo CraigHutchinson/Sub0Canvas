@@ -252,9 +252,7 @@ bool itemPasses(const StoredItem& it, const Query& q, bool checkLayers)
     if ((checkLayers && !in(q.layers, it.item.layer)) || !in(q.kinds, it.item.kind) || !in(q.states, stateName(it.state)) || !in(q.sources, it.source)) return false;
     if (!q.tags.empty() && std::none_of(it.tags.begin(), it.tags.end(), [&](const std::string& t) { return q.tags.contains(t); })) return false;
     if (!q.text.empty() && it.item.title.find(q.text) == std::string::npos && it.item.detail.find(q.text) == std::string::npos) return false;
-    for (const std::string& t : it.tags)
-        if (hasHiddenTagPrefix(t, q.hiddenTagPrefixes) && !q.tags.contains(t)) return false;   // a private item is delivered only when asked for by name (R-BB-10)
-    return true;
+    return !hiddenByTags(it.tags, q.hiddenTagPrefixes, q.tags);
 }
 
 bool hasItemFilters(const Query& q) { return !q.kinds.empty() || !q.tags.empty() || !q.states.empty() || !q.sources.empty() || !q.text.empty(); }
@@ -320,6 +318,7 @@ struct InboxReader::Impl
 
     const Store& store;
     std::size_t indexed = 0;                    ///< events of `store.events()` held by the index
+    std::uint64_t generation = 0;               ///< the store's `restoreGeneration` the index was built at
     std::uint64_t lastLamport = 0;              ///< the last indexed event, to notice an older one inserted before it
     WriterId lastWriter;
     std::vector<Placement> placements;
@@ -391,7 +390,8 @@ struct InboxReader::Impl
     void sync()
     {
         const std::vector<Event>& ev = store.events();
-        if (indexed > ev.size() || (indexed > 0 && (ev[indexed - 1].lamport != lastLamport || ev[indexed - 1].writer != lastWriter))) reset();
+        if (generation != store.restoreGeneration() || indexed > ev.size() || (indexed > 0 && (ev[indexed - 1].lamport != lastLamport || ev[indexed - 1].writer != lastWriter))) reset();
+        generation = store.restoreGeneration();   // a restored store holds another history
         for (; indexed < ev.size(); ++indexed) add(indexed);
     }
 
@@ -450,8 +450,9 @@ struct InboxReader::Impl
             };
             if (std::none_of(placements[pl].paths.begin(), placements[pl].paths.end(), prefixed)) return false;
         }
-        if (const StoredItem* it = store.item(e.subject)) return itemPasses(*it, q, false);
-        return !hasItemFilters(q);   // an event about no item (an unknown kind) can only be selected by what it is
+        // A link or a tag change names more than its subject: what it names may be private too.
+        if (const StoredItem* it = store.item(e.subject)) return itemPasses(*it, q, false) && visibleStoreEvent(store, e, q.hiddenTagPrefixes, q.tags);
+        return !hasItemFilters(q) && visibleStoreEvent(store, e, q.hiddenTagPrefixes, q.tags);   // an event about no item can only be selected by what it is
     }
 };
 

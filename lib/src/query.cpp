@@ -644,9 +644,7 @@ bool matches(const StoredItem& it, const Filter& q, const std::vector<std::strin
     if (!inList(q.kinds, it.item.kind) || !inList(q.states, stateName(it.state)) || !inList(q.sources, it.source)) return false;
     if (!q.tags.empty() && std::none_of(it.tags.begin(), it.tags.end(), [&](const std::string& t) { return inList(q.tags, t); })) return false;
     if (!q.text.empty() && it.item.title.find(q.text) == std::string::npos && it.item.detail.find(q.text) == std::string::npos) return false;
-    for (const std::string& t : it.tags)
-        if (hasHiddenTagPrefix(t, hidden) && std::find(q.tags.begin(), q.tags.end(), t) == q.tags.end()) return false;
-    return true;
+    return !hiddenByTags(it.tags, hidden, q.tags);
 }
 
 LinkHealthContext linkContext(const QueryDocument& doc)

@@ -1,5 +1,7 @@
 #include "event_log_codec.hpp"
 
+#include <simdjson.h>
+
 #include <format>
 
 namespace sub0canvas::app {
@@ -8,6 +10,7 @@ std::expected<std::string, std::string> eventLine(const Event& e)
 {
     std::string line = eventJson(e);
     if (line.find('\n') != std::string::npos) return std::unexpected(std::format("event {} {}: its JSON holds a newline", e.kind, e.subject));
+    if (!simdjson::validate_utf8(line.data(), line.size())) return std::unexpected(std::format("event {}: its text is not valid UTF-8", e.kind));
     line += '\n';
     return line;
 }

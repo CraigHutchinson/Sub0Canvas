@@ -46,17 +46,6 @@ std::string eventsHeaderLine(std::string_view document, const std::vector<std::p
     return w.take();
 }
 
-namespace {
-
-/// A raw value's text without the whitespace simdjson leaves after it.
-std::string rawText(std::string_view raw)
-{
-    while (!raw.empty() && (raw.back() == ' ' || raw.back() == '\n' || raw.back() == '\t' || raw.back() == '\r')) raw.remove_suffix(1);
-    return std::string{raw};
-}
-
-}  // namespace
-
 std::expected<Event, std::string> parseEvent(std::string_view text)
 {
     Event e;
@@ -73,7 +62,7 @@ std::expected<Event, std::string> parseEvent(std::string_view text)
                 else if (key == "lamport") { e.lamport = value.get_uint64(); haveLamport = true; }
                 else if (key == "subject") e.subject = json::toString(value);
                 else if (key == "time") e.time = json::toString(value);
-                else if (key == "payload") e.payload = rawText(value.raw_json());
+                else if (key == "payload") e.payload = json::rawText(value.raw_json());
                 else if (key == "writer") {
                     simdjson::ondemand::object w = value.get_object();
                     for (auto wf : w) {
@@ -84,7 +73,7 @@ std::expected<Event, std::string> parseEvent(std::string_view text)
                     }
                     haveWriter = true;
                 }
-                else { extra.key(key).raw(rawText(value.raw_json())); anyExtra = true; }
+                else { extra.key(key).raw(json::rawText(value.raw_json())); anyExtra = true; }
             }
         });
     } catch (const simdjson::simdjson_error& err) {

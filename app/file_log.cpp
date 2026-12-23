@@ -15,12 +15,6 @@ namespace {
 
 constexpr std::string_view kSchema = "canvas-events-1";
 
-std::string rawText(std::string_view raw)
-{
-    while (!raw.empty() && (raw.back() == ' ' || raw.back() == '\n' || raw.back() == '\t' || raw.back() == '\r')) raw.remove_suffix(1);
-    return std::string{raw};
-}
-
 std::expected<FileLogHeader, std::string> parseHeader(std::string_view line)
 {
     FileLogHeader h;
@@ -44,7 +38,7 @@ std::expected<FileLogHeader, std::string> parseHeader(std::string_view line)
                         h.producers.emplace_back(tool, json::toString(p.value()));
                     }
                 }
-                else { extra.key(key).raw(rawText(v.raw_json())); anyExtra = true; }
+                else { extra.key(key).raw(json::rawText(v.raw_json())); anyExtra = true; }
             }
         });
     } catch (const simdjson::simdjson_error& err) {

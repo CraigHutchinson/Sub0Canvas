@@ -138,6 +138,8 @@ public:
     std::unordered_map<std::string, std::vector<Backlink>, StringHash, std::equal_to<>> backlinks;   ///< target key to who links to it
     std::size_t skipped = 0;                          ///< events of a known kind whose payload a reducer could not use (kept in the log, not applied)
     std::map<std::string, std::size_t, std::less<>> unknownKinds;   ///< events with no reducer, by kind: kept in the log, skipped by the fold (A7)
+    /// How many reducers' `ext<T>()` states are held, the core's own included.
+    [[nodiscard]] std::size_t extensionCount() const { return ext_.size(); }
 
 private:
     std::map<std::type_index, std::any> ext_;
@@ -189,8 +191,8 @@ struct PutResult
 };
 
 /// A store's state at one point of its merge order, as text a reader can restore and then catch up from the log's tail instead of replaying the whole
-/// log (`Store::checkpoint`, `Store::restore`; BACKBONE.md A22 and the B1b notes). Covers the core's state only: a later slice's reducer that keeps its
-/// own `ext<T>()` state must add its own part before its events are checkpointed.
+/// log (`Store::checkpoint`, `Store::restore`; BACKBONE.md A22 and the B1b notes). Covers the core's state only: one taken while a later slice's reducer
+/// keeps its own `ext<T>()` state (subscriptions, claims, views) says so, and `restore` refuses it rather than lose that state.
 struct Checkpoint
 {
     std::uint64_t head = 0;     ///< the lamport value of the last event folded (0: none): "a checkpoint at lamport N"

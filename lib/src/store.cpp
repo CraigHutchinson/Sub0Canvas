@@ -179,12 +179,6 @@ bool readPayload(StoreState& s, const Event& e, F&& fn)
     }
 }
 
-std::string rawValue(std::string_view raw)
-{
-    while (!raw.empty() && (raw.back() == ' ' || raw.back() == '\n' || raw.back() == '\t' || raw.back() == '\r')) raw.remove_suffix(1);
-    return std::string{raw};
-}
-
 Anchor::Confidence parseConfidence(std::string_view c)
 {
     if (c == "exact") return Anchor::Confidence::exact;
@@ -293,7 +287,7 @@ void reducePut(StoreState& s, const Event& e)
             else if (k == "detailFormat") format = json::toString(v);
             else if (k == "anchors") readAnchors(v.value(), anchors);
             else if (k == "sourceAnchors") readDocumentAnchors(v.value(), sources);
-            else if (k == "data") data = rawValue(v.raw_json());
+            else if (k == "data") data = json::rawText(v.raw_json());
         }
     });
     if (!ok) return;
@@ -418,7 +412,7 @@ struct CheckpointMeta
     std::map<WriterId, std::map<std::uint64_t, std::uint64_t>> seen;
 };
 
-void writeStampFull(json::Writer& w, std::string_view name, const Stamp& s)
+void writeStamp(json::Writer& w, std::string_view name, const Stamp& s)
 {
     w.key(name).beginObject();
     w.key("writer").beginObject().kv("namespace", s.writer.ns).kv("writer", s.writer.writer).endObject();
@@ -462,7 +456,7 @@ void readItem(simdjson::ondemand::value v, StoreState& s, const std::string& lay
         else if (k == "detail") item.item.detail = json::toString(fv);
         else if (k == "detailFormat") item.detailFormat = json::toString(fv);
         else if (k == "state") item.state = parseState(json::toString(fv)).value_or(ItemState::open);
-        else if (k == "data") item.data = rawValue(fv.raw_json());
+        else if (k == "data") item.data = json::rawText(fv.raw_json());
         else if (k == "anchors") readAnchors(fv.value(), item.item.anchors);
         else if (k == "sourceAnchors") readDocumentAnchors(fv.value(), sources);
         else if (k == "created") readStamp(fv.value(), item.created);
@@ -502,7 +496,7 @@ void readItem(simdjson::ondemand::value v, StoreState& s, const std::string& lay
 /// Reads a checkpoint into `state` (which must be empty). With `meta`, also where it was taken and what it saw. The error names the first problem.
 std::expected<void, std::string> readCheckpoint(const std::string& text, StoreState& state, CheckpointMeta* meta)
 {
-    bool schemaOk = false;
+    bool schemaOk = false, partial = false;
     try {
         json::withObject(text, [&](simdjson::ondemand::object& obj) {
             for (auto f : obj) {
@@ -512,6 +506,7 @@ std::expected<void, std::string> readCheckpoint(const std::string& text, StoreSt
                 else if (k == "head") { const std::uint64_t n = v.get_uint64(); if (meta != nullptr) meta->head = n; }
                 else if (k == "events") { const std::uint64_t n = v.get_uint64(); if (meta != nullptr) meta->events = n; }
                 else if (k == "headWriter") { WriterId w; readWriter(v.value(), w); if (meta != nullptr) meta->headWriter = std::move(w); }
+                else if (k == "partial") partial = v.get_bool();
                 else if (k == "skipped") state.skipped = static_cast<std::size_t>(v.get_uint64());
                 else if (k == "unknownKinds") {
                     for (auto u : v.get_object()) {
@@ -564,6 +559,7 @@ std::expected<void, std::string> readCheckpoint(const std::string& text, StoreSt
         return std::unexpected(std::format("checkpoint is not valid JSON of the expected shape: {}", err.what()));
     }
     if (!schemaOk) return std::unexpected(std::format("checkpoint is not schema {}", kCheckpointSchema));
+    if (partial) return std::unexpected("checkpoint leaves out a reducer's own state: replay the log instead");
     return {};
 }
 
@@ -575,6 +571,8 @@ Checkpoint Store::checkpoint() const
     w.beginObject().kv("schema", kCheckpointSchema).kv("head", static_cast<std::int64_t>(head())).kv("events", static_cast<std::int64_t>(eventCount_));
     w.key("headWriter").beginObject().kv("namespace", headWriter_.ns).kv("writer", headWriter_.writer).endObject();
     w.kv("skipped", static_cast<std::int64_t>(state_.skipped));
+    // The core's two side tables are written with their items; any other extension state is not written at all.
+    if (state_.extensionCount() > (state_.extIf<SourceAnchors>() ? 1U : 0U) + (state_.extIf<Receipts>() ? 1U : 0U)) w.kvBool("partial", true);
     w.key("unknownKinds").beginObject();
     for (const auto& [kind, n] : state_.unknownKinds) w.kv(kind, static_cast<std::int64_t>(n));
     w.endObject();
@@ -602,12 +600,12 @@ Checkpoint Store::checkpoint() const
             writeAnchors(w, it->item.anchors);
             writeDocumentAnchors(w, sourceAnchors(*it));
             if (!it->data.empty()) w.kvRaw("data", it->data);
-            writeStampFull(w, "created", it->created);
-            writeStampFull(w, "updated", it->updated);
+            writeStamp(w, "created", it->created);
+            writeStamp(w, "updated", it->updated);
             if (it->lastTransition) {
                 const Transition& t = *it->lastTransition;
                 w.key("transition").beginObject().kv("from", stateName(t.from)).kv("to", stateName(t.to)).kv("actor", t.actor).kv("reason", t.reason);
-                writeStampFull(w, "at", t.at);
+                writeStamp(w, "at", t.at);
                 w.endObject();
             }
             w.endObject();
@@ -824,8 +822,8 @@ const Event& Store::emit(std::string kind, std::string subject, std::string payl
     e.subject = std::move(subject);
     e.time = now();
     e.payload = std::move(payload);
-    // The new lamport sorts after every event folded, so it is accepted in place and, when events are kept, is last.
-    if (options_.retainEvents) {
+    // The new lamport sorts after every event folded, so it is accepted in place and, when events are kept, is last. An ephemeral one is never held.
+    if (options_.retainEvents && !isEphemeral(e.kind)) {
         (void)append(e);
         return events_.back();
     }
@@ -891,6 +889,11 @@ std::string statePayload(ItemState from, ItemState to, const std::string& actor,
     return w.take();
 }
 
+/// What a JSON reader takes back: a payload of other bytes would be skipped by the fold, and a log line of them would end the log.
+bool readable(std::string_view text) { return simdjson::validate_utf8(text.data(), text.size()); }
+
+constexpr std::string_view kNotUtf8 = "the text is not valid UTF-8";
+
 bool validTag(std::string_view t)
 {
     return !t.empty() && std::all_of(t.begin(), t.end(), [](char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '/'; });
@@ -908,18 +911,19 @@ PutResult Store::putLayer(const std::string& layer, const std::string& source, c
     ++epoch_;
     for (const ItemInput& in : items) {
         const std::string& key = in.item.key;
-        if (key.empty()) { ++r.rejected; continue; }
+        if (key.empty() || !readable(key)) { ++r.rejected; continue; }
         StoredItem* cur = state_.find(key);
         if (cur != nullptr && sameContent(*this, *cur, layer, source, in)) {
             ++r.unchanged;   // the stored data was validated when it came in, so an unchanged item costs no parse
         } else {
-            if ((!in.data.empty() && !isJsonObject(in.data)) || !std::ranges::all_of(in.sourceAnchors, validDocumentAnchor)) {
+            std::string payload = putPayload(layer, source, in);
+            if ((!in.data.empty() && !isJsonObject(in.data)) || !std::ranges::all_of(in.sourceAnchors, validDocumentAnchor) || !readable(payload)) {
                 ++r.rejected;
                 if (cur != nullptr) cur->touchedBy = epoch_;   // offered, only unusable: not vanished
                 continue;
             }
             const bool isNew = cur == nullptr;
-            (void)emit(std::string{kPut}, key, putPayload(layer, source, in));
+            (void)emit(std::string{kPut}, key, std::move(payload));
             cur = state_.find(key);
             if (isNew) ++r.added; else ++r.changed;
         }
@@ -952,8 +956,10 @@ std::expected<PutOutcome, std::string> Store::putItem(const std::string& layer, 
     if (!in.data.empty() && !isJsonObject(in.data)) return std::unexpected("the item's data is not a JSON object");
     if (!std::ranges::all_of(in.sourceAnchors, validDocumentAnchor))
         return std::unexpected("a source anchor needs a document, path and revision");
+    std::string payload = putPayload(layer, source, in);
+    if (!readable(key) || !readable(payload)) return std::unexpected(std::string{kNotUtf8});
     const bool isNew = cur == nullptr;
-    (void)emit(std::string{kPut}, key, putPayload(layer, source, in));
+    (void)emit(std::string{kPut}, key, std::move(payload));
     return isNew ? PutOutcome::created : PutOutcome::updated;
 }
 
@@ -1006,7 +1012,9 @@ std::expected<bool, std::string> Store::setState(const std::string& key, ItemSta
     const StoredItem* it = state_.find(key);
     if (it == nullptr) return std::unexpected(std::format("no item {}", key));
     if (it->state == state) return false;
-    (void)emit(std::string{kState}, key, statePayload(it->state, state, actor, reason));
+    std::string payload = statePayload(it->state, state, actor, reason);
+    if (!readable(payload)) return std::unexpected(std::string{kNotUtf8});
+    (void)emit(std::string{kState}, key, std::move(payload));
     return true;
 }
 
@@ -1046,7 +1054,9 @@ std::expected<bool, std::string> Store::link(const std::string& key, const std::
     json::Writer w;
     w.beginObject().kv("kind", kind).kv("key", target).kv("actor", actor);
     if (versioned) w.kv("seen", seen);
-    (void)emit(std::string{versioned ? kLinkSeen : kLink}, key, w.endObject().take());
+    std::string payload = w.endObject().take();
+    if (!readable(payload)) return std::unexpected(std::string{kNotUtf8});
+    (void)emit(std::string{versioned ? kLinkSeen : kLink}, key, std::move(payload));
     return true;
 }
 
@@ -1083,7 +1093,9 @@ std::expected<Store::PutLinksResult, std::string> Store::putLinks(const std::str
     PutLinksResult result;
     for (const Link& target : desired) {
         const bool existed = findLink(source->links, target.kind, target.key) != source->links.end();
-        if (link(key, target.kind, target.key, actor).value()) ++(existed ? result.restated : result.added);
+        const auto linked = link(key, target.kind, target.key, actor);
+        if (!linked) return std::unexpected(linked.error());
+        if (*linked) ++(existed ? result.restated : result.added);
     }
     for (const Link& prior : removed)
         if (unlink(key, prior.kind, prior.key, actor).value()) ++result.removed;
@@ -1107,9 +1119,7 @@ bool Store::matches(const StoredItem& it, const Query& q) const
     if (!in(q.layers, it.item.layer) || !in(q.kinds, it.item.kind) || !in(q.states, stateName(it.state)) || !in(q.sources, it.source)) return false;
     if (!q.tags.empty() && std::none_of(it.tags.begin(), it.tags.end(), [&](const std::string& t) { return q.tags.contains(t); })) return false;
     if (!q.text.empty() && it.item.title.find(q.text) == std::string::npos && it.item.detail.find(q.text) == std::string::npos) return false;
-    for (const std::string& t : it.tags)
-        if (hasHiddenTagPrefix(t, q.hiddenTagPrefixes) && !q.tags.contains(t)) return false;   // a private item leaves only when asked for by name (R-BB-10)
-    return true;
+    return !hiddenByTags(it.tags, q.hiddenTagPrefixes, q.tags);
 }
 
 std::vector<const StoredItem*> Store::items(const Query& q) const
@@ -1136,15 +1146,6 @@ int Store::numberOf(std::string_view key) const
     return static_cast<int>(std::find(list.begin(), list.end(), it) - list.begin()) + 1;
 }
 
-namespace {
-void writeStamp(json::Writer& w, std::string_view name, const Stamp& s)
-{
-    w.key(name).beginObject();
-    w.key("writer").beginObject().kv("namespace", s.writer.ns).kv("writer", s.writer.writer).endObject();
-    w.kv("lamport", static_cast<std::int64_t>(s.lamport)).kv("time", s.time).endObject();
-}
-}  // namespace
-
 std::string Store::snapshotJson(const Query& q) const
 {
     json::Writer w;
@@ -1167,7 +1168,7 @@ std::string Store::snapshotJson(const Query& q) const
             w.key("links").beginArray();
             for (std::size_t slot = 0; slot < it->links.size(); ++slot) {
                 const Link& link = it->links[slot];
-                if (!hiddenStoreItem(*this, q.hiddenTagPrefixes, link.key))
+                if (!hiddenStoreItem(*this, q.hiddenTagPrefixes, link.key, q.tags))
                     writeLink(w, link, linkReceipt(*it, slot));
             }
             w.endArray();

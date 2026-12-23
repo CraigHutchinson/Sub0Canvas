@@ -880,5 +880,33 @@ int main()
         replayed.replay(log);
         CHECK_EQ(replayed.snapshotJson(), s.snapshotJson());
     }
+    {   // What a reader could not take back is refused whole: the fold would skip it, leaving the put silently unapplied.
+        Store s;
+        const std::string notText = "caf\xc3";
+        CHECK(!s.putItem("review", "agent/a", mk("one", notText)).has_value());
+        CHECK_EQ(s.putLayer("review", "agent/a", std::vector{mk("two", notText), mk("three", "fine")}).rejected, std::size_t{1});
+        CHECK(s.item("two") == nullptr && s.item("three") != nullptr);
+        CHECK(!s.setState("three", ItemState::done, "person/p", notText).has_value());
+        CHECK(!s.link("three", "tests", notText, "person/p").has_value());
+        CHECK_EQ(s.events().size(), std::size_t{1});
+    }
+    {   // An ephemeral event is never held: emitting one gives it back and leaves the store as it was.
+        Store s;
+        const Event& presence = s.emit(std::string{kPresenceKind}, "a", "{}");
+        CHECK_EQ(presence.kind, std::string{kPresenceKind});
+        CHECK(s.events().empty());
+    }
+    {   // A checkpoint taken while a reducer keeps state of its own says so, and is not restored to lose it.
+        StoreOptions o;
+        CHECK(o.registry.add("note.count@1", [](StoreState& state, const Event&) { ++state.ext<NoteCount>().notes; }));
+        Store s(o);
+        CHECK(s.putItem("review", "agent/a", mk("one", "first")).value() == PutOutcome::created);
+        Store plain;
+        CHECK(plain.restore(s.checkpoint()).has_value());
+        (void)s.emit("note.count@1", "one", "{}");
+        const auto refused = plain.restore(s.checkpoint());
+        CHECK(!refused.has_value());
+        CHECK(refused.error().contains("replay the log"));
+    }
     return finish();
 }

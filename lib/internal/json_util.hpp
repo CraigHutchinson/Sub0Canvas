@@ -128,6 +128,13 @@ std::string_view keyOf(F& field) { std::string_view k = field.unescaped_key(); r
 template <class V>
 std::string toString(V&& v) { std::string_view sv = v.get_string(); return std::string{sv}; }
 
+/// A value's raw JSON text, without the white space simdjson leaves after it.
+[[nodiscard]] inline std::string rawText(std::string_view raw)
+{
+    while (!raw.empty() && (raw.back() == ' ' || raw.back() == '\n' || raw.back() == '\t' || raw.back() == '\r')) raw.remove_suffix(1);
+    return std::string{raw};
+}
+
 /// Gives each string of the array `values` to `insert`.
 template <class Array>
 void readStrings(Array values, const auto& insert)
