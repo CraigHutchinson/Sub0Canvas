@@ -191,3 +191,27 @@ Python mode imports from the server's own directory.
 
 The C++ desktop test was run in a build with Qt, and the PySide test against a local PySide6; neither is in the default build. Not run: Windows, a browser,
 sanitizers, timing.
+
+## Round 6
+
+Challenge the round-5 inventory and re-attack its guards; then the core where a fault loses or corrupts data silently. "Major" is **high**. 1 major finding;
+it is fixed, none remains open.
+
+| # | sev. | finding (a test fails without the fix) | for | against | taken |
+|---|---|---|---|---|---|
+| 65 | high | A reply to a comment made with `--local` went to the shared store unless it too said `--local`: its title repeats the private comment's first line, and it carries the anchor (verified). The reply's own key was not yet private, and its put precedes the link that names the parent | `refs/sub0canvas/` is what is pushed, and a push cannot be taken back; the documented rule is that a reply to a private comment is not published | none | what a batch links to a private item is private with all its events; an appender that does not read back its own events remembers them too. A reply already in a shared store stays there |
+| 66 | low | A claim taken, released or checked through `edit` was named as the request spelled it (`./m.py`), so it held nothing against a writer of `m.py` | `claim take` already names a file as its file is | only a direct caller of `edit` spells paths so | one name, as `claim` gives it |
+
+Inventory challenged, nothing found to change: git invocations (one builder; no subcommand that runs a textconv or a hook of repository content), the
+bare-repository and committed-book rules, `linkIn`, Qt labels beyond the tooltips (those that take repository text are plain), the extension's executable
+setting (restricted in an untrusted workspace), committed `.sub0canvas/config.json` (it only names the document and policies).
+
+Weighed and left, new: a bare layout that is untracked content of a checkout (an unpacked package) is run when a fold names it, as plain git does: it is not
+the repository's content, and a tighter rule would refuse a catalog kept inside a project; on a filesystem that ignores case (macOS), naming a committed bare
+layout in another case than git tracks it may pass `ownBareRepository` (not run); where git cannot answer (no git on PATH, a repository it distrusts) a claim
+book is used as if uncommitted, since refusing would stop edits for people whose git is bundled in another program; `Session::land` drops a pending change that
+is only a final newline or line endings. The round-5 left items stand.
+
+Read this round: the store and its checkpoint, canvas transactions and recorded edits, reply edits, the two event logs and the two-store document, the
+document editor, publication and recovery, view and session records, landing and advance, kept folds. No timing run, sanitizer build, Windows or macOS build,
+or browser check.
