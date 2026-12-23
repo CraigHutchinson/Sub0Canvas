@@ -64,6 +64,16 @@ those milestone tags have not been created. The entries below are changes since 
 
 ### Additive and behaviour changes
 
+- **A view never cuts part-way (behaviour, rendered text changes).** A line over 1,000 bytes was shown cut with `(line N clipped after B bytes)`; it is now a
+  one-line fold, `... (1 lines folded: N-N; one line of B bytes: READ LINES N-N)`, and `answerRead` returns it whole. Fold labels write names and includes whole
+  and count what does not fit (`+N more`). A byte order mark is no longer printed. A consumer that asserts on rendered text updates it.
+- **Edits keep the file's form (behaviour).** A SEARCH edit on a CRLF file writes CRLF. A line or symbol edit in a Markdown file keeps the code fences in its
+  text (only a pair naming `markdown` or `md` is taken as the model's wrapping). A line edit keeps a byte order mark at the start of the file.
+- **Delta `brief` (behaviour).** A kind or actor longer than `DeltaBudget::nameClip` is counted in `more` instead of written cut; overlap `path` and `by` are whole.
+- **Project view over its budget (behaviour).** The allowance line is the view's last row (it followed the first file), and a view of names alone that cannot
+  meet the maximum now says so.
+- **`CanvasSource` (additive),** `sub0canvas/canvas_source.hpp`.
+- **`renewClaim`** returns an error, where it crashed, when the given policy lacks the claim's mode.
 - **Outline line ownership.** `OutlineNode` and `FoldScope` expose `wholeLines`; structured fold scopes may carry `wholeLines: true` when the provider certifies both boundary lines. Recompile consumers of these public structures; absent or false means the span is not certified for whole-line replacement.
 - **CLI counts read whole (2026-12-12, behaviour).** `snapshot --history`/`--max-files`/`--max-file-bytes` and `history --max`/`--checkpoint` refuse a
   value that is not a whole non-negative number (`abc`, `8abc`, `-1`) with exit 2; they terminated on junk, read `8abc` as 8, and wrapped `-1`. No

@@ -1,15 +1,24 @@
 # Backlog
 
-Status: living. One ordered list of what is left; an item that is done leaves the list (`git log` is the record of the work done; [RESUME.md](RESUME.md) says what exists). Each item names its slice
-([BACKBONE.md](BACKBONE.md) section 10, [AUTHORING.md](AUTHORING.md) section 7, [CHANGE_VIEWS.md](CHANGE_VIEWS.md) section 8) and the requirements it must meet are in
-[REQUIREMENTS.md](REQUIREMENTS.md). Why each choice was made: [DECISIONS.md](DECISIONS.md).
+Status: living. One ordered list of what is left; an item that is done leaves the list (`git log` is the record of the work done; [RESUME.md](RESUME.md) says
+what exists, [FEATURES.md](FEATURES.md#end-state) where it leads). Start at **Next phase**. Everything after it is held work, each item in one place; numbers
+there are stable citations. Why each choice was made: [DECISIONS.md](DECISIONS.md).
 
-```
- now      folding (F4 onward)
- next     the viewer's front door (item 1), the agent review round with the owner
- parked   the squad's adoption (item 2)
- later    history and scale, widening
-```
+## Next phase
+
+In order. Each makes the project view the one way a project is seen (the [end state](FEATURES.md#end-state)).
+
+| # | why | change | proven by | needs |
+|---|---|---|---|---|
+| N1 | A maximum a reader cannot rely on is not a budget, and bytes are not the reader's tokens | A consumer's cost function in `FoldSpec` (pure; bytes by default); overlay rows and notices charged; one search that folds files, then folders, then overlays until the view fits | no view over a property sweep of budgets, overlays and a non-linear cost exceeds its maximum unless it says nothing can; same input, same bytes | none |
+| N2 | The caller has to rank files itself (`FoldSpec::nearest`) | The library ranks from the focus: the focused blocks, their file, the files it includes or imports, its folder, then tree distance; `nearest` overrides | sandbox expected text for a focus in a deep folder | none |
+| N3 | Expansions are lost between calls, so an agent asks again | A view record holds its requests as anchors (path, target, level) and replays them through `foldProject`; fork copies them | a restarted process gives the same bytes; an anchor follows a rename or reports `moved` | N1 |
+| N4 | Two sets of file writers: the MCP server splices, claims and resolves symbols in Python beside the C++ canvas ([DECISIONS.md](DECISIONS.md) section 13) | The server asks the executable to plan and publish an edit (`document_editor.cpp`'s path) and to claim; the Python copies go | the MCP tests pass with the Python resolver, splicer and claim file removed; one claim is seen by both | [write tooling](sessions/write-tooling.md) slice 1 |
+| N5 | Three string views repeat the fold planner, one with its own size estimate | Remove `foldedViewFor`, `sectionViewFor` and `regionView`; a READ of a path answers from `foldView` | `check_one_account` names them as removed; the consumer builds | Sub0Squad moves to `foldProject` first |
+| N6 | Work cannot be handed out inside a file that has no marker regions | Volatile regions and scratch blocks as anchored records that fold and are claimed as marker regions are ([F6](sessions/folding/06-volatile-regions.md), [F7](sessions/folding/07-scratch-blocks.md)) | two writers in one function body; an edit outside a claim is refused | N3 |
+| N7 | The band is library only, so a terminal or MCP agent cannot ask for it | `sub0canvas fold DIR --floor BYTES --nearest PATH`, and `canvas_fold` passes them | sandbox expected text; the MCP fold test | N1 |
+| N8 | The sandbox records wrong answers an agent reads today | A wrapped import's tail keeps its opening line; scope-closing lines join the fold above; a `= default` destructor is named | the expected files under `fixtures/sandbox/` change to the right text | none |
+| N9 | Several parts of the library were not reviewed closely on 2026-12-23 ([ledger](sessions/canvas-review-2026-12-23.md#not-reviewed)) | Review them as that ledger lists, each finding weighed and verified first | a ledger with every finding's outcome | none |
 
 ## Open review findings
 
@@ -20,10 +29,10 @@ Every finding a review left open, in one place; a fixed one leaves this list. Fi
 | Sub0Squad has two copies of `leaf()` | review of 2026-12-04 | during adoption (item 2), use the provider's local names and the shared outline kind predicates |
 | A 100-deep containment chain draws a 3468 x 6200 px graph: the budget bounds nodes, not pixels | [view review](reviews/2026-12-05-view-specs-and-graph.md) 3; [views](clean/views-and-extensions/plan.md) P3 | **owner decision**: a cap in `view-spec-1`, or the author's choice |
 | One item identity has two names (`id`, `key`) across projections; five writers repeat the item's members | [layer item plan](clean/layer-item/plan.md) P1, P2 | **owner decision** on the name, then consolidate |
-| The no-lost-commit check cannot be written as worded for whole-text revisions (`replaceText`, `revertTo`, SEARCH edits): the log says they touched every line, so a stale overwrite passes | [folding and K4](#folding-a-core-feature-to-make-solid-a-no-lost-commit-check-needed-now-volatile-regions-later-owner-2026-12-02) | **owner decision**: require the shown revision on every whole-text write (refuses the overwrite at its source), or report a whole-text revision that removes another author's lines |
+| The no-lost-commit check cannot be written as worded for whole-text revisions (`replaceText`, `revertTo`, SEARCH edits): the log says they touched every line, so a stale overwrite passes | [no-lost-commit check](#smaller-each-its-own-change) | **owner decision**: require the shown revision on every whole-text write (refuses the overwrite at its source), or report a whole-text revision that removes another author's lines |
 | The store accepts any `detailFormat` | [layer item plan](clean/layer-item/plan.md) P9 | **owner decision**: refuse, or declare the value open |
 
-The remaining folding and outlining work is one package, in order: [sessions/folding/](sessions/folding/README.md).
+Decisions the owner holds; the folding work packages are in [sessions/folding/](sessions/folding/README.md).
 
 ## Known issues of captured blocks
 
@@ -47,6 +56,30 @@ already in the findings table above (graph pixel bound, item identity name, `det
 | Names by block, region languages, standard paths for data and Markdown; more languages and a grammar's own injections | [block discovery](clean/block-discovery/plan.md) P5, P7, P10; P6, P11 | a naming and a snapshot-format decision; a use for the language |
 | Take the store's bookkeeping out of the public item; check the projections' member lists | [layer item](clean/layer-item/plan.md) P5, P7 | P7 follows the item name decision |
 | Extension scripts; commands, link health and cross-document anchors in views | [views](clean/views-and-extensions/plan.md) P6, P7 | **owner decision**; the front door's FD6, FD9, FD11 |
+
+## Backbone performance acceptance
+
+The three passes the owner required are done and accepted (2026-12-09; [SCALE.md](SCALE.md) sections 6.5 to 6.8). Held for a later round:
+
+Left, each with its measurement:
+
+| target | measured | why it waits |
+|---|---|---|
+| an edit, past four rounds | 10.8 ms against 3.3 ms (3.3 times a reference without the reads) | the rest is git processes for the reads and the ref; fewer needs a git process left running for refs, or writing in process |
+| parse a changed file from its last tree | parsing is 78% of a replay | block ids must not depend on what was parsed before ([DECISIONS.md](DECISIONS.md) section 9) |
+| one projection for fold targets and blocks | the second walk is about 90 ms of 1.17 s over this repository | changes every provider's interface for about 8% |
+| the doc-comment check of every declaration (S73, `withDocComments`) | the warm fold view of 1k lines went from 0.735 ms to 0.86 ms (+17%) and a cold outline by 4% in C++, 19% in JavaScript and none in Python; measured against the commit before S73 on 2026-12-09; the cost stays linear (4 times the declarations, 4 times the time) | the comment can be found without a sibling lookup per declaration, by noting comments as the walk meets them; that needs the same answer on every grammar and a test of each |
+| edit by SEARCH, edit by lines | 4.5 and 1.6 times a copy of the file (2 and 0.7 us) | had their rounds |
+| a `fold` that names a `view` and a `path` | would save re-sending at most 256 KiB over loopback | a second fold request shape in the viewer, provider and protocol |
+| time the viewer (K0) and compare its JSON, native and Wasm forms | not measured | needs a host with a browser to drive |
+
+The timing run of 2026-12-09 after the rounds (`ctest --preset timing`, twice, quiet machine) failed on eight rows against the baseline recorded that morning,
+and the baseline's `accepted` log now holds each with its reason. One is real: the warm fold view, +18%, from S73 (the row above). The other seven are the
+git-process rows (+17% to +44%): `ctest` gives every run the Windows line-ending git configuration (`test/ctest.gitconfig`, added after the baseline was
+recorded), which slows git and its hand-written references alike (an edit: +38% against +32% for its reference); a direct run without it matched the old values (1.31
+against 1.30 ms), and with `GIT_CONFIG_GLOBAL` set to that file it measured 1.87 ms. K0 (browser timings) was skipped by its own test: no host with a browser to drive.
+
+A further round measures against a reference, takes a viable finding (1.5 times its reference, or a twentieth of a journey) through three rounds, and keeps a change at break even only with a named benefit.
 
 ## Approximate block and text discovery
 
@@ -72,158 +105,6 @@ own exact edit targeting. A suggestion must be resolved and revalidated as a sep
 Acceptance covers exact precedence, near misses, ambiguous names, unrelated queries, scope and revision isolation, and stale or unavailable provider
 results. Compare retrieval quality and cold and warm latency on the same corpus, with candidate and byte budgets. Keep embedding and index work off the
 exact lookup path and defer it until similarity results show where it would help.
-
-## Folding, a core feature to make solid; a no-lost-commit check (needed now); volatile regions (later) (owner, 2026-12-02)
-
-* **Folding is a core feature to make solid** (owner, 2026-12-02): one model of targets (any block or range), detail levels, a default policy, expand and
-  detail requests, a deterministic budget and annotations; design in [FOLDING.md](FOLDING.md) (slices in its section 9), requirements R-FOLD.
-  Next are F4's budget picker and focus policy, then the consumer migration from the remaining string presets. O2 and F5–F8 follow. The syntax comparison
-  (F7) is a Sub0Squad dogfood job.
-* **One surface, the project as a flattened view** (owner, 2026-12-02, "now or later"): folder and file as fold targets, runs of untouched files as one line,
-  path-qualified addresses with per-file line numbers, file summaries ([FOLDING.md](FOLDING.md) section 11, R-FOLD-15..21). Recommended later, as slice F8 after
-  F4; what F0 to F3 must keep so it stays additive is its 11.8 (R-FOLD-21).
-  **The root** (owner, 2026-12-09). The root ([FOLDING.md](FOLDING.md) 11.2a) makes any of the three the anchor, with per-region levels. The owner's example: an
-  agent working on one module asks for the whole project with several core modules unfolded to declarations (no function bodies) and everything else folded
-  to names, any file unfoldable. Order: (1) the library slice, **built** (folder, file and run targets, path-qualified addresses, tree order, the root on
-  `sub0canvas fold --request`; 11.2 to 11.5); (2) the viewer's Canvas-mode root, **a proof of concept is built** (the server answers the terminal's own fold; [VIEWER.md](VIEWER.md#canvas-or-raw)); left: a root in a view definition, expanding a run by address (in the tool first), a per-declaration level control, saying when the 64-setting cap drops the oldest of the reader's levels; (3) summaries (11.7) and the picker's tree-distance key (11.6).
-  **Workspace composition:** the headless check proves pinned mounts and CPM dependency links. Use its rows to build one structured selection for flat
-  text and the tree. The [F8 workspace brief](sessions/folding/08-workspace-surface.md) owns the receiving view, source bounds and edit routing (R-FOLD-34 to 37).
-  Apply the [summary-level review](sessions/folding/09-summary-levels.md) when integrating mixed-grade saved views with the shared planner.
-  The [ranked workspace budget](FOLDING.md#45-the-budget-picks-levels-deterministically) keeps recent expansions ahead of background detail and gates a
-  1,000-file workload. Next add finer summary candidates and pinned floors, and measure incremental reuse across repeated expansions and changing budgets.
-  Route [copy and reference appends](VIEWS.md#appending-a-saved-selection-across-files) through the F8 workspace projection, including overlap, source pins,
-  and a shared render budget. Connect historical rebinding to the shared anchor resolver.
-  W4/W7 own hosted publication delivery and discovery. [Saved-view contracts](VIEWS.md#9-saved-definitions-composition-and-catalog-review).
-* **Folding reads through one source seam, and other layers fold and show inline** (owner, 2026-12-02): `DocumentSource` reused as the seam (moved to a
-  header-only `source` module, an in-memory and a file-system implementation added); any layer folds with the same levels; hybrid views write an active layer's
-  records (compile errors first) below their lines, counted on fold lines, stale ones never placed ([FOLDING.md](FOLDING.md) section 13, R-FOLD-22..28;
-  slices M2 and M4 amended, O1 after F3, O2 after F4).
-* **A no-lost-commit check over a canvas's transaction log** (that plan's K4): every committed line is in the tip or was replaced by a later commit that touched
-  it; a seeded overwrite is reported naming the commit. Beside `applyWithinClaims`.
-* **Volatile regions:** temporary, not written into the text, anchored to a line range (also inside a function), claimable like a marker region and gone with the
-  run. For taking existing code and delegating areas of it, or splitting responsibility within a block. Not supported now; `anchor.hpp` is the likely base.
-  Not needed until work starts from existing code. In the folding model a volatile region is an anchored store record, the same shape as an annotation
-  ([FOLDING.md](FOLDING.md) 4.6, [F6 brief](sessions/folding/06-volatile-regions.md), R-FOLD-14).
-
-* **Scratch blocks** (owner, 2026-12-03): a virtual file or region to write pre-integration work into, with a record of who, what and why that an integrator
-  reads in the project view before deciding where it goes ([FOLDING.md](FOLDING.md) 16, R-FOLD-31..33, [brief](sessions/folding/07-scratch-blocks.md)).
-* **Structural edit bounds in the project view.** F8 must exclude derived folder, file, and run rows from edit ranges. F6 owns the provisional
-  virtual-region rule ([FOLDING.md](FOLDING.md) 15, R-FOLD-29 and 30).
-
-* **A budget band and vendor token counts** (owner, 2026-12-22; a consumer is Sub0Squad's [move to canvas views](https://github.com/CraigHutchinson/Sub0Squad/blob/main/docs/sessions/canvas-view-adoption.md)).
-  * **Start from focus.** Everything is one line (or a short context) except the areas of interest. From there the view grows to a useful first size: a budget
-    with a **minimum and a maximum**, not only a cap. Below the minimum, related context unfolds (nearest and most relevant first); nothing passes the maximum.
-    So small work gets what it needs at once and pays no turns to unfold, and large work starts focused and unfolds what it was not given.
-    **Built:** the floor (`FoldSpec::floor`, [FOLDING.md](FOLDING.md) 4.5). **Left:** order by distance from focus, header and listing rows inside the
-    cost so the maximum is hard, a consumer's cost function, and pricing a raise without a full render.
-  * **Count in the model's tokens.** Budgets are bytes, or characters through a cost function; consumers estimate tokens as characters over three. Allow a
-    vendor's tokenizer (or its counting service) behind the cost seam, so a budget and its tolerance are exact for the model that reads the view. To establish
-    first: which vendors publish a usable tokenizer, its licence and cost to run in-process, and whether an estimate with a measured margin is enough elsewhere.
-    The library itself stays free of any one tokenizer.
-
-**Direction (owner, 2026-12-02):** one view for one file or many, and a clean ship: a slice that brings a better mechanism removes what it replaces
-([FOLDING.md](FOLDING.md) section 11).
-
-## Backbone performance acceptance
-
-**The backbone is not complete until a timing baseline is recorded and three performance and optimization passes are done** (owner, 2026-12-08). The passes run
-one after another, each over what the one before left.
-
-The three passes are done ([SCALE.md](SCALE.md) sections 6.5 to 6.8) and an Opus review has checked their records (2026-12-09). **The owner accepted them on 2026-12-09**
-("cannot be reviewed from here"), and they stay listed below as the optimization follow-up backlog, a starting point for a later round where one becomes relevant:
-passes 1 and 2 left no level-by-journey table of their own (section 6.8 is the one table, after all three); pass 2 took no fresh measurement of its own
-(it started from pass 1's closing readings, the same day) and stopped its third ratio, a request held behind a slow one, after one round, at 1.13; a
-poll's answer is 1.7 times the bytes of the
-event it carries and had no rounds (the rest is the `query-1` envelope and the resume frontier, so shrinking it changes the protocol); and the viewer was
-never timed.
-
-Left, each with its measurement:
-
-| target | measured | why it waits |
-|---|---|---|
-| an edit, past four rounds | 10.8 ms against 3.3 ms (3.3 times a reference without the reads) | the rest is git processes for the reads and the ref; fewer needs a git process left running for refs, or writing in process |
-| parse a changed file from its last tree | parsing is 78% of a replay | block ids must not depend on what was parsed before ([DECISIONS.md](DECISIONS.md) section 9) |
-| one projection for fold targets and blocks | the second walk is about 90 ms of 1.17 s over this repository | changes every provider's interface for about 8% |
-| the doc-comment check of every declaration (S73, `withDocComments`) | the warm fold view of 1k lines went from 0.735 ms to 0.86 ms (+17%) and a cold outline by 4% in C++, 19% in JavaScript and none in Python; measured against the commit before S73 on 2026-12-09; the cost stays linear (4 times the declarations, 4 times the time) | the comment can be found without a sibling lookup per declaration, by noting comments as the walk meets them; that needs the same answer on every grammar and a test of each |
-| edit by SEARCH, edit by lines | 4.5 and 1.6 times a copy of the file (2 and 0.7 us) | had their rounds |
-| a `fold` that names a `view` and a `path` | would save re-sending at most 256 KiB over loopback | a second fold request shape in the viewer, provider and protocol |
-| time the viewer (K0) and compare its JSON, native and Wasm forms | not measured | needs a host with a browser to drive |
-
-The timing run of 2026-12-09 after the rounds (`ctest --preset timing`, twice, quiet machine) failed on eight rows against the baseline recorded that morning,
-and the baseline's `accepted` log now holds each with its reason. One is real: the warm fold view, +18%, from S73 (the row above). The other seven are the
-git-process rows (+17% to +44%): `ctest` gives every run the Windows line-ending git configuration (`test/ctest.gitconfig`, added after the baseline was
-recorded), which slows git and its hand-written references alike (an edit: +38% against +32% for its reference); a direct run without it matched the old values (1.31
-against 1.30 ms), and with `GIT_CONFIG_GLOBAL` set to that file it measured 1.87 ms. K0 (browser timings) was skipped by its own test: no host with a browser to drive.
-
-### The baseline
-
-Capture this machine's timing baseline from the optimized main build: `perf/baselines/<platform>.json` and `perf/k0/<platform>.json`, with the commit and
-toolchain in the accepted reason. It covers the primitive edit, fold and wire operations, large-store replay and queries, and the end-to-end walk of a local
-repository in the viewer, from opening a session through folding and reading every folder and file. Run on mains power under Sub0Perf's lease and
-calibration, verify it through the normal timing gate with the deterministic metrics enabled, and list the rows and journeys it does not judge. Nothing in the
-I/O library (`app/`) has a row yet, so the first pass adds them.
-
-### What each pass covers
-
-**Several axes**, not time alone: latency (median and tail), throughput, live memory and allocations, bytes read, written and sent, work counted
-(deterministic), cold against warm, and how each grows with the size of the input.
-
-**Five levels**, each reviewed on its own, since what one level hides another shows:
-
-| level | the question | looks at |
-|---|---|---|
-| helicopter | is this the right work to be doing at all? | whole journeys: open a repository and read every folder and file, fold, edit, follow a run, reopen and replay a cut |
-| system | where does the work cross a boundary or happen twice? | browser, bridge, `serve`, git, the store and its log; processes, encodings, copies, round trips, caches, threads |
-| file or class | does the structure fit the access? | data layout, ownership and lifetime, indexes, interfaces that force a copy or a rescan |
-| function | is the algorithm right for the sizes met? | complexity, repeated passes, early exits, batching |
-| code | what does the machine do? | hot loops, branches, allocations, vectorization, the compiler's output and the profile |
-
-Each pass starts with a fresh measurement at its own starting commit, and leaves a table of level against journey whose every cell holds a finding, or
-"nothing found" with the evidence for it (a profile, a counter, a ratio). A target reports each axis or says why one does not apply; memory of a whole process
-is its peak resident size, and cold means a new process.
-
-Include the JSON, native and Wasm forms on the viewer's path where more than one applies, and the [open review findings](#open-review-findings) that wait for
-measurement.
-
-### The bar
-
-Each target is measured against its theoretical roofline, stated as a formula (the bytes that must move over a bandwidth measured on this host in the same run,
-or the work count times the reference's cost per unit). Where a roofline is not viable, measure a representative reference: the least code that does the same
-work. Either way the reference is a benchmark row that runs beside what it judges, so progress is a ratio that can be followed from round to round. The first
-pass adds the rows that do not exist: memory copy and byte search, the parser alone, git's long-lived batch read, a bare loopback round trip, and the bytes an
-update must change. The best result so far is a fallback, recorded as one, where no reference can be built.
-
-### Working an optimization
-
-* A finding is **viable** when its ratio to the reference is at least 1.5, or it is at least a twentieth of a journey's time (provisional thresholds), and a
-  profile or counter puts the cost there.
-* A viable optimization gets **at least three rounds** on the code. A first cut may show nothing before it is refined, so one flat round does not reject it.
-  A round is a change to the code with its own interleaved before and after run on a quiet machine, the output unchanged; measuring again is not a round.
-* **At break even**, keep a change that has an architectural benefit (name it) or enables a further optimization (name it, and measure the combination):
-  several often have to be combined before any of them pays. One with neither is removed.
-
-### What closes a pass, and the milestone
-
-* Each pass takes at least its three largest ratios through their rounds. A finding deferred twice is worked or closed with a reason, and the third pass
-  lists anything it leaves, with the reason, for the owner.
-* While a pass runs its record is `docs/sessions/perf-pass-<n>-notes.md`. At its close the targets, references and current ratios move to
-  [SCALE.md](SCALE.md), the rounds are in the commit messages and the baseline's accepted log, and the notes are deleted.
-* After the third, run the full timing tier against the first baseline, name every row that moved, and have an Opus review check the three tables before the
-  owner signs the backbone off.
-
-## After the backbone: history, commits and pull requests in the viewer (owner, 2026-12-08)
-
-How the viewer presents git history, commits and GitHub pull requests. Not started, and not before the backbone is complete. The first step is a design,
-planned or reviewed by a strong model, then the slices it names.
-
-* **Asynchronous, per file, on demand:** a file is shown first; its history and its pull requests arrive after, and only for what is opened. Nothing waits for
-  a whole repository's history.
-* **Entry points to weigh:** starting from the open or recent pull requests, besides starting from the tree.
-* **Dogfood source:** this repository and its own pull requests (public, so nothing private is involved).
-* **Already designed:** where commits and pull requests come from, in tiers, with local git first and a forge login only when approved
-  ([ADAPTERS.md](ADAPTERS.md)). The design builds the presentation on that, and says what `query-1` gains for it.
-* **To settle in the design:** `serve` answers one request at a time ([QUERY.md](QUERY.md)), so a slow history or forge request would hold the quick ones;
-  asking GitHub uses the machine's login, which is the owner's to approve.
 
 ## The viewer and its server: what is left
 
@@ -255,8 +136,7 @@ own piece of work, none waiting for the owner unless it says so:
 * **A single file is folded from text the page sends**, and the server reads the view's own copy for a root. Fold the file over the view too.
 * **The folding lab keeps a reader's action history in JavaScript** (`compactFoldRequests`, `foldBackActions`): move what is folding behaviour into the
   tool, or retire it with the lab.
-* **A view's output is not bounded.** `foldProject` reads at most 512 files and says what it left; the budget reduces file contents only, not the name and
-  header rows, and no limit covers the bytes answered.
+* **A view with no budget is not bounded.** `foldProject` reads at most 512 files and says what it left; no limit covers the bytes answered.
 * **The viewer cannot show the command for a root view** (`foldTerminalCommand` covers one file and names the lab's fixtures), and a working-tree root view
   is not folded again when a file changes on disk.
 * **A submodule is left out of its parent's fold without a word, and an ignored folder answers "nothing to fold"** without saying why.
@@ -264,29 +144,16 @@ own piece of work, none waiting for the owner unless it says so:
 
 ## Folding test sandbox
 
-Wrong answers the sandbox holds today (`fixtures/sandbox/expected/file/`):
+The wrong answers the sandbox holds are N8. **Other tests still read this repository's sources** (`test/snapshot.test.js` over `lib/src`, `test/git-outline.test.js` over `app`): move them to the
+sandbox or another fixture.
 
-* **A byte order mark is printed** at the start of line 1 (`space-bom.cpp.*.txt`).
-* **The tail of a wrapped import shows its first name** (`py-layout.py.context.txt`, `Any,`): the run was split from its opening line.
-* **Lines that only close scopes fold as `closing braces`** (`cpp-namespaces.cpp.context.txt`); they could join the fold above.
-* **A `= default` destructor is not named** (`~Box() = default;` in `shapes.cpp`): the C++ outliner has no declaration for it.
-* **The budget line of a folder fold prints after the first opened file**, in the middle of the view (`fixtures/sandbox/expected/budget.txt`): `foldView`
-  adds it to the first file's rows. It belongs at the end.
-* **Other tests still read this repository's sources** (`test/snapshot.test.js` over `lib/src`, `test/git-outline.test.js` over `app`): move them to the
-  sandbox or another fixture.
+## History, commits and pull requests in the viewer (owner, 2026-12-08)
 
-## Documentation passes
+Not started. A design first, over [ADAPTERS.md](ADAPTERS.md): a file is shown first and its history and pull requests arrive after, per file and on demand; entry
+from open pull requests as well as from the tree; this repository as the dogfood source; `serve` answers one request a lane, so a slow forge request must not hold
+quick ones; a forge login is the owner's to approve.
 
-[Issue #143](https://github.com/CraigHutchinson/Sub0Canvas/issues/143) tracks the remaining documentation review work and the MCP and VS Code findings.
-[Issue #112](https://github.com/CraigHutchinson/Sub0Canvas/issues/112), [issue #113](https://github.com/CraigHutchinson/Sub0Canvas/issues/113)
-and [issue #124](https://github.com/CraigHutchinson/Sub0Canvas/issues/124) hold the evidence from the earlier passes.
-
-* **Not checked:** the README's prerequisites table on a clean Linux machine and a clean Windows one, the `PATH` and old-compiler failures included. No CMake
-  code checks the GCC 14 floor.
-
-## Ordered list
-
-Numbers are stable citations (briefs cite items by number), so the list is not renumbered when an item leaves: there is no item 9, and item 17 is the consolidation heading whose changes follow as items 18 onward.
+## Held items
 
 1. **The Canvas backbone's viewer, the front door of the portal view** (owner, 2026-12-01). The shell, its providers and the server are built
    ([VIEWER.md](VIEWER.md), [QUERY.md](QUERY.md)). Left: the [front-door brief](sessions/canvas-front-door.md), windowing and K0 first, and
@@ -338,7 +205,6 @@ Numbers are stable citations (briefs cite items by number), so the list is not r
     store; G2-G5 (GitHub items, issues and project items, events and subscriptions, write-back); P3-P5 (change views in the authoring tool, forge and tracker sources, topic inboxes and carve-out proposals); M1, a live sandbox for the mirror (parked: a local forge, a forge-CLI stand-in, or a live test repository
     through `github --execute`, [MIRROR.md](MIRROR.md)); E1 an editor served by the same `serve`; C1 collaborative review; a SARIF export of the issues layer (R-EXP-1); the policy registry and loader (BACKBONE.md 14.4) when the first policy needs a second arm.
 16. **One unbounded extraction and its anonymised mirror (low priority)** ([sessions/scale-extraction.md](sessions/scale-extraction.md)): a month of one active area of the private monorepo with its pull requests, comments and reviews, as the scale stress for the history and the viewer (a block's commits, the changed sub-ranges, compacted unchanged turns, a scope that reaches back in time); a seeded anonymiser that keeps the organisation of the work and replaces its content with placeholder text, so a representative mirror can be stored. S3-private's measurement, numbers only. Adapters design: [ADAPTERS.md](ADAPTERS.md).
-17. **Consolidation, from the 2026-11-30 review** (each its own change, in this order):
 18. **Modules, what is left** ([MODULES.md](MODULES.md); the targets, boundary checks and area gates are built): raise in Sub0Perf a way to give its gate the rows it must measure, then decide the push-time area timing ([DECISIONS.md](DECISIONS.md) section 9).
 19. **macOS** (desired, postponed by the owner 2026-11-30; v0.5.0 was tagged without it): port Sub0Platform's POSIX sources, which are Linux-only, replace `std::views::enumerate` where Apple's libc++ lacks it, then turn the hosted
     leg on with a runner label that is still served. What failed is in [TESTING.md](TESTING.md#legs-outside-the-full-tier).
@@ -376,17 +242,21 @@ Numbers are stable citations (briefs cite items by number), so the list is not r
 27. **Parked (owner, 2026-12-11): publish the VS Code extension alpha to Open VSX.** The extension ([vscode-extension/](../vscode-extension/)) packages and installs locally and its icon and banner are in; the publish waits on the
     `craighutchinson` namespace claim, tracked in [EclipseFdn/open-vsx.org#17109](https://github.com/EclipseFdn/open-vsx.org/issues/17109). Resume with [PUBLISH_OPENVSX.md](../vscode-extension/PUBLISH_OPENVSX.md) once the namespace is granted.
 
-## Git access: what is left
+## Smaller, each its own change
 
-* **libgit2 for the working tree and review streams**: about ten and forty times faster for one file's status and for ref tips
-  ([measurements](GIT_SOURCE.md#both-backends-stay-2026-12-08)). It needs the fallback for repositories libgit2 cannot read, and status parity tests.
-
-## Cleanup rounds still wanted
-
-Not done, and each its own change.
-
+* **The project view, the rest of F8** ([FOLDING.md](FOLDING.md) 11, [workspace brief](sessions/folding/08-workspace-surface.md), R-FOLD-34 to 37): a root in a
+  view definition; a run expanded by address, in the tool first; a per-declaration level control; saying when the 64-setting cap drops a reader's oldest level;
+  file summaries (11.7); workspace composition as one selection for flat text and tree; copy and reference appends through that projection
+  ([VIEWS.md](VIEWS.md#appending-a-saved-selection-across-files)); finer summary candidates, pinned floors and reuse across expansions
+  ([summary levels](sessions/folding/09-summary-levels.md)). The R-FOLD rows still naming tests that do not exist get them ([work packages](sessions/folding/README.md)).
+* **A budget in the model's tokens** (owner, 2026-12-22): after N1's cost function, establish which vendors publish a usable tokenizer, its licence and cost, and
+  whether an estimate with a measured margin is enough. The library stays free of any one tokenizer.
+* **A no-lost-commit check** over a canvas's transaction log (every committed line is at the tip or was replaced by a later commit that touched it), beside
+  `applyWithinClaims`; see the owner decision above on whole-text writes.
+* **Structural edit bounds in the project view:** F8 excludes folder, file and run rows from edit ranges ([FOLDING.md](FOLDING.md) 15, R-FOLD-29 and 30).
+* **libgit2 for the working tree and review streams** ([measurements](GIT_SOURCE.md#both-backends-stay-2026-12-08)), with a fallback and status parity tests.
 * **`src/view.js`** is over 2,000 lines; split it by pane ([block map](clean/BLOCK_MAP.md) D12).
-* **Needs another repository:** 18 (Sub0Perf), listing `FileLog`'s batch append in Sub0Fabric's contract section 8, and a Sub0Platform release holding the
-  process runner, so that its pin can be a tag again ([DECISIONS.md](DECISIONS.md) section 9).
-* **Needs the owner:** the decisions in the [findings table](#open-review-findings) (graph pixel bound, item identity name, `detailFormat`, the
-  no-lost-commit rule) and the two-clone review round ([package 08](sessions/agent-review/README.md)).
+* **Not checked:** the README's prerequisites on clean Linux and Windows machines. No CMake code checks the GCC 14 floor
+  ([issue #143](https://github.com/CraigHutchinson/Sub0Canvas/issues/143) holds the documentation passes, MCP and VS Code findings).
+* **Needs another repository:** Sub0Perf taking the rows its gate must measure (18), `FileLog`'s batch append in Sub0Fabric's contract, and a Sub0Platform
+  release holding the process runner ([DECISIONS.md](DECISIONS.md) section 9).

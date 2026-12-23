@@ -1,6 +1,9 @@
 # Folding: one model for what a view hides, how much it says about it, and how an agent asks for more
 
-Status: design, partly built (F0, M1-M3, F2; M4, F3 and O1 in part: [BACKLOG.md](BACKLOG.md) lists what is open). The review of the code before F0 is [sessions/folding/regionview-review.md](sessions/folding/regionview-review.md). Requirements: R-FOLD in [REQUIREMENTS.md](REQUIREMENTS.md). Order of work:
+Status: design, partly built. **Built:** F0, F1's structured rows, F2, M1 to M3, the five levels and requests (F3), the ranked budget pass and floor (part of
+F4, 4.5), folder, file and run targets and the project root (part of F8, 11), inline overlays (part of O1), composed sources. **Not built:** the policy picker
+and fold policy (4.3, F4, F5), annotations and volatile regions (4.6, F6), the syntax comparison (5, F7), file summaries (11.7), hard and soft blocks (15),
+scratch blocks (16). A section not listed as built is a design; [FEATURES.md](FEATURES.md#end-state) says where it leads and [BACKLOG.md](BACKLOG.md) the order. The review of the code before F0 is [sessions/folding/regionview-review.md](sessions/folding/regionview-review.md). Requirements: R-FOLD in [REQUIREMENTS.md](REQUIREMENTS.md). Order of work:
 section 9 and [BACKLOG.md](BACKLOG.md). The views it generalises are in [CANVAS.md](CANVAS.md) ("Folded views and reads"); the outline it reads is
 [block discovery](clean/block-discovery/README.md); who decides what is shown is its design D6 and R-BLK-12. Where texts come from (the source seam) and other
 layers in a view (overlays inline): section 13.
@@ -146,8 +149,9 @@ the same planner. Each command renders its input request from the specified file
 
 The planner measures the output in the selected text format. The per-file budget and the combined workspace budget are independent.
 The latter covers content across the pinned file batch. File headers, diagnostics and overlays are outside the content allowance of a file batch. A project
-view (section 11) holds the whole of itself to it: folder and file-header lines are charged first, and where that is still too much, the folders that hold
-nothing asked for or ranked nearest close to one line each, deepest first. Where no closing can meet the maximum, nothing is closed and the view goes over, saying so.
+view (section 11) holds its files and listing to it: folder and file-header lines are charged first, and where that is still too much, the folders that hold
+nothing asked for or ranked nearest close to one line each, deepest first. Where no closing can meet the maximum, nothing is closed and the view goes over, saying so. Overlay rows are
+not charged yet, so a view with layers can pass the maximum by what they add.
 A saved view measures the clipped projection so text outside the selection cannot consume its allowance.
 
 The ranked budget pass resolves explicit unfolds to source intervals. A sweep assigns each visible row its latest covering request.
@@ -164,8 +168,8 @@ reductions with intervals, priorities and before/after costs. A native consumer 
 
 **The floor** (`FoldSpec::floor`, built). A view under its floor raises whole files a level at a time, the files already asked for first, then those the caller ranks nearest (`FoldSpec::nearest`), until it carries that
 much or nothing more fits under the workspace budget. A raise is judged by the budget alone: a fold's marker can be longer than the little it hides. A small
-project therefore comes back whole. The reader's own requests rank above these raises. Each candidate renders the view again; price it as a delta when a
-consumer's views are large.
+project therefore comes back whole. The reader's own requests rank above these raises. Each text is read once, and each file is measured once for each level it is
+tried at; a candidate costs the sum of those figures, not a render of the view.
 
 **Follow-up.** Keep the ranked pass as the cost-accounting layer for finer summary candidates, pinned floors, and distance from focus.
 Cache costs and update only affected scopes after an action across workspace revisions. The 1,000-file Sub0Perf workload gates rows

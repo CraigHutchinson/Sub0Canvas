@@ -63,7 +63,7 @@ One wrapping slip is read: an EDIT whose body is nothing but a FILE block of the
 whole. Over part of a file it is refused, because the block could be the new lines or the whole file.
 
 Operations on one path form one transaction. A number column copied from the view (`  12| code`) is stripped only when **every** line of the block
-has it (code that starts with `1| x` survives), and a markdown fence is removed. A block that cannot be read is named in `error`, and then nothing in
+has it (code that starts with `1| x` survives), and a markdown fence wrapped around it is removed (in a Markdown file a fence is its text: only a pair naming `markdown` or `md` is a wrapper). A block that cannot be read is named in `error`, and then nothing in
 the reply is applied.
 
 ## Tolerant search/replace (`edits.hpp`)

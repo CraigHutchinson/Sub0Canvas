@@ -1,6 +1,6 @@
 # Public headers: the map
 
-Status: living. Every header in `lib/include/sub0canvas/` (46), grouped by what it is for. Each line is taken from the
+Status: living. Every header in `lib/include/sub0canvas/` (47), grouped by what it is for. Each line is taken from the
 header (its opening comment where it has one); the header is the contract, this page only routes to it. The four entry points a consumer
 meets first are in [README.md](../README.md), "The C++ library".
 
@@ -26,6 +26,7 @@ meets first are in [README.md](../README.md), "The C++ library".
 | header | what it is |
 |---|---|
 | `canvas.hpp` | the revisioned canvas: files at revisions, transactions, conflict detection, the revision log, the reply parser |
+| `canvas_source.hpp` | a live canvas as a document source, at its tip or at pinned revisions |
 | `canvas_events.hpp` | a canvas as events (`canvas.edit@1`): rebuild the canvas, its history and every pin from the log and a `BodyStore` |
 | `edits.hpp` | search/replace and line edits applied to a set of files (`applyEdits`), with tolerant matching |
 | `skeleton.hpp` | a declared structure completed into a file that compiles: the model declares, the harness completes |
