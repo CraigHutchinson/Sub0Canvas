@@ -454,7 +454,8 @@ void reduceCarry(StoreState& s, const Event& e, const ClaimPolicy& policy)
             if (c.covers.empty()) endClaim(s, cs, policy, c, ClaimStatus::retired, "retired", e);
         }
     }
-    if (const auto n = cs.notesByKey.find(oldKey); n != cs.notesByKey.end()) {
+    // Notes of a block that ends stay under its own id: nothing asks for them while it is gone, and a revived one has them again.
+    if (const auto n = cs.notesByKey.find(oldKey); n != cs.notesByKey.end() && !finals.empty()) {
         const std::vector<std::size_t> moved = n->second;
         cs.notesByKey.erase(n);
         for (const std::string& fin : finals) {
@@ -475,7 +476,9 @@ void reduceNote(StoreState& s, const Event& e)
     ClaimState& cs = s.ext<ClaimState>();
     const std::size_t index = cs.notes.size();
     cs.notes.push_back(Note{*kind, e.subject, std::move(f.text), stampOf(e)});
-    for (const std::string& key : coverKeys(cs, *kind, e.subject)) cs.notesByKey[key].push_back(index);
+    Ids keys = coverKeys(cs, *kind, e.subject);
+    if (keys.empty()) keys.push_back(keyOf(*kind, e.subject));   // written on a retired block: kept for its revival
+    for (const std::string& key : keys) cs.notesByKey[key].push_back(index);
 }
 
 std::string payloadOf(const std::vector<std::pair<std::string, std::string>>& strings, const std::vector<std::pair<std::string, std::int64_t>>& numbers = {},

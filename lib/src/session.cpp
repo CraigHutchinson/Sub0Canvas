@@ -24,6 +24,20 @@ std::string goneText(const std::string& path, const std::string& view)
 
 using scan::joinLines;
 
+/// Whether two texts are alike but for CR LF against LF and a final line ending: what a line diff does not show, or a line operation cannot write.
+bool sameButEndings(std::string_view a, std::string_view b)
+{
+    const auto bare = [](std::string_view text) {
+        std::string out;
+        out.reserve(text.size());
+        for (std::size_t i = 0; i < text.size(); ++i)
+            if (text[i] != '\r' || i + 1 >= text.size() || text[i + 1] != '\n') out += text[i];
+        if (out.ends_with('\n')) out.pop_back();
+        return out;
+    };
+    return bare(a) == bare(b);
+}
+
 std::unexpected<SessionError> fail(std::string code, std::string message) { return std::unexpected(SessionError{std::move(code), {}, std::move(message), 0, 0}); }
 
 std::unexpected<SessionError> quota(std::string limit, std::uint64_t current, std::uint64_t max)
@@ -223,15 +237,15 @@ Result<ReadResult> Session::read(const std::string& view, const std::string& pat
     else rt.readWithoutOverlay.erase(path);
     out.revision = revisionAtPin(ws_.canvas_, r.pin, path);
     out.text = pending ? *pending : *base;
-    if (pending) {
+    if (pending && *pending != (base ? *base : std::string{})) {
         const auto hunks = diffLines(base ? *base : std::string{}, *pending);
         std::string label;
         for (const LineHunk& h : hunks) {
             if (h.newTo < h.newFrom) continue;
             label += (label.empty() ? "" : ", ") + (h.newFrom == h.newTo ? std::to_string(h.newFrom) : std::format("{}-{}", h.newFrom, h.newTo));
         }
-        out.overlaid = !label.empty();
-        if (out.overlaid) out.labelled = std::format("[pending: lines {}]\n{}", label, out.text);
+        out.overlaid = true;
+        out.labelled = std::format("[pending: {}]\n{}", label.empty() ? std::string{hunks.empty() ? "final newline" : "removed lines"} : "lines " + label, out.text);
     }
     if (!out.overlaid) out.labelled = out.text;
     return out;
@@ -322,7 +336,7 @@ Result<StageResult> Session::stage(const std::string& view, const std::string& r
     if (!applied) return fail("stage-refused", applied.error());
     for (const std::string& path : trial->paths()) {   // a file edited back to its base holds nothing pending
         const auto base = textAtPin(ws_.canvas_, r.pin, path);
-        if (base && diffLines(*base, trial->overlay(path).value_or("")).empty()) trial->set(path, std::nullopt);
+        if (base && *base == trial->overlay(path).value_or("")) trial->set(path, std::nullopt);
     }
     const std::uint64_t bytes = pendingBytesOf(r, *trial);
     const std::uint64_t total = pendingBytesTotal(view, bytes);
@@ -377,7 +391,8 @@ LandReport Session::landImpl(const ViewRecord& rec, Runtime& rt, bool atomic)
         std::optional<std::string> base;
         std::vector<LineHunk> hunks;
         std::vector<std::optional<Conflict>> conflicts;   ///< per hunk, by the canvas's own rule against the log as it is now
-        bool blocked = false;                              ///< a file someone else created after the pin: never overwritten
+        std::string blocked{};                             ///< why the file cannot be written at all; its pending text is kept
+        bool whole = false;                                ///< written as the text it is: line operations cannot say what changed
     };
     Canvas& canvas = ws_.canvas_;
     LandReport rep;
@@ -388,11 +403,16 @@ LandReport Session::landImpl(const ViewRecord& rec, Runtime& rt, bool atomic)
         w.overlay = rt.scratch->overlay(path).value_or("");
         w.baseRev = revisionAtPin(canvas, rec.pin, path);
         w.base = textAtPin(canvas, rec.pin, path);
-        if (w.base) {
+        if (w.base && *w.base != w.overlay && sameButEndings(*w.base, w.overlay)) {
+            // A canvas line operation keeps the file's line endings and final newline, so these land only as a whole file, over the text the view read.
+            if (canvas.revision(path) == w.baseRev) w.whole = true;
+            else w.blocked = std::format("{}: only its final newline or line endings are pending, and the file has changed since this view's pin: read the "
+                                         "current text and redo this edit", path);
+        } else if (w.base) {
             w.hunks = diffLines(*w.base, w.overlay);
             for (const LineHunk& h : w.hunks) w.conflicts.push_back(conflictSince(canvas, path, w.baseRev, h.baseFrom, h.baseTo));
         } else if (canvas.has(path)) {
-            w.blocked = true;
+            w.blocked = std::format("{}: the file was created by someone else after this view's pin", path);
         }
         works.push_back(std::move(w));
     }
@@ -405,8 +425,8 @@ LandReport Session::landImpl(const ViewRecord& rec, Runtime& rt, bool atomic)
     };
     std::vector<Refusal> predicted;
     for (const Work& w : works) {
-        if (w.blocked) {
-            predicted.push_back({w.path, 0, 0, {}, canvas.revision(w.path), std::format("{}: the file was created by someone else after this view's pin", w.path), w.overlay});
+        if (!w.blocked.empty()) {
+            predicted.push_back({w.path, 0, 0, {}, canvas.revision(w.path), w.blocked, w.overlay});
             continue;
         }
         for (std::size_t i = 0; i < w.hunks.size(); ++i)
@@ -421,7 +441,7 @@ LandReport Session::landImpl(const ViewRecord& rec, Runtime& rt, bool atomic)
 
     std::map<int, std::vector<const Work*>> groups;
     for (const Work& w : works)
-        if (!w.blocked) groups[w.base ? w.baseRev : 0].push_back(&w);
+        if (w.blocked.empty()) groups[w.base ? w.baseRev : 0].push_back(&w);
     std::optional<CanvasTrial> allGroups;   // one refused group undoes those applied before it
     std::vector<Refusal> extra;
     if (atomic && groups.size() > 1) allGroups.emplace(canvas);
@@ -435,7 +455,7 @@ LandReport Session::landImpl(const ViewRecord& rec, Runtime& rt, bool atomic)
         std::size_t expectedSkips = 0;
         for (const Work* w : members) {
             ao.allowed.insert(w->path);
-            if (!w->base) { reply.wholeFiles[w->path] = w->overlay; continue; }
+            if (!w->base || w->whole) { reply.wholeFiles[w->path] = w->overlay; continue; }
             if (w->hunks.empty()) continue;
             Transaction tx;
             tx.path = w->path;
@@ -468,14 +488,15 @@ LandReport Session::landImpl(const ViewRecord& rec, Runtime& rt, bool atomic)
     for (const Refusal& r : predicted) rep.refused.push_back(r);
     for (const Refusal& r : extra) rep.refused.push_back(r);
     for (const Work& w : works) {
-        if (w.blocked) continue;
+        if (!w.blocked.empty()) continue;
         std::vector<LineHunk> left;
         for (std::size_t i = 0; i < w.hunks.size(); ++i) {
             if (w.conflicts[i]) left.push_back(w.hunks[i]);
             else ++rep.applied;
         }
-        if (!w.base) ++rep.applied;
-        if (!w.base || left.size() < w.hunks.size()) rep.revisions[w.path] = canvas.revision(w.path);
+        const bool asWhole = !w.base || w.whole;
+        if (asWhole) ++rep.applied;
+        if (asWhole || left.size() < w.hunks.size()) rep.revisions[w.path] = canvas.revision(w.path);
         if (left.empty()) {
             rt.scratch->set(w.path, std::nullopt);
             rt.readWithoutOverlay.erase(w.path);

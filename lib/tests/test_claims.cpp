@@ -490,6 +490,17 @@ int main()
     }
 
     {
+        // A retired block that comes back keeps what was noted on it, before it went and while it was gone (its claims stay ended).
+        Store a = makeStore(kA);
+        (void)addNote(a, TargetKind::block, "b1", "before");
+        (void)emitBlockCarry(a, "b1", {});
+        CHECK_EQ(notesOn(a, TargetKind::block, "b1").size(), std::size_t{0});
+        (void)addNote(a, TargetKind::block, "b1", "while retired");
+        (void)emitBlockCarries(a, {BlockEvent{Carry::revived, "b1", "src/a.cpp", "f", "src/a.cpp", 2}});
+        CHECK_EQ(notesOn(a, TargetKind::block, "b1").size(), std::size_t{2});
+    }
+
+    {
         // Unknown kinds survive (A7): a newer claim kind and an unrelated one are kept verbatim, counted, and never change the claims; a take whose payload
         // is unusable is skipped, not applied; replay gives the same state.
         MemoryLog log;

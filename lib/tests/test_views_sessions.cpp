@@ -148,6 +148,44 @@ int main()
         CHECK(A->dropFold(view, "lib/util.py#total").has_value());
         CHECK(!text(A, view).contains("a kept fold"));
     }
+    {   // A pending change of the final newline or the line endings alone is a change: it lands as written, or is refused and kept, never dropped.
+        Rig r;
+        r.canvas.addFile("n.txt", "a\nb\n");
+        r.canvas.addFile("c.txt", "a\r\nb\r\n");
+        r.canvas.addFile("m.txt", "a\nb\n");
+        const Identity alice = who("alice");
+        Session* A = r.open(alice);
+        const std::string view = *A->openView({});
+        const StageOptions all{{"n.txt", "c.txt", "m.txt"}, false};
+        const auto whole = [](const std::string& path, const std::string& text) {
+            return "=== FILE: " + path + " BYTES " + std::to_string(text.size()) + " ===\n" + text + (text.ends_with("\n") ? "" : "\n") + "=== END FILE ===\n";
+        };
+        CHECK(A->stage(view, whole("n.txt", "a\nb"), all).has_value());
+        CHECK(A->stage(view, whole("c.txt", "a\nb\n"), all).has_value());
+        CHECK(A->stage(view, whole("m.txt", "a\nb"), all).has_value());
+        CHECK_EQ(A->pending(view)->files, std::size_t{3});
+        CHECK(A->read(view, "n.txt")->overlaid);
+        CHECK(r.canvas.apply({"m.txt", 1, "t/bob", {CanvasOp{CanvasOp::Kind::insertAfter, 2, 0, "", "c\n"}}}).ok);
+        const auto landed = A->land(view);
+        CHECK(landed.has_value());
+        CHECK_STR(r.canvas.text("n.txt"), "a\nb");
+        CHECK_STR(r.canvas.text("c.txt"), "a\nb\n");
+        CHECK_STR(r.canvas.text("m.txt"), "a\nb\nc\n");
+        CHECK_EQ(landed->applied, std::size_t{2});
+        CHECK_EQ(landed->refused.size(), std::size_t{1});
+        CHECK_EQ(A->pending(view)->files, std::size_t{1});
+    }
+    {   // A view's record keeps every member of its scope: a fork and a restart select what the view selected.
+        Rig r;
+        const Identity alice = who("alice");
+        Session* A = r.open(alice);
+        OpenSpec spec;
+        spec.scope.writers = {"bob"};
+        const std::string view = *A->openView(spec);
+        CHECK((*A->view(view))->scope.writers == spec.scope.writers);
+        const auto fork = A->fork(view);
+        CHECK(fork && findSubscription(*r.store, "view:" + fork->id)->query.writers == spec.scope.writers);
+    }
     {   // R-PIN-1: every read through a pinned view returns the same bytes until it is re-pinned, whatever is written meanwhile (canvas and store alike)
         Rig r;
         const Identity alice = who("alice");
