@@ -8,7 +8,6 @@
 #include <format>
 #include <limits>
 #include <unordered_map>
-#include <unordered_set>
 #include <utility>
 
 namespace sub0canvas {
@@ -451,8 +450,9 @@ struct InboxReader::Impl
             if (std::none_of(placements[pl].paths.begin(), placements[pl].paths.end(), prefixed)) return false;
         }
         // A link or a tag change names more than its subject: what it names may be private too.
-        if (const StoredItem* it = store.item(e.subject)) return itemPasses(*it, q, false) && visibleStoreEvent(store, e, q.hiddenTagPrefixes, q.tags);
-        return !hasItemFilters(q) && visibleStoreEvent(store, e, q.hiddenTagPrefixes, q.tags);   // an event about no item can only be selected by what it is
+        const auto names = [&] { return !namesBeyondSubject(e.kind) || visibleStoreEvent(store, e, q.hiddenTagPrefixes, q.tags); };
+        if (const StoredItem* it = store.item(e.subject)) return itemPasses(*it, q, false) && names();
+        return !hasItemFilters(q) && names();   // an event about no item can only be selected by what it is
     }
 };
 
@@ -482,21 +482,24 @@ std::expected<Inbox, std::string> InboxReader::inbox(std::string_view id)
     Inbox out;
     out.upTo = store.head();
     out.frontier = store.frontier();
-    std::unordered_set<std::string_view> seen;
-    std::vector<const StoredItem*> touched;
+    std::vector<const StoredItem*> touched;   // one entry an event, made distinct by the sort below: no allocation per item
+    out.events.reserve(candidates.size());
+    touched.reserve(candidates.size());
     for (const std::uint32_t pos : candidates) {
         if (sub->covers(ev[pos]) || !impl_->matches(sub->query, pos)) continue;
         out.events.push_back(ev[pos]);
         const StoredItem* it = store.item(ev[pos].subject);
-        if (it != nullptr && seen.insert(it->item.key).second) touched.push_back(it);
+        if (it != nullptr) touched.push_back(it);
     }
     // Layer order as `Store::items` gives it: by layer name, then first-put order, which is the order items were created in (an item moved between layers
     // is the one case where the two differ: the store appends it to the new layer).
     std::sort(touched.begin(), touched.end(), [](const StoredItem* a, const StoredItem* b) {
         if (const auto c = a->item.layer <=> b->item.layer; c != 0) return c < 0;
         if (a->created.lamport != b->created.lamport) return a->created.lamport < b->created.lamport;
-        return a->created.writer < b->created.writer;
+        if (a->created.writer != b->created.writer) return a->created.writer < b->created.writer;
+        return a->item.key < b->item.key;
     });
+    touched.erase(std::unique(touched.begin(), touched.end()), touched.end());
     out.items.reserve(touched.size());
     for (const StoredItem* it : touched) {
         LayerItem item = it->item;

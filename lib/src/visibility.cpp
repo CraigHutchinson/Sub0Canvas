@@ -6,6 +6,13 @@
 
 namespace sub0canvas {
 
+namespace {
+bool isTagKind(std::string_view kind) { return kind == "item.tag@1" || kind == "item.untag@1"; }
+bool isLinkKind(std::string_view kind) { return kind == "item.link@1" || kind == "item.link@2" || kind == "item.unlink@1"; }
+}  // namespace
+
+bool namesBeyondSubject(std::string_view kind) { return isTagKind(kind) || isLinkKind(kind) || kind == kActivityTouch; }
+
 bool visibleStoreEvent(const Store& store, const Event& event, std::span<const std::string> prefixes, const Query::NameSet& named)
 {
     if (prefixes.empty()) return true;
@@ -16,9 +23,8 @@ bool visibleStoreEvent(const Store& store, const Event& event, std::span<const s
     const auto hiddenItem = [&](std::string_view key) { return hiddenStoreItem(store, prefixes, key, named); };
     if (hiddenItem(event.subject)) return false;
 
-    const bool tag = event.kind == "item.tag@1" || event.kind == "item.untag@1";
-    const bool link = event.kind == "item.link@1" || event.kind == "item.link@2" || event.kind == "item.unlink@1";
-    if (!tag && !link) return true;
+    const bool tag = isTagKind(event.kind);
+    if (!tag && !isLinkKind(event.kind)) return true;
 
     // These core envelopes can name a hidden tag or item beyond their subject.
     bool found = false, hidden = false;

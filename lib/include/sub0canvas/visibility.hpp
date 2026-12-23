@@ -26,6 +26,10 @@ template <class Tags, class Named = Query::NameSet>
     return std::ranges::any_of(tags, [&](const auto& tag) { return hasHiddenTagPrefix(tag, prefixes) && std::ranges::find(named, tag) == std::ranges::end(named); });
 }
 
+/// Whether an event of `kind` may name an item or tag beyond its subject (a tag, a link, an activity touch): for any other, a reader that has judged the
+/// subject has judged the event.
+[[nodiscard]] bool namesBeyondSubject(std::string_view kind);
+
 /// Whether the item `key` of `store` is hidden; an unknown or empty key is not.
 [[nodiscard]] inline bool hiddenStoreItem(const Store& store, std::span<const std::string> prefixes, std::string_view key, const Query::NameSet& named = {})
 {
