@@ -47,7 +47,9 @@ This page has three parts, kept apart on purpose: the [current state](#current-s
 | Records shown inline below their lines, and counted on fold lines | partly: placement built; policy and consumer use not |
 | Skeletons expanded into files; READ requests by lines or symbol | built |
 | A project, folder or file folded to a shared byte budget, with a record of what was folded | built (`foldProject`, `workspaceBudget`) |
-| A budget band: under its floor a view raises whole files (asked first, then the caller's `nearest` ranking); over its maximum a project view folds files, then closes folders nothing asked for | partly: the library (`FoldSpec::floor`, `nearest`, `workspaceBudget`); overlay rows are not charged, and `floor` and `nearest` are not on the command line or MCP |
+| A budget band: under its floor a view raises whole files nearest the focus first (asked, the caller's `nearest`, includes and imports, folders); over its maximum a project view folds files, then closes folders far from the focus; a consumer may price lines in its own unit | built (`FoldSpec`, `sub0canvas fold --floor --nearest`, `canvas_fold`) |
+| One writer for agents' section edits, and claims every writer of a directory shares, with or without git | built (`sub0canvas edit`, `claim`; [CLI.md](CLI.md)) |
+| A session view keeps what was opened, follows it through edits and renames, and replays it | built in the library (`Session::keepFold`, `foldProject`) |
 | A project view over a live canvas, pending edits over it, other sources mounted beside it (`CanvasSource`, `EditedSource`, `CompositeSource`) | built: library |
 | Whole units only: a line over 1,000 bytes, a long name or an isolated section is shown whole or left out and said | built |
 
@@ -83,7 +85,7 @@ The order that counts is [BACKLOG.md](BACKLOG.md), "Next phase".
 |---|---|---|
 | **More languages:** tree-sitter grammars as a use appears (PHP, Ruby, Lua, SQL, Dockerfile, diff) | one general, dependable way to find blocks | [plan](clean/block-discovery/plan.md) P6 |
 | **Declared and used names:** what a block declares, and where a call of a name occurs (not which definition) | summaries, API audits, integration checks | [spec](clean/block-discovery/spec.md) section 8 |
-| **Folding finished:** a consumer's cost function (its tokenizer), overlay rows inside the budget, fold policy and annotations | a view that always fits, chosen the same way every time | [FOLDING.md](FOLDING.md) 9 |
+| **Folding finished:** overlay rows inside the budget everywhere, fold policy and annotations | a view that always fits, chosen the same way every time | [FOLDING.md](FOLDING.md) 9 |
 | **Volatile regions:** temporary named ranges, also inside a function | handing out areas of existing code | [FOLDING.md](FOLDING.md) 4.6, 15 |
 | **Scratch blocks:** a virtual file or region with a record of who, what and why | a place for shared or pre-integration work that an integrator can judge without reading it all | [FOLDING.md](FOLDING.md) 16 |
 | **The project as the only view:** file summaries, a run expanded by address, levels kept in a view's state, the older string views removed. (The root itself is built: `sub0canvas fold DIR`) | one surface for one file or a whole project | [FOLDING.md](FOLDING.md) 11, [BACKLOG.md](BACKLOG.md) |
@@ -103,11 +105,11 @@ Every view an agent, a person or a tool sees is a view into one project, made by
 |---|---|---|
 | source | one `DocumentSource` per view: the accepted canvas at a pin, the attempt's edits over it, and mounts for non-code layers (plans, findings, gate results) | the pieces exist (`CanvasSource`, `EditedSource`, `CompositeSource`); no host composes them |
 | scope | project, folder, file, block or virtual block, one syntax for all | project, folder, file and block; virtual blocks are not built |
-| budget | a band in the reader's own tokens: everything outside the focus starts as one line, the view grows to the minimum and never passes the maximum | bytes; the floor and, for a project view, the maximum over files and listing |
+| budget | a band in the reader's own tokens: everything outside the focus starts as one line, the view grows to the minimum and never passes the maximum | a consumer's cost function (bytes by default); Canvas holds no tokenizer |
 | omission | a whole unit is folded or left out and says so; nothing is cut part-way | built for view rows, names and isolated sections; fold labels quote prose as an excerpt |
-| persistence | a view keeps its levels and expansions as anchors that move with the code, and can be forked, replayed and audited | sessions, pins and held anchors exist; fold levels are not part of a view's record |
+| persistence | a view keeps its levels and expansions as anchors that move with the code, and can be forked, replayed and audited | built in the library; no server hosts a session |
 | delegation | a virtual block (a region, a range or a new file) is handed to one agent with a claim; its view shows the block open and the rest around it folded | claims bind marker regions and blocks; no virtual or scratch blocks |
-| writes | every change to project files is a transaction on the canvas; workspaces and products are written out from it | transactions and claims exist; the MCP server and the Web editor each write files their own way |
+| writes | every change to project files is a transaction on the canvas; workspaces and products are written out from it | the MCP server writes through `sub0canvas edit`; it and the Web editor share one atomic replace and one claim log, not yet the canvas transaction log |
 
 ## What it does not do
 

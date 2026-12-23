@@ -10,8 +10,8 @@ In order. Each makes the project view the one way a project is seen (the [end st
 
 | # | why | change | proven by | needs |
 |---|---|---|---|---|
-| N5 | Three string views repeat the fold planner, one with its own size estimate | Remove `foldedViewFor`, `sectionViewFor` and `regionView`; a READ of a path answers from `foldView` | `check_one_account` names them as removed; the consumer builds | Sub0Squad moves to `foldProject` first |
-| N6 | Work cannot be handed out inside a file that has no marker regions | Volatile regions and scratch blocks as anchored records that fold and are claimed as marker regions are ([F6](sessions/folding/06-volatile-regions.md), [F7](sessions/folding/07-scratch-blocks.md)) | two writers in one function body; an edit outside a claim is refused | N3 |
+| N5 | Three string views repeat the fold planner, one with its own size estimate | Remove `foldedViewFor`, `sectionViewFor` and `regionView`; a READ of a path answers from `foldView` | `check_one_account` names them as removed; the consumer builds | Sub0Squad moves to `foldProject` first: it calls `foldedViewFor` and `sectionViewFor` (`agent_card.cpp`, `fork.cpp`), and removing them here alone stops its build |
+| N6 | Work cannot be handed out inside a file that has no marker regions | Volatile regions and scratch blocks as anchored records that fold and are claimed as marker regions are ([F6](sessions/folding/06-volatile-regions.md), [F7](sessions/folding/07-scratch-blocks.md)) | two writers in one function body; an edit outside a claim is refused | the anchored region record reviewed as a design first (AGENTS.md), and Sub0Squad's reply form and prompt for scratch blocks |
 | N9 | A few parts were sampled or not read on 2026-12-23 ([ledger](sessions/canvas-review-2026-12-23.md#round-2)): `src/view.js`, the benchmarks, the mirror, gold and k0 tools | Review them, each finding weighed and verified first; split `view.js` by pane as it is read | a ledger with every finding's outcome | none |
 
 ## Open review findings
