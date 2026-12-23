@@ -98,6 +98,56 @@ LayerItem item(const std::string& key)
 
 int main()
 {
+    {   // N3: what a view opened stays open: kept as anchors, replayed through the project fold, copied by a fork, followed through a rename and across a restart.
+        Rig r;
+        r.canvas.addFile("lib/util.py", "def first():\n    a = 1\n    b = 2\n    return a + b\n\ndef second():\n    c = 3\n    d = 4\n    return c + d\n");
+        r.index.update("lib/util.py", r.canvas.text("lib/util.py"));
+        const Identity alice = who("alice");
+        Session* A = r.open(alice);
+        const std::string view = *A->openView({});
+        const FoldSpec names{FoldLevel::signatures, {}};
+        const auto text = [&](Session* s, const std::string& id) { return renderFoldView(s->foldProject(id, {}, names)->view); };
+        CHECK(!text(A, view).contains("return c + d"));
+        CHECK(A->keepFold(view, "lib/util.py#second", FoldLevel::full).has_value());
+        CHECK(!A->keepFold(view, "lib/util.py#third", FoldLevel::full).has_value());
+        CHECK_STR(A->keepFold(view, "lib/util.py#third", FoldLevel::full).error().code, "unknown-address");
+        const std::string opened = text(A, view);
+        CHECK(opened.contains("return c + d") && !opened.contains("return a + b"));
+        const auto fork = A->fork(view);
+        CHECK(fork && text(A, fork->id) == opened);
+
+        {   // a restarted process over the replayed log gives the same bytes
+            StoreOptions o;
+            o.writer = {"proj", "replica"};
+            (void)registerViewReducers(o.registry);
+            Store replica(std::move(o));
+            replica.replay(r.log);
+            LogViewStore views(replica);
+            Workspace again(r.canvas, replica, views, r.policy, r.compactor, &r.index);
+            const auto resumed = again.attach(A->id(), alice, 1);
+            CHECK(resumed.has_value());
+            if (resumed) CHECK_STR(renderFoldView((*resumed)->foldProject(view, {}, names)->view), opened);
+        }
+
+        // Lines added above and the function renamed: the anchor follows the block and says it moved.
+        const std::string renamed = "import os\n\ndef first():\n    a = 1\n    b = 2\n    return a + b\n\ndef total():\n    c = 3\n    d = 4\n    return c + d\n";
+        CHECK(r.canvas.apply({"lib/util.py", r.canvas.revision("lib/util.py"), "t/bob", {CanvasOp{CanvasOp::Kind::replaceLines, 1, 9, "", renamed}}}).ok);
+        r.index.update("lib/util.py", r.canvas.text("lib/util.py"));
+        CHECK_STR(text(A, view), opened);   // pinned: nothing moves until it advances
+        const auto advanced = A->advance(view);
+        CHECK(advanced && advanced->anchors.size() == 1 && advanced->anchors[0].status == "moved" && advanced->anchors[0].key == "lib/util.py#second");
+        CHECK(text(A, view).contains("return c + d"));
+        CHECK_STR((*A->view(view))->folds[0].target, "lib/util.py#total");
+
+        // The function removed: the fold is reported gone, never applied elsewhere.
+        CHECK(r.canvas.apply({"lib/util.py", r.canvas.revision("lib/util.py"), "t/bob", {CanvasOp{CanvasOp::Kind::replaceLines, 7, 11, "", ""}}}).ok);
+        r.index.update("lib/util.py", r.canvas.text("lib/util.py"));
+        const auto gone = A->advance(view);
+        CHECK(gone && gone->anchors.size() == 1 && gone->anchors[0].status == "orphaned");
+        CHECK(text(A, view).contains("(a kept fold is gone: lib/util.py#total)"));
+        CHECK(A->dropFold(view, "lib/util.py#total").has_value());
+        CHECK(!text(A, view).contains("a kept fold"));
+    }
     {   // R-PIN-1: every read through a pinned view returns the same bytes until it is re-pinned, whatever is written meanwhile (canvas and store alike)
         Rig r;
         const Identity alice = who("alice");

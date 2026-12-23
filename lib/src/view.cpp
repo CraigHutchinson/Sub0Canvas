@@ -197,7 +197,18 @@ std::string viewJson(const ViewRecord& v)
         writeAnchor(w, h.anchor);
         w.endObject();
     }
-    w.endArray().kvBool("closed", v.closed).endObject();
+    w.endArray();
+    if (!v.folds.empty()) {
+        w.key("folds").beginArray();
+        for (const HeldFold& f : v.folds) {
+            w.beginObject().kv("target", f.target).kv("level", static_cast<std::int64_t>(f.level)).kv("textId", f.textId).kv("status", f.status);
+            w.key("anchor");
+            writeAnchor(w, f.anchor);
+            w.endObject();
+        }
+        w.endArray();
+    }
+    w.kvBool("closed", v.closed).endObject();
     return w.take();
 }
 
@@ -254,6 +265,20 @@ std::expected<ViewRecord, std::string> parseViewRecord(std::string_view text)
                             else if (hk == "anchor") readAnchor(hfv.value(), h.anchor);
                         }
                         v.held.push_back(std::move(h));
+                    }
+                } else if (k == "folds") {
+                    for (auto entry : fv.get_array()) {
+                        HeldFold fold;
+                        for (auto member : entry.get_object()) {
+                            const std::string_view name = json::keyOf(member);
+                            auto value = member.value();
+                            if (name == "target") fold.target = json::toString(value);
+                            else if (name == "level") fold.level = static_cast<FoldLevel>(std::clamp<std::int64_t>(value.get_int64(), 0, static_cast<int>(FoldLevel::full)));
+                            else if (name == "textId") fold.textId = json::toString(value);
+                            else if (name == "status") fold.status = json::toString(value);
+                            else if (name == "anchor") readAnchor(value.value(), fold.anchor);
+                        }
+                        v.folds.push_back(std::move(fold));
                     }
                 } else if (k == "closed") v.closed = fv.get_bool();
             }

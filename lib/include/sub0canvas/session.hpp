@@ -231,6 +231,15 @@ public:
     /// Refused for a pinned view naming the pin, and for an unpinned one as `not-supported`: the live channel is a seam with no transport behind it (VIEWS.md R-PIN-8).
     [[nodiscard]] Result<void> openChannel(const std::string& view) const;
 
+    // the project view: what was opened stays open
+    /// Keeps `target` (`folder/`, `path` or `path#name`, as `foldTreeSetting` takes it) at `level` for this view's project folds; a target set again moves to
+    /// the end, which ranks above. Refused when the view's text has no such file, folder or name.
+    [[nodiscard]] Result<void> keepFold(const std::string& view, const std::string& target, FoldLevel level);
+    [[nodiscard]] Result<void> dropFold(const std::string& view, const std::string& target);
+    /// The tree under `root` as this view reads it (its pin or the tip, its scope, its pending edits), folded by `spec` with the kept settings applied after
+    /// `spec.requests`. A kept setting whose target is gone is left out and said in a row. The same record over the same texts gives the same bytes.
+    [[nodiscard]] Result<FoldProjectView> foldProject(const std::string& view, std::string_view root = {}, const FoldSpec& spec = {}) const;
+
     // held anchors and their authority
     [[nodiscard]] Result<std::string> hold(const std::string& view, const SourceAnchor& anchor);
     /// The anchor behind an address issued to THIS view, when it is editable; refusals name why (another branch's address, moved, orphaned).
@@ -265,6 +274,8 @@ private:
     [[nodiscard]] LandReport landImpl(const ViewRecord& rec, Runtime& rt, bool atomic);
     void save(const ViewRecord& rec) const;
     [[nodiscard]] std::vector<AnchorChange> reanchor(ViewRecord& rec, const std::set<std::string>& extraPaths) const;
+    /// Moves each kept fold to where its target is in the texts `rec` reads now; the changes are those not `editable`.
+    [[nodiscard]] std::vector<AnchorChange> followFolds(ViewRecord& rec) const;
     [[nodiscard]] std::string viewSub(const std::string& view) const { return "view:" + view; }
 
     Workspace& ws_;   // non-owning; the workspace owns the session

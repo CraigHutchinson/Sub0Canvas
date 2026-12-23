@@ -14,6 +14,7 @@
 #include "sub0canvas/block_index.hpp"
 #include "sub0canvas/layer.hpp"
 #include "sub0canvas/inbox.hpp"
+#include "sub0canvas/outline.hpp"
 #include "sub0canvas/store.hpp"
 
 #include <cstdint>
@@ -105,6 +106,18 @@ struct HeldAnchor
     bool operator==(const HeldAnchor&) const = default;
 };
 
+/// A fold setting a view keeps between reads, so what was opened stays open. `target` is the address as `foldTreeSetting` takes it (`folder/`, `path`,
+/// `path#name`); a named target's opening line is `anchor`, so the setting follows the code through edits and renames.
+struct HeldFold
+{
+    std::string target;
+    FoldLevel level = FoldLevel::full;
+    SourceAnchor anchor;               ///< `path` for every fold; a quote and line for a named target
+    std::string textId;                ///< the file's text when anchored: a renamed file that holds the same text is followed by it
+    std::string status = "editable";   ///< `editable`, `moved` (applied where it probably is now) or `orphaned` (not applied)
+    bool operator==(const HeldFold&) const = default;
+};
+
 /// What a session holds in `views`, as the log keeps it. Everything here replays; the pending edits (a `ScratchLayer`) are the session's memory, not the log's.
 struct ViewRecord
 {
@@ -123,6 +136,7 @@ struct ViewRecord
     std::string parent;             ///< the view it was forked from
     std::string fingerprint;        ///< a fork's manifest fingerprint (`pinFingerprint`)
     std::vector<HeldAnchor> held;
+    std::vector<HeldFold> folds;    ///< replayed by `Session::foldProject`, in the order last set; a fork copies them
     bool closed = false;
     [[nodiscard]] bool operator==(const ViewRecord& other) const;   ///< equal when their JSON is
 };

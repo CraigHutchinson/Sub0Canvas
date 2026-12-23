@@ -2,6 +2,8 @@
 #include "sub0canvas/content_id.hpp"
 
 #include "sub0canvas/anchor.hpp"
+#include "sub0canvas/canvas_source.hpp"
+#include "sub0canvas/composed_source.hpp"
 #include "sub0canvas/resolver.hpp"
 
 #include "json_util.hpp"
@@ -543,6 +545,194 @@ std::vector<AnchorChange> Session::reanchor(ViewRecord& rec, const std::set<std:
     return out;
 }
 
+// ---- the project view's kept folds -----------------------------------------------------------------------------------------------------------------------
+
+namespace {
+/// The path of a fold's address: before its `#`, or the whole of a folder or file.
+std::string foldPath(const std::string& target)
+{
+    const auto hash = target.ends_with('/') ? std::string::npos : target.find('#');
+    return target.substr(0, hash);
+}
+/// The name after the `#`, without a `/*` or `/**` that scopes it; empty for a folder or a file.
+std::string foldName(const std::string& target)
+{
+    if (target.size() <= foldPath(target).size()) return {};
+    std::string name = target.substr(foldPath(target).size() + 1);
+    if (name.ends_with("/**")) name.resize(name.size() - 3);
+    else if (name.ends_with("/*")) name.resize(name.size() - 2);
+    return name == "*" || name == "**" ? std::string{} : name;
+}
+/// The one scope of `text` that `name` addresses; null when none or several.
+const FoldScope* scopeNamed(const std::vector<FoldScope>& scopes, std::string_view name)
+{
+    const FoldScope* found = nullptr;
+    std::size_t matches = 0;
+    for (const auto& scope : scopes)
+        if (scope.target == name) found = &scope, ++matches;
+    if (matches == 0)
+        for (const auto& scope : scopes)
+            if (scope.name == name) found = &scope, ++matches;
+    return matches == 1 ? found : nullptr;
+}
+}  // namespace
+
+Result<void> Session::keepFold(const std::string& view, const std::string& target, FoldLevel level)
+{
+    if (auto a = allow("view.read"); !a) return std::unexpected(a.error());
+    auto rec = mine(view);
+    if (!rec) return std::unexpected(rec.error());
+    ViewRecord r = **rec;
+    const std::string path = foldPath(target);
+    if (path.empty()) return fail("bad-request", "a fold names a folder/, a path or path#name");
+    HeldFold fold{target, level, {}, {}};
+    fold.anchor.path = path;
+    fold.anchor.revision = anchorRevision(r);
+    if (path.ends_with('/')) {
+        const std::string folder = path == "./" ? std::string{} : path;
+        const bool held = std::ranges::any_of(r.pin.texts, [&](const auto& entry) { return entry.first.starts_with(folder); });
+        if (r.state == PinState::pinned && !held) return fail("not-found", std::format("view '{}' has no folder '{}'", view, path));
+    } else {
+        if (!inScope(r.scope.paths, path)) return fail("out-of-scope", std::format("'{}' is outside the scope of view '{}'", path, view));
+        const auto read = this->read(view, path);
+        if (!read) return std::unexpected(read.error());
+        const std::string& text = read->text;
+        fold.textId = contentId(text);
+        if (const std::string name = foldName(target); !name.empty()) {
+            const auto scopes = foldStructure(path, text).scopes;
+            const FoldScope* scope = scopeNamed(scopes, name);
+            if (!scope) return fail("unknown-address", std::format("'{}' names no one target of '{}'", name, path));
+            fold.anchor = makeLineAnchor(path, anchorRevision(r), text, scope->nameLine, ws_.index_);
+        }
+    }
+    std::erase_if(r.folds, [&](const HeldFold& held) { return held.target == target; });
+    r.folds.push_back(std::move(fold));
+    save(r);
+    return {};
+}
+
+Result<void> Session::dropFold(const std::string& view, const std::string& target)
+{
+    auto rec = mine(view);
+    if (!rec) return std::unexpected(rec.error());
+    ViewRecord r = **rec;
+    if (std::erase_if(r.folds, [&](const HeldFold& held) { return held.target == target; }) == 0)
+        return fail("not-found", std::format("view '{}' keeps no fold of '{}'", view, target));
+    save(r);
+    return {};
+}
+
+std::vector<AnchorChange> Session::followFolds(ViewRecord& rec) const
+{
+    std::vector<AnchorChange> out;
+    if (rec.folds.empty()) return out;
+    const Pin pin = rec.state == PinState::pinned ? rec.pin : pinAtTip(ws_.canvas_, rec.scope.paths);
+    std::map<std::string, std::string> files;
+    const auto textOf = [&](const std::string& path) -> const std::string* {
+        if (const auto at = files.find(path); at != files.end()) return &at->second;
+        auto text = textAtPin(ws_.canvas_, pin, path);
+        return text ? &files.emplace(path, std::move(*text)).first->second : nullptr;
+    };
+    for (const HeldFold& fold : rec.folds)
+        if (!fold.anchor.quote.empty()) (void)textOf(fold.anchor.path);
+    const BlockIndex& index = ws_.index_ != nullptr ? *ws_.index_ : ws_.emptyIndex_;
+    for (HeldFold& fold : rec.folds) {
+        if (fold.anchor.path.ends_with('/')) {
+            const std::string folder = fold.anchor.path == "./" ? std::string{} : fold.anchor.path;
+            const bool held = std::ranges::any_of(pin.texts, [&](const auto& entry) { return entry.first.starts_with(folder); });
+            fold.status = held ? "editable" : "orphaned";
+            if (!held) out.push_back({fold.target, fold.status, "orphaned", "fileGone", fold.anchor.path, 0, 0});
+            continue;
+        }
+        std::string path = fold.anchor.path;
+        const std::string suffix = fold.target.substr(std::min(fold.target.size(), path.size()));
+        if (!pin.texts.contains(path)) {   // renamed with its text unchanged: the one other file that holds it
+            std::vector<std::string> same;
+            for (const auto& [other, held] : pin.texts)
+                if (held.textId == fold.textId) same.push_back(other);
+            if (same.size() == 1 && textOf(same.front())) {
+                path = same.front();
+                fold.anchor.path = path;
+                fold.target = path + suffix;
+            }
+        }
+        const std::string name = foldName(fold.target);
+        if (name.empty()) {
+            const bool held = pin.texts.contains(path);
+            fold.status = held ? "editable" : "orphaned";
+            if (held) fold.textId = pin.texts.at(path).textId;
+            else out.push_back({fold.target, fold.status, "orphaned", "fileGone", path, 0, 0});
+            continue;
+        }
+        const CanvasDocument doc(index, files, anchorRevision(rec));
+        AnchorResolver resolver(doc);
+        const Resolution res = resolver.resolve(fold.anchor);
+        const std::string* text = res.outcome == Outcome::orphaned || !inScope(rec.scope.paths, res.path) ? nullptr : textOf(res.path);
+        const FoldScope* at = nullptr;
+        std::vector<FoldScope> scopes;
+        if (text) {
+            scopes = foldStructure(res.path, *text).scopes;
+            for (const auto& scope : scopes)
+                if (scope.nameLine == res.line) at = &scope;
+        }
+        // Where the name still addresses one target of the file, that is the target, whatever else changed around it.
+        if (const std::string* own = textOf(path)) {
+            const auto here = foldStructure(path, *own).scopes;
+            if (const FoldScope* scope = scopeNamed(here, name)) {
+                fold.anchor = makeLineAnchor(path, anchorRevision(rec), *own, scope->nameLine, ws_.index_);
+                fold.textId = contentId(*own);
+                fold.status = "editable";
+                continue;
+            }
+        }
+        if (!at) {
+            fold.status = "orphaned";
+            out.push_back({fold.target, fold.status, std::string{toString(Outcome::orphaned)}, std::string{toString(res.reason)}, path, 0, 0});
+            continue;
+        }
+        const std::string scoped = fold.target.ends_with("/**") ? "/**" : fold.target.ends_with("/*") ? "/*" : "";
+        const std::string renamed = res.path + "#" + at->target + scoped;
+        out.push_back({fold.target, "moved", std::string{toString(res.outcome)}, std::string{toString(res.reason)}, res.path, res.line, res.confidence});
+        fold.target = renamed;
+        fold.status = "moved";
+        fold.anchor = makeLineAnchor(res.path, anchorRevision(rec), *text, res.line, ws_.index_);
+        fold.textId = contentId(*text);
+    }
+    return out;
+}
+
+Result<FoldProjectView> Session::foldProject(const std::string& view, std::string_view root, const FoldSpec& spec) const
+{
+    if (auto a = allow("view.read"); !a) return std::unexpected(a.error());
+    auto rec = mine(view);
+    if (!rec) return std::unexpected(rec.error());
+    ViewRecord r = **rec;
+    std::vector<AnchorChange> gone;
+    if (r.state == PinState::unpinned) gone = followFolds(r);   // a tip view follows at each read; a pinned one followed when it advanced
+    const Pin pin = r.state == PinState::pinned ? r.pin : pinAtTip(ws_.canvas_, r.scope.paths);
+    CanvasSource::Pins pins;
+    for (const auto& [path, held] : pin.texts) pins.emplace(path, revisionAtPin(ws_.canvas_, pin, path));
+    const CanvasSource base(ws_.canvas_, std::move(pins), kWorktreeRevision);
+    EditedSource::Edits edits;
+    const Runtime& rt = runtime(view);
+    for (const auto& path : rt.scratch->paths())
+        if (auto text = rt.scratch->overlay(path)) edits.emplace(path, std::move(*text));
+    const EditedSource source(base, kWorktreeRevision, std::move(edits));
+
+    FoldSpec asked = spec;
+    std::vector<std::string> orphaned;
+    for (const HeldFold& fold : r.folds) {
+        if (fold.status == "orphaned") orphaned.push_back(fold.target);
+        else asked.requests.push_back(foldTreeSetting(kWorktreeRevision, fold.target, fold.level));
+    }
+    FoldProjectView out = sub0canvas::foldProject(source, kWorktreeRevision, root, asked);
+    for (const auto& target : orphaned) {
+        out.view.rows.push_back({FoldRowKind::notice, std::format("(a kept fold is gone: {})", target)});
+        out.rowPath.push_back(foldPath(target));
+    }
+    return out;
+}
+
 Result<AdvanceReport> Session::advance(const std::string& view, const AdvanceOptions& options)
 {
     if (auto a = allow("advance"); !a) return std::unexpected(a.error());
@@ -568,6 +758,7 @@ Result<AdvanceReport> Session::advance(const std::string& view, const AdvanceOpt
     r.pin = pinAtTip(ws_.canvas_, r.scope.paths);
     r.position = built->delta.to;
     rep.anchors = reanchor(r, changed);
+    for (auto& change : followFolds(r)) rep.anchors.push_back(std::move(change));
     (void)sub0canvas::acknowledge(ws_.store_, viewSub(view), built->delta.to.seen);
     save(r);
     rep.pin = r.pin;
@@ -650,6 +841,7 @@ Result<RenderedDelta> Session::refresh(const std::string& view, const RefreshOpt
         (void)sub0canvas::acknowledge(ws_.store_, viewSub(view), built->delta.to.seen);
         r.pin = pinAtTip(ws_.canvas_, r.scope.paths);
         r.position = built->delta.to;
+        (void)followFolds(r);
         save(r);
     }
     return out;
