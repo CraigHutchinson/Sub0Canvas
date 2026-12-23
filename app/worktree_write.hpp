@@ -3,6 +3,7 @@
 // the claims and last-put notes that the writers of one directory share. A directory needs no git repository: the claim log is a file under
 // `.sub0canvas-lock/` at the repository's top, else at the directory itself.
 #include "sub0canvas/claims.hpp"
+#include "sub0canvas/source.hpp"
 
 #include <expected>
 #include <filesystem>
@@ -21,6 +22,25 @@ enum class Wrote { yes, moved, failed };
 [[nodiscard]] Wrote replaceFile(const std::filesystem::path& file, std::string_view base, std::string_view text);
 /// Removes what a process that ended while writing `text` to `file` left beside it.
 void removeLeftovers(const std::filesystem::path& file, std::string_view text);
+
+/// One file of a publication: the text it is to hold and the content id it held when read; an empty `base` creates it, and only where nothing is there.
+struct FileWrite
+{
+    std::filesystem::path file;
+    std::string base, text;
+};
+/// Why `write` cannot be made now (its file no longer holds `base`, or exists where it is to be created), or nullopt.
+[[nodiscard]] std::optional<std::string> staleness(const FileWrite& write);
+/// Makes every write or says why not. With several, what is to be written is put in `journal` first: a process that ends part way leaves it, and the next
+/// `recoverWrites` finishes the writes of files nothing else has touched. Callers hold the directory's claim book across this.
+[[nodiscard]] std::expected<void, std::string> publishFiles(const std::vector<FileWrite>& writes, const std::filesystem::path& journal);
+/// Finishes what `journal` records and removes it; nothing to do without one.
+void recoverWrites(const std::filesystem::path& journal);
+
+/// Writes the files `source` holds under `scope` at `revision` into the folder `into`, only where nothing is there: a file already holding the same text is
+/// left, one holding anything else refuses the whole, and nothing is written. Returns the paths written. A gate's workspace or a product is made this way.
+[[nodiscard]] std::expected<std::vector<std::string>, std::string> materialise(const DocumentSource& source, const std::string& revision, const Scope& scope,
+                                                                             const std::filesystem::path& into);
 
 /// One section edit, against a text the caller holds (the file's, or one it has staged over it).
 struct SectionEdit
@@ -76,6 +96,8 @@ public:
 
     /// `""`, or `sub/dir/`.
     [[nodiscard]] const std::string& prefix() const;
+    /// Where a publication of several files records what it is about to write; opening the book to write finishes one left there.
+    [[nodiscard]] std::filesystem::path journal() const;
 
     /// Live claims at `now` of files under `prefix()`, paths given from `root`.
     [[nodiscard]] std::vector<SectionClaim> claims(Instant now) const;

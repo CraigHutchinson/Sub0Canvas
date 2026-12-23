@@ -221,7 +221,10 @@ int main(int argc, char** argv)
             const auto half = foldProject(many, "worktree", "", all);
             const auto text = renderFoldView(half.view);
             CHECK(foldViewCost(half.view) <= *all.workspaceBudget && text.contains("c/three.py") && text.contains("package_3/") && !text.contains("module_number_3"));
+            CHECK(half.over == 0);
             all.workspaceBudget = 8;   // nothing can meet this: the listing is left whole rather than lost
+            const auto small = foldProject(many, "worktree", "", all);
+            CHECK(small.over > 0 && small.over <= foldViewCost(small.view) - 8);
             CHECK(renderFoldView(foldProject(many, "worktree", "", all).view).contains("module_number_3"));
             const FoldSpec names{FoldLevel::line, {}, {}, 3, {}, false, 0, {}, 8};   // names alone: still said to be over
             CHECK(renderFoldView(foldProject(many, "worktree", "", names).view).contains("(workspace view budget 8 bytes"));
@@ -248,6 +251,7 @@ int main(int argc, char** argv)
                 else {
                     ++over;
                     CHECK(text.contains(std::format("(workspace view budget {} units", budget)));
+                    CHECK(view.over == 0 || text.contains(std::format("{} over)", view.over)));
                 }
                 CHECK_EQ(text, renderFoldView(foldProject(many, "worktree", "", priced).view, priced.textOptions));
             }

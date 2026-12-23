@@ -5,6 +5,7 @@
 #include "git_ref_document.hpp"
 #include "review_host.hpp"
 #include "worktree_write.hpp"
+#include "sub0canvas/memory_source.hpp"
 #include "sub0canvas/outline.hpp"
 #include "serve_host.hpp"
 #include "sub0canvas/content_id.hpp"
@@ -304,6 +305,21 @@ int main(int argc, char** argv)
         const auto quote = [&](const std::string& from, const std::string& to) {
             return app::EditAsked{"docs/X.md", contentId(read(file)), {{TextChange::Kind::replaceText, 0, 0, from, to}}};
         };
+        {   // a tree is written out only where nothing is, or where the same text already is
+            const MemorySource::Files tree{{"a.txt", "a\n"}, {"sub/b.txt", "b\n"}};
+            const MemorySource held(tree);
+            const fs::path into = root / "out";
+            const auto first = app::materialise(held, "worktree", {}, into);
+            CHECK(first.has_value() && first->size() == 2);
+            CHECK_EQ(read(into / "sub" / "b.txt"), std::string("b\n"));
+            const auto again = app::materialise(held, "worktree", {}, into);
+            CHECK(again.has_value() && again->empty());
+            std::ofstream(into / "a.txt", std::ios::binary) << "mine\n";
+            fs::remove(into / "sub" / "b.txt");
+            CHECK(!app::materialise(held, "worktree", {}, into).has_value());
+            CHECK(!fs::exists(into / "sub" / "b.txt"));
+            fs::remove_all(into);
+        }
         {   // a claim taken on the section, as `sub0canvas claim` and the MCP server take one, refuses the editor until it is released
             const std::string text = read(file);
             std::string section;

@@ -280,6 +280,7 @@ struct FoldProjectView
     FoldView view;
     std::vector<std::string> rowPath;   ///< the path each row belongs to (a folder ends in `/`, the project is `./`), parallel to `view.rows`
     std::size_t files = 0;              ///< files the listing holds under the root
+    std::size_t over = 0;               ///< what the smallest view costs past `workspaceBudget`; 0 when the view fits or there is no maximum
     std::size_t read = 0;               ///< files whose text was read: the cost of the view, never more than the files shown above their name line
 };
 

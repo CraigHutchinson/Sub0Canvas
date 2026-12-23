@@ -935,10 +935,8 @@ class _BatchView:
                 raise stale(f"{portable} changed during batch; retry")
 
     def publish(self, actor: str) -> list[str]:
-        """Writes the one changed file with its claims and notes, all under the store's lock and only while every file read still holds what was read."""
+        """Writes the changed files with their claims and notes, all or nothing, only while every file read still holds what was read."""
         changed = [portable for portable, data in sorted(self.staged.items()) if data != self.original[portable]]
-        if len(changed) > 1:
-            raise FoldToolError("Batch would change multiple worktree files; submit a separate batch for each file")
         if not (changed or self.claimed or self.released or self.puts):
             return []
         self.revalidate()
@@ -946,13 +944,11 @@ class _BatchView:
             "publish": True, "actor": actor, "targets": self.targets, "claim": self.claimed, "release": self.released, "puts": self.puts,
             "reads": [{"path": p, "base": _content_id(data)} for p, data in sorted(self.original.items()) if p not in changed],
         }
-        if changed:
-            portable = changed[0]
-            request.update(path=portable, base=_content_id(self.original[portable]), text=self.staged[portable].decode("utf-8"))
+        request["writes"] = [{"path": p, "base": _content_id(self.original[p]), "text": self.staged[p].decode("utf-8")} for p in changed]
         try:
             warning = _edit(self.root, request)["warning"]
         except FoldToolError as exc:
-            if changed and str(exc).startswith(f"{changed[0]} changed since"):
+            if any(str(exc).startswith(f"{Path(p).name} changed since") for p in changed):
                 raise StaleWrite(str(exc)) from exc
             raise
         return [f"Worktree file committed, but its claims could not be updated: {warning}"] if warning else []
@@ -1244,7 +1240,7 @@ def _apply_staged_writes(
     before_step: Any = None,
     after_staging: Any = None,
 ) -> tuple[list[dict[str, Any]], list[str]]:
-    """Stage the request, then replace at most one raw-worktree file."""
+    """Stage the request, then publish its changed files together."""
     if view is None:
         view = _BatchView(root, root_defaulted)
     normalized = [_normalize_write(view, actor, op) for op in write_ops]
@@ -1490,7 +1486,7 @@ def handle_batch(args: dict[str, Any]) -> dict[str, Any]:
 
 
 def _batch(args: dict[str, Any]) -> dict[str, Any]:
-    """Execute ordered reads and stage edits before publishing one worktree file."""
+    """Execute ordered reads and stage edits before publishing the changed files together."""
     root, root_defaulted = resolve_root_info(args.get("workspaceRoot"))
     actor = str(args.get("actor") or "agent").strip() or "agent"
     ops_raw = args.get("ops")

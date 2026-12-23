@@ -10,6 +10,7 @@
 
 #include <simdjson.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
@@ -48,11 +49,19 @@ std::filesystem::path fileIn(const std::filesystem::path& root, std::string_view
     std::error_code error;
     const auto top = std::filesystem::canonical(root, error);
     if (error) fail("cannot resolve --root", kOperationalError);
-    const auto file = std::filesystem::canonical(top / pathFrom(path), error);
-    if (error) fail(std::format("cannot read {}", path), kOperationalError);
+    const auto file = std::filesystem::weakly_canonical(top / pathFrom(path), error);
+    if (error) fail(std::format("cannot resolve {}", path), kOperationalError);
     const auto within = file.lexically_relative(top).generic_string();
     if (within.empty() || within == ".." || within.starts_with("../")) fail(std::format("{} leads outside --root", path), kOperationalError);
     return file;
+}
+
+/// `path` as its file is, so that one file has one name in the claims: a link is followed.
+std::string canonicalPath(const std::filesystem::path& root, const std::string& path)
+{
+    std::error_code error;
+    const auto within = fileIn(root, path).lexically_relative(std::filesystem::canonical(root, error)).generic_u8string();
+    return std::string(within.begin(), within.end());
 }
 
 std::string stringOf(simdjson::dom::element object, const char* key, std::string_view otherwise = {})
@@ -114,8 +123,8 @@ std::string planned(const std::filesystem::path& root, simdjson::dom::element re
     return out.take();
 }
 
-/// `{publish, actor, path?, base?, text?, targets, reads, claim, release, puts}`: under the claim book's lock, every file read still holds what was read, no
-/// section another actor claims is crossed, then the file is replaced and the claims and notes are recorded.
+/// `{publish, actor, writes, targets, reads, claim, release, puts}`: under the claim book's lock, every file read still holds what was read, no section
+/// another actor claims is crossed and no file would be left broken, then the files are written and the claims and notes recorded. All or nothing.
 std::string published(const std::filesystem::path& root, simdjson::dom::element request)
 {
     const std::string actor = stringOf(request, "actor", "agent");
@@ -134,20 +143,19 @@ std::string published(const std::filesystem::path& root, simdjson::dom::element 
     for (const char* list : {"targets", "claim"})
         for (const auto entry : arrayOf(request, list)) unclaimed(stringOf(entry, "path"), stringOf(entry, "target"));
 
-    bool written = false;
-    if (request["path"].error() != simdjson::NO_SUCH_FIELD) {
-        const std::string path = relativePath(stringOf(request, "path")), base = stringOf(request, "base"), text = stringOf(request, "text");
-        const auto file = fileIn(root, path);
-        const std::string before = textOf(file, path);
-        if (contentId(before) != base) fail(std::format("{} changed since it was read; retry", path), kOperationalError);
-        if (const auto held = book->crossed(path, before, text, actor, now)) refuseClaimed(*held, now);
+    std::vector<FileWrite> writes;
+    for (const auto entry : arrayOf(request, "writes")) {
+        const std::string path = relativePath(stringOf(entry, "path")), base = stringOf(entry, "base"), text = stringOf(entry, "text");
+        const FileWrite write{fileIn(root, path), base, text};
+        if (std::ranges::any_of(writes, [&](const FileWrite& held) { return held.file == write.file; })) fail(path + " is written twice", kOperationalError);
+        if (const auto why = staleness(write)) fail(*why, kOperationalError);
+        const std::string before = base.empty() ? std::string{} : textOf(write.file, path);
+        if (const auto held = book->crossed(canonicalPath(root, path), before, text, actor, now)) refuseClaimed(*held, now);
         if (const auto refusal = syntaxRefusal(path, before, text)) fail(*refusal, kOperationalError);
-        const Wrote wrote = replaceFile(file, base, text);
-        if (wrote == Wrote::moved) fail(std::format("{} changed since it was read; retry", path), kOperationalError);
-        if (wrote == Wrote::failed) fail(std::format("cannot write {}", path), kOperationalError);
-        written = true;
+        writes.push_back(write);
     }
-    // The file is committed from here on: what cannot be recorded about it is said, never turned into a failure of the write.
+    if (const auto published = publishFiles(writes, book->journal()); !published) fail(published.error(), kOperationalError);
+    // The files are committed from here on: what cannot be recorded about it is said, never turned into a failure of the write.
     std::string warning;
     for (const auto entry : arrayOf(request, "claim"))
         if (const auto taken = book->take(stringOf(entry, "path"), stringOf(entry, "target"), actor, now); !taken) warning = taken.error();
@@ -158,7 +166,7 @@ std::string published(const std::filesystem::path& root, simdjson::dom::element 
                     static_cast<int>(intOf(put, "lines"))});
     if (!book->error().empty()) warning = book->error();
     json::Writer out;
-    out.beginObject().kvBool("written", written).kv("warning", warning).endObject();
+    out.beginObject().kv("written", static_cast<std::int64_t>(writes.size())).kv("warning", warning).endObject();
     return out.take();
 }
 
@@ -215,11 +223,11 @@ int claimCommand(int argc, char** argv)
     json::Writer out;
     out.beginObject();
     if (operation == "take") {
-        const auto taken = book->take(relativePath(address.substr(0, hash)), address.substr(hash + 1), actor, now, ttl);
+        const auto taken = book->take(canonicalPath(pathFrom(root), relativePath(address.substr(0, hash))), address.substr(hash + 1), actor, now, ttl);
         if (!taken) fail(taken.error(), kOperationalError);
         if (*taken) out.kv("holder", (*taken)->actor).kv("expiresIn", static_cast<std::int64_t>(std::max<Instant>(1, (*taken)->expires - now)));
     } else if (operation == "release") {
-        if (const auto released = book->release(relativePath(address.substr(0, hash)), address.substr(hash + 1), actor, now); !released)
+        if (const auto released = book->release(canonicalPath(pathFrom(root), relativePath(address.substr(0, hash))), address.substr(hash + 1), actor, now); !released)
             fail(released.error(), kOperationalError);
     } else if (operation == "list") {
         out.key("claims").beginArray();

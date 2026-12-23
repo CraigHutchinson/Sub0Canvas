@@ -229,7 +229,7 @@ class TestSub0CanvasMcp(unittest.TestCase):
             self.assertEqual(file.read_bytes(), committed)
             metadata = root / ".sub0canvas-lock"
             snapshot = {p.name: p.read_bytes() for p in metadata.glob("*.ndjson")}
-            for ending in ("unknown_function()", "append('extra.txt', position='back', content='extra')",
+            for ending in ("unknown_function()", "zoom('gone.py', 'x')",
                            "grep('demo', regex=True)"):
                 with self.subTest(ending=ending):
                     result = run("zoom('demo.py', 'renamed')\n"
@@ -477,7 +477,7 @@ class TestSub0CanvasMcp(unittest.TestCase):
             # The command's own publish refuses it too: the guarantee is the writer's, not the server's.
             server = load_server()
             file.write_text(source, encoding="utf-8")
-            write = {"publish": True, "path": "m.py", "base": server._content_id(source.encode()), "text": "def f(:\n"}
+            write = {"publish": True, "writes": [{"path": "m.py", "base": server._content_id(source.encode()), "text": "def f(:\n"}]}
             refused = subprocess.run([str(server.find_executable()), "edit", "--root", tmp, "--request", "-"],
                                      input=json.dumps(write).encode(), capture_output=True, timeout=30)
             self.assertIn(b"SyntaxError in replacement", refused.stderr)
@@ -513,7 +513,7 @@ class TestSub0CanvasMcp(unittest.TestCase):
             self.assertIn(b"leads outside --root", refused.stderr)
             (root / "real.py").write_text("x = 1\n")
             (root / "alias.py").symlink_to("real.py")
-            written = command(tmp, {"publish": True, "path": "alias.py", "base": server._content_id(b"x = 1\n"), "text": "x = 2\n"})
+            written = command(tmp, {"publish": True, "writes": [{"path": "alias.py", "base": server._content_id(b"x = 1\n"), "text": "x = 2\n"}]})
             self.assertEqual(written.returncode, 0, written.stderr)
             self.assertTrue((root / "alias.py").is_symlink())
             self.assertEqual((root / "real.py").read_text(), "x = 2\n")
@@ -529,7 +529,7 @@ class TestSub0CanvasMcp(unittest.TestCase):
             self.assertFalse(failed, text)
             self.assertIn('    """Says."""', (root / "doc.py").read_text())
             # A stale base is never written over.
-            stale = command(tmp, {"publish": True, "path": "real.py", "base": server._content_id(b"x = 1\n"), "text": "x = 3\n"})
+            stale = command(tmp, {"publish": True, "writes": [{"path": "real.py", "base": server._content_id(b"x = 1\n"), "text": "x = 3\n"}]})
             self.assertIn(b"changed since it was read", stale.stderr)
 
     def test_a_long_claim_log_is_rewritten_without_losing_what_is_live(self) -> None:
@@ -555,6 +555,40 @@ class TestSub0CanvasMcp(unittest.TestCase):
             self.assertEqual([(c["actor"], c["target"]) for c in tool("claim", "list", "--root", tmp)["claims"]], [("holder", "f")])
             self.assertEqual(tool("claim", "cursor", "--root", tmp, "--actor", "a")["cursor"]["line"], 1)
             self.assertIn("holder", tool("claim", "take", "--root", tmp, "--actor", "b", "m.py#f")["holder"])
+
+    def test_a_publication_of_several_files_is_all_or_nothing(self) -> None:
+        server = load_server()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "a.py").write_text("x = 1\n")
+            (root / "b.py").write_text("y = 1\n")
+
+            def publish(*writes: dict) -> subprocess.CompletedProcess:
+                return subprocess.run([str(server.find_executable()), "edit", "--root", tmp, "--request", "-"],
+                                      input=json.dumps({"publish": True, "writes": list(writes)}).encode(), capture_output=True, timeout=30)
+
+            def write(path: str, before: str, after: str) -> dict:
+                return {"path": path, "base": server._content_id(before.encode()) if before else "", "text": after}
+
+            for second, why in ((write("b.py", "y = 0\n", "y = 2\n"), b"changed since it was read"),
+                                (write("b.py", "y = 1\n", "y = (\n"), b"SyntaxError"),
+                                (write("b.py", "", "y = 2\n"), b"exists")):
+                self.assertIn(why, publish(write("a.py", "x = 1\n", "x = 2\n"), second).stderr)
+                self.assertEqual(((root / "a.py").read_text(), (root / "b.py").read_text()), ("x = 1\n", "y = 1\n"))
+            done = publish(write("a.py", "x = 1\n", "x = 2\n"), write("new/c.py", "", "z = 3\n"))
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertEqual(((root / "a.py").read_text(), (root / "new/c.py").read_text()), ("x = 2\n", "z = 3\n"))
+            # A writer that ended part way left its journal: the next one finishes the files nothing has touched.
+            journal = root / ".sub0canvas-lock" / "publish.json"
+            journal.write_text(json.dumps({"writes": [{"file": str(root / "a.py"), "base": server._content_id(b"x = 2\n"), "text": "x = 4\n"},
+                                                      {"file": str(root / "b.py"), "base": server._content_id(b"other\n"), "text": "lost\n"}]}))
+            self.assertEqual(publish().returncode, 0)
+            self.assertEqual(((root / "a.py").read_text(), (root / "b.py").read_text(), journal.exists()), ("x = 4\n", "y = 1\n", False))
+            batch = self.client.call("tools/call", {"name": "canvas_batch", "arguments": {"workspaceRoot": tmp, "ops": [
+                {"op": "append", "file": "a.py", "position": "back", "content": "w = 1"},
+                {"op": "append", "file": "b.py", "position": "back", "content": "v = 1"}]}})["result"]
+            self.assertFalse(batch.get("isError"), batch)
+            self.assertEqual(((root / "a.py").read_text(), (root / "b.py").read_text()), ("x = 4\nw = 1\n", "y = 1\nv = 1\n"))
 
     def test_a_locked_server_refuses_another_root(self) -> None:
         server = load_server()
@@ -1229,8 +1263,8 @@ class TestSub0CanvasMcp(unittest.TestCase):
                     "Invalid grep regex",
                 ),
                 (
-                    [append_a, {"op": "append", "file": "b.md", "position": "back", "content": "also staged"}],
-                    "multiple worktree files",
+                    [append_a, {"op": "append", "file": "b.md", "position": "back", "content": "also staged"}, {"op": "zoom", "file": "gone.md", "target": "x"}],
+                    "gone.md",
                 ),
                 ([append_a, {"op": "fold", "dir": "."}], "explicit files for fold"),
             ]
@@ -1315,8 +1349,8 @@ class TestSub0CanvasMcp(unittest.TestCase):
             # A claim taken through MCP refuses the command's writer, whatever name it gives the lines.
             self.client.call("tools/call", {"name": "canvas_zoom", "arguments": {
                 "workspaceRoot": tmp, "actor": "mcp", "file": "m.py", "target": "g"}})
-            write = {"publish": True, "actor": "shell", "path": "m.py", "base": server._content_id(original),
-                     "text": original.decode().replace("return 2", "return 20")}
+            write = {"publish": True, "actor": "shell", "writes": [{"path": "m.py", "base": server._content_id(original),
+                                                             "text": original.decode().replace("return 2", "return 20")}]}
             blocked = tool("edit", "--root", tmp, "--request", "-", request=write)
             self.assertIn(b"m.py#g is currently claimed by actor 'mcp'", blocked.stderr)
             self.assertEqual((root / "m.py").read_bytes(), original)

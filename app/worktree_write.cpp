@@ -85,6 +85,123 @@ void removeLeftovers(const fs::path& file, std::string_view text)
     for (const fs::path& path : left) fs::remove(path, error);
 }
 
+// ---- publication ------------------------------------------------------------------------------------------------------------------------------------------
+
+namespace {
+
+/// Creates `file` with `text`, only where nothing is: a link of a finished temporary file fails when the name is taken.
+bool createFile(const fs::path& file, std::string_view text)
+{
+    std::error_code error;
+    fs::create_directories(file.parent_path(), error);
+    fs::path temporary = file;
+    temporary += std::format("{}new.tmp", kTemporary);
+    if (!sub0platform::writeFile(temporary, text)) return false;
+    fs::create_hard_link(temporary, file, error);
+    const bool made = !error;
+    fs::remove(temporary, error);
+    return made;
+}
+
+}  // namespace
+
+std::optional<std::string> staleness(const FileWrite& write)
+{
+    std::error_code error;
+    const std::string name = write.file.filename().string();
+    if (write.base.empty()) {
+        if (!fs::exists(fs::symlink_status(write.file, error))) return std::nullopt;
+        return name + " exists: it is not created over";
+    }
+    if (holds(write.file, write.base)) return std::nullopt;
+    return name + " changed since it was read; retry";
+}
+
+std::expected<void, std::string> publishFiles(const std::vector<FileWrite>& writes, const fs::path& journal)
+{
+    for (const FileWrite& write : writes)
+        if (const auto why = staleness(write)) return std::unexpected(*why);
+    if (writes.size() > 1) {
+        json::Writer out;
+        out.beginObject().key("writes").beginArray();
+        for (const FileWrite& write : writes)
+            out.beginObject().kv("file", write.file.generic_string()).kv("base", write.base).kv("text", write.text).endObject();
+        out.endArray().endObject();
+        if (!sub0platform::writeFileAtomic(journal, out.view(), true)) return std::unexpected("cannot write the publication journal");
+    }
+    std::error_code error;
+    std::expected<void, std::string> done;
+    for (const FileWrite& write : writes) {
+        const bool made = write.base.empty() ? createFile(write.file, write.text) : replaceFile(write.file, write.base, write.text) == Wrote::yes;
+        if (!made) {
+            done = std::unexpected("cannot write " + write.file.filename().string() + "; the files before it are written");
+            break;
+        }
+    }
+    if (writes.size() > 1) fs::remove(journal, error);
+    return done;
+}
+
+void recoverWrites(const fs::path& journal)
+{
+    const auto text = sub0platform::readFile(journal);
+    if (!text) return;
+    std::vector<FileWrite> writes;
+    try {
+        json::withObject(*text, [&](simdjson::ondemand::object& object) {
+            for (auto field : object) {
+                if (json::keyOf(field) != "writes") continue;
+                for (auto entry : field.value().get_array()) {
+                    FileWrite write;
+                    for (auto member : entry.get_object()) {
+                        const std::string_view key = json::keyOf(member);
+                        auto value = member.value();
+                        if (key == "file") write.file = json::toString(value);
+                        else if (key == "base") write.base = json::toString(value);
+                        else if (key == "text") write.text = json::toString(value);
+                    }
+                    writes.push_back(std::move(write));
+                }
+            }
+        });
+    } catch (const simdjson::simdjson_error&) {
+        writes.clear();   // not one written whole: it was never begun
+    }
+    for (const FileWrite& write : writes)
+        if (!staleness(write)) (void)(write.base.empty() ? createFile(write.file, write.text) : replaceFile(write.file, write.base, write.text) == Wrote::yes);
+    std::error_code error;
+    fs::remove(journal, error);
+}
+
+std::expected<std::vector<std::string>, std::string> materialise(const DocumentSource& source, const std::string& revision, const Scope& scope,
+                                                                const fs::path& into)
+{
+    const Listing listing = source.list(revision, scope);
+    if (!listing.known) return std::unexpected("the tree to write out is not available");
+    std::vector<FileRef> refs;
+    for (const auto& path : listing.paths) refs.push_back({revision, path});
+    const auto texts = source.read(refs);
+    std::vector<FileWrite> writes;
+    std::vector<std::string> paths;
+    for (std::size_t i = 0; i < refs.size(); ++i) {
+        const std::string& path = refs[i].path;
+        const fs::path relative(std::u8string(path.begin(), path.end()));
+        if (path.empty() || relative.is_absolute() || std::ranges::contains(relative, fs::path(".."))) return std::unexpected("not a path inside the folder: " + path);
+        if (i >= texts.size() || texts[i].presence != Presence::present) return std::unexpected("cannot read " + path);
+        const fs::path file = into / relative;
+        std::error_code error;
+        if (fs::exists(fs::symlink_status(file, error))) {
+            if (holds(file, contentId(texts[i].text))) continue;
+            return std::unexpected(path + " exists with other text: nothing was written");
+        }
+        writes.push_back({file, {}, texts[i].text});
+        paths.push_back(path);
+    }
+    for (const FileWrite& write : writes)
+        if (!createFile(write.file, write.text)) return std::unexpected("cannot create " + write.file.string());
+    return paths;
+}
+
 // ---- the section edit -------------------------------------------------------------------------------------------------------------------------------------
 
 namespace {
@@ -429,6 +546,7 @@ std::expected<ClaimBook, std::string> ClaimBook::open(const fs::path& root, bool
         if (std::chrono::steady_clock::now() >= deadline) return std::unexpected("another writer has held the claim log for 15 s");
         std::this_thread::sleep_for(std::chrono::milliseconds{10});
     }
+    recoverWrites(open->folder / "publish.json");
     auto log = FileLog::open(file, {"claims", {}, {}});
     if (!log) return std::unexpected(log.error());
     open->log.emplace(std::move(*log));
@@ -436,6 +554,7 @@ std::expected<ClaimBook, std::string> ClaimBook::open(const fs::path& root, bool
 }
 
 const std::string& ClaimBook::prefix() const { return open_->prefix; }
+fs::path ClaimBook::journal() const { return open_->folder / "publish.json"; }
 
 std::vector<SectionClaim> ClaimBook::claims(Instant now) const
 {

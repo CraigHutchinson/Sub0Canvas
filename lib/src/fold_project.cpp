@@ -468,8 +468,9 @@ FoldProjectView foldProject(const DocumentSource& source, const std::string& rev
     const auto bytes = foldViewCost(whole.view, wanted.textOptions);
     if (bytes > *wanted.workspaceBudget) {
         const auto unit = detail::costUnit(wanted.textOptions);
-        whole.view.rows.push_back({FoldRowKind::notice, std::format("{}{} {}; the whole view uses {} {})", detail::kBudgetNoticeStart, *wanted.workspaceBudget,
-                                                                    unit, bytes, unit)});
+        whole.over = bytes - *wanted.workspaceBudget;
+        whole.view.rows.push_back({FoldRowKind::notice, std::format("{}{} {}; the whole view uses {} {}, {} over)", detail::kBudgetNoticeStart,
+                                                                    *wanted.workspaceBudget, unit, bytes, unit, whole.over)});
         whole.rowPath.push_back(folderAddress(root));
     }
     return whole;
