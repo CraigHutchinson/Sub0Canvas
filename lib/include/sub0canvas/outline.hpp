@@ -222,6 +222,13 @@ struct FoldStructure
 /// What a person pastes into a chat to point at a block (FOLDING.md 14.5): `path#target` in code ticks, its lines and, when given, the revision.
 [[nodiscard]] std::string blockReference(std::string_view path, std::string_view target, int first, int last, std::string_view revision = {});
 
+/// A range of a file that folds and opens by `name` as a marker region does, with no marker in the text (`virtual_blocks.hpp`, a volatile region).
+struct FoldRegionSpan
+{
+    std::string path, name;
+    int first = 0, last = 0;
+};
+
 /// How a project fold lists a folder (docs/FOLDING.md 11.3, 11.6). Data, so a client may supply it.
 struct FoldProjectPolicy
 {
@@ -251,6 +258,7 @@ struct FoldSpec
     std::vector<std::string> nearest{};
     FoldBudgetPolicy budgetPolicy{};
     FoldProjectPolicy project{};
+    std::vector<FoldRegionSpan> regions{};   ///< ranges of the viewed files that are blocks for this view
 };
 
 /// A view at one requested source revision. Missing and unknown files keep their status.

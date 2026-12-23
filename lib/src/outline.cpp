@@ -1184,6 +1184,27 @@ void fitWithOverlays(std::vector<FoldFileView>& views, const FoldSpec& spec, Fol
     if (said && !views.empty()) views.front().view.rows.push_back({FoldRowKind::notice, detail::budgetNotice(budget, chosen->bytes, spec.textOptions)});
 }
 
+/// Puts `region` into the outline as a `region` node: a child of the innermost node that holds it, holding the nodes it holds. One that cuts across a block is
+/// left out, as a marker that cuts a block is.
+void addRegion(Outline& outline, const FoldRegionSpan& region)
+{
+    std::vector<OutlineNode>* nodes = &outline.nodes;
+    for (;;) {
+        const auto holder = std::ranges::find_if(*nodes, [&](const OutlineNode& n) { return n.first <= region.first && n.last >= region.last; });
+        if (holder == nodes->end()) break;
+        nodes = &holder->children;
+    }
+    const auto from = std::ranges::find_if(*nodes, [&](const OutlineNode& n) { return n.last >= region.first; });
+    const auto to = std::ranges::find_if(from, nodes->end(), [&](const OutlineNode& n) { return n.first > region.last; });
+    if (std::any_of(from, to, [&](const OutlineNode& n) { return n.first < region.first || n.last > region.last; })) return;
+    OutlineNode node{.kind = "region", .name = region.name, .qualifiedName = region.name, .first = region.first, .last = region.last, .nameLine = region.first,
+                     .bodyFrom = region.first + 1, .bodyTo = region.last, .signature = {},
+                     .children = {std::make_move_iterator(from), std::make_move_iterator(to)},
+                     .closer = region.last};
+    const auto at = nodes->erase(from, to);
+    nodes->insert(at, std::move(node));
+}
+
 std::vector<FoldFileView> foldViewOnce(const DocumentSource& source, const std::vector<FileRef>& files, const FoldSpec& spec, FoldBudgetAudit* audit)
 {
     const auto texts = source.read(files);
@@ -1198,6 +1219,8 @@ std::vector<FoldFileView> foldViewOnce(const DocumentSource& source, const std::
         if (filed.presence == Presence::present) {
             const auto& text = texts[i].text;
             auto outline = foldTargets(filed.file.path, text);
+            for (const auto& region : spec.regions)
+                if (region.path == filed.file.path) addRegion(outline, region);
             if (spec.includeStructure) filed.structure = structureOf(outline, text);
             const auto requests = requestsByPath.find(filed.file.path);
             const auto batch = requests != requestsByPath.end() ?

@@ -1,0 +1,270 @@
+#include "sub0canvas/virtual_blocks.hpp"
+
+#include "anchor_json.hpp"
+#include "json_util.hpp"
+#include "scan.hpp"
+#include "sub0canvas/anchor.hpp"
+#include "sub0canvas/block_index.hpp"
+#include "sub0canvas/content_id.hpp"
+#include "sub0canvas/resolver.hpp"
+
+#include <algorithm>
+#include <cctype>
+#include <format>
+
+namespace sub0canvas {
+namespace {
+
+constexpr std::string_view kRegionPut = "region.put@1", kRegionDrop = "region.drop@1";
+constexpr std::string_view kScratchCreate = "scratch.create@1", kScratchWrite = "scratch.write@1", kScratchState = "scratch.state@1";
+constexpr std::string_view kStates[] = {"open", "ready", "integrated", "discarded"};
+
+struct Anchored { SourceAnchor first, last; };
+
+struct VirtualState
+{
+    std::map<std::string, std::map<std::string, Anchored, std::less<>>, std::less<>> regions;   ///< by path, then name
+    std::map<std::string, ScratchBlock, std::less<>> scratch;
+};
+
+const VirtualState* stateOf(const Store& store) { return store.state().extIf<VirtualState>(); }
+
+/// The members of a payload, each given to `member`; false when it is not an object.
+template <class F> bool members(const Event& event, F member)
+{
+    try {
+        json::withObject(event.payload, [&](simdjson::ondemand::object& object) {
+            for (auto field : object) {
+                const std::string_view key = json::keyOf(field);
+                auto value = field.value();
+                member(key, value);
+            }
+        });
+    } catch (const simdjson::simdjson_error&) {
+        return false;
+    }
+    return true;
+}
+
+bool goodName(std::string_view name)
+{
+    return !name.empty() && name.size() <= 128 &&
+           std::ranges::all_of(name, [](unsigned char c) { return std::isalnum(c) || c == '.' || c == '_' || c == '-'; });
+}
+
+}  // namespace
+
+std::string_view toString(ScratchState state) { return kStates[static_cast<std::size_t>(state)]; }
+
+bool registerVirtualBlockReducers(ReducerRegistry& registry)
+{
+    bool ok = registry.add(std::string{kRegionPut}, [](StoreState& s, const Event& e) {
+        std::string name;
+        Anchored range;
+        if (!members(e, [&](std::string_view key, auto& value) {
+                if (key == "name") name = json::toString(value);
+                else if (key == "first") readAnchor(value.value(), range.first);
+                else if (key == "last") readAnchor(value.value(), range.last);
+            })) { ++s.skipped; return; }
+        s.ext<VirtualState>().regions[e.subject][name] = std::move(range);
+    });
+    ok &= registry.add(std::string{kRegionDrop}, [](StoreState& s, const Event& e) {
+        std::string name;
+        if (!members(e, [&](std::string_view key, auto& value) { if (key == "name") name = json::toString(value); })) { ++s.skipped; return; }
+        s.ext<VirtualState>().regions[e.subject].erase(name);
+    });
+    ok &= registry.add(std::string{kScratchCreate}, [](StoreState& s, const Event& e) {
+        ScratchBlock block;
+        block.name = e.subject;
+        block.by = e.writer;
+        block.at = e.lamport;
+        if (!members(e, [&](std::string_view key, auto& value) {
+                if (key == "what") block.what = json::toString(value);
+                else if (key == "why") block.why = json::toString(value);
+                else if (key == "where") block.where = json::toString(value);
+                else if (key == "base") block.base = json::toString(value);
+                else if (key == "promises") json::readStrings(value.get_array(), [&](std::string n) { block.promises.push_back(std::move(n)); });
+            })) { ++s.skipped; return; }
+        s.ext<VirtualState>().scratch.try_emplace(e.subject, std::move(block));   // of two writers' creations, the first in merge order stands
+    });
+    const auto live = [](StoreState& s, const Event& e) -> ScratchBlock* {
+        auto& blocks = s.ext<VirtualState>().scratch;
+        const auto at = blocks.find(e.subject);
+        if (at == blocks.end() || at->second.state >= ScratchState::integrated) return nullptr;
+        return &at->second;
+    };
+    ok &= registry.add(std::string{kScratchWrite}, [live](StoreState& s, const Event& e) {
+        ScratchBlock* block = live(s, e);
+        if (!block || !members(e, [&](std::string_view key, auto& value) { if (key == "text") block->text = json::toString(value); })) ++s.skipped;
+    });
+    ok &= registry.add(std::string{kScratchState}, [live](StoreState& s, const Event& e) {
+        ScratchBlock* block = live(s, e);
+        if (!block || !members(e, [&](std::string_view key, auto& value) {
+                if (key == "state") {
+                    const auto name = json::toString(value);
+                    if (const auto at = std::ranges::find(kStates, name); at != std::end(kStates)) block->state = static_cast<ScratchState>(at - std::begin(kStates));
+                } else if (key == "wentTo") block->wentTo = json::toString(value);
+            })) ++s.skipped;
+    });
+    return ok;
+}
+
+std::expected<void, std::string> putRegion(Store& store, const std::string& path, std::string_view text, const std::string& name, int first, int last)
+{
+    const auto lines = static_cast<int>(scan::splitViews(text).size());
+    if (!goodName(name)) return std::unexpected("a region's name is letters, digits, '.', '_' and '-'");
+    if (first < 1 || last < first || last > lines) return std::unexpected(std::format("lines {}-{} are not a range of the {} lines of {}", first, last, lines, path));
+    for (const auto& other : regionsIn(store, path, text))
+        if (other.name != name && first <= other.last && last >= other.first && !(first >= other.first && last <= other.last) &&
+            !(other.first >= first && other.last <= last))
+            return std::unexpected(std::format("lines {}-{} cut across the region {} ({}-{})", first, last, other.name, other.first, other.last));
+    const std::string revision = contentId(text);
+    const auto anchored = [&](int line) {
+        auto anchor = makeLineAnchor(path, revision, text, line);
+        anchor.textId = revision;
+        return anchor;
+    };
+    json::Writer w;
+    w.beginObject().kv("name", name);
+    w.key("first");
+    writeAnchor(w, anchored(first));
+    w.key("last");
+    writeAnchor(w, anchored(last));
+    w.endObject();
+    (void)store.emit(std::string{kRegionPut}, path, w.take());
+    return {};
+}
+
+std::expected<void, std::string> dropRegion(Store& store, const std::string& path, const std::string& name)
+{
+    const VirtualState* state = stateOf(store);
+    const auto at = state ? state->regions.find(path) : decltype(state->regions.end()){};
+    if (!state || at == state->regions.end() || !at->second.contains(name)) return std::unexpected(path + " has no region " + name);
+    json::Writer w;
+    w.beginObject().kv("name", name).endObject();
+    (void)store.emit(std::string{kRegionDrop}, path, w.take());
+    return {};
+}
+
+std::vector<FoldRegionSpan> regionsIn(const Store& store, const std::string& path, std::string_view text)
+{
+    std::vector<FoldRegionSpan> out;
+    const VirtualState* state = stateOf(store);
+    if (!state) return out;
+    const auto at = state->regions.find(path);
+    if (at == state->regions.end() || at->second.empty()) return out;
+    const BlockIndex none;
+    const std::string held(text);
+    const CanvasDocument document(none, {{path, held}}, contentId(text));
+    AnchorResolver resolver(document);
+    for (const auto& [name, range] : at->second) {
+        const Resolution first = resolver.resolve(range.first), last = resolver.resolve(range.last);
+        if (first.outcome == Outcome::orphaned || last.outcome == Outcome::orphaned || last.line < first.line) continue;
+        out.push_back({path, name, first.line, last.line});
+    }
+    std::ranges::sort(out, {}, [](const FoldRegionSpan& r) { return std::tuple(r.first, -r.last, r.name); });
+    return out;
+}
+
+std::expected<void, std::string> createScratch(Store& store, const ScratchRequest& request)
+{
+    if (request.name.empty() || request.name.starts_with('/') || request.name.contains("..") || request.name.contains('#'))
+        return std::unexpected("a scratch block is named as a relative path");
+    if (request.what.empty() || request.why.empty()) return std::unexpected("say what the scratch block is to contain and why");
+    if (findScratch(store, request.name)) return std::unexpected("there is a scratch block " + request.name + " already");
+    json::Writer w;
+    w.beginObject().kv("what", request.what).kv("why", request.why).kv("where", request.where).kv("base", request.base).key("promises").beginArray();
+    for (const auto& name : request.promises) w.str(name);
+    w.endArray().endObject();
+    (void)store.emit(std::string{kScratchCreate}, request.name, w.take());
+    return {};
+}
+
+std::expected<void, std::string> writeScratch(Store& store, const std::string& name, const std::string& text)
+{
+    const ScratchBlock* block = findScratch(store, name);
+    if (!block || block->state >= ScratchState::integrated) return std::unexpected("no open scratch block " + name);
+    json::Writer w;
+    w.beginObject().kv("text", text).endObject();
+    if (!simdjson::validate_utf8(text)) return std::unexpected("a scratch block holds UTF-8 text");
+    (void)store.emit(std::string{kScratchWrite}, name, w.take());
+    return {};
+}
+
+std::expected<void, std::string> setScratchState(Store& store, const std::string& name, ScratchState state, const std::string& wentTo)
+{
+    const ScratchBlock* block = findScratch(store, name);
+    if (!block || block->state >= ScratchState::integrated) return std::unexpected("no open scratch block " + name);
+    if (state == ScratchState::integrated && wentTo.empty()) return std::unexpected("say where the integrated content went");
+    json::Writer w;
+    w.beginObject().kv("state", toString(state)).kv("wentTo", wentTo).endObject();
+    (void)store.emit(std::string{kScratchState}, name, w.take());
+    return {};
+}
+
+const ScratchBlock* findScratch(const Store& store, std::string_view name)
+{
+    const VirtualState* state = stateOf(store);
+    if (!state) return nullptr;
+    const auto at = state->scratch.find(name);
+    return at == state->scratch.end() ? nullptr : &at->second;
+}
+
+std::vector<const ScratchBlock*> scratchBlocks(const Store& store)
+{
+    std::vector<const ScratchBlock*> out;
+    if (const VirtualState* state = stateOf(store))
+        for (const auto& [name, block] : state->scratch) out.push_back(&block);
+    return out;
+}
+
+ScratchCard scratchCard(const ScratchBlock& block)
+{
+    ScratchCard card{&block, static_cast<int>(scan::splitViews(block.text).size()), block.text.size(), {}, {}, {}};
+    const auto structure = foldStructure(block.name, block.text);
+    std::vector<const FoldScope*> scopes;
+    for (const auto& scope : structure.scopes)
+        if (scope.kind != "boilerplate") scopes.push_back(&scope);
+    const auto names = [](const FoldScope& scope, const std::string& name) { return scope.name == name || scope.target == name; };
+    for (const auto* scope : scopes) card.declared.push_back(scope->target);
+    for (const auto& promised : block.promises)
+        if (std::ranges::none_of(scopes, [&](const FoldScope* s) { return names(*s, promised); })) card.missing.push_back(promised);
+    if (!block.promises.empty())
+        for (const auto* scope : scopes)
+            if (!scope->parent && std::ranges::none_of(block.promises, [&](const std::string& p) { return names(*scope, p); }))
+                card.unpromised.push_back(scope->target);
+    return card;
+}
+
+History ScratchSource::history(const std::string& to, const Scope& scope, std::size_t) const { return singleRevisionHistory(to, list(to, scope)); }
+
+std::vector<FileText> ScratchSource::read(const std::vector<FileRef>& refs) const
+{
+    std::vector<FileText> out;
+    out.reserve(refs.size());
+    for (const auto& ref : refs) {
+        const ScratchBlock* block = ref.path.starts_with(kScratchPrefix) ? findScratch(store_, std::string_view(ref.path).substr(kScratchPrefix.size())) : nullptr;
+        if (ref.revision != revision_) out.push_back(FileText::unknown());
+        else if (!block || block->state >= ScratchState::integrated) out.push_back(FileText::missing());
+        else out.push_back(FileText::known(block->text));
+    }
+    return out;
+}
+
+Listing ScratchSource::list(const std::string& revision, const Scope& scope) const
+{
+    Listing out;
+    if (revision != revision_) return out;
+    out.known = true;
+    for (const ScratchBlock* block : scratchBlocks(store_))
+        if (const std::string path = std::string(kScratchPrefix) + block->name; block->state < ScratchState::integrated && inScope(scope, path))
+            out.paths.push_back(path);
+    return out;
+}
+
+std::optional<std::string> ScratchSource::resolve(const std::string& name) const
+{
+    return name == revision_ ? std::optional<std::string>(revision_) : std::nullopt;
+}
+
+}  // namespace sub0canvas

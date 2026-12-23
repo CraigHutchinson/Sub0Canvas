@@ -10,8 +10,7 @@ Start one with: "Read `docs/sessions/folding/<file>.md` and do it." Each package
 | order | package | needs | model |
 |---|---|---|---|
 | 5 | F4 (budget), O2 and F5 (policy) in [FOLDING.md](../../FOLDING.md) sections 9 and 13.3 | coherence | brief when reached |
-| 6 | [06-volatile-regions.md](06-volatile-regions.md): volatile regions and their provisional write bound | F5 | brief when reached |
-| 7 | [07-scratch-blocks.md](07-scratch-blocks.md): scratch blocks and their creation records | F6; its view card needs F8 | brief when reached |
+| 6 | Store annotations (summaries, provides, levels) over the records of `virtual_blocks.hpp` (R-FOLD-11) | F5 | brief when reached |
 | 8 | F7 and F8, including [08-workspace-surface.md](08-workspace-surface.md) and structural edit ranges | F4–F6 | Astra-reviewed workspace design |
 
 **Also with the coherence work:** R-FOLD rows still marked open name tests that do not exist, some in slices that have landed (F1 to F3). For each, write the

@@ -70,6 +70,11 @@ those milestone tags have not been created. The entries below are changes since 
 
 ### Additive and behaviour changes
 
+- **Volatile regions and scratch blocks (additive),** `sub0canvas/virtual_blocks.hpp`; `FoldSpec::regions`; `bindClaimRegions` takes the store to bind a claim
+  on a volatile region, and `applyWithinClaims` holds its claimant to it. A registry needs `registerVirtualBlockReducers`.
+- **Project view over its budget (additive).** `FoldProjectView::over` says by how much the smallest view passes the maximum, and the notice says it.
+- **The writer publishes several files at once** (`{publish, writes: [...]}`), creates a file only where nothing is (empty `base`), refuses a syntax error
+  (CPython for Python), and a canvas batch may change several files. `materialise` (`app/worktree_write.hpp`) writes a source's tree into a folder.
 - **A consumer's cost function (additive).** `FoldTextOptions::cost` prices each rendered line; budgets and floors are in its unit, and their notices say
   `units`. `foldViewCost`, `renderFoldView` and `budgetFoldViews` take the options by const reference.
 - **The floor ranks from the focus (behaviour, rendered text changes).** After what was asked for and `nearest`: the files the focused ones include or import,

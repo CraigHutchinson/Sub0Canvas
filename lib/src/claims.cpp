@@ -1,4 +1,5 @@
 #include "sub0canvas/claims.hpp"
+#include "sub0canvas/virtual_blocks.hpp"
 #include "sub0canvas/markers.hpp"
 
 #include "json_util.hpp"
@@ -579,7 +580,7 @@ const OutlineNode* findRegion(const std::vector<OutlineNode>& nodes, std::string
 
 }  // namespace
 
-std::expected<ClaimRequest, std::string> bindClaimRegions(const Canvas& canvas, ClaimRequest request, const BlockIndex* index)
+std::expected<ClaimRequest, std::string> bindClaimRegions(const Canvas& canvas, ClaimRequest request, const BlockIndex* index, const Store* store)
 {
     if (request.kind != TargetKind::block && request.kind != TargetKind::region) return request;
     int first = 0, last = 0;
@@ -598,14 +599,20 @@ std::expected<ClaimRequest, std::string> bindClaimRegions(const Canvas& canvas, 
     if (!canvas.has(request.path)) return std::unexpected("cannot locate claims in '" + request.path + "'");
     const auto outline = markerOutline(request.path, canvas.text(request.path));
     if (outline.markerPartial) return std::unexpected("cannot establish region nesting in the partial outline of '" + request.path + "'");
+    const auto loose = store ? regionsIn(*store, request.path, canvas.text(request.path)) : std::vector<FoldRegionSpan>{};
     if (request.kind == TargetKind::region) {
-        const auto* node = findRegion(outline.nodes, regionName);
-        if (node == nullptr) return std::unexpected("cannot locate region '" + request.target + "'");
-        first = node->first;
-        last = node->last;
+        if (const auto* node = findRegion(outline.nodes, regionName)) {
+            first = node->first;
+            last = node->last;
+        } else if (const auto at = std::ranges::find(loose, regionName, &FoldRegionSpan::name); at != loose.end()) {
+            first = at->first;
+            last = at->last;
+        } else return std::unexpected("cannot locate region '" + request.target + "'");
     }
     Ids& within = request.within.emplace();
     regionsAt(outline.nodes, first, last, false, within);
+    for (const FoldRegionSpan& region : loose)
+        if (region.name != regionName && region.first <= first && region.last >= last) within.push_back(region.name);
     for (auto& name : within) name = request.path + "#" + name;
     return request;
 }
@@ -624,6 +631,7 @@ TxResult applyWithinClaims(Canvas& canvas, const Transaction& tx, const Store& s
     if (spans.empty()) spans.push_back({entry.from, entry.to, entry.delta});
     // The same reading a view makes (docs/FOLDING.md): a marker inside a function is no region to either.
     const Outline regions = markerOutline(tx.path, before);
+    const auto loose = regionsIn(store, tx.path, before);
     const auto& claimState = stateOf(store);
     const auto pathClaims = claimState.byPath.find(tx.path);
     for (const CanvasChangeSpan& span : spans) {
@@ -652,6 +660,18 @@ TxResult applyWithinClaims(Canvas& canvas, const Transaction& tx, const Store& s
                 if (claim.holder != writer)
                     return refuse(std::format("{} is held by {}/{} until {}", claim.target, claim.holder.ns, claim.holder.writer, claim.expires));
                 mine |= std::ranges::find(holding, name) != holding.end();
+            }
+        }
+        // Volatile regions bound their holder the same way, wherever they stand, their first and last lines included.
+        for (const FoldRegionSpan& region : loose) {
+            const bool insertion = span.to < span.from;
+            if (insertion ? !(span.from > region.first && span.from <= region.last) : !(span.from <= region.last && span.to >= region.first)) continue;
+            const bool inside = insertion || (span.from >= region.first && span.to <= region.last);
+            for (const auto& claim : claimsOn(store, TargetKind::region, tx.path + "#" + region.name, now)) {
+                if (claim.mode != "write") continue;
+                if (claim.holder != writer)
+                    return refuse(std::format("{} is held by {}/{} until {}", claim.target, claim.holder.ns, claim.holder.writer, claim.expires));
+                mine |= inside;
             }
         }
         if (mine) continue;

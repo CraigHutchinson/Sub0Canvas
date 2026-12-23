@@ -864,7 +864,11 @@ The owner's words:
 
 The `file-bound-holds-against-content` regression checks LINE, LINES, AFTER, SYMBOL, SEARCH and FILE. Framed FILE payloads keep apparent protocol lines
 inside their named file. Cross-bound requests are refused with the bound named. F8 must preserve this property when the view includes folder and run rows.
-The [F6 brief](sessions/folding/06-volatile-regions.md) carries the provisional virtual-region rule.
+**As built (2026-12-23, `virtual_blocks.hpp`).** A volatile region is a store record of its first and last lines, each a `SourceAnchor`, so it follows edits;
+one that loses either line is gone. It may stand inside a function body, which a marker region may not: that is how work is handed out inside a function. A
+view takes it through `FoldSpec::regions`; a claim names `path#name` and is bound with `bindClaimRegions` (given the store), so that two of them in one file
+are held at once; `applyWithinClaims` holds a claimant to it, its first and last lines included. Weighed: putting the ranges in the identity index was
+rejected (R-FOLD-14); marking the text was rejected, since it writes a run's division of labour into the source.
 
 **The virtual case: left open, taken at the recommendation for now** (owner, 2026-12-03: "Leave this open, but at the recommendation for now"). Provisionally:
 only store-record volatile regions are virtual blocks (in-text marker regions are not); a writer is bound by being assigned one or claiming it, not by a view that
@@ -879,7 +883,8 @@ The owner's words:
 > scratch block in the projects view they can see what it was made to contain without reading the entire content so it can be decided how/where to copy/merge
 > and so forth.
 
-Required: R-FOLD-31 to 33. **Not built.** What follows below the owner's words is the proposed design, open to change.
+Required: R-FOLD-31 to 33. Built as data in `sub0canvas/virtual_blocks.hpp` (the record, its text, its states, a source a consumer mounts and the card); the
+project view does not lay the card out yet (F8), and a consumer's way to ask for a block is its own.
 
 **The block.** A named virtual file, or a region of one, whose text is held in the store and not in any source file. It is written, read, folded and claimed
 through the canvas as any block is, and is shown in the project view marked as scratch. It stays out of the identity index, the working tree, builds and

@@ -106,9 +106,10 @@ struct ClaimRequest
     std::optional<std::vector<std::string>> within{};   ///< containing region targets at the same source pin
 };
 
-/// Read a region's ancestry, or a block's containing regions using the index of the shown canvas revision.
+/// Read a region's ancestry, or a block's containing regions using the index of the shown canvas revision. With `store`, its volatile regions
+/// (`virtual_blocks.hpp`) are regions too: binding a claim on one is what lets two of them in one file be held at once.
 [[nodiscard]] std::expected<ClaimRequest, std::string> bindClaimRegions(
-    const Canvas& canvas, ClaimRequest request, const BlockIndex* index = nullptr);
+    const Canvas& canvas, ClaimRequest request, const BlockIndex* index = nullptr, const Store* store = nullptr);
 
 /// Registers the reducers of every kind in this header; false when one of the kinds already has a reducer. The policy is copied into them.
 [[nodiscard]] bool registerClaimReducers(ReducerRegistry& registry, ClaimPolicy policy = ClaimPolicy::standard());
