@@ -1,19 +1,28 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
+const { mkdtempSync, rmSync } = require('node:fs');
+const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const { builtTool, startCanvasServer } = require('./support.js');
 
-const root = join(__dirname, '..');
+/** A server over the frozen sandbox (tools/sandbox.mjs), never this repository's own sources; it is the repository `sandbox`. */
+async function sandboxServer(t) {
+    const { makeSandbox } = await import('../tools/sandbox.mjs');
+    const dir = mkdtempSync(join(tmpdir(), 's0c-outline-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    makeSandbox(dir);
+    return { dir, origin: await startCanvasServer(t, exe, [], { SUB0CANVAS_REPOS: `sandbox=${dir}` }) };
+}
 const exe = builtTool('sub0canvas', 'SUB0CANVAS_EXE');
 const native = builtTool('native_block_reader', 'SUB0CANVAS_NATIVE_READER');
 
 test('live Git outlines have matching JSON and native frames for a pinned scope', {
     skip: (!exe || !native) && 'build the native CLI and reader',
 }, async (t) => {
-    const origin = await startCanvasServer(t, exe);
-    const revision = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
-    const query = new URLSearchParams({ repo: 'self', rev: revision, paths: 'app', history: '4' });
+    const { dir, origin } = await sandboxServer(t);
+    const revision = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: dir, encoding: 'utf8' }).trim();
+    const query = new URLSearchParams({ repo: 'sandbox', rev: revision, paths: 'src', history: '4' });
     const [json, binary] = await Promise.all([
         fetch(origin + '/outline?' + query),
         fetch(origin + '/outline?' + query + '&format=native'),
@@ -27,7 +36,7 @@ test('live Git outlines have matching JSON and native frames for a pinned scope'
     assert.match(binary.headers.get('server-timing'), /^git-outline;dur=\d+(\.\d+)?$/);
     const parsed = await json.json();
     assert.equal(parsed.requested, revision);
-    assert.ok(parsed.blocks.length > 0 && parsed.blocks.every((row) => row.path.startsWith('app/')));
+    assert.ok(parsed.blocks.length > 0 && parsed.blocks.every((row) => row.path.startsWith('src/')));
     assert.deepEqual(parsed, JSON.parse(execFileSync(native, [], { input: bytes })));
     for (const query of ['', 'paths=.', 'paths=../app', 'paths=/app', 'paths=app&history=201', 'paths=app&format=xml',
         'paths=app&repo=constructor', 'paths=app&rev=%00']) {
@@ -40,14 +49,14 @@ test('live Git outlines have matching JSON and native frames for a pinned scope'
 test('Git browsing pins a revision and returns identical folder and file pages across installed adapters', {
     skip: !exe && 'build the native CLI',
 }, async (t) => {
-    const origin = await startCanvasServer(t, exe);
-    const head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
+    const { dir, origin } = await sandboxServer(t);
+    const head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: dir, encoding: 'utf8' }).trim();
     const post = (body) => fetch(origin + '/rpc', { method: 'POST', body });
     const ask = async (request) => (await post(JSON.stringify(request))).json();
     const { session } = await ask({ schema: 'session-1', op: 'open' });
     let reference;
     for (const backend of ['cli', 'libgit2']) {
-        const opened = await ask({ schema: 'session-1', op: 'view.open', session, repo: 'self', pin: head, backend });
+        const opened = await ask({ schema: 'session-1', op: 'view.open', session, repo: 'sandbox', pin: head, backend });
         if (backend === 'libgit2' && !opened.ok) {
             assert.equal(opened.error.code, 'not-available');
             continue;
@@ -56,15 +65,15 @@ test('Git browsing pins a revision and returns identical folder and file pages a
         assert.equal(opened.info.revisionId, head);
         const read = (op, members = {}) => ask({ schema: 'query-1', op, session, view: opened.view, ...members });
         const root = await read('tree', { path: '' });
-        assert.ok(root.ok && root.entries.some((item) => item.name === 'app' && item.kind === 'folder'));
-        const folder = await read('tree', { path: 'app' });
-        const file = await read('file', { path: 'app/history.cpp' });
-        const blocks = await read('blocks', { path: 'app/history.cpp' });
-        const listed = folder.entries.find((item) => item.name === 'history.cpp');
+        assert.ok(root.ok && root.entries.some((item) => item.name === 'src' && item.kind === 'folder'));
+        const folder = await read('tree', { path: 'src' });
+        const file = await read('file', { path: 'src/app.js' });
+        const blocks = await read('blocks', { path: 'src/app.js' });
+        const listed = folder.entries.find((item) => item.name === 'app.js');
         assert.equal(listed.textId, file.textId);
         assert.equal(file.next, null);
         assert.ok(blocks.ok && blocks.textId === file.textId && blocks.entries.length > 0);
-        assert.equal((await read('tree', { path: 'app', cursor: '999999' })).error.code, 'bad-cursor');
+        assert.equal((await read('tree', { path: 'src', cursor: '999999' })).error.code, 'bad-cursor');
         assert.equal((await read('file', { path: '../outside' })).error.code, 'bad-request');
         const { stats } = await read('info');
         assert.equal(stats.oidReads, 1);

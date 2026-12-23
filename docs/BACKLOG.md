@@ -130,9 +130,6 @@ own piece of work, none waiting for the owner unless it says so:
 
 ## Folding test sandbox
 
-**Other tests still read this repository's sources** (`test/snapshot.test.js` over `lib/src`, `test/git-outline.test.js` over `app`): move them to the
-sandbox or another fixture.
-
 ## History, commits and pull requests in the viewer (owner, 2026-12-08)
 
 Not started. A design first, over [ADAPTERS.md](ADAPTERS.md): a file is shown first and its history and pull requests arrive after, per file and on demand; entry
