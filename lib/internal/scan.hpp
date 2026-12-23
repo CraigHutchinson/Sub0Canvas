@@ -71,6 +71,17 @@ inline std::size_t findText(std::string_view text, std::string_view needle, std:
     return std::string_view::npos;
 }
 
+/// UTF-8's byte order mark, which some editors put before a file's text.
+inline constexpr std::string_view kByteOrderMark = "\xEF\xBB\xBF";
+
+/// The start of `text` for quoting in a message, at most `limit` bytes, ending on a character boundary and marked when there is more.
+inline std::string excerpt(std::string_view text, std::size_t limit)
+{
+    if (text.size() <= limit) return std::string(text);
+    while (limit > 0 && (static_cast<unsigned char>(text[limit]) & 0xC0) == 0x80) --limit;
+    return std::string(text.substr(0, limit)) + "...";
+}
+
 /// The same lines as `splitLines`, as views into `text` (which must outlive them): no copy, no stream, one memchr per line. A CR stays; a final
 /// newline gives no empty last line; an empty text gives no line.
 inline std::vector<std::string_view> splitViews(std::string_view text)

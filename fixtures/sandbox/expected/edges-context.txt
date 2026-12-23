@@ -148,7 +148,7 @@ edge/space/  14 files
   14| }
       ... (3 lines folded: 15-17; blank)
 === edge/space/bom.cpp worktree ===
-   1| ﻿#include <a>
+   1| #include <a>
    2| 
    3| int one()
    4| {

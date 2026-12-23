@@ -216,6 +216,8 @@ int main(int argc, char** argv)
             CHECK(foldViewCost(half.view) <= *all.workspaceBudget && text.contains("c/three.py") && text.contains("package_3/") && !text.contains("module_number_3"));
             all.workspaceBudget = 8;   // nothing can meet this: the listing is left whole rather than lost
             CHECK(renderFoldView(foldProject(many, "worktree", "", all).view).contains("module_number_3"));
+            const FoldSpec names{FoldLevel::line, {}, {}, 3, {}, false, 0, {}, 8};   // names alone: still said to be over
+            CHECK(renderFoldView(foldProject(many, "worktree", "", names).view).contains("(workspace view budget 8 bytes"));
         }
         const auto project = foldProject(source, "worktree", "", FoldSpec{FoldLevel::line, {}});
         FoldSpec filled{FoldLevel::line, {}};
@@ -845,6 +847,35 @@ int main(int argc, char** argv)
         // The same inputs give the same bytes.
         CHECK(renderFoldView(foldProject(memory, "worktree", "", module).view) == rendered);
         CHECK(foldProject(memory, "other", "", module).view.rows.front().text == "(the tree at other is not available)");
+    }
+    {   // A fold's label writes each name and include whole, and counts those the row has no room for.
+        std::string code;
+        for (int i = 0; i < 30; ++i) code += "#include \"library/subsystem/component_number_" + std::to_string(i) + ".hpp\"\n";
+        const std::string name = "a_function_name_that_runs_well_past_forty_eight_bytes_of_identifier";
+        code += "int " + name + "()\n{\n    return 0;\n}\n";
+        const MemorySource::Files files{{"a.cpp", code}};
+        const MemorySource source(files);
+        const std::vector<FileRef> refs{{"worktree", "a.cpp"}};
+        const auto whole = renderFoldView(foldView(source, refs, FoldSpec{FoldLevel::line, {}})[0].view);
+        CHECK(whole.contains(name) && !whole.contains("forty_eight_bytes..."));
+        const auto outline = renderFoldView(foldView(source, refs, FoldSpec{FoldLevel::names, {}})[0].view);
+        CHECK(outline.contains("more") && outline.contains("component_number_0.hpp") && !outline.contains("component_nu..."));
+    }
+    {   // The allowance a project view was held to is said once, at its end.
+        const MemorySource::Files files{{"a.py", "def a():\n" + std::string(20, ' ') + "return 1\n    return 2\n    return 3\n"}, {"b.py", "x = 1\n"}};
+        const MemorySource source(files);
+        FoldSpec spec{FoldLevel::full, {}};
+        spec.workspaceBudget = 120;
+        const auto held = foldProject(source, "worktree", "", spec);
+        const auto text = renderFoldView(held.view);
+        const auto at = text.find("(workspace view budget ");
+        CHECK(at != std::string::npos && text.find('\n', at) + 1 == text.size() && held.rowPath.size() == held.view.rows.size());
+    }
+    {   // A byte order mark is not printed, and a line edit at the top of the file keeps it first.
+        const std::string mark = "\xEF\xBB\xBF";
+        const MemorySource::Files files{{"a.py", mark + "x = 1\n"}};
+        const MemorySource source(files);
+        CHECK(!renderFoldView(foldView(source, {{"worktree", "a.py"}}, FoldSpec{FoldLevel::full, {}})[0].view).contains(mark));
     }
     return finish();
 }

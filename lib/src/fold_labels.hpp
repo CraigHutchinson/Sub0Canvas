@@ -3,6 +3,7 @@
 // What a folded row says (docs/FOLDING.md 4.2): enough to find a thing by name without opening it. A row of lines with no definition lists what they
 // include, import or define; a file or container row lists its definitions, a type or one-line holder with its members.
 
+#include "scan.hpp"
 #include "sub0canvas/blocks.hpp"
 
 #include <algorithm>
@@ -14,15 +15,7 @@
 
 namespace sub0canvas::detail {
 
-inline constexpr std::size_t kLineDefinitions = 3, kMaxNames = 16, kMaxMembers = 6, kMaxLineBytes = 80, kMaxNamesBytes = 240, kMaxItemBytes = 48;
-
-/// `text` cut to `limit` bytes on a character boundary, marked when it was cut.
-inline std::string clipped(std::string_view text, std::size_t limit = kMaxItemBytes)
-{
-    if (text.size() <= limit) return std::string(text);
-    while (limit > 0 && (static_cast<unsigned char>(text[limit]) & 0xC0) == 0x80) --limit;
-    return std::string(text.substr(0, limit)) + "...";
-}
+inline constexpr std::size_t kLineDefinitions = 3, kMaxNames = 16, kMaxMembers = 6, kMaxLineBytes = 80, kMaxNamesBytes = 240, kMaxItemBytes = 48;   // kMaxItemBytes: a prose excerpt
 
 inline std::string_view trimmedLine(std::string_view line)
 {
@@ -44,6 +37,19 @@ inline std::string_view quoted(std::string_view text)
     return close == text.npos ? std::string_view{} : text.substr(open + 1, close - open - 1);
 }
 
+/// `parts` joined by `separator` while they fit `bytes`, the rest counted: a part is written whole or not at all, and the first always is.
+inline std::string joinedWhole(const std::vector<std::string>& parts, std::string_view separator, std::size_t bytes)
+{
+    std::string out;
+    std::size_t listed = 0;
+    for (; listed < parts.size() && (listed == 0 || out.size() + separator.size() + parts[listed].size() <= bytes); ++listed) {
+        if (listed > 0) out += separator;
+        out += parts[listed];
+    }
+    if (listed < parts.size()) out += std::format("{}+{} more", separator, parts.size() - listed);
+    return out;
+}
+
 /// The includes, imports, defines and the like on lines `[from, to]` (1-based).
 template <class Lines> void plainItems(const Lines& lines, int from, int to, std::string_view language, std::vector<PlainItem>& out)
 {
@@ -51,7 +57,7 @@ template <class Lines> void plainItems(const Lines& lines, int from, int to, std
     const bool python = language == "python";
     const bool script = language == "javascript" || language == "typescript" || language == "tsx";
     const auto add = [&](std::string tag, std::string_view text) {
-        if (!text.empty()) out.push_back({std::move(tag), clipped(text)});
+        if (!text.empty()) out.push_back({std::move(tag), std::string(text)});
     };
     for (int number = from; number <= to; ++number) {
         const auto line = trimmedLine(lines[static_cast<std::size_t>(number - 1)]);
@@ -78,7 +84,7 @@ template <class Lines> void plainItems(const Lines& lines, int from, int to, std
         else if (python && number <= 3 && (line.starts_with("\"\"\"") || line.starts_with("'''"))) {
             auto text = trimmedLine(line.substr(3));
             if (const auto end = text.find(line.substr(0, 3)); end != text.npos) text = text.substr(0, end);
-            if (!text.empty()) add("docstring", "\"" + std::string(text) + "\"");
+            if (!text.empty()) add("docstring", "\"" + scan::excerpt(text, kMaxItemBytes) + "\"");   // prose, quoted as an excerpt
         } else if (script && (line.starts_with("'use strict'") || line.starts_with("\"use strict\""))) add("", "'use strict'");
         else if (script && (line.starts_with("import ") || line.starts_with("} from "))) add("import", quoted(line));
         else if (script && line.starts_with("export ") && line.contains(" from ")) add("export from", quoted(line));
@@ -86,19 +92,33 @@ template <class Lines> void plainItems(const Lines& lines, int from, int to, std
     }
 }
 
-/// `#include a, b; #define X`: every item, grouped by tag in the order each tag first appears.
+/// `#include a, b; #define X`: the items, grouped by tag in the order each tag first appears, as many whole ones as the row holds and the rest counted.
 inline std::string expandedItems(const std::vector<PlainItem>& items)
 {
-    std::vector<std::pair<std::string, std::string>> groups;
+    std::vector<std::pair<std::string, std::vector<const PlainItem*>>> groups;
     for (const auto& item : items) {
         const bool alone = item.tag.empty() || item.tag == "docstring";
-        const auto at = alone ? groups.end() : std::ranges::find(groups, item.tag, &std::pair<std::string, std::string>::first);
-        if (at != groups.end()) at->second += ", " + item.text;
-        else groups.emplace_back(alone ? std::string{} : item.tag, alone ? item.text : item.tag + " " + item.text);
+        const auto at = alone ? groups.end() : std::ranges::find(groups, item.tag, [](const auto& group) -> const std::string& { return group.first; });
+        if (at != groups.end()) at->second.push_back(&item);
+        else groups.emplace_back(alone ? std::string{} : item.tag, std::vector{&item});
     }
     std::string out;
-    for (const auto& [tag, text] : groups) out += (out.empty() ? "" : "; ") + text;
-    return clipped(out, kMaxNamesBytes);
+    std::size_t left = 0;
+    for (const auto& [tag, members] : groups) {
+        std::string_view before = out.empty() ? "" : "; ";
+        bool opened = false;
+        for (const PlainItem* item : members) {
+            const std::string piece = opened ? ", " + item->text : std::string(before) + (tag.empty() ? "" : tag + " ") + item->text;
+            if (left > 0 || (!out.empty() && out.size() + piece.size() > kMaxNamesBytes)) {
+                ++left;
+                continue;
+            }
+            out += piece;
+            opened = true;
+        }
+    }
+    if (left > 0) out += std::format("; +{} more", left);
+    return out;
 }
 
 /// `8 #includes, #if, 4 imports`: the same items as counts, for a one-line row.
@@ -111,14 +131,13 @@ inline std::string countedItems(const std::vector<PlainItem>& items)
         if (at != kinds.end()) ++at->second;
         else kinds.emplace_back(kind, 1);
     }
-    std::string out;
+    std::vector<std::string> parts;
     for (const auto& [kind, count] : kinds) {
-        if (!out.empty()) out += ", ";
-        if (kind == "#include" || kind == "import") out += std::format("{} {}{}", count, kind, count == 1 ? "" : "s");
-        else if (kind == "#define" && count > 1) out += std::format("{} #defines", count);
-        else out += kind;
+        if (kind == "#include" || kind == "import") parts.push_back(std::format("{} {}{}", count, kind, count == 1 ? "" : "s"));
+        else if (kind == "#define" && count > 1) parts.push_back(std::format("{} #defines", count));
+        else parts.push_back(kind);
     }
-    return clipped(out, kMaxLineBytes);
+    return joinedWhole(parts, ", ", kMaxLineBytes);
 }
 
 struct Definition { std::string kind, name; std::string_view separator; };
@@ -177,7 +196,7 @@ inline std::string listedNames(std::vector<Definition> all, std::string_view own
         const std::string_view above = holder[at] < distinct.size() ? std::string_view(distinct[holder[at]].name) : owner;
         if (!above.empty() && name.size() > above.size() && name.starts_with(above) && name.substr(above.size()).starts_with(one.separator))
             name.remove_prefix(above.size() + one.separator.size());
-        std::string out = clipped(name);
+        std::string out(name);   // a name is what a reader asks for, so it is never cut
         if (!members) return out;
         std::size_t count = 0;
         std::string inner;

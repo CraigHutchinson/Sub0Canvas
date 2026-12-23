@@ -413,7 +413,21 @@ FoldProjectView foldProject(const DocumentSource& source, const std::string& rev
         } else low = mid + 1;
     }
     // A maximum nothing can meet closes nothing: the listing stays whole and the files share the allowance, rather than lose both and still be over.
-    return fitted ? std::move(*fitted) : foldProjectOnce(held, revision, rootPath, wanted, false);
+    if (fitted) return std::move(*fitted);
+    auto whole = foldProjectOnce(held, revision, rootPath, wanted, false);
+    // Over, and said so once: a view of names alone has no file text whose reduction would have said it.
+    for (std::size_t i = whole.view.rows.size(); i-- > 0;)
+        if (whole.view.rows[i].kind == FoldRowKind::notice && whole.view.rows[i].text.starts_with(detail::kBudgetNoticeStart)) {
+            whole.view.rows.erase(whole.view.rows.begin() + static_cast<std::ptrdiff_t>(i));
+            whole.rowPath.erase(whole.rowPath.begin() + static_cast<std::ptrdiff_t>(i));
+        }
+    const auto bytes = foldViewCost(whole.view, wanted.textOptions);
+    if (bytes > *wanted.workspaceBudget) {
+        whole.view.rows.push_back(
+            {FoldRowKind::notice, std::format("{}{} bytes; the whole view uses {} bytes)", detail::kBudgetNoticeStart, *wanted.workspaceBudget, bytes)});
+        whole.rowPath.push_back(folderAddress(root));
+    }
+    return whole;
 }
 
 namespace {
@@ -490,6 +504,18 @@ FoldProjectView foldProjectOnce(const DocumentSource& source, const std::string&
     }
     auto views = refs.empty() ? std::vector<FoldFileView>{} : foldView(source, refs, fileSpec);
 
+    // The allowance line `foldView` gives its first file speaks of the whole view: it goes at the view's end.
+    std::optional<FoldRow> allowance;
+    if (!views.empty()) {
+        auto& rows = views.front().view.rows;
+        const auto at = std::ranges::find_if(rows, [](const FoldRow& row) {
+            return row.kind == FoldRowKind::notice && row.text.starts_with(detail::kBudgetNoticeStart);
+        });
+        if (at != rows.end()) {
+            allowance = std::move(*at);
+            rows.erase(at);
+        }
+    }
     const auto append = [&](FoldFileView& file, const std::string& path) {
         const auto base = out.view.folds.size();
         for (auto& fold : file.view.folds) out.view.folds.push_back(std::move(fold));
@@ -513,6 +539,10 @@ FoldProjectView foldProjectOnce(const DocumentSource& source, const std::string&
     }
     // Rows foldView adds for requests that name no listed file.
     for (std::size_t i = refs.size(); i < views.size(); ++i) append(views[i], views[i].file.path);
+    if (allowance) {
+        out.view.rows.push_back(std::move(*allowance));
+        out.rowPath.push_back(folderAddress(root));
+    }
     return out;
 }
 }  // namespace

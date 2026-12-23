@@ -39,6 +39,7 @@ constexpr std::string_view kInvalidEncoding = "(source contains bytes outside UT
 void appendSourceRow(FoldView& view, std::string text, int line, bool& invalidEncoding)
 {
     if (text.ends_with('\r')) text.pop_back();
+    if (line == 1 && text.starts_with(scan::kByteOrderMark)) text.erase(0, scan::kByteOrderMark.size());   // the file's encoding, not its text
     invalidEncoding |= !simdjson::validate_utf8(text.data(), text.size());
     view.rows.push_back({FoldRowKind::source, std::move(text), line});
 }
@@ -600,7 +601,7 @@ std::string foldLabel(const OutlineNode& node, FoldLevel level, const std::vecto
     if (file && first.empty() && second.empty()) {   // nothing to name: say what its first line says
         for (int number = node.first; number <= node.last; ++number)
             if (const auto text = detail::trimmedLine(lines[static_cast<std::size_t>(number - 1)]); !text.empty())
-                return label + ": " + detail::clipped(text);
+                return label + ": " + scan::excerpt(text, detail::kMaxItemBytes);
         label += ": blank";
     }
     return label;
@@ -616,7 +617,7 @@ std::string gapLabel(const OutlineNode& owner, int from, int to, const std::vect
     for (int number = from; number <= to; ++number) {
         const auto text = detail::trimmedLine(lines[static_cast<std::size_t>(number - 1)]);
         blank = blank && text.empty();
-        if (text.find_first_not_of("{}()[];,/* \t") != text.npos) return detail::clipped(text);
+        if (text.find_first_not_of("{}()[];,/* \t") != text.npos) return scan::excerpt(text, detail::kMaxItemBytes);
     }
     if (blank) return "blank";
     return owner.kind == "file" ? std::string("closing braces") : owner.kind + " " + owner.name;
@@ -1255,7 +1256,7 @@ std::vector<FoldFileView> foldViewOnce(const DocumentSource& source, const std::
 
 std::string detail::budgetNotice(std::size_t budget, std::size_t used)
 {
-    return std::format("(workspace view budget {} bytes; content uses {} bytes)", budget, used);
+    return std::format("{}{} bytes; content uses {} bytes)", kBudgetNoticeStart, budget, used);
 }
 
 std::size_t detail::foldRowCost(const FoldView& view, const FoldRow& row, FoldTextOptions options)

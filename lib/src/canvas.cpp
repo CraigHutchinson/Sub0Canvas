@@ -331,6 +331,11 @@ TxResult Canvas::apply(const Transaction& tx)
         delta += static_cast<int>(span.repl.size()) - (span.to - span.from + 1);
     }
     updated.append(previous, startOf(done));
+    // A byte order mark stays at the start: replacing line 1 keeps it, and inserting before line 1 does not move it into the file.
+    if (previous.starts_with(scan::kByteOrderMark) && !updated.empty() && !updated.starts_with(scan::kByteOrderMark)) {
+        if (const auto moved = updated.find(scan::kByteOrderMark); moved != std::string::npos) updated.erase(moved, scan::kByteOrderMark.size());
+        updated.insert(0, scan::kByteOrderMark);
+    }
     if (!updated.empty() && updated.back() != '\n') updated += '\n';
     CanvasLogEntry entry{tx.path, tx.by, current + 1, tx.baseRevision, firstLine, lastLine, delta};
     if (spans.size() > 1) {
@@ -415,14 +420,15 @@ TxResult Canvas::revertTo(const std::string& path, int revision, const std::stri
 namespace {
 
 
-/// The body of a block: trailing blank lines removed and the number column stripped. A model wraps code in a markdown fence, which is dropped; in a
-/// markdown file a fence is the text itself and stays.
-std::string blockText(std::vector<std::string> body, bool fencesAreText)
+/// The body of a block: trailing blank lines removed and the number column stripped. A model wraps code in a markdown fence, which is dropped. In a
+/// markdown file a fence is usually the text itself, so only a pair that names markdown as what it wraps is taken for the model's wrapping.
+std::string blockText(std::vector<std::string> body, bool markdown)
 {
     for (auto& l : body) if (!l.empty() && l.back() == '\r') l.pop_back();
-    if (!fencesAreText && !body.empty() && body.front().starts_with("```")) body.erase(body.begin());
     while (!body.empty() && body.back().find_first_not_of(" \t") == std::string::npos) body.pop_back();
-    if (!fencesAreText && !body.empty() && body.back().starts_with("```")) body.pop_back();
+    const bool wrapped = !markdown || (body.size() > 1 && (body.front() == "```markdown" || body.front() == "```md") && body.back() == "```");
+    if (wrapped && !body.empty() && body.front().starts_with("```")) body.erase(body.begin());
+    if (wrapped && !body.empty() && body.back().starts_with("```")) body.pop_back();
     while (!body.empty() && body.back().find_first_not_of(" \t") == std::string::npos) body.pop_back();
     return detail::stripRenderedNumbers(joinLines(body));
 }

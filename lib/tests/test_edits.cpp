@@ -374,8 +374,18 @@ int main()
         const auto markdown = applyReplyText("=== EDIT: notes.md LINE 2 ===\n```sh\nls\n```\n=== END EDIT ===\n", {{"notes.md", "# t\nold\n"}},
                                              {"notes.md"}, "writer");
         CHECK(markdown && markdown->at("notes.md") == "# t\n```sh\nls\n```\n");
+        const auto wrapper = applyReplyText("=== EDIT: notes.md LINE 2 ===\n```markdown\nnew\n```\n=== END EDIT ===\n", {{"notes.md", "# t\nold\n"}},
+                                            {"notes.md"}, "writer");
+        CHECK(wrapper && wrapper->at("notes.md") == "# t\nnew\n");
         const auto code = applyReplyText("=== EDIT: a.cpp LINE 1 ===\n```cpp\nint y;\n```\n=== END EDIT ===\n", {{"a.cpp", "int x;\n"}}, {"a.cpp"}, "writer");
         CHECK(code && code->at("a.cpp") == "int y;\n");
+    }
+    {   // byte-order-mark-stays-first: replacing line 1 keeps it, inserting before line 1 does not leave it inside the file.
+        const std::string mark = "\xEF\xBB\xBF";
+        for (const auto& [address, expected] : std::map<std::string, std::string>{{"LINE 1", mark + "y\ntwo\n"}, {"AFTER 0", mark + "y\none\ntwo\n"}}) {
+            const auto edited = applyReplyText("=== EDIT: a.txt " + address + " ===\ny\n=== END EDIT ===\n", {{"a.txt", mark + "one\ntwo\n"}}, {"a.txt"}, "w");
+            CHECK(edited && edited->at("a.txt") == expected);
+        }
     }
     return finish();
 }

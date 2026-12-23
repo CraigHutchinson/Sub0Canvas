@@ -81,7 +81,7 @@ LooseMatch findLoose(const std::string& text, const std::string& search)
     } else if (m.count == 0) {   // the first line copied short (a dropped `else `, seen from the 35B): name the one line that contains it
         std::size_t found = 0, at = 0;
         for (std::size_t i = 0; i < have.size(); ++i) if (have[i].contains(want[0])) { ++found; at = i; }
-        if (found == 1) m.hint = "; line " + std::to_string(at + 1) + " of the file is `" + have[at].substr(0, 120) + "`: copy whole lines exactly as the file has them";
+        if (found == 1) m.hint = "; line " + std::to_string(at + 1) + " of the file is `" + scan::excerpt(have[at], 120) + "`: copy whole lines exactly as the file has them";
     }
     return m;
 }
@@ -274,7 +274,7 @@ std::expected<std::map<std::string, std::string>, std::string> applyEditsFrom(co
                     continue;
                 }
                 if (loose.count > 1) { return std::unexpected(std::string{"the SEARCH text in '" + path + "' appears more than once (ignoring indentation): include more lines so it matches one place"}); }
-                return std::unexpected(std::string{"the SEARCH text in '" + path + "' does not appear in the file (first line: " + search.substr(0, search.find('\n')).substr(0, 80) + ")" + loose.hint});
+                return std::unexpected(std::string{"the SEARCH text in '" + path + "' does not appear in the file (first line: " + scan::excerpt(search.substr(0, search.find('\n')), 80) + ")" + loose.hint});
             }
             if (scan::findText(text, search, at + 1) != std::string::npos) { return std::unexpected(std::string{"the SEARCH text in '" + path + "' appears more than once: include more lines so it matches one place"}); }
             if (crlfAt(text, at)) repl = withCrlf(repl);

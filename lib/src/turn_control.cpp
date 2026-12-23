@@ -190,7 +190,7 @@ struct RunawayGuard::State
                 if (head) {
                     auto& at = heads[std::string(r)];
                     at.push_back(n - 1);
-                    if (at.size() >= 3) thirdHead = loop("`" + std::string(r.substr(0, 80)) + "` written a third time", at[1]);   // kept: everything before its first repeat
+                    if (at.size() >= 3) thirdHead = loop("`" + scan::excerpt(r, 80) + "` written a third time", at[1]);   // kept: everything before its first repeat
                 }
             }
         }
@@ -249,7 +249,7 @@ struct RunawayGuard::State
         const std::size_t n = ends.size();
         if (lim.maxRepeats <= 0 || n == 0) return {};
         if (lastTrimmed.size() >= 8 && static_cast<int>(sameRun) >= lim.maxRepeats)
-            return loop("the line `" + lastTrimmed.substr(0, 80) + "` " + std::to_string(sameRun) + " times", n - sameRun + 1);
+            return loop("the line `" + scan::excerpt(lastTrimmed, 80) + "` " + std::to_string(sameRun) + " times", n - sameRun + 1);
         for (std::size_t k = 2; cyclic && k <= kLongestCycle; ++k) {   // a cycle of k lines: short cycles must repeat several times, long ones three times
             const std::size_t need = k + due[k];
             if (n < need) break;

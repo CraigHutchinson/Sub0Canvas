@@ -1,4 +1,4 @@
-   1| ﻿#include <a>
+   1| #include <a>
    2| 
    3| int one()
    4| {
