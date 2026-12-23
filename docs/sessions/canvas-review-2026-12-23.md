@@ -127,3 +127,25 @@ at the write; a removed or closed-folder record is still charged to a project vi
 Read in part only: `bench/` (the rows changed since round 2 and `bench_session.cpp`), `tools/k0` (`run`, `env`, `cdp`, `judge`), `tools/mirror` (`cli`,
 `outputs`, not the generator). No timing run, sanitizer build, Windows build or browser check.
 
+## Round 4
+
+Hostile repository content against the writer, the claim book, `serve`, the MCP server and the editor extension, then what was still unread. "Major" is **high**
+above. 4 major findings; all are fixed. Two are Windows behaviour fixed and tested from Linux, **not run on Windows**.
+
+| # | sev. | finding (a test fails without the fix) | for | against | taken |
+|---|---|---|---|---|---|
+| 56 | high | Looking at a folder of a cloned repository could run a command that folder held (verified by running it) | a repository's files are not trusted input; agents fold folders by name | plain git does the same by default, and it takes naming that folder | git is told to use a bare repository only when named; one that no surrounding repository tracks is still named |
+| 57 | high | The MCP server's search and listing followed a file link out of the workspace and returned what it found (verified) | an agent is told it reads the workspace | a person may link outside files in on purpose: a named path already refused them | a link is read only where the file it names could be asked for; the noted last-write path is held to the same |
+| 58 | high | The editor extension and the MCP server could take the executable from the workspace folder (Windows searches it first) | running what a repository holds | needs no executable configured; Windows only, from documented search order | only absolute `PATH` entries; the extension never starts a bare name |
+| 59 | high | The writer's refusal of git's folder and the claim book missed the other names Windows gives them, so a journal or an edit could reach a hook | as #43 | Windows only, from documented name handling | refused under those names on every system |
+
+Read this round: `tools/mirror/mirror.js` (a pure generator), the benchmark rows of git, claims, store, inbox, outliner, resolver, history, query and roofline,
+and the k0 browser client: no finding.
+
+Weighed and left: a publication journal that came with a repository is still carried out inside it (its author already controls that content); a claim book that
+came with a repository can hold a section until its stated time, and its actor names are printed to the agent; K0 and the benchmarks are developer tools run on
+inputs their user names.
+
+Still not read line by line: most of `bench/bench_canvas.cpp`, `bench/corpus.cpp` and the rest of `tools/k0` (searched only for what they delete, start or
+write). No sanitizer build, Windows build, browser check or timing run.
+

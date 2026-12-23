@@ -104,6 +104,11 @@ int main(int argc, char** argv)
         CHECK(app::writableUnder(root, root / "src" / "x.cpp"));
     }
 #endif
+    for (const char* other : {".git./hooks/pre-commit", ".git /config", ".git::$INDEX_ALLOCATION/config", "GIT~1/config", "sub/.Git. ./config",
+                              ".sub0canvas-lock./publish.json", "SUB0CA~1/publish.json"})   // git's folder and the book's, as Windows also names them
+        CHECK(!app::writableUnder(root, root / other));
+    CHECK(app::writableUnder(root, root / "git~notes" / "a.txt"));
+    CHECK(app::writableUnder(root, root / ".github" / "ci.yml"));
     fs::remove_all(base);
     return finish();
 }

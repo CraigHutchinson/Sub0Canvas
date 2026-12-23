@@ -67,6 +67,9 @@ the walk. Reports are written to `out/wasm/git-walk.json` with the pinned revisi
 A walk of this repository on 2026-12-07 (Linux, headless Firefox, CLI backend, shell viewer) covered 898 files, 161 folders and 4,636 blocks in
 67 s: root painted at 81 ms, a file at 25 ms p50 and 52 ms p95, a block selection laid out at 7 ms p50 and 24 ms p95.
 
+A bare repository is used only where no surrounding repository tracks its files: one committed inside a project is that project's content, and git would run
+the commands its `config` names.
+
 ## The worktree view
 
 `pin: "worktree"` (`index.html?repo=NAME&rev=worktree`) reads the working tree as it is, with `HEAD` under it. `app::WorktreeTip` is that as a document

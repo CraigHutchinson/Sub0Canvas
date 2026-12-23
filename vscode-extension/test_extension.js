@@ -80,3 +80,18 @@ test("executable changes refresh MCP definitions", () => {
     assert.equal(updates, 2);
     assert.equal(provider.provideMcpServerDefinitions()[0].env.SUB0CANVAS_EXE, undefined);
 });
+
+test("the command is never a bare name, which Windows would look for in the workspace first", () => {
+    const resolveWith = (PATH, present) => {
+        const module = { exports: {} };
+        vm.runInNewContext(fs.readFileSync(path.join(__dirname, "extension.js"), "utf8"), {
+            module, process: { env: { PATH }, platform: "linux" },
+            require: id => id === "vscode" ? { workspace: { getConfiguration: () => ({ get: () => "" }) } }
+                : id === "node:fs" ? { existsSync: file => file === present } : require(id),
+        });
+        return module.exports.resolveExecutable();
+    };
+    const tools = path.resolve("tools");
+    assert.equal(resolveWith(["", ".", tools].join(path.delimiter), path.join(tools, "sub0canvas")), path.join(tools, "sub0canvas"));
+    assert.throws(() => resolveWith(["", "."].join(path.delimiter), "sub0canvas"), /not on PATH/);
+});

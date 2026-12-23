@@ -15,10 +15,17 @@ function resolveExecutable() {
     if (process.env.SUB0CANVAS_EXE && process.env.SUB0CANVAS_EXE.trim()) {
         return process.env.SUB0CANVAS_EXE.trim();
     }
-    return process.platform === "win32" ? "sub0canvas.exe" : "sub0canvas";
+    // Never a bare name: the command runs in the workspace folder, which Windows searches before PATH, so a repository's own binary would run.
+    const name = process.platform === "win32" ? "sub0canvas.exe" : "sub0canvas";
+    const found = (process.env.PATH || "").split(path.delimiter)
+        .filter((entry) => path.isAbsolute(entry))
+        .map((entry) => path.join(entry, name))
+        .find((candidate) => existsSync(candidate));
+    if (!found) throw new Error(` is not on PATH; set sub0canvas.executablePath`);
+    return found;
 }
 
-function runSub0Canvas(args, cwd) {
+async function runSub0Canvas(args, cwd) {
     const exe = resolveExecutable();
     return new Promise((resolve, reject) => {
         execFile(
@@ -125,4 +132,4 @@ function activate(context) {
 
 function deactivate() {}
 
-module.exports = { activate, deactivate };
+module.exports = { activate, deactivate, resolveExecutable };

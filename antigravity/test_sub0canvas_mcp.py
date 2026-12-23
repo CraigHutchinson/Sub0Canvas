@@ -357,6 +357,44 @@ class TestSub0CanvasMcp(unittest.TestCase):
             self.assertIn("helper_0", ed_full["structuredContent"]["rendered"])
 
 
+    def test_a_workspace_link_or_claim_note_leads_no_read_outside(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory() as outside:
+            root = Path(tmp)
+            secret = Path(outside) / "held.txt"
+            secret.write_text("zebra-token\n", encoding="utf-8")
+            (root / "here.txt").write_text("zebra-local\n", encoding="utf-8")
+            try:
+                (root / "away.txt").symlink_to(secret)
+                (root / "alias.txt").symlink_to("here.txt")
+            except OSError:
+                self.skipTest("File symlinks are unavailable")
+            result = self.client.call("tools/call", {"name": "canvas_grep", "arguments": {"workspaceRoot": tmp, "pattern": "zebra"}})["result"]
+            text = result["content"][0]["text"]
+            self.assertIn("alias.txt", text)
+            self.assertNotIn("zebra-token", text)
+            # The claim book is a file in the workspace: what it says an actor last wrote may name any path.
+            server = load_server()
+            with patch.object(server, "_get_last_put", return_value={"file": str(secret), "line": 1}):
+                with self.assertRaises(server.FoldToolError):
+                    server._read_near(root.resolve(), "agent")
+
+    def test_the_executable_is_not_taken_from_the_working_directory(self) -> None:
+        server = load_server()
+        name = "sub0canvas.exe" if os.name == "nt" else "sub0canvas"
+        with tempfile.TemporaryDirectory() as tmp:
+            planted = Path(tmp) / name
+            planted.write_text("#!/bin/sh\n", encoding="utf-8")
+            planted.chmod(0o755)
+            server.__file__ = str(Path(tmp) / "bin" / "server.py")  # no checkout around it to find a build in
+            before = os.getcwd()
+            os.chdir(tmp)
+            try:
+                with patch.dict(os.environ, {"PATH": os.pathsep.join(["", "."]), "SUB0CANVAS_EXE": ""}):
+                    with self.assertRaises(server.FoldToolError):
+                        server.find_executable()
+            finally:
+                os.chdir(before)
+
     def test_tool_set_follows_the_environment(self) -> None:
         for choice, expected in (("core", {"canvas_fold", "canvas_edit_section"}), ("all", {"canvas_fold", "canvas_zoom", "canvas_edit_section", "canvas_grep", "canvas_batch", "canvas_info"}),
                                  ("canvas_zoom, canvas_info", {"canvas_zoom", "canvas_info"})):

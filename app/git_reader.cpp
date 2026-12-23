@@ -31,7 +31,9 @@ sub0platform::ProcessSpec gitProcess(std::vector<std::string> arguments)
 {
     sub0platform::ProcessSpec spec;
     spec.argv = std::move(arguments);
-    spec.argv.insert(spec.argv.begin(), "git");
+    // A bare repository is used only when named (`--git-dir`): one committed inside a repository would otherwise be found from its folder, and its config
+    // run (`core.fsmonitor`, a filter). `runGit` names the ones that are not such content.
+    spec.argv.insert(spec.argv.begin(), {"git", "-c", "safe.bareRepository=explicit"});
     spec.stderrTo = sub0platform::Inherit{};   // what git says of a failure is the user's to read
     // The repository asked for alone says which one: a git hook, or a tool run from one, exports GIT_DIR and friends, which would win over `-C` and send a
     // ref write into another repository. They are taken from the child alone: a native host may have its own Git subprocesses.

@@ -16,7 +16,6 @@ import hashlib
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -87,9 +86,11 @@ def find_executable() -> Path:
             if candidate.is_file() and os.access(candidate, os.X_OK):
                 return candidate
 
-    which = shutil.which(exe_name)
-    if which:
-        return Path(which).resolve()
+    # Absolute PATH entries only: a workspace is this process's directory, and a relative entry, or Windows' own search of it, would run what it holds.
+    for entry in os.environ.get("PATH", "").split(os.pathsep):
+        candidate = Path(entry) / exe_name
+        if candidate.is_absolute() and candidate.is_file() and os.access(candidate, os.X_OK):
+            return candidate.resolve()
 
     raise FoldToolError(
         "Sub0Canvas CLI is unavailable; build sub0canvas_app in Sub0Canvas "
@@ -840,9 +841,13 @@ def _iter_workspace_files(
             if p.suffix.lower() in BINARY_EXTS:
                 continue
             try:
+                if p.is_symlink():  # a link a repository holds is read only where the file it names could be asked for
+                    target = p.resolve(strict=True)
+                    if not is_within(root, target) or SKIP_SCAN_DIRS.intersection(target.relative_to(root).parts):
+                        continue
                 if not p.is_file() or p.stat().st_size > MAX_SOURCE_BYTES:
                     continue
-            except OSError:
+            except (OSError, RuntimeError):
                 continue
             out.append(p.relative_to(root).as_posix())
     return out
@@ -1076,7 +1081,8 @@ def _read_near(
         cursor = _get_last_put(root, actor, view=view)
         if not cursor:
             raise FoldToolError(f"No last_put cursor recorded for actor '{actor}'; pass file/line or edit first.")
-        portable = str(cursor["file"])
+        noted = str(cursor["file"])  # from the claim log, a file in the workspace: held to the same as a path asked for
+        portable, _ = view.resolve_file(noted) if view else resolve_file(root, noted, defaulted)
 
     if line is None:
         cursor = _get_last_put(root, actor, portable, view)

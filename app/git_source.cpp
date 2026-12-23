@@ -28,6 +28,27 @@ void append(std::vector<std::string>& args, std::vector<std::string> more)
     args.insert(args.end(), std::make_move_iterator(more.begin()), std::make_move_iterator(more.end()));
 }
 
+/// Whether `directory` is a bare repository that may be used where it stands. One whose files the surrounding repository tracks came with that repository's
+/// content, and its `config` names commands git would run: it is left to `safe.bareRepository`, which refuses it (`gitProcess`).
+bool ownBareRepository(const std::string& directory)
+{
+    namespace fs = std::filesystem;
+    std::error_code error;
+    const fs::path at = fs::canonical(fs::path(std::u8string(directory.begin(), directory.end())), error);
+    if (error || at.filename() == ".git" || !fs::is_regular_file(at / "HEAD", error) || !fs::is_directory(at / "objects", error)) return false;
+    for (fs::path up = at.parent_path();; up = up.parent_path()) {
+        if (fs::exists(up / ".git", error)) {
+            const auto text = [](const fs::path& path) {
+                const auto name = path.generic_u8string();
+                return std::string(name.begin(), name.end());
+            };
+            const auto tracked = runGit(text(up), {"--literal-pathspecs", "ls-files", "-z", "--", text(at.lexically_relative(up))});
+            return tracked && tracked->empty();
+        }
+        if (up == up.parent_path()) return true;
+    }
+}
+
 }  // namespace
 
 bool revisionName(const std::string& value)
@@ -90,6 +111,7 @@ std::optional<std::string> runGit(const std::string& repo, const std::vector<std
     // like a delete plus an add, which breaks block identity across the move.
     if (repo.empty()) return std::nullopt;   // `-C ""` would work on whatever holds this process's directory
     std::vector<std::string> arguments{"-C", repo, "-c", "diff.renameLimit=32767"};
+    if (ownBareRepository(repo)) arguments.push_back("--git-dir=.");
     arguments.insert(arguments.end(), args.begin(), args.end());
     auto spec = gitProcess(std::move(arguments));
     spec.stdinFrom = std::string{input};   // an empty one when there is none, never this process's

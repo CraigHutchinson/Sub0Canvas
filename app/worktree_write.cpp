@@ -63,6 +63,20 @@ std::optional<fs::path> writeTemporary(const fs::path& file, std::string_view te
     return std::nullopt;
 }
 
+/// Whether a path part is git's own folder or the claim book's, under any name a filesystem gives it: Windows takes `.git.`, `.git ` and `.git::$DATA` for
+/// `.git`, and answers to its short name.
+bool reservedName(const fs::path& part)
+{
+    std::string name = part.generic_string();
+    for (char& c : name) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    name.resize(std::min(name.find(':'), name.size()));
+    while (name.ends_with('.') || name.ends_with(' ')) name.pop_back();
+    const auto shortOf = [&](std::string_view stem) {
+        return name.size() > stem.size() && name.starts_with(stem) && std::string_view(name).substr(stem.size()).find_first_not_of("0123456789") == std::string_view::npos;
+    };
+    return name == ".git" || name == kBookFolder || shortOf("git~") || shortOf("sub0ca~");
+}
+
 }  // namespace
 
 bool writableUnder(const fs::path& top, const fs::path& file)
@@ -74,11 +88,7 @@ bool writableUnder(const fs::path& top, const fs::path& file)
     if (error) return false;
     const fs::path within = to.lexically_relative(at);
     if (within.empty() || within == "." || *within.begin() == "..") return false;
-    return std::ranges::none_of(within, [](const fs::path& part) {
-        std::string name = part.generic_string();
-        for (char& c : name) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-        return name == ".git" || name == kBookFolder;
-    });
+    return std::ranges::none_of(within, reservedName);
 }
 
 Wrote replaceFile(const fs::path& file, std::string_view base, std::string_view text)

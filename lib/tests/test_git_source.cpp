@@ -368,6 +368,28 @@ int main(int argc, char** argv)
             CHECK(!renderFoldView(foldProject(held, *tip, "assets", {FoldLevel::names, {}}).view).contains("submodule"));
         }
     }
+    {   // A bare repository committed inside this one came with its content: its config names a command, which looking at its folder must not run.
+        const auto holding = repo / "vendor-data";
+        const auto marker = repo.parent_path() / "test-git-source-ran";
+        fs::remove(marker);
+        CHECK(app::runGit(repo.string(), {"init", "--quiet", "--bare", "vendor-data"}).has_value());
+        const auto set = [&](const std::string& key, const std::string& value) {
+            CHECK(app::runGit(repo.string(), {"config", "--file", "vendor-data/config", key, value}).has_value());
+        };
+        set("core.bare", "false");
+        set("core.worktree", ".");
+        set("core.fsmonitor", "touch '" + marker.generic_string() + "';:");
+        std::ofstream(holding / "objects" / "kept") << "so that the folder is committed\n";
+        CHECK(git({"add", "vendor-data"}));
+        CHECK(!app::runGit(holding.string(), {"status"}).has_value());
+        CHECK(!app::runGit((holding / "objects").string(), {"status"}).has_value());
+        CHECK(!fs::exists(marker));
+    }
+    {   // One that is nobody's content is used where it stands.
+        const auto own = repo / "own.git";
+        CHECK(git({"init", "--quiet", "--bare", "own.git"}));
+        CHECK(app::runGit(own.string(), {"count-objects"}).has_value());
+    }
     ::removeTree(repo);
     CHECK(!fs::exists(repo));
     return finish();

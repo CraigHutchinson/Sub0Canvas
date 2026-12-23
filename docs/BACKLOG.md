@@ -10,7 +10,7 @@ In order. Each makes the project view the one way a project is seen (the [end st
 
 | # | why | change | proven by | needs |
 |---|---|---|---|---|
-| N9 | Not yet read closely: most of `bench/`, the mirror generator, `tools/k0`'s scenarios and large-bundle and history walkers (the [review ledger](sessions/canvas-review-2026-12-23.md) says what was) | Review them, each finding weighed and verified first | a ledger with every finding's outcome | none |
+| N9 | Not yet read closely: most of `bench/bench_canvas.cpp`, `bench/corpus.cpp`, `tools/k0`'s scenarios and large-bundle and history walkers (the [review ledger](sessions/canvas-review-2026-12-23.md) says what was) | Review them, each finding weighed and verified first | a ledger with every finding's outcome | none |
 
 ## Open review findings
 
