@@ -495,6 +495,9 @@ level and independent mount pins. The existing `Workspace` continues to own sess
 * **Dependencies are links.** A declared package records its source span and requested ref. Configuration evidence can attach an observed package
   source and a resolved repository target. A shared dependency may have several inbound links. Cycles are navigable without expanding the same mount
   recursively. An unconfigured, unavailable or unauthorized target cannot reveal names, counts or paths outside the allowed view.
+* **Built below the workspace manifest.** `composed_source.hpp` composes above `DocumentSource` today: `CompositeSource` shows several sources as one
+  tree under directory prefixes, each at its own pin, and `EditedSource` lays pending edits over one. A fold, a view or a read needs nothing new for them.
+  Workspace IDs, dependency links and bounded children are not part of either.
 * **Bounded reads.** Compose above `DocumentSource` and use each adapter's bounded children operation. Opening a workspace or mount lists its immediate
   children before reading any file bodies. An adapter that lacks bounded children must surface that limitation. Counts and diagnostics obey the same
   visibility scope as source reads. A commit pin covers committed content. A dirty worktree needs a captured snapshot to be reproducible.

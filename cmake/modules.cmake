@@ -38,7 +38,7 @@ sub0canvas_module(blocks
   BENCH "C++ outliner")
 
 sub0canvas_module(source
-  HEADERS source.hpp memory_source.hpp)
+  HEADERS source.hpp memory_source.hpp composed_source.hpp)
 
 sub0canvas_module(layers
   SOURCES layer.cpp source_anchor.cpp

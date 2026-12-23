@@ -5,6 +5,7 @@
 #include "sub0platform/testing/check.hpp"
 #include "sub0canvas/blocks.hpp"
 #include "sub0canvas/doc_layers.hpp"
+#include "sub0canvas/composed_source.hpp"
 #include "sub0canvas/memory_source.hpp"
 #include "sub0canvas/outline.hpp"
 #include "outline_cases.hpp"
@@ -178,6 +179,39 @@ int main(int argc, char** argv)
         filled.floor = 100000;
         const auto raised = foldProject(source, "worktree", "", filled);
         CHECK(foldViewCost(raised.view) > foldViewCost(project.view) && renderFoldView(raised.view).contains("return b"));
+    }
+    {   // Mounts side by side are one project to a fold, and pending edits over it are what an attempt sees.
+        const MemorySource::Files code{{"src/a.py", "def a():\n    return 1\n"}, {"src/old.py", "x = 1\n"}, {"@plan/hidden.md", "shadowed\n"}};
+        const MemorySource::Files plan{{"items.md", "# items\n"}};
+        const MemorySource project(code), planned(plan, "p1");
+        const auto composite = CompositeSource::make({{"", &project}, {"@plan/", &planned, "p1"}});
+        CHECK(composite.has_value());
+        if (composite) {
+            const auto all = composite->list("worktree", {});
+            CHECK(all.known && all.paths == (std::vector<std::string>{"@plan/items.md", "src/a.py", "src/old.py"}));
+            const auto plans = composite->list("worktree", {"@plan"});
+            const auto sources = composite->list("worktree", {"src"});
+            CHECK(plans.paths == std::vector<std::string>{"@plan/items.md"} && sources.paths.size() == 2);
+            const auto read = composite->read({{"worktree", "@plan/items.md"}, {"worktree", "src/a.py"}, {"worktree", "@plan/hidden.md"}, {"r9", "src/a.py"}});
+            CHECK(read.size() == 4 && read[0].text == "# items\n" && read[1].presence == Presence::present && read[2].presence == Presence::absent &&
+                  read[3].presence == Presence::unknown);
+
+            const EditedSource attempt(*composite, "worktree", {{"src/new.py", "y = 2\n"}, {"src/old.py", std::nullopt}, {"src/a.py", "def a():\n    return 2\n"}});
+            const auto pending = attempt.list("worktree", {"src"});
+            CHECK(pending.paths == (std::vector<std::string>{"src/a.py", "src/new.py"}));
+            const auto edited = attempt.read({{"worktree", "src/a.py"}, {"worktree", "src/old.py"}, {"worktree", "@plan/items.md"}});
+            CHECK(edited.size() == 3 && edited[0].text.contains("return 2") && edited[1].presence == Presence::absent && edited[2].text == "# items\n");
+            const FoldSpec open{FoldLevel::full, {{"src/a.py", "", FoldRequestKind::detail, FoldLevel::full}}};
+            const auto view = renderFoldView(foldProject(attempt, "worktree", "", open).view);
+            CHECK(view.contains("@plan/items.md") && view.contains("return 2") && view.contains("src/new.py") && !view.contains("old.py"));
+        }
+        // A mount that cannot list its tree leaves the whole unknown, never a smaller project.
+        const auto stale = CompositeSource::make({{"", &project}, {"@plan/", &planned, "gone"}});
+        CHECK(stale && !stale->list("worktree", {}).known);
+        const auto refused = [](std::vector<CompositeSource::Mount> mounts) { return !CompositeSource::make(std::move(mounts)); };
+        CHECK(refused({{"plan", &planned}}));
+        CHECK(refused({{"", &project}, {"", &planned}}));
+        CHECK(refused({{"", nullptr}}));
     }
     {   // One workspace allowance. Reclaim background and then the oldest demand before the newest.
         const auto body = [](std::string_view word) {

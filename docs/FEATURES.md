@@ -64,6 +64,7 @@ without overwriting each other, and attach what they know to the code it is abou
 | feature | status |
 |---|---|
 | Git as a document source (CLI or libgit2); scoped history; `sub0canvas history` and `snapshot` | built |
+| Composed sources: several sources mounted as one tree (`CompositeSource`), and pending edits over one (`EditedSource`) | built |
 | Review from the command line: comment, reply, set state, acknowledge, with no server | built; the round across two machines is not yet proved |
 | Web viewer for layered documents: layers, block history, anchors, batch fix preview | built (read-only) |
 | Web and Qt (C++, Python) viewers of a pinned git revision | built; Qt is optional |
