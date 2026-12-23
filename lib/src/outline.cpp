@@ -1216,13 +1216,17 @@ std::vector<FoldFileView> foldViewOnce(const DocumentSource& source, const std::
     if (spec.workspaceBudget) {
         const auto result = budgetFoldViews(views, *spec.workspaceBudget, spec.textOptions, audit, spec.budgetPolicy);
         if (result.outcome != FoldBudgetOutcome::requested && !views.empty())
-            views.front().view.rows.push_back({FoldRowKind::notice, std::format(
-                "(workspace view budget {} bytes; content uses {} bytes)", *spec.workspaceBudget, result.bytes)});
+            views.front().view.rows.push_back({FoldRowKind::notice, detail::budgetNotice(*spec.workspaceBudget, result.bytes)});
     }
     if (!spec.overlays.empty()) detail::placeFoldOverlays(views, spec);
     return views;
 }
 }  // namespace
+
+std::string detail::budgetNotice(std::size_t budget, std::size_t used)
+{
+    return std::format("(workspace view budget {} bytes; content uses {} bytes)", budget, used);
+}
 
 std::size_t detail::foldRowCost(const FoldView& view, const FoldRow& row, FoldTextOptions options)
 {

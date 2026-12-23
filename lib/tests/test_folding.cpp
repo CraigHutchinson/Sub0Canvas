@@ -180,6 +180,21 @@ int main(int argc, char** argv)
         near.nearest = {"b.py"};
         const auto ranked = foldView(source, refs, near);
         CHECK(text(ranked) != first && foldViewCost(ranked[1].view) > foldViewCost(folded[1].view) && foldViewCost(ranked[0].view) == foldViewCost(folded[0].view));
+        {   // The maximum covers the whole project view: files fold first, then folders far from what was asked, never the one asked into.
+            MemorySource::Files tree{{"c/three.py", one}, {"top.py", one}};
+            for (int i = 0; i < 12; ++i) tree["package_" + std::to_string(i) + "/module_number_" + std::to_string(i) + ".py"] = one;
+            const MemorySource many(tree);
+            FoldSpec all{FoldLevel::full, {{"c/three.py", "", FoldRequestKind::detail, FoldLevel::full}}};
+            const auto open = foldViewCost(foldProject(many, "worktree", "", all).view);
+            all.workspaceBudget = open - 1;
+            CHECK(foldViewCost(foldProject(many, "worktree", "", all).view) <= *all.workspaceBudget);
+            all.workspaceBudget = open / 2;
+            const auto half = foldProject(many, "worktree", "", all);
+            const auto text = renderFoldView(half.view);
+            CHECK(foldViewCost(half.view) <= *all.workspaceBudget && text.contains("c/three.py") && text.contains("package_3/") && !text.contains("module_number_3"));
+            all.workspaceBudget = 8;   // nothing can meet this: the listing is left whole rather than lost
+            CHECK(renderFoldView(foldProject(many, "worktree", "", all).view).contains("module_number_3"));
+        }
         const auto project = foldProject(source, "worktree", "", FoldSpec{FoldLevel::line, {}});
         FoldSpec filled{FoldLevel::line, {}};
         filled.floor = 100000;

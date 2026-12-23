@@ -2,6 +2,7 @@
 // files shown above their name line are read, as one batch through `foldView`.
 #include "sub0canvas/outline.hpp"
 #include "fold_floor.hpp"
+#include "fold_plan.hpp"
 
 #include <algorithm>
 #include <format>
@@ -284,21 +285,74 @@ bool wellFormed(std::string_view path)
 }  // namespace
 
 namespace {
-FoldProjectView foldProjectOnce(const DocumentSource& source, const std::string& revision, std::string_view rootPath, const FoldSpec& spec);
+FoldProjectView foldProjectOnce(const DocumentSource& source, const std::string& revision, std::string_view rootPath, const FoldSpec& spec, bool chargeListing = true);
+std::vector<std::string> closableFolders(const std::vector<std::string>& paths, const std::string& root, const FoldSpec& spec);
+FoldSpec withClosed(const FoldSpec& spec, const std::vector<std::string>& folders, std::size_t count);
 }  // namespace
 
 FoldProjectView foldProject(const DocumentSource& source, const std::string& revision, std::string_view rootPath, const FoldSpec& spec)
 {
-    if (!spec.floor) return foldProjectOnce(source, revision, rootPath, spec);
+    if (!spec.floor && !spec.workspaceBudget) return foldProjectOnce(source, revision, rootPath, spec);
     const auto root = trimmed(rootPath);
-    std::vector<std::string> paths;
-    paths = source.list(revision, root.empty() ? Scope{} : Scope{root}).paths;
-    const auto cost = [&](const FoldSpec& of) { return foldViewCost(foldProjectOnce(source, revision, rootPath, of).view, of.textOptions); };
-    return foldProjectOnce(source, revision, rootPath, detail::raisedToFloor(spec, std::move(paths), cost));
+    const auto paths = source.list(revision, root.empty() ? Scope{} : Scope{root}).paths;
+    FoldSpec wanted = spec;
+    if (spec.floor) {
+        const auto cost = [&](const FoldSpec& of) { return foldViewCost(foldProjectOnce(source, revision, rootPath, of).view, of.textOptions); };
+        wanted = detail::raisedToFloor(spec, paths, cost);
+    }
+    auto view = foldProjectOnce(source, revision, rootPath, wanted);
+    if (!wanted.workspaceBudget || foldViewCost(view.view, wanted.textOptions) <= *wanted.workspaceBudget) return view;
+
+    // Over the maximum with the files already folded: the listing folds too, the folders furthest from the focus first. Fewest closed that fits.
+    const auto folders = closableFolders(paths, root, wanted);
+    std::optional<FoldProjectView> fitted;
+    std::size_t low = 1, high = folders.size();
+    while (low <= high) {
+        const std::size_t mid = low + (high - low) / 2;
+        auto trial = foldProjectOnce(source, revision, rootPath, withClosed(wanted, folders, mid));
+        if (foldViewCost(trial.view, wanted.textOptions) <= *wanted.workspaceBudget) {
+            fitted = std::move(trial);
+            high = mid - 1;
+        } else low = mid + 1;
+    }
+    // A maximum nothing can meet closes nothing: the listing stays whole and the files share the allowance, rather than lose both and still be over.
+    return fitted ? std::move(*fitted) : foldProjectOnce(source, revision, rootPath, wanted, false);
 }
 
 namespace {
-FoldProjectView foldProjectOnce(const DocumentSource& source, const std::string& revision, std::string_view rootPath, const FoldSpec& spec)
+/// The folders under `root` that nothing the reader named is in, deepest first: what may close to its one line.
+std::vector<std::string> closableFolders(const std::vector<std::string>& paths, const std::string& root, const FoldSpec& spec)
+{
+    std::set<std::string> folders;
+    for (const auto& path : paths)
+        for (auto at = path.rfind('/'); at != std::string::npos && at > 0; at = path.rfind('/', at - 1)) folders.insert(path.substr(0, at));
+    const auto keep = [&](std::string_view named) {
+        const std::string key = trimmed(named);
+        for (auto it = folders.begin(); it != folders.end();)
+            it = key == *it || key.starts_with(*it + "/") ? folders.erase(it) : std::next(it);
+    };
+    for (const auto& request : spec.requests) keep(request.path);
+    for (const auto& path : spec.nearest) keep(path);
+    if (!root.empty()) keep(root);
+    std::vector<std::string> out(folders.begin(), folders.end());
+    std::ranges::stable_sort(out, std::greater<>{}, [](const std::string& folder) { return std::ranges::count(folder, '/'); });
+    return out;
+}
+
+/// `spec` with the first `count` of `folders` closed. A folder inside a closed one is left unsaid: naming it would hold its parent open.
+FoldSpec withClosed(const FoldSpec& spec, const std::vector<std::string>& folders, std::size_t count)
+{
+    const std::set<std::string> closed(folders.begin(), folders.begin() + static_cast<std::ptrdiff_t>(count));
+    FoldSpec out = spec;
+    for (const auto& folder : closed) {
+        bool inside = false;
+        for (auto at = folder.rfind('/'); !inside && at != std::string::npos && at > 0; at = folder.rfind('/', at - 1)) inside = closed.contains(folder.substr(0, at));
+        if (!inside) out.requests.push_back({folder + "/", "", FoldRequestKind::summary, FoldLevel::line});
+    }
+    return out;
+}
+
+FoldProjectView foldProjectOnce(const DocumentSource& source, const std::string& revision, std::string_view rootPath, const FoldSpec& spec, bool chargeListing)
 {
     FoldProjectView out;
     const auto root = trimmed(rootPath);
@@ -343,7 +397,18 @@ FoldProjectView foldProjectOnce(const DocumentSource& source, const std::string&
     std::vector<FileRef> refs;
     for (const auto& item : plan.shown) refs.push_back({revision, item.path});
     out.read = refs.size();
-    auto views = refs.empty() ? std::vector<FoldFileView>{} : foldView(source, refs, plan.fileSpec());
+    // The listing lines around the files are part of what the reader pays for: the files share what they leave of the allowance.
+    auto fileSpec = plan.fileSpec();
+    if (chargeListing && fileSpec.workspaceBudget) {
+        FoldView listed;
+        for (const auto& unit : plan.units) {
+            listed.rows.push_back({FoldRowKind::tree, unit.text});
+            listed.rows.back().role = unit.role;
+        }
+        listed.rows.push_back({FoldRowKind::notice, detail::budgetNotice(*fileSpec.workspaceBudget, *fileSpec.workspaceBudget)});
+        *fileSpec.workspaceBudget -= std::min(foldViewCost(listed, fileSpec.textOptions), *fileSpec.workspaceBudget);
+    }
+    auto views = refs.empty() ? std::vector<FoldFileView>{} : foldView(source, refs, fileSpec);
 
     const auto append = [&](FoldFileView& file, const std::string& path) {
         const auto base = out.view.folds.size();
