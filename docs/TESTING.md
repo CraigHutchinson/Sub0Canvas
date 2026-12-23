@@ -273,6 +273,9 @@ symbols; each of its rules was seen to fail on a broken copy of the tree when it
 
 ## What a push waits for (the gate's cost, static audit of 2026-11-24)
 
+The hook configures, builds and runs the quick tier under Sub0Perf's shared machine lease (`bench_check.py lease run`), eight tests at a time; a wait says
+who holds the machine and exits 75 when it gives up. The performance gate takes the lease itself, alone.
+
 The unit tests are not the cost: every smoke test takes milliseconds (the slowest, `test_viewer`, about 70 ms). A push waits for the build and the performance gate. Sub0Perf's quick level has a 90 s budget, but a regression is confirmed in full even if that
 overruns it (4 more rounds), and every round of a 1e5-line row rebuilds its corpus; the heavy rows are history replay (485 ms per iteration), claims replay 1e5 (278 ms), store replay 1e5 (104 ms), revive scan 1e5 (79 ms) and the cold index builds, so a push that
 trips a confirmation takes tens of minutes. The other side, at this audit: the baseline lacked the rows added since its last re-record (the S1 `query` rows and others), so the gate could not judge them; they have since been added ([Baseline coverage](#baseline-coverage-2026-11-30)).

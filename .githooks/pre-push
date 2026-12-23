@@ -80,9 +80,14 @@ fi
 py=python
 command -v python >/dev/null 2>&1 || py=python3
 lease=""
-for dir in "${SUB0PERF_TOOLING_DIR:-}" "$(cat "$builddir/sub0perf_tooling_dir.txt" 2>/dev/null || true)" "$root/../Sub0Perf/tools/perf"; do
+# The sibling checkout first: a build dir's recorded tooling is the fetched copy, which may be older than the lease.
+for dir in "${SUB0PERF_TOOLING_DIR:-}" "$root/../Sub0Perf/tools/perf" "$(cat "$builddir/sub0perf_tooling_dir.txt" 2>/dev/null || true)"; do
     if [ -n "$dir" ] && [ -f "$dir/bench_check.py" ]; then lease="$dir/bench_check.py"; break; fi
 done
+# The lease is Sub0Platform's: say where it is when the tooling cannot work that out.
+platform="$(cat "$builddir/sub0perf_platform_dir.txt" 2>/dev/null || true)"
+[ -n "$platform" ] || platform="$root/../Sub0Platform/python"
+if [ -z "${SUB0PERF_PLATFORM_DIR:-}" ] && [ -d "$platform" ]; then export SUB0PERF_PLATFORM_DIR="$platform"; fi
 [ -n "$lease" ] || echo "pre-push: WARNING: Sub0Perf's bench_check.py not found (set SUB0PERF_TOOLING_DIR); building and testing without the machine lease" >&2
 
 # The step's output goes to the log, so its exit status is its own; what goes to stderr, the lease's waits (who holds the machine) among it, is shown.
