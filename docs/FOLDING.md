@@ -769,7 +769,7 @@ no longer sharing a name; `regionFoldView` once the command uses `foldView`; `an
 | text | no final newline: a line edit does not add one | `lines-edit-keeps-missing-eol` |
 | text | byte-order mark: skipped when scanning † | `bom-first-line-recognised` |
 | text | not UTF-8: passed through with a notice | `non-utf8-noticed` |
-| text | very long line: clipped as a derived continuation row | `long-line-clipped` |
+| text | a line over 1,000 bytes: left out whole as a one-line fold; a READ of it returns it whole | `long-line-omitted-whole` |
 | text | unbalanced brace mid-edit: fold the unparsed tail and name the line (today later functions are swallowed) | `unbalanced-tail-folded` |
 | languages | `#if`/`#else` with two openers †; braces in multi-line raw strings † | `preproc-branches-partial`, `raw-string-braces-ignored` |
 | languages | C++ signature over several lines; the `template<>` line inside the span | `cpp-multiline-signature`, `template-line-in-span` |
@@ -821,7 +821,7 @@ Then F4, after which the presets go once Sub0Squad has moved, and O2, F5 to F8.
 | 4 | echo window | **the last four views of the path, a line kept when it is in the file** | the current view only |
 | 5 | stale range | **refused showing the current range; mapped when hunks are passed** | applied as given |
 | 6 | expanding a whole file | **within budget, else the outline and a notice** | always |
-| 7 | long lines | **clipped at 1,000 characters** | never |
+| 7 | long lines | **left out whole over 1,000 bytes (never cut part-way); a READ returns the line** | clipped part-way |
 | 8 | not UTF-8 | **passed through with a notice** | refused |
 | 9 | default level | **L1 outside the focus, as policy data** | `declarations` |
 | 10 | "changed since you looked" | **shown when the revision seen differs** | off |

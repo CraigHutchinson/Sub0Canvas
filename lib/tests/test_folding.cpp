@@ -137,13 +137,15 @@ int main(int argc, char** argv)
             CHECK(parsed[1].path == "nested dir/file name.py" && parsed[1].from == 0);
         }
     }
-    {   // empty-file-row, crlf-every-preset, bom-first-line-recognised, non-utf8-noticed, long-line-clipped
+    {   // empty-file-row, crlf-every-preset, bom-first-line-recognised, non-utf8-noticed, long-line-omitted-whole
         const MemorySource::Files texts{{"empty", ""}, {"a.cpp", "\xEF\xBB\xBF" "int f() {\r\n    return 1;\r\n}\r\n"},
                                        {"long", std::string(1001, 'x') + "\n"}, {"invalid", "\xFF\n"}};
         const MemorySource source(texts);
         const auto viewed = foldView(source, {{"worktree", "empty"}, {"worktree", "long"}, {"worktree", "invalid"}}, {FoldLevel::full, {}});
         CHECK(renderFoldView(viewed[0].view).contains("(empty file)"));
-        CHECK(renderFoldView(viewed[1].view).contains("clipped"));
+        const auto wide = renderFoldView(viewed[1].view);
+        CHECK(wide.contains("1-1; one line of 1001 bytes: READ LINES 1-1") && !wide.contains("xxxx"));
+        CHECK(answerRead({"long", 1, 1, {}}, texts.at("long")).contains(std::string(1001, 'x')));   // asked for by line, it comes whole
         CHECK(renderFoldView(viewed[2].view).contains("UTF-8"));
         const auto& cpp = texts.at("a.cpp");
         CHECK(foldRegionsFor("a.cpp", cpp, true).size() == 1);

@@ -31,23 +31,16 @@ using scan::splitLines;
 
 bool worthFolding(int first, int last) { return first > 0 && last - first >= 2; }
 
-constexpr std::size_t kSourceLineLimit = 1000;
+/// The longest line a view shows.
+constexpr std::size_t kViewLineLimit = 1000;
 constexpr std::string_view kInvalidEncoding = "(source contains bytes outside UTF-8)";
 
+/// One source line as the file has it, its CR dropped.
 void appendSourceRow(FoldView& view, std::string text, int line, bool& invalidEncoding)
 {
     if (text.ends_with('\r')) text.pop_back();
     invalidEncoding |= !simdjson::validate_utf8(text.data(), text.size());
-    const auto firstOmitted = kSourceLineLimit;
-    if (text.size() <= firstOmitted) {
-        view.rows.push_back({FoldRowKind::source, std::move(text), line});
-        return;
-    }
-    auto length = firstOmitted;
-    while (length > 0 && (static_cast<unsigned char>(text[length]) & 0xc0) == 0x80) --length;
-    text.resize(length);
     view.rows.push_back({FoldRowKind::source, std::move(text), line});
-    view.rows.push_back({FoldRowKind::notice, std::format("(line {} clipped after {} bytes)", line, length)});
 }
 
 struct Hidden { int from, to; std::string target, label; FoldLevel level = FoldLevel::names; };
@@ -67,7 +60,15 @@ FoldView viewRows(std::vector<std::string> lines, std::vector<Hidden> hidden, st
             line = h.to;
             continue;
         }
-        appendSourceRow(view, std::move(lines[static_cast<std::size_t>(line - firstLine)]), line, invalidEncoding);
+        auto& source = lines[static_cast<std::size_t>(line - firstLine)];
+        if (source.size() > kViewLineLimit) {   // a generated or minified line is left out whole, never cut part-way; a READ of it returns it
+            view.rows.push_back({FoldRowKind::fold, {}, 0, 0, view.folds.size()});
+            const auto address = std::format("{}-{}", line, line);
+            view.folds.push_back({std::string(path), std::string(revision), address,
+                                  std::format("one line of {} bytes: READ LINES {}", source.size(), address), line, line, FoldLevel::line});
+            continue;
+        }
+        appendSourceRow(view, std::move(source), line, invalidEncoding);
     }
     if (invalidEncoding) view.rows.push_back({FoldRowKind::notice, std::string(kInvalidEncoding)});
     return view;
