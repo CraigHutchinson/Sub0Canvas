@@ -261,6 +261,8 @@ int main()
         auto huge = renewClaim(a, kA, c->id, Instant{99999}, 1220, policy);
         if (huge) CHECK_EQ(huge->expires, Instant{1220 + 3600});
         CHECK(!renewClaim(a, kB, c->id, std::nullopt, 1230, policy).has_value());   // not the holder's
+        ClaimPolicy other;   // a policy without the claim's mode refuses; it does not crash
+        CHECK(!renewClaim(a, kA, c->id, std::nullopt, 1240, other).has_value());
         CHECK(!renewClaim(a, kA, c->id, std::nullopt, 9000, policy).has_value());   // over: take again
 
         Store e = makeStore(kA);

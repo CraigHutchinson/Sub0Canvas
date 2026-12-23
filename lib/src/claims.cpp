@@ -676,8 +676,10 @@ std::expected<Claim, std::string> renewClaim(Store& store, const WriterId& self,
     if (c == nullptr) return std::unexpected(std::format("no claim {}", claimId));
     if (c->holder != self) return std::unexpected(std::format("claim {} is held by {}/{}, not by {}/{}", claimId, c->holder.ns, c->holder.writer, self.ns, self.writer));
     if (!isLive(*c, now)) return std::unexpected(std::format("claim {} is over ({}): take the target again", claimId, c->status == ClaimStatus::live ? std::string_view{"expired"} : claimStatusName(c->status)));
+    const ModePolicy* mode = policy.mode(c->mode);
+    if (mode == nullptr) return std::unexpected(std::format("claim {} is in mode \"{}\", which this policy does not have", claimId, c->mode));
     std::vector<std::pair<std::string, std::int64_t>> numbers{{"at", now}};
-    numbers.emplace_back("ttl", ttl.value_or(policy.mode(c->mode)->defaultTtl));
+    numbers.emplace_back("ttl", ttl.value_or(mode->defaultTtl));
     (void)store.emit(std::string{kRenew}, claimId, payloadOf({}, numbers));
     return *findClaim(store, claimId);
 }
