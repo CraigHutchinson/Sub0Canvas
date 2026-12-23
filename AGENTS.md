@@ -59,6 +59,8 @@ hold up on codebases of billions of lines.
 * `lib/tests/`: C++ tests, one executable per area, those of `app/` included. Requirement tests go through `doc_driver.hpp` so they survive architectural change
   (TESTING.md). The helper is Sub0Platform's `sub0platform/testing/check.hpp`, fetched for the tests only.
 * `app/`: the code that does the I/O, never under `src/` (the viewer's). The static library `sub0canvas_io`: `git_source` (the git `DocumentSource` and process
+  Its `sub0canvas edit` and `claim` commands ([docs/CLI.md](docs/CLI.md)) are the one writer and claim store for a directory, git or not: claims are logged in
+  `.sub0canvas-lock/`, which is never committed (a committed claim book is refused).
   runner, the optional libgit2 adapter), `file_log` (the file `Log`), `browse_session`. The executable `sub0canvas` (`snapshot`, `history`, `serve`, `coverage`, `declared`, `uses`, `fold`, `view`, `review`, `scope`; [docs/CLI.md](docs/CLI.md)). The optional Qt viewer `sub0canvas-desktop` (`SUB0CANVAS_BUILD_DESKTOP`).
 * `index.html`, `src/`: **the** Web viewer, the Canvas shell (no build step, no dependencies). `index.html?repo=NAME` reads a local
   repository on demand through the server. Other pages are not products: `fold-lab.html` (the folding lab), `wasm/outline.html` (the opt-in Wasm experiment).
@@ -97,7 +99,7 @@ npm test                  # the viewer alone
 
 On Windows the toolchain is MSYS2 UCRT64 GCC (`C:/msys64/ucrt64/bin`) with Ninja. Put that directory first on PATH: the compiler's back end loads its DLLs from it, and without it the build stops at `sub0canvas_toolchain_check` (cmake/toolchain_gate.cmake), which names the directory. libgit2 is an option of this build (`-DSUB0CANVAS_USE_LIBGIT2=ON`), not a separate tree; the `libgit2` preset is for the benchmark's second backend only.
 
-The GCC line above is one choice, not the only one. Clang also builds, configured the same way with `-DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++`, but only paired with libstdc++ 14 or newer headers — `<print>` comes from those headers, so the Clang version alone does not settle it (clang 19 with libstdc++ in Linux CI, clang 22 on Windows; no declared Clang floor yet). MSVC builds locally with no stated minimum and no hosted leg; MinGW gcc 16 is the owner's Windows compiler; no leg uses libc++; macOS/AppleClang does not build yet. Ninja is likewise the commands' choice, not a requirement: the presets pin no generator. And the toolchain gate enforces none of this: it is a build-time runnability probe for GNU/Clang/AppleClang (MSVC exempt) that catches the MSYS2 PATH failure above, with no compiler- or standard-library-version check anywhere in the CMake, so a below-floor compiler fails at compile time on a missing header, not at configure time. The full account is [docs/TESTING.md](docs/TESTING.md#the-toolchain-floor).
+The GCC line above is one choice, not the only one. Clang also builds, configured the same way with `-DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++`, but only paired with libstdc++ 14 or newer headers — `<print>` comes from those headers, so the Clang version alone does not settle it (clang 19 with libstdc++ in Linux CI, clang 22 on Windows; no declared Clang floor yet). MSVC builds locally with no stated minimum and no hosted leg; MinGW gcc 16 is the owner's Windows compiler; no leg uses libc++; macOS/AppleClang does not build yet. Ninja is likewise the commands' choice, not a requirement: the presets pin no generator. And the toolchain gate enforces none of this: it is a build-time runnability probe for GNU/Clang/AppleClang (MSVC exempt) that catches the MSYS2 PATH failure above, and the only version check is GCC's floor of 14 (cmake/toolchain_floor.cmake, at configure time): any other below-floor compiler fails at compile time on a missing header. The full account is [docs/TESTING.md](docs/TESTING.md#the-toolchain-floor).
 
 Dependencies come through CPM into one global cache outside every
 repository (`CPM_SOURCE_CACHE=%USERPROFILE%\.cache\cpm`, a user-level variable; never a cache under `out/`, which a clean build or a new worktree
@@ -247,8 +249,8 @@ assistant's local memory, a chat, a session card). When the owner gives a new st
   build identifiers stay lower-case: namespace `sub0canvas`, target `sub0canvas::sub0canvas`, headers `sub0canvas/*.hpp`, the CMake project name
   `sub0canvas`, `SUB0CANVAS_*` options, the npm package name. Do not rename those without the owner.
 * **Changes the squad consumes** go here first, then reach Sub0Squad: it follows `main` during development and a production release pins a tag ([docs/INTEGRATION.md](docs/INTEGRATION.md)).
-* **Sub0Squad integration is parked** (owner, 2026-12-07) until the major Sub0Canvas work is in place, so that neither side reworks or churns: "we prefer full and
-  proper implementation". Do not open adoption work there. Sub0Squad builds from `main`, so list every breaking public change in INTEGRATION.md as it lands.
+* **Sub0Squad is adopting Sub0Canvas** (owner, 2026-12-22; its `docs/sessions/canvas-view-adoption.md`). Sub0Squad builds from `main`, so list every
+  breaking public change in INTEGRATION.md as it lands, and raise its `cmake/dependency_minimums.txt` when it starts to need one.
 * **A change updates its block.** Code or a contract owned by a captured block ([docs/clean/](docs/clean/README.md)) changes with that block's spec and known
   issues ([workflow](docs/clean/WORKFLOW.md) section 7).
 * **Docs**: each fact has one home, and a brief links to it rather than copying it. Status lives only in RESUME and BACKLOG, never in a brief or in the

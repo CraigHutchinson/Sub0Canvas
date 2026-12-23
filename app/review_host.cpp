@@ -127,7 +127,10 @@ std::expected<std::string, std::string> reviewRequest(const ReviewHost& host, st
     std::string response = commands.handle(request);
     if (!batch.events().empty()) {
         if (!mayWrite) return std::unexpected(std::string("a reading request made events"));
-        if (auto done = document->append(*writer, batch.events(), host.local); !done) return std::unexpected("nothing was written: " + done.error());
+        const auto done = document->append(*writer, batch.events(), host.local);
+        if (!done) return std::unexpected("nothing was written: " + done.error());
+        // Said in the answer: a reply or a state change that stayed private reads as published otherwise.
+        if (*done && response.ends_with('}')) response.insert(response.size() - 1, R"(,"keptLocal":true)");
     }
     return response;
 }

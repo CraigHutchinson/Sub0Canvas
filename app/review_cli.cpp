@@ -148,6 +148,8 @@ int run(const std::string& request, const Common& common, std::string* answer = 
     if (!response) fail(response.error(), kOperationalError);
     if (answer != nullptr) *answer = *response;
     else print(*response);
+    if (response->ends_with(R"(,"keptLocal":true})"))
+        std::fputs("sub0canvas: kept in this clone only, not for pushing: it concerns an item the private store holds\n", stderr);
     return response->starts_with(R"({"schema":"review-1","ok":true)") ? 0 : kUsageError;
 }
 

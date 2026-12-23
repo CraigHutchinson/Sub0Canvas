@@ -158,9 +158,10 @@ int main(int argc, char** argv)
             const auto event = [&](const char* kind, std::uint64_t lamport, const char* subject, const char* payload) {
                 return Event{kind, writer, lamport, subject, "2026-12-23T00:00:00Z", payload, {}};
             };
-            CHECK(document->append(writer, {event("item.put@1", 10, "p2", "{}")}, true).has_value());
-            CHECK(document->append(writer, {event("item.put@1", 11, "r2", "{}"), event("item.link@1", 12, "r2", R"({"kind":"repliesTo","key":"p2"})")}, false)
-                      .has_value());
+            const auto asked = document->append(writer, {event("item.put@1", 10, "p2", "{}")}, true);
+            CHECK(asked.has_value() && !*asked);   // private because it was asked for: nothing to tell
+            const auto reply = document->append(writer, {event("item.put@1", 11, "r2", "{}"), event("item.link@1", 12, "r2", R"({"kind":"repliesTo","key":"p2"})")}, false);
+            CHECK(reply.has_value() && *reply);   // held back without being asked: the caller is told
             CHECK_EQ(quiet.out("for-each-ref refs/sub0canvas"), std::string{});
         }
     }

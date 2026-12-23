@@ -201,7 +201,7 @@ void GitRefDocument::holdAppended()
     advance(localRead_, local_.appended());
 }
 
-std::expected<void, std::string> GitRefDocument::append(const WriterId& writer, const std::vector<Event>& batch, bool keepLocal)
+std::expected<bool, std::string> GitRefDocument::append(const WriterId& writer, const std::vector<Event>& batch, bool keepLocal)
 {
     // Which items are private is settled before any event is placed: one written to the private store now, and one that links to a private item (a reply
     // to a private comment carries its title and anchor, and its put comes before the link that says so).
@@ -212,6 +212,7 @@ std::expected<void, std::string> GitRefDocument::append(const WriterId& writer, 
     std::vector<Event> toShared, toLocal;
     std::set<std::string> texts;
     std::vector<Event> receipts;
+    bool keptBack = false;
     for (const Event& e : batch) {
         if (e.kind.starts_with("command.")) {
             receipts.push_back(e);
@@ -224,13 +225,16 @@ std::expected<void, std::string> GitRefDocument::append(const WriterId& writer, 
             if (!edit->base.empty()) texts.insert(edit->base);
             if (edit->ops.empty()) texts.insert(edit->result);
         }
-        (keepLocal || source || e.kind.starts_with("sub.") || privateSubjects_.contains(e.subject) ? toLocal : toShared).push_back(e);
+        const bool hidden = privateSubjects_.contains(e.subject);
+        keptBack = keptBack || (!keepLocal && hidden && e.kind.starts_with("item."));
+        (keepLocal || source || e.kind.starts_with("sub.") || hidden ? toLocal : toShared).push_back(e);
     }
     // A receipt shares the commit of what it records: in the shared store only when everything it records is there.
     auto& withReceipts = keepLocal || !toLocal.empty() || toShared.empty() ? toLocal : toShared;
     withReceipts.insert(withReceipts.end(), receipts.begin(), receipts.end());
-    if (auto done = local_.append(writer, toLocal, texts); !done) return done;   // first: it is the one that can refuse a text
-    return shared_.append(writer, toShared);
+    if (auto done = local_.append(writer, toLocal, texts); !done) return std::unexpected(done.error());   // first: it is the one that can refuse a text
+    if (auto done = shared_.append(writer, toShared); !done) return std::unexpected(done.error());
+    return keptBack;
 }
 
 }  // namespace sub0canvas::app
