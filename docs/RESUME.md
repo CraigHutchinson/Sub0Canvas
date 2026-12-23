@@ -38,8 +38,8 @@ Designed, not built: the authoring tool beyond the snapshot ([AUTHORING.md](AUTH
 
 ## Next
 
-The ordered list is [BACKLOG.md](BACKLOG.md#next-phase): a budget that is a hard maximum in the reader's own cost, focus ranking, expansions that persist in a
-view, on the way to the [end state](FEATURES.md#end-state). The 2026-12-23 review and what it did with each finding is in
+The ordered list is [BACKLOG.md](BACKLOG.md#next-phase): the three older string views leave once Sub0Squad has moved, work handed out inside a file
+(volatile regions), and the review of the parts not yet read, on the way to the [end state](FEATURES.md#end-state). The 2026-12-23 review and what it did with each finding is in
 [its ledger](sessions/canvas-review-2026-12-23.md).
 
 Sub0Squad's adoption is parked (owner, 2026-12-07) until the major Sub0Canvas work is in place; it builds from `main`, and
