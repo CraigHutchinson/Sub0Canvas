@@ -532,6 +532,30 @@ class TestSub0CanvasMcp(unittest.TestCase):
             stale = command(tmp, {"publish": True, "path": "real.py", "base": server._content_id(b"x = 1\n"), "text": "x = 3\n"})
             self.assertIn(b"changed since it was read", stale.stderr)
 
+    def test_a_long_claim_log_is_rewritten_without_losing_what_is_live(self) -> None:
+        server = load_server()
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = str(server.find_executable())
+
+            def tool(*args: str, request: dict | None = None) -> dict:
+                done = subprocess.run([exe, *args], input=None if request is None else json.dumps(request).encode(), capture_output=True, timeout=60)
+                self.assertEqual(done.returncode, 0, done.stderr)
+                return json.loads(done.stdout)
+
+            (Path(tmp) / "m.py").write_text("def f():\n    return 1\n")
+            put = {"publish": True, "actor": "a", "puts": [{"path": "m.py", "target": "f", "sha": "s", "line": 1, "lines": 2}]}
+            tool("edit", "--root", tmp, "--request", "-", request=put)
+            tool("claim", "take", "--root", tmp, "--actor", "holder", "--ttl", "3600", "m.py#f")
+            churn = {"publish": True, "actor": "b", "claim": [{"path": "m.py", "target": f"t{i}"} for i in range(300)]}
+            release = {"publish": True, "actor": "b", "release": churn["claim"]}
+            tool("edit", "--root", tmp, "--request", "-", request=churn)
+            tool("edit", "--root", tmp, "--request", "-", request=release)
+            log = Path(tmp) / ".sub0canvas-lock" / "claims.ndjson"
+            self.assertLess(len(log.read_text().splitlines()), 10)
+            self.assertEqual([(c["actor"], c["target"]) for c in tool("claim", "list", "--root", tmp)["claims"]], [("holder", "f")])
+            self.assertEqual(tool("claim", "cursor", "--root", tmp, "--actor", "a")["cursor"]["line"], 1)
+            self.assertIn("holder", tool("claim", "take", "--root", tmp, "--actor", "b", "m.py#f")["holder"])
+
     def test_a_locked_server_refuses_another_root(self) -> None:
         server = load_server()
         with tempfile.TemporaryDirectory() as own, tempfile.TemporaryDirectory() as other:

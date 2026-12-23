@@ -12,6 +12,7 @@
 
 #include "sub0canvas/memory_source.hpp"
 #include "sub0canvas/outline.hpp"
+#include "sub0canvas/session.hpp"
 
 #include <algorithm>
 #include <cstdio>
@@ -415,9 +416,52 @@ void pricedProjectView()
     CHECK(renderFoldView(held.view, spec.textOptions).contains("return one + two"));
 }
 
+// A worker's view keeps what it opened: after a restart over the same log it shows the same bytes, and it follows its function when others add lines above.
+void keptViewSurvivesARestart()
+{
+    using namespace sub0canvas;
+    Canvas canvas;
+    canvas.addFile("a.py", "def first():\n    a = 1\n    b = 2\n    return a + b\n\ndef second():\n    c = 3\n    d = 4\n    return c + d\n");
+    MemoryLog log;
+    DataSessionPolicy policy;
+    BlockCompactor compactor;
+    const Identity worker{{"squad", "worker"}, {}};
+    const auto storeAs = [&](const char* writer, bool records) {
+        StoreOptions options;
+        options.writer = {"squad", writer};
+        if (records) options.sink = &log;
+        CHECK(registerViewReducers(options.registry));
+        return std::make_unique<Store>(std::move(options));
+    };
+    std::string session, view, shown;
+    {
+        const auto store = storeAs("daemon", true);
+        LogViewStore views(*store);
+        Workspace workspace(canvas, *store, views, policy, compactor);
+        session = *workspace.open(worker, 0);
+        Session* attempt = *workspace.attach(session, worker, 0);
+        view = *attempt->openView({});
+        CHECK(attempt->keepFold(view, "a.py#second", FoldLevel::full).has_value());
+        shown = renderFoldView(attempt->foldProject(view, {}, {FoldLevel::signatures, {}})->view);
+        CHECK(shown.contains("return c + d") && !shown.contains("return a + b"));
+    }
+    const auto restored = storeAs("restarted", false);
+    restored->replay(log);
+    LogViewStore views(*restored);
+    Workspace workspace(canvas, *restored, views, policy, compactor);
+    const auto attempt = workspace.attach(session, worker, 1);
+    CHECK(attempt.has_value());
+    if (!attempt) return;
+    CHECK(renderFoldView((*attempt)->foldProject(view, {}, {FoldLevel::signatures, {}})->view) == shown);
+    CHECK(canvas.apply({"a.py", 1, "other", {CanvasOp{CanvasOp::Kind::insertAfter, 0, 0, "", "import os\n"}}}).ok);
+    CHECK((*attempt)->advance(view).has_value());
+    CHECK(renderFoldView((*attempt)->foldProject(view, {}, {FoldLevel::signatures, {}})->view).contains("return c + d"));
+}
+
 int main(int argc, char** argv)
 {
     pricedProjectView();
+    keptViewSurvivesARestart();
     if (argc < 5) {
         std::println(stderr, "usage: test_consumer_contract <fixtures/scenarios/squad> <fixtures/mock> <docs/REQUIREMENTS.md> <package.json>");
         return 2;
