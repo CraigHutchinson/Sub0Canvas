@@ -896,5 +896,23 @@ int main()
         CHECK_EQ(store.conflicts(), std::size_t{0});
     }
 
+    {   // A brief never cuts a name: a long kind or actor is counted, and an overlapped path is written whole.
+        const std::string stem(31, 'k'), path = "src/" + std::string(80, 'p') + ".cpp";
+        Delta d;
+        for (const std::string& kind : {stem + "\xC3\xA9one", stem + "\xC3\xA9two"}) {
+            Event e;
+            e.kind = kind;
+            e.writer = {"w", "a"};
+            d.events.push_back(e);
+        }
+        Overlap overlap;
+        overlap.path = path;
+        overlap.from = overlap.to = 1;
+        overlap.by = "w/b";
+        d.overlaps.push_back(overlap);
+        const BlockCompactor compactor;
+        const std::string brief = renderDelta(d, DeltaForm::brief, {}, compactor, {}).json;
+        CHECK(brief.contains(R"("kinds":{},)") && brief.contains(R"("more":{"kinds":2,"actors":0})") && brief.contains(path));
+    }
     return finish();
 }

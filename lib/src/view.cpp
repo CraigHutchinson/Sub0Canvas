@@ -613,16 +613,20 @@ Compacted BlockCompactor::compact(const Delta& delta, const CompactPolicy& polic
 
 namespace {
 
-std::string clip(const std::string& s, std::size_t n) { return s.size() <= n ? s : s.substr(0, n); }
-
 void writeTop(json::Writer& w, std::string_view key, const std::map<std::string, std::size_t>& counts, const DeltaBudget& budget, std::size_t& more)
 {
     std::vector<std::pair<std::string, std::size_t>> v(counts.begin(), counts.end());
     std::stable_sort(v.begin(), v.end(), [](const auto& x, const auto& y) { return x.second > y.second; });
     w.key(key).beginObject();
-    for (std::size_t i = 0; i < v.size() && i < budget.briefTop; ++i) w.kv(clip(v[i].first, budget.nameClip), static_cast<std::int64_t>(v[i].second));
+    // A name too long for `brief` is counted, never cut: two cut names could read the same, and a cut can split a character.
+    std::size_t listed = 0;
+    for (std::size_t i = 0; i < v.size() && listed < budget.briefTop; ++i)
+        if (v[i].first.size() <= budget.nameClip) {
+            w.kv(v[i].first, static_cast<std::int64_t>(v[i].second));
+            ++listed;
+        }
     w.endObject();
-    more = v.size() > budget.briefTop ? v.size() - budget.briefTop : 0;
+    more = v.size() - listed;
 }
 
 std::string lineSpan(int from, int to)
@@ -709,7 +713,7 @@ void writeBriefMembers(json::Writer& w, const Delta& d, const DeltaBudget& budge
         w.key("overlaps").beginArray();
         for (std::size_t i = 0; i < d.overlaps.size() && i < budget.briefOverlaps; ++i) {
             const Overlap& o = d.overlaps[i];
-            w.beginObject().kv("path", clip(o.path, budget.nameClip * 2)).kv("lines", lineSpan(o.from, o.to)).kv("by", clip(o.by, budget.nameClip)).kv("revision", o.revision).endObject();
+            w.beginObject().kv("path", o.path).kv("lines", lineSpan(o.from, o.to)).kv("by", o.by).kv("revision", o.revision).endObject();
         }
         w.endArray().kv("overlapCount", static_cast<std::int64_t>(d.overlaps.size()));
     }

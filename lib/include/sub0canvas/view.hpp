@@ -91,7 +91,7 @@ struct DeltaBudget
     std::size_t maxChars = 8000;   ///< a form larger than this degrades one step towards `brief` (full, elided, compacted, brief)
     int context = 1;               ///< `elided`: unchanged lines kept each side of a changed region
     std::size_t briefTop = 3;      ///< `brief` names at most this many kinds and actors (the rest are counted), so its size does not follow the edit count
-    std::size_t nameClip = 32;     ///< a kind, actor or path longer than this is clipped in `brief`
+    std::size_t nameClip = 32;    ///< the longest kind or actor name `brief` lists; a longer one is only counted in `more`, never cut
     std::size_t briefOverlaps = 2; ///< `brief` lists at most this many overlaps with pending work (the rest are counted)
     bool operator==(const DeltaBudget&) const = default;
 };
