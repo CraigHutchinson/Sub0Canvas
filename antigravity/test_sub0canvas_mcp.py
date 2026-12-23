@@ -570,6 +570,23 @@ class TestSub0CanvasMcp(unittest.TestCase):
             stale = command(tmp, {"publish": True, "writes": [{"path": "real.py", "base": server._content_id(b"x = 1\n"), "text": "x = 3\n"}]})
             self.assertIn(b"changed since it was read", stale.stderr)
 
+    def test_a_claim_holds_its_file_however_the_request_spells_it(self) -> None:
+        server = load_server()
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "m.py"
+            source.write_text("def f():\n    return 1\n", encoding="utf-8")
+
+            def edit(request: dict) -> subprocess.CompletedProcess:
+                return subprocess.run([str(server.find_executable()), "edit", "--root", tmp, "--request", "-"],
+                                      input=json.dumps(request).encode(), capture_output=True, timeout=30)
+
+            taken = edit({"publish": True, "actor": "a", "claim": [{"path": "./m.py", "target": "f"}]})
+            self.assertEqual(taken.returncode, 0, taken.stderr)
+            write = {"path": "m.py", "base": server._content_id(source.read_bytes()), "text": "def f():\n    return 2\n"}
+            refused = edit({"publish": True, "actor": "b", "writes": [write]})
+            self.assertNotEqual(refused.returncode, 0, refused.stdout)
+            self.assertIn(b"claimed by", refused.stderr)
+
     def test_a_long_claim_log_is_rewritten_without_losing_what_is_live(self) -> None:
         server = load_server()
         with tempfile.TemporaryDirectory() as tmp:

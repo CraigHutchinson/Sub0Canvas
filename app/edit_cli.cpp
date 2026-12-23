@@ -142,8 +142,10 @@ std::string published(const std::filesystem::path& root, simdjson::dom::element 
         for (const auto& held : book->claims(now))
             if (held.path == path && held.target == target && held.actor != actor) refuseClaimed(held, now);
     };
+    // One file has one name in the claims, however the request spells it.
+    const auto named = [&](simdjson::dom::element entry) { return canonicalPath(root, relativePath(stringOf(entry, "path"))); };
     for (const char* list : {"targets", "claim"})
-        for (const auto entry : arrayOf(request, list)) unclaimed(stringOf(entry, "path"), stringOf(entry, "target"));
+        for (const auto entry : arrayOf(request, list)) unclaimed(named(entry), stringOf(entry, "target"));
 
     std::vector<FileWrite> writes;
     for (const auto entry : arrayOf(request, "writes")) {
@@ -160,8 +162,8 @@ std::string published(const std::filesystem::path& root, simdjson::dom::element 
     // Everything that is to be recorded is read before anything is written: a malformed entry refuses the whole request.
     using Named = std::pair<std::string, std::string>;
     std::vector<Named> taking, releasing;
-    for (const auto entry : arrayOf(request, "claim")) taking.emplace_back(stringOf(entry, "path"), stringOf(entry, "target"));
-    for (const auto entry : arrayOf(request, "release")) releasing.emplace_back(stringOf(entry, "path"), stringOf(entry, "target"));
+    for (const auto entry : arrayOf(request, "claim")) taking.emplace_back(named(entry), stringOf(entry, "target"));
+    for (const auto entry : arrayOf(request, "release")) releasing.emplace_back(named(entry), stringOf(entry, "target"));
     std::vector<LastPut> puts;
     for (const auto put : arrayOf(request, "puts"))
         puts.push_back({actor, stringOf(put, "path"), stringOf(put, "target"), stringOf(put, "sha"), static_cast<int>(intOf(put, "line")),
