@@ -12,6 +12,9 @@
 #     or a sibling clone CraigHutchinson.github; without it the hook warns and does not block), then the build and the
 #     quick tier (`ctest --preset quick`: the deterministic benchmark metrics included, no timing) must pass, then the
 #     local performance gate (below): timing is measured locally only, and a deferral on battery stands.
+#   - Configure, build and tests run under Sub0Perf's machine lease (`bench_check.py lease run`, shared with other builds and tests; a timing run has the
+#     machine to itself), so sessions on one machine need no lock of their own. A wait that runs out exits 75: push again. The performance gate below is
+#     outside it, since it takes the lease itself. Without the Sub0Perf checkout the steps run unleased, said once.
 #   - `pipefail` is on and no pipeline hides a failure. `git push --no-verify` skips the hook.
 set -euo pipefail
 
@@ -24,7 +27,7 @@ builddir="$(git config --get sub0.buildDir || true)"
 builddir="${builddir:-build/default}"
 configure=(cmake --preset default -B "$builddir" -G Ninja -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++)
 build=(cmake --build "$builddir")
-tests=(ctest --preset quick --test-dir "$builddir")
+tests=(ctest --preset quick --test-dir "$builddir" -j8)
 docs_re='\.md$|^docs/|^LICENSE|^LICENCE|^NOTICE|^\.github/|^\.ci/|^perf/baselines/'
 zero=0000000000000000000000000000000000000000
 
@@ -74,28 +77,38 @@ if [ "$code" -eq 0 ]; then
     exit 0
 fi
 
+py=python
+command -v python >/dev/null 2>&1 || py=python3
+lease=""
+for dir in "${SUB0PERF_TOOLING_DIR:-}" "$(cat "$builddir/sub0perf_tooling_dir.txt" 2>/dev/null || true)" "$root/../Sub0Perf/tools/perf"; do
+    if [ -n "$dir" ] && [ -f "$dir/bench_check.py" ]; then lease="$dir/bench_check.py"; break; fi
+done
+[ -n "$lease" ] || echo "pre-push: WARNING: Sub0Perf's bench_check.py not found (set SUB0PERF_TOOLING_DIR); building and testing without the machine lease" >&2
+
+# The step's output goes to the log, so its exit status is its own; what goes to stderr, the lease's waits (who holds the machine) among it, is shown.
+step() {   # name, command...
+    local name="$1" status=0
+    shift
+    if [ -n "$lease" ]; then "$py" "$lease" lease run -- "$@" >"$log" || status=$?
+    else "$@" >"$log" || status=$?; fi
+    if [ "$status" -eq 75 ]; then echo "pre-push: the machine stayed busy - push aborted; push again." >&2; exit 75; fi
+    if [ "$status" -ne 0 ]; then
+        tail -n 60 "$log"
+        echo "pre-push: $name FAILED - push aborted." >&2
+        exit 1
+    fi
+}
+
 log="$(mktemp)"
 trap 'rm -f "$log"' EXIT
 if [ ! -f "$builddir/CMakeCache.txt" ]; then
     echo "pre-push: configuring $builddir..."
-    if ! "${configure[@]}" >"$log" 2>&1; then            # redirected to a file, so the exit status is cmake's own
-        tail -n 40 "$log"
-        echo "pre-push: CONFIGURE FAILED - push aborted." >&2
-        exit 1
-    fi
+    step CONFIGURE "${configure[@]}"
 fi
 echo "pre-push: building..."
-if ! "${build[@]}" >"$log" 2>&1; then
-    tail -n 40 "$log"
-    echo "pre-push: BUILD FAILED - push aborted." >&2
-    exit 1
-fi
+step BUILD "${build[@]}"
 echo "pre-push: testing (quick tier)..."
-if ! "${tests[@]}" >"$log" 2>&1; then
-    tail -n 60 "$log"
-    echo "pre-push: TESTS FAILED - push aborted." >&2
-    exit 1
-fi
+step TESTS "${tests[@]}"
 tail -n 3 "$log"
 
 # --- The local performance gate (CraigHutchinson/.github templates/pre-push; docs/ci-strategy.md, "Performance across tiers") ---------------------
