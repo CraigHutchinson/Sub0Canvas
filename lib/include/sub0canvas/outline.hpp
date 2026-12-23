@@ -239,6 +239,9 @@ struct FoldSpec
     /// The least content, in bytes, a view should carry when the project has it: the other end of `workspaceBudget`. While the view is under it, whole files
     /// are raised a level at a time (those already asked for first), never past `workspaceBudget`, so a small project comes back whole and needs no request.
     std::optional<std::size_t> floor{};
+    /// The caller's ranking of files by distance from what the reader is working on, nearest first: the floor raises them in this order, after the files asked
+    /// for and before the rest.
+    std::vector<std::string> nearest{};
     FoldBudgetPolicy budgetPolicy{};
     FoldProjectPolicy project{};
 };

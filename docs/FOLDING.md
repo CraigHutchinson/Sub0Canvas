@@ -160,7 +160,7 @@ The native `workspaceBudget` option uses the same pass as a per-file unfold and 
 Native callers can set the background chunk size through `FoldBudgetPolicy`. The native audit and JSON `budgetAudit: true` report the original and final content bytes, rows examined, candidate count, and ordered
 reductions with intervals, priorities and before/after costs. A native consumer can pass ranked demands to `budgetFoldViews` directly.
 
-**The floor** (`FoldSpec::floor`, built). A view under its floor raises whole files a level at a time, the files already asked for first, until it carries that
+**The floor** (`FoldSpec::floor`, built). A view under its floor raises whole files a level at a time, the files already asked for first, then those the caller ranks nearest (`FoldSpec::nearest`), until it carries that
 much or nothing more fits under the workspace budget. A raise is judged by the budget alone: a fold's marker can be longer than the little it hides. A small
 project therefore comes back whole. The reader's own requests rank above these raises. Each candidate renders the view again; price it as a delta when a
 consumer's views are large.

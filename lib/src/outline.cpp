@@ -1145,10 +1145,12 @@ FoldSpec detail::raisedToFloor(const FoldSpec& spec, std::vector<std::string> pa
     FoldSpec probe = out;
     probe.workspaceBudget.reset();   // a raise is judged as it would render, not after the budget pass has cut it back
     std::size_t at = cost(probe);
-    // What was asked for is raised first: its neighbourhood is what the reader is looking at.
-    std::ranges::stable_partition(paths, [&](const std::string& path) {
-        return std::ranges::any_of(spec.requests, [&](const FoldRequest& request) { return request.path == path; });
-    });
+    // What was asked for is raised first, then what the caller says is nearest to it, then the rest as listed.
+    const auto rank = [&](const std::string& path) {
+        if (std::ranges::any_of(spec.requests, [&](const FoldRequest& request) { return request.path == path; })) return std::size_t{0};
+        return static_cast<std::size_t>(std::ranges::find(spec.nearest, path) - spec.nearest.begin()) + 1;
+    };
+    std::ranges::stable_sort(paths, {}, rank);
     std::map<std::string, FoldLevel, std::less<>> raised;   // one raise per file: a later level replaces the earlier one
     const auto with = [&](const std::map<std::string, FoldLevel, std::less<>>& levels) {
         FoldSpec next = probe;   // in front of the reader's requests, which rank above and still win

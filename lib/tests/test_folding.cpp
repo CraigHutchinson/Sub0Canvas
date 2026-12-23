@@ -174,6 +174,12 @@ int main(int argc, char** argv)
         FoldSpec asked{FoldLevel::line, {{"b.py", "", FoldRequestKind::detail, FoldLevel::full}}};
         asked.floor = size(foldView(source, refs, asked)) + 1;   // what was asked for is kept, and the rest is raised around it
         CHECK(text(foldView(source, refs, asked)).contains("return b"));
+        FoldSpec near{FoldLevel::line, {}};   // only room to raise one file: the one the caller ranks nearest, not the first listed
+        near.floor = size(folded) + 1;
+        const auto first = text(foldView(source, refs, near));
+        near.nearest = {"b.py"};
+        const auto ranked = foldView(source, refs, near);
+        CHECK(text(ranked) != first && foldViewCost(ranked[1].view) > foldViewCost(folded[1].view) && foldViewCost(ranked[0].view) == foldViewCost(folded[0].view));
         const auto project = foldProject(source, "worktree", "", FoldSpec{FoldLevel::line, {}});
         FoldSpec filled{FoldLevel::line, {}};
         filled.floor = 100000;
