@@ -23,6 +23,12 @@ using namespace outline_cases;
 
 namespace {
 
+/// A file with its bodies folded and the named definitions open: what a worker that owns them reads.
+std::string opened(std::string_view path, const std::string& text, const std::vector<std::string>& names)
+{
+    return renderFoldView(foldText(path, text, {FoldLevel::declarations, openNamed(path, text, names)}));
+}
+
 /// Counts what a view asks of its source.
 class CountingSource final : public DocumentSource
 {
@@ -53,7 +59,7 @@ int main(int argc, char** argv)
         CHECK(selected.contains("f(c)") && !selected.contains("a(n)"));
         const auto pathScoped = answerRead({"a.cpp", 0, 0, "b.cpp#Box/add@8"}, source);
         CHECK(!pathScoped.contains("f(c)"));
-        const auto legacy = sectionViewFor("a.cpp", source, {"Box::add"});
+        const auto legacy = opened("a.cpp", source, {"Box::add"});
         CHECK(legacy.contains("a(n)") && legacy.contains("f(c)"));
     }
     {   // fold-address-roundtrips: an unnamed source range never aliases the file.
@@ -71,7 +77,7 @@ int main(int argc, char** argv)
     {   // one target tree: a region-qualified function opens from a section or a symbol read.
         const std::string text = "// #region core\nint compute() {\n    one();\n    two();\n    three();\n}\n// #endregion\n";
         const auto answer = readAnswer({"a.cpp", 0, 0, "core/compute"}, text);
-        CHECK(sectionViewFor("a.cpp", text, {"core/compute"}).contains("three();"));
+        CHECK(opened("a.cpp", text, {"core/compute"}).contains("three();"));
         CHECK(answer.text.contains("three();"));
     }
     {   // A CMake package command is a view target with an exact, openable body span.
@@ -150,8 +156,8 @@ int main(int argc, char** argv)
         CHECK(renderFoldView(viewed[2].view).contains("UTF-8"));
         const auto& cpp = texts.at("a.cpp");
         CHECK(foldRegionsFor("a.cpp", cpp, true).size() == 1);
-        CHECK(!foldedViewFor("a.cpp", cpp, {}, 10000).contains('\r'));
-        CHECK(!sectionViewFor("a.cpp", cpp, {}).contains('\r'));
+        CHECK(!renderFoldView(foldText("a.cpp", cpp, {FoldLevel::full, {}})).contains('\r'));
+        CHECK(!opened("a.cpp", cpp, {}).contains('\r'));
         CHECK(!answerRead({"a.cpp", 1, 3, {}}, cpp).contains('\r'));
     }
     {   // The budget fitter consumes ranked incremental totals and stops when a candidate fits.
@@ -642,47 +648,23 @@ int main(int argc, char** argv)
         CHECK(foldRegionsFor("m.js", js).empty());
         CHECK(foldRegionsFor("m.cpp", "void f()\n{}\n").empty());
     }
-    {   // region-fold-full-file: the whole file, each region outside the open set one line, a function of a folded region openable by name, numbers unmoved
+    {   // a marker region is a target: opened by its name, its functions by theirs, and the lines a failure names open their function whole
         const std::string page = "const top = 1;\n"                                   // 1
                                  "// #region app.core\n"                                // 2
-                                 "function startLoop() {\n  tick();\n}\n"                 // 3-5
-                                 "function stopLoop() {\n  halt();\n}\n"                  // 6-8
-                                 "// #endregion\n"                                      // 9
-                                 "// #region app.games.racer\n"                         // 10
-                                 "function drive() {\n  go();\n}\n"                       // 11-13
-                                 "// #endregion\n";                                     // 14
-        const std::string racer = regionView("a.js", page, {"app.games.racer"});
-        CHECK(racer.find("   1| const top = 1;") != std::string::npos);
-        CHECK(racer.find("(8 lines folded: 2-9; region app.core: startLoop, stopLoop)") != std::string::npos);
-        CHECK(racer.find("tick();") == std::string::npos);
-        CHECK(racer.find("  12|   go();") != std::string::npos);
-        const std::string both = regionView("a.js", page, {"app.games.racer", "startLoop"});
-        CHECK(both.find("   4|   tick();") != std::string::npos);
-        CHECK(both.find("   7|   halt();") != std::string::npos);   // a one-line body is never folded (R-VIEW-2)
-        CHECK(regionView("a.js", page, {"app.core"}).find("halt();") != std::string::npos);
+                                 "function startLoop() {\n  tick();\n  tock();\n  tuck();\n}\n"   // 3-7
+                                 "// #endregion\n"                                      // 8
+                                 "// #region app.games.racer\n"                         // 9
+                                 "function drive() {\n  go();\n  on();\n  gone();\n}\n"   // 10-14
+                                 "// #endregion\n";
+        const std::string racer = opened("a.js", page, {"app.games.racer"});
+        CHECK(racer.find("  11|   go();") != std::string::npos && racer.find("tick();") == std::string::npos);
+        CHECK(opened("a.js", page, {"startLoop"}).find("tock();") != std::string::npos);
+        const std::vector<int> failure{12, 99};
+        const auto at = renderFoldView(foldText("a.js", page, {FoldLevel::declarations, openAtLines("a.js", page, failure)}));
+        CHECK(at.find("go();") != std::string::npos && at.find("gone();") != std::string::npos && at.find("tick();") == std::string::npos);
     }
-    {   // the region view holds up (docs/FOLDING.md section 2)
-        // region-view-opens-qualified-name, region-view-never-folds-short-bodies, region-view-reports-partial, region-view-crlf-rows
+    {
         const std::string two = "// #region a\r\nfunction go() {\r\n  one();\r\n  two();\r\n  three();\r\n}\r\n// #endregion\r\n// #region b\r\nfunction go() {\r\n  4();\r\n  5();\r\n  6();\r\n}\r\n// #endregion\r\n// #region e\r\n// #endregion\r\n";
-        const std::string inA = regionView("a.js", two, {"a/go"});
-        CHECK(inA.find("one();") != std::string::npos && inA.find("4();") == std::string::npos);
-        CHECK(inA.find('\r') == std::string::npos);
-        CHECK(inA.find("  15| // #region e") != std::string::npos);
-        const std::string which = regionView("a.js", two, {"go"});
-        CHECK(which.find("one();") == std::string::npos && which.find("'go' names more than one: a/go, b/go") != std::string::npos);
-        CHECK(regionView("a.js", "// #region a\nx\ny\nz\n", {}).find("region markers") != std::string::npos);
-        CHECK(inA.find("=== READ: a.js SYMBOL ") != std::string::npos);
-        // region-view-python-folds-whole-body
-        const std::string py = "# region a\ndef go():\n    one()\n    two()\n    three()\n# endregion\n# region b\ndef stop():\n    four()\n    five()\n    six()\n# endregion\n";
-        const std::string openPy = regionView("a.py", py, {"b/stop"});
-        CHECK(regionView("a.py", py, {"a"}).find("six()") == std::string::npos);
-        CHECK(openPy.find("six()") != std::string::npos && openPy.find("three()") == std::string::npos);
-        // region-label-capped-and-nested
-        std::string many = "// #region big\n// #region big.inner\n// #endregion\n";
-        for (int i = 0; i < 20; ++i) many += "function f" + std::to_string(i) + "() {}\n";
-        const std::string label = regionView("a.js", many + "// #endregion\n", {});
-        CHECK(label.find("region big: big.inner, f0") != std::string::npos && label.find("more") != std::string::npos && label.find("f19") == std::string::npos);
-        // read-symbol-opens-region
         ReadRequest ask;
         ask.path = "a.js";
         ask.symbol = "b";
@@ -695,11 +677,11 @@ int main(int argc, char** argv)
     }
     {   // section-view-opens-every-match: a consumer opens a worker's own function by name; two classes (or two overloads) may share it
         const std::string py = "class A:\n    def run(self):\n        one()\n        two()\n        three()\n\nclass B:\n    def run(self):\n        four()\n        five()\n        six()\n";
-        const std::string openPy = sectionViewFor("m.py", py, {"run"});
+        const std::string openPy = opened("m.py", py, {"run"});
         CHECK(openPy.find("one()") != std::string::npos && openPy.find("six()") != std::string::npos);
         CHECK(openPy.find("names more than one") == std::string::npos);
         const std::string cpp = "void put(int v)\n{\n    one(v);\n    two(v);\n    three(v);\n}\nvoid put(char c)\n{\n    four(c);\n    five(c);\n    six(c);\n}\n";
-        const std::string openCpp = sectionViewFor("m.cpp", cpp, {"put"});
+        const std::string openCpp = opened("m.cpp", cpp, {"put"});
         CHECK(openCpp.find("one(v);") != std::string::npos && openCpp.find("six(c);") != std::string::npos);
     }
     {   // memory-source-reads-and-lists: texts in hand behind the source seam; one revision, so history lists it and changes are unknown

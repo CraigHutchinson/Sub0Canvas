@@ -234,7 +234,7 @@ struct FoldProjectPolicy
 struct FoldSpec
 {
     FoldLevel level = FoldLevel::names;
-    std::vector<FoldRequest> requests;
+    std::vector<FoldRequest> requests{};
     std::vector<FoldOverlay> overlays{};
     std::size_t overlaysPerLine = 3;
     std::optional<std::size_t> budget{};   ///< content bytes per file, with a one-line summary as the minimum
@@ -299,21 +299,13 @@ struct FoldProjectView
 [[nodiscard]] std::optional<std::size_t> foldTargetCost(const FileRef& file, const std::string& text,
                                                         std::string_view target, FoldLevel level, std::size_t autoExpandBodyLines = 0);
 
-/// Build the region preset at a caller-supplied path and revision.
-/// The file as a numbered view (`  12| code`). Whole when it fits `budget` characters; otherwise bodies are folded
-/// (`      ... (45 lines folded: 13-57; READ them to see)`), except regions that contain any of `focusLines` (lines named by a failure), which stay open
-/// while the budget allows.
-[[nodiscard]] std::string foldedViewFor(std::string_view path, const std::string& text, const std::vector<int>& focusLines, std::size_t budget,
-                                        FoldEchoes* echoes = nullptr);
-
-/// The numbered view with EVERY function body folded except the functions named in `openSymbols` (by full or last name; a name several share opens them all): the view of one section's
-/// owner (a forked session sees its own function open and its neighbours as signatures), and with no names the outline of a file.
-[[nodiscard]] std::string sectionViewFor(std::string_view path, const std::string& text, const std::vector<std::string>& openSymbols);
-
-/// The whole file as a numbered view with each `// #region` marker region outside `open` folded to one line naming it and the functions it holds
-/// (`      ... (8 lines folded: 2-9; region app.core: startLoop, stopLoop)`). A region named in `open` shows whole; a function named in `open` shows, and the
-/// rest of the region around it stays folded to signatures. Code outside every region shows as it is, and line numbers are the file's.
-[[nodiscard]] std::string regionView(const std::string& path, const std::string& text, const std::vector<std::string>& open);
+/// One text folded by the one planner: `foldView` for a caller that holds the text. `spec.budget` is this text's allowance; its requests name `path`.
+[[nodiscard]] FoldView foldText(std::string_view path, const std::string& text, const FoldSpec& spec = {});
+/// Requests that show, whole, the innermost function holding each of `lines` (lines a failure names); a line outside every function shows itself.
+[[nodiscard]] std::vector<FoldRequest> openAtLines(std::string_view path, std::string_view text, std::span<const int> lines);
+/// Requests that show, whole, every definition that one of `names` names, by name or address (`Class::method`, `Class.method`): a name that several share opens
+/// them all. A name nothing answers to opens nothing.
+[[nodiscard]] std::vector<FoldRequest> openNamed(std::string_view path, std::string_view text, std::span<const std::string> names);
 
 /// One request to read lines: `=== READ: path LINES a-b ===` or `=== READ: path SYMBOL name ===`. A request that names only the path (`from`, `to` zero
 /// and no symbol) asks for the outline: a whole file is never returned to a read.

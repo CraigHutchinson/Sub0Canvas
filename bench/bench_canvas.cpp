@@ -833,8 +833,9 @@ int main(int argc, char** argv)
             const Outline o = nestInMarkerRegions({}, *page(), "page.cpp");
             ankerl::nanobench::doNotOptimizeAway(o.nodes.size());
         });
-        runner.run("region view, 1e5 C++ lines in regions, one open", [&] {
-            const std::string view = regionView("page.cpp", *page(), {"f1"});
+        runner.run("fold view, 1e5 C++ lines in regions, one open", [&] {
+            const std::vector<std::string> open{"f1"};
+            const std::string view = renderFoldView(foldText("page.cpp", *page(), {FoldLevel::declarations, openNamed("page.cpp", *page(), open)}));
             ankerl::nanobench::doNotOptimizeAway(view.size());
         });
     }

@@ -18,7 +18,7 @@ int main()
         const std::string py = "import math\n\n\ndef area(w, h):\n    a = w * h\n    a *= 1\n    return a\n\n\ndef one(x):\n    return x\n\n\nclass P:\n    def long(self):\n        a = 1\n        b = 2\n        return a + b\n";
         CHECK_EQ(foldRegionsFor("m.py", py).size(), static_cast<std::size_t>(2));          // worth folding: area and long
         CHECK_EQ(foldRegionsFor("m.py", py, true).size(), static_cast<std::size_t>(3));    // by name: the one-line function too
-        const std::string view = sectionViewFor("m.py", py, {"area"});
+        const std::string view = renderFoldView(foldText("m.py", py, {FoldLevel::declarations, openNamed("m.py", py, std::vector<std::string>{"area"})}));
         CHECK(view.contains("a = w * h"));
         CHECK(!view.contains("b = 2") && view.contains("lines folded: 16-18; long"));
         const std::string outline = answerRead(ReadRequest{"m.py", 0, 0, {}}, py);

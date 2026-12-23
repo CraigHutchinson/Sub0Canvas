@@ -62,6 +62,12 @@ those milestone tags have not been created. The entries below are changes since 
 
 ### Breaking, not yet taken
 
+- **The three string views are gone:** `foldedViewFor`, `sectionViewFor` and `regionView`. A caller with a text in hand takes `foldText(path, text, spec)` and
+  `renderFoldView`; `openNamed` opens the definitions it owns and `openAtLines` the functions a failure names. "Whole when it fits, else folded around the
+  failure" is the caller's two calls (`foldViewCost` says whether it fits); the line under a folded view that says how to ask for lines is the caller's too.
+  Every body folded with its container open (the old section view) is `FoldLevel::declarations` with `autoExpandBodyLines = 2`, so a body of one or two lines shows; a path-only READ
+  answers with that.
+
 ### Additive and behaviour changes
 
 - **A consumer's cost function (additive).** `FoldTextOptions::cost` prices each rendered line; budgets and floors are in its unit, and their notices say

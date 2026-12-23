@@ -16,6 +16,20 @@ namespace {
 std::string reasonOf(const std::expected<std::map<std::string, std::string>, std::string>& r) { return r ? std::string{} : r.error(); }
 }  // namespace
 
+/// A draft as a consumer shows it: whole where it fits `budget`, else with its bodies folded and the functions holding `failures` open.
+std::string viewAround(const std::string& path, const std::string& text, const std::vector<int>& failures, std::size_t budget)
+{
+    FoldSpec spec{FoldLevel::full, {}};
+    auto view = foldText(path, text, spec);
+    if (foldViewCost(view) > budget) {
+        spec.level = FoldLevel::declarations;
+        spec.autoExpandBodyLines = 2;
+        spec.requests = openAtLines(path, text, failures);
+        view = foldText(path, text, spec);
+    }
+    return renderFoldView(view);
+}
+
 int main()
 {
     {   // A view-only command can be opened for reading without creating a SYMBOL insertion.
@@ -156,14 +170,14 @@ int main()
             std::string cpp = "#include <string>\nnamespace n {\nclass A {\npublic:\n  int get() const { return v; }\n  int v = 0;\n};\ndouble f(double x)\n{\n  double y = x;\n  if (y > 1) {\n    y = 2;\n  }\n  y += 1;\n  return y;\n}\nint g(int a) { return a; }\n}\n";
             const auto regions = foldRegionsFor("x.cpp", cpp);
             CHECK(regions.size() == 1 && regions[0].name == "n::f" && regions[0].first == 8 && regions[0].bodyFrom == 10 && regions[0].bodyTo == 16);   // g and get are one line: nothing to fold; namespace and class stay open
-            const std::string small = foldedViewFor("x.cpp", cpp, {}, 100000);
+            const std::string small = viewAround("x.cpp", cpp, {}, 100000);
             CHECK(!small.contains("folded"));                                  // fits: shown whole
             std::string big = "namespace n {\nclass A {\n  int v = 0;\n};\n";   // two functions of 40 body lines each, so a budget can force folding
             for (const char* fn : {"first", "second"}) { big += std::string("double ") + fn + "(double x)\n{\n"; for (int k = 0; k < 40; ++k) big += "  x += " + std::to_string(k) + ";\n"; big += "  return x;\n}\n"; }
             big += "}\n";
-            const std::string tight = foldedViewFor("x.cpp", big, {}, 700);
+            const std::string tight = viewAround("x.cpp", big, {}, 700);
             CHECK(tight.contains("lines folded: 7-47") && tight.contains("double first(double x)") && tight.contains("class A {") && !tight.contains("x += 20;"));
-            const std::string open = foldedViewFor("x.cpp", big, {70}, 1300);   // a failure at line 70 (inside `second`) keeps that function open, `first` stays folded
+            const std::string open = viewAround("x.cpp", big, {70}, 1300);   // a failure at line 70 (inside `second`) keeps that function open, `first` stays folded
             CHECK(open.contains("lines folded: 7-47") && !open.contains("lines folded: 51-") && open.contains("x += 20;"));
             {   // Bodies of one or two lines are shown even when the view is folded; a failing test opening is pinned in test_canvas_agent (tier 0 write-tests).
                 std::string tests = "#include \"helpers/check.hpp\"\n";
@@ -171,7 +185,7 @@ int main()
                 tests += "TEST(long_one) {\n";
                 for (int k = 0; k < 30; ++k) tests += "    CHECK_EQ(g(" + std::to_string(k) + "), 0);\n";
                 tests += "}\n";
-                const std::string view = foldedViewFor("x.cpp", tests, {}, 2500);
+                const std::string view = viewAround("x.cpp", tests, {}, 2500);
                 CHECK(view.contains("CHECK_EQ(f(7), 7);") && view.contains("lines folded") && !view.contains("CHECK_EQ(g(7), 0);"));
             }
             const auto reqs = parseReadRequests("Let me look.\n=== READ: src/a.cpp LINES 9-12 ===\n=== READ: src/a.cpp SYMBOL f ===\n");

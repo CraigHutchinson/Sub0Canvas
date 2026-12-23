@@ -1,5 +1,6 @@
 #include "sub0canvas/fold_budget.hpp"
 #include "sub0canvas/outline.hpp"
+#include "sub0canvas/memory_source.hpp"
 
 #include "fold_labels.hpp"
 #include "sub0canvas/markers.hpp"
@@ -84,24 +85,6 @@ int beforeCloser(int last, int closer)
 Outline foldTargets(std::string_view path, std::string_view text)
 {
     return nestInMarkerRegions(defaultLanguages().outline(path, text, OutlineDetail::foldTargets), text, path);
-}
-
-std::vector<Hidden> closedBodies(const std::vector<FoldRegion>& regions, const std::vector<bool>& open)
-{
-    std::vector<Hidden> hidden;
-    for (std::size_t i = 0; i < regions.size(); ++i) {
-        const auto& region = regions[i];
-        const int last = beforeCloser(region.bodyTo, region.closer);
-        if (!open[i] && worthFolding(region.bodyFrom, last)) hidden.push_back({region.bodyFrom, last, region.name, region.localName()});
-    }
-    return hidden;
-}
-
-std::size_t sourceRowSize(int number, std::string_view text)
-{
-    char digits[16];
-    const auto width = static_cast<std::size_t>(std::to_chars(digits, digits + sizeof(digits), number).ptr - digits);
-    return std::max<std::size_t>(4, width) + 3 + text.size();
 }
 
 std::string singleLine(std::string text)
@@ -269,41 +252,35 @@ std::vector<FoldRegion> foldRegionsFor(std::string_view path, const std::string&
     return foldRegionsOf(foldTargets(path, text), all);
 }
 
-std::string foldedViewFor(std::string_view path, const std::string& text, const std::vector<int>& focus, std::size_t budget, FoldEchoes* echoes)
+FoldView foldText(std::string_view path, const std::string& text, const FoldSpec& spec)
 {
-    const auto render = [echoes](const FoldView& view) {
-        if (echoes) collectFoldEchoes(view, *echoes);
-        return renderFoldView(view);
-    };
-    auto lines = splitLines(text);
-    const auto rowSize = [&](std::size_t i) { return sourceRowSize(static_cast<int>(i) + 1, lines[i]); };
-    std::size_t fullSize = 0;
-    for (std::size_t i = 0; i < lines.size(); ++i) fullSize += rowSize(i);
-    if (fullSize <= budget) return render(viewRows(std::move(lines), {}));
-    auto regions = foldRegionsFor(path, text);
-    std::erase_if(regions, [](const FoldRegion& r) { return !worthFolding(r.bodyFrom, beforeCloser(r.bodyTo, r.closer)); });
-    // Regions holding a focus line stay open (nearest to the failure first) while the budget allows.
-    std::vector<bool> open(regions.size(), false);
-    std::size_t used = 0;
-    {   // the size of the view with everything folded
-        std::vector<bool> folded(lines.size(), false);
-        for (const auto& r : regions) for (int k = r.bodyFrom; k <= beforeCloser(r.bodyTo, r.closer); ++k) folded[static_cast<std::size_t>(k) - 1] = true;
-        for (std::size_t i = 0; i < lines.size(); ++i) used += folded[i] ? 0 : rowSize(i);
-        used += regions.size() * 60;
+    const MemorySource::Files files{{std::string(path), text}};
+    const MemorySource source(files);
+    auto views = foldView(source, {{kWorktreeRevision, std::string(path)}}, spec);
+    return std::move(views.front().view);
+}
+
+namespace {
+FoldRequest shownLines(std::string_view path, int first, int last)
+{
+    return {std::string(path), std::format("{}-{}", first, last), FoldRequestKind::revealRange, {}};
+}
+}  // namespace
+
+std::vector<FoldRequest> openAtLines(std::string_view path, std::string_view text, std::span<const int> lines)
+{
+    const auto structure = foldStructure(path, text);
+    std::set<std::pair<int, int>> shown;
+    for (const int line : lines) {
+        if (line < 1 || line > structure.lines) continue;
+        std::pair<int, int> innermost{line, line};
+        for (const auto& scope : structure.scopes)   // preorder: a later scope holding the line is inside the earlier one
+            if (scope.kind == "function" && scope.first <= line && line <= scope.last) innermost = {scope.first, scope.last};
+        shown.insert(innermost);
     }
-    for (std::size_t r = 0; r < regions.size(); ++r) {
-        if (open[r]) continue;
-        bool has = false;
-        for (int f : focus) if (f >= regions[r].first && f <= regions[r].bodyTo + 1) has = true;
-        if (!has) continue;
-        std::size_t cost = 0;
-        for (int k = regions[r].bodyFrom; k <= beforeCloser(regions[r].bodyTo, regions[r].closer); ++k) cost += rowSize(static_cast<std::size_t>(k) - 1);
-        if (used + cost <= budget) { open[r] = true; used += cost; }
-    }
-    auto view = viewRows(std::move(lines), closedBodies(regions, open));
-    view.rows.push_back({FoldRowKind::request,
-                         "(folded regions hide their lines: ask for them with  === READ: <path> LINES a-b ===  or  === READ: <path> SYMBOL name ===  )"});
-    return render(view);
+    std::vector<FoldRequest> out;
+    for (const auto& [first, last] : shown) out.push_back(shownLines(path, first, last));
+    return out;
 }
 
 namespace {
@@ -442,93 +419,17 @@ std::set<const OutlineNode*> resolve(const std::vector<Openable>& all, const std
     return out;
 }
 
-bool holdsOpen(const OutlineNode& n, const std::set<const OutlineNode*>& open)
-{
-    return std::any_of(n.children.begin(), n.children.end(), [&](const OutlineNode& c) { return open.contains(&c) || holdsOpen(c, open); });
-}
-
-/// The nested regions and then the functions a folded region holds.
-void heldNames(const OutlineNode& n, std::vector<std::string>& regions, std::vector<std::string>& functions)
-{
-    for (const OutlineNode& c : n.children) {
-        if (c.kind == "region") {
-            regions.push_back(c.name);
-            heldNames(c, regions, functions);
-        } else if (!c.name.empty()) {
-            functions.push_back(c.name);
-        }
-    }
-}
-
-std::string regionLabel(const OutlineNode& n)
-{
-    constexpr std::size_t kNamed = 12;
-    std::vector<std::string> names, functions;
-    heldNames(n, names, functions);
-    names.insert(names.end(), functions.begin(), functions.end());
-    std::string label = "region " + n.name;
-    for (std::size_t i = 0; i < names.size() && i < kNamed; ++i) label += (i ? ", " : ": ") + names[i];
-    if (names.size() > kNamed) label += std::format(", +{} more", names.size() - kNamed);
-    return label;
-}
-
-void hide(const std::vector<OutlineNode>& nodes, const std::set<const OutlineNode*>& open, const std::string& within, const Addresses& addresses, std::vector<Hidden>& out)
-{
-    const auto fold = [&](int from, int to, std::string target, std::string label) {
-        if (worthFolding(from, to)) out.push_back({from, to, std::move(target), std::move(label)});
-    };
-    for (const OutlineNode& n : nodes) {
-        if (open.contains(&n)) continue;
-        if (n.kind != "region") {
-            if (!within.empty() && hasFoldableBody(n.kind))
-                fold(n.bodyFrom, beforeCloser(n.bodyTo, n.closer), std::string(addresses.at(&n)), n.name);
-            else hide(n.children, open, within, addresses, out);
-        } else if (holdsOpen(n, open)) {
-            hide(n.children, open, n.name, addresses, out);
-        } else {
-            fold(n.first, n.last, std::string(addresses.at(&n)), regionLabel(n));
-        }
-    }
-}
-
 }  // namespace
 
-std::string sectionViewFor(std::string_view path, const std::string& text, const std::vector<std::string>& openSymbols)
+std::vector<FoldRequest> openNamed(std::string_view path, std::string_view text, std::span<const std::string> names)
 {
-    const auto outline = foldTargets(path, text);
-    const auto regions = foldRegionsOf(outline);
-    std::vector<bool> open(regions.size(), false);
-    std::vector<NameDiagnostic> notes;
-    if (!openSymbols.empty()) {
-        const auto all = openables(outline.nodes);
-        const auto selected = resolve(all, openSymbols, notes, path, true);   // an owner opens its function by name, which another class or overload may share
-        for (std::size_t i = 0; i < regions.size(); ++i) {
-            const auto& region = regions[i];
-            open[i] = std::ranges::any_of(selected, [&](const OutlineNode* node) {
-                return node->nameLine == region.first && node->qualifiedName == region.name;
-            });
-        }
-    }
-    auto view = viewRows(splitLines(text), closedBodies(regions, open));
-    for (auto& note : notes) view.rows.push_back({FoldRowKind::notice, std::move(note.text)});
-    return renderFoldView(view);
-}
-
-std::string regionView(const std::string& path, const std::string& text, const std::vector<std::string>& open)
-{
-    const std::string file(path);
     const Outline outline = foldTargets(path, text);
     const auto all = openables(outline.nodes);
-    std::vector<NameDiagnostic> notes;
-    std::vector<Hidden> hidden;
-    hide(outline.nodes, resolve(all, open, notes, path), {}, indexAddresses(all), hidden);
-    auto view = viewRows(splitLines(text), std::move(hidden), path);
-    for (auto& note : notes) view.rows.push_back({FoldRowKind::notice, std::move(note.text)});
-    if (outline.markerPartial)
-        view.rows.push_back({FoldRowKind::notice, "(the region markers are unbalanced, repeated or out of place: some regions may be missing)"});
-    if (!view.folds.empty())
-        view.rows.push_back({FoldRowKind::request, "(to open a fold:  === READ: " + file + " SYMBOL <name> ===  )"});
-    return renderFoldView(view);
+    std::vector<NameDiagnostic> unused;
+    std::vector<FoldRequest> out;
+    for (const OutlineNode* node : resolve(all, {names.begin(), names.end()}, unused, path, true)) out.push_back(shownLines(path, node->first, node->last));
+    std::ranges::sort(out, {}, &FoldRequest::target);
+    return out;
 }
 
 namespace {
@@ -1461,7 +1362,7 @@ ReadAnswer readAnswer(const ReadRequest& r, const std::string& text, int maxLine
     const auto lines = splitLines(text);
     int from = r.from, to = r.to;
     if (r.symbol.empty() && from == 0 && to == 0)
-        return {"=== " + r.path + " outline (" + std::to_string(lines.size()) + " lines; bodies are folded: name LINES a-b or SYMBOL name to read one) ===\n" + sectionViewFor(r.path, text, {})};
+        return {"=== " + r.path + " outline (" + std::to_string(lines.size()) + " lines; bodies are folded: name LINES a-b or SYMBOL name to read one) ===\n" + renderFoldView(foldText(r.path, text, {.level = FoldLevel::declarations, .autoExpandBodyLines = 2}))};
     if (!r.symbol.empty()) {
         const auto outline = foldTargets(r.path, text);
         const auto all = openables(outline.nodes);
