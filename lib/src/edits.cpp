@@ -122,6 +122,26 @@ std::string shiftIndent(const std::string& repl, const std::string& from, const 
     return out;
 }
 
+/// Whether the line of `text` at `at` ends in CR LF (the last line, which has no ending, goes by the one before it).
+bool crlfAt(const std::string& text, std::size_t at)
+{
+    auto newline = text.find('\n', at);
+    if (newline == std::string::npos) newline = text.rfind('\n');
+    return newline != std::string::npos && newline > 0 && text[newline - 1] == '\r';
+}
+
+/// `repl` with each of its line ends written as CR LF: a reply's lines end in LF whatever the file's do.
+std::string withCrlf(std::string_view repl)
+{
+    std::string out;
+    out.reserve(repl.size() + repl.size() / 32);
+    for (const char c : repl) {
+        if (c == '\n' && (out.empty() || out.back() != '\r')) out += '\r';
+        out += c;
+    }
+    return out;
+}
+
 // A typed line header uses the same address grammar as the transaction parser.
 std::expected<bool, std::string> parseLineSpec(std::string& path, CanvasOp& edit)
 {
@@ -247,7 +267,9 @@ std::expected<std::map<std::string, std::string>, std::string> applyEditsFrom(co
                         if (first != std::string::npos && repl.compare(first, loose.dropped.size(), loose.dropped) != 0) repl.insert(first, loose.dropped);
                     }
                     const bool lineEnd = text[loose.to - 1] == '\n';
-                    text.replace(loose.from, loose.to - loose.from, lineEnd && !repl.empty() && repl.back() != '\n' ? repl + "\n" : repl);
+                    if (lineEnd && !repl.empty() && repl.back() != '\n') repl += '\n';
+                    if (crlfAt(text, loose.from)) repl = withCrlf(repl);
+                    text.replace(loose.from, loose.to - loose.from, repl);
                     ++applied;
                     continue;
                 }
@@ -255,6 +277,7 @@ std::expected<std::map<std::string, std::string>, std::string> applyEditsFrom(co
                 return std::unexpected(std::string{"the SEARCH text in '" + path + "' does not appear in the file (first line: " + search.substr(0, search.find('\n')).substr(0, 80) + ")" + loose.hint});
             }
             if (scan::findText(text, search, at + 1) != std::string::npos) { return std::unexpected(std::string{"the SEARCH text in '" + path + "' appears more than once: include more lines so it matches one place"}); }
+            if (crlfAt(text, at)) repl = withCrlf(repl);
             text.replace(at, search.size(), repl);
             ++applied;
         }

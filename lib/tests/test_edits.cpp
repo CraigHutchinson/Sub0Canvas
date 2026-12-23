@@ -1,5 +1,6 @@
 // Edit replies and the canvas they are applied to: each edit exactly once, every failure names the edit, other files untouched.
 // Each block names the requirements of docs/REQUIREMENTS.md it checks (R-EDIT, R-VIEW, R-CAN).
+#include <algorithm>
 #include <sstream>
 #include <filesystem>
 #include <fstream>
@@ -357,6 +358,24 @@ int main()
             const auto result = applyReplyText("=== EDIT: " + path + " SYMBOL add ===\nREPLACED\n=== END EDIT ===\n", {{path, code}}, {path}, "writer");
             CHECK(result && result->at(path).contains("REPLACED") && !result->at(path).contains(" add"));
         }
+    }
+    {   // search-edit-keeps-crlf: a reply's lines end in LF; the lines it replaces in a CRLF file end as the file's do, by either match.
+        const std::string source = "int a;\r\nint b;\r\nint c;\r\n";
+        for (const std::string search : {"int a;\nint b;", "int b;", "  int a;\nint b;"}) {
+            const std::string reply = "=== EDIT: a.cpp ===\n<<<<<<< SEARCH\n" + search + "\n=======\nint x;\nint y;\n>>>>>>> REPLACE\n=== END EDIT ===\n";
+            const auto edited = applyEdits(reply, {{"a.cpp", source}}, {"a.cpp"});
+            CHECK(edited.has_value());
+            if (!edited) continue;
+            const std::string& text = edited->at("a.cpp");
+            CHECK(text.contains("int x;\r\nint y;\r\n") && std::ranges::count(text, '\n') == std::ranges::count(text, '\r'));
+        }
+    }
+    {   // markdown-fences-are-text: a fence a line edit writes into a markdown file stays; around code it is the model's wrapping and goes.
+        const auto markdown = applyReplyText("=== EDIT: notes.md LINE 2 ===\n```sh\nls\n```\n=== END EDIT ===\n", {{"notes.md", "# t\nold\n"}},
+                                             {"notes.md"}, "writer");
+        CHECK(markdown && markdown->at("notes.md") == "# t\n```sh\nls\n```\n");
+        const auto code = applyReplyText("=== EDIT: a.cpp LINE 1 ===\n```cpp\nint y;\n```\n=== END EDIT ===\n", {{"a.cpp", "int x;\n"}}, {"a.cpp"}, "writer");
+        CHECK(code && code->at("a.cpp") == "int y;\n");
     }
     return finish();
 }

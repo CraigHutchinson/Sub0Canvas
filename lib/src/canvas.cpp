@@ -415,13 +415,14 @@ TxResult Canvas::revertTo(const std::string& path, int revision, const std::stri
 namespace {
 
 
-/// The body of a block: a wrapping markdown fence and trailing blank lines removed, the number column stripped.
-std::string blockText(std::vector<std::string> body)
+/// The body of a block: trailing blank lines removed and the number column stripped. A model wraps code in a markdown fence, which is dropped; in a
+/// markdown file a fence is the text itself and stays.
+std::string blockText(std::vector<std::string> body, bool fencesAreText)
 {
     for (auto& l : body) if (!l.empty() && l.back() == '\r') l.pop_back();
-    if (!body.empty() && body.front().starts_with("```")) body.erase(body.begin());
+    if (!fencesAreText && !body.empty() && body.front().starts_with("```")) body.erase(body.begin());
     while (!body.empty() && body.back().find_first_not_of(" \t") == std::string::npos) body.pop_back();
-    if (!body.empty() && body.back().starts_with("```")) body.pop_back();
+    if (!fencesAreText && !body.empty() && body.back().starts_with("```")) body.pop_back();
     while (!body.empty() && body.back().find_first_not_of(" \t") == std::string::npos) body.pop_back();
     return detail::stripRenderedNumbers(joinLines(body));
 }
@@ -505,7 +506,7 @@ CanvasReply parseCanvasReply(const std::string& original, const FoldEchoes& echo
             continue;
         }
         CanvasOp op;
-        op.text = blockText(splitLines(replacementOfMarkedBlock(raw)));   // markers a worker wrapped the new text in are dropped, never written
+        op.text = blockText(splitLines(replacementOfMarkedBlock(raw)), defaultLanguages().detect(path, {}) == "markdown");   // markers a worker wrapped the new text in are dropped, never written
         if (kind == "SYMBOL") {
             if (spec.empty()) { out.error = "the EDIT of '" + path + "' says SYMBOL but names no function"; return out; }
             if (op.text.empty()) { out.error = "the SYMBOL edit of '" + spec + "' is empty: give the whole function, from its signature to its last line"; return out; }
