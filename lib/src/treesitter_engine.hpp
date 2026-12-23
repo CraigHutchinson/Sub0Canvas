@@ -464,6 +464,20 @@ public:
         readNames(parse(parser, text), text, name, language, out);
         return true;
     }
+    std::optional<std::size_t> syntaxErrors(std::string_view text) const override
+    {
+        std::string closed;
+        text = whole(text, closed);
+        const auto lease = parserFor(language_.grammar());
+        TSParser* parser = lease.get();
+        if (!parser || !fitsOffsets(text)) return std::nullopt;
+        const Tree tree = parse(parser, text);
+        if (!tree) return std::nullopt;
+        std::size_t errors = 0;
+        if (ts_node_has_error(ts_tree_root_node(tree.get())))
+            walk(tree, [&](TSNode node) { errors += ts_node_is_error(node) || ts_node_is_missing(node); });
+        return errors;
+    }
     std::string name() const override { return std::string(language_.version); }
     IdentityKinds identityKinds() const override { return language_.identity; }
     Outline outline(std::string_view text) const override { return outline(text, OutlineDetail::blocks); }

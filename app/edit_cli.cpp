@@ -38,7 +38,21 @@ std::string textOf(const std::filesystem::path& file, std::string_view path)
 {
     auto text = sub0platform::readFile(file);
     if (!text) fail(std::format("cannot read {}", path), kOperationalError);
+    if (!simdjson::validate_utf8(*text)) fail(std::format("{} is not UTF-8 text", path), kOperationalError);
     return std::move(*text);
+}
+
+/// The file a path of the request names: a link is followed, and nothing outside `root` is read or written.
+std::filesystem::path fileIn(const std::filesystem::path& root, std::string_view path)
+{
+    std::error_code error;
+    const auto top = std::filesystem::canonical(root, error);
+    if (error) fail("cannot resolve --root", kOperationalError);
+    const auto file = std::filesystem::canonical(top / pathFrom(path), error);
+    if (error) fail(std::format("cannot read {}", path), kOperationalError);
+    const auto within = file.lexically_relative(top).generic_string();
+    if (within.empty() || within == ".." || within.starts_with("../")) fail(std::format("{} leads outside --root", path), kOperationalError);
+    return file;
 }
 
 std::string stringOf(simdjson::dom::element object, const char* key, std::string_view otherwise = {})
@@ -84,7 +98,7 @@ std::string planned(const std::filesystem::path& root, simdjson::dom::element re
     edit.target = stringOf(request, "target");
     edit.content = stringOf(request, "content");
     if (edit.op == "locate") {
-        const std::string held = request["text"].error() == simdjson::NO_SUCH_FIELD ? textOf(root / pathFrom(edit.path), edit.path) : stringOf(request, "text");
+        const std::string held = request["text"].error() == simdjson::NO_SUCH_FIELD ? textOf(fileIn(root, edit.path), edit.path) : stringOf(request, "text");
         const auto lines = targetLines(edit.path, held, edit.target);
         if (!lines) fail(lines.error(), kOperationalError);
         json::Writer found;
@@ -92,7 +106,7 @@ std::string planned(const std::filesystem::path& root, simdjson::dom::element re
         return found.take();
     }
     if (bool ensure = true; !request["ensureNewline"].get_bool().get(ensure)) edit.ensureNewline = ensure;
-    const std::string text = request["text"].error() == simdjson::NO_SUCH_FIELD ? textOf(root / pathFrom(edit.path), edit.path) : stringOf(request, "text");
+    const std::string text = request["text"].error() == simdjson::NO_SUCH_FIELD ? textOf(fileIn(root, edit.path), edit.path) : stringOf(request, "text");
     const auto edited = editSection(text, edit);
     if (!edited) fail(edited.error(), kOperationalError);
     json::Writer out;
@@ -110,7 +124,7 @@ std::string published(const std::filesystem::path& root, simdjson::dom::element 
     const Instant now = nowSeconds();
     for (const auto read : arrayOf(request, "reads")) {
         const std::string path = relativePath(stringOf(read, "path"));
-        if (contentId(textOf(root / pathFrom(path), path)) != stringOf(read, "base"))
+        if (contentId(textOf(fileIn(root, path), path)) != stringOf(read, "base"))
             fail(std::format("{} changed since it was read; retry", path), kOperationalError);
     }
     const auto unclaimed = [&](const std::string& path, const std::string& target) {
@@ -123,10 +137,11 @@ std::string published(const std::filesystem::path& root, simdjson::dom::element 
     bool written = false;
     if (request["path"].error() != simdjson::NO_SUCH_FIELD) {
         const std::string path = relativePath(stringOf(request, "path")), base = stringOf(request, "base"), text = stringOf(request, "text");
-        const auto file = root / pathFrom(path);
+        const auto file = fileIn(root, path);
         const std::string before = textOf(file, path);
         if (contentId(before) != base) fail(std::format("{} changed since it was read; retry", path), kOperationalError);
         if (const auto held = book->crossed(path, before, text, actor, now)) refuseClaimed(*held, now);
+        if (const auto refusal = syntaxRefusal(path, before, text)) fail(*refusal, kOperationalError);
         const Wrote wrote = replaceFile(file, base, text);
         if (wrote == Wrote::moved) fail(std::format("{} changed since it was read; retry", path), kOperationalError);
         if (wrote == Wrote::failed) fail(std::format("cannot write {}", path), kOperationalError);

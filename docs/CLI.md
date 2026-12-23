@@ -229,9 +229,14 @@ paths relative to `--root`:
 
 | request | answer |
 |---|---|
-| `{path, op, target, content, ensureNewline?, text?}` | The file's text (or `text`, one the caller has staged) after the edit, written nowhere: `{text, first, last, newLines}`. `op` is `replace`, `before` or `after` a target, or `front` or `back` of the file. Line ends, the byte order mark and indentation are kept; a target that is missing, ambiguous or not on whole lines is refused, as is a result that no longer parses. |
+| `{path, op, target, content, ensureNewline?, text?}` | The file's text (or `text`, one the caller has staged) after the edit, written nowhere: `{text, first, last, newLines}`. `op` is `replace`, `before` or `after` a target, or `front` or `back` of the file. Line ends, the byte order mark and indentation are kept; a target that is missing, ambiguous or not on whole lines is refused, as is one that would publish broken source (below). |
 | `{path, op: "locate", target, text?}` | `{first, last}` of the target. |
 | `{publish: true, actor, path?, base?, text?, reads?, targets?, claim?, release?, puts?}` | Under the claim log's lock: every `reads` file still holds its content id, no section another actor claims is changed, then `path` (still holding `base`) is replaced at once and the claims and last-put notes are recorded. `{written, warning}`. |
+
+Neither an edit nor a publish writes a syntax error. Python is parsed by CPython (`SUB0CANVAS_PYTHON`, else `python3`; the MCP server names its own),
+so a file that does not parse is refused. Any other language with a grammar, and Python with no interpreter to ask, is refused when the grammar finds more
+errors than before: a grammar is lenient and does not know every macro, so only a rise counts. A path stays inside `--root` through any link, a file that is
+not UTF-8 is refused, and Python with bare carriage returns has no sections.
 
 ## `claim` — the claims every writer of a directory shares
 

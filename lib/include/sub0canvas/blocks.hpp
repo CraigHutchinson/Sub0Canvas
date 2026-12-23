@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <span>
 #include <map>
 #include <set>
@@ -145,6 +146,8 @@ public:
     [[nodiscard]] virtual Outline outline(std::string_view text, OutlineDetail) const { return outline(text); }
     /// Fills `out` for `text`; with an empty `name`, only the comments and docstrings. False when this provider has no grammar to say with.
     [[nodiscard]] virtual bool names(std::string_view, std::string_view, SyntaxNames&) const { return false; }
+    /// The places the grammar could not read, or had to invent a token at; nullopt when this provider has no grammar to say with.
+    [[nodiscard]] virtual std::optional<std::size_t> syntaxErrors(std::string_view) const { return std::nullopt; }
     /// What a document's identity policy may name. A provider that declares nothing cannot be configured: all its blocks carry identity.
     [[nodiscard]] virtual IdentityKinds identityKinds() const { return {}; }
     /// Whether this is a hand-written reader that a grammar is to replace.
@@ -200,6 +203,10 @@ private:
     std::vector<Content> signs_;
     std::vector<std::pair<std::string, std::string>> aliases_;
 };
+
+/// The syntax errors the grammar of `path`'s language finds in `text`; nullopt for a file with no grammar. A writer compares it before and after an edit:
+/// a grammar may be lenient, or not know a macro, so only a rise says the edit broke something.
+[[nodiscard]] std::optional<std::size_t> syntaxErrorCount(std::string_view path, std::string_view text);
 
 /// The built-in providers, extensions and content signs. Built once and immutable.
 [[nodiscard]] const Languages& defaultLanguages();

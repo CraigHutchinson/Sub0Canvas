@@ -37,6 +37,11 @@ struct SectionEdited
     int first = 0, last = 0;           ///< the lines replaced, `last == first - 1` for an insertion before `first`
     int newLines = 0;
 };
+/// Why writing `after` over `before` would publish broken source, or nullopt when it would not. Python is judged by CPython's own parser (the interpreter
+/// named by `SUB0CANVAS_PYTHON`, else `python3`): a file that does not parse is refused. Every other language with a grammar, and Python without an
+/// interpreter, is refused when the grammar finds more errors than it did before.
+[[nodiscard]] std::optional<std::string> syntaxRefusal(const std::string& path, std::string_view before, std::string_view after);
+
 /// The text after `edit`: line ends, the byte order mark and indentation are kept. Refused, with the reason, when the target is missing or ambiguous, does not
 /// stand on whole lines, or the result no longer parses where `text` did.
 [[nodiscard]] std::expected<SectionEdited, std::string> editSection(std::string_view text, const SectionEdit& edit);

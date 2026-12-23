@@ -221,6 +221,7 @@ def run_cli(exe: Path, cwd: Path, args: list[str], *, request: bytes | None = No
     try:
         proc = subprocess.run(
             [str(exe), *args],
+            env={**os.environ, "SUB0CANVAS_PYTHON": sys.executable},  # the writer judges Python with the interpreter that runs this server
             cwd=str(cwd),
             stdin=subprocess.DEVNULL if request is None else None,
             input=request,

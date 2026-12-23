@@ -439,6 +439,99 @@ class TestSub0CanvasMcp(unittest.TestCase):
         self.assertFalse(welcome["result"].get("isError"), welcome)
         self.assertEqual(welcome["result"]["structuredContent"]["mode"], "welcome")
 
+    def _edit(self, root: str, file: str, target: str, content: str) -> tuple[bool, str]:
+        result = self.client.call("tools/call", {"name": "canvas_edit_section", "arguments": {
+            "workspaceRoot": root, "file": file, "target": target, "content": content}})["result"]
+        return bool(result.get("isError")), result["content"][0]["text"]
+
+    def test_the_writer_never_publishes_a_syntax_error(self) -> None:
+        source = "def f():\n    return 1\n\ndef g():\n    return 2\n"
+        broken = {
+            "a string over two lines": "def f():\n    return '\n'.join([])\n",
+            "an empty block": "def f():\n",
+            "an uneven dedent": "def f():\n        a = 1\n    b = 2\n",
+            "a print statement": "def f():\n    print 'x'\n",
+            "mixed tabs": "def f():\n\ta = 1\n        b = 2\n",
+            "argument order": "def f(a=1, b):\n    pass\n",
+            "no colon": "def f()\n    return 1\n",
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            file = Path(tmp) / "m.py"
+            for name, content in broken.items():
+                with self.subTest(name):
+                    file.write_text(source, encoding="utf-8")
+                    failed, text = self._edit(tmp, "m.py", "f", content)
+                    self.assertTrue(failed, text)
+                    self.assertIn("SyntaxError in replacement", text)
+                    self.assertEqual(file.read_text(encoding="utf-8"), source)
+            for name, before, target, content in (
+                ("m.js", "function f() {\n  return 1;\n}\n", "f", "function f() {\n  return (;\n}\n"),
+                ("m.cpp", "int f()\n{\n    return 1;\n}\n", "f", "int f()\n{\n    return 1 +;\n}\n"),
+                ("m.go", "package m\n\nfunc f() int {\n\treturn 1\n}\n", "f", "func f() int {\n\treturn (\n}\n"),
+            ):
+                with self.subTest(name):
+                    (Path(tmp) / name).write_text(before, encoding="utf-8")
+                    failed, text = self._edit(tmp, name, target, content)
+                    self.assertTrue(failed, text)
+                    self.assertEqual((Path(tmp) / name).read_text(encoding="utf-8"), before)
+            # The command's own publish refuses it too: the guarantee is the writer's, not the server's.
+            server = load_server()
+            file.write_text(source, encoding="utf-8")
+            write = {"publish": True, "path": "m.py", "base": server._content_id(source.encode()), "text": "def f(:\n"}
+            refused = subprocess.run([str(server.find_executable()), "edit", "--root", tmp, "--request", "-"],
+                                     input=json.dumps(write).encode(), capture_output=True, timeout=30)
+            self.assertIn(b"SyntaxError in replacement", refused.stderr)
+            self.assertEqual(file.read_text(encoding="utf-8"), source)
+
+    def test_the_writer_keeps_the_older_guarantees(self) -> None:
+        server = load_server()
+
+        def command(root: str, request: dict) -> subprocess.CompletedProcess:
+            return subprocess.run([str(server.find_executable()), "edit", "--root", root, "--request", "-"],
+                                  input=json.dumps(request).encode(), capture_output=True, timeout=30)
+
+        with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory() as outside:
+            root = Path(tmp)
+            # A decorated method is replaced from its first decorator; an unqualified name means a definition, never one nested in a function.
+            (root / "d.py").write_text("class A:\n    @staticmethod\n    def run():\n        return 1\n\ndef h():\n    def run():\n        pass\n    return run\n")
+            failed, text = self._edit(tmp, "d.py", "run", "@staticmethod\ndef run():\n    return 2")
+            self.assertFalse(failed, text)
+            self.assertEqual((root / "d.py").read_text().count("@staticmethod"), 1)
+            self.assertIn("return 2", (root / "d.py").read_text())
+            # Python with bare carriage returns has no certain lines.
+            (root / "cr.py").write_bytes(b"def f():\r    return 1\r")
+            failed, text = self._edit(tmp, "cr.py", "f", "def f():\n    return 2")
+            self.assertIn("LF or CRLF", text)
+            # Python is editable past the size at which other languages' sections are no longer named.
+            (root / "big.py").write_text("def f():\n    return 1\n\n" + "x = 1\n" * 60000)
+            failed, text = self._edit(tmp, "big.py", "f", "def f():\n    return 2")
+            self.assertFalse(failed, text)
+            # A link that leads out of the root is neither read nor written, and a link within it stays a link.
+            (Path(outside) / "secret.py").write_text("def f():\n    return 1\n")
+            (root / "out.py").symlink_to(Path(outside) / "secret.py")
+            refused = command(tmp, {"path": "out.py", "op": "replace", "target": "f", "content": "def f():\n    return 2"})
+            self.assertIn(b"leads outside --root", refused.stderr)
+            (root / "real.py").write_text("x = 1\n")
+            (root / "alias.py").symlink_to("real.py")
+            written = command(tmp, {"publish": True, "path": "alias.py", "base": server._content_id(b"x = 1\n"), "text": "x = 2\n"})
+            self.assertEqual(written.returncode, 0, written.stderr)
+            self.assertTrue((root / "alias.py").is_symlink())
+            self.assertEqual((root / "real.py").read_text(), "x = 2\n")
+            # Bytes that are not UTF-8 are refused, never rewritten.
+            (root / "latin.py").write_bytes(b"x = '\xe9'\n")
+            self.assertIn(b"not UTF-8", command(tmp, {"path": "latin.py", "op": "back", "content": "y = 1"}).stderr)
+            # Escaped docstring delimiters are recovered only where a docstring stands.
+            (root / "doc.py").write_text("def f():\n    return 1\n")
+            quoted = '\\"\\"\\"Says.\\"\\"\\"'
+            failed, text = self._edit(tmp, "doc.py", "f", f"def f():\n    x = 1\n    {quoted}\n    return x")
+            self.assertTrue(failed, text)
+            failed, text = self._edit(tmp, "doc.py", "f", f"def f():\n    {quoted}\n    return 2")
+            self.assertFalse(failed, text)
+            self.assertIn('    """Says."""', (root / "doc.py").read_text())
+            # A stale base is never written over.
+            stale = command(tmp, {"publish": True, "path": "real.py", "base": server._content_id(b"x = 1\n"), "text": "x = 3\n"})
+            self.assertIn(b"changed since it was read", stale.stderr)
+
     def test_a_locked_server_refuses_another_root(self) -> None:
         server = load_server()
         with tempfile.TemporaryDirectory() as own, tempfile.TemporaryDirectory() as other:

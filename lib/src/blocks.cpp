@@ -530,6 +530,12 @@ Outline Languages::read(std::string_view path, std::string_view text, OutlineDet
     return o;
 }
 
+std::optional<std::size_t> syntaxErrorCount(std::string_view path, std::string_view text)
+{
+    const auto* provider = defaultLanguages().provider(defaultLanguages().detect(path, text));
+    return provider ? provider->syntaxErrors(text) : std::nullopt;
+}
+
 const Languages& defaultLanguages()
 {
     static const Languages languages = [] {

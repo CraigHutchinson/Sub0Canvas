@@ -236,6 +236,9 @@ The wildcard suffixes in [the folding request contract](FOLDING.md#44-requests) 
 the outline syntax and collapse target and scope into one operand. The explicit scope form is useful for literal addresses and remains accepted.
 Revisit the shorthand when the same commands operate on folders and saved views across multiple repositories.
 
+**Syntax before a write (2026-12-23).** The writer asks CPython to parse a Python result: the Tree-sitter grammar accepts much that is not Python 3 (a
+string over two lines, an empty block, uneven indentation), and a port of CPython's rules would be a second parser. Other languages are held to their grammar.
+
 **Writers and claims (2026-12-23).** Section edits, symbol resolution and claims have one implementation, in C++: `sub0canvas edit` and `claim`. Claims work
 in a directory with no git repository (the owner's decision), so their log is a file, `.sub0canvas-lock/claims.ndjson` at the repository's top, in a
 repository too: a claim guards the files of one working tree, which the branch-named review log does not describe (it changes with `HEAD` and travels to

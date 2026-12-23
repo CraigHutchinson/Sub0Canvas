@@ -4,16 +4,19 @@
 #include "json_util.hpp"
 #include "scan.hpp"
 
+#include "sub0canvas/blocks.hpp"
 #include "sub0canvas/canvas_events.hpp"
 #include "sub0canvas/content_id.hpp"
 #include "sub0canvas/outline.hpp"
 
 #include <sub0platform/file.hpp>
+#include <sub0platform/process.hpp>
 
 #include <simdjson.h>
 
 #include <algorithm>
 #include <chrono>
+#include <cstdlib>
 #include <cstdint>
 #include <format>
 #include <map>
@@ -86,7 +89,11 @@ void removeLeftovers(const fs::path& file, std::string_view text)
 
 namespace {
 
-constexpr std::size_t kMaxSectionBytes = 256 * 1024;   ///< a section is named in a file no larger than a fold request takes
+constexpr std::size_t kMaxSectionBytes = 256 * 1024;       ///< a section is named in a file no larger than a fold request takes
+constexpr std::size_t kMaxPythonBytes = 8 * 1024 * 1024;   ///< Python's sections are named in any source the tools read
+
+/// The largest text of `path` a section is named in.
+std::size_t sectionLimit(const std::string& path) { return defaultLanguages().detect(path) == "python" ? kMaxPythonBytes : kMaxSectionBytes; }
 
 /// A heading may carry a signature or markup ("name(args)", "`name`"): its leading identifier.
 std::string_view leadingIdentifier(std::string_view name)
@@ -120,7 +127,9 @@ std::expected<const FoldScope*, std::string> scopeOf(const FoldStructure& struct
             if (scope.kind != "boilerplate" && matches(scope)) found.push_back(&scope);
     };
     take([&](const FoldScope& s) { return s.target == address; });
-    take([&](const FoldScope& s) { return s.name == target || s.target.ends_with("/" + address); });
+    // Python's nested definitions and module names are listed for reading; an unqualified name means a function, a class or a method.
+    const auto named = [&](const FoldScope& s) { return structure.language != "python" || s.kind != "declaration"; };
+    take([&](const FoldScope& s) { return named(s) && (s.name == target || s.target.ends_with("/" + address)); });
     take([&](const FoldScope& s) { return leadingIdentifier(s.name) == target; });
     if (found.size() == 1) return found.front();
     std::string names;
@@ -136,8 +145,14 @@ std::expected<const FoldScope*, std::string> scopeOf(const FoldStructure& struct
 
 std::expected<FoldStructure, std::string> structureFor(const std::string& path, std::string_view text)
 {
-    if (text.size() > kMaxSectionBytes) return std::unexpected("Section resolution accepts up to 256 KiB of source per file");
-    return foldStructure(path, text);
+    if (text.size() > sectionLimit(path))
+        return std::unexpected(std::format("Section resolution accepts up to {} KiB of source in {}", sectionLimit(path) / 1024, path));
+    auto structure = foldStructure(path, text);
+    if (structure.language == "python")
+        for (std::size_t i = 0; i < text.size(); ++i)
+            if (text[i] == '\r' && (i + 1 == text.size() || text[i + 1] != '\n'))
+                return std::unexpected("Python section resolution requires LF or CRLF line endings");
+    return structure;
 }
 
 /// The lines of the target, verified as whole ones in a file that reads.
@@ -163,6 +178,21 @@ std::string indented(std::string_view content, std::string_view indent)
         from = end;
     }
     return out;
+}
+
+/// Whether every line of `text` wrapped in escaped triple quotes stands where a docstring does: first in the file or after a line that opens a block.
+bool escapedDocstring(std::string_view text)
+{
+    constexpr std::string_view kEscaped = "\\\"\\\"\\\"";
+    bool opens = true;
+    for (const auto line : scan::splitViews(text)) {
+        const auto from = line.find_first_not_of(" \t");
+        if (from == std::string_view::npos) continue;
+        std::string_view bare = line.substr(from, line.find_last_not_of(" \t\r") - from + 1);
+        if (bare.starts_with(kEscaped) && !opens) return false;
+        opens = bare.ends_with(':') || (opens && bare.starts_with('#'));
+    }
+    return true;
 }
 
 std::expected<std::string, std::string> spliced(const std::string& path, const std::string& text, int from, int to, const std::string& content, bool ensureNewline)
@@ -191,6 +221,38 @@ std::expected<std::pair<int, int>, std::string> targetLines(const std::string& p
     return linesOf(*structure, path, target);
 }
 
+namespace {
+/// What CPython says of `text`: empty when it parses, the line and message when not; nullopt when there is no interpreter to ask.
+std::optional<std::string> pythonRefusal(std::string_view text)
+{
+    static constexpr std::string_view kParse =
+        "import ast,sys\n"
+        "try: ast.parse(sys.stdin.buffer.read())\n"
+        "except SyntaxError as e: print(f'(line {e.lineno}): {e.msg}'); sys.exit(3)\n"
+        "except ValueError as e: print(f': {e}'); sys.exit(3)\n";
+    const char* named = std::getenv("SUB0CANVAS_PYTHON");
+    sub0platform::ProcessSpec spec;
+    spec.argv = {named && *named ? named : "python3", "-I", "-W", "ignore", "-c", std::string(kParse)};
+    spec.stdinFrom = std::string(text);
+    const auto ran = sub0platform::runCaptured(spec, {.timeout = std::chrono::seconds{20}, .maxBytes = 64 * 1024});
+    if (!ran || !ran->status.exited() || (ran->status.code != 0 && ran->status.code != 3)) return std::nullopt;
+    if (ran->status.code == 0) return std::string{};
+    auto said = ran->output;
+    while (!said.empty() && (said.back() == '\n' || said.back() == '\r')) said.pop_back();
+    return said;
+}
+}  // namespace
+
+std::optional<std::string> syntaxRefusal(const std::string& path, std::string_view before, std::string_view after)
+{
+    const auto refused = [&](std::string_view why) { return std::format("SyntaxError in replacement for {}{}; file unchanged", path, why); };
+    if (defaultLanguages().detect(path, after) == "python")
+        if (const auto said = pythonRefusal(after)) return said->empty() ? std::nullopt : std::optional(refused(*said));
+    const auto had = syntaxErrorCount(path, before), has = syntaxErrorCount(path, after);
+    if (had && has && *has > *had) return refused(": the file would no longer parse");
+    return std::nullopt;
+}
+
 std::expected<SectionEdited, std::string> editSection(std::string_view source, const SectionEdit& edit)
 {
     const std::string text(source);
@@ -201,12 +263,13 @@ std::expected<SectionEdited, std::string> editSection(std::string_view source, c
     if (!aimed && edit.op != "front" && edit.op != "back") return std::unexpected("position must be one of: front, back, before, after");
 
     FoldStructure before;
-    if (aimed || text.size() <= kMaxSectionBytes) before = foldStructure(edit.path, text);
+    if (text.size() <= sectionLimit(edit.path)) before = foldStructure(edit.path, text);
     int from = edit.op == "back" ? count + 1 : 1, to = from - 1;
     std::string content = edit.content;
     if (aimed) {
-        if (text.size() > kMaxSectionBytes) return std::unexpected("Section resolution accepts up to 256 KiB of source per file");
-        const auto at = linesOf(before, edit.path, edit.target);
+        const auto structure = structureFor(edit.path, text);
+        if (!structure) return std::unexpected(structure.error());
+        const auto at = linesOf(*structure, edit.path, edit.target);
         if (!at) return std::unexpected(at.error());
         const auto [first, last] = *at;
         if (replace) {
@@ -227,18 +290,18 @@ std::expected<SectionEdited, std::string> editSection(std::string_view source, c
     if (!after) return std::unexpected(after.error());
     SectionEdited out{std::move(*after), from, to, static_cast<int>(scan::splitViews(content).size())};
 
-    // Only a file the outliner could read is held to reading again.
-    if (before.support == OutlineSupport::tree && !before.partial && out.text.size() <= kMaxSectionBytes && foldStructure(edit.path, out.text).partial) {
-        // A transport may escape the pair of delimiters of a Python docstring line: recovered when that alone makes the file read.
+    if (const auto refusal = syntaxRefusal(edit.path, text, out.text)) {
+        // A transport may escape the pair of delimiters of a Python docstring line: recovered when that alone makes the file parse, and only where a docstring
+        // stands (the first statement of the module or of a definition).
         constexpr std::string_view kEscaped = "\\\"\\\"\\\"";
-        if (before.language == "python" && content.contains(kEscaped)) {
+        if (before.language == "python" && content.contains(kEscaped) && escapedDocstring(out.text)) {
             auto recovered = spliced(edit.path, text, from, to, replaced(content, kEscaped, "\"\"\""), edit.ensureNewline);
-            if (recovered && !foldStructure(edit.path, *recovered).partial) {
+            if (recovered && !syntaxRefusal(edit.path, text, *recovered)) {
                 out.text = std::move(*recovered);
                 return out;
             }
         }
-        return std::unexpected(std::format("SyntaxError in replacement for {}: the file would no longer parse; file unchanged", edit.path));
+        return std::unexpected(*refusal);
     }
     return out;
 }
