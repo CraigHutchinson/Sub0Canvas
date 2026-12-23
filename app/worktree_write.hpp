@@ -15,6 +15,9 @@
 
 namespace sub0canvas::app {
 
+/// Whether a writer may write `file`: it resolves (links followed) to a place under `top` that is neither git's own folder nor the claim book's.
+[[nodiscard]] bool writableUnder(const std::filesystem::path& top, const std::filesystem::path& file);
+
 enum class Wrote { yes, moved, failed };
 
 /// Replaces the text whose content id is `base` at once, keeping who may read, write and run the file. It goes through a temporary file beside it, under a name
@@ -31,7 +34,8 @@ struct FileWrite
 };
 /// Why `write` cannot be made now (its file no longer holds `base`, or exists where it is to be created), or nullopt.
 [[nodiscard]] std::optional<std::string> staleness(const FileWrite& write);
-/// Makes every write or says why not. With several, what is to be written is put in `journal` first: a process that ends part way leaves it, and the next
+/// Makes every write or says why not; when one fails, those made before it are put back. With several, what is to be written is put in `journal` first (in the
+/// claim book's folder: its paths are told from the folder above that one, and every file is under it): a process that ends part way leaves it, and the next
 /// `recoverWrites` finishes the writes of files nothing else has touched. Callers hold the directory's claim book across this.
 [[nodiscard]] std::expected<void, std::string> publishFiles(const std::vector<FileWrite>& writes, const std::filesystem::path& journal);
 /// Finishes what `journal` records and removes it; nothing to do without one.

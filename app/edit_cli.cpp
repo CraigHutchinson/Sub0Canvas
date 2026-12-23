@@ -147,6 +147,7 @@ std::string published(const std::filesystem::path& root, simdjson::dom::element 
     for (const auto entry : arrayOf(request, "writes")) {
         const std::string path = relativePath(stringOf(entry, "path")), base = stringOf(entry, "base"), text = stringOf(entry, "text");
         const FileWrite write{fileIn(root, path), base, text};
+        if (!writableUnder(root, write.file)) fail(path + " is in git's folder or the claim book's: not written", kOperationalError);
         if (std::ranges::any_of(writes, [&](const FileWrite& held) { return held.file == write.file; })) fail(path + " is written twice", kOperationalError);
         if (const auto why = staleness(write)) fail(*why, kOperationalError);
         const std::string before = base.empty() ? std::string{} : textOf(write.file, path);
@@ -154,16 +155,23 @@ std::string published(const std::filesystem::path& root, simdjson::dom::element 
         if (const auto refusal = syntaxRefusal(path, before, text)) fail(*refusal, kOperationalError);
         writes.push_back(write);
     }
+    // Everything that is to be recorded is read before anything is written: a malformed entry refuses the whole request.
+    using Named = std::pair<std::string, std::string>;
+    std::vector<Named> taking, releasing;
+    for (const auto entry : arrayOf(request, "claim")) taking.emplace_back(stringOf(entry, "path"), stringOf(entry, "target"));
+    for (const auto entry : arrayOf(request, "release")) releasing.emplace_back(stringOf(entry, "path"), stringOf(entry, "target"));
+    std::vector<LastPut> puts;
+    for (const auto put : arrayOf(request, "puts"))
+        puts.push_back({actor, stringOf(put, "path"), stringOf(put, "target"), stringOf(put, "sha"), static_cast<int>(intOf(put, "line")),
+                        static_cast<int>(intOf(put, "lines"))});
     if (const auto published = publishFiles(writes, book->journal()); !published) fail(published.error(), kOperationalError);
     // The files are committed from here on: what cannot be recorded about it is said, never turned into a failure of the write.
     std::string warning;
-    for (const auto entry : arrayOf(request, "claim"))
-        if (const auto taken = book->take(stringOf(entry, "path"), stringOf(entry, "target"), actor, now); !taken) warning = taken.error();
-    for (const auto entry : arrayOf(request, "release"))
-        if (const auto released = book->release(stringOf(entry, "path"), stringOf(entry, "target"), actor, now); !released) warning = released.error();
-    for (const auto put : arrayOf(request, "puts"))
-        book->note({actor, stringOf(put, "path"), stringOf(put, "target"), stringOf(put, "sha"), static_cast<int>(intOf(put, "line")),
-                    static_cast<int>(intOf(put, "lines"))});
+    for (const auto& [path, target] : taking)
+        if (const auto taken = book->take(path, target, actor, now); !taken) warning = taken.error();
+    for (const auto& [path, target] : releasing)
+        if (const auto released = book->release(path, target, actor, now); !released) warning = released.error();
+    for (const LastPut& put : puts) book->note(put);
     if (!book->error().empty()) warning = book->error();
     json::Writer out;
     out.beginObject().kv("written", static_cast<std::int64_t>(writes.size())).kv("warning", warning).endObject();

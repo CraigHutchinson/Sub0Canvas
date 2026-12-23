@@ -15,6 +15,8 @@
 #include <simdjson.h>
 
 #include <algorithm>
+#include <cctype>
+#include <charconv>
 #include <chrono>
 #include <cstdlib>
 #include <cstdint>
@@ -39,35 +41,61 @@ bool holds(const fs::path& file, std::string_view textId)
     return text && contentId(*text) == textId;
 }
 
+/// A new file beside `file`, under a name nothing holds, with `text` on the device; nullopt when none could be made. A name already there is never written to: it
+/// may be a second name of a file (a creation that ended between its link and its removal).
+std::optional<fs::path> writeTemporary(const fs::path& file, std::string_view text)
+{
+    std::error_code error;
+    fs::path temporary;
+    for (int n = 0;; ++n) {
+        temporary = file;
+        temporary += std::format("{}{}.tmp", kTemporary, n);
+        if (!fs::exists(fs::symlink_status(temporary, error))) break;
+        if (n == 100) return std::nullopt;
+    }
+    bool onDevice = false;
+    if (sub0platform::writeFile(temporary, text)) {
+        auto flush = sub0platform::AppendFile::open(temporary);
+        onDevice = flush && flush->sync();
+    }   // closed here: Windows renames no file that is still open
+    if (onDevice) return temporary;
+    fs::remove(temporary, error);
+    return std::nullopt;
+}
+
 }  // namespace
+
+bool writableUnder(const fs::path& top, const fs::path& file)
+{
+    std::error_code error;
+    const fs::path at = fs::weakly_canonical(top, error);
+    if (error) return false;
+    const fs::path to = fs::weakly_canonical(file, error);
+    if (error) return false;
+    const fs::path within = to.lexically_relative(at);
+    if (within.empty() || within == "." || *within.begin() == "..") return false;
+    return std::ranges::none_of(within, [](const fs::path& part) {
+        std::string name = part.generic_string();
+        for (char& c : name) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        return name == ".git" || name == kBookFolder;
+    });
+}
 
 Wrote replaceFile(const fs::path& file, std::string_view base, std::string_view text)
 {
     std::error_code error;
     const auto status = fs::status(file, error);
     if (error) return Wrote::moved;
-    fs::path temporary;
-    for (int n = 0;; ++n) {
-        temporary = file;
-        temporary += std::format("{}{}.tmp", kTemporary, n);
-        if (!fs::exists(fs::symlink_status(temporary, error))) break;
-        if (n == 100) return Wrote::failed;
-    }
+    const auto temporary = writeTemporary(file, text);
+    if (!temporary) return Wrote::failed;
     Wrote wrote = Wrote::failed;
-    bool onDevice = false;
-    if (sub0platform::writeFile(temporary, text)) {
-        auto flush = sub0platform::AppendFile::open(temporary);
-        onDevice = flush && flush->sync();
-    }   // closed here: Windows renames no file that is still open
-    if (onDevice) {
-        fs::permissions(temporary, status.permissions(), error);
-        if (!holds(file, base)) wrote = Wrote::moved;
-        else {
-            fs::rename(temporary, file, error);
-            if (!error) return Wrote::yes;
-        }
+    fs::permissions(*temporary, status.permissions(), error);
+    if (!holds(file, base)) wrote = Wrote::moved;
+    else {
+        fs::rename(*temporary, file, error);
+        if (!error) return Wrote::yes;
     }
-    fs::remove(temporary, error);
+    fs::remove(*temporary, error);
     return wrote;
 }
 
@@ -94,12 +122,11 @@ bool createFile(const fs::path& file, std::string_view text)
 {
     std::error_code error;
     fs::create_directories(file.parent_path(), error);
-    fs::path temporary = file;
-    temporary += std::format("{}new.tmp", kTemporary);
-    if (!sub0platform::writeFile(temporary, text)) return false;
-    fs::create_hard_link(temporary, file, error);
+    const auto temporary = writeTemporary(file, text);
+    if (!temporary) return false;
+    fs::create_hard_link(*temporary, file, error);
     const bool made = !error;
-    fs::remove(temporary, error);
+    fs::remove(*temporary, error);
     return made;
 }
 
@@ -121,22 +148,46 @@ std::expected<void, std::string> publishFiles(const std::vector<FileWrite>& writ
 {
     for (const FileWrite& write : writes)
         if (const auto why = staleness(write)) return std::unexpected(*why);
+    const fs::path top = journal.parent_path().parent_path();
     if (writes.size() > 1) {
         json::Writer out;
         out.beginObject().key("writes").beginArray();
-        for (const FileWrite& write : writes)
-            out.beginObject().kv("file", write.file.generic_string()).kv("base", write.base).kv("text", write.text).endObject();
+        for (const FileWrite& write : writes) {
+            std::error_code error;
+            const fs::path within = fs::weakly_canonical(write.file, error).lexically_relative(fs::weakly_canonical(top, error));
+            if (error || !writableUnder(top, write.file)) return std::unexpected("not a path this publication may write: " + write.file.filename().string());
+            const auto name = within.generic_u8string();
+            out.beginObject().kv("file", std::string(name.begin(), name.end())).kv("base", write.base).kv("text", write.text).endObject();
+        }
         out.endArray().endObject();
         if (!sub0platform::writeFileAtomic(journal, out.view(), true)) return std::unexpected("cannot write the publication journal");
     }
     std::error_code error;
     std::expected<void, std::string> done;
-    for (const FileWrite& write : writes) {
-        const bool made = write.base.empty() ? createFile(write.file, write.text) : replaceFile(write.file, write.base, write.text) == Wrote::yes;
-        if (!made) {
-            done = std::unexpected("cannot write " + write.file.filename().string() + "; the files before it are written");
-            break;
+    std::vector<std::string> replacedText;   // what each file written so far held, to put back
+    for (std::size_t i = 0; i < writes.size(); ++i) {
+        const FileWrite& write = writes[i];
+        const std::string name = write.file.filename().string();
+        std::string held;
+        Wrote wrote = Wrote::failed;
+        if (write.base.empty()) wrote = createFile(write.file, write.text) ? Wrote::yes : Wrote::failed;
+        else if (auto text = sub0platform::readFile(write.file)) {
+            held = std::move(*text);
+            wrote = replaceFile(write.file, write.base, write.text);
         }
+        if (wrote == Wrote::yes) {
+            replacedText.push_back(std::move(held));
+            continue;
+        }
+        bool back = true;
+        for (std::size_t j = i; j-- > 0;) {
+            const FileWrite& made = writes[j];
+            if (!made.base.empty()) back = replaceFile(made.file, contentId(made.text), replacedText[j]) == Wrote::yes && back;
+            else back = holds(made.file, contentId(made.text)) && fs::remove(made.file, error) && back;
+        }
+        const std::string why = wrote == Wrote::moved ? name + " changed since it was read; retry" : "cannot write " + name;
+        done = std::unexpected(back ? why : "cannot write " + name + "; some of the files before it are written");
+        break;
     }
     if (writes.size() > 1) fs::remove(journal, error);
     return done;
@@ -146,6 +197,7 @@ void recoverWrites(const fs::path& journal)
 {
     const auto text = sub0platform::readFile(journal);
     if (!text) return;
+    const fs::path top = journal.parent_path().parent_path();
     std::vector<FileWrite> writes;
     try {
         json::withObject(*text, [&](simdjson::ondemand::object& object) {
@@ -153,14 +205,19 @@ void recoverWrites(const fs::path& journal)
                 if (json::keyOf(field) != "writes") continue;
                 for (auto entry : field.value().get_array()) {
                     FileWrite write;
+                    std::string name;
                     for (auto member : entry.get_object()) {
                         const std::string_view key = json::keyOf(member);
                         auto value = member.value();
-                        if (key == "file") write.file = json::toString(value);
+                        if (key == "file") name = json::toString(value);
                         else if (key == "base") write.base = json::toString(value);
                         else if (key == "text") write.text = json::toString(value);
                     }
-                    writes.push_back(std::move(write));
+                    // The journal is a file in the directory, which anyone who can put files there can write: it names only files under the top.
+                    const fs::path relative(std::u8string(name.begin(), name.end()));
+                    if (name.empty()) continue;
+                    write.file = top / relative;   // a whole path stands as it is, and is held to the same
+                    if (writableUnder(top, write.file)) writes.push_back(std::move(write));
                 }
             }
         });
@@ -189,6 +246,7 @@ std::expected<std::vector<std::string>, std::string> materialise(const DocumentS
         if (path.empty() || relative.is_absolute() || std::ranges::contains(relative, fs::path(".."))) return std::unexpected("not a path inside the folder: " + path);
         if (i >= texts.size() || texts[i].presence != Presence::present) return std::unexpected("cannot read " + path);
         const fs::path file = into / relative;
+        if (!writableUnder(into, file)) return std::unexpected("not a path inside the folder: " + path);
         std::error_code error;
         if (fs::exists(fs::symlink_status(file, error))) {
             if (holds(file, contentId(texts[i].text))) continue;
@@ -442,7 +500,10 @@ std::string actorName(std::string_view writer)
     std::string out;
     for (std::size_t i = 0; i < writer.size(); ++i) {
         if (writer[i] != '%' || i + 2 >= writer.size()) { out += writer[i]; continue; }
-        out += static_cast<char>(std::stoi(std::string(writer.substr(i + 1, 2)), nullptr, 16));
+        unsigned char code = 0;
+        const char* at = writer.data() + i + 1;
+        if (const auto read = std::from_chars(at, at + 2, code, 16); read.ec != std::errc{} || read.ptr != at + 2) { out += writer[i]; continue; }
+        out += static_cast<char>(code);
         i += 2;
     }
     return out;
@@ -519,6 +580,7 @@ ClaimBook::~ClaimBook()
             if (live.contains(events[i].subject) || kept.contains(i)) next->append(events[i]);
         if (!next->error().empty()) return;
     }
+    if (auto flush = sub0platform::AppendFile::open(fresh); !flush || !flush->sync()) return;   // on the device before it takes the name
     open_->log.reset();
     fs::rename(fresh, file, error);
 }
@@ -538,6 +600,9 @@ std::expected<ClaimBook, std::string> ClaimBook::open(const fs::path& root, bool
     if (!write && !fs::exists(file, error)) return ClaimBook(std::move(open));
     fs::create_directories(open->folder, error);
     if (error) return std::unexpected("cannot create " + open->folder.string());
+    // A link here would take the log, the lock or the journal out of the directory.
+    for (const fs::path& own : {open->folder, file, open->folder / "claims.lock", open->folder / "publish.json"})
+        if (fs::is_symlink(fs::symlink_status(own, error))) return std::unexpected(own.string() + " is a link: remove it");
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{15};
     for (;;) {
         auto taken = sub0platform::FileLock::tryExclusive(open->folder / "claims.lock");
@@ -547,6 +612,8 @@ std::expected<ClaimBook, std::string> ClaimBook::open(const fs::path& root, bool
         std::this_thread::sleep_for(std::chrono::milliseconds{10});
     }
     recoverWrites(open->folder / "publish.json");
+    // A log that never got a whole first line holds nothing, and would refuse every writer until someone removed it.
+    if (const auto held = sub0platform::readFile(file); held && !held->empty() && !held->contains('\n')) fs::remove(file, error);
     auto log = FileLog::open(file, {"claims", {}, {}});
     if (!log) return std::unexpected(log.error());
     open->log.emplace(std::move(*log));
@@ -593,6 +660,7 @@ std::expected<void, std::string> ClaimBook::release(const std::string& path, con
 std::optional<SectionClaim> ClaimBook::crossed(const std::string& path, std::string_view before, std::string_view after, const std::string& actor,
                                                Instant now) const
 {
+    if (before == after) return std::nullopt;
     const auto was = scan::splitViews(before), is = scan::splitViews(after);
     std::size_t head = 0, tail = 0;
     while (head < was.size() && head < is.size() && was[head] == is[head]) ++head;
@@ -600,10 +668,12 @@ std::optional<SectionClaim> ClaimBook::crossed(const std::string& path, std::str
     const int from = static_cast<int>(head) + 1, to = static_cast<int>(was.size() - tail);   // `to < from`: lines put in before `from`
     for (const SectionClaim& claim : claims(now)) {
         if (claim.path != path || claim.actor == actor) continue;
-        // The claimed section as far as it can be seen: a claim stands even where an edit of it would be refused as uncertain.
+        // The claimed section as far as it can be seen: a claim stands even where an edit of it would be refused as uncertain. Where no section of the file can
+        // be told (too large, or a text that does not read whole and does not show the target), the claim holds the file.
         const auto structure = structureFor(path, before);
-        if (!structure) continue;
+        if (!structure) return claim;
         const auto scope = scopeOf(*structure, path, claim.target);
+        if (!scope && structure->partial) return claim;
         if (!scope) continue;
         const int first = (*scope)->first, last = (*scope)->last;
         if (to >= from ? from <= last && to >= first : from > first && from <= last) return claim;
