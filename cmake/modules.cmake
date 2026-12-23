@@ -52,7 +52,7 @@ sub0canvas_module(folding
   EXTERNAL simdjson::simdjson
   TESTS test_folding
   TEST_DEPENDS identity
-  BENCH "foldRegions" "marker read" "region view" "fold view")
+  BENCH "foldRegions" "marker read" "fold view")
 
 sub0canvas_module(view_definition
   SOURCES view_definition.cpp
