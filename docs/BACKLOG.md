@@ -20,7 +20,6 @@ Every finding a review left open, in one place; a fixed one leaves this list. Fi
 |---|---|---|
 | Sub0Squad has two copies of `leaf()` | review of 2026-12-04 | during adoption (item 2), use the provider's local names and the shared outline kind predicates |
 | One item identity has two names (`id`, `key`) across projections; five writers repeat the item's members | [layer item plan](clean/layer-item/plan.md) P1, P2 | **owner decision** on the name, then consolidate |
-| The no-lost-commit check cannot be written as worded for whole-text revisions (`replaceText`, `revertTo`, SEARCH edits): the log says they touched every line, so a stale overwrite passes | [no-lost-commit check](#smaller-each-its-own-change) | **owner decision**: require the shown revision on every whole-text write (refuses the overwrite at its source), or report a whole-text revision that removes another author's lines |
 
 Decisions the owner holds; the folding work packages are in [sessions/folding/](sessions/folding/README.md).
 
@@ -240,12 +239,10 @@ quick ones; a forge login is the owner's to approve.
   ([summary levels](sessions/folding/09-summary-levels.md)). The R-FOLD rows still naming tests that do not exist get them ([work packages](sessions/folding/README.md)).
 * **A budget in the model's tokens** (owner, 2026-12-22): over `FoldTextOptions::cost`, establish which vendors publish a usable tokenizer, its licence and cost, and
   whether an estimate with a measured margin is enough. The library stays free of any one tokenizer.
-* **A no-lost-commit check** over a canvas's transaction log (every committed line is at the tip or was replaced by a later commit that touched it), beside
-  `applyWithinClaims`; see the owner decision above on whole-text writes.
 * **Structural edit bounds in the project view:** F8 excludes folder, file and run rows from edit ranges ([FOLDING.md](FOLDING.md) 15, R-FOLD-29 and 30).
 * **libgit2 for the working tree and review streams** ([measurements](GIT_SOURCE.md#both-backends-stay-2026-12-08)), with a fallback and status parity tests.
 * **`src/view.js`** is over 2,000 lines; split it by pane ([block map](clean/BLOCK_MAP.md) D12).
-* **Not checked:** the README's prerequisites on clean Linux and Windows machines. No CMake code checks the GCC 14 floor
-  ([issue #143](https://github.com/CraigHutchinson/Sub0Canvas/issues/143) holds the documentation passes, MCP and VS Code findings).
+* **Not checked:** the README's prerequisites on clean Linux and Windows machines (needs those machines;
+  [issue #143](https://github.com/CraigHutchinson/Sub0Canvas/issues/143) holds the documentation passes, MCP and VS Code findings).
 * **Needs another repository:** Sub0Perf taking the rows its gate must measure (18), `FileLog`'s batch append in Sub0Fabric's contract, and a Sub0Platform
   release holding the process runner ([DECISIONS.md](DECISIONS.md) section 9).

@@ -120,7 +120,7 @@ ModelCheck check(int cases, unsigned seed)
             const int kind = pick(0, 9);
             if (kind == 0 && current > 1) {   // R-CAN-5: restore an earlier revision as a new one
                 const int to = pick(1, current - 1);
-                const TxResult r = canvas.revertTo(path, to, "model");
+                const TxResult r = canvas.revertTo(path, to, "model", canvas.revision(path));
                 history.push_back(history[static_cast<std::size_t>(to) - 1]);
                 if (!r.ok || r.revision != current + 1) { fail(c, s, "revert was refused"); bad = true; }
             } else if (kind == 1 && current > 1) {
@@ -253,17 +253,19 @@ int main()
     {   // rewind returns to a mark: later revisions, log entries and files are gone, marks nest, and the canvas goes on as before
         Canvas canvas;
         canvas.addFile("a.cpp", "a\nb\n");
-        CHECK(canvas.replaceText("a.cpp", "c\n", "one").ok);
+        CHECK(canvas.replaceText("a.cpp", "c\n", "one", canvas.revision("a.cpp")).ok);
         const std::string logBefore = canvas.logJson();
         const Canvas::Mark outer = canvas.mark();
-        CHECK(canvas.replaceText("new.cpp", "n\n", "two").ok);
+        CHECK(canvas.replaceText("new.cpp", "n\n", "two", canvas.revision("new.cpp")).ok);
         const Canvas::Mark inner = canvas.mark();
-        CHECK(canvas.replaceText("new.cpp", "m\n", "two").ok);
+        CHECK(canvas.replaceText("new.cpp", "m\n", "two", canvas.revision("new.cpp")).ok);
         const std::string kept = canvas.textId("new.cpp", 2);
-        CHECK(canvas.replaceText("a.cpp", "d\n", "two").ok);
+        CHECK(!canvas.replaceText("a.cpp", "stale\n", "two", canvas.revision("a.cpp") - 1).ok);   // a whole text names the revision it was shown
+        CHECK(!canvas.replaceText("a.cpp", "stale\n", "two", 0).ok && !canvas.revertTo("a.cpp", 1, "two", 0).ok);
+        CHECK(canvas.replaceText("a.cpp", "d\n", "two", canvas.revision("a.cpp")).ok);
         canvas.rewind(inner);
         CHECK(canvas.text("new.cpp") == "n\n" && canvas.revision("new.cpp") == 1 && canvas.text("a.cpp") == "c\n");
-        CHECK(canvas.replaceText("new.cpp", "o\n", "two").ok);
+        CHECK(canvas.replaceText("new.cpp", "o\n", "two", canvas.revision("new.cpp")).ok);
         CHECK(canvas.textId("new.cpp", 2) != kept);   // the id of a dropped revision is not kept for the next one
         canvas.rewind(outer);
         CHECK(!canvas.has("new.cpp"));
@@ -275,8 +277,8 @@ int main()
         for (const int line : {0, 2}) {
             Canvas canvas;
             canvas.addFile("a.cpp", "a\nb\n");
-            CHECK(canvas.replaceText("a.cpp", "c\nd\n", "other").ok);
-            CHECK(canvas.revertTo("a.cpp", 1, "owner").ok);
+            CHECK(canvas.replaceText("a.cpp", "c\nd\n", "other", canvas.revision("a.cpp")).ok);
+            CHECK(canvas.revertTo("a.cpp", 1, "owner", canvas.revision("a.cpp")).ok);
             const auto stale = canvas.apply({"a.cpp", 2, "writer", {
                 {CanvasOp::Kind::insertAfter, line, line, {}, "inserted\n"}}});
             CHECK(!stale.ok && stale.error.contains("revision 3") && canvas.text("a.cpp") == "a\nb\n");
@@ -352,7 +354,7 @@ int main()
         Canvas canvas;
         canvas.addFile("src/a.py", "def a():\n    return 1\n");
         const CanvasSource tip(canvas), pinned(canvas, CanvasSource::pinsAtTip(canvas), "p1");
-        CHECK(canvas.replaceText("src/a.py", "def a():\n    return 2\n", "w").ok);
+        CHECK(canvas.replaceText("src/a.py", "def a():\n    return 2\n", "w", canvas.revision("src/a.py")).ok);
         canvas.addFile("src/b.py", "x = 1\n");
         const FoldSpec open{FoldLevel::full, {{"src/a.py", "", FoldRequestKind::detail, FoldLevel::full}}};
         const auto now = renderFoldView(foldProject(tip, "worktree", "", open).view);

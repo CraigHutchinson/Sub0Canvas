@@ -752,7 +752,7 @@ private:
             if (canvas_.has(path) && canvas_.revision(path) != rev) {
                 undone += (undone.empty() ? "" : ", ") + path + " r" + std::to_string(canvas_.revision(path));
                 lib("Canvas::revertTo");
-                (void)canvas_.revertTo(path, rev, "harness");
+                (void)canvas_.revertTo(path, rev, "harness", canvas_.revision(path));
             }
         persist();
         return undone;

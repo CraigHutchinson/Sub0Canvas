@@ -552,7 +552,7 @@ Replay replayAttempt(const Attempt& at, const std::vector<const MockAnchor*>& sp
             if (it == revs.end()) continue;
             rp.doc.put(path, it->second);
             if (round == 1) rp.canvas->addFile(path, it->second);
-            else CHECK(rp.canvas->replaceText(path, it->second, "t").ok);
+            else CHECK(rp.canvas->replaceText(path, it->second, "t", rp.canvas->revision(path)).ok);
             changed.emplace_back(path, rp.canvas->revision(path));
         }
         if (changed.empty()) continue;

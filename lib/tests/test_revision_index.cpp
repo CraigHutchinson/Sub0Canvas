@@ -491,7 +491,7 @@ int main(int argc, char** argv)
         };
         Canvas canvas;
         canvas.addFile("notes.section", "group outer\nsection inner\noriginal\nend\n");
-        CHECK(canvas.replaceText("notes.section", "group outer\nsection inner\nupdated\nend\n", "test").ok);
+        CHECK(canvas.replaceText("notes.section", "group outer\nsection inner\nupdated\nend\n", "test", canvas.revision("notes.section")).ok);
         fixture::SteppedCanvasSource source(canvas, {{{"notes.section", 1}}, {{"notes.section", 2}}});
         auto registry = std::make_shared<Languages>(defaultLanguages());
         registry->detects("sections", {".section"});
@@ -548,7 +548,7 @@ int main(int argc, char** argv)
         const fs::path attempt = fixtures / "mock" / "g4-rename-resign-move" / "canvas";
         Canvas canvas;
         canvas.addFile("src/calc.cpp", fixture::slurp(attempt / sub0canvas::revisionFileName("src/calc.cpp", 1)));
-        for (int r = 2; r <= 5; ++r) CHECK(canvas.replaceText("src/calc.cpp", fixture::slurp(attempt / sub0canvas::revisionFileName("src/calc.cpp", r)), "attempt").ok);
+        for (int r = 2; r <= 5; ++r) CHECK(canvas.replaceText("src/calc.cpp", fixture::slurp(attempt / sub0canvas::revisionFileName("src/calc.cpp", r)), "attempt", canvas.revision("src/calc.cpp")).ok);
         canvas.addFile("src/geometry.cpp", fixture::slurp(attempt / sub0canvas::revisionFileName("src/geometry.cpp", 1)));
         fixture::SteppedCanvasSource source(canvas, {{{"src/calc.cpp", 1}}, {{"src/calc.cpp", 2}}, {{"src/calc.cpp", 3}}, {{"src/calc.cpp", 4}, {"src/geometry.cpp", 1}}, {{"src/calc.cpp", 5}}});
         RevisionIndex index(source);

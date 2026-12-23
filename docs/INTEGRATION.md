@@ -62,6 +62,8 @@ those milestone tags have not been created. The entries below are changes since 
 
 ### Breaking, not yet taken
 
+- **A whole-text write names the revision it was shown.** `Canvas::replaceText` and `revertTo` take `baseRevision` with no default: the current revision, or 0
+  for a file not yet on the canvas. Anything else is refused. A harness that writes what it just read passes `canvas.revision(path)`.
 - **The three string views are gone:** `foldedViewFor`, `sectionViewFor` and `regionView`. A caller with a text in hand takes `foldText(path, text, spec)` and
   `renderFoldView`; `openNamed` opens the definitions it owns and `openAtLines` the functions a failure names. "Whole when it fits, else folded around the
   failure" is the caller's two calls (`foldViewCost` says whether it fits); the line under a folded view that says how to ask for lines is the caller's too.

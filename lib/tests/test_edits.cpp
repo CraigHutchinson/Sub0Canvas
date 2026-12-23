@@ -215,7 +215,7 @@ int main()
             auto overlap = cv.apply({"a.cpp", 4, "w3", {{CanvasOp::Kind::replaceLines, 2, 4, "", "a"}, {CanvasOp::Kind::replaceLines, 4, 5, "", "b"}}});
             CHECK(!overlap.ok && overlap.error.contains("overlap"));
             CHECK(cv.textAt("a.cpp", 1) == "l1\nl2\nl3\nl4\nl5\nl6\n");
-            auto rv = cv.revertTo("a.cpp", 1, "owner");
+            auto rv = cv.revertTo("a.cpp", 1, "owner", cv.revision("a.cpp"));
             CHECK(rv.ok && rv.revision == 5 && cv.text("a.cpp") == cv.textAt("a.cpp", 1));
             CHECK(!cv.apply({"a.cpp", 4, "w4", {{CanvasOp::Kind::replaceLines, 1, 1, "", "q"}}}).ok);   // a revert touched everything: older edits conflict
             // A stale edit in an untouched gap sees only the preceding operation's shift.

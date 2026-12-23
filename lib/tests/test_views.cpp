@@ -40,8 +40,8 @@ int main()
         cv.addFile("f", "a\nb\n");
         CHECK(cv.apply({"f", 1, "t", {{CanvasOp::Kind::insertAfter, 1, 0, "", "first"}, {CanvasOp::Kind::insertAfter, 1, 0, "", "second"}}}).ok);
         CHECK_EQ(cv.text("f"), std::string("a\nfirst\nsecond\nb\n"));
-        CHECK(cv.replaceText("f", "z\n", "t").ok && cv.revision("f") == 3 && cv.textAt("f", 2) == "a\nfirst\nsecond\nb\n");
-        CHECK(cv.replaceText("new.txt", "n\n", "t").ok && cv.revision("new.txt") == 1);   // a file not yet on the canvas is added
+        CHECK(cv.replaceText("f", "z\n", "t", cv.revision("f")).ok && cv.revision("f") == 3 && cv.textAt("f", 2) == "a\nfirst\nsecond\nb\n");
+        CHECK(cv.replaceText("new.txt", "n\n", "t", cv.revision("new.txt")).ok && cv.revision("new.txt") == 1);   // a file not yet on the canvas is added
         CHECK((cv.paths() == std::vector<std::string>{"f", "new.txt"}));
     }
     {   // R-SKEL-1: `@@ signature` lines become stubbed functions that raise "not implemented: <name>", per language, and each is addressable by name.

@@ -360,7 +360,7 @@ TxResult Canvas::replaceText(const std::string& path, std::string text, const st
     if (path.ends_with('/')) { r.error = "cannot write folder bound '" + path + "' as a file"; return r; }
     auto it = files_.find(path);
     const int current = it == files_.end() ? 0 : static_cast<int>(it->second.revisions.size());
-    if (baseRevision != 0 && baseRevision != current) {
+    if (baseRevision != current) {
         r.revision = current;
         r.error = "whole-file replacement requires the current revision of '" + path + "': shown revision " +
                   std::to_string(baseRevision) + ", current revision " + std::to_string(current);
@@ -401,12 +401,18 @@ std::string Canvas::logJson() const
     return w.take();
 }
 
-TxResult Canvas::revertTo(const std::string& path, int revision, const std::string& by)
+TxResult Canvas::revertTo(const std::string& path, int revision, const std::string& by, int baseRevision)
 {
     TxResult r;
     auto it = files_.find(path);
     if (it == files_.end() || revision < 1 || revision > static_cast<int>(it->second.revisions.size())) { r.error = "no such revision"; return r; }
     const int current = static_cast<int>(it->second.revisions.size());
+    if (baseRevision != current) {
+        r.revision = current;
+        r.error = "a revert requires the current revision of '" + path + "': shown revision " + std::to_string(baseRevision) + ", current revision " +
+                  std::to_string(current);
+        return r;
+    }
     const std::string old = it->second.revisions[static_cast<std::size_t>(revision) - 1];
     const int oldCount = lineCount(it->second.revisions.back()), newCount = lineCount(old);
     it->second.revisions.push_back(old);
@@ -571,7 +577,8 @@ std::string applyInPlace(Canvas& canvas, const CanvasReply& reply, const ApplyOp
         if (canvas.has(tx.path)) shown.try_emplace(tx.path, o.baseRevision > 0 ? o.baseRevision : canvas.revision(tx.path));
     for (const auto& [path, text] : reply.wholeFiles) {
         if (!o.allowed.count(path)) { const std::string why = "'" + path + "' is not one of the files you may write"; if (fail(why)) return why; continue; }
-        const int base = canvas.has(path) ? o.baseRevision : 0;
+        // A reply that says no revision was shown the files as they are.
+        const int base = !canvas.has(path) ? 0 : o.baseRevision > 0 ? o.baseRevision : canvas.revision(path);
         if (const auto written = canvas.replaceText(path, text, o.by, base); !written.ok && fail(written.error))
             return written.error;
     }
@@ -596,7 +603,7 @@ std::string applyInPlace(Canvas& canvas, const CanvasReply& reply, const ApplyOp
         auto edited = detail::applyEditsFrom(edits, [&](const std::string& path) { return canvas.has(path) ? &canvas.text(path) : nullptr; }, o.allowed);
         if (!edited) return edited.error();
         for (auto& [path, text] : *edited)
-            if (canvas.text(path) != text) (void)canvas.replaceText(path, std::move(text), o.by);
+            if (canvas.text(path) != text) (void)canvas.replaceText(path, std::move(text), o.by, canvas.revision(path));
         return std::string{};
     };
     if (!reply.searchEdits.empty()) {

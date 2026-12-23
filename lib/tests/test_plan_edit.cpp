@@ -82,7 +82,7 @@ int main()
     CHECK_EQ(after(canvas, text, {lines(3, 3, "3")}), std::string("zero\nONE\ntwo\n3\n"));
     CHECK_EQ(after(canvas, text, {lines(1, 1, "nil")}), std::string("refused: conflict"));
     // a whole-text replacement leaves nothing to carry an edit over
-    CHECK(canvas.replaceText("f", "other\n", "agent/a").ok);
+    CHECK(canvas.replaceText("f", "other\n", "agent/a", canvas.revision("f")).ok);
     CHECK_EQ(after(canvas, text, {lines(3, 3, "3")}), std::string("refused: conflict"));
     return finish();
 }

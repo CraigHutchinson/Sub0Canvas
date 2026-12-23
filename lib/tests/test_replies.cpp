@@ -175,7 +175,7 @@ int main(int argc, char** argv)
     {   // E5: a whole-file reply is pinned and line terminators are payload bytes.
         Canvas canvas;
         canvas.addFile("a.cpp", "original\n");
-        CHECK(canvas.replaceText("a.cpp", "latest\n", "other").ok);
+        CHECK(canvas.replaceText("a.cpp", "latest\n", "other", canvas.revision("a.cpp")).ok);
         const auto stale = parseCanvasReply("=== FILE: a.cpp ===\nold text\n=== END FILE ===\n");
         const auto refused = applyReply(canvas, stale, {{"a.cpp"}, "writer", false, 1});
         CHECK(!refused && refused.error().contains("revision 2"));

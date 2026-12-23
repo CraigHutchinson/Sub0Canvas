@@ -418,7 +418,7 @@ Deep makeHistory(int depth, int width)
     h.canvas.addFile(h.path, r.canvas.text(h.path));
     const std::string text = h.canvas.text(h.path);
     while (h.canvas.revision(h.path) < depth)
-        (void)h.canvas.replaceText(h.path, text, "bench");
+        (void)h.canvas.replaceText(h.path, text, "bench", h.canvas.revision(h.path));
     for (int other = 1; other < width; ++other)
         h.canvas.addFile("beside/file" + std::to_string(other) + ".cpp", "int value();\n");
     h.reply = parseCanvasReply("=== EDIT: " + h.path + " LINES 5-5 ===\n    // edited\n=== END EDIT ===\n");
