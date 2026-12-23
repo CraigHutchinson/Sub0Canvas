@@ -105,6 +105,11 @@ int main()
         const MemorySource project(code);
         const auto both = CompositeSource::make({{"", &project}, {"@scratch/", &scratch}});
         CHECK(both.has_value() && both->list("worktree", {}).paths.size() == 2);
+        // The project view carries the block's card under its line, without a line of its content being asked for.
+        const auto listed = renderFoldView(foldProject(*both, "worktree", "", {FoldLevel::names, {}}).view);
+        CHECK(listed.contains("(scratch block shared/clamp.py, open, by run/harness: a shared clamp; why: two items need it; for lib/clamp.py; promised, not declared: LIMIT; "
+                               "declared, not promised: helper)"));
+        CHECK(!listed.contains("max(0"));
         CHECK(scratch.list("worktree", {}).paths == std::vector<std::string>{"@scratch/shared/clamp.py"});
         const auto view = renderFoldView(foldView(scratch, {{"worktree", "@scratch/shared/clamp.py"}}, {FoldLevel::signatures, {}}).front().view);
         CHECK(view.contains("def clamp(x):"));

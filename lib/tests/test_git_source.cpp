@@ -356,6 +356,18 @@ int main(int argc, char** argv)
         const auto folder = bounded.children("HEAD", "");
         CHECK(folder && folder->size() == 4 && folder->front().name == "large.txt" && !folder->front().folder);
     }
+    {   // A submodule is named by the view of its parent, not silently left out.
+        CHECK(git({"update-index", "--add", "--cacheinfo", "160000," + *first + ",vendor/dep"}));
+        CHECK(git({"-c", "user.name=Test", "-c", "user.email=test@example.test", "commit", "--quiet", "-m", "submodule"}));
+        const app::GitSource held(repo.string());
+        const auto tip = held.resolve("HEAD");
+        CHECK(tip.has_value());
+        if (tip) {
+            const std::string view = renderFoldView(foldProject(held, *tip, "", {FoldLevel::names, {}}).view);
+            CHECK(view.contains("(vendor/dep is a submodule: its files are not in this view)"));
+            CHECK(!renderFoldView(foldProject(held, *tip, "assets", {FoldLevel::names, {}}).view).contains("submodule"));
+        }
+    }
     ::removeTree(repo);
     CHECK(!fs::exists(repo));
     return finish();

@@ -460,6 +460,8 @@ Listing GitSource::list(const std::string& revision, const Scope& scope) const
     Listing l;
     l.known = true;
     l.paths = gp::documentPaths(*entries);
+    for (const auto& entry : *entries)
+        if (entry.type == "commit") l.notes.emplace(entry.path, "(" + entry.path + " is a submodule: its files are not in this view)");
     return l;
 }
 

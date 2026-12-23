@@ -70,6 +70,27 @@ std::optional<std::string> heldByAnother(const Store& store, const std::string& 
     return std::nullopt;
 }
 
+/// A scratch block's card on one line (R-FOLD-33): who made it, what it is to hold and why, and how what it declares differs from what it promised.
+std::string cardLine(const ScratchCard& card)
+{
+    const auto brief = [](std::string text) {
+        std::ranges::replace_if(text, [](char c) { return c == '\n' || c == '\r'; }, ' ');
+        return scan::excerpt(text, 120);
+    };
+    const auto listed = [&](const std::vector<std::string>& names) {
+        std::string out;
+        for (std::size_t i = 0; i < names.size() && i < 8; ++i) out += (i ? ", " : "") + brief(names[i]);
+        if (names.size() > 8) out += std::format(", +{} more", names.size() - 8);
+        return out;
+    };
+    const ScratchBlock& block = *card.block;
+    std::string out = std::format("(scratch block {}, {}, by {}/{}: {}; why: {}", brief(block.name), toString(block.state), block.by.ns, block.by.writer, brief(block.what), brief(block.why));
+    if (!block.where.empty()) out += "; for " + brief(block.where);
+    if (!card.missing.empty()) out += "; promised, not declared: " + listed(card.missing);
+    if (!card.unpromised.empty()) out += "; declared, not promised: " + listed(card.unpromised);
+    return out + ")";
+}
+
 }  // namespace
 
 std::string_view toString(ScratchState state) { return kStates[static_cast<std::size_t>(state)]; }
@@ -282,8 +303,10 @@ Listing ScratchSource::list(const std::string& revision, const Scope& scope) con
     if (revision != revision_) return out;
     out.known = true;
     for (const ScratchBlock* block : scratchBlocks(store_))
-        if (const std::string path = std::string(kScratchPrefix) + block->name; block->state < ScratchState::integrated && inScope(scope, path))
+        if (const std::string path = std::string(kScratchPrefix) + block->name; block->state < ScratchState::integrated && inScope(scope, path)) {
             out.paths.push_back(path);
+            out.notes.emplace(path, cardLine(scratchCard(*block)));
+        }
     return out;
 }
 

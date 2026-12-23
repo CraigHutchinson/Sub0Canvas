@@ -290,8 +290,9 @@ struct Rooted
     std::string root;
     std::size_t files = 0;
     bool fileRoot = false;
+    std::map<std::string, std::string> notes;
 
-    Rooted(const Listing& listing, std::string rootPath) : root(std::move(rootPath))
+    Rooted(const Listing& listing, std::string rootPath) : root(std::move(rootPath)), notes(listing.notes)
     {
         for (const auto& path : listing.paths)
             if (wellFormed(path)) {
@@ -342,11 +343,16 @@ public:
         for (const auto& item : plan.shown) refs.push_back({revision_, item.path});
         const auto texts = source_.read(refs);   // one batch for the files not seen before
         const FoldSpec files = plan.fileSpec();
+        const auto note = [&](const std::string& path) {
+            const auto at = rooted_.notes.find(path);
+            return at == rooted_.notes.end() ? std::size_t{0} : at->second.size() + 1;
+        };
         std::map<std::string_view, std::vector<FoldRequest>, std::less<>> requests;
         for (const auto& request : files.requests) requests[request.path].push_back(request);
         std::size_t bytes = 0;
         for (const auto& unit : plan.units) {
             bytes += unit.text.size() + 1;
+            if (unit.role == FoldTreeRole::file || unit.role == FoldTreeRole::openFile) bytes += note(unit.path);
             if (!unit.shown) continue;
             if (texts[*unit.shown].presence != Presence::present) {
                 bytes += unavailable(unit.path).size() + 1;
@@ -547,6 +553,7 @@ FoldProjectView foldProjectOnce(const DocumentSource& source, const std::string&
             listed.rows.push_back({FoldRowKind::tree, unit.text});
             listed.rows.back().role = unit.role;
         }
+        for (const auto& [path, note] : listing.notes) listed.rows.push_back({FoldRowKind::notice, note});
         listed.rows.push_back({FoldRowKind::notice, detail::budgetNotice(*fileSpec.workspaceBudget, *fileSpec.workspaceBudget, fileSpec.textOptions)});
         *fileSpec.workspaceBudget -= std::min(foldViewCost(listed, fileSpec.textOptions), *fileSpec.workspaceBudget);
     }
@@ -573,10 +580,17 @@ FoldProjectView foldProjectOnce(const DocumentSource& source, const std::string&
             out.rowPath.push_back(path);
         }
     };
+    std::set<std::string, std::less<>> said;
+    const auto say = [&](const std::string& note, const std::string& path) {
+        out.view.rows.push_back({FoldRowKind::notice, note});
+        out.rowPath.push_back(path);
+    };
     for (auto& unit : plan.units) {
         out.view.rows.push_back({FoldRowKind::tree, std::move(unit.text)});
         out.view.rows.back().role = unit.role;
         out.rowPath.push_back(unit.path);
+        if (unit.role == FoldTreeRole::file || unit.role == FoldTreeRole::openFile)
+            if (const auto at = listing.notes.find(unit.path); at != listing.notes.end()) say(at->second, unit.path), said.insert(at->first);
         if (!unit.shown) continue;
         auto& file = views[*unit.shown];
         if (file.presence != Presence::present) {
@@ -587,6 +601,9 @@ FoldProjectView foldProjectOnce(const DocumentSource& source, const std::string&
     }
     // Rows foldView adds for requests that name no listed file.
     for (std::size_t i = refs.size(); i < views.size(); ++i) append(views[i], views[i].file.path);
+    // What the source says of a path is always in the view: at its end when the view has no line for the path (a submodule, a file in a closed folder).
+    for (const auto& [path, note] : listing.notes)
+        if (!said.contains(path) && (root.empty() || path == root || path.starts_with(std::string(root) + "/"))) say(note, folderAddress(root));
     if (allowance) {
         out.view.rows.push_back(std::move(*allowance));
         out.rowPath.push_back(folderAddress(root));

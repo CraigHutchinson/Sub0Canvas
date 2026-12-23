@@ -126,7 +126,6 @@ own piece of work, none waiting for the owner unless it says so:
 * **A view with no budget is not bounded.** `foldProject` reads at most 512 files and says what it left; no limit covers the bytes answered.
 * **The viewer cannot show the command for a root view** (`foldTerminalCommand` covers one file and names the lab's fixtures), and a working-tree root view
   is not folded again when a file changes on disk.
-* **A submodule is left out of its parent's fold without a word.**
 * **`--fold` addresses are paths from the repository's top**, also when the command runs in a folder below it.
 
 ## Folding test sandbox

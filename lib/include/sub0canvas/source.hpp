@@ -13,6 +13,7 @@
 /// and a test adapter over a `Canvas` is the second implementation that keeps the seam honest. Revision ids are opaque strings (R-SRC-5).
 
 #include <cstddef>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -81,6 +82,8 @@ struct Listing
 {
     bool known = false;
     std::vector<std::string> paths;   ///< sorted
+    /// What the source has to say of a path, one line each, naming it: a project view prints it under that file's line, or at its end when it has no line for it.
+    std::map<std::string, std::string> notes{};
 };
 
 /// The single revision shared by sources that expose an uncommitted worktree.

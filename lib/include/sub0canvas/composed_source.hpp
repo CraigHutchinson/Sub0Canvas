@@ -86,6 +86,8 @@ public:
                 std::string full = m.prefix + path;
                 if (owner(full) == at && inScope(scope, full)) out.paths.push_back(std::move(full));
             }
+            for (const auto& [path, note] : part.notes)
+                if (std::string full = m.prefix + path; owner(full) == at && inScope(scope, full)) out.notes.emplace(std::move(full), note);
         }
         std::ranges::sort(out.paths);
         out.known = true;
