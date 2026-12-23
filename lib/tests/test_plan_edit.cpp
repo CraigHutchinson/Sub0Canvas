@@ -30,6 +30,13 @@ int main()
     CHECK_EQ(after(canvas, text, {lines(3, 3, "3\n3b"), lines(1, 0, "zero")}), std::string("zero\none\ntwo\n3\n3b\n"));
     CHECK_EQ(after(canvas, text, {lines(4, 3, "four")}), std::string("one\ntwo\nthree\nfour\n"));
     CHECK_EQ(after(canvas, text, {lines(1, 2, "")}), std::string("three\n"));
+    {   // a byte order mark stays the file's first bytes when a line edit replaces line 1 or puts lines before it
+        const std::string marked = "\xEF\xBB\xBF" "one\ntwo\n";
+        Canvas held;
+        held.addFile("f", marked);
+        CHECK_EQ(after(held, marked, {lines(1, 1, "1")}), std::string("\xEF\xBB\xBF" "1\ntwo\n"));
+        CHECK_EQ(after(held, marked, {lines(1, 0, "zero")}), std::string("\xEF\xBB\xBF" "zero\none\ntwo\n"));
+    }
     CHECK_EQ(after(canvas, text, {quote("two", "2"), quote("2\nthree", "23")}), std::string("one\n23\n"));
     CHECK_EQ(after(canvas, text, {quote("four", "4")}), std::string("refused: not-found"));
     CHECK_EQ(after(canvas, text, {quote("o", "0")}), std::string("refused: ambiguous-address"));

@@ -441,6 +441,8 @@ int usesCommand(int argc, char** argv);
 int foldCommand(int argc, char** argv);
 int reviewCommand(int argc, char** argv);
 int scopeCommand(int argc, char** argv);
+int editCommand(int argc, char** argv);
+int claimCommand(int argc, char** argv);
 }
 
 int main(int argc, char** argv)
@@ -461,7 +463,7 @@ int main(int argc, char** argv)
         std::println("{}", *output);
         return 0;
     }
-    if (command != "snapshot" && command != "history" && command != "serve" && command != "coverage" && command != "declared" && command != "uses" && command != "fold" && command != "review" && command != "scope") {
+    if (command != "snapshot" && command != "history" && command != "serve" && command != "coverage" && command != "declared" && command != "uses" && command != "fold" && command != "review" && command != "scope" && command != "edit" && command != "claim") {
         eprintln("usage: sub0canvas snapshot --repo DIR [--rev REV] [--history N] [--worktree] [--max-files N] [--max-file-bytes N] [--] PATHSPEC...");
         eprintln("       sub0canvas history --repo DIR [--rev REV] [--max N] [--checkpoint N] [--no-follow] [--name NAME]... [--blocks | --blocks-binary | --blocks-native | --blocks-json] [--] PATH...");
         eprintln("       sub0canvas serve [--repo NAME=DIR]... [--archive DIR] [--live ROOT ...]   (requests on standard input: docs/QUERY.md section 10)");
@@ -472,6 +474,8 @@ int main(int argc, char** argv)
         eprintln("       sub0canvas fold DIR [LEVEL] [--fold ADDRESS LEVEL]... [--rev REVISION]   (sub0canvas fold --help)");
         eprintln("       sub0canvas fold --request < request.json");
         eprintln("       sub0canvas view < request.json");
+        eprintln("       sub0canvas edit --root DIR --request - < request.json");
+        eprintln("       sub0canvas claim take|release|list|cursor --root DIR [--actor NAME] [--ttl SECONDS] [PATH[#TARGET]]");
         eprintln("       sub0canvas review <command> --as person/NAME|agent/NAME ...   (sub0canvas review --help)");
         eprintln("       sub0canvas scope <command> ...    (sub0canvas scope --help)");
         return 2;
@@ -479,6 +483,8 @@ int main(int argc, char** argv)
     try {
         if (!app::setBinaryStdout()) fail("could not set binary output mode");   // the output is bytes
         if (command == "scope") return app::scopeCommand(argc, argv);
+        if (command == "edit") return app::editCommand(argc, argv);
+        if (command == "claim") return app::claimCommand(argc, argv);
         if (command == "review") return sub0canvas::app::reviewCommand(argc, argv);
         if (command == "serve") return sub0canvas::app::serveCommand(argc, argv);
         if (command == "coverage") return sub0canvas::app::coverageCommand(argc, argv);

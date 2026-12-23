@@ -39,16 +39,41 @@ struct Declaration
     bool function;
     std::string name;
     int first, nameLine, bodyFrom, last;
+    bool wholeLines = false;   ///< nothing but indentation before it on its first line, and nothing after it on its last
 };
+
+/// The end of the last token of `node` that is not a comment: the grammar counts a comment on a block's last line as part of the block.
+std::uint32_t codeEnd(TSNode node)
+{
+    for (std::uint32_t i = ts_node_child_count(node); i > 0; --i)
+        if (const TSNode child = ts_node_child(node, i - 1); View(ts_node_type(child)) != "comment" && ts_node_end_byte(child) > ts_node_start_byte(child))
+            return codeEnd(child);
+    return ts_node_end_byte(node);
+}
+
+/// Whether only blanks share a line with the bytes `[from, to)`, before their start and after their end.
+bool standsAlone(View text, std::uint32_t from, std::uint32_t to)
+{
+    for (std::size_t i = from; i > 0 && text[i - 1] != '\n'; --i)
+        if (text[i - 1] != ' ' && text[i - 1] != '\t') return false;
+    if (to > 0 && text[to - 1] == '\n') return true;
+    for (std::size_t i = to; i < text.size() && text[i] != '\n'; ++i)
+        if (text[i] != ' ' && text[i] != '\t' && text[i] != '\r') return false;
+    return true;
+}
 
 /// The declarations of `tree`, parsed from `text`, shifted down by `offset` lines. Walks with a cursor: nesting depth in the source never becomes stack depth.
 void collect(const Tree& tree, View text, int offset, std::vector<Declaration>& out)
 {
     if (!tree) return;
+    std::uint32_t decoratedByte = 0;
     int decorated = 0;   // the first line of the decorators waiting for their definition (asking a node for its parent walks down from the root each time)
     detail::syntax::walk(tree, [&](TSNode node) {
         const View type = ts_node_type(node);
-        if (type == kDecoratedNode) decorated = lineOf(ts_node_start_point(node));
+        if (type == kDecoratedNode) {
+            decorated = lineOf(ts_node_start_point(node));
+            decoratedByte = ts_node_start_byte(node);
+        }
         if (const bool function = type == kFunctionNode; function || type == kClassNode) {
             const TSNode name = field(node, "name"), body = field(node, "body");
             if (!ts_node_is_null(name)) {
@@ -57,7 +82,7 @@ void collect(const Tree& tree, View text, int offset, std::vector<Declaration>& 
                 const int last = end.column == 0 && end.row > 0 ? static_cast<int>(end.row) : lineOf(end);
                 out.push_back({function, std::string(text.substr(ts_node_start_byte(name), ts_node_end_byte(name) - ts_node_start_byte(name))),
                                (decorated > 0 ? decorated : at) + offset, at + offset, (ts_node_is_null(body) ? at : lineOf(ts_node_start_point(body))) + offset,
-                               last + offset});
+                               last + offset, standsAlone(text, decorated > 0 ? decoratedByte : ts_node_start_byte(node), codeEnd(node))});
             }
             decorated = 0;
         }
@@ -335,6 +360,7 @@ void projectPython(TSParser* parser, const Tree& tree, std::string_view text, Ou
         OutlineNode node{.kind = d.function ? "function" : "class", .name = d.name, .qualifiedName = d.name, .first = d.first, .last = d.last,
                          .nameLine = d.nameLine, .bodyFrom = 0, .bodyTo = 0, .signature = signature < lines.size() ? scan::signatureOf(lines[signature]) : std::string(),
                          .children = {}, .separator = "."};
+        node.wholeLines = d.wholeLines;
         if (!enclosing.empty()) node.qualifiedName = enclosing.back().second + "." + d.name;
         if (d.function) {
             functionLast = d.last;

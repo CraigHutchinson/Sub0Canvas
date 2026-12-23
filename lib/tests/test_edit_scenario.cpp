@@ -4,11 +4,14 @@
 #include "document_editor.hpp"
 #include "git_ref_document.hpp"
 #include "review_host.hpp"
+#include "worktree_write.hpp"
+#include "sub0canvas/outline.hpp"
 #include "serve_host.hpp"
 #include "sub0canvas/content_id.hpp"
 #include "sub0platform/testing/check.hpp"
 #include "temp_repo.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <filesystem>
 #include <format>
@@ -301,6 +304,26 @@ int main(int argc, char** argv)
         const auto quote = [&](const std::string& from, const std::string& to) {
             return app::EditAsked{"docs/X.md", contentId(read(file)), {{TextChange::Kind::replaceText, 0, 0, from, to}}};
         };
+        {   // a claim taken on the section, as `sub0canvas claim` and the MCP server take one, refuses the editor until it is released
+            const std::string text = read(file);
+            std::string section;
+            const auto line = 1 + std::ranges::count(std::string_view(text).substr(0, text.find("Prose.")), '\n');
+            for (const auto& scope : foldStructure("docs/X.md", text).scopes)   // preorder: the innermost holding the line comes last
+                if (scope.kind == "heading" && scope.first <= line && line <= scope.last) section = scope.target;
+            CHECK(!section.empty());
+            const auto claim = [&](bool take) {
+                auto book = app::ClaimBook::open(root, true);
+                CHECK(book.has_value());
+                if (!book) return;
+                if (take) CHECK(book->take("docs/X.md", section, "agent/b", clock).has_value());
+                else CHECK(book->release("docs/X.md", section, "agent/b", clock).has_value());
+            };
+            claim(true);
+            const auto refused = run("claimed-edit-0000001", quote("Prose.", "Claimed."));
+            CHECK(!refused.has_value() && refused.error().message.contains("claimed by agent/b"));
+            CHECK_EQ(read(file), text);
+            claim(false);
+        }
         editor.beforeWrite([&] { std::ofstream(file, std::ios::binary) << "someone else's\n"; });
         const auto beaten = run("under-edit-00000001", quote("Prose.", "Verse."));
         CHECK(beaten.has_value() && !beaten->written);

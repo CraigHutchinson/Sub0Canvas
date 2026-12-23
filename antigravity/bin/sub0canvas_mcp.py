@@ -12,26 +12,17 @@ safety and fold-budget contract of tools/vscode-fold.mjs while exposing:
 
 from __future__ import annotations
 
-import ast
-import contextlib
 import hashlib
 import json
 import os
 import re
 import shutil
-import stat
 import subprocess
 import sys
 import tempfile
-import textwrap
 import time
 from pathlib import Path
 from typing import Any
-
-if os.name == "nt":
-    import msvcrt
-else:
-    import fcntl
 
 PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "sub0canvas"
@@ -51,8 +42,9 @@ DEFAULT_LEVEL = "context"
 DEFAULT_BUDGET = 16_000
 MAX_BUDGET_BYTES = 64 * 1024
 MAX_OUTPUT_BYTES = 128 * 1024
+MAX_EDIT_OUTPUT_BYTES = 48 * 1024 * 1024  # an edit answers with the whole staged file
 TIMEOUT_SEC = 30
-CLAIM_TTL_SEC = 60
+STALE_RETRIES = 50
 LEVELS = ("line", "names", "context", "declarations", "full")
 ZOOM_LEVELS = ("line", "names", "context", "declarations")
 LEVEL_DESCRIPTION = (
@@ -70,6 +62,10 @@ _DOC_SUFFIXES = {".md", ".markdown", ".txt", ".rst"}
 
 class FoldToolError(Exception):
     """Actionable error surfaced to the caller."""
+
+
+class StaleWrite(FoldToolError):
+    """Another writer changed the file being written after it was read: the request can be staged again."""
 
 
 def find_executable() -> Path:
@@ -114,6 +110,12 @@ def resolve_root_info(workspace_root: str | None) -> tuple[Path, bool]:
         raise FoldToolError(f"Cannot resolve workspaceRoot ({exc.strerror or exc}): {raw}") from exc
     if not root.is_dir():
         raise FoldToolError(f"workspaceRoot is not a directory: {raw}")
+    # A host that hands this server to another agent locks it to its own directory: that agent names no other.
+    if os.environ.get("SUB0CANVAS_WORKSPACE_LOCKED", "").strip() == "1":
+        if not env_root:
+            raise FoldToolError("SUB0CANVAS_WORKSPACE_LOCKED needs SUB0CANVAS_WORKSPACE")
+        if root != Path(env_root).expanduser().resolve():
+            raise FoldToolError(f"This server is locked to its workspace; omit workspaceRoot (refused: {raw})")
     return root, defaulted
 
 
@@ -215,7 +217,7 @@ def validate_range(reveal: Any) -> str:
     return reveal
 
 
-def run_cli(exe: Path, cwd: Path, args: list[str], *, request: bytes | None = None) -> str:
+def run_cli(exe: Path, cwd: Path, args: list[str], *, request: bytes | None = None, limit: int = MAX_OUTPUT_BYTES) -> str:
     try:
         proc = subprocess.run(
             [str(exe), *args],
@@ -232,185 +234,68 @@ def run_cli(exe: Path, cwd: Path, args: list[str], *, request: bytes | None = No
     except OSError as exc:
         raise FoldToolError(f"Cannot start Sub0Canvas CLI: {exc}") from exc
 
-    if len(proc.stdout) > MAX_OUTPUT_BYTES:
+    if len(proc.stdout) > limit:
         raise FoldToolError("Fold output exceeded 128 KiB; choose a lower detail level or budget")
     if proc.returncode != 0:
-        err = proc.stderr.decode("utf-8", errors="replace").strip()[:4096]
+        err = proc.stderr.decode("utf-8", errors="replace").strip().removeprefix("sub0canvas: ")[:4096]
         raise FoldToolError(err or f"Sub0Canvas CLI exited with code {proc.returncode}")
     return proc.stdout.decode("utf-8", errors="replace")
 
 
-@contextlib.contextmanager
-def _exclusive_file_lock(fh: Any) -> Any:
-    """Acquire an advisory exclusive lock on an open lock file across POSIX and Windows."""
-    if os.name != "nt":
-        fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
-        try:
-            yield
-        finally:
-            fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
-        return
-
-    fh.seek(0, os.SEEK_END)
-    if fh.tell() == 0:
-        fh.write("\n")
-        fh.flush()
-    deadline = time.monotonic() + 15.0
-    locked = False
-    while True:
-        fh.seek(0)
-        try:
-            msvcrt.locking(fh.fileno(), msvcrt.LK_LOCK, 1)  # type: ignore[attr-defined]
-            locked = True
-            break
-        except OSError:
-            if time.monotonic() >= deadline:
-                raise
-            time.sleep(0.05)
-    try:
-        yield
-    finally:
-        if locked:
-            fh.seek(0)
-            msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)  # type: ignore[attr-defined]
+def _edit(root: Path, request: dict[str, Any]) -> dict[str, Any]:
+    """`sub0canvas edit`: the one writer and section resolver."""
+    body = json.dumps(request, ensure_ascii=False).encode("utf-8")
+    return json.loads(run_cli(find_executable(), root, ["edit", "--root", str(root), "--request", "-"], request=body, limit=MAX_EDIT_OUTPUT_BYTES))
 
 
-def _write_metadata(path: Path, data: Any) -> None:
-    fd, temporary = tempfile.mkstemp(prefix="metadata-", dir=path.parent)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as output:
-            json.dump(data, output, indent=2)
-        os.replace(temporary, path)
-    finally:
-        with contextlib.suppress(OSError):
-            os.unlink(temporary)
-
-
-def _claim_op(root: Path, fn: Any, view: _BatchView | None = None, *, read_only: bool = False) -> Any:
-    if view is not None:
-        return view.claim_op(fn)
-    lock_dir = root / ".sub0canvas-lock"
-    claims_path = lock_dir / "claims.json"
-    if read_only and not claims_path.is_file():
-        return fn([], time.time())[0]
-    lock_dir.mkdir(parents=True, exist_ok=True)
-    lock_path = lock_dir / "claims.lock"
-    now = time.time()
-    with open(lock_path, "a+", encoding="utf-8") as lfh:
-        with _exclusive_file_lock(lfh):
-            raw: list[dict[str, Any]] = []
-            if claims_path.is_file():
-                try:
-                    loaded = json.loads(claims_path.read_text(encoding="utf-8"))
-                    if isinstance(loaded, list):
-                        raw = loaded
-                except (OSError, json.JSONDecodeError):
-                    raw = []
-            active = [c for c in raw if isinstance(c, dict) and float(c.get("expiresAt", 0)) > now]
-            result, updated = fn(active, now)
-            if updated is not None:
-                _write_metadata(claims_path, updated)
-            return result
+def _claim_command(root: Path, operation: str, actor: str | None = None, address: str | None = None) -> dict[str, Any]:
+    """`sub0canvas claim`: the claims and last-put notes every writer of this directory shares."""
+    args = ["claim", operation, "--root", str(root)]
+    if actor is not None:
+        args.extend(["--actor", actor])
+    if address is not None:
+        args.extend(["--", address])
+    return json.loads(run_cli(find_executable(), root, args, limit=MAX_EDIT_OUTPUT_BYTES))
 
 
 def _claims_for(root: Path, files: list[str] | None = None, view: _BatchView | None = None) -> list[dict[str, Any]]:
-    def _read(active: list[dict[str, Any]], _now: float) -> tuple[list[dict[str, Any]], list[dict[str, Any]] | None]:
-        out = [c for c in active if files is None or c.get("file") in files]
-        return out, None
-    return _claim_op(root, _read, view, read_only=True)
+    held = view.claims() if view else _claim_command(root, "list")["claims"]
+    return [c for c in held if files is None or c.get("file") in files]
+
+
+def _foreign_claim(root: Path, portable: str, target: str, actor: str, view: _BatchView | None) -> tuple[str | None, int]:
+    for c in _claims_for(root, [portable], view):
+        if c["target"] == target and c["actor"] != actor:
+            return str(c["actor"]), max(1, int(c["expiresAt"] - time.time()))
+    return None, 0
 
 
 def _acquire_claim(root: Path, portable: str, target: str, actor: str, view: _BatchView | None = None) -> tuple[str | None, int]:
-    def _acq(active: list[dict[str, Any]], now: float) -> tuple[tuple[str | None, int], list[dict[str, Any]] | None]:
-        for c in active:
-            if c.get("file") == portable and c.get("target") == target and c.get("actor") != actor:
-                ttl = max(1, int(float(c["expiresAt"]) - now))
-                return (str(c["actor"]), ttl), None
-        kept = [c for c in active if not (c.get("file") == portable and c.get("target") == target)]
-        kept.append({"file": portable, "target": target, "actor": actor, "expiresAt": now + CLAIM_TTL_SEC})
-        return (None, 0), kept
-    return _claim_op(root, _acq, view)
-
-
-def _assert_no_foreign_claim(root: Path, portable: str, target: str, actor: str, view: _BatchView | None = None) -> None:
-    def _chk(active: list[dict[str, Any]], now: float) -> tuple[tuple[str | None, int], None]:
-        for c in active:
-            if c.get("file") == portable and c.get("target") == target and c.get("actor") != actor:
-                ttl = max(1, int(float(c["expiresAt"]) - now))
-                return (str(c["actor"]), ttl), None
-        return (None, 0), None
-    holder, ttl = _claim_op(root, _chk, view)
-    if holder is not None:
-        raise FoldToolError(
-            f"Section {portable}#{target} is currently claimed by actor '{holder}' "
-            f"(expires in {ttl}s); wait or coordinate before editing."
-        )
-
-
-def _release_claim(root: Path, portable: str, target: str, actor: str, view: _BatchView | None = None) -> None:
-    def _rel(active: list[dict[str, Any]], _now: float) -> tuple[None, list[dict[str, Any]]]:
-        kept = [
-            c for c in active
-            if not (c.get("file") == portable and c.get("target") == target and c.get("actor") == actor)
-        ]
-        return None, kept if kept != active else None
-    _claim_op(root, _rel, view)
-
-
-def _cursor_op(root: Path, fn: Any, view: _BatchView | None = None, *, read_only: bool = False) -> Any:
-    if view is not None:
-        return view.cursor_op(fn)
-    lock_dir = root / ".sub0canvas-lock"
-    cursors_path = lock_dir / "cursors.json"
-    if read_only and not cursors_path.is_file():
-        return fn({}, time.time())[0]
-    lock_dir.mkdir(parents=True, exist_ok=True)
-    lock_path = lock_dir / "cursors.lock"
-    now = time.time()
-    with open(lock_path, "a+", encoding="utf-8") as lfh:
-        with _exclusive_file_lock(lfh):
-            data: dict[str, Any] = {}
-            if cursors_path.is_file():
-                try:
-                    loaded = json.loads(cursors_path.read_text(encoding="utf-8"))
-                    if isinstance(loaded, dict):
-                        data = loaded
-                except (OSError, json.JSONDecodeError):
-                    data = {}
-            res, updated = fn(data, now)
-            if updated is not None:
-                _write_metadata(cursors_path, updated)
-            return res
-
-
-def _record_last_put(root: Path, actor: str, portable: str, target: str, start_line: int, line_count: int, digest: str, view: _BatchView | None = None) -> None:
-    def _put(data: dict[str, Any], now: float) -> tuple[None, dict[str, Any]]:
-        actor_map = data.get(actor) if isinstance(data.get(actor), dict) else {}
-        actor_map[portable] = {
-            "file": portable,
-            "target": target,
-            "line": start_line,
-            "newLineCount": line_count,
-            "sha256": digest,
-            "updatedAt": now,
-        }
-        data[actor] = actor_map
-        return None, data
-    _cursor_op(root, _put, view)
+    if view is None:
+        held = _claim_command(root, "take", actor, f"{portable}#{target}")
+        return (held["holder"], held["expiresIn"]) if held else (None, 0)
+    holder, ttl = _foreign_claim(root, portable, target, actor, view)
+    if holder is None:
+        view.claim(portable, target, actor)
+    return holder, ttl
 
 
 def _get_last_put(root: Path, actor: str, portable: str | None = None, view: _BatchView | None = None) -> dict[str, Any] | None:
-    def _get(data: dict[str, Any], _now: float) -> tuple[dict[str, Any] | None, None]:
-        actor_map = data.get(actor)
-        if not isinstance(actor_map, dict) or not actor_map:
-            return None, None
-        if portable is not None:
-            rec = actor_map.get(portable)
-            return (rec if isinstance(rec, dict) else None), None
-        recs = [v for v in actor_map.values() if isinstance(v, dict)]
-        recs.sort(key=lambda r: float(r.get("updatedAt", 0.0)), reverse=True)
-        return (recs[0] if recs else None), None
-    return _cursor_op(root, _get, view, read_only=True)
+    if view is not None:
+        for put in reversed(view.puts):
+            if put["actor"] == actor and (portable is None or put["path"] == portable):
+                return {"file": put["path"], "line": put["line"], "sha256": put["sha"]}
+    return _claim_command(root, "cursor", actor, portable).get("cursor")
+
+
+def _structure(root: Path, portable: str, text: str) -> dict[str, Any] | None:
+    """The file's fold targets as the tool outlines them, or None for a file too large to ask about."""
+    if len(text.encode("utf-8")) > 256 * 1024:
+        return None
+    request = {"path": portable, "text": text, "level": "line", "structure": True}
+    response = run_cli(find_executable(), root, ["fold", "--request"], request=json.dumps(request, ensure_ascii=False).encode("utf-8"),
+                       limit=MAX_EDIT_OUTPUT_BYTES)
+    return json.loads(response)["structure"]
 
 
 def _isolated_rows(portable: str, text: str, spans: list[tuple[int, int]], multi: bool):
@@ -466,17 +351,15 @@ def _render_isolated_files(
             raise FoldToolError("Workspace inputs exceed 8 MiB; select fewer or smaller files")
         try:
             text = source.decode("utf-8")
-            spans = [_resolve_span_in_text(exe, root, portable, text, target) for target in dict.fromkeys(names)]
+            spans = [_resolve_span_in_text(root, portable, text, target) for target in dict.fromkeys(names)]
             if spans and Path(portable).suffix == ".py":
+                scopes = (_structure(root, portable, text) or {}).get("scopes", [])
                 # Keep the containing class header when an isolated view opens a method.
-                headers = [(node.lineno, node.lineno) for node in ast.parse(text).body
-                           if isinstance(node, ast.ClassDef) and node.end_lineno is not None
-                           and any(node.lineno < first <= last <= node.end_lineno for first, last in spans)]
-                spans.extend(headers)
+                spans.extend([(s["nameLine"], s["nameLine"]) for s in scopes if s["kind"] == "class"
+                              and any(s["nameLine"] < first <= last <= s["last"] for first, last in spans)])
                 # What an edit may call is decided by the module's imports; they are a few lines and never private source.
-                spans.extend((node.lineno, node.end_lineno) for node in ast.parse(text).body
-                             if isinstance(node, (ast.Import, ast.ImportFrom)) and node.end_lineno is not None)
-        except (UnicodeDecodeError, SyntaxError) as exc:
+                spans.extend((s["first"], s["last"]) for s in scopes if s["name"] == "#imports")
+        except UnicodeDecodeError as exc:
             raise FoldToolError(f"Cannot resolve isolated sections in {portable}: {exc}") from exc
         sections.append((portable, text, spans))
 
@@ -539,7 +422,7 @@ def _expand_wildcard_open_targets(
         matched = False
         for portable in resolved_files:
             try:
-                _resolve_span_in_text(exe, root, portable, decoded[portable], target)
+                _resolve_span_in_text(root, portable, decoded[portable], target)
             except FoldToolError as exc:
                 if "not found" in str(exc).lower():
                     continue
@@ -564,7 +447,16 @@ def handle_fold(args: dict[str, Any], view: _BatchView | None = None) -> dict[st
     open_targets = args.get("open") or []
     isolated = args.get("isolated", False)
     actor = str(args.get("actor") or "").strip()
+    floor = args.get("floor")
+    nearest = args.get("nearest") or []
 
+    if floor is not None and (not isinstance(floor, int) or isinstance(floor, bool) or not (0 <= floor <= MAX_BUDGET_BYTES)):
+        raise FoldToolError(f"floor must be an integer from 0 to {MAX_BUDGET_BYTES} bytes")
+    if not isinstance(nearest, list) or not all(isinstance(p, str) and p for p in nearest):
+        raise FoldToolError("nearest must be an array of paths, nearest first")
+    if isolated and (floor is not None or nearest):
+        raise FoldToolError("isolated=true shows only the open sections; floor and nearest do not apply")
+    band = ([] if floor is None else ["--floor", str(floor)]) + [part for path in nearest for part in ("--nearest", path)]
     if not isinstance(isolated, bool):
         raise FoldToolError("isolated must be a boolean")
     if isolated and (not files or dir_arg or not open_targets or reveal is not None):
@@ -630,6 +522,7 @@ def handle_fold(args: dict[str, Any], view: _BatchView | None = None) -> dict[st
             "all",
             "--budget",
             str(budget),
+            *band,
         ]
         if reveal is not None:
             cli_args.extend(["--reveal", reveal])
@@ -688,6 +581,7 @@ def handle_fold(args: dict[str, Any], view: _BatchView | None = None) -> dict[st
         str(root),
         "--workspace-budget",
         str(budget),
+        *band,
         "--format",
         "ranges",
         "--line-numbers",
@@ -894,70 +788,21 @@ def handle_info(args: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _python_symbols(text: str):
-    for node in ast.parse(text).body:
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-            yield node.name, node
-            if isinstance(node, ast.ClassDef):
-                for member in node.body:
-                    if isinstance(member, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                        yield f"{node.name}.{member.name}", member
-
-
-def _definition_lines(node: ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef) -> tuple[int, int]:
-    start = node.decorator_list[0].lineno if node.decorator_list else node.lineno
-    return start, node.end_lineno or node.lineno
-
-
-def _find_python_symbol_span(text: str, target: str) -> tuple[int, int]:
-    symbols = list(_python_symbols(text))
-    matches = [(name, node) for name, node in symbols if name == target]
-    if not matches and "." not in target:
-        matches = [(name, node) for name, node in symbols if name.endswith("." + target)]
-    if not matches:
-        available = ", ".join(name for name, _ in symbols)
-        raise FoldToolError(f"Symbol {target!r} not found. Available Python symbols: {available or '(none)'}")
-    if len(matches) != 1:
-        raise FoldToolError(f"Ambiguous Python symbol {target!r}: {', '.join(name for name, _ in matches)}")
-    _, node = matches[0]
-    first, last = _definition_lines(node)
-    lines = text.split("\n")
-    if node.decorator_list and not lines[first - 1].lstrip(" \t").startswith("@"):
-        raise FoldToolError(f"Cannot verify the first decorator line for Python symbol {target!r}")
-    # CPython reports UTF-8 byte offsets. Preserve trailing comments on a shared closing line.
-    if node.end_col_offset is None or lines[last - 1].encode("utf-8")[node.end_col_offset:].strip(b" \t\r"):
-        raise FoldToolError(f"Cannot verify that Python symbol {target!r} occupies complete source lines")
-    return first, last
-
-
-def _enclosing_symbol_for_line(path: Path, text: str, lineno: int, cache: dict[str, Any]) -> str | None:
-    key = str(path)
-    if path.suffix == ".py":
-        if key not in cache:
-            try:
-                spans = [(name, _definition_lines(node)) for name, node in _python_symbols(text)]
-                cache[key] = sorted(spans, key=lambda kv: kv[1][1] - kv[1][0])
-            except SyntaxError:
-                cache[key] = []
-        for sym, (s, e) in cache[key]:
-            if s <= lineno <= e:
-                return sym
-        return None
-    if path.suffix in (".md", ".markdown"):
-        if key not in cache:
-            headings: list[tuple[int, str]] = []
-            for idx, ln in enumerate(_display_lines(text), 1):
-                mh = re.match(r"^#{1,6}\s+(.*)$", ln)
-                if mh:
-                    headings.append((idx, mh.group(1).strip()))
-            cache[key] = headings
-        cur: str | None = None
-        for h_line, title in cache[key]:
-            if h_line <= lineno:
-                cur = title
-            else:
-                break
-        return cur
+def _enclosing_symbol_for_line(root: Path, portable: str, text: str, lineno: int, cache: dict[str, Any]) -> str | None:
+    """The innermost definition or heading around a line, from the file's fold targets."""
+    if portable not in cache:
+        try:
+            structure = _structure(root, portable, text)
+        except FoldToolError:
+            structure = None
+        scopes = [s for s in (structure or {}).get("scopes", []) if s["kind"] not in ("boilerplate", "access", "control", "region")]
+        cache[portable] = (structure["language"] if structure else "", sorted(scopes, key=lambda s: s["last"] - s["first"]))
+    language, scopes = cache[portable]
+    for scope in scopes:
+        if scope["first"] <= lineno <= scope["last"]:
+            if language == "markdown":
+                return str(scope["name"])
+            return str(scope["target"]).replace("/", "." if language in ("python", "javascript") else "::")
     return None
 
 
@@ -1012,12 +857,31 @@ class _BatchView:
         self.original: dict[str, bytes] = {}
         self.staged: dict[str, bytes] = {}
         self.scans: list[tuple[str | None, list[str] | None, list[str]]] = []
-        self.claims: list[dict[str, Any]] | None = None
-        self.claims_changed = False
-        self.cursors: dict[str, Any] | None = None
-        self.claim_calls: list[tuple[Any, float, Any]] = []
-        self.cursor_calls: list[tuple[Any, float, Any]] = []
-        self.cursors_changed = False
+        self.claimed: list[dict[str, str]] = []
+        self.released: list[dict[str, str]] = []
+        self.targets: list[dict[str, str]] = []
+        self.puts: list[dict[str, Any]] = []
+        self._held: list[dict[str, Any]] | None = None
+
+    def claims(self) -> list[dict[str, Any]]:
+        """The live claims as this request sees them: those held, with its own staged ones over them."""
+        if self._held is None:
+            self._held = _claim_command(self.root, "list")["claims"]
+        held = [c for c in self._held if not any((c["file"], c["target"], c["actor"]) == (r["path"], r["target"], r["actor"]) for r in self.released)]
+        return held + [{"file": c["path"], "target": c["target"], "actor": c["actor"], "expiresAt": time.time() + 60} for c in self.claimed]
+
+    def claim(self, portable: str, target: str, actor: str) -> None:
+        entry = {"path": portable, "target": target, "actor": actor}
+        if entry not in self.claimed:
+            self.claimed.append(entry)
+        if entry in self.released:
+            self.released.remove(entry)
+
+    def release(self, portable: str, target: str, actor: str) -> None:
+        entry = {"path": portable, "target": target, "actor": actor}
+        if entry in self.claimed:
+            self.claimed.remove(entry)
+        self.released.append(entry)
 
     def resolve_file(self, path: str) -> tuple[str, int]:
         portable, size = resolve_file(self.root, path, self.defaulted)
@@ -1054,28 +918,6 @@ class _BatchView:
             args[args.index("--root") + 1] = str(shadow)
             return run_cli(exe, shadow, args)
 
-    def claim_op(self, fn: Any) -> Any:
-        if self.claims is None:
-            self.claims = _claims_for(self.root)
-        now = time.time()
-        result, updated = fn(self.claims, now)
-        self.claim_calls.append((fn, now, result))
-        if updated is not None:
-            self.claims = updated
-            self.claims_changed = True
-        return result
-
-    def cursor_op(self, fn: Any) -> Any:
-        if self.cursors is None:
-            self.cursors = _cursor_op(self.root, lambda data, _now: (data, None), read_only=True)
-        now = time.time()
-        result, updated = fn(self.cursors, now)
-        self.cursor_calls.append((fn, now, result))
-        if updated is not None:
-            self.cursors = updated
-            self.cursors_changed = True
-        return result
-
     def revalidate(self) -> None:
         for requested, expected in self.resolved_files.items():
             actual, _ = resolve_file(self.root, requested, self.defaulted)
@@ -1088,51 +930,31 @@ class _BatchView:
         for portable, original in self.original.items():
             canonical, _ = resolve_file(self.root, portable, self.defaulted)
             if canonical != portable or (self.root / portable).read_bytes() != original:
-                raise FoldToolError(f"{portable} changed during batch; retry")
+                stale = StaleWrite if self.staged.get(portable, original) != original else FoldToolError
+                raise stale(f"{portable} changed during batch; retry")
 
-    def publish(self, replace_file: Any) -> list[str]:
-        warnings = []
-        source_published = False
-
-        def replay(state: Any, calls: list[tuple[Any, float, Any]], label: str) -> Any:
-            changes = None
-            for fn, staged_at, expected in calls:
-                result, updated = fn(state, staged_at)
-                if result != expected:
-                    raise FoldToolError(f"{label} changed during batch; retry")
-                if updated is not None:
-                    state = changes = updated
-            return changes
-
-        def with_cursors(data: dict[str, Any], _now: float) -> tuple[None, dict[str, Any] | None]:
-            nonlocal source_published
-            changes = replay(data, self.cursor_calls, "Last-put cursors")
-            source_published = replace_file()
-            return None, changes
-
-        def with_claims(active: list[dict[str, Any]], _now: float) -> tuple[None, list[dict[str, Any]] | None]:
-            changes = replay(active, self.claim_calls, "Section claims")
-            try:
-                if self.cursor_calls:
-                    _cursor_op(self.root, with_cursors)
-                else:
-                    with_cursors({}, 0)
-            except Exception as exc:
-                if not source_published:
-                    raise
-                warnings.append(f"Worktree file committed, but last-put cursors could not be updated: {exc}")
-            return None, changes
-
+    def publish(self, actor: str) -> list[str]:
+        """Writes the one changed file with its claims and notes, all under the store's lock and only while every file read still holds what was read."""
+        changed = [portable for portable, data in sorted(self.staged.items()) if data != self.original[portable]]
+        if len(changed) > 1:
+            raise FoldToolError("Batch would change multiple worktree files; submit a separate batch for each file")
+        if not (changed or self.claimed or self.released or self.puts):
+            return []
+        self.revalidate()
+        request: dict[str, Any] = {
+            "publish": True, "actor": actor, "targets": self.targets, "claim": self.claimed, "release": self.released, "puts": self.puts,
+            "reads": [{"path": p, "base": _content_id(data)} for p, data in sorted(self.original.items()) if p not in changed],
+        }
+        if changed:
+            portable = changed[0]
+            request.update(path=portable, base=_content_id(self.original[portable]), text=self.staged[portable].decode("utf-8"))
         try:
-            if self.claim_calls:
-                _claim_op(self.root, with_claims)
-            else:
-                with_claims([], 0)
-        except Exception as exc:
-            if not source_published:
-                raise
-            warnings.append(f"Worktree file committed, but section claims could not be updated: {exc}")
-        return warnings
+            warning = _edit(self.root, request)["warning"]
+        except FoldToolError as exc:
+            if changed and str(exc).startswith(f"{changed[0]} changed since"):
+                raise StaleWrite(str(exc)) from exc
+            raise
+        return [f"Worktree file committed, but its claims could not be updated: {warning}"] if warning else []
 
 
 def _ls_workspace(root: Path, subdir: str | None = None, limit: int = 50, defaulted: bool = False, view: _BatchView | None = None) -> dict[str, Any]:
@@ -1223,7 +1045,7 @@ def _grep_workspace(
             if len(matches) >= max_matches:
                 truncated = True
                 break
-            sym = _enclosing_symbol_for_line(p, text, lineno, sym_cache)
+            sym = _enclosing_symbol_for_line(root, portable, text, lineno, sym_cache)
             loc = f"{portable}#{sym}" if sym else portable
             matches.append({"file": portable, "line": lineno, "symbol": sym, "text": line_txt})
             lines_out.append(f"{loc}:{lineno}: {line_txt}")
@@ -1292,41 +1114,6 @@ def _leading_identifier(name: str) -> str:
     return match.group(1) if match else ""
 
 
-def _find_cli_section_span(exe: Path, root: Path, portable: str, text: str, target: str) -> tuple[int, int]:
-    if len(text.encode("utf-8")) > 256 * 1024:
-        raise FoldToolError("Native section resolution accepts up to 256 KiB of source per file")
-    request = {"path": portable, "text": text, "level": "line", "structure": True}
-    response = run_cli(exe, root, ["fold", "--request"], request=json.dumps(request, ensure_ascii=False).encode("utf-8"))
-    try:
-        document = json.loads(response)
-        structure = document["structure"]
-        scopes = structure["scopes"]
-        if document["path"] != portable or structure["partial"] or not isinstance(scopes, list):
-            raise ValueError
-        address = target.replace("::", "/") if structure["language"] in ("c", "cpp") else target
-        matches = [scope for scope in scopes if scope["target"] == address]
-        if not matches:
-            matches = [scope for scope in scopes if scope["name"] == target or scope["target"].endswith("/" + address)]
-        if not matches:
-            # A heading may carry a signature or markup ("name(args)", "`name`"); accept its leading identifier.
-            matches = [scope for scope in scopes if _leading_identifier(scope["name"]) == target]
-        if not matches:
-            raise FoldToolError(f"Target {target!r} not found in {portable}")
-        if len(matches) != 1:
-            names = ", ".join(scope["target"] for scope in matches)
-            raise FoldToolError(f"Ambiguous target {target!r} in {portable}: {names}")
-        chosen = matches[0]
-        if chosen.get("wholeLines") is not True:
-            raise FoldToolError(f"Cannot verify that {portable}#{target} occupies complete source lines")
-        first, last = chosen["first"], chosen["last"]
-        line_count = text.count("\n") + int(bool(text) and not text.endswith("\n"))
-        if type(first) is not int or type(last) is not int or not 1 <= first <= last <= line_count:
-            raise ValueError
-        return first, last
-    except (KeyError, TypeError, ValueError, AttributeError) as exc:
-        raise FoldToolError(f"CLI returned incomplete or invalid section structure for {portable}") from exc
-
-
 def _extract_write_content(op: dict[str, Any], op_kind: str) -> str:
     content = op.get("content")
     lines_arg = op.get("lines")
@@ -1341,18 +1128,15 @@ def _extract_write_content(op: dict[str, Any], op_kind: str) -> str:
     return content
 
 
-def _resolve_span_in_text(
-    exe: Path,
-    root: Path,
-    portable: str,
-    current_text: str,
-    target: str,
-) -> tuple[int, int]:
-    if Path(portable).suffix == ".py":
-        if "\r" in current_text.replace("\r\n", ""):
-            raise FoldToolError("Python section resolution requires LF or CRLF line endings")
-        return _find_python_symbol_span(current_text, target)
-    return _find_cli_section_span(exe, root, portable, current_text, target)
+def _resolve_span_in_text(root: Path, portable: str, current_text: str, target: str) -> tuple[int, int]:
+    """The lines a target names, by the writer's own resolver."""
+    found = _edit(root, {"path": portable, "text": current_text, "op": "locate", "target": target})
+    return found["first"], found["last"]
+
+
+def _content_id(data: bytes) -> str:
+    """The text's content id as the executable names it (git's blob id)."""
+    return hashlib.sha1(b"blob %d\0" % len(data) + data, usedforsecurity=False).hexdigest()
 
 
 def _lf_lines(text: str) -> list[str]:
@@ -1362,50 +1146,6 @@ def _lf_lines(text: str) -> list[str]:
 
 def _display_lines(text: str) -> list[str]:
     return [line.removesuffix("\r\n") if line.endswith("\r\n") else line.removesuffix("\n") for line in _lf_lines(text)]
-
-
-def _splice_lines(lines: list[str], start: int, stop: int, content: str, ensure_newline: bool) -> str:
-    separator = "\r\n" if any(line.endswith("\r\n") for line in lines) and all(
-        not line.endswith("\n") or line.endswith("\r\n") for line in lines
-    ) else "\n"
-    prefix = "".join(lines[:start])
-    suffix = "".join(lines[stop:])
-    if prefix and not prefix.endswith("\n"):
-        prefix += separator
-    if not content.endswith("\n") and (suffix or ensure_newline or (lines and lines[-1].endswith("\n"))):
-        content += separator
-    return prefix + content + suffix
-
-
-_ESCAPED_TRIPLE = '\\"' * 3
-
-
-def _recover_docstring(text: str, start: int, content: str, lines: list[str], stop: int, ensure_newline: bool) -> str:
-    """Recover a pair of transport-escaped delimiters only on the reported Python docstring line."""
-    try:
-        ast.parse(text)
-        return text
-    except SyntaxError as exc:
-        lineno = exc.lineno
-    inserted = _lf_lines(content)
-    if lineno is None or not start < lineno <= start + len(inserted):
-        return text
-    offset = lineno - start - 1
-    line = inserted[offset]
-    stripped = line.strip()
-    if stripped.count(_ESCAPED_TRIPLE) != 2 or not (stripped.startswith(_ESCAPED_TRIPLE) and stripped.endswith(_ESCAPED_TRIPLE)):
-        return text
-    inserted[offset] = line.replace(_ESCAPED_TRIPLE, '"' * 3)
-    candidate = _splice_lines(lines, start, stop, "".join(inserted), ensure_newline)
-    try:
-        tree = ast.parse(candidate)
-    except SyntaxError:
-        return text
-    owners = (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
-    for node in ast.walk(tree):
-        if isinstance(node, owners) and ast.get_docstring(node, clean=False) is not None and node.body[0].lineno == lineno:
-            return candidate
-    return text
 
 
 def _normalize_write(view: _BatchView, actor: str, raw_op: dict[str, Any]) -> dict[str, Any]:
@@ -1463,118 +1203,34 @@ def _stage_write(view: _BatchView, step: dict[str, Any]) -> dict[str, Any]:
     portable = step["portable"]
     target = step["target"]
     if target:
-        _assert_no_foreign_claim(root, portable, target, step["actor"], view)
+        holder, ttl = _foreign_claim(root, portable, target, step["actor"], view)
+        if holder is not None:
+            raise FoldToolError(
+                f"Section {portable}#{target} is currently claimed by actor '{holder}' "
+                f"(expires in {ttl}s); wait or coordinate before editing."
+            )
     current = view.text(portable)
-    lines = _lf_lines(current)
-    content = step["content"]
-    position = step["position"]
-
-    if step["op"] == "edit" or position in ("before", "after"):
-        first, last = _resolve_span_in_text(find_executable(), root, portable, current, target)
-
-    if step["op"] == "edit":
-        first_line = lines[first - 1]
-        indent = first_line[:len(first_line) - len(first_line.lstrip(" \t"))]
-        first_payload = next((line for line in _lf_lines(content) if line.strip()), "")
-        if indent and first_payload and not first_payload[:1].isspace():
-            content = "".join(indent + line if line.strip() else line for line in _lf_lines(textwrap.dedent(content)))
-        start, stop = first - 1, last
-        label = f"{first}-{last}"
-    else:
-        if position == "front":
-            start = 0
-        elif position == "back":
-            start = len(lines)
-        elif position == "before":
-            start = first - 1
-        else:
-            start = last
-        stop = start
-        label = "0-0" if position == "front" else f"{start + 1}-{start + 1}"
-
-    new_text = _splice_lines(lines, start, stop, content, step["ensureNewline"])
-    if portable.endswith(".py") and _ESCAPED_TRIPLE in content:
-        new_text = _recover_docstring(new_text, start, content, lines, stop, step["ensureNewline"])
-    new_bytes = new_text.encode("utf-8")
+    op = "replace" if step["op"] == "edit" else step["position"]
+    edited = _edit(root, {"path": portable, "text": current, "op": op, "target": target, "content": step["content"],
+                          "ensureNewline": step["ensureNewline"]})
+    new_bytes = edited["text"].encode("utf-8")
     view.staged[portable] = new_bytes
+    first, last = edited["first"], edited["last"]
+    label = f"{first}-{last}" if op == "replace" else "0-0" if op == "front" else f"{first}-{first}"
     digest = hashlib.sha256(new_bytes).hexdigest()[:12]
-    line_count = len(_lf_lines(content))
     receipt = {
-        "op": step["op"], "file": portable, "target": target or position,
+        "op": step["op"], "file": portable, "target": target or step["position"],
         "actor": step["actor"], "keepClaim": step["keepClaim"],
-        "replacedLines": label, "anchorLine": start + 1, "newLineCount": line_count, "sha256": digest,
+        "replacedLines": label, "anchorLine": first, "newLineCount": edited["newLines"], "sha256": digest,
     }
-    if new_text != current:
-        _record_last_put(root, step["actor"], portable, target or position, start + 1, line_count, digest, view)
-    if target and not step["keepClaim"]:
-        _release_claim(root, portable, target, step["actor"], view)
+    if edited["text"] != current:
+        view.puts.append({"actor": step["actor"], "path": portable, "target": target or step["position"], "line": first,
+                          "lines": edited["newLines"], "sha": digest})
+    if target:
+        view.targets.append({"path": portable, "target": target, "actor": step["actor"]})
+        if not step["keepClaim"]:
+            view.release(portable, target, step["actor"])
     return receipt
-
-
-def _lock_name(portable: str) -> str:
-    """The lock file of one workspace path: readable, and by digest where the escaped path would pass a file system's name limit."""
-    escaped = portable.replace("%", "%25").replace("/", "%2F")
-    if len(escaped.encode("utf-8")) > 200:
-        escaped = "sha256-" + hashlib.sha256(portable.encode("utf-8")).hexdigest()
-    return f"{escaped}.lock"
-
-
-@contextlib.contextmanager
-def _write_locks(root: Path, files_needed: set[str]):
-    lock_dir = root / ".sub0canvas-lock" / "files"
-    if files_needed:
-        lock_dir.mkdir(parents=True, exist_ok=True)
-
-    with contextlib.ExitStack() as stack:
-        for portable in sorted(files_needed):
-            lock_path = lock_dir / _lock_name(portable)
-            lfh = stack.enter_context(open(lock_path, "a+", encoding="utf-8"))
-            stack.enter_context(_exclusive_file_lock(lfh))
-        yield
-
-
-def _publish_writes(view: _BatchView) -> list[str]:
-    root = view.root
-    changed = []
-    for portable, data in sorted(view.staged.items()):
-        if portable.endswith(".py"):
-            try:
-                ast.parse(data.decode("utf-8"))
-            except SyntaxError as exc:
-                raise FoldToolError(
-                    f"SyntaxError in replacement for {portable} (line {exc.lineno}): {exc.msg}; file unchanged"
-                ) from exc
-        if data != view.original[portable]:
-            changed.append(portable)
-
-    if len(changed) > 1:
-        raise FoldToolError("Batch would change multiple worktree files; submit a separate batch for each file")
-
-    if not changed and not view.claims_changed and not view.cursors_changed:
-        return []
-
-    def replace_file() -> bool:
-        view.revalidate()
-        if not changed:
-            return False
-        os.replace(temp_path, target_path)
-        return True
-
-    if not changed:
-        return view.publish(replace_file)
-    portable = changed[0]
-    target_path = root / portable
-    fd, temp_path = tempfile.mkstemp(prefix=".s0c-edit-", dir=target_path.parent)
-    try:
-        with os.fdopen(fd, "wb") as output:
-            output.write(view.staged[portable])
-            output.flush()
-            os.fsync(output.fileno())
-        os.chmod(temp_path, stat.S_IMODE(target_path.stat().st_mode))
-        return view.publish(replace_file)
-    finally:
-        with contextlib.suppress(OSError):
-            os.unlink(temp_path)
 
 
 def _apply_staged_writes(
@@ -1591,18 +1247,27 @@ def _apply_staged_writes(
     if view is None:
         view = _BatchView(root, root_defaulted)
     normalized = [_normalize_write(view, actor, op) for op in write_ops]
-    files = {step["portable"] for step in normalized}
+    for step in normalized:
+        view.bytes(step["portable"])
     receipts = []
-    with _write_locks(root, files):
-        for portable in files:
-            view.bytes(portable)
-        for index, step in enumerate(normalized):
-            if before_step is not None:
-                before_step(index, receipts)
-            receipts.append(_stage_write(view, step))
-        if after_staging is not None:
-            after_staging(receipts)
-        return receipts, _publish_writes(view)
+    for index, step in enumerate(normalized):
+        if before_step is not None:
+            before_step(index, receipts)
+        receipts.append(_stage_write(view, step))
+    if after_staging is not None:
+        after_staging(receipts)
+    return receipts, view.publish(actor)
+
+
+def _restaged(request: Any) -> Any:
+    """Run a request again, from a fresh view, while another writer keeps changing the file it writes."""
+    for attempt in range(STALE_RETRIES):
+        try:
+            return request()
+        except StaleWrite:
+            if attempt == STALE_RETRIES - 1:
+                raise
+            time.sleep(0.01)
 
 
 def _eval_canvas_script(root: Path, root_defaulted: bool, actor: str, script: str, return_fold: bool) -> dict[str, Any]:
@@ -1725,10 +1390,8 @@ def _eval_canvas_script(root: Path, root_defaulted: bool, actor: str, script: st
         folded = handle_fold({"workspaceRoot": str(root), "files": sorted(view.staged), "level": "context"}, view)
         log("[post-edit fold]\n" + folded["content"][0]["text"].rstrip())
 
-    # Script control flow discovers write targets dynamically. Lock the final set in a stable order
-    # and verify every input observed by the script before publishing its one changed file.
-    with _write_locks(root, set(view.staged)):
-        warnings = _publish_writes(view)
+    # Verifies every input the script observed, then publishes its one changed file.
+    warnings = view.publish(actor)
     rendered = "\n".join(logs + warnings) if logs or warnings else "# script executed (0 ops staged)"
     return {
         "content": [{"type": "text", "text": rendered + "\n"}],
@@ -1740,6 +1403,10 @@ def _eval_canvas_script(root: Path, root_defaulted: bool, actor: str, script: st
 
 
 def handle_edit_section(args: dict[str, Any]) -> dict[str, Any]:
+    return _restaged(lambda: _edit_section(args))
+
+
+def _edit_section(args: dict[str, Any]) -> dict[str, Any]:
     root, root_defaulted = resolve_root_info(args.get("workspaceRoot"))
     actor = str(args.get("actor") or "agent").strip() or "agent"
     return_fold = bool(args.get("returnFold", False))
@@ -1817,6 +1484,11 @@ def handle_edit_section(args: dict[str, Any]) -> dict[str, Any]:
 
 
 def handle_batch(args: dict[str, Any]) -> dict[str, Any]:
+    # A script is run once: it may decide what to write from what it reads.
+    return _batch(args) if "script" in args else _restaged(lambda: _batch(args))
+
+
+def _batch(args: dict[str, Any]) -> dict[str, Any]:
     """Execute ordered reads and stage edits before publishing one worktree file."""
     root, root_defaulted = resolve_root_info(args.get("workspaceRoot"))
     actor = str(args.get("actor") or "agent").strip() or "agent"
@@ -1987,6 +1659,8 @@ TOOLS = [
                 "dir": {"type": "string", "description": "Directory under the workspace (instead of files)."},
                 "level": {"type": "string", "enum": list(LEVELS), "default": DEFAULT_LEVEL, "description": LEVEL_DESCRIPTION},
                 "budget": {"type": "integer", "minimum": 0, "maximum": MAX_BUDGET_BYTES, "default": DEFAULT_BUDGET, "description": "Output bytes."},
+                "floor": {"type": "integer", "minimum": 0, "maximum": MAX_BUDGET_BYTES, "description": "Fill the view to at least this, nearest files first."},
+                "nearest": {"type": "array", "items": {"type": "string"}, "description": "Files to raise first, nearest first."},
                 "reveal": {"type": "string", "pattern": RANGE_RE.pattern, "description": "Line range in the first file, e.g. '12-40'."},
                 "open": {"type": "array", "items": {"type": "string"}, "description": "Sections to expand: 'file#Name', or '*#Name' in every file that has it."},
                 "isolated": {"type": "boolean", "default": False, "description": "Show only the open sections (needs files and open)."},

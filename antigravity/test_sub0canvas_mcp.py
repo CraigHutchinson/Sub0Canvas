@@ -228,7 +228,7 @@ class TestSub0CanvasMcp(unittest.TestCase):
             committed = b"def renamed(): return 2\r\n# keep"
             self.assertEqual(file.read_bytes(), committed)
             metadata = root / ".sub0canvas-lock"
-            snapshot = {p.name: p.read_bytes() for p in metadata.glob("*.json")}
+            snapshot = {p.name: p.read_bytes() for p in metadata.glob("*.ndjson")}
             for ending in ("unknown_function()", "append('extra.txt', position='back', content='extra')",
                            "grep('demo', regex=True)"):
                 with self.subTest(ending=ending):
@@ -237,7 +237,7 @@ class TestSub0CanvasMcp(unittest.TestCase):
                     self.assertTrue(result.get("isError"), result)
                     self.assertEqual(file.read_bytes(), committed)
                     self.assertEqual(extra.read_text(encoding="utf-8"), "keep")
-                    self.assertEqual({p.name: p.read_bytes() for p in metadata.glob("*.json")}, snapshot)
+                    self.assertEqual({p.name: p.read_bytes() for p in metadata.glob("*.ndjson")}, snapshot)
 
     def test_script_revalidates_read_input_before_publish(self) -> None:
         server = load_server()
@@ -249,9 +249,9 @@ class TestSub0CanvasMcp(unittest.TestCase):
             target.write_bytes(b"original")
             publish = server._BatchView.publish
 
-            def change_source_then_publish(view, replace_file):
+            def change_source_then_publish(view, actor):
                 source.write_bytes(b"other writer")
-                return publish(view, replace_file)
+                return publish(view, actor)
 
             with patch.object(server._BatchView, "publish", change_source_then_publish), \
                  patch.object(sys, "path", [str(SERVER.parent), *sys.path]):
@@ -262,7 +262,7 @@ class TestSub0CanvasMcp(unittest.TestCase):
                     )})
             self.assertEqual(target.read_bytes(), b"original")
             self.assertEqual(source.read_bytes(), b"other writer")
-            self.assertFalse((root / ".sub0canvas-lock/cursors.json").exists())
+            self.assertFalse((root / ".sub0canvas-lock/claims.ndjson").exists())
 
     def test_isolated_single_file_parity_and_compact_edit_default(self) -> None:
         with tempfile.TemporaryDirectory(prefix="s0c-iso-test-") as tmp:
@@ -438,6 +438,34 @@ class TestSub0CanvasMcp(unittest.TestCase):
         welcome = self.client.call("tools/call", {"name": "canvas_fold", "arguments": {}})
         self.assertFalse(welcome["result"].get("isError"), welcome)
         self.assertEqual(welcome["result"]["structuredContent"]["mode"], "welcome")
+
+    def test_a_locked_server_refuses_another_root(self) -> None:
+        server = load_server()
+        with tempfile.TemporaryDirectory() as own, tempfile.TemporaryDirectory() as other:
+            with patch.dict(os.environ, {"SUB0CANVAS_WORKSPACE": own, "SUB0CANVAS_WORKSPACE_LOCKED": "1"}):
+                self.assertEqual(server.resolve_root(None), Path(own).resolve())
+                self.assertEqual(server.resolve_root(own), Path(own).resolve())
+                with self.assertRaisesRegex(server.FoldToolError, "locked to its workspace"):
+                    server.resolve_root(other)
+
+    def test_fold_passes_the_band_to_the_tool(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="s0c-band-") as tmp:
+            root = Path(tmp)
+            for name in ("a.py", "b.py"):
+                (root / name).write_text("def f(first_argument, second_argument, third_argument):\n    one = 1\n    two = 2\n    return one + two\n", encoding="utf-8")
+
+            def fold(**extra):
+                args = {"workspaceRoot": str(root), "files": ["a.py", "b.py"], "level": "line", **extra}
+                result = self.client.call("tools/call", {"name": "canvas_fold", "arguments": args})["result"]
+                self.assertFalse(result.get("isError"), result)
+                return result["structuredContent"]["rendered"]
+
+            folded = fold()
+            raised = fold(floor=len(folded.encode()) + 1, nearest=["b.py"])
+            self.assertNotEqual(folded, raised)
+            self.assertEqual(raised.split("=== b.py ===")[0], folded.split("=== b.py ===")[0])
+            self.assertNotEqual(raised.split("=== b.py ===")[1], folded.split("=== b.py ===")[1])
+            self.assertIn("return one + two", fold(floor=10000))
 
     def test_fold_and_zoom_markdown_and_cpp(self) -> None:
         folded_cpp = self.client.call(
@@ -1099,8 +1127,7 @@ class TestSub0CanvasMcp(unittest.TestCase):
                     self.assertIn(message, result["content"][0]["text"])
                     for file, content in files.items():
                         self.assertEqual((root / file).read_bytes(), content)
-                    self.assertFalse((root / ".sub0canvas-lock" / "cursors.json").exists())
-                    self.assertFalse((root / ".sub0canvas-lock" / "claims.json").exists())
+                    self.assertFalse((root / ".sub0canvas-lock" / "claims.ndjson").exists())
 
     def test_read_only_batch_can_fold_directory_without_metadata_files(self) -> None:
         with tempfile.TemporaryDirectory(prefix="s0c-batch-directory-") as tmp:
@@ -1133,12 +1160,12 @@ class TestSub0CanvasMcp(unittest.TestCase):
             file.write_bytes(original)
             publish = server._BatchView.publish
 
-            def claim_then_publish(view, replace_file):
+            def claim_then_publish(view, actor):
                 server._acquire_claim(root, "spec.md", "Existing", "other-agent")
-                return publish(view, replace_file)
+                return publish(view, actor)
 
             with patch.object(server._BatchView, "publish", claim_then_publish):
-                with self.assertRaisesRegex(server.FoldToolError, "Section claims changed"):
+                with self.assertRaisesRegex(server.FoldToolError, "claimed by actor 'other-agent'"):
                     server.handle_batch({
                         "workspaceRoot": tmp,
                         "actor": "writing-agent",
@@ -1148,34 +1175,41 @@ class TestSub0CanvasMcp(unittest.TestCase):
                         ],
                     })
             self.assertEqual(file.read_bytes(), original)
-            self.assertEqual(server._claims_for(root)[0]["actor"], "other-agent")
-            self.assertFalse((root / ".sub0canvas-lock" / "cursors.json").exists())
+            self.assertEqual([c["actor"] for c in server._claims_for(root)], ["other-agent"])
+            self.assertIsNone(server._get_last_put(root, "writing-agent"))
 
-    def test_batch_detects_cursor_change_before_publication(self) -> None:
+    def test_one_claim_store_refuses_every_writer_and_a_put_is_recorded_with_its_write(self) -> None:
         server = load_server()
-        with tempfile.TemporaryDirectory(prefix="s0c-batch-cursor-race-") as tmp:
+        with tempfile.TemporaryDirectory(prefix="s0c-one-claim-") as tmp:
             root = Path(tmp)
-            file = root / "cursors"
-            original = b"first\nsecond\n"
-            file.write_bytes(original)
-            server._record_last_put(root, "agent", "cursors", "front", 1, 1, "initial")
-            publish = server._BatchView.publish
+            original = b"def f():\n    return 1\n\ndef g():\n    return 2\n"
+            (root / "m.py").write_bytes(original)
+            exe = server.find_executable()
 
-            def change_cursor_then_publish(view, replace_file):
-                server._record_last_put(root, "agent", "cursors", "back", 2, 1, "concurrent")
-                return publish(view, replace_file)
+            def tool(*args: str, request: dict | None = None) -> subprocess.CompletedProcess:
+                return subprocess.run([str(exe), *args], input=None if request is None else json.dumps(request).encode(),
+                                      capture_output=True, timeout=30)
 
-            with patch.object(server._BatchView, "publish", change_cursor_then_publish):
-                with self.assertRaisesRegex(server.FoldToolError, "Last-put cursors changed"):
-                    server.handle_batch({
-                        "workspaceRoot": tmp,
-                        "ops": [
-                            {"op": "read_near", "file": "cursors"},
-                            {"op": "append", "file": "cursors", "position": "back", "content": "third"},
-                        ],
-                    })
-            self.assertEqual(file.read_bytes(), original)
-            self.assertEqual(server._get_last_put(root, "agent", "cursors")["sha256"], "concurrent")
+            self.assertEqual(tool("claim", "take", "--root", tmp, "--actor", "shell", "m.py#f").returncode, 0)
+            refused = self.client.call("tools/call", {"name": "canvas_edit_section", "arguments": {
+                "workspaceRoot": tmp, "actor": "mcp", "file": "m.py", "target": "f", "content": "def f():\n    return 3"}})["result"]
+            self.assertIn("claimed by actor 'shell'", refused["content"][0]["text"])
+            self.assertEqual((root / "m.py").read_bytes(), original)
+            # A claim taken through MCP refuses the command's writer, whatever name it gives the lines.
+            self.client.call("tools/call", {"name": "canvas_zoom", "arguments": {
+                "workspaceRoot": tmp, "actor": "mcp", "file": "m.py", "target": "g"}})
+            write = {"publish": True, "actor": "shell", "path": "m.py", "base": server._content_id(original),
+                     "text": original.decode().replace("return 2", "return 20")}
+            blocked = tool("edit", "--root", tmp, "--request", "-", request=write)
+            self.assertIn(b"m.py#g is currently claimed by actor 'mcp'", blocked.stderr)
+            self.assertEqual((root / "m.py").read_bytes(), original)
+            # A section nobody claims is written, and where it was written is kept for the next read.
+            kept = self.client.call("tools/call", {"name": "canvas_batch", "arguments": {"workspaceRoot": tmp, "actor": "shell", "ops": [
+                {"op": "edit", "file": "m.py", "target": "f", "content": "def f():\n    return 4"}]}})["result"]
+            self.assertFalse(kept.get("isError"), kept)
+            near = self.client.call("tools/call", {"name": "canvas_batch", "arguments": {"workspaceRoot": tmp, "actor": "shell", "ops": [
+                {"op": "read_near", "beforeLines": 0, "afterLines": 0}]}})["result"]
+            self.assertIn("anchor=last_put@1", near["content"][0]["text"])
 
     def test_batch_rejects_retargeted_symlink_before_publication(self) -> None:
         server = load_server()
@@ -1190,10 +1224,10 @@ class TestSub0CanvasMcp(unittest.TestCase):
                 self.skipTest("File symlinks are unavailable")
             publish = server._BatchView.publish
 
-            def retarget_then_publish(view, replace_file):
+            def retarget_then_publish(view, actor):
                 alias.unlink()
                 alias.symlink_to(second.name)
-                return publish(view, replace_file)
+                return publish(view, actor)
 
             with patch.object(server._BatchView, "publish", retarget_then_publish):
                 for ops in (
@@ -1208,35 +1242,9 @@ class TestSub0CanvasMcp(unittest.TestCase):
                             server.handle_batch({"workspaceRoot": tmp, "ops": ops})
                         self.assertEqual(first.read_bytes(), b"# First\n")
                         self.assertEqual(second.read_bytes(), b"# Second\n")
-                        self.assertFalse((root / ".sub0canvas-lock" / "cursors.json").exists())
+                        self.assertFalse((root / ".sub0canvas-lock" / "claims.ndjson").exists())
                         alias.unlink()
                         alias.symlink_to(first.name)
-
-    def test_batch_reports_committed_source_after_metadata_failure(self) -> None:
-        server = load_server()
-        with tempfile.TemporaryDirectory(prefix="s0c-batch-metadata-failure-") as tmp:
-            root = Path(tmp)
-            file = root / "spec"
-            file.write_bytes(b"original\n")
-            server._record_last_put(root, "agent", "spec", "front", 1, 1, "initial")
-            cursor_path = root / ".sub0canvas-lock" / "cursors.json"
-            old_cursor = cursor_path.read_bytes()
-            replace = os.replace
-
-            def fail_cursor_replace(source, destination):
-                if destination == cursor_path:
-                    raise OSError("injected cursor rename failure")
-                return replace(source, destination)
-
-            with patch.object(server.os, "replace", fail_cursor_replace):
-                result = server.handle_batch({
-                    "workspaceRoot": tmp,
-                    "ops": [{"op": "append", "file": "spec", "position": "back", "content": "added"}],
-                })
-            self.assertEqual(file.read_bytes(), b"original\nadded\n")
-            self.assertEqual(cursor_path.read_bytes(), old_cursor)
-            self.assertEqual(result["structuredContent"]["writesApplied"], 1)
-            self.assertIn("Worktree file committed", result["structuredContent"]["warnings"][0])
 
     def test_compact_text_mode_env_workspace_f18_hint_and_doc_claim_filter(self) -> None:
         server = load_server()

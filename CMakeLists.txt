@@ -94,7 +94,7 @@ if(SUB0CANVAS_TOP_LEVEL OR SUB0CANVAS_BUILD_TESTING OR SUB0CANVAS_BUILD_IO OR SU
       NO_CACHE TRUE)
   endif()
   add_library(sub0canvas_io STATIC app/browse_query.cpp app/browse_session.cpp app/catalog_host.cpp app/cli_util.cpp app/document_config.cpp app/document_editor.cpp app/event_log_codec.cpp app/event_pin.cpp app/event_provider.cpp app/file_body_store.cpp app/file_log.cpp app/filesystem_source.cpp app/fold_tool.cpp app/git_ref_document.cpp
-              app/git_reader.cpp app/git_ref_log.cpp app/git_source.cpp app/live_text.cpp app/review_host.cpp app/scope_archive.cpp app/scope_dir.cpp app/serve_host.cpp app/serve_loop.cpp app/source_publication.cpp app/source_placement.cpp app/workspace_browse.cpp app/worktree_tip.cpp)
+              app/git_reader.cpp app/git_ref_log.cpp app/git_source.cpp app/live_text.cpp app/review_host.cpp app/scope_archive.cpp app/scope_dir.cpp app/serve_host.cpp app/serve_loop.cpp app/source_publication.cpp app/source_placement.cpp app/workspace_browse.cpp app/worktree_tip.cpp app/worktree_write.cpp)
   add_library(sub0canvas::io ALIAS sub0canvas_io)
   target_compile_features(sub0canvas_io PUBLIC cxx_std_23)
   target_include_directories(sub0canvas_io PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/app PRIVATE lib/internal)
@@ -114,7 +114,7 @@ if(SUB0CANVAS_TOP_LEVEL OR SUB0CANVAS_BUILD_TESTING OR SUB0CANVAS_BUILD_IO OR SU
   endif()
 endif()
 if(SUB0CANVAS_BUILD_CLI)
-  add_executable(sub0canvas_app app/sub0canvas.cpp app/history.cpp app/serve.cpp app/coverage.cpp app/names.cpp app/fold.cpp app/review_cli.cpp app/scope_cli.cpp)
+  add_executable(sub0canvas_app app/sub0canvas.cpp app/history.cpp app/serve.cpp app/coverage.cpp app/names.cpp app/fold.cpp app/review_cli.cpp app/scope_cli.cpp app/edit_cli.cpp)
   set_target_properties(sub0canvas_app PROPERTIES OUTPUT_NAME sub0canvas)
   target_compile_options(sub0canvas_app PRIVATE ${SUB0CANVAS_STRICT})
   target_include_directories(sub0canvas_app PRIVATE lib/internal)

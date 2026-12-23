@@ -2,6 +2,7 @@
 
 #include "browse_session.hpp"
 #include "worktree_tip.hpp"
+#include "worktree_write.hpp"
 
 #include "json_util.hpp"
 #include "sub0canvas/content_id.hpp"
@@ -43,57 +44,6 @@ std::string stampOf(const fs::path& file)
     const auto time = fs::last_write_time(file, error);
     if (error) return {};
     return std::format("{}:{}", size, time.time_since_epoch().count());
-}
-
-constexpr std::string_view kTemporary = ".sub0canvas-";
-
-enum class Wrote { yes, moved, failed };
-
-/// Replaces the text `base` of a source file at once, keeping who may read, write and run it. It goes through a temporary file beside it, under a name
-/// nothing holds: a person's own files are never taken for one. A file that no longer holds `base` once the new text is on the device is left alone.
-Wrote replaceFile(const fs::path& file, std::string_view base, std::string_view text)
-{
-    std::error_code error;
-    const auto status = fs::status(file, error);
-    if (error) return Wrote::moved;
-    fs::path temporary;
-    for (int n = 0;; ++n) {
-        temporary = file;
-        temporary += std::format("{}{}.tmp", kTemporary, n);
-        if (!fs::exists(fs::symlink_status(temporary, error))) break;
-        if (n == 100) return Wrote::failed;
-    }
-    Wrote wrote = Wrote::failed;
-    bool onDevice = false;
-    if (sub0platform::writeFile(temporary, text)) {
-        auto flush = sub0platform::AppendFile::open(temporary);
-        onDevice = flush && flush->sync();
-    }   // closed here: Windows renames no file that is still open
-    if (onDevice) {
-        fs::permissions(temporary, status.permissions(), error);
-        if (!holds(file, base)) wrote = Wrote::moved;
-        else {
-            fs::rename(temporary, file, error);
-            if (!error) return Wrote::yes;
-        }
-    }
-    fs::remove(temporary, error);
-    return wrote;
-}
-
-/// Removes what a process that ended while writing `text` to `file` left beside it.
-void removeLeftovers(const fs::path& file, std::string_view text)
-{
-    const std::u8string start = file.filename().u8string() + std::u8string(kTemporary.begin(), kTemporary.end());
-    std::error_code error;
-    std::vector<fs::path> left;
-    for (const auto& entry : fs::directory_iterator(file.parent_path(), error)) {
-        const std::u8string name = entry.path().filename().u8string();
-        if (!name.starts_with(start) || !name.ends_with(u8".tmp")) continue;
-        const auto held = sub0platform::readFile(entry.path());
-        if (held && text.starts_with(*held)) left.push_back(entry.path());   // anything else is someone's own
-    }
-    for (const fs::path& path : left) fs::remove(path, error);
 }
 
 /// The file `path` of the worktree, if it is one a view lists: so not ignored, not a link and not outside.
@@ -381,6 +331,12 @@ std::expected<EditAnswer, CommandRefusal> DocumentEditor::edit(CommandGate& gate
 
     if (!plan) return refuse(plan.error().code, plan.error().field, plan.error().message);
     if (plan->after.size() > io::BrowseSession::kMaxFileBytes) return refuse("quota", "ops", "the file would be too large to edit here");
+    {   // another writer's live claim on a section of this file (`sub0canvas claim`, the MCP server's) refuses the edit
+        const auto claims = ClaimBook::open(utf8Path(tip->root()), false);
+        if (!claims) return unavailable(claims.error());
+        if (const auto held = claims->crossed(wanted.path, plan->before, plan->after, options_.actor, at))
+            return refuse("conflict", "ops", std::format("{}#{} is claimed by {} until {}", held->path, held->target, held->actor, held->expires));
+    }
     if (const auto admitted = gate.admit(command, asked, confirmation, done, at); !admitted) return std::unexpected(admitted.error());
 
     const auto record = recordEdit(wanted.path, plan->before, plan->after, options_.actor, document->bodies());

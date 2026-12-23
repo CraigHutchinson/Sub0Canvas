@@ -176,6 +176,11 @@ std::expected<std::string, EditRefusal> replacedLines(const std::string& base, s
         next = change.to + 1;
     }
     keep(count + 1);
+    // A byte order mark marks the file, not its first line: replacing that line, or putting lines before it, keeps it first.
+    if (base.starts_with(scan::kByteOrderMark)) {
+        for (auto at = out.find(scan::kByteOrderMark); at != std::string::npos; at = out.find(scan::kByteOrderMark, at)) out.erase(at, scan::kByteOrderMark.size());
+        out.insert(0, scan::kByteOrderMark);
+    }
     if (!base.empty() && !base.ends_with('\n')) dropFinalEnding(out);
     return out;
 }
