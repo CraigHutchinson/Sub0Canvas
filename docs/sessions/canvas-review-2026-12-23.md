@@ -15,7 +15,7 @@ Severity: **high** = wrong or lost data, or a view an agent cannot trust; **medi
 | 2 | high | A line over 1,000 bytes was cut part-way in a view | the owner's rule for this review: omit whole units, never cut | **reverses FOLDING 14.4 choice 7** ("clipped at 1,000"): a cut line showed its start, which names a long declaration | left out as a one-line fold naming its size and the READ that returns it whole. Owner may prefer the old choice |
 | 3 | high | A SEARCH edit wrote LF lines into a CRLF file | mixed line ends in the user's file; line edits already kept CRLF | a model that meant LF is overridden, but a reply cannot express that anyway | the replaced lines' ending is kept |
 | 4 | high | A line or symbol edit dropped the code fences written into a Markdown file | silent loss of content | models do wrap replies in fences | code files unchanged; in Markdown only a pair naming `markdown`/`md` is taken as wrapping |
-| 5 | high | A line edit at the top of a file with a byte order mark lost it, or left it mid-file on an insert before line 1; views printed it | encoding marker corrupted by an unrelated edit | none found for keeping it; hiding it from the view cannot affect a SEARCH (substring match) | kept first, not printed |
+| 5 | high | A line edit at the top of a file with a byte order mark lost it, or left it mid-file on an insert before line 1; views printed it | encoding marker corrupted by an unrelated edit | a line operation can no longer remove the mark (a whole-file replacement can); an event log recorded earlier in which a line edit removed it no longer replays | kept first, not printed. The log case needs someone to have deleted the invisible mark in a line edit; new records are checked by trial before they are written |
 | 6 | medium | Delta `brief` cut names at a byte: invalid UTF-8 possible, two keys could collide | broken JSON | `brief` is size bounded; whole names could grow it | long kind and actor names are counted, not listed; overlap paths whole (their number is bounded) |
 | 7 | medium | Fold labels cut names and include paths mid-word (48 and 240 bytes) | a cut name cannot be asked for | longer rows | names whole, items listed whole and the rest counted. Prose excerpts (docstring, first line) stay excerpts: rejected, they are quotations, not addresses |
 | 8 | low | Error messages quoted text cut mid-character | invalid UTF-8 in messages sent on as JSON | none | quoted on a character boundary, marked |
@@ -53,9 +53,14 @@ Severity: **high** = wrong or lost data, or a view an agent cannot trust; **medi
 | Local HTTP surface (host, origin, token, static files, argument passing) | reviewed, nothing to change |
 | `renewClaim`-like null uses in the claim reducers | the reducers use the one registered policy, which validated the mode at take |
 
+## Second pass, no finding
+
+View-definition evaluation (depth, node and interval bounds, path checks), the browse queries, the live-text index, hunk parsing, the git-ref log's
+compare-and-swap append and the view catalog's host: inputs are bounded and refused whole.
+
 ## Not reviewed
 
 Read lightly or not at all: the outline providers and Tree-sitter engine; block index, hunks and body store; store reducers, inbox, link policy and audit;
-resolver and anchors; view definitions and catalog planning; the `query-1` layer; revision index, block tables and the native protocol; event provider, scope
+resolver and anchors; view catalog planning; the core `query-1` layer; revision index, block tables and the native protocol; event provider, scope
 archive and browse session; the Web viewer's scripts (checked only for markup injection); the desktop, Python and VS Code viewers; benchmarks, tools and CMake
 beyond the module list. No timing run, sanitizer build, Windows build or browser check was made. These are N9.

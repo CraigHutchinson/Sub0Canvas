@@ -78,6 +78,7 @@ set(homes
   "splitLines@(vector<[A-Za-z:_]+>|Strings)[ ]+splitLines[ ]*[(]@lib/internal/scan.hpp,lib/tests/test_support.hpp"
   "joinLines@string[ ]+joinLines[ ]*[(]@lib/internal/scan.hpp,lib/tests/test_support.hpp"
   "readStrings@void readStrings[ ]*[(]@lib/internal/json_util.hpp"
+  "excerpt@string[ ]+excerpt[ ]*[(]@lib/internal/scan.hpp"
   "Once@struct Once([^A-Za-z0-9_]|$)@bench/bench_support.hpp"
   "slurp@string slurp[ ]*[(]@lib/tests/test_support.hpp,consumer/mock_squad/tests/test_consumer_contract.cpp"
   "repositories@^@(export )?function repositories[ ]*[(]@tools/repos.mjs"
