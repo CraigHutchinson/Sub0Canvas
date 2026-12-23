@@ -144,7 +144,7 @@ class PluginPackages(unittest.TestCase):
             self.assertEqual(config["command"], "python3")
             self.assertEqual(config["args"], ["bin/sub0canvas_mcp.py"])
             self.assertEqual(config["cwd"], ".")
-            forwarded = {"SUB0CANVAS_EXE", "SUB0CANVAS_WORKSPACE", "SUB0CANVAS_MCP_COMPACT_RESPONSES"}
+            forwarded = {"SUB0CANVAS_EXE", "SUB0CANVAS_WORKSPACE", "SUB0CANVAS_WORKSPACE_LOCKED", "SUB0CANVAS_MCP_COMPACT_RESPONSES"}
             self.assertEqual(set(config["env_vars"]), forwarded)
 
             workspace = root / "unrelated workspace"

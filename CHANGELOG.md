@@ -10,6 +10,7 @@ development follows `main` ([docs/INTEGRATION.md](docs/INTEGRATION.md), "How Sub
 
 ## Unreleased
 
+- The Codex plugin forwards `SUB0CANVAS_WORKSPACE_LOCKED` to its server, so a locked workspace stays locked there (it was dropped, and the server started unlocked).
 - A write kept private because the item it concerns is private now says so (`"keptLocal":true`, and a line on stderr).
 - **Sessions and claims.** A pending change of only the final newline or line endings now lands as written, or is refused and kept when the file changed since the pin (it was dropped). A pending read marks deletions and a final newline too. A view's record keeps its `writers` scope. Notes on a retired block return when it is revived.
 - **Opening untrusted repositories.** A repository that commits the files of a bare layout at its root no longer has its committed `config` read by git. A claim book committed in a repository is no longer used. A scope root or body store with a link in it is refused. The desktop viewers show repository text in tooltips as text, and the worktree snapshot follows no linked folder.

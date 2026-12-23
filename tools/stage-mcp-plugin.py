@@ -48,6 +48,7 @@ def write_codex_marketplace(destination: Path, package_path: Path) -> None:
         "env_vars": [
             "SUB0CANVAS_EXE",
             "SUB0CANVAS_WORKSPACE",
+            "SUB0CANVAS_WORKSPACE_LOCKED",
             "SUB0CANVAS_MCP_COMPACT_RESPONSES",
         ],
     }}})
