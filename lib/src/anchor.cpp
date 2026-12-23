@@ -1,5 +1,7 @@
 #include "sub0canvas/anchor.hpp"
 
+#include "text_chunk.hpp"
+
 #include <algorithm>
 #include <vector>
 
@@ -34,8 +36,12 @@ SourceAnchor makeSourceAnchor(const std::string& path, const std::string& revisi
     a.path = path;
     a.revision = revision;
     const auto starts = lineStartsOf(text);
-    const std::size_t from = offsetOf(text, starts, line, column);
-    const std::size_t to = std::max(from, offsetOf(text, starts, endLine, endColumn));
+    // Every cut falls between characters: part of one is not text, and no JSON reader takes an anchor that holds it. A quote grows to the whole character.
+    std::size_t from = offsetOf(text, starts, line, column);
+    std::size_t to = std::max(from, offsetOf(text, starts, endLine, endColumn));
+    std::size_t widened = 0;
+    while (from > 0 && chunk::splitsCharacter(text, from)) { --from; ++widened; }
+    while (chunk::splitsCharacter(text, to)) ++to;
     a.quote = std::string(text.substr(from, to - from));
     // The context stays inside the block that holds the quote: what lies beyond the block's edges (its neighbours) changes when other blocks move, and a block moved
     // whole must keep its anchors' context.
@@ -49,11 +55,13 @@ SourceAnchor makeSourceAnchor(const std::string& path, const std::string& revisi
     }
     floor = std::min(floor, from);
     ceiling = std::max(ceiling, to);
-    const std::size_t before = std::min(contextChars, from - floor), after = std::min(contextChars, ceiling - to);
+    std::size_t before = std::min(contextChars, from - floor), after = std::min(contextChars, ceiling - to);
+    while (before > 0 && chunk::splitsCharacter(text, from - before)) --before;
+    while (after > 0 && chunk::splitsCharacter(text, to + after)) --after;
     a.prefix = std::string(text.substr(from - before, before));
     a.suffix = std::string(text.substr(to, after));
     a.line = std::clamp(line, 1, static_cast<int>(starts.size()));
-    a.column = std::max(column, 1);
+    a.column = std::max(std::max(column, 1) - static_cast<int>(widened), 1);
     a.endLine = std::clamp(endLine, a.line, static_cast<int>(starts.size()));
     a.endColumn = std::max(endColumn, 1);
     if (index) {

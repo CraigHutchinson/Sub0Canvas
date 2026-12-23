@@ -859,6 +859,20 @@ int main(int argc, char** argv)
         CHECK_EQ(resolver.resolve(anchor, "target").outcome, Outcome::orphaned);
         CHECK_EQ(resolver.resolve(anchor, {}).outcome, Outcome::orphaned);
     }
+    {   // An anchor beside text of more than one byte a character: quote and context are cut between characters, and the anchor reads back.
+        const std::string text = "// " + std::string(12, ' ') + "\xe2\x80\x94\xe2\x80\x94\xe2\x80\x94\xe2\x80\x94\xe2\x80\x94\xe2\x80\x94\xe2\x80\x94\xe2\x80\x94\n"
+                                 "int x = 1;\n"
+                                 "// \xe2\x80\x94\xe2\x80\x94\xe2\x80\x94\xe2\x80\x94\xe2\x80\x94\xe2\x80\x94\xe2\x80\x94\xe2\x80\x94\n";
+        for (std::size_t context = 1; context <= 30; ++context) {
+            const SourceAnchor made = makeSourceAnchor(kPath, "r1", text, 2, 1, 2, 11, nullptr, context);
+            CHECK(made.prefix.size() <= context && made.suffix.size() <= context);
+            CHECK(parseSourceAnchor(sourceAnchorJson(made)).has_value());
+        }
+        const SourceAnchor inside = makeSourceAnchor(kPath, "r1", text, 1, 18, 1, 19);   // bytes within one dash
+        CHECK_EQ(inside.quote, "\xe2\x80\x94");
+        CHECK_EQ(inside.column, 16);
+        CHECK(parseSourceAnchor(sourceAnchorJson(inside)).has_value());
+    }
     testMock(argv[1]);
     testStream();
     return finish();

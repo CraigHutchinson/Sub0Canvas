@@ -93,5 +93,15 @@ int main()
         CHECK(!envelope::validRequestId("abcdefgh IJKL_12"));
         CHECK(!envelope::validRequestId(std::string(65, 'a')));
     }
+    {   // a long unknown name is echoed cut between characters
+        std::string name = "a";
+        for (int i = 0; i < 40; ++i) name += "\xc3\xa9";
+        const Request r = parse("{\"op\":\"hello\",\"" + name + "\":1}");
+        json::Writer w;
+        envelope::open(w, "toy-1", r);
+        envelope::close(w, r, true);
+        const std::string written = w.take();
+        CHECK(simdjson::validate_utf8(written.data(), written.size()));
+    }
     return finish();
 }

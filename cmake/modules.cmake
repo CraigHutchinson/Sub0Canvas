@@ -14,7 +14,7 @@
 # A new file under lib/ must be listed here. A new DEPENDS is a design change: say why in the commit.
 
 sub0canvas_module(support
-  HEADERS hash.hpp json_util.hpp scan.hpp reply_framing.hpp
+  HEADERS hash.hpp json_util.hpp scan.hpp text_chunk.hpp reply_framing.hpp
   EXTERNAL simdjson::simdjson
   BENCH "roofline ")
 
@@ -125,7 +125,7 @@ sub0canvas_module(history
 
 sub0canvas_module(query
   SOURCES query.cpp
-  HEADERS query.hpp text_chunk.hpp
+  HEADERS query.hpp
   DEPENDS document store envelope support
   TESTS test_query
   BENCH "query ")

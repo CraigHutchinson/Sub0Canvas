@@ -1,4 +1,5 @@
 #include "envelope.hpp"
+#include "text_chunk.hpp"
 
 #include "sub0canvas/content_id.hpp"
 
@@ -174,7 +175,10 @@ void close(json::Writer& w, const Common& request, bool echo)
 {
     if (echo && !request.unknown.empty()) {
         w.key("unknownFields").beginArray();
-        for (std::size_t i = 0; i < request.unknown.size() && i < kMaxUnknownEchoed; ++i) w.str(request.unknown[i].substr(0, kMaxUnknownNameChars));
+        for (std::size_t i = 0; i < request.unknown.size() && i < kMaxUnknownEchoed; ++i) {
+            const std::string_view name = request.unknown[i];
+            w.str(name.substr(0, chunk::end(name, 0, kMaxUnknownNameChars)));
+        }
         w.endArray();
     }
     w.endObject();
