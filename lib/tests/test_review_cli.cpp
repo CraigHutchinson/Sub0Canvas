@@ -141,6 +141,28 @@ int main(int argc, char** argv)
         CHECK_EQ(shared(), 1);
         CHECK_EQ(local(), 3);
     }
+    {   // a reply to a private comment stays private without --local: it repeats the comment's title and anchor
+        const testsupport::TempRepo quiet(root / "quiet");
+        const Cli in{cli.exe, quiet.path(), root};
+        CHECK_EQ(in("comment --as agent/a --body hush --key p1 --local").code, 0);
+        CHECK_EQ(in("reply --as agent/b --to p1 --body answer --key r1").code, 0);
+        CHECK_EQ(in("reply --as agent/c --to r1 --body more").code, 0);
+        CHECK_EQ(quiet.out("for-each-ref refs/sub0canvas"), std::string{});
+        CHECK_EQ(commits(quiet, "refs/sub0canvas-local/main"), 3);
+        // The same from a document held open, which does not read back what it appended.
+        auto document = app::GitRefDocument::open(quiet.path());
+        CHECK(document.has_value());
+        if (document) {
+            const WriterId writer{"c-held", "agent/a"};
+            const auto event = [&](const char* kind, std::uint64_t lamport, const char* subject, const char* payload) {
+                return Event{kind, writer, lamport, subject, "2026-12-23T00:00:00Z", payload, {}};
+            };
+            CHECK(document->append(writer, {event("item.put@1", 10, "p2", "{}")}, true).has_value());
+            CHECK(document->append(writer, {event("item.put@1", 11, "r2", "{}"), event("item.link@1", 12, "r2", R"({"kind":"repliesTo","key":"p2"})")}, false)
+                      .has_value());
+            CHECK_EQ(quiet.out("for-each-ref refs/sub0canvas"), std::string{});
+        }
+    }
     {   // --stdin: one response a line, and the worst exit code of them
         const Ran two = cli("--stdin --as agent/b", "{\"op\":\"comment\",\"body\":\"from stdin\"}\n{\"op\":\"nothing\"}\n");
         CHECK_EQ(two.code, 2);

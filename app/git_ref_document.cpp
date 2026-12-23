@@ -42,6 +42,21 @@ std::expected<sub0platform::FileLock, std::string> takeLock(const std::filesyste
     }
 }
 
+/// The key a link event points at; empty when its payload names none.
+std::string linkTarget(const std::string& payload)
+{
+    std::string key;
+    try {
+        json::withObject(payload, [&](simdjson::ondemand::object& object) {
+            for (auto field : object)
+                if (json::keyOf(field) == "key") key = json::toString(field.value());
+        });
+    } catch (const simdjson::simdjson_error&) {
+        key.clear();
+    }
+    return key;
+}
+
 }  // namespace
 
 std::expected<std::string, std::string> GitBodyStore::put(std::string_view body)
@@ -188,6 +203,12 @@ void GitRefDocument::holdAppended()
 
 std::expected<void, std::string> GitRefDocument::append(const WriterId& writer, const std::vector<Event>& batch, bool keepLocal)
 {
+    // Which items are private is settled before any event is placed: one written to the private store now, and one that links to a private item (a reply
+    // to a private comment carries its title and anchor, and its put comes before the link that says so).
+    for (const Event& e : batch) {
+        if (!e.kind.starts_with("item.")) continue;
+        if (keepLocal || (e.kind.starts_with("item.link") && privateSubjects_.contains(linkTarget(e.payload)))) privateSubjects_.insert(e.subject);
+    }
     std::vector<Event> toShared, toLocal;
     std::set<std::string> texts;
     std::vector<Event> receipts;
