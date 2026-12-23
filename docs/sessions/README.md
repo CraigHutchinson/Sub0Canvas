@@ -43,6 +43,7 @@ Backlog: <item>. Design: <BACKBONE.md section and slice>.
 | [requirement-trace.md](requirement-trace.md) | Grow the requirement trace with the clean-room captures, then make it a shared module |
 | [identity-modes.md](identity-modes.md) | Review and make configurable how far block ids agree across replays, and what revives or moves one |
 | [write-tooling.md](write-tooling.md) | Virtual draft files, safe writes, cursor reads, ordered batches and Unix-style CLI operations |
+| [mcp-native-writes.md](mcp-native-writes.md) | Replace the MCP server's Python symbol resolver, writer and claim file with the C++ ones (N4) |
 | [mcp-portability.md](mcp-portability.md) | Shared MCP runtime, host packages and a reproducible cross-runner shootout |
 | [scale-proof-profile-b.md](scale-proof-profile-b.md) | One real work item on the private monorepo: model-free scale pass, scorer, paired Haiku 5.5 trials, anonymised numbers |
 | [write-tooling-unix-cli-design.md](write-tooling-unix-cli-design.md) | Design for the initial Unix-style CLI subset of item 25: `ls`, `grep`, `head`/`tail`, then exact `patch` |

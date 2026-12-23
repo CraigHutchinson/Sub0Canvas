@@ -64,6 +64,14 @@ those milestone tags have not been created. The entries below are changes since 
 
 ### Additive and behaviour changes
 
+- **The store takes only UTF-8 (behaviour).** `putLayer` counts an item holding other bytes in `rejected`, and `putItem`, `setState`, `link` and `tag` return
+  an error; before, the fold skipped it. A producer of compiler or model output checks `rejected` or replaces the bytes first.
+- **Private items stay out of inboxes (behaviour).** An inbox no longer delivers a link or tag event that names a private item or tag. `hiddenStoreItem` and
+  `visibleStoreEvent` take the tags asked for by name.
+- **A partial checkpoint is refused (behaviour).** A checkpoint taken while a reducer holds state of its own (subscriptions, claims, views) says so, and
+  `Store::restore` returns an error: replay the log.
+- **A maximum holds with overlays (behaviour, rendered text changes).** With `workspaceBudget` and `overlays`, record rows are charged: content folds further,
+  then rows give way to counts. A floor counts content only.
 - **A view never cuts part-way (behaviour, rendered text changes).** A line over 1,000 bytes was shown cut with `(line N clipped after B bytes)`; it is now a
   one-line fold, `... (1 lines folded: N-N; one line of B bytes: READ LINES N-N)`, and `answerRead` returns it whole. Fold labels write names and includes whole
   and count what does not fit (`+N more`). A byte order mark is no longer printed. A consumer that asserts on rendered text updates it.

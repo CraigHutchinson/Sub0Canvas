@@ -58,9 +58,39 @@ Severity: **high** = wrong or lost data, or a view an agent cannot trust; **medi
 View-definition evaluation (depth, node and interval bounds, path checks), the browse queries, the live-text index, hunk parsing, the git-ref log's
 compare-and-swap append and the view catalog's host: inputs are bounded and refused whole.
 
-## Not reviewed
+## Not reviewed in round 1
 
 Read lightly or not at all: the outline providers and Tree-sitter engine; block index, hunks and body store; store reducers, inbox, link policy and audit;
 resolver and anchors; view catalog planning; the core `query-1` layer; revision index, block tables and the native protocol; event provider, scope
 archive and browse session; the Web viewer's scripts (checked only for markup injection); the desktop, Python and VS Code viewers; benchmarks, tools and CMake
-beyond the module list. No timing run, sanitizer build, Windows build or browser check was made. These are N9.
+beyond the module list. No timing run, sanitizer build, Windows build or browser check was made. Round 2 took these up (below).
+
+## Round 2
+
+The parts round 1 did not review closely, N1, N4 and a second pass over round 1's own changes. "Major" is **high** above.
+
+| # | sev. | finding (verified; a test fails without the fix) | for | against | taken |
+|---|---|---|---|---|---|
+| 33 | high | A source anchor cut its quote and context at a byte: any character of more than one byte near the quote gave JSON no reader takes | comments in real code hold such characters | the context can be a few bytes shorter | cut between characters; a quote grows to the whole character |
+| 34 | high | The store emitted text that is not UTF-8: the fold skipped the event while the call said it was applied, `putLayer` then dereferenced the missing item, and a file log of the line could not be opened again | producers pass compiler and model output | a caller that ignores `rejected` now loses the item quietly | refused whole (`rejected`, or an error); the log codec refuses the line too |
+| 35 | medium | An inbox delivered link and tag events naming a private item or tag (R-BB-10) | the query layer already hid them | a subscriber no longer hears of a link to a private item | one rule (`hiddenByTags`, `visibleStoreEvent`) for the snapshot, query and inbox |
+| 36 | medium | A checkpoint left out subscriptions, claims and views, and restoring it lost them without a word | documented, but nothing enforced it | such a checkpoint is now useless until reducers write their state (backlog 13, item 10) | marked partial; `restore` refuses it |
+| 37 | medium | `Store::emit` of an ephemeral kind returned another event, or read an empty list | public call | none | the event is returned and not held |
+| 38 | low | An inbox reader kept across a restore indexed the old history | | | rebuilt on a new restore generation |
+| 39 | low | An unknown member name was echoed cut inside a character | | | cut between characters |
+| 40 | medium | The maximum was not held with overlays: their rows were not charged (the rest of #19) | a maximum must be one | about 16 trial copies of the views when overlays and a maximum are both given | content folds first, then record rows down to counts; a view nothing brings under says so |
+| 41 | medium | A floor's one-file probes counted every other file's records as unplaced, so files stayed folded (from round 1's #1) | | | a floor counts content only |
+| 42 | low | `#!/usr/bin/env -S python3` named no language | | | options and settings skipped |
+
+Planned: #18 (N4) stays **high** and open. There is no claim command and no claim store for a directory without git, so it is three seams of work, set out
+in [mcp-native-writes.md](mcp-native-writes.md). N1's consumer cost function stays planned: a feature, not a way past the maximum.
+
+Weighed and left: a file removed from a block index still counts in its outliner list; `blockHistory` materialises the log once per merge depth; an edit
+cancelled in the Web viewer while the server is preparing it leaves a confirmation nobody answers; the VS Code folder fold takes the first workspace folder;
+a commit subject that is not UTF-8 goes into a history snapshot as it is.
+
+Round 2 read closely: outline providers and engine, block index, hunks, body store, store, inbox, link policy and audit, activity, visibility, event and
+frontier, file log, anchors, resolver, query, view catalog, revision index, block tables and native frames, event provider and pins, scope archive,
+directory and removal, browse and workspace sessions, the Python, desktop and VS Code viewers, the server's Node bridge and guard, module checks.
+Sampled only: `src/view.js` (patching, repository, presence, edit and provider paths). Not read: `bench/`, the Sub0Perf half of `CMakeLists.txt`, the mirror,
+gold and k0 tools, `src/graph.js`, `markdown.js` and `extensions.js`. No timing run of the benchmarks, sanitizer build, Windows build or browser check.

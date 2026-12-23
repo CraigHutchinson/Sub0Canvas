@@ -53,7 +53,7 @@ Sub0Squad's adoption is parked (owner, 2026-12-07) until the major Sub0Canvas wo
 
 ## Known gaps
 
-* Not run on the 2026-12-23 review changes: any timing, a sanitizer build, the Windows leg, a browser check. What the review did not read closely is in [its ledger](sessions/canvas-review-2026-12-23.md#not-reviewed).
+* Not run on the 2026-12-23 review changes: any timing, a sanitizer build, the Windows leg, a browser check. What the review did not read closely is in [its ledger](sessions/canvas-review-2026-12-23.md#round-2).
 * Not run on the 2026-12-07 and 2026-12-08 changes: any timing; the private-name check (absent on the Linux machine, so those pushes were not checked by
   it); the Wasm page, K0, the screenshot tools and the walk benchmark; a rebuild of the Qt and Python viewers; the shell walk's libgit2, prefetch and control
   arms in Firefox; the folding lab in a browser since its catalog moved. Sub0Squad's full tier has not passed against the new outline providers (what still fails is in its own backlog).
