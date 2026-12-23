@@ -14,6 +14,7 @@
 #include <fstream>
 #include <print>
 #include <ranges>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -218,6 +219,65 @@ int main(int argc, char** argv)
             CHECK(renderFoldView(foldProject(many, "worktree", "", all).view).contains("module_number_3"));
             const FoldSpec names{FoldLevel::line, {}, {}, 3, {}, false, 0, {}, 8};   // names alone: still said to be over
             CHECK(renderFoldView(foldProject(many, "worktree", "", names).view).contains("(workspace view budget 8 bytes"));
+        }
+        {   // A consumer's cost, not linear in bytes: over a sweep of budgets, with records over the view, no project view passes its maximum without saying so.
+            MemorySource::Files tree{{"near/a.py", one}, {"near/b.py", one}};
+            for (int i = 0; i < 6; ++i) tree["far_" + std::to_string(i) + "/m.py"] = one;
+            const MemorySource many(tree);
+            FoldSpec priced{FoldLevel::full, {{"near/a.py", "", FoldRequestKind::detail, FoldLevel::full}}};
+            std::vector<FoldOverlayItem> items;
+            for (int i = 0; i < 8; ++i)
+                items.push_back({{"issues", i + 1, "warning", "A record long enough to weigh on the view", {}, {}, std::format("w{}", i)},
+                                 {{{"worktree", "near/b.py"}, 2}}});
+            priced.overlays = {{'I', items}};
+            priced.textOptions.cost = [](std::string_view line) { return 3 + line.size() / 4 + line.size() * line.size() / 400; };
+            const auto costOfView = [&](const FoldView& view) { return foldViewCost(view, priced.textOptions); };
+            const auto unlimited = costOfView(foldProject(many, "worktree", "", priced).view);
+            std::size_t fitted = 0, over = 0;
+            for (std::size_t budget = 0; budget <= unlimited + 20; budget += 7) {
+                priced.workspaceBudget = budget;
+                const auto view = foldProject(many, "worktree", "", priced);
+                const auto text = renderFoldView(view.view, priced.textOptions);
+                if (costOfView(view.view) <= budget) ++fitted;
+                else {
+                    ++over;
+                    CHECK(text.contains(std::format("(workspace view budget {} units", budget)));
+                }
+                CHECK_EQ(text, renderFoldView(foldProject(many, "worktree", "", priced).view, priced.textOptions));
+            }
+            CHECK(fitted > 0 && over > 0);
+            priced.workspaceBudget.reset();
+            std::size_t lines = 0;   // the cost is applied to each rendered line, so it sums
+            const auto whole = renderFoldView(foldProject(many, "worktree", "", priced).view);
+            for (std::size_t from = 0, end = 0; (end = whole.find('\n', from)) != std::string::npos; from = end + 1)
+                lines += priced.textOptions.cost(std::string_view(whole).substr(from, end + 1 - from));
+            CHECK_EQ(lines, costOfView(foldProject(many, "worktree", "", priced).view));
+        }
+        {   // The library ranks from the focus: what it imports, then its folder, then steps through the tree; `nearest` overrides.
+            const MemorySource::Files tree{{"a/b/c/focus.py", "from x.y import helper\n" + one}, {"a/b/c/sibling.py", one}, {"a/b/near.py", one},
+                                           {"a/zfar.py", one}, {"x/y/helper.py", one}, {"w/v/u/other.py", one}};
+            const MemorySource deep(tree);
+            std::vector<FileRef> all;
+            for (const auto& [path, text] : tree) all.push_back({"worktree", path});
+            FoldSpec focus{FoldLevel::line, {{"a/b/c/focus.py", "", FoldRequestKind::detail, FoldLevel::full}}};
+            const auto plain = foldView(deep, all, focus);
+            const auto raisedBy = [&](std::size_t floor) {   // the files a floor changed
+                focus.floor = floor;
+                std::set<std::string> raised;
+                const auto views = foldView(deep, all, focus);
+                for (std::size_t i = 0; i < views.size(); ++i)
+                    if (renderFoldView(views[i].view) != renderFoldView(plain[i].view)) raised.insert(views[i].file.path);
+                return raised;
+            };
+            std::size_t size = 0;
+            for (const auto& file : plain) size += foldViewCost(file.view);
+            std::vector<std::string> order;
+            for (std::size_t floor = size + 1; order.size() < 5 && floor < size + 2000; ++floor)
+                for (const auto& path : raisedBy(floor))
+                    if (!std::ranges::contains(order, path)) order.push_back(path);
+            CHECK((order == std::vector<std::string>{"x/y/helper.py", "a/b/c/sibling.py", "a/b/near.py", "a/zfar.py", "w/v/u/other.py"}));
+            focus.nearest = {"w/v/u/other.py"};
+            CHECK(raisedBy(size + 1) == (std::set<std::string>{"w/v/u/other.py"}));
         }
         const auto project = foldProject(source, "worktree", "", FoldSpec{FoldLevel::line, {}});
         FoldSpec filled{FoldLevel::line, {}};

@@ -73,7 +73,7 @@ int foldTree(const std::string& operand, const std::optional<std::string>& base,
     }
     while (root.ends_with('/')) root.pop_back();
     for (auto& request : spec.requests) {
-        if (request.kind == FoldRequestKind::summary) request = io::foldTreeSetting(revision, request.target, *request.level);
+        if (request.kind == FoldRequestKind::summary) request = foldTreeSetting(revision, request.target, *request.level);
         else if (const auto split = request.target.find('#'); split != std::string::npos) {
             request.path = request.target.substr(0, split);
             // A range is addressed within its file; a name keeps the whole `PATH#NAME` address, as its output prints it.
@@ -86,7 +86,9 @@ int foldTree(const std::string& operand, const std::optional<std::string>& base,
     constexpr auto kMax = io::BrowseSession::kMaxFileBytes;
     const auto shown = commit ? io::ShownSource(*commit, kMax) : tip ? io::ShownSource(*tip, kMax) : io::ShownSource(*directory, kMax);
     const auto result = foldProject(shown, revision, root, spec);
-    if (result.files == 0) fail("nothing to fold at " + operand, kOperationalError);
+    if (result.files == 0)
+        fail("nothing to fold at " + operand + (tip && !commit ? ": git lists no file there (an ignored folder or a submodule? --root DIR folds a directory as it is)" : ""),
+             kOperationalError);
     std::print("{}", renderFoldView(result.view, spec.textOptions));
     return 0;
 }
@@ -112,6 +114,7 @@ int foldCommand(int argc, char** argv)
         std::println("Targets: FILE, FILE#*, FILE#**, FILE#NAME, FILE#NAME/* or FILE#NAME/**");
         std::println("Workspace: --file FILE (repeatable), --workspace-budget BYTES");
         std::println("Options: --root DIR, --format descriptive|ranges, --line-numbers all|nonWhitespace|folds, --budget BYTES, --short-bodies LINES");
+        std::println("Band: --floor BYTES raises files nearest the focus first, up to the budget; --nearest PATH (repeatable) ranks a file, nearest first");
         return 0;
     }
     Args args(argc, argv, 2);
@@ -158,6 +161,8 @@ int foldCommand(int argc, char** argv)
         else if (arg->text == "--file") additionalFiles.push_back(orFail(args.value(arg->text)));
         else if (arg->text == "--workspace-budget") spec.workspaceBudget = readCount(arg->text, std::numeric_limits<std::size_t>::max());
         else if (arg->text == "--budget") spec.budget = readCount(arg->text, 1024 * 1024);
+        else if (arg->text == "--floor") spec.floor = readCount(arg->text, 1024 * 1024);
+        else if (arg->text == "--nearest") spec.nearest.push_back(orFail(args.value(arg->text)));
         else if (arg->text == "--short-bodies") spec.autoExpandBodyLines = readCount(arg->text, 256 * 1024);
         else fail("unknown fold option: " + arg->text + " (see sub0canvas fold --help)");
     }
@@ -203,7 +208,7 @@ int foldCommand(int argc, char** argv)
                 selected = &ref;
             }
         }
-        if (request.kind == FoldRequestKind::summary) request = io::foldSetting(*selected, request.target, *request.level);
+        if (request.kind == FoldRequestKind::summary) request = foldSetting(*selected, request.target, *request.level);
         else {
             request.path = selected->path;
             request.revisionSeen = selected->revision;

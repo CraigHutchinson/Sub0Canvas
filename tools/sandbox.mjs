@@ -69,14 +69,15 @@ export function makeSandbox(dir) {
 }
 
 // One question each, asked of both callers: the command (`args`) and the server's fold over a view (`request`).
-const ask = (name, { dir = '', level = 'names', folds = [], opens = [], reveals = [], budget, rev } = {}) => ({
+const ask = (name, { dir = '', level = 'names', folds = [], opens = [], reveals = [], budget, floor, nearest = [], rev } = {}) => ({
     name, rev,
     commandOnly: opens.length > 0,   // the server's request has no `open`
     args: ['fold', dir || '.', level, ...folds.flatMap(([target, to]) => ['--fold', target, to]), ...opens.flatMap((at) => ['--open', at]),
         ...reveals.flatMap((at) => ['--reveal', at]),
-        ...(budget === undefined ? [] : ['--budget', String(budget)]), ...(rev ? ['--rev', rev] : [])],
+        ...(budget === undefined ? [] : ['--budget', String(budget)]), ...(floor === undefined ? [] : ['--floor', String(floor)]),
+        ...nearest.flatMap((file) => ['--nearest', file]), ...(rev ? ['--rev', rev] : [])],
     request: { root: dir, level, requests: [...folds.map(([target, fold]) => ({ target, fold })), ...reveals.map((reveal) => ({ reveal }))],
-        ...(budget === undefined ? {} : { budget }) },
+        ...(budget === undefined ? {} : { budget }), ...(floor === undefined ? {} : { floor }), ...(nearest.length ? { nearest } : {}) },
 });
 
 export const cases = [
@@ -92,6 +93,9 @@ export const cases = [
     ask('unavailable', { folds: [['assets/', 'full']] }),
     ask('absent', { folds: [['gone/', 'names'], ['src/none.js', 'full']] }),
     ask('budget', { folds: [['src/', 'full']], budget: 300 }),
+    // The band: a focus deep in the tree raises what it includes and what sits beside it before the rest; a caller's ranking overrides that.
+    ask('focus', { level: 'line', folds: [['src/core/engine.cpp', 'full']], floor: 1500, budget: 2500 }),
+    ask('nearest', { level: 'line', folds: [['src/core/engine.cpp', 'full']], floor: 1500, budget: 2500, nearest: ['docs/guide.md'] }),
     ask('documents', { dir: 'docs', level: 'declarations' }),
     ask('edges-context', { level: 'line', folds: [['edge/**', 'context']] }),
     ask('edges-full', { level: 'line', folds: [['edge/**', 'full']] }),

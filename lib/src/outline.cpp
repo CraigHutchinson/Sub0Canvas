@@ -5,6 +5,7 @@
 #include "sub0canvas/markers.hpp"
 
 #include "fold_floor.hpp"
+#include "fold_focus.hpp"
 #include "fold_overlays.hpp"
 #include "fold_plan.hpp"
 #include "reply_framing.hpp"
@@ -144,7 +145,7 @@ void writeOverlayRow(const FoldRow& row, Write write)
 }
 
 template<class Write>
-void writeFoldRecord(const FoldRecord& fold, Write write, FoldTextOptions options)
+void writeFoldRecord(const FoldRecord& fold, Write write, const FoldTextOptions& options)
 {
     if (options.format == FoldTextFormat::ranges) {
         write("{}-{}|", fold.first, fold.last);
@@ -163,7 +164,7 @@ void writeFoldRecord(const FoldRecord& fold, Write write, FoldTextOptions option
 }
 
 template<class Write>
-void writeFoldRow(const FoldView& view, const FoldRow& row, Write write, FoldTextOptions options = {})
+void writeFoldRow(const FoldView& view, const FoldRow& row, Write write, const FoldTextOptions& options = {})
 {
     switch (row.kind) {
     case FoldRowKind::source:
@@ -195,14 +196,14 @@ void writeFoldRow(const FoldView& view, const FoldRow& row, Write write, FoldTex
 }
 
 template<class Write>
-void writeFoldRows(const FoldView& view, Write write, FoldTextOptions options = {})
+void writeFoldRows(const FoldView& view, Write write, const FoldTextOptions& options = {})
 {
     for (const auto& row : view.rows) writeFoldRow(view, row, write, options);
 }
 
 }  // namespace
 
-std::string renderFoldView(const FoldView& view, FoldTextOptions options)
+std::string renderFoldView(const FoldView& view, const FoldTextOptions& options)
 {
     std::string out;
     writeFoldRows(view, [&]<class... Args>(std::format_string<Args...> format, Args&&... args) {
@@ -619,8 +620,7 @@ std::string gapLabel(const OutlineNode& owner, int from, int to, const std::vect
         blank = blank && text.empty();
         if (text.find_first_not_of("{}()[];,/* \t") != text.npos) return scan::excerpt(text, detail::kMaxItemBytes);
     }
-    if (blank) return "blank";
-    return owner.kind == "file" ? std::string("closing braces") : owner.kind + " " + owner.name;
+    return blank ? "blank" : owner.kind + " " + owner.name;
 }
 
 bool ownsScope(const OutlineNode& scope, const OutlineNode& candidate)
@@ -706,12 +706,29 @@ private:
     /// `gap`: the lines are between the node's children, so its label does not list them.
     void hide(const OutlineNode& node, int first, int last, FoldLevel level, bool allowShort = false, bool gap = false)
     {
+        // A file's lines that only close scopes say nothing a marker could: they join a fold that runs into them, else they print.
+        if (gap && node.kind == "file" && closesOnly(first, last)) {
+            if (!ranges.empty() && ranges.back().to + 1 == first) ranges.back().to = last;
+            return;
+        }
         if ((allowShort && first > 0 && first <= last) || worthFolding(first, last))
             // Part of an include block is labelled with the whole block, so no part of it reads as stray text.
             ranges.push_back({first, last, std::string(addresses_.at(&node)),
                               node.kind == "boilerplate" ? gapLabel(node, node.first, node.last, lines_, language_)
                               : gap                      ? gapLabel(node, first, last, lines_, language_)
                                                          : foldLabel(node, level, lines_, language_), level});
+    }
+
+    /// Whether lines `[from, to]` hold a closing delimiter and otherwise nothing but delimiters and blanks.
+    [[nodiscard]] bool closesOnly(int from, int to) const
+    {
+        bool closes = false;
+        for (int number = from; number <= to; ++number) {
+            const auto text = detail::trimmedLine(lines_[static_cast<std::size_t>(number - 1)]);
+            if (text.find_first_not_of("{}()[];,/* \t") != text.npos) return false;
+            closes = closes || text.find_first_of("})]") != text.npos;
+        }
+        return closes;
     }
 
     const std::vector<std::string>& lines_;
@@ -780,6 +797,16 @@ FoldStructure structureOf(const Outline& outline, std::string_view text)
     return result;
 }
 
+}  // namespace
+
+namespace {
+std::string fileBudgetNotice(bool minimum, std::size_t used, std::size_t budget, const FoldTextOptions& options)
+{
+    const auto unit = detail::costUnit(options);
+    const auto one = unit.substr(0, unit.size() - 1);
+    if (minimum) return std::format("(minimum summary needs {} {}; exceeds the {} {} view budget)", used, unit, budget, one);
+    return std::format("(view reduced to {} {} for the {} {} view budget)", used, unit, budget, one);
+}
 }  // namespace
 
 FoldView detail::planFoldFile(const FileRef& file, const std::string& text, const FoldSpec& spec, Outline outline,
@@ -1043,9 +1070,9 @@ FoldView detail::planFoldFile(const FileRef& file, const std::string& text, cons
         view = std::move(candidate.view);
         if (structure) *structure = std::move(*candidate.structure);
         if (fit.outcome == FoldBudgetOutcome::minimum)
-            notices.push_back({std::format("(minimum summary needs {} bytes; exceeds the {} byte view budget)", fit.bytes, *spec.budget), false});
+            notices.push_back({fileBudgetNotice(true, fit.bytes, *spec.budget, spec.textOptions), false});
         else if (fit.outcome == FoldBudgetOutcome::reduced)
-            notices.push_back({std::format("(view reduced to {} bytes for the {} byte view budget)", fit.bytes, *spec.budget), false});
+            notices.push_back({fileBudgetNotice(false, fit.bytes, *spec.budget, spec.textOptions), false});
     } else if (spec.budget) {
         const auto initialCost = foldViewCost(view, spec.textOptions);
         const bool retryLevel = !levels.empty() || !ranges.empty() || shortBodies > 0;
@@ -1074,12 +1101,8 @@ FoldView detail::planFoldFile(const FileRef& file, const std::string& text, cons
             audit->finalBytes = fit.bytes;
             audit->usedMinimum = fit.outcome == FoldBudgetOutcome::minimum;
         }
-        if (fit.outcome != FoldBudgetOutcome::requested) {
-            const auto message = fit.outcome == FoldBudgetOutcome::minimum ?
-                "(minimum summary needs {} bytes; exceeds the {} byte view budget)" :
-                "(view reduced to {} bytes for the {} byte view budget)";
-            notices.push_back({std::vformat(message, std::make_format_args(fit.bytes, *spec.budget)), false});
-        }
+        if (fit.outcome != FoldBudgetOutcome::requested)
+            notices.push_back({fileBudgetNotice(fit.outcome == FoldBudgetOutcome::minimum, fit.bytes, *spec.budget, spec.textOptions), false});
     }
     for (auto& notice : notices) view.rows.push_back({FoldRowKind::notice, std::move(notice.text)});
     if (outline.partial || outline.markerPartial) view.rows.push_back({FoldRowKind::notice, "(some fold targets are incomplete)"});
@@ -1092,6 +1115,11 @@ FoldView detail::planFoldFile(const FileRef& file, const std::string& text, cons
 std::vector<FoldScope> foldScopes(const Outline& foldTargets, std::string_view text)
 {
     return structureOf(foldTargets, text).scopes;
+}
+
+FoldStructure foldStructure(std::string_view path, std::string_view text)
+{
+    return structureOf(foldTargets(path, text), text);
 }
 
 std::string blockTarget(std::span<const FoldScope> scopes, std::string_view name, int first, int last)
@@ -1132,12 +1160,8 @@ std::vector<FoldFileView> foldView(const DocumentSource& source, const std::vect
     if (!spec.floor) return foldViewOnce(source, files, spec, audit);
     const detail::ReadOnceSource held(source);
     (void)held.read(files);   // one batch, whatever the probes then ask for
-    std::vector<std::string> paths;
     std::set<std::string_view> viewed;
-    for (const auto& file : files) {
-        paths.push_back(file.path);
-        viewed.insert(file.path);
-    }
+    for (const auto& file : files) viewed.insert(file.path);
     FoldSpec probe = spec;
     probe.floor.reset();
     probe.workspaceBudget.reset();   // a raise is judged as it would render, not after the budget pass has cut it back
@@ -1169,7 +1193,9 @@ std::vector<FoldFileView> foldView(const DocumentSource& source, const std::vect
         }
         return bytes;
     };
-    return foldViewOnce(held, files, detail::raisedToFloor(spec, std::move(paths), cost), audit);
+    std::vector<std::string> nearestFirst;
+    for (auto& file : detail::byFocus(spec, files, held)) nearestFirst.push_back(std::move(file.path));
+    return foldViewOnce(held, files, detail::raisedToFloor(spec, std::move(nearestFirst), cost), audit);
 }
 
 FoldSpec detail::withRaised(FoldSpec spec, const RaisedLevels& raised)
@@ -1180,14 +1206,8 @@ FoldSpec detail::withRaised(FoldSpec spec, const RaisedLevels& raised)
     return spec;
 }
 
-FoldSpec detail::raisedToFloor(const FoldSpec& spec, std::vector<std::string> paths, const std::function<std::size_t(const RaisedLevels&)>& cost)
+FoldSpec detail::raisedToFloor(const FoldSpec& spec, const std::vector<std::string>& paths, const std::function<std::size_t(const RaisedLevels&)>& cost)
 {
-    // What was asked for is raised first, then what the caller says is nearest to it, then the rest as listed.
-    const auto rank = [&](const std::string& path) {
-        if (std::ranges::any_of(spec.requests, [&](const FoldRequest& request) { return request.path == path; })) return std::size_t{0};
-        return static_cast<std::size_t>(std::ranges::find(spec.nearest, path) - spec.nearest.begin()) + 1;
-    };
-    std::ranges::stable_sort(paths, {}, rank);
     RaisedLevels raised;   // one raise per file: a later level replaces the earlier one
     std::size_t at = cost(raised);
     for (auto level = static_cast<int>(spec.level) + 1; level <= static_cast<int>(FoldLevel::full) && at < *spec.floor; ++level)
@@ -1260,7 +1280,7 @@ void fitWithOverlays(std::vector<FoldFileView>& views, const FoldSpec& spec, Fol
     }
     const bool said = chosen->reduced || perLine != spec.overlaysPerLine || chosen->bytes > budget;
     views = std::move(chosen->views);
-    if (said && !views.empty()) views.front().view.rows.push_back({FoldRowKind::notice, detail::budgetNotice(budget, chosen->bytes)});
+    if (said && !views.empty()) views.front().view.rows.push_back({FoldRowKind::notice, detail::budgetNotice(budget, chosen->bytes, spec.textOptions)});
 }
 
 std::vector<FoldFileView> foldViewOnce(const DocumentSource& source, const std::vector<FileRef>& files, const FoldSpec& spec, FoldBudgetAudit* audit)
@@ -1308,43 +1328,55 @@ std::vector<FoldFileView> foldViewOnce(const DocumentSource& source, const std::
     if (spec.workspaceBudget) {
         const auto result = budgetFoldViews(views, *spec.workspaceBudget, spec.textOptions, audit, spec.budgetPolicy);
         if (result.outcome != FoldBudgetOutcome::requested && !views.empty())
-            views.front().view.rows.push_back({FoldRowKind::notice, detail::budgetNotice(*spec.workspaceBudget, result.bytes)});
+            views.front().view.rows.push_back({FoldRowKind::notice, detail::budgetNotice(*spec.workspaceBudget, result.bytes, spec.textOptions)});
     }
     if (!spec.overlays.empty()) detail::placeFoldOverlays(views, spec, spec.overlaysPerLine);
     return views;
 }
 }  // namespace
 
-std::string detail::budgetNotice(std::size_t budget, std::size_t used)
+std::string detail::budgetNotice(std::size_t budget, std::size_t used, const FoldTextOptions& options)
 {
-    return std::format("{}{} bytes; content uses {} bytes)", kBudgetNoticeStart, budget, used);
+    const auto unit = costUnit(options);
+    return std::format("{}{} {}; content uses {} {})", kBudgetNoticeStart, budget, unit, used, unit);
 }
 
-std::size_t detail::foldRowCost(const FoldView& view, const FoldRow& row, FoldTextOptions options)
+namespace {
+/// The cost of what `emit` writes: its bytes, else the consumer's cost of each line.
+template<class Emit>
+std::size_t costOf(const FoldTextOptions& options, Emit emit)
 {
-    std::size_t bytes = 0;
-    writeFoldRow(view, row, [&]<class... Args>(std::format_string<Args...> format, Args&&... args) {
-        bytes += std::formatted_size(format, std::forward<Args>(args)...);
-    }, options);
-    return bytes;
+    std::size_t total = 0;
+    if (!options.cost) {
+        emit([&]<class... Args>(std::format_string<Args...> format, Args&&... args) { total += std::formatted_size(format, std::forward<Args>(args)...); });
+        return total;
+    }
+    std::string line;   // a line may be written in parts: it is priced whole
+    emit([&]<class... Args>(std::format_string<Args...> format, Args&&... args) {
+        std::format_to(std::back_inserter(line), format, std::forward<Args>(args)...);
+        std::size_t from = 0;
+        for (auto end = line.find('\n'); end != std::string::npos; end = line.find('\n', from = end + 1))
+            total += options.cost(std::string_view(line).substr(from, end + 1 - from));
+        line.erase(0, from);
+    });
+    if (!line.empty()) total += options.cost(line);
+    return total;
+}
+}  // namespace
+
+std::size_t detail::foldRowCost(const FoldView& view, const FoldRow& row, const FoldTextOptions& options)
+{
+    return costOf(options, [&](auto write) { writeFoldRow(view, row, write, options); });
 }
 
-std::size_t detail::foldRecordCost(const FoldRecord& record, FoldTextOptions options)
+std::size_t detail::foldRecordCost(const FoldRecord& record, const FoldTextOptions& options)
 {
-    std::size_t bytes = 0;
-    writeFoldRecord(record, [&]<class... Args>(std::format_string<Args...> format, Args&&... args) {
-        bytes += std::formatted_size(format, std::forward<Args>(args)...);
-    }, options);
-    return bytes;
+    return costOf(options, [&](auto write) { writeFoldRecord(record, write, options); });
 }
 
-std::size_t foldViewCost(const FoldView& view, FoldTextOptions options)
+std::size_t foldViewCost(const FoldView& view, const FoldTextOptions& options)
 {
-    std::size_t bytes = 0;
-    writeFoldRows(view, [&]<class... Args>(std::format_string<Args...> format, Args&&... args) {
-        bytes += std::formatted_size(format, std::forward<Args>(args)...);
-    }, options);
-    return bytes;
+    return costOf(options, [&](auto write) { writeFoldRows(view, write, options); });
 }
 
 std::optional<std::size_t> foldTargetCost(const FileRef& file, const std::string& text, std::string_view target, FoldLevel level,

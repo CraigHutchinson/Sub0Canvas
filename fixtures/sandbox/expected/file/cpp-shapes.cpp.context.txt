@@ -1,6 +1,6 @@
    1| #include <string>
    2| 
-      ... (23 lines folded: 3-25; class Box: Box, value, operator+=, value_, other_)
+      ... (23 lines folded: 3-25; class Box: Box, value, operator+=, ~Box, value_, other_)
   26| 
       ... (4 lines folded: 27-30; enum Mode: on, off)
   31| 

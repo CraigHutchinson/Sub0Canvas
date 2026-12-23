@@ -50,7 +50,7 @@ bool content(const FoldRow& row)
 
 /// Rank contiguous runs of visible rows. Sweep demand starts and expire them from the
 /// priority queue as the output advances. Projection gaps always start a new run.
-std::size_t indexFile(const FoldFileView& file, std::size_t index, FoldTextOptions options, FileCuts& plan,
+std::size_t indexFile(const FoldFileView& file, std::size_t index, const FoldTextOptions& options, FileCuts& plan,
                       std::vector<Candidate>& candidates, FoldBudgetAudit* audit, FoldBudgetPolicy policy)
 {
     auto demands = file.budgetDemands;
@@ -147,7 +147,7 @@ void materialize(FoldFileView& file, const FileCuts& plan)
 
 }  // namespace
 
-FoldBudgetFit budgetFoldViews(std::span<FoldFileView> views, std::size_t limit, FoldTextOptions options, FoldBudgetAudit* audit, FoldBudgetPolicy policy)
+FoldBudgetFit budgetFoldViews(std::span<FoldFileView> views, std::size_t limit, const FoldTextOptions& options, FoldBudgetAudit* audit, FoldBudgetPolicy policy)
 {
     if (audit) { *audit = {}; audit->limit = limit; }
     std::vector<FileCuts> plans(views.size());

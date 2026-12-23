@@ -13,10 +13,12 @@ struct OrderedFoldRequest { const FoldRequest* request; std::size_t order; };
                                    std::span<const OrderedFoldRequest> requests = {});
 
 /// The same byte accounting as the public renderer, for incremental budget choices.
-[[nodiscard]] std::size_t foldRowCost(const FoldView& view, const FoldRow& row, FoldTextOptions options);
-[[nodiscard]] std::size_t foldRecordCost(const FoldRecord& record, FoldTextOptions options);
+[[nodiscard]] std::size_t foldRowCost(const FoldView& view, const FoldRow& row, const FoldTextOptions& options);
+[[nodiscard]] std::size_t foldRecordCost(const FoldRecord& record, const FoldTextOptions& options);
 inline constexpr std::string_view kBudgetNoticeStart = "(workspace view budget ";
+/// What a budget counts: bytes, or the units of the consumer's cost function.
+[[nodiscard]] inline std::string_view costUnit(const FoldTextOptions& options) { return options.cost ? "units" : "bytes"; }
 /// The line a view carries when its shared allowance made it smaller than asked.
-[[nodiscard]] std::string budgetNotice(std::size_t budget, std::size_t used);
+[[nodiscard]] std::string budgetNotice(std::size_t budget, std::size_t used, const FoldTextOptions& options);
 
 }  // namespace sub0canvas::detail

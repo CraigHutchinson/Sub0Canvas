@@ -5,5 +5,7 @@
       ... (31 lines folded: 5-35; namespace outer: inner::nested, a::b::c::Deep{value}, v2::versioned, hidden, helper)
       ... (3 lines folded: 36-38; extern "C")
   39| void c_entry(void);
-      ... (3 lines folded: 40-42; closing braces)
+  40| 
+  41| }
+  42| 
       ... (3 lines folded: 43-45; namespace outer: reopened)

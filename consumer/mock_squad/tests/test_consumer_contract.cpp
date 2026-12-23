@@ -10,6 +10,9 @@
 #include "mock_squad/scenario.hpp"
 #include "sub0platform/testing/check.hpp"
 
+#include "sub0canvas/memory_source.hpp"
+#include "sub0canvas/outline.hpp"
+
 #include <algorithm>
 #include <cstdio>
 #include <filesystem>
@@ -392,8 +395,29 @@ std::vector<std::string> mappedRows(const std::string& requirements)
 
 }  // namespace
 
+// The squad's view of a project: a budget priced in its own units is held, and a file asked for is shown.
+void pricedProjectView()
+{
+    using namespace sub0canvas;
+    std::string body = "def f():\n";
+    for (int i = 0; i < 20; ++i) body += "    value = value + 1\n";
+    body += "    return one + two\n";
+    const MemorySource::Files files{{"a/a.py", body}, {"b/b.py", body}, {"c/c.py", body}};
+    const MemorySource source(files);
+    // The others are opened too, and the last asked for ranks above them.
+    FoldSpec spec{FoldLevel::full, {foldTreeSetting("worktree", "b/b.py", FoldLevel::full), foldTreeSetting("worktree", "c/c.py", FoldLevel::full),
+                                    {"a/a.py", "", FoldRequestKind::detail, FoldLevel::full}}};
+    spec.textOptions.cost = [](std::string_view line) { return 1 + line.size() / 4; };   // about four characters to a token
+    const auto whole = foldViewCost(foldProject(source, "worktree", "", spec).view, spec.textOptions);
+    spec.workspaceBudget = whole * 3 / 4;
+    const auto held = foldProject(source, "worktree", "", spec);
+    CHECK(foldViewCost(held.view, spec.textOptions) <= *spec.workspaceBudget);
+    CHECK(renderFoldView(held.view, spec.textOptions).contains("return one + two"));
+}
+
 int main(int argc, char** argv)
 {
+    pricedProjectView();
     if (argc < 5) {
         std::println(stderr, "usage: test_consumer_contract <fixtures/scenarios/squad> <fixtures/mock> <docs/REQUIREMENTS.md> <package.json>");
         return 2;

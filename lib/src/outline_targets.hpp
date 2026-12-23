@@ -24,7 +24,7 @@ struct LeadingSyntax
     bool script = false;                          ///< JavaScript's forms: `import {` over lines, `require(` and `'use strict'`
 };
 
-inline constexpr LeadingSyntax kPythonLeading{"#", false, {"import ", "from "}, "#imports", "# region"};
+inline constexpr LeadingSyntax kPythonLeading{"#", false, {"import ", "from "}, "#imports", "# region", true};
 inline constexpr LeadingSyntax kCFamilyLeading{"//", true, {"#include", {}}, "#includes", ""};
 
 /// Recognize only the leading license/comment and include/import runs; markers and shebangs are separate source.

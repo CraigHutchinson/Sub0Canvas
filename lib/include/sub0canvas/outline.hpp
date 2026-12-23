@@ -7,6 +7,7 @@
 #include "sub0canvas/fold_budget.hpp"
 #include <cstddef>
 #include <deque>
+#include <functional>
 #include <map>
 #include <optional>
 #include <set>
@@ -105,12 +106,16 @@ struct FoldView
 /// Render the numbered and derived rows used by agent views. Frontends can consume the same rows directly.
 enum class FoldTextFormat { descriptive, ranges };
 enum class FoldLineNumbers { all, nonWhitespace, folds };
+/// What one rendered line, its newline included, costs the reader. Pure: the same line always costs the same. A view's cost is the sum over its lines, so a
+/// budget or floor is in this unit (a consumer's tokens, say).
+using FoldCost = std::function<std::size_t(std::string_view line)>;
 struct FoldTextOptions
 {
     FoldTextFormat format = FoldTextFormat::descriptive;
     FoldLineNumbers lineNumbers = FoldLineNumbers::all;
+    FoldCost cost{};   ///< what `foldViewCost`, budgets and floors count; bytes when empty
 };
-[[nodiscard]] std::string renderFoldView(const FoldView& view, FoldTextOptions options = {});
+[[nodiscard]] std::string renderFoldView(const FoldView& view, const FoldTextOptions& options = {});
 
 /// Exact lines emitted by the renderer that represent view data rather than source.
 using FoldEchoes = std::set<std::string, std::less<>>;
@@ -210,6 +215,8 @@ struct FoldStructure
 
 /// The scopes of a file's fold targets, with the address each prints (`FoldStructure::scopes`).
 [[nodiscard]] std::vector<FoldScope> foldScopes(const Outline& foldTargets, std::string_view text);
+/// The structure of the file `path` holding `text`, outlined as a fold view outlines it.
+[[nodiscard]] FoldStructure foldStructure(std::string_view path, std::string_view text);
 /// The address that names only the block called `name` at lines `first` to `last`; the line range when no address does.
 [[nodiscard]] std::string blockTarget(std::span<const FoldScope> scopes, std::string_view name, int first, int last);
 /// What a person pastes into a chat to point at a block (FOLDING.md 14.5): `path#target` in code ticks, its lines and, when given, the revision.
@@ -236,11 +243,11 @@ struct FoldSpec
     FoldTextOptions textOptions{};        ///< format used to measure the content budget
     std::optional<std::size_t> workspaceBudget{}; ///< combined content bytes across this batch of pinned files
     bool includeBudgetDemands = false;     ///< retain resolved demands for later projection
-    /// The least content, in bytes, a view should carry when the project has it: the other end of `workspaceBudget`. While the view is under it, whole files
+    /// The least content, in the cost's unit, a view should carry when the project has it: the other end of `workspaceBudget`. While the view is under it, whole files
     /// are raised a level at a time (those already asked for first), never past `workspaceBudget`, so a small project comes back whole and needs no request.
     std::optional<std::size_t> floor{};
-    /// The caller's ranking of files by distance from what the reader is working on, nearest first: the floor raises them in this order, after the files asked
-    /// for and before the rest.
+    /// The caller's ranking of files by nearness to what the reader is working on, nearest first. It overrides the library's own ranking, which the floor uses
+    /// for the rest: the files asked for, the files they include or import, the files of their folders, then by steps through the tree (FOLDING.md 4.5).
     std::vector<std::string> nearest{};
     FoldBudgetPolicy budgetPolicy{};
     FoldProjectPolicy project{};
@@ -259,6 +266,13 @@ struct FoldFileView
 /// Fetch one batch from the source and build each pinned view in request order.
 [[nodiscard]] std::vector<FoldFileView> foldView(const DocumentSource& source, const std::vector<FileRef>& files, const FoldSpec& spec = {}, FoldBudgetAudit* audit = nullptr);
 
+/// The level of one target of one file: the file's path, `path#name`, or `path#name/*` and `/**` for its children or subtree (`path#*`, `path#**` of the
+/// file). Read at the file's revision.
+[[nodiscard]] FoldRequest foldSetting(const FileRef& file, std::string_view target, FoldLevel level);
+/// One setting of a project fold by its address: a folder (`src/`, `./`; `src/*` its children, `src/**` its subtree), a file, or a target in a file
+/// (`src/a.cpp#Parser::term`, `src/a.cpp#*`).
+[[nodiscard]] FoldRequest foldTreeSetting(const std::string& revision, std::string_view target, FoldLevel level);
+
 /// A folded project, folder or file: the rows of every folder line, file header, run and shown file in the single tree order (docs/FOLDING.md 11.5), as one
 /// `FoldView` the one renderer prints. Line numbers and fold records are each file's own.
 struct FoldProjectView
@@ -276,11 +290,11 @@ struct FoldProjectView
 [[nodiscard]] FoldProjectView foldProject(const DocumentSource& source, const std::string& revision, std::string_view root, const FoldSpec& spec = {});
 
 /// Fit resolved file or projected rows to a shared budget, keeping later demands ahead of unrelated context.
-[[nodiscard]] FoldBudgetFit budgetFoldViews(std::span<FoldFileView> views, std::size_t limit, FoldTextOptions options = {},
+[[nodiscard]] FoldBudgetFit budgetFoldViews(std::span<FoldFileView> views, std::size_t limit, const FoldTextOptions& options = {},
                                            FoldBudgetAudit* audit = nullptr, FoldBudgetPolicy policy = {});
 
-/// Size in bytes of the pinned textual rendering. No external tokenizer or context is read.
-[[nodiscard]] std::size_t foldViewCost(const FoldView& view, FoldTextOptions options = {});
+/// What the pinned textual rendering costs: bytes, or the sum of `options.cost` over its lines.
+[[nodiscard]] std::size_t foldViewCost(const FoldView& view, const FoldTextOptions& options = {});
 /// Rendered bytes for a single target span at the selected level. Ambiguous or unknown addresses have no cost.
 [[nodiscard]] std::optional<std::size_t> foldTargetCost(const FileRef& file, const std::string& text,
                                                         std::string_view target, FoldLevel level, std::size_t autoExpandBodyLines = 0);

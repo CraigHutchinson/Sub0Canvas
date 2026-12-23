@@ -23,11 +23,6 @@ inline constexpr std::size_t kMaxFoldToolRequestBytes = 1024 * 1024;
 [[nodiscard]] std::optional<FoldLevel> parseFoldLevel(std::string_view name);
 [[nodiscard]] std::optional<FoldTextFormat> parseFoldTextFormat(std::string_view name);
 [[nodiscard]] std::optional<FoldLineNumbers> parseFoldLineNumbers(std::string_view name);
-[[nodiscard]] FoldRequest foldSetting(const FileRef& file, std::string_view target, FoldLevel level);
-
-/// One setting of a project fold by its address: a folder (`src/`, `./`; `src/*` its children, `src/**` its subtree), a file, or a target in a file
-/// (`src/a.cpp#Parser::term`, `src/a.cpp#*`).
-[[nodiscard]] FoldRequest foldTreeSetting(const std::string& revision, std::string_view target, FoldLevel level);
 
 /// A source as a project fold shows it: a file that is binary or over `maxBytes` answers unknown, so it is named and never printed, and a file over the
 /// limit is not read. Borrows the source.

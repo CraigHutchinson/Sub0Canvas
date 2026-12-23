@@ -46,8 +46,8 @@ sub0canvas_module(layers
   DEPENDS support)
 
 sub0canvas_module(folding
-  SOURCES outline.cpp fold_overlays.cpp fold_budget.cpp fold_project.cpp
-  HEADERS outline.hpp fold_budget.hpp fold_floor.hpp fold_overlays.hpp fold_plan.hpp fold_labels.hpp
+  SOURCES outline.cpp fold_overlays.cpp fold_budget.cpp fold_project.cpp fold_focus.cpp
+  HEADERS outline.hpp fold_budget.hpp fold_floor.hpp fold_focus.hpp fold_overlays.hpp fold_plan.hpp fold_labels.hpp
   DEPENDS blocks support source layers
   EXTERNAL simdjson::simdjson
   TESTS test_folding

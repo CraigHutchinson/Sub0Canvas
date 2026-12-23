@@ -70,6 +70,12 @@ test('the server answers every sandbox case with the same text', { skip }, async
     }
 });
 
+test('a folder git lists nothing in says why', { skip }, async (t) => {
+    const { makeSandbox, printed } = await load();
+    const dir = makeSandbox(temporary(t));
+    assert.throws(() => printed(exe, dir, { args: ['fold', 'scratch'] }), /git lists no file there/);
+});
+
 test('a directory that is not a repository folds the frozen tree', { skip }, async (t) => {
     const { cases, plainSandbox, printed } = await load();
     const dir = plainSandbox(temporary(t));

@@ -1,0 +1,51 @@
+./  40 files
+assets/  2 files
+docs/  1 file
+edge/  25 files
+src/  10 files
+src/core/  3 files
+src/core/internal/  1 file
+=== src/core/internal/detail.py worktree ===
+      ... (4 lines folded: 1-4; file src/core/internal/detail.py: clamp)
+=== src/core/engine.cpp worktree ===
+   1| #include "engine.hpp"
+   2| 
+   3| namespace sandbox {
+   4| 
+   5| int Engine::run(int steps)
+   6| {
+   7|     for (int i = 0; i < steps; ++i) ++done_;
+   8|     return done_;
+   9| }
+  10| 
+  11| }  // namespace sandbox
+=== src/core/engine.hpp worktree ===
+      ... (13 lines folded: 1-13; file src/core/engine.hpp: #pragma once; sandbox::Engine{run, done_})
+src/gen/  4 files
+=== src/gen/table0.csv worktree ===
+   1| id,value
+   2| 0,0
+(no outliner for this file: no code targets)
+=== src/gen/table1.csv worktree ===
+   1| id,value
+   2| 1,1
+(no outliner for this file: no code targets)
+=== src/gen/table2.csv worktree ===
+   1| id,value
+   2| 2,4
+(no outliner for this file: no code targets)
+=== src/gen/table3.csv worktree ===
+   1| id,value
+   2| 3,9
+(no outliner for this file: no code targets)
+=== src/added.js worktree ===
+      ... (3 lines folded: 1-3; file src/added.js: added)
+=== src/app.js worktree ===
+      ... (22 lines folded: 1-22; file src/app.js: import ./util.js; LIMIT, start, Counter{add, reset})
+=== src/util.js worktree ===
+      ... (9 lines folded: 1-9; file src/util.js: largest, total)
+=== .gitignore worktree ===
+   1| scratch/
+(no outliner for this file: no code targets)
+=== README.md worktree ===
+      ... (7 lines folded: 1-7; file README.md: Sandbox, Layout)

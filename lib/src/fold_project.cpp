@@ -2,6 +2,7 @@
 // files shown above their name line are read, as one batch through `foldView`.
 #include "sub0canvas/outline.hpp"
 #include "fold_floor.hpp"
+#include "fold_focus.hpp"
 #include "fold_plan.hpp"
 
 #include <algorithm>
@@ -387,6 +388,44 @@ std::vector<std::string> closableFolders(const std::vector<std::string>& paths, 
 FoldSpec withClosed(const FoldSpec& spec, const std::vector<std::string>& folders, std::size_t count);
 }  // namespace
 
+FoldRequest foldSetting(const FileRef& file, std::string_view target, FoldLevel level)
+{
+    FoldRequest setting{file.path, std::string(target), FoldRequestKind::summary, level, file.revision};
+    setting.apply = FoldApply::target;
+    if (!target.starts_with(file.path) || target.size() <= file.path.size() || target[file.path.size()] != '#')
+        return setting;
+
+    const auto outlineTarget = target.substr(file.path.size() + 1);
+    if (outlineTarget == "*" || outlineTarget == "**") {
+        setting.target = file.path;
+        setting.apply = outlineTarget == "*" ? FoldApply::children : FoldApply::subtree;
+    } else if (outlineTarget.ends_with("/*") || outlineTarget.ends_with("/**")) {
+        const bool recursive = outlineTarget.ends_with("/**");
+        setting.target.resize(target.size() - (recursive ? 3 : 2));
+        setting.apply = recursive ? FoldApply::subtree : FoldApply::children;
+    }
+    return setting;
+}
+
+FoldRequest foldTreeSetting(const std::string& revision, std::string_view target, FoldLevel level)
+{
+    // A trailing `/` is a folder whatever its name holds; `#` otherwise starts a target inside a file (`a.cpp#Foo/*`).
+    if (const auto split = target.find('#'); !target.ends_with('/') && split != target.npos && split > 0)
+        return foldSetting({revision, std::string(target.substr(0, split))}, target, level);
+    auto apply = FoldApply::target;
+    std::string path(target);
+    if (path.ends_with("/**")) {
+        apply = FoldApply::subtree;
+        path.resize(path.size() - 2);
+    } else if (path.ends_with("/*")) {
+        apply = FoldApply::children;
+        path.resize(path.size() - 1);
+    }
+    FoldRequest setting{path, path, FoldRequestKind::summary, level, revision};
+    setting.apply = apply;
+    return setting;
+}
+
 FoldProjectView foldProject(const DocumentSource& source, const std::string& revision, std::string_view rootPath, const FoldSpec& spec)
 {
     if (!spec.floor && !spec.workspaceBudget) return foldProjectOnce(source, revision, rootPath, spec);
@@ -396,7 +435,11 @@ FoldProjectView foldProject(const DocumentSource& source, const std::string& rev
     FoldSpec wanted = spec;
     if (spec.floor) {
         FloorCost floorCost(held, revision, root, spec);
-        wanted = detail::raisedToFloor(spec, paths, std::ref(floorCost));
+        std::vector<FileRef> files;
+        for (const auto& path : paths) files.push_back({revision, path});
+        std::vector<std::string> nearestFirst;
+        for (auto& file : detail::byFocus(spec, std::move(files), held)) nearestFirst.push_back(std::move(file.path));
+        wanted = detail::raisedToFloor(spec, nearestFirst, std::ref(floorCost));
     }
     auto view = foldProjectOnce(held, revision, rootPath, wanted);
     if (!wanted.workspaceBudget || foldViewCost(view.view, wanted.textOptions) <= *wanted.workspaceBudget) return view;
@@ -424,15 +467,16 @@ FoldProjectView foldProject(const DocumentSource& source, const std::string& rev
         }
     const auto bytes = foldViewCost(whole.view, wanted.textOptions);
     if (bytes > *wanted.workspaceBudget) {
-        whole.view.rows.push_back(
-            {FoldRowKind::notice, std::format("{}{} bytes; the whole view uses {} bytes)", detail::kBudgetNoticeStart, *wanted.workspaceBudget, bytes)});
+        const auto unit = detail::costUnit(wanted.textOptions);
+        whole.view.rows.push_back({FoldRowKind::notice, std::format("{}{} {}; the whole view uses {} {})", detail::kBudgetNoticeStart, *wanted.workspaceBudget,
+                                                                    unit, bytes, unit)});
         whole.rowPath.push_back(folderAddress(root));
     }
     return whole;
 }
 
 namespace {
-/// The folders under `root` that nothing the reader named is in, deepest first: what may close to its one line.
+/// The folders under `root` that nothing the reader named is in, furthest from the focus first, then deepest: what may close to its one line.
 std::vector<std::string> closableFolders(const std::vector<std::string>& paths, const std::string& root, const FoldSpec& spec)
 {
     std::set<std::string> folders;
@@ -447,7 +491,9 @@ std::vector<std::string> closableFolders(const std::vector<std::string>& paths, 
     for (const auto& path : spec.nearest) keep(path);
     if (!root.empty()) keep(root);
     std::vector<std::string> out(folders.begin(), folders.end());
-    std::ranges::stable_sort(out, std::greater<>{}, [](const std::string& folder) { return std::ranges::count(folder, '/'); });
+    std::ranges::stable_sort(out, std::greater<>{}, [&](const std::string& folder) {
+        return std::pair{detail::folderDistance(spec, folder), static_cast<std::size_t>(std::ranges::count(folder, '/'))};
+    });
     return out;
 }
 
@@ -500,7 +546,7 @@ FoldProjectView foldProjectOnce(const DocumentSource& source, const std::string&
             listed.rows.push_back({FoldRowKind::tree, unit.text});
             listed.rows.back().role = unit.role;
         }
-        listed.rows.push_back({FoldRowKind::notice, detail::budgetNotice(*fileSpec.workspaceBudget, *fileSpec.workspaceBudget)});
+        listed.rows.push_back({FoldRowKind::notice, detail::budgetNotice(*fileSpec.workspaceBudget, *fileSpec.workspaceBudget, fileSpec.textOptions)});
         *fileSpec.workspaceBudget -= std::min(foldViewCost(listed, fileSpec.textOptions), *fileSpec.workspaceBudget);
     }
     auto views = refs.empty() ? std::vector<FoldFileView>{} : foldView(source, refs, fileSpec);

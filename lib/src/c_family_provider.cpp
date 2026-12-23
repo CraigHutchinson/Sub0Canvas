@@ -349,10 +349,17 @@ void projectC(TSParser* parser, const Tree& parsed, std::string_view original, O
             // An assigned lambda is an identity block, named by what holds it.
             const bool lambda = declaration && kindOf(initializer) == "lambda_expression";
             const bool anonymousLambda = targets && syntaxKind == "lambda_expression" && kindOf(ts_node_parent(node)) == "expression_statement";
-            const bool function = syntaxKind == "function_definition" || lambda || anonymousLambda;
+            // `= default` and `= delete` define a member with no body: a declaration, named as any other.
+            bool bodiless = false;
+            if (syntaxKind == "function_definition")
+                for (std::uint32_t i = 0; i < ts_node_named_child_count(node) && !bodiless; ++i) {
+                    const auto part = kindOf(ts_node_named_child(node, i));
+                    bodiless = part == "default_method_clause" || part == "delete_method_clause";
+                }
+            const bool function = !bodiless && (syntaxKind == "function_definition" || lambda || anonymousLambda);
             const auto container = targets ? scopeKind(syntaxKind) : std::string_view{};
             const bool access = syntaxKind == "access_specifier" && kindOf(ts_node_parent(node)) == "field_declaration_list";   // not a base clause's
-            if (!function && (!targets || (container.empty() && !access && !declaration))) return;
+            if (!function && (!targets || (container.empty() && !access && !declaration && !bodiless))) return;
             const auto first = lineOf(ts_node_start_point(node));
             while (!functions.empty() && first > functions.back()->last) functions.pop_back();
             auto* enclosing = functions.empty() ? nullptr : functions.back();
@@ -377,7 +384,7 @@ void projectC(TSParser* parser, const Tree& parsed, std::string_view original, O
 
             auto nameNode = node;
             if (syntaxKind == "type_definition") nameNode = field(node, "declarator");
-            else if ((function && !anonymousLambda) || (declaration && !aliased)) nameNode = declaredName(field(node, "declarator"));
+            else if ((function && !anonymousLambda) || (declaration && !aliased) || bodiless) nameNode = declaredName(field(node, "declarator"));
             else if (!access && !anonymousLambda) nameNode = field(node, "name");
             const std::string macro = macroCall(node, nameNode, text);
             const std::string name = anonymousLambda ? std::string()
@@ -401,7 +408,7 @@ void projectC(TSParser* parser, const Tree& parsed, std::string_view original, O
             if (enclosing != nullptr && last >= enclosing->last) return;
             const auto closer = delimited ? lineOf(ts_node_end_point(finalBody)) : 0;
             const auto bodyStart = function ? lineOf(ts_node_start_point(body)) : 0;
-            const auto kind = function ? "function" : access ? "access" : declaration ? "declaration" : container;
+            const auto kind = function ? "function" : access ? "access" : declaration || bodiless ? "declaration" : container;
             std::string qualified;
             if (!anonymousLambda)
                 qualified = enclosing == nullptr ? qualifiedName(node, name, text) : enclosing->qualifiedName + "::" + name;

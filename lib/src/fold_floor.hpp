@@ -15,10 +15,10 @@ using RaisedLevels = std::map<std::string, FoldLevel, std::less<>>;
 /// `spec` with a whole-file level for each raised file, in front of the reader's requests, which rank above and still win.
 [[nodiscard]] FoldSpec withRaised(FoldSpec spec, const RaisedLevels& raised);
 
-/// `spec` with the requests that bring a view of `paths` up to its floor, by raising whole files a level at a time without passing the workspace budget.
+/// `spec` with the requests that bring a view of `paths`, nearest first (`byFocus`), up to its floor, by raising whole files a level at a time without passing the workspace budget.
 /// `cost` gives the bytes the view has with the given files raised. It is asked once per file and level, and each question differs from the answered one
 /// before it by one file, so a caller that keeps each file's bytes renders each file once per level rather than the whole view once per question.
-[[nodiscard]] FoldSpec raisedToFloor(const FoldSpec& spec, std::vector<std::string> paths, const std::function<std::size_t(const RaisedLevels&)>& cost);
+[[nodiscard]] FoldSpec raisedToFloor(const FoldSpec& spec, const std::vector<std::string>& paths, const std::function<std::size_t(const RaisedLevels&)>& cost);
 
 /// A source that reads each (revision, path) and lists each (revision, scope) once, for the life of one operation that renders the same files repeatedly.
 class ReadOnceSource final : public DocumentSource

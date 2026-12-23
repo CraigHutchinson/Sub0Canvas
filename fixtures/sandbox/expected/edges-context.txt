@@ -26,7 +26,9 @@ edge/cpp/  6 files
       ... (31 lines folded: 5-35; namespace outer: inner::nested, a::b::c::Deep{value}, v2::versioned, hidden, helper)
       ... (3 lines folded: 36-38; extern "C")
   39| void c_entry(void);
-      ... (3 lines folded: 40-42; closing braces)
+  40| 
+  41| }
+  42| 
       ... (3 lines folded: 43-45; namespace outer: reopened)
 === edge/cpp/one_line.cpp worktree ===
    1| #include "foo.h"
@@ -47,7 +49,7 @@ edge/cpp/  6 files
 === edge/cpp/shapes.cpp worktree ===
    1| #include <string>
    2| 
-      ... (23 lines folded: 3-25; class Box: Box, value, operator+=, value_, other_)
+      ... (23 lines folded: 3-25; class Box: Box, value, operator+=, ~Box, value_, other_)
   26| 
       ... (4 lines folded: 27-30; enum Mode: on, off)
   31| 
@@ -106,8 +108,9 @@ edge/py/  2 files
    9| import os
   10| import sys
   11| 
-  12| from typing import (
-      ... (5 lines folded: 13-17; Any,)
+      ... (4 lines folded: 12-15; import typing)
+  16| 
+  17| 
   18| LIMIT = 10
   19| 
   20| 

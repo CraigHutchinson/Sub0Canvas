@@ -48,25 +48,6 @@ std::optional<FoldLineNumbers> parseFoldLineNumbers(std::string_view name)
     return std::nullopt;
 }
 
-FoldRequest foldSetting(const FileRef& file, std::string_view target, FoldLevel level)
-{
-    FoldRequest setting{file.path, std::string(target), FoldRequestKind::summary, level, file.revision};
-    setting.apply = FoldApply::target;
-    if (!target.starts_with(file.path) || target.size() <= file.path.size() || target[file.path.size()] != '#')
-        return setting;
-
-    const auto outlineTarget = target.substr(file.path.size() + 1);
-    if (outlineTarget == "*" || outlineTarget == "**") {
-        setting.target = file.path;
-        setting.apply = outlineTarget == "*" ? FoldApply::children : FoldApply::subtree;
-    } else if (outlineTarget.ends_with("/*") || outlineTarget.ends_with("/**")) {
-        const bool recursive = outlineTarget.ends_with("/**");
-        setting.target.resize(target.size() - (recursive ? 3 : 2));
-        setting.apply = recursive ? FoldApply::subtree : FoldApply::children;
-    }
-    return setting;
-}
-
 namespace {
 
 std::expected<FoldTextOptions, std::string> textOptionsOf(const simdjson::dom::object& input)
@@ -457,6 +438,20 @@ std::expected<std::string, std::string> projectJson(const simdjson::dom::object&
         if (field.get_uint64().get(bytes) || bytes > 1024 * 1024) return std::unexpected("Invalid view budget");
         spec.workspaceBudget = static_cast<std::size_t>(bytes);
     }
+    if (const auto field = input["floor"]; field.error() != simdjson::NO_SUCH_FIELD) {
+        std::uint64_t bytes = 0;
+        if (field.get_uint64().get(bytes) || bytes > 1024 * 1024) return std::unexpected("Invalid view floor");
+        spec.floor = static_cast<std::size_t>(bytes);
+    }
+    if (const auto field = input["nearest"]; field.error() != simdjson::NO_SUCH_FIELD) {
+        simdjson::dom::array paths;
+        if (field.get_array().get(paths) || paths.size() > 64) return std::unexpected("Expected at most 64 nearest paths");
+        for (const auto entry : paths) {
+            std::string_view path;
+            if (entry.get_string().get(path) || path.empty() || path.size() > 1024) return std::unexpected("Expected a nearest path");
+            spec.nearest.emplace_back(path);
+        }
+    }
     MemorySource::Files files;
     if (tree) {
         if (input["documents"].error() != simdjson::NO_SUCH_FIELD) return std::unexpected("A repository fold takes no documents");
@@ -522,25 +517,6 @@ std::expected<std::string, std::string> projectJson(const simdjson::dom::object&
 }
 
 }  // namespace
-
-FoldRequest foldTreeSetting(const std::string& revision, std::string_view target, FoldLevel level)
-{
-    // A trailing `/` is a folder whatever its name holds; `#` otherwise starts a target inside a file (`a.cpp#Foo/*`).
-    if (const auto split = target.find('#'); !target.ends_with('/') && split != target.npos && split > 0)
-        return foldSetting({revision, std::string(target.substr(0, split))}, target, level);
-    auto apply = FoldApply::target;
-    std::string path(target);
-    if (path.ends_with("/**")) {
-        apply = FoldApply::subtree;
-        path.resize(path.size() - 2);
-    } else if (path.ends_with("/*")) {
-        apply = FoldApply::children;
-        path.resize(path.size() - 1);
-    }
-    FoldRequest setting{path, path, FoldRequestKind::summary, level, revision};
-    setting.apply = apply;
-    return setting;
-}
 
 ShownSource::ShownSource(const app::GitSource& commit, std::size_t maxBytes)
     : source_(commit), maxBytes_(maxBytes), bounded_([&commit](const FileRef& ref, std::size_t limit) { return commit.fileWithin(ref, limit).file; }) {}
