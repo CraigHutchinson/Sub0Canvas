@@ -215,3 +215,24 @@ is only a final newline or line endings. The round-5 left items stand.
 Read this round: the store and its checkpoint, canvas transactions and recorded edits, reply edits, the two event logs and the two-store document, the
 document editor, publication and recovery, view and session records, landing and advance, kept folds. No timing run, sanitizer build, Windows or macOS build,
 or browser check.
+
+## Round 7
+
+The class round 6 found (private or local data reaching a shared, published or pushed place), then what round 6 did not re-read. "Major" is **high**. No major
+finding; none remains open.
+
+| # | sev. | finding (a test fails without the fix) | for | against | taken |
+|---|---|---|---|---|---|
+| 67 | medium | `Session::stage` and `land` dropped a pending change of only the final newline, and `land` reported one of only line endings as applied while writing the old bytes (the item round 6 left) | success is reported and the read text is lost | a model that writes LF over a CRLF file may not mean it; a direct reply already writes it | written as a whole file when the file is as it was at the pin; else refused and kept. A change of content still takes the file's endings. A pending read now also marks deletions |
+| 68 | medium | A view's record left out `scope.writers`: a fork, and `view()`, lost the filter | silent widening | no consumer sets it | written and read, only when set |
+| 69 | low | Notes on a block were dropped when it was retired, and those written while it was retired were filed nowhere; a revived id had none | undo and cut-and-paste retire and revive | only the library's callers note blocks | kept under the block's own id |
+
+Weighed and left, new: after `--local` sets the state of a shared item, later writes about that item (a state, a reply) stay private without saying so. It is the
+documented rule ("anything about an item the private store holds"), and a `--local` edit of a shared comment makes its title private, which a reply repeats;
+publishing more needs the owner to say which private writes make an item private. Ending a claim reopens a `held` item even when a person held it before the
+claim, as `claims.hpp` states. A commit subject that is not UTF-8 (round 2) and the other earlier left items stand.
+
+Read for the first class, nothing found: the review host and two-store append, the view catalog's publish and restricted heads, scope replay and archive export,
+the event provider and pins, live text and transcripts, link and layer projection. For the second: claim reducers, store merge, replay and checkpoint, the
+revision index, resolver and anchors, scope archive, seal and removal, the file log and body store, view records; in the block index, update, revive, retire and
+merge (not the outliner policy code). No timing run, sanitizer build, Windows or macOS build, or browser check.
