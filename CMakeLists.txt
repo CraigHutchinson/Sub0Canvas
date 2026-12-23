@@ -482,6 +482,9 @@ if(SUB0CANVAS_BUILD_TESTING)
   # Every test runs with no inherited git repository (the reset is at the end of this block). A git hook (the pre-push gate) exports GIT_DIR and friends;
   # test_git_source, the viewer's tests and the consumer rung run git in temporary repositories, and from a linked worktree an inherited GIT_DIR sends
   # their writes into this repository. check_git_env_isolated proves the reset: it sets GIT_DIR and fails if its process still sees it.
+  # The floor refuses an older GCC by name.
+  add_test(NAME check_toolchain_floor COMMAND ${CMAKE_COMMAND} -DCOMPILER_ID=GNU -DCOMPILER_VERSION=13.3 -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/toolchain_floor.cmake)
+  set_tests_properties(check_toolchain_floor PROPERTIES PASS_REGULAR_EXPRESSION "needs GCC 14 or newer" LABELS "smoke")
   add_test(NAME check_git_env_isolated COMMAND ${CMAKE_COMMAND} -E environment)
   set_tests_properties(check_git_env_isolated PROPERTIES ENVIRONMENT "GIT_DIR=${CMAKE_CURRENT_BINARY_DIR}/no-such-git-dir" FAIL_REGULAR_EXPRESSION "GIT_DIR=")
   # Test tiers (CraigHutchinson/.github docs/ci-strategy.md): every test is fast, so all are smoke; `ctest --preset quick` excludes the labels
@@ -536,5 +539,6 @@ if(SUB0CANVAS_BUILD_TESTING)
 endif()
 
 # Gates every target in the tree, so it runs after the last add_subdirectory(): a compiler that cannot start its back end fails the build with the fix named.
+include(${CMAKE_CURRENT_LIST_DIR}/cmake/toolchain_floor.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/cmake/toolchain_gate.cmake)
 sub0canvas_toolchain_gate()
