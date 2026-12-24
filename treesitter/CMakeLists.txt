@@ -2,7 +2,7 @@
 include(${PROJECT_SOURCE_DIR}/cmake/get_cpm.cmake)
 CPMAddPackage(NAME tree_sitter
   GIT_REPOSITORY https://github.com/tree-sitter/tree-sitter.git
-  GIT_TAG v0.27.2
+  GIT_TAG v0.27.3
   DOWNLOAD_ONLY YES)
 CPMAddPackage(NAME tree_sitter_python
   GIT_REPOSITORY https://github.com/tree-sitter/tree-sitter-python.git

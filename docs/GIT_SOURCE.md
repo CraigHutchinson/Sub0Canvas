@@ -50,7 +50,7 @@ Native hosts can include `browse_session.hpp` and link `sub0canvas::io` for the 
 owns its Git reader, resolves the revision on open, and returns owned tree pages, file text and block ranges. Call it from one thread at a time.
 The server answers the browser from it in [`query-1`](QUERY.md#10-the-git-backed-source).
 
-Enable the optional CPM-pinned libgit2 1.9.4 build and run the browser walk as follows.
+Enable the optional CPM-pinned libgit2 1.9.8 build and run the browser walk as follows.
 
 ```sh
 cmake --preset default -DSUB0CANVAS_USE_LIBGIT2=ON

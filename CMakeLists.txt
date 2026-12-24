@@ -46,7 +46,7 @@ if(NOT TARGET simdjson::simdjson)
   include(${CMAKE_CURRENT_LIST_DIR}/cmake/get_cpm.cmake)
   CPMAddPackage(NAME simdjson
     GIT_REPOSITORY https://github.com/simdjson/simdjson.git
-    GIT_TAG v5.1.1   # third party: a readable tag (the version Sub0Squad uses)
+    GIT_TAG v5.5.0   # third party: a readable tag (the version Sub0Squad uses)
     OPTIONS "SIMDJSON_DEVELOPER_MODE OFF")
 endif()
 
@@ -105,7 +105,7 @@ if(SUB0CANVAS_TOP_LEVEL OR SUB0CANVAS_BUILD_TESTING OR SUB0CANVAS_BUILD_IO OR SU
     include(${CMAKE_CURRENT_LIST_DIR}/cmake/get_cpm.cmake)
     CPMAddPackage(NAME libgit2
       GITHUB_REPOSITORY libgit2/libgit2
-      GIT_TAG v1.9.4
+      GIT_TAG v1.9.8
       OPTIONS "BUILD_SHARED_LIBS OFF" "BUILD_TESTS OFF" "BUILD_CLI OFF" "BUILD_EXAMPLES OFF"
               "USE_HTTPS OFF" "USE_SSH OFF" "USE_NSEC OFF")
     target_compile_definitions(sub0canvas_io PUBLIC SUB0CANVAS_HAS_LIBGIT2=1)
