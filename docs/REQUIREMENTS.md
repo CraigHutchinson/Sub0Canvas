@@ -48,7 +48,7 @@ Status: living (2026-11-18). The catalogue the tests check. Use cases are in [US
 
 | id | requirement | status | check |
 |---|---|---|---|
-| R-TURN-1 | A reply cut off by the output limit and its continuation join into the reply that was meant: at a line boundary, with the overlap the model repeated removed once. | built | `test_turn_control` |
+| R-TURN-1 | A reply cut off by the output limit and its continuation join into the reply that was meant: at a line boundary, with the overlap the model repeated removed once. A block begun again replaces the cut one, the complete blocks before it stand, and no header is read as text. | built | `test_turn_control` |
 | R-TURN-2 | The continuation request quotes where the reply stopped and asks for the text that follows (mid-line or from the next line); a reply cut inside an edit block is recognised, so it is continued by appending. | built | `test_turn_control` |
 | R-TURN-3 | A whole file cut off by the limit is completed from the previous revision (back to its last complete definition, then the previous functions after it), so no code on either side is lost. | built | `test_turn_control` |
 | R-TURN-4 | A runaway reply is detected while it streams (a long SEARCH, a repeated cycle, a run of comments, a restated draft or echoed view), and a normal reply is left alone. | built | `test_turn_control` |

@@ -56,6 +56,12 @@ int main()
             // A block of its own replaces the partial: read requests (seam 12), the file begun again from its first line (seam 13).
             CHECK_EQ(joinContinuation(head + "    int x", "=== READ: a.cpp SYMBOL f ===\n"), std::string("=== READ: a.cpp SYMBOL f ===\n"));
             CHECK_EQ(joinContinuation(head + "    int x", head + "    return a;\n}\n"), head + "    return a;\n}\n");
+            // ... the complete blocks before the one begun again stand (a reply of two files, cut in the second).
+            const std::string done = "=== FILE: b.cpp ===\nint g();\n=== END FILE ===\n";
+            CHECK_EQ(joinContinuation(done + head + "    int x", head + "    return a;\n}\n=== END FILE ===\n"), done + head + "    return a;\n}\n=== END FILE ===\n");
+            // Cut between two blocks: the next one's header is kept, on a line of its own, and nothing is closed twice.
+            CHECK_EQ(joinContinuation(done, head + "    return a;\n}\n"), done + head + "    return a;\n}\n");
+            CHECK_EQ(joinContinuation(done + "=== FILE: a.c", head + "    return a;\n}\n"), done + head + "    return a;\n}\n");
             // A different block instead of the rest (T0 write-engine): the open block ends at its last complete line, the new one follows whole.
             CHECK_EQ(joinContinuation(head + "    int v = a;\n    if (v < 0", "=== EDIT: a.cpp SYMBOL g ===\nint g() { return 1; }\n=== END EDIT ===\n"),
                      head + "    int v = a;\n=== END FILE ===\n=== EDIT: a.cpp SYMBOL g ===\nint g() { return 1; }\n=== END EDIT ===\n");

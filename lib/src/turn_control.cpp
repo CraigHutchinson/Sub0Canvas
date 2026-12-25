@@ -470,27 +470,33 @@ std::string joinContinuation(std::string_view partialView, const std::string& re
         for (std::string l; std::getline(in, l);) { if (!l.empty() && l.back() == '\r') l.pop_back(); c.push_back(std::move(l)); }
     }
     const bool replyEndsLine = !reply.empty() && reply.back() == '\n';
-    // The block being written: its header, and the first line of its body.
+    // The block being written: its header, where that stands and the first line of its body. None when the last block is closed.
     std::string openHeader, openFirst;
+    std::size_t openAt = 0;
     for (std::size_t at = partial.size(); at != std::string::npos && at > 0;) {
         const auto h = partial.rfind("=== ", at - 1);
         if (h == std::string::npos) break;
         if ((h == 0 || partial[h - 1] == '\n') && (partial.compare(h, 9, "=== FILE:") == 0 || partial.compare(h, 9, "=== EDIT:") == 0)) {
             const auto eol = partial.find('\n', h);
-            openHeader = rtrimmed(partial.substr(h, eol == std::string::npos ? std::string::npos : eol - h));
-            if (eol != std::string::npos) {
-                std::size_t b = eol + 1;
-                while (b < partial.size() && partial.compare(b, 3, "```") == 0) b = partial.find('\n', b) == std::string::npos ? partial.size() : partial.find('\n', b) + 1;
-                const auto e = partial.find('\n', b);
-                if (e != std::string::npos) openFirst = rtrimmed(partial.substr(b, e - b));
-            }
+            if (eol == std::string::npos || partial.find("\n=== END ", h) != std::string::npos) break;   // cut inside the header, or the block is closed
+            openAt = h;
+            openHeader = rtrimmed(partial.substr(h, eol - h));
+            std::size_t b = eol + 1;
+            while (b < partial.size() && partial.compare(b, 3, "```") == 0) b = partial.find('\n', b) == std::string::npos ? partial.size() : partial.find('\n', b) + 1;
+            const auto e = partial.find('\n', b);
+            if (e != std::string::npos) openFirst = rtrimmed(partial.substr(b, e - b));
             break;
         }
         at = h;
     }
 
     // 1. What is not content at the start: fences, a bare `===` (seen from the 35B), a repeated header. A reply that is a block of its own is not a continuation:
-    //    read requests (the worker gave up on the block), or the same block begun again from its first line (it restarted the file).
+    //    read requests (the worker gave up on the block), or the same block begun again from its first line (it restarted the file: the blocks before it stand).
+    const auto restFrom = [&](std::size_t line) {
+        std::string rest;
+        for (std::size_t i = line; i < c.size(); ++i) rest += c[i] + (i + 1 < c.size() || replyEndsLine ? "\n" : "");
+        return rest;
+    };
     std::size_t first = 0;
     for (; first < c.size(); ++first) {
         const std::string t = rtrimmed(c[first]);
@@ -499,7 +505,7 @@ std::string joinContinuation(std::string_view partialView, const std::string& re
         if (t.starts_with("=== FILE:") || t.starts_with("=== EDIT:")) {
             std::size_t next = first + 1;
             while (next < c.size() && c[next].starts_with("```")) ++next;
-            if (t == openHeader && !openFirst.empty() && next < c.size() && rtrimmed(c[next]) == openFirst && ltrimmed(openFirst).size() >= 4) return reply;
+            if (t == openHeader && !openFirst.empty() && next < c.size() && rtrimmed(c[next]) == openFirst && ltrimmed(openFirst).size() >= 4) return partial.substr(0, openAt) + restFrom(first);
             // A different block that is not a SEARCH of the tail (T0 write-engine, 2026-11-18: a FILE cut at `if (val < 0`, continued by a SYMBOL edit of
             // evaluate, which was glued onto the cut line): the open block ends at its last complete line, and the new block follows it, whole.
             // A SEARCH counts as a continuation only when it matches the open block's last lines (35B, 2026-11-18: after a loop rollback, an EDIT of the
@@ -514,14 +520,14 @@ std::string joinContinuation(std::string_view partialView, const std::string& re
                 for (std::size_t k = 0; k < search.size(); ++k) if (ltrimmed(rtrimmed(tail[tail.size() - search.size() + k])) != search[k]) return false;
                 return true;
             };
-            if (t != openHeader && !openHeader.empty() && !searchesTail()) {
-                const auto nl = partial.rfind('\n');
-                std::string closed = nl == std::string::npos ? std::string{} : partial.substr(0, nl + 1);
-                closed += openHeader.starts_with("=== FILE:") ? "=== END FILE ===\n" : "=== END EDIT ===\n";
-                std::string rest;
-                for (std::size_t i = first; i < c.size(); ++i) rest += c[i] + (i + 1 < c.size() || replyEndsLine ? "\n" : "");
-                return closed + rest;
+            const auto nl = partial.rfind('\n');
+            const std::string whole = nl == std::string::npos ? std::string{} : partial.substr(0, nl + 1);
+            if (openHeader.empty()) {   // cut between two blocks: the next one follows; only a header it had begun is written again
+                const std::string cut = partial.substr(whole.size());
+                return (cut.empty() || t.starts_with(cut) ? whole : partial + "\n") + restFrom(first);
             }
+            if (t != openHeader && !searchesTail())
+                return whole + (openHeader.starts_with("=== FILE:") ? "=== END FILE ===\n" : "=== END EDIT ===\n") + restFrom(first);
             continue;
         }
         break;

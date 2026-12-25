@@ -98,8 +98,8 @@ private:
 /// The whole reply once a continuation is joined to the reply cut off at the token limit (`partial`, its last line unfinished or not). The worker is asked
 /// (continuationPrompt) to write the unfinished line again in full, so the join is at a line boundary; what the 35B also sends is handled: the cut line
 /// continued from the cut (a token boundary's lost space restored), a few lines before the cut written again (dropped), a stray `===` or fence (dropped), the
-/// rest as a SEARCH/REPLACE of the block's tail (spliced). A reply that is a block of its own (read requests, or the block begun again from its first line)
-/// replaces the partial: the result is the reply.
+/// rest as a SEARCH/REPLACE of the block's tail (spliced). A reply that begins the cut block again from its first line replaces that block and keeps the
+/// complete blocks before it; another block follows the cut one, which ends at its last complete line; read requests alone replace the whole partial.
 [[nodiscard]] std::string joinContinuation(std::string_view partial, const std::string& continuationReply);
 
 /// The re-prompt for a reply cut off at the token limit: its last complete lines (about `tailChars`, whole lines), the unfinished line named, and the

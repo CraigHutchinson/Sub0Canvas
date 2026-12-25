@@ -1,0 +1,18 @@
+# name: cutoff-restart-keeps-earlier-files
+--- reply cut
+=== FILE: src/grid.mjs ===
+export const width = 10;
+=== END FILE ===
+=== FILE: src/walk.mjs ===
+import { width } from './grid.mjs';
+export const step = (x) => (x +
+--- reply
+=== FILE: src/walk.mjs ===
+import { width } from './grid.mjs';
+export const step = (x) => (x + 1) % width;
+=== END FILE ===
+--- want src/grid.mjs
+export const width = 10;
+--- want src/walk.mjs
+import { width } from './grid.mjs';
+export const step = (x) => (x + 1) % width;

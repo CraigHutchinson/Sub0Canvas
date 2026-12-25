@@ -1,0 +1,14 @@
+# name: cutoff-between-files-keeps-header
+--- reply cut
+=== FILE: src/grid.mjs ===
+export const width = 10;
+=== END FILE ===
+=== FILE: src/wa
+--- reply
+=== FILE: src/walk.mjs ===
+export const step = (x) => x + 1;
+=== END FILE ===
+--- want src/grid.mjs
+export const width = 10;
+--- want src/walk.mjs
+export const step = (x) => x + 1;
