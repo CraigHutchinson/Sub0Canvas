@@ -10,9 +10,7 @@
 
 #include <algorithm>
 #include <cstdint>
-#include <cstdio>
 #include <format>
-#include <sstream>
 #include <unordered_map>
 
 namespace sub0canvas {

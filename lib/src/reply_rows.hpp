@@ -40,11 +40,7 @@ inline std::string stripRenderedNumbers(std::string_view text)
     return stripped;
 }
 
-inline std::string_view echoText(std::string_view line)
-{
-    const auto first = line.find_first_not_of(" \t\r");
-    return first == line.npos ? std::string_view{} : line.substr(first, line.find_last_not_of(" \t\r") - first + 1);
-}
+inline std::string_view echoText(std::string_view line) { return scan::trim(line, " \t\r"); }
 
 inline bool matchesFoldEcho(std::string_view line, const FoldEchoes& echoes, std::string_view base = {})
 {

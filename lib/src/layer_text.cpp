@@ -7,10 +7,11 @@
 
 #include <algorithm>
 #include <cctype>
+#include <charconv>
 #include <format>
+#include <limits>
 #include <optional>
 #include <regex>
-#include <sstream>
 
 namespace sub0canvas {
 
@@ -20,6 +21,23 @@ using scan::splitLines;
 using hashing::hashView;
 
 std::string lower(std::string_view s) { return scan::asciiLower(s); }
+
+/// Parses a non-negative base-10 integer without UB on overflow; returns 0 when invalid or out of range.
+int parseNonNegInt(std::string_view text)
+{
+    int value = 0;
+    const auto [end, ec] = std::from_chars(text.data(), text.data() + text.size(), value);
+    if (ec != std::errc{} || end != text.data() + text.size() || value < 0) return 0;
+    return value;
+}
+
+/// The layer's read keyword: "issues" is read as `ISSUE`.
+std::string readKeyword(const std::string& layer)
+{
+    std::string keyword = layer.size() > 1 && layer.back() == 's' ? layer.substr(0, layer.size() - 1) : layer;
+    for (char& c : keyword) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    return keyword;
+}
 
 /// Numbered lines `from..to` of `text` (clamped), at most `maxLines`.
 std::string numbered(const std::string& text, int from, int to, int maxLines = 80)
@@ -78,8 +96,9 @@ std::vector<Anchor> suspects(const std::string& testName, const std::string& exp
     std::map<std::string, double> score;
     std::string words = testName;
     for (char& c : words) if (!std::isalnum(static_cast<unsigned char>(c))) c = ' ';
-    std::istringstream ws(words);
-    for (std::string w; ws >> w;) for (const Block* b : blocks) if (lower(index.leafName(b->id)) == lower(w)) score[b->id] += 3.0;
+    std::string_view ws(words);
+    for (std::string_view w = scan::nextToken(ws); !w.empty(); w = scan::nextToken(ws))
+        for (const Block* b : blocks) if (lower(index.leafName(b->id)) == lower(w)) score[b->id] += 3.0;
     for (const auto& t : probeTokens(expr)) {
         std::vector<const Block*> holders;
         for (std::size_t k = 0; k < blocks.size(); ++k) if (literals[k].count(t)) holders.push_back(blocks[k]);
@@ -146,12 +165,15 @@ std::vector<LayerItem> parseIssues(const std::string& verdict, const BlockIndex&
             const std::string kindWord = m[5].str(), message = m[6].str();
             if (kindWord == "note") { if (current) items[*current].detail += "\n" + line; continue; }
             const std::string path = m[1].str();
-            const int at = std::atoi(m[2].str().c_str());
+            const int at = parseNonNegInt(m[2].str());
             const std::string kind = kindWord == "warning" && !message.contains("-Werror") ? "warning" : "error";
             Anchor a{"", path, at, Anchor::Confidence::exact};
             if (m[3].matched) {   // `path:line:col:`, or `path:line:col-endcol:` where the compiler names the range
-                a.column = std::atoi(m[3].str().c_str());
-                if (m[4].matched && std::atoi(m[4].str().c_str()) > a.column) { a.endLine = at; a.endColumn = std::atoi(m[4].str().c_str()) + 1; }
+                a.column = parseNonNegInt(m[3].str());
+                if (m[4].matched) {
+                    const int endCol = parseNonNegInt(m[4].str());
+                    if (endCol > a.column && endCol < std::numeric_limits<int>::max()) { a.endLine = at; a.endColumn = endCol + 1; }
+                }
             }
             if (const Block* blk = index.at(path, at)) a.blockId = blk->id;
             std::string key = kind + "|";
@@ -217,8 +239,7 @@ std::string layerSummary(const std::vector<LayerItem>& items, const BlockIndex& 
 {
     if (items.empty()) return {};
     const std::string layer = items.front().layer, noun = layer.size() > 1 && layer.back() == 's' ? layer.substr(0, layer.size() - 1) : layer;
-    std::string keyword = noun;
-    for (char& c : keyword) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    const std::string keyword = readKeyword(layer);
     std::string s = std::to_string(items.size()) + " " + (items.size() == 1 ? noun : layer) + " (`=== READ: " + keyword + " n ===` shows one in full with its code):\n";
     for (const auto& it : items) {
         std::string where;
@@ -236,21 +257,13 @@ std::string layerSummary(const std::vector<LayerItem>& items, const BlockIndex& 
         const std::string tail = where.empty() ? std::string{} : (it.anchors.front().confidence == Anchor::Confidence::suspect ? " - likely in " : " - in ") + where;
         std::string head = " " + std::to_string(it.number) + ". " + it.title;
         const std::size_t room = lineChars > tail.size() + 20 ? lineChars - tail.size() : 20;
-        if (head.size() > room) head = head.substr(0, room - 3) + "...";
+        if (head.size() > room) head = scan::excerpt(head, room - 3);
         s += head + tail + "\n";
     }
     return s;
 }
 
 namespace {
-
-/// The layer's read keyword: "issues" is read as `ISSUE`.
-std::string readKeyword(const std::string& layer)
-{
-    std::string keyword = layer.size() > 1 && layer.back() == 's' ? layer.substr(0, layer.size() - 1) : layer;
-    for (char& c : keyword) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
-    return keyword;
-}
 
 /// `layerDetail`, with the blocks an earlier item of the same message already showed (`blocksShown`, updated) named instead of repeated.
 std::string detailOf(const LayerItem& item, const BlockIndex& index, const std::map<std::string, std::string>& files, std::set<std::string>& blocksShown)
@@ -334,14 +347,15 @@ std::vector<int> parseIssueReads(const std::string& reply)
         std::string head = reply.substr(pos + 9, (eol == std::string::npos ? reply.size() : eol) - pos - 9);
         pos += 9;
         if (const auto close = head.rfind("==="); close != std::string::npos) head.erase(close);
-        std::istringstream in(head);
-        std::string word;
-        in >> word;
+        std::string_view in(head);
+        const std::string_view word = scan::nextToken(in);
         if (word != "ISSUE" && word != "ISSUES") continue;
-        for (std::string n; in >> n;) {
-            for (char& c : n) if (c == ',' || c == '#') c = ' ';
-            std::istringstream ns(n);
-            for (int v = 0; ns >> v;) if (v > 0) out.push_back(v);
+        for (std::string_view tok = scan::nextToken(in); !tok.empty(); tok = scan::nextToken(in)) {
+            std::string cleaned(tok);
+            for (char& c : cleaned) if (c == ',' || c == '#') c = ' ';
+            std::string_view ns(cleaned);
+            for (std::string_view num = scan::nextToken(ns); !num.empty(); num = scan::nextToken(ns))
+                if (const int v = parseNonNegInt(num); v > 0) out.push_back(v);
         }
     }
     return out;

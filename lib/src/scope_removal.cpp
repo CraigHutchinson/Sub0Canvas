@@ -1,6 +1,7 @@
 #include "sub0canvas/scope_removal.hpp"
 
 #include "json_util.hpp"
+#include "store_json.hpp"
 
 #include <cstdint>
 #include <format>
@@ -88,9 +89,8 @@ bool registerScopeReducers(ReducerRegistry& registry)
     return registry.add(std::string{kRemoved}, [](StoreState& state, const Event& e) {
         RemovedScope r;
         r.scope = e.subject;
-        r.at = {e.writer, e.lamport, e.time};
-        try {
-            json::withObject(e.payload, [&](simdjson::ondemand::object& obj) {
+        r.at = stampOf(e);
+        if (!readPayload(state, e, [&](simdjson::ondemand::object& obj) {
                 for (auto f : obj) {
                     const std::string key{json::keyOf(f)};
                     auto v = f.value();
@@ -98,11 +98,7 @@ bool registerScopeReducers(ReducerRegistry& registry)
                     else if (key == "events") r.events = v.get_uint64();
                     else if (key == "bytes") r.bytes = v.get_uint64();
                 }
-            });
-        } catch (const simdjson::simdjson_error&) {
-            ++state.skipped;
-            return;
-        }
+            })) return;
         state.ext<Removals>().scopes.push_back(std::move(r));
     });
 }

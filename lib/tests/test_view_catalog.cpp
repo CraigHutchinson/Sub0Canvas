@@ -184,5 +184,13 @@ int main()
         replica.store->merge({source.events[0], source.events[2]});
         CHECK_EQ(replica.state().heads.at("g").revision.value_or(""), source.revision);
     }
+    {   // Canonical hashing preserves full uint64 precision above 2^53.
+        Catalog cat;
+        CHECK_EQ(cat.publish("ann", {.id = "u1", .document = view("u1", "a", R"({"op":"empty","n":9007199254740992})")}), std::string{});
+        const std::string revA = cat.revision;
+        CHECK_EQ(cat.publish("ann", {.id = "u2", .document = view("u2", "a", R"({"op":"empty","n":9007199254740993})")}), std::string{});
+        const std::string revB = cat.revision;
+        CHECK(!revA.empty() && !revB.empty() && revA != revB);
+    }
     return finish();
 }

@@ -1186,6 +1186,12 @@ int main(int argc, char** argv)
         const std::string plain = layeredJson(whole, served);
         CHECK(plain.find("coverage") == std::string::npos && plain.find("support") == std::string::npos);
     }
+    {   // E2: an error thrown after reading op and id still echoes them.
+        QueryDocument doc;
+        QueryServer server(doc);
+        const std::string reply = server.handle(R"({"schema":"query-1","op":"tree","id":"req-e2","limit":0})");
+        CHECK(reply.contains(R"("ok":false)") && reply.contains(R"("op":"tree")") && reply.contains(R"("id":"req-e2")"));
+    }
 
     return finish();
 }

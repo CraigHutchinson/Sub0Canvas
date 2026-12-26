@@ -21,8 +21,6 @@ using envelope::Failure;
 constexpr std::string_view kOps = "inbox, list, subscribe, unsubscribe, comment, reply, state, acknowledge";
 constexpr std::size_t kMaxTitleBytes = 200, kKeyHex = 12;
 
-std::int64_t num(std::size_t v) { return static_cast<std::int64_t>(v); }
-
 struct Request : envelope::Common
 {
     std::optional<std::string> sub, owner, query, from, title, body, anchor, key, format, to, state, reason, frontier, cursor;
@@ -44,15 +42,14 @@ std::string_view membersOf(std::string_view op)
     return {};
 }
 
-Request parseRequest(std::string_view text, std::vector<std::string>& named)
+void parseRequest(std::string_view text, Request& r, std::vector<std::string>& named)
 {
-    Request r;
     envelope::parse(text, kReviewSchema, r, [&](const std::string& key, simdjson::ondemand::value v) {
         auto str = [&](std::optional<std::string>& into) { into = envelope::stringValue(v, key); };
         auto object = [&](std::optional<std::string>& into) {
             simdjson::ondemand::json_type t{};
             if (v.type().get(t) != simdjson::SUCCESS || t != simdjson::ondemand::json_type::object) throw Failure{"bad-request", key, "must be a JSON object"};
-            into = std::string{std::string_view{v.raw_json()}};
+            into = json::rawText(v.raw_json());
         };
         if (key == "sub") str(r.sub);
         else if (key == "owner") str(r.owner);
@@ -75,7 +72,6 @@ Request parseRequest(std::string_view text, std::vector<std::string>& named)
         named.push_back(key);
         return true;
     });
-    return r;
 }
 
 const std::string& need(const std::optional<std::string>& member, const char* name, std::string_view what)
@@ -122,7 +118,7 @@ std::string anchorOf(const StoredItem& it)
     if (it.data.empty()) return out;
     try {
         json::withObject(it.data, [&](simdjson::ondemand::object& obj) {
-            for (auto f : obj) if (json::keyOf(f) == "anchor") out = std::string{std::string_view{f.value().raw_json()}};
+            for (auto f : obj) if (json::keyOf(f) == "anchor") out = json::rawText(f.value().raw_json());
         });
     } catch (const simdjson::simdjson_error&) {
     }
@@ -254,7 +250,7 @@ void opInbox(Ctx& c)
             if (const StoredItem* it = c.store.item(listed.key)) items.push_back(it);
     begin(c);
     c.w.kv("sub", id);
-    c.w.key("counts").beginObject().kv("items", num(items.size())).kv("events", num(in->events.size() - own)).kv("ownEvents", num(own)).endObject();
+    c.w.key("counts").beginObject().kv("items", items.size()).kv("events", in->events.size() - own).kv("ownEvents", own).endObject();
     // The frontier covers everything the log held, so it comes only with the last page: acknowledging after one page of several would hide the rest.
     if (writePage(c, items)) c.w.kvRaw("frontier", in->frontier.toJson());
     finish(c);
@@ -267,7 +263,7 @@ void opList(Ctx& c)
     q.layers = {std::string{kReviewLayer}};
     for (const StoredItem* it : c.store.items(q)) items.push_back(it);
     begin(c);
-    c.w.key("counts").beginObject().kv("items", num(items.size())).endObject();
+    c.w.key("counts").beginObject().kv("items", items.size()).endObject();
     (void)writePage(c, items);
     finish(c);
 }
@@ -436,8 +432,9 @@ void opAcknowledge(Ctx& c)
 bool reviewMayWrite(std::string_view request)
 {
     try {
+        Request r;
         std::vector<std::string> named;
-        const Request r = parseRequest(request, named);
+        parseRequest(request, r, named);
         return r.op == "subscribe" || r.op == "unsubscribe" || r.op == "comment" || r.op == "reply" || r.op == "state" || r.op == "acknowledge";
     } catch (const Failure&) {
         return false;
@@ -454,11 +451,11 @@ std::string ReviewCommands::handle(std::string_view requestText)
     Request req;
     std::vector<std::string> named;
     try {
-        req = parseRequest(requestText, named);
+        parseRequest(requestText, req, named);
     } catch (const Failure& f) {
-        return refuse({}, {}, f);
+        return refuse(req.op, req.idJson, f);
     } catch (const simdjson::simdjson_error& e) {
-        return refuse({}, {}, {"bad-request", "", std::string{"not a JSON object: "} + simdjson::error_message(e.error())});
+        return refuse(req.op, req.idJson, {"bad-request", "", std::string{"not a JSON object: "} + simdjson::error_message(e.error())});
     }
     if (req.op.empty()) return refuse({}, req.idJson, {"bad-request", "op", std::format("required; one of {}", kOps)});
     const std::string_view members = membersOf(req.op);

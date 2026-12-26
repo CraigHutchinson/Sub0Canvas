@@ -21,9 +21,7 @@
 #include <map>
 #include <utility>
 #include <set>
-#include <cstdlib>
 #include <format>
-#include <sstream>
 
 namespace sub0canvas {
 
@@ -803,7 +801,9 @@ FoldView detail::planFoldFile(const FileRef& file, const std::string& text, cons
             if (selected != &root || !spec.budget) return true;
             if (!fullFileBytes) fullFileBytes = foldViewCost(viewRows(lines, {}), spec.textOptions);
             if (*fullFileBytes <= *spec.budget) return true;
-            notices.push_back({std::format("(full file needs {} bytes; exceeds the {} byte view budget)", *fullFileBytes, *spec.budget), false});
+            const std::string_view unit = detail::costUnit(spec.textOptions);
+            const std::string_view singular = unit.ends_with('s') ? unit.substr(0, unit.size() - 1) : unit;
+            notices.push_back({std::format("(full file needs {} {}; exceeds the {} {} view budget)", *fullFileBytes, unit, *spec.budget, singular), false});
             rememberLevel(&root, FoldLevel::full, FoldLevelOutcome::budgetRefused);
             return false;
         };

@@ -51,7 +51,7 @@ std::expected<CommandReceipt, std::string> parseCommandReceipt(std::string_view 
                 else if (k == "requestId") r.requestId = json::toString(v);
                 else if (k == "digest") r.digest = json::toString(v);
                 else if (k == "command") r.command = json::toString(v);
-                else if (k == "result") r.result = std::string(std::string_view(v.raw_json()));
+                else if (k == "result") r.result = json::rawText(v.raw_json());
             }
         });
     } catch (const simdjson::simdjson_error& e) {

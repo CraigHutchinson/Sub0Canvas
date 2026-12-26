@@ -166,8 +166,6 @@ namespace {
 constexpr std::string_view kPut = "item.put@1", kState = "item.state@1", kTag = "item.tag@1", kUntag = "item.untag@1", kLink = "item.link@1",
                            kLinkSeen = "item.link@2", kUnlink = "item.unlink@1";
 
-Stamp stampOf(const Event& e) { return {e.writer, e.lamport, e.time}; }
-
 using projection::confidenceName;
 using projection::parseConfidence;
 
@@ -537,13 +535,44 @@ std::expected<void, std::string> readCheckpoint(const std::string& text, StoreSt
     return {};
 }
 
+void writeStoredItemFields(json::Writer& w, const Store& store, const StoredItem& it, const Query* filter)
+{
+    w.kv("key", it.item.key).kv("source", it.source).kv("kind", it.item.kind).kv("title", it.item.title).kv("detail", it.item.detail);
+    if (!it.detailFormat.empty()) w.kv("detailFormat", it.detailFormat);
+    w.kv("state", stateName(it.state));
+    w.key("tags").beginArray();
+    for (const std::string& t : it.tags) w.str(t);
+    w.endArray();
+    w.key("links").beginArray();
+    for (std::size_t slot = 0; slot < it.links.size(); ++slot) {
+        const Link& link = it.links[slot];
+        if (!filter || !hiddenStoreItem(store, filter->hiddenTagPrefixes, link.key, filter->tags))
+            writeLink(w, link, store.linkReceipt(it, slot));
+    }
+    w.endArray();
+    w.key("anchors");
+    writeAnchors(w, it.item.anchors);
+    writeDocumentAnchors(w, store.sourceAnchors(it));
+    if (!it.data.empty()) w.kvRaw("data", it.data);
+    writeStamp(w, "created", it.created);
+    writeStamp(w, "updated", it.updated);
+    if (it.lastTransition) {
+        const Transition& t = *it.lastTransition;
+        w.key("transition").beginObject().kv("from", stateName(t.from)).kv("to", stateName(t.to)).kv("actor", t.actor).kv("reason", t.reason);
+        writeStamp(w, "at", t.at);
+        w.endObject();
+    }
+    w.endObject();
+}
+
 }  // namespace
 
 Checkpoint Store::checkpoint() const
 {
     json::Writer w;
     w.beginObject().kv("schema", kCheckpointSchema).kv("head", static_cast<std::int64_t>(head())).kv("events", static_cast<std::int64_t>(eventCount_));
-    w.key("headWriter").beginObject().kv("namespace", headWriter_.ns).kv("writer", headWriter_.writer).endObject();
+    w.key("headWriter");
+    writeWriter(w, headWriter_);
     w.kv("skipped", static_cast<std::int64_t>(state_.skipped));
     // The core's two side tables are written with their items; any other extension state is not written at all.
     if (state_.extensionCount() > (state_.extIf<SourceAnchors>() ? 1U : 0U) + (state_.extIf<Receipts>() ? 1U : 0U)) w.kvBool("partial", true);
@@ -561,28 +590,8 @@ Checkpoint Store::checkpoint() const
     for (const auto& [name, list] : state_.layers) {
         w.key(name).beginArray();
         for (const StoredItem* it : list) {
-            w.beginObject().kv("key", it->item.key).kv("source", it->source).kv("kind", it->item.kind).kv("title", it->item.title).kv("detail", it->item.detail);
-            if (!it->detailFormat.empty()) w.kv("detailFormat", it->detailFormat);
-            w.kv("state", stateName(it->state));
-            w.key("tags").beginArray();
-            for (const std::string& t : it->tags) w.str(t);
-            w.endArray();
-            w.key("links").beginArray();
-            for (std::size_t slot = 0; slot < it->links.size(); ++slot) writeLink(w, it->links[slot], linkReceipt(*it, slot));
-            w.endArray();
-            w.key("anchors");
-            writeAnchors(w, it->item.anchors);
-            writeDocumentAnchors(w, sourceAnchors(*it));
-            if (!it->data.empty()) w.kvRaw("data", it->data);
-            writeStamp(w, "created", it->created);
-            writeStamp(w, "updated", it->updated);
-            if (it->lastTransition) {
-                const Transition& t = *it->lastTransition;
-                w.key("transition").beginObject().kv("from", stateName(t.from)).kv("to", stateName(t.to)).kv("actor", t.actor).kv("reason", t.reason);
-                writeStamp(w, "at", t.at);
-                w.endObject();
-            }
-            w.endObject();
+            w.beginObject();
+            writeStoredItemFields(w, *this, *it, nullptr);
         }
         w.endArray();
     }
@@ -809,11 +818,7 @@ const Event& Store::emit(std::string kind, std::string subject, std::string payl
 namespace {
 
 /// An event is one line in every log. A line break in valid JSON is only space between tokens (a string holds it escaped), so it is written as a space.
-std::string oneLine(std::string json)
-{
-    std::ranges::replace_if(json, [](char c) { return c == '\n' || c == '\r'; }, ' ');
-    return json;
-}
+std::string oneLine(std::string json) { return scan::singleLine(std::move(json)); }
 
 bool sameData(std::string_view stored, std::string_view offered)
 {
@@ -864,7 +869,7 @@ std::string statePayload(ItemState from, ItemState to, const std::string& actor,
 }
 
 /// What a JSON reader takes back: a payload of other bytes would be skipped by the fold, and a log line of them would end the log.
-bool readable(std::string_view text) { return simdjson::validate_utf8(text.data(), text.size()); }
+bool readable(std::string_view text) { return json::validUtf8(text); }
 
 constexpr std::string_view kNotUtf8 = "the text is not valid UTF-8";
 
@@ -1132,33 +1137,8 @@ std::string Store::snapshotJson(const Query& q) const
         for (const StoredItem* it : list) {
             ++number;   // a place in the whole layer, so a scoped export keeps the numbers READ ISSUE n names
             if (!matches(*it, q)) continue;
-            w.beginObject().kv("number", number).kv("key", it->item.key).kv("source", it->source).kv("kind", it->item.kind).kv("title", it->item.title);
-            w.kv("detail", it->item.detail);
-            if (!it->detailFormat.empty()) w.kv("detailFormat", it->detailFormat);
-            w.kv("state", stateName(it->state));
-            w.key("tags").beginArray();
-            for (const std::string& t : it->tags) w.str(t);
-            w.endArray();
-            w.key("links").beginArray();
-            for (std::size_t slot = 0; slot < it->links.size(); ++slot) {
-                const Link& link = it->links[slot];
-                if (!hiddenStoreItem(*this, q.hiddenTagPrefixes, link.key, q.tags))
-                    writeLink(w, link, linkReceipt(*it, slot));
-            }
-            w.endArray();
-            w.key("anchors");
-            writeAnchors(w, it->item.anchors);
-            writeDocumentAnchors(w, sourceAnchors(*it));
-            if (!it->data.empty()) w.kvRaw("data", it->data);
-            writeStamp(w, "created", it->created);
-            writeStamp(w, "updated", it->updated);
-            if (it->lastTransition) {
-                const Transition& t = *it->lastTransition;
-                w.key("transition").beginObject().kv("from", stateName(t.from)).kv("to", stateName(t.to)).kv("actor", t.actor).kv("reason", t.reason);
-                writeStamp(w, "at", t.at);
-                w.endObject();
-            }
-            w.endObject();
+            w.beginObject().kv("number", number);
+            writeStoredItemFields(w, *this, *it, &q);
         }
         w.endArray();
     }

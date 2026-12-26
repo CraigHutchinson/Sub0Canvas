@@ -10,6 +10,9 @@
 
 namespace sub0canvas {
 
+/// Event stamp (writer, lamport, timestamp) shared across store and review reducers.
+inline Stamp stampOf(const Event& e) { return {e.writer, e.lamport, e.time}; }
+
 /// Runs `fn` over `e.payload` as a JSON object; false (and increments `s.skipped`) when it is not a readable object.
 template <class F>
 inline bool readPayload(StoreState& s, const Event& e, F&& fn)
@@ -51,10 +54,10 @@ inline void writeSubscriptionQuery(json::Writer& w, const SubscriptionQuery& q)
 }
 
 /// Reads a `SubscriptionQuery` JSON object into `q`.
-inline void readSubscriptionQuery(simdjson::ondemand::value v, SubscriptionQuery& q)
+inline void readSubscriptionQueryObject(simdjson::ondemand::object& obj, SubscriptionQuery& q)
 {
     q.hiddenTagPrefixes.clear();   // a payload that names none means none; the default only applies to a query made in code
-    for (auto f : v.get_object()) {
+    for (auto f : obj) {
         const std::string_view k = json::keyOf(f);
         auto fv = f.value();
         auto into = [&](Query::NameSet& set) { json::readStrings(fv.get_array(), [&](std::string s) { set.insert(std::move(s)); }); };
@@ -70,6 +73,13 @@ inline void readSubscriptionQuery(simdjson::ondemand::value v, SubscriptionQuery
         else if (k == "text") q.text = json::toString(fv);
         else if (k == "hiddenTagPrefixes") json::readStrings(fv.get_array(), [&](std::string s) { q.hiddenTagPrefixes.push_back(std::move(s)); });
     }
+}
+
+/// Reads a `SubscriptionQuery` JSON value into `q`.
+inline void readSubscriptionQuery(simdjson::ondemand::value v, SubscriptionQuery& q)
+{
+    simdjson::ondemand::object obj = v.get_object();
+    readSubscriptionQueryObject(obj, q);
 }
 
 }  // namespace sub0canvas

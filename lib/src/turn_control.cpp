@@ -12,7 +12,6 @@
 #include <bit>
 #include <cstdint>
 #include <memory>
-#include <sstream>
 #include <string_view>
 #include <vector>
 
@@ -310,12 +309,12 @@ struct EditOverrunGuard::State
     {
         if (verdict) return;
         if (l.starts_with("=== EDIT:")) {
-            std::istringstream h(l.substr(9));
-            std::string kind;
-            h >> path >> kind;
+            std::string_view h = std::string_view(l).substr(9);
+            path = std::string(scan::nextToken(h));
+            const std::string_view kind = scan::nextToken(h);
             if (path.size() >= 3 && path.compare(path.size() - 3, 3, "===") == 0) path.resize(path.size() - 3);
             const auto file = locked.find(path);
-            in = file == locked.end() ? In::none : kind == "SYMBOL" || kind == "LINES" || kind == "AFTER" ? In::body : In::wait;
+            in = file == locked.end() ? In::none : (kind == "SYMBOL" || kind == "LINES" || kind == "LINE" || kind == "AFTER") ? In::body : In::wait;
             fileLines = 0;
             if (file != locked.end()) {
                 const auto [lines, first] = counted.try_emplace(path, 0);
@@ -379,11 +378,7 @@ std::string trimOverlap(std::string_view partial, std::string_view continuation,
 
 std::string continuationText(std::string_view partial, const std::string& reply)
 {
-    std::vector<std::string> lines;
-    {
-        std::istringstream in(reply);
-        for (std::string l; std::getline(in, l);) lines.push_back(l);
-    }
+    const auto lines = scan::splitLines(reply);
     // A header repeated at the very start (the model began the block again) and a fence around the text are not content.
     std::size_t first = 0;
     while (first < lines.size() && (lines[first].starts_with("```") || lines[first].starts_with("=== FILE:") || lines[first].starts_with("=== EDIT:"))) ++first;
@@ -397,8 +392,8 @@ std::string continuationText(std::string_view partial, const std::string& reply)
 
 namespace {
 
-std::string rtrimmed(const std::string& l) { return l.substr(0, l.find_last_not_of(" \t\r") + 1); }
-std::string ltrimmed(const std::string& l) { const auto a = l.find_first_not_of(" \t"); return a == std::string::npos ? std::string{} : l.substr(a); }
+std::string rtrimmed(std::string_view l) { return std::string(scan::trimRight(l, " \t\r")); }
+std::string ltrimmed(std::string_view l) { return std::string(scan::trimLeft(l, " \t")); }
 bool isWordChar(char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '_'; }
 
 /// The space a token boundary lost (seen from the 35B: `return` + `std::min(...)`, `a.size()` + `== 0)`): the continuation of a cut line began without the
@@ -453,11 +448,9 @@ int braceChange(std::string_view line, bool& comment)
 std::string joinContinuation(std::string_view partialView, const std::string& reply)
 {
     const std::string partial(partialView);
-    std::vector<std::string> c;
-    {
-        std::istringstream in(reply);
-        for (std::string l; std::getline(in, l);) { if (!l.empty() && l.back() == '\r') l.pop_back(); c.push_back(std::move(l)); }
-    }
+    std::vector<std::string> c = scan::splitLines(reply);
+    for (std::string& l : c)
+        if (!l.empty() && l.back() == '\r') l.pop_back();
     const bool replyEndsLine = !reply.empty() && reply.back() == '\n';
     // The block being written: its header, where that stands and the first line of its body. None when the last block is closed.
     std::string openHeader, openFirst;

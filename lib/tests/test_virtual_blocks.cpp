@@ -148,5 +148,14 @@ int main()
         CHECK(!setScratchState(*r.store, "mine.py", ScratchState::discarded, 1).has_value());
         CHECK(writeScratch(*r.store, "mine.py", "x = 1\n", 61).has_value());   // the claim has run out
     }
+    {   // Malformed scratch.state@1 must not partially mutate state before failing.
+        Rig r("ann");
+        CHECK(createScratch(*r.store, {"p.py", "fn", "why"}).has_value());
+        const auto beforeSkipped = r.store->state().skipped;
+        (void)r.store->emit("scratch.state@1", "p.py", R"({"state":"integrated","wentTo":123})");
+        CHECK_EQ(r.store->state().skipped, beforeSkipped + 1);
+        const auto* block = findScratch(*r.store, "p.py");
+        CHECK(block != nullptr && block->state == ScratchState::open);
+    }
     return finish();
 }

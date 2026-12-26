@@ -3,6 +3,7 @@
 #include "anchor_json.hpp"
 #include "json_util.hpp"
 #include "scan.hpp"
+#include "store_json.hpp"
 #include "sub0canvas/anchor.hpp"
 #include "sub0canvas/block_index.hpp"
 #include "sub0canvas/content_id.hpp"
@@ -31,21 +32,16 @@ struct VirtualState
 
 const VirtualState* stateOf(const Store& store) { return store.state().extIf<VirtualState>(); }
 
-/// The members of a payload, each given to `member`; false when it is not an object.
-template <class F> bool members(const Event& event, F member)
+/// The members of a payload, each given to `member`; false (and increments `s.skipped`) when it is not an object.
+template <class F> bool readMembers(StoreState& s, const Event& event, F member)
 {
-    try {
-        json::withObject(event.payload, [&](simdjson::ondemand::object& object) {
-            for (auto field : object) {
-                const std::string_view key = json::keyOf(field);
-                auto value = field.value();
-                member(key, value);
-            }
-        });
-    } catch (const simdjson::simdjson_error&) {
-        return false;
-    }
-    return true;
+    return readPayload(s, event, [&](simdjson::ondemand::object& object) {
+        for (auto field : object) {
+            const std::string_view key = json::keyOf(field);
+            auto value = field.value();
+            member(key, value);
+        }
+    });
 }
 
 bool goodName(std::string_view name)
@@ -57,7 +53,7 @@ bool goodName(std::string_view name)
 /// The store takes no text that is not UTF-8: said, rather than a call that appears to have worked.
 bool utf8(std::initializer_list<std::string_view> texts)
 {
-    return std::ranges::all_of(texts, [](std::string_view text) { return simdjson::validate_utf8(text.data(), text.size()); });
+    return std::ranges::all_of(texts, json::validUtf8);
 }
 
 /// Who else holds a write claim on `block` or a part of it, as the refusal says it.
@@ -73,10 +69,7 @@ std::optional<std::string> heldByAnother(const Store& store, const std::string& 
 /// A scratch block's card on one line (R-FOLD-33): who made it, what it is to hold and why, and how what it declares differs from what it promised.
 std::string cardLine(const ScratchCard& card)
 {
-    const auto brief = [](std::string text) {
-        std::ranges::replace_if(text, [](char c) { return c == '\n' || c == '\r'; }, ' ');
-        return scan::excerpt(text, 120);
-    };
+    const auto brief = [](std::string text) { return scan::excerpt(scan::singleLine(std::move(text)), 120); };
     const auto listed = [&](const std::vector<std::string>& names) {
         std::string out;
         for (std::size_t i = 0; i < names.size() && i < 8; ++i) out += (i ? ", " : "") + brief(names[i]);
@@ -100,16 +93,16 @@ bool registerVirtualBlockReducers(ReducerRegistry& registry)
     bool ok = registry.add(std::string{kRegionPut}, [](StoreState& s, const Event& e) {
         std::string name;
         Anchored range;
-        if (!members(e, [&](std::string_view key, auto& value) {
+        if (!readMembers(s, e, [&](std::string_view key, auto& value) {
                 if (key == "name") name = json::toString(value);
                 else if (key == "first") readAnchor(value.value(), range.first);
                 else if (key == "last") readAnchor(value.value(), range.last);
-            })) { ++s.skipped; return; }
+            })) return;
         s.ext<VirtualState>().regions[e.subject][name] = std::move(range);
     });
     ok &= registry.add(std::string{kRegionDrop}, [](StoreState& s, const Event& e) {
         std::string name;
-        if (!members(e, [&](std::string_view key, auto& value) { if (key == "name") name = json::toString(value); })) { ++s.skipped; return; }
+        if (!readMembers(s, e, [&](std::string_view key, auto& value) { if (key == "name") name = json::toString(value); })) return;
         s.ext<VirtualState>().regions[e.subject].erase(name);
     });
     ok &= registry.add(std::string{kScratchCreate}, [](StoreState& s, const Event& e) {
@@ -117,13 +110,13 @@ bool registerVirtualBlockReducers(ReducerRegistry& registry)
         block.name = e.subject;
         block.by = e.writer;
         block.at = e.lamport;
-        if (!members(e, [&](std::string_view key, auto& value) {
+        if (!readMembers(s, e, [&](std::string_view key, auto& value) {
                 if (key == "what") block.what = json::toString(value);
                 else if (key == "why") block.why = json::toString(value);
                 else if (key == "where") block.where = json::toString(value);
                 else if (key == "base") block.base = json::toString(value);
                 else if (key == "promises") json::readStrings(value.get_array(), [&](std::string n) { block.promises.push_back(std::move(n)); });
-            })) { ++s.skipped; return; }
+            })) return;
         s.ext<VirtualState>().scratch.try_emplace(e.subject, std::move(block));   // of two writers' creations, the first in merge order stands
     });
     const auto live = [](StoreState& s, const Event& e) -> ScratchBlock* {
@@ -134,16 +127,25 @@ bool registerVirtualBlockReducers(ReducerRegistry& registry)
     };
     ok &= registry.add(std::string{kScratchWrite}, [live](StoreState& s, const Event& e) {
         ScratchBlock* block = live(s, e);
-        if (!block || !members(e, [&](std::string_view key, auto& value) { if (key == "text") block->text = json::toString(value); })) ++s.skipped;
+        if (!block) { ++s.skipped; return; }
+        std::optional<std::string> text;
+        if (!readMembers(s, e, [&](std::string_view key, auto& value) { if (key == "text") text = json::toString(value); })) return;
+        if (text) block->text = std::move(*text);
     });
     ok &= registry.add(std::string{kScratchState}, [live](StoreState& s, const Event& e) {
         ScratchBlock* block = live(s, e);
-        if (!block || !members(e, [&](std::string_view key, auto& value) {
+        if (!block) { ++s.skipped; return; }
+        std::optional<ScratchState> nextState;
+        std::optional<std::string> wentTo;
+        if (!readMembers(s, e, [&](std::string_view key, auto& value) {
                 if (key == "state") {
                     const auto name = json::toString(value);
-                    if (const auto at = std::ranges::find(kStates, name); at != std::end(kStates)) block->state = static_cast<ScratchState>(at - std::begin(kStates));
-                } else if (key == "wentTo") block->wentTo = json::toString(value);
-            })) ++s.skipped;
+                    if (const auto at = std::ranges::find(kStates, name); at != std::end(kStates))
+                        nextState = static_cast<ScratchState>(at - std::begin(kStates));
+                } else if (key == "wentTo") wentTo = json::toString(value);
+            })) return;
+        if (nextState) block->state = *nextState;
+        if (wentTo) block->wentTo = std::move(*wentTo);
     });
     return ok;
 }

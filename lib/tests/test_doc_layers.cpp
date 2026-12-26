@@ -487,6 +487,21 @@ int main()
         CHECK(unplaced && unplaced->contains(R"("sourcePlacements":[null])"));
         CHECK(!sub0canvas::scopedLayersJson(owned, authority, hidden, 16, place).has_value());
     }
+    {   // Huge diagnostic numbers must not UB, and closing braces must respect maxBytes.
+        sub0canvas::BlockIndex idx;
+        const auto items = sub0canvas::parseIssues("src/a.cpp:99999999999999999999:99999999999999999999-99999999999999999999: error: boom\n", idx);
+        CHECK_EQ(items.size(), std::size_t{1});
+        CHECK_EQ(items.front().anchors.front().line, 0);
+        // UTF-8 safe title truncation in layerSummary.
+        std::vector<sub0canvas::LayerItem> utf8Items;
+        utf8Items.push_back({"issues", 1, "error", "éééééééééééééééééééééééééééééé", "", {}, "issues/1"});
+        const std::string sum = sub0canvas::layerSummary(utf8Items, idx, 32);
+        CHECK(sum.contains("..."));
+        // scopedLayersJson must refuse when outer "{}" exceeds maxBytes=1.
+        sub0canvas::Store emptyOwned, emptyAuth;
+        std::vector<std::string> noHidden;
+        CHECK(!sub0canvas::scopedLayersJson(emptyOwned, emptyAuth, noHidden, 1, [](const auto&) { return std::optional<std::string>{}; }).has_value());
+    }
     {   // The revision file name: a flat, reversible name (`/` is %2F, `%` is %25) that a viewer decodes with decodeURIComponent.
         CHECK(sub0canvas::revisionFileName("src/calc.cpp", 3) == "src%2Fcalc.cpp.r3");
         CHECK(sub0canvas::revisionFileName("a_b/c.h", 12) == "a_b%2Fc.h.r12");

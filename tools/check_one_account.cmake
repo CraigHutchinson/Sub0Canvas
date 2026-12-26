@@ -114,6 +114,7 @@ set(homes
   "writeSubscriptionQuery@void writeSubscriptionQuery[ ]*[(]@lib/src/store_json.hpp"
   "readSubscriptionQuery@void readSubscriptionQuery[ ]*[(]@lib/src/store_json.hpp"
   "readPayload@bool readPayload[ ]*[(]@lib/src/store_json.hpp"
+  "stampOf@Stamp stampOf[ ]*[(]@lib/src/store_json.hpp"
   "utf8Path@path utf8Path[ ]*[(]@app/cli_util.hpp"
   "portablePath@string portablePath[ ]*[(]@app/cli_util.hpp"
   "fileHolds@bool fileHolds[ ]*[(]@app/worktree_write.hpp,app/worktree_write.cpp"

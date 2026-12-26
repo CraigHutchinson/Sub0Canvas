@@ -657,8 +657,11 @@ std::vector<AnchorChange> Session::followFolds(ViewRecord& rec) const
         auto text = textAtPin(ws_.canvas_, pin, path);
         return text ? &files.emplace(path, std::move(*text)).first->second : nullptr;
     };
-    for (const HeldFold& fold : rec.folds)
+    for (const HeldFold& fold : rec.folds) {
         if (!fold.anchor.quote.empty()) (void)textOf(fold.anchor.path);
+        if (ws_.index_ != nullptr && !fold.anchor.blockId.empty())
+            if (const Block* blk = ws_.index_->resolve(fold.anchor.blockId)) (void)textOf(std::string(blk->path));
+    }
     const BlockIndex& index = ws_.index_ != nullptr ? *ws_.index_ : ws_.emptyIndex_;
     for (HeldFold& fold : rec.folds) {
         if (fold.anchor.path.ends_with('/')) {
@@ -943,6 +946,13 @@ Result<HeldAnchor> Session::reread(const std::string& view, const std::string& a
     if (it == r.held.end()) return fail("unknown-address", std::format("no address '{}' in view '{}'", address, view));
     std::map<std::string, std::string> files;
     if (auto t = textAtPin(ws_.canvas_, r.pin, it->anchor.path)) files[it->anchor.path] = *t;
+    if (ws_.index_ != nullptr && !it->anchor.blockId.empty()) {
+        if (const Block* blk = ws_.index_->resolve(it->anchor.blockId)) {
+            const std::string blockPath(blk->path);
+            if (!files.contains(blockPath))
+                if (auto t = textAtPin(ws_.canvas_, r.pin, blockPath)) files[blockPath] = *t;
+        }
+    }
     const BlockIndex& index = ws_.index_ != nullptr ? *ws_.index_ : ws_.emptyIndex_;
     const CanvasDocument doc(index, files, anchorRevision(r));
     const Resolution res = AnchorResolver(doc).resolve(it->anchor);

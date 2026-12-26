@@ -36,7 +36,8 @@ std::expected<std::string, std::string> scopedLayersJson(const Store& owned, con
         }
         if (started) w.endArray();
     }
-    return w.endObject().take();
+    if (w.endObject().view().size() > maxBytes) return tooLarge();
+    return w.take();
 }
 
 }  // namespace sub0canvas

@@ -7,9 +7,7 @@
 #include "scan.hpp"
 
 #include <algorithm>
-#include <cstdlib>
 #include <expected>
-#include <sstream>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -22,15 +20,13 @@ namespace {
 /// of the first line that the SEARCH left out (`else `), to be put back on the replacement.
 struct LooseMatch { int count = 0; std::size_t from = 0, to = 0; std::string hint, dropped; };
 
-std::string trimmedLine(std::string_view s) { return std::string(scan::trim(s, " \t\r")); }
-
 /// The SEARCH lines matched line by line against the file, each compared without its indentation and trailing spaces. `hint` says where the first
 /// line occurs when the whole text does not, so a refusal points at what differs.
 LooseMatch findLoose(const std::string& text, const std::string& search)
 {
     LooseMatch m;
     std::vector<std::string> want;
-    for (const auto l : scan::splitViews(search)) want.push_back(trimmedLine(l));
+    for (const auto l : scan::splitViews(search)) want.emplace_back(scan::trim(l, " \t\r"));
     while (!want.empty() && want.back().empty()) want.pop_back();
     while (!want.empty() && want.front().empty()) want.erase(want.begin());
     if (want.empty()) return m;
@@ -40,7 +36,7 @@ LooseMatch findLoose(const std::string& text, const std::string& search)
         const auto nl = text.find('\n', p);
         const std::size_t end = nl == std::string::npos ? text.size() : nl;
         starts.push_back(p);
-        have.push_back(trimmedLine(std::string_view{text}.substr(p, end - p)));
+        have.emplace_back(scan::trim(std::string_view{text}.substr(p, end - p), " \t\r"));
         p = nl == std::string::npos ? text.size() : nl + 1;
     }
     starts.push_back(text.size());
@@ -119,18 +115,6 @@ bool crlfAt(const std::string& text, std::size_t at)
     auto newline = text.find('\n', at);
     if (newline == std::string::npos) newline = text.rfind('\n');
     return newline != std::string::npos && newline > 0 && text[newline - 1] == '\r';
-}
-
-/// `repl` with each of its line ends written as CR LF: a reply's lines end in LF whatever the file's do.
-std::string withCrlf(std::string_view repl)
-{
-    std::string out;
-    out.reserve(repl.size() + repl.size() / 32);
-    for (const char c : repl) {
-        if (c == '\n' && (out.empty() || out.back() != '\r')) out += '\r';
-        out += c;
-    }
-    return out;
 }
 
 // A typed line header uses the same address grammar as the transaction parser.
@@ -259,7 +243,7 @@ std::expected<std::map<std::string, std::string>, std::string> applyEditsFrom(co
                     }
                     const bool lineEnd = text[loose.to - 1] == '\n';
                     if (lineEnd && !repl.empty() && repl.back() != '\n') repl += '\n';
-                    if (crlfAt(text, loose.from)) repl = withCrlf(repl);
+                    if (crlfAt(text, loose.from)) repl = scan::toCrlf(repl);
                     text.replace(loose.from, loose.to - loose.from, repl);
                     ++applied;
                     continue;
@@ -268,7 +252,7 @@ std::expected<std::map<std::string, std::string>, std::string> applyEditsFrom(co
                 return std::unexpected(std::string{"the SEARCH text in '" + path + "' does not appear in the file (first line: " + scan::excerpt(search.substr(0, search.find('\n')), 80) + ")" + loose.hint});
             }
             if (scan::findText(text, search, at + 1) != std::string::npos) { return std::unexpected(std::string{"the SEARCH text in '" + path + "' appears more than once: include more lines so it matches one place"}); }
-            if (crlfAt(text, at)) repl = withCrlf(repl);
+            if (crlfAt(text, at)) repl = scan::toCrlf(repl);
             text.replace(at, search.size(), repl);
             ++applied;
         }

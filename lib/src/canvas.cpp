@@ -14,9 +14,6 @@
 #include <limits>
 #include <optional>
 #include <span>
-#include <cctype>
-#include <cstdlib>
-#include <sstream>
 #include <string_view>
 
 namespace sub0canvas {
@@ -31,10 +28,7 @@ using scan::splitLines;
 struct Span { int from = 0, to = 0; std::vector<std::string> repl; bool insert = false; };   // 1-based inclusive; an insertion is to == from - 1
 
 /// The number of lines `splitLines` would give.
-int lineCount(std::string_view text)
-{
-    return static_cast<int>(scan::countNewlines(text)) + (!text.empty() && text.back() != '\n' ? 1 : 0);
-}
+int lineCount(std::string_view text) { return static_cast<int>(scan::lineCount(text)); }
 
 bool trimmedEmpty(std::string_view l) { return l.find_first_not_of(" \t\r") == std::string::npos; }
 
@@ -462,12 +456,12 @@ CanvasReply parseCanvasReply(const std::string& original, const FoldEchoes& echo
         bool whole = frame.kind == detail::ReplyKind::file;
         const std::string pathKey = whole ? head : head.substr(0, head.find_first_of(" \t"));
         if (frame.wrapped) {   // an EDIT holding a FILE block of the same path: read only where it means the same either way, the whole file
-            std::istringstream address(head);
-            std::string path, kind, spec, extra;
-            address >> path >> kind >> spec;
+            std::string_view address(head);
+            const std::string path(scan::nextToken(address)), kind(scan::nextToken(address)), spec(scan::nextToken(address));
+            const bool hasExtra = !scan::nextToken(address).empty();
             int from = 0, to = 0;
             const auto before = base.find(path);
-            whole = kind.empty() || ((kind == "LINES" || kind == "LINE") && detail::parseEditAddress(kind, spec, from, to) && !(address >> extra) &&
+            whole = kind.empty() || ((kind == "LINES" || kind == "LINE") && detail::parseEditAddress(kind, spec, from, to) && !hasExtra &&
                                      from == 1 && before != base.end() && to >= lineCount(before->second));
             if (!whole) {
                 out.error = "the EDIT of '" + path + "' holds a FILE block but does not replace the whole file: put only the new lines between EDIT and END EDIT, "
@@ -508,9 +502,8 @@ CanvasReply parseCanvasReply(const std::string& original, const FoldEchoes& echo
             if (filtered.removed != 0) raw = filtered.text;
         }
         const bool search = detail::findReplyMarker(raw, "<<<<<<< SEARCH") != raw.npos;
-        std::istringstream in(head);
-        std::string path, kind, spec;
-        in >> path >> kind >> spec;
+        std::string_view in(head);
+        const std::string path(scan::nextToken(in)), kind(scan::nextToken(in)), spec(scan::nextToken(in));
         if (path.empty()) { out.error = "an EDIT block names no path"; return out; }
         if (kind.empty()) {
             if (!search) { out.error = "the EDIT of '" + path + "' names no LINES a-b, AFTER n or SYMBOL name and holds no SEARCH block"; return out; }
@@ -525,8 +518,7 @@ CanvasReply parseCanvasReply(const std::string& original, const FoldEchoes& echo
             op.kind = CanvasOp::Kind::replaceSymbol;
             op.symbol = spec;
         } else if (kind == "LINES" || kind == "LINE" || kind == "AFTER") {
-            std::string extra;
-            if (!detail::parseEditAddress(kind, spec, op.from, op.to) || in >> extra) {
+            if (!detail::parseEditAddress(kind, spec, op.from, op.to) || !scan::nextToken(in).empty()) {
                 out.error = "invalid " + kind + " address in the EDIT of '" + path + "'";
                 return out;
             }

@@ -88,5 +88,9 @@ int main()
     CHECK_EQ(codeOf(small.admit(kRun, asked(kFirst), older->name, none, 1)), std::string("confirmation-stale"));
     CHECK_EQ(codeOf(small.admit(kRun, asked(kSecond), newer->name, none, 1)), std::string("ok"));
 
+    // Pretty-printed command receipt JSON must strip trailing whitespace/newline from result.
+    const auto parsedReceipt = parseCommandReceipt("{\n  \"actor\":\"person/a\",\n  \"requestId\":\"r1\",\n  \"digest\":\"d1\",\n  \"command\":\"c1\",\n  \"result\": {\"ok\":true}\n}\n");
+    CHECK(parsedReceipt.has_value() && parsedReceipt->result == R"({"ok":true})");
+
     return finish();
 }

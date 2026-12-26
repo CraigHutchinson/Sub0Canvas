@@ -968,5 +968,22 @@ int main(int argc, char** argv)
         const auto at = std::ranges::find(structure.scopes, "#imports", &FoldScope::name);
         CHECK(at != structure.scopes.end() && at->first == 1 && at->last == 5);
     }
+    {   // A malformed path before a matching file root or a missing root folder must not dereference end().
+        struct OddSource : DocumentSource {
+            Listing list(const std::string&, const Scope&) const override {
+                return {true, {"//bad", "a.py"}, {}};
+            }
+            std::vector<FileText> read(const std::vector<FileRef>& refs) const override {
+                return std::vector<FileText>(refs.size(), {Presence::present, "x = 1\n"});
+            }
+            std::optional<std::string> resolve(const std::string& rev) const override { return rev; }
+            History history(const std::string&, const Scope&, std::size_t) const override { return {}; }
+            std::optional<std::vector<PathChange>> changes(const std::string&, const std::string&) const override { return std::nullopt; }
+        } odd;
+        const auto single = foldProject(odd, "r1", "a.py", FoldSpec{FoldLevel::names, {}});
+        CHECK_EQ(single.files, std::size_t{1});
+        const auto missing = foldProject(odd, "r1", "nope/dir", FoldSpec{FoldLevel::names, {}});
+        CHECK_EQ(missing.read, std::size_t{0});
+    }
     return finish();
 }

@@ -618,5 +618,10 @@ int main()
         t.ops.push_back(op);
         CHECK(applyWithinClaims(canvas, t, a, kA, 110).ok);
     }
+    {   // takeClaim on a store without claim reducers must return an error instead of dereferencing null.
+        Store bare;
+        const auto refused = takeClaim(bare, ClaimPolicy::standard(), kA, {TargetKind::file, "a.cpp", "a.cpp", "write", 60}, 100);
+        CHECK(!refused.has_value());
+    }
     return finish();
 }

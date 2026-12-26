@@ -236,5 +236,11 @@ int main()
         CHECK_EQ(stopped.keep, before.size() + cycle.size());
         CHECK_EQ(stopped.detail, std::string("the same 80 lines 3 times over"));
     }
+    {   // EditOverrunGuard must enforce maxEditLines for single-LINE edits too.
+        const std::map<std::string, std::string> locked{{"a.cpp", "int a;\nint b;\nint c;\n"}};
+        const std::string reply = "=== EDIT: a.cpp LINE 1 ===\nx1;\nx2;\nx3;\nx4;\nx5;\n=== END EDIT ===\n";
+        const Runaway hit = detectEditOverrun(reply, locked, 3, 1.0, 1);
+        CHECK(static_cast<bool>(hit));
+    }
     return finish();
 }

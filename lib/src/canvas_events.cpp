@@ -129,12 +129,7 @@ namespace {
 std::string endingsOf(const std::string& base, std::string_view text)
 {
     if (base.find("\r\n") == std::string::npos) return std::string(text);
-    std::string out;
-    for (const char c : text) {
-        if (c == '\n' && !out.ends_with('\r')) out += '\r';
-        out += c;
-    }
-    return out;
+    return scan::toCrlf(text);
 }
 
 /// Takes the line ending off the end of `text`: a text that ended without one keeps ending without one.

@@ -75,7 +75,7 @@ void reduceAck(StoreState& s, const Event& e)
 {
     std::string text;
     if (!readPayload(s, e, [&](simdjson::ondemand::object& obj) {
-            for (auto f : obj) if (json::keyOf(f) == "frontier") text = std::string{std::string_view{f.value().raw_json()}};
+            for (auto f : obj) if (json::keyOf(f) == "frontier") text = json::rawText(f.value().raw_json());
         })) return;
     const auto parsed = Frontier::fromJson(text);
     auto& subs = s.ext<SubscriptionState>().subscriptions;
@@ -106,10 +106,9 @@ std::expected<SubscriptionQuery, std::string> parseSubscriptionQuery(std::string
 {
     SubscriptionQuery query;
     try {
-        json::PooledParser parser;
-        simdjson::padded_string padded{text};
-        auto doc = (*parser).iterate(padded);
-        readSubscriptionQuery(doc.get_value(), query);
+        json::withObject(text, [&](simdjson::ondemand::object& obj) {
+            readSubscriptionQueryObject(obj, query);
+        });
     } catch (const simdjson::simdjson_error& e) {
         return std::unexpected(std::format("not a subscription query: {}", e.what()));
     }

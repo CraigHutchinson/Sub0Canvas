@@ -4,9 +4,10 @@
 
 #include "json_util.hpp"
 
-#include <optional>
 #include <algorithm>
 #include <cstdint>
+#include <format>
+#include <optional>
 #include <utility>
 
 namespace sub0canvas {
@@ -522,7 +523,7 @@ Resolution AnchorResolver::resolve(const SourceAnchor& a, bool useIdentity)
             std::size_t from = prep->lineBegin(best.start);
             while (from < text.size() && (text[from] == ' ' || text[from] == '\t')) ++from;
             Resolution r = place({from, prep->lineEnd(best.start + k - 1)}, Outcome::moved, Method::fuzzy, ambiguous ? Reason::ambiguousSimilar : Reason::similar, conf,
-                                 "a similar text (similarity " + std::to_string(best.sim).substr(0, 4) + (blk ? ") in its block" : ") by quote alone"));
+                                 std::format("a similar text (similarity {:.2f}{}", best.sim, blk ? ") in its block" : ") by quote alone"));
             if (ambiguous) r.alternatives = 1;
             r.truncated = truncated;
             return done(std::move(r));

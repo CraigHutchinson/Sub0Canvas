@@ -4,6 +4,7 @@
 
 #include "event_json.hpp"
 #include "json_util.hpp"
+#include "store_json.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -142,8 +143,6 @@ const ClaimState& stateOf(const Store& store)
 
 std::string keyOf(TargetKind kind, std::string_view target) { return std::format("{}:{}", targetKindName(kind), target); }
 
-Stamp stampOf(const Event& e) { return {e.writer, e.lamport, e.time}; }
-
 /// A live claim is one not ended and not yet past its time at `at`. The taker's `at` is the judge in the fold, the caller's `now` in a query.
 bool isLive(const Claim& c, Instant at) { return c.status == ClaimStatus::live && at < c.expires; }
 
@@ -270,32 +269,26 @@ struct Fields
 
 bool readFields(StoreState& s, const Event& e, Fields& f)
 {
-    try {
-        json::withObject(e.payload, [&](simdjson::ondemand::object& obj) {
-            for (auto field : obj) {
-                const std::string_view k = json::keyOf(field);
-                auto v = field.value();
-                if (k == "kind") f.kind = json::toString(v);
-                else if (k == "target") f.target = json::toString(v);
-                else if (k == "path") f.path = json::toString(v);
-                else if (k == "mode") f.mode = json::toString(v);
-                else if (k == "reason") f.reason = json::toString(v);
-                else if (k == "text") f.text = json::toString(v);
-                else if (k == "carry") f.carry = json::toString(v);
-                else if (k == "at") f.at = v.get_int64();
-                else if (k == "ttl") f.ttl = v.get_int64();
-                else if (k == "into") for (auto el : v.get_array()) f.into.push_back(json::toString(el));
-                else if (k == "within") {
-                    f.within.emplace();
-                    for (auto el : v.get_array()) f.within->push_back(json::toString(el));
-                }
+    return readPayload(s, e, [&](simdjson::ondemand::object& obj) {
+        for (auto field : obj) {
+            const std::string_view k = json::keyOf(field);
+            auto v = field.value();
+            if (k == "kind") f.kind = json::toString(v);
+            else if (k == "target") f.target = json::toString(v);
+            else if (k == "path") f.path = json::toString(v);
+            else if (k == "mode") f.mode = json::toString(v);
+            else if (k == "reason") f.reason = json::toString(v);
+            else if (k == "text") f.text = json::toString(v);
+            else if (k == "carry") f.carry = json::toString(v);
+            else if (k == "at") f.at = v.get_int64();
+            else if (k == "ttl") f.ttl = v.get_int64();
+            else if (k == "into") for (auto el : v.get_array()) f.into.push_back(json::toString(el));
+            else if (k == "within") {
+                f.within.emplace();
+                for (auto el : v.get_array()) f.within->push_back(json::toString(el));
             }
-        });
-        return true;
-    } catch (const simdjson::simdjson_error&) {
-        ++s.skipped;
-        return false;
-    }
+        }
+    });
 }
 
 Instant clampTtl(const ModePolicy& m, std::int64_t ttl) { return m.maxTtl > 0 ? std::min<Instant>(ttl, m.maxTtl) : ttl; }
@@ -531,6 +524,9 @@ std::expected<void, ClaimRefusal> checkClaim(const Store& store, const ClaimPoli
     };
     const ModePolicy* mode = policy.mode(r.mode);
     if (r.target.empty()) return bad(ClaimRefusal::Why::badRequest, "a claim needs a target");
+    if (!json::validUtf8(r.target) || !json::validUtf8(r.path) || !json::validUtf8(r.mode) ||
+        (r.within && !std::ranges::all_of(*r.within, json::validUtf8)))
+        return bad(ClaimRefusal::Why::badRequest, "claim fields must be valid UTF-8");
     if (mode == nullptr) return bad(ClaimRefusal::Why::unknownMode, std::format("unknown claim mode \"{}\"", r.mode));
     if (r.ttl && *r.ttl <= 0) return bad(ClaimRefusal::Why::badRequest, "a claim's ttl must be positive");
     const ClaimState& cs = stateOf(store);
@@ -555,7 +551,13 @@ std::expected<Claim, ClaimRefusal> takeClaim(Store& store, const ClaimPolicy& po
     (void)store.emit(std::string{kTake}, id,
                      payloadOf({{"kind", std::string{targetKindName(r.kind)}}, {"target", r.target}, {"path", r.path}, {"mode", r.mode}}, {{"at", now}, {"ttl", ttl}},
                                nullptr, nullptr, r.within ? &*r.within : nullptr));
-    return *findClaim(store, id);
+    const Claim* created = findClaim(store, id);
+    if (created == nullptr)
+        return std::unexpected(ClaimRefusal{.why = ClaimRefusal::Why::badRequest,
+                                            .message = "claim could not be recorded (claim reducers not registered or rejected)",
+                                            .claimId = {},
+                                            .holder = {}});
+    return *created;
 }
 
 namespace {

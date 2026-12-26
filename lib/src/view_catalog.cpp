@@ -5,7 +5,6 @@
 #include "scan.hpp"
 
 #include <algorithm>
-#include <cctype>
 #include <format>
 
 namespace sub0canvas {
@@ -47,7 +46,7 @@ void writeCanonical(json::Writer& w, Element value, int depth = 0)
         break;
     case simdjson::dom::element_type::STRING: w.str(value.get_string().value()); break;
     case simdjson::dom::element_type::INT64: w.num(value.get_int64().value()); break;
-    case simdjson::dom::element_type::UINT64: w.num(static_cast<double>(value.get_uint64().value())); break;
+    case simdjson::dom::element_type::UINT64: w.num(value.get_uint64().value()); break;
     case simdjson::dom::element_type::DOUBLE: w.num(value.get_double().value()); break;
     case simdjson::dom::element_type::BOOL: w.boolean(value.get_bool().value()); break;
     case simdjson::dom::element_type::NULL_VALUE: w.null(); break;

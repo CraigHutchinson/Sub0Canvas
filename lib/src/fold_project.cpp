@@ -294,13 +294,14 @@ struct Rooted
 
     Rooted(const Listing& listing, std::string rootPath) : root(std::move(rootPath)), notes(listing.notes)
     {
+        std::string onlyFile;
         for (const auto& path : listing.paths)
             if (wellFormed(path)) {
                 insert(tree, path);
-                ++files;
+                if (++files == 1) onlyFile = path;
             }
         // A listing of one path equal to the root is a file root; anything else is the folder (possibly empty) at the root.
-        fileRoot = !root.empty() && files == 1 && listing.paths.front() == root;
+        fileRoot = !root.empty() && files == 1 && onlyFile == root;
     }
 
     void plan(Planner& planner, FoldLevel level) const
@@ -311,10 +312,15 @@ struct Rooted
             const Node* top = &tree;
             for (std::string_view rest = root; !rest.empty();) {
                 const auto slash = rest.find('/');
-                top = &top->dirs.find(rest.substr(0, slash))->second;
+                const auto it = top->dirs.find(rest.substr(0, slash));
+                if (it == top->dirs.end()) {
+                    top = nullptr;
+                    break;
+                }
+                top = &it->second;
                 rest = slash == std::string_view::npos ? std::string_view{} : rest.substr(slash + 1);
             }
-            planner.project(*top, tree, root, level);
+            if (top != nullptr) planner.project(*top, tree, root, level);
         }
         planner.finish();
     }

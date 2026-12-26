@@ -153,6 +153,10 @@ int main()
     CHECK(has(byValue, R"("hiddenTagPrefixes":[")"));
     CHECK(has(agent(R"({"op":"subscribe","sub":"tags","query":{"hiddenTagPrefixes":[]}})"), R"("changed":true)"));
     CHECK(has(agent(R"({"op":"unsubscribe","sub":"tags"})"), R"("existed":true)"));
+    {   // E2: an error thrown after reading op and id still echoes them.
+        const std::string reply = agent(R"({"op":"list","id":"rv-e2","limit":0})");
+        CHECK(reply.contains(R"("ok":false)") && reply.contains(R"("op":"list")") && reply.contains(R"("id":"rv-e2")"));
+    }
 
     return finish();
 }

@@ -11,7 +11,6 @@
 #include "sub0canvas/visibility.hpp"
 
 #include <algorithm>
-#include <charconv>
 #include <cstdint>
 #include <optional>
 
@@ -20,8 +19,6 @@ namespace sub0canvas {
 namespace {
 
 using json::Writer;
-
-std::int64_t num(std::size_t v) { return static_cast<std::int64_t>(v); }
 
 using envelope::Failure;
 using envelope::stringList;
@@ -107,15 +104,15 @@ std::string queryPolicyJson(const QueryPolicy& p)
 {
     Writer w;
     w.beginObject();
-    auto page = [&](const char* name, const QueryPolicy::Page& pg) { w.key(name).beginObject().kv("default", num(pg.defaultItems)).kv("max", num(pg.maxItems)).endObject(); };
+    auto page = [&](const char* name, const QueryPolicy::Page& pg) { w.key(name).beginObject().kv("default", pg.defaultItems).kv("max", pg.maxItems).endObject(); };
     page("tree", p.tree);
     page("blocks", p.blocks);
     page("layers", p.layers);
     page("layer", p.layer);
     page("events", p.events);
     page("revisions", p.revisions);
-    w.kv("maxResponseBytes", num(p.maxResponseBytes)).kv("maxTextBytes", num(p.maxTextBytes)).kv("maxRequestBytes", num(p.maxRequestBytes));
-    w.kv("maxHave", num(p.maxHave)).kv("maxScan", num(p.maxScan)).kv("unknownFields", unknownName(p.unknownFields));
+    w.kv("maxResponseBytes", p.maxResponseBytes).kv("maxTextBytes", p.maxTextBytes).kv("maxRequestBytes", p.maxRequestBytes);
+    w.kv("maxHave", p.maxHave).kv("maxScan", p.maxScan).kv("unknownFields", unknownName(p.unknownFields));
     w.key("hiddenTagPrefixes").beginArray();
     for (const std::string& s : p.hiddenTagPrefixes) w.str(s);
     w.endArray().endObject();
@@ -163,7 +160,7 @@ bool QueryDocument::addRevision(const std::string& path, int revision, std::stri
     r.id = revisionId.empty() ? "r" + std::to_string(revision) : std::move(revisionId);
     r.textId = contentId(text);
     r.bytes = text.size();
-    r.lines = scan::countNewlines(text) + (!text.empty() && text.back() != '\n' ? 1 : 0);
+    r.lines = scan::lineCount(text);
     texts_.try_emplace(r.textId, text);
     if (isNew) {
         file = folder->files.emplace(std::string{segs->back()}, std::vector<FileRevision>{}).first;
@@ -281,10 +278,9 @@ void parseActivitySelector(simdjson::ondemand::value value, ActivitySelector& se
     }
 }
 
-/// Parses `text` into a request. The errors it throws are `Failure`s; a malformed document is a `simdjson_error`.
-Request parseRequest(std::string_view text)
+/// Parses `text` into `r`. The errors it throws are `Failure`s; a malformed document is a `simdjson_error`.
+void parseRequest(std::string_view text, Request& r)
 {
-    Request r;
     envelope::parse(text, kQuerySchema, r, [&](const std::string& key, simdjson::ondemand::value v) {
         auto whole = [&] { return envelope::wholeValue(v, key); };
         if (key == "path") { r.path = stringValue(v, key); r.hasPath = true; }
@@ -311,7 +307,6 @@ Request parseRequest(std::string_view text)
         else return false;
         return true;
     });
-    return r;
 }
 
 // ---- answering ---------------------------------------------------------------------------------------------------------------------------------------------
@@ -329,8 +324,8 @@ struct Ctx
 /// The position the answer was computed at: the document's generation, the index's event count and the store's head and event count (those that are attached).
 void writeAt(Ctx& c)
 {
-    c.w.key("at").beginObject().kv("generation", num(c.doc.generation()));
-    if (c.doc.index() != nullptr) c.w.kv("indexEvents", num(c.doc.index()->events().size()));
+    c.w.key("at").beginObject().kv("generation", c.doc.generation());
+    if (c.doc.index() != nullptr) c.w.kv("indexEvents", c.doc.index()->events().size());
     if (c.doc.store() != nullptr) c.w.kv("storeHead", static_cast<std::int64_t>(c.doc.store()->head())).kv("storeEvents", static_cast<std::int64_t>(c.doc.store()->eventCount()));
     c.w.endObject();
 }
@@ -365,10 +360,10 @@ void opInfo(Ctx& c)
     begin(c);
     c.w.key("ops").beginArray();
     for (const char* op : {"info", "tree", "coverage", "file", "revisions", "blocks", "layers", "layer", "backlinks", "link-report", "events", "activity"}) c.w.str(op);
-    c.w.endArray().kvRaw("policy", queryPolicyJson(c.policy)).kv("files", num(c.doc.fileCount()));
+    c.w.endArray().kvRaw("policy", queryPolicyJson(c.policy)).kv("files", c.doc.fileCount());
     c.w.kvBool("index", c.doc.index() != nullptr).kvBool("store", c.doc.store() != nullptr);
     if (const Store* store = c.doc.store()) {
-        c.w.kv("layerCount", num(store->state().layers.size())).kvRaw("storeFrontier", store->frontier().toJson());
+        c.w.kv("layerCount", store->state().layers.size()).kvRaw("storeFrontier", store->frontier().toJson());
     }
     c.stats.visited += 1;
     finish(c);
@@ -393,7 +388,7 @@ void opTree(Ctx& c)
 {
     const Folder* folder = &needFolder(c);
     begin(c);
-    c.w.kv("path", c.req.path).kv("folders", num(folder->folders.size())).kv("files", num(folder->files.size())).kv("filesBelow", num(folder->filesBelow));
+    c.w.kv("path", c.req.path).kv("folders", folder->folders.size()).kv("files", folder->files.size()).kv("filesBelow", folder->filesBelow);
     const std::size_t limit = pageSize(c, c.policy.tree);
 
     // The children are the folders (by name) then the files (by name); a cursor is the last name sent, so a page costs its entries, not its offset.
@@ -414,14 +409,14 @@ void opTree(Ctx& c)
         if (sent >= limit || (sent > 0 && full(c))) { next = last; break; }
         if (fit != folder->folders.end()) {
             const Folder& f = *fit->second;
-            c.w.beginObject().kv("name", fit->first).kv("kind", "folder").kv("folders", num(f.folders.size())).kv("files", num(f.files.size())).kv("filesBelow", num(f.filesBelow)).endObject();
+            c.w.beginObject().kv("name", fit->first).kv("kind", "folder").kv("folders", f.folders.size()).kv("files", f.files.size()).kv("filesBelow", f.filesBelow).endObject();
             last = "d:" + fit->first;
             ++fit;
         } else {
             const FileRevision& r = lit->second.back();
             c.w.beginObject().kv("name", lit->first).kv("kind", "file");
             projection::writeFileRef(c.w, r.number, r.id, r.textId);
-            c.w.kv("bytes", num(r.bytes)).kv("lines", num(r.lines));
+            c.w.kv("bytes", r.bytes).kv("lines", r.lines);
             if (const BlockIndex* index = c.doc.index()) {
                 const auto outliner = index->outlinerOf(c.req.path.empty() ? lit->first : c.req.path + "/" + lit->first);
                 if (outliner && outliner->support != OutlineSupport::tree) c.w.kv("support", supportName(outliner->support));
@@ -482,7 +477,7 @@ void opCoverage(Ctx& c)
     CoverageWalk page{*c.doc.index(), c.policy.maxScan, 0, {}, {}, false};
     page.walk(folder, c.req.path.empty() ? std::string{} : c.req.path + "/", {}, c.req.cursor);
     begin(c);
-    c.w.kv("path", c.req.path).kv("filesBelow", num(folder.filesBelow)).kv("scanned", num(page.files)).kvRaw("coverage", coverageJson(page.rows));
+    c.w.kv("path", c.req.path).kv("filesBelow", folder.filesBelow).kv("scanned", page.files).kvRaw("coverage", coverageJson(page.rows));
     nextCursor(c, page.more ? std::optional<std::string>{page.last} : std::nullopt);
     c.stats.visited += page.files;
     c.stats.entries = page.rows.size();
@@ -517,9 +512,9 @@ void opFile(Ctx& c)
     if (byPath) {
         c.w.kv("path", c.req.path);
         projection::writeFileRef(c.w, rev->number, rev->id, rev->textId);
-        c.w.kv("lines", num(rev->lines));
+        c.w.kv("lines", rev->lines);
     } else c.w.kv("textId", textId);
-    c.w.kv("bytes", num(text->size()));
+    c.w.kv("bytes", text->size());
     // R-AUTH-14: a text the client holds is not sent again.
     if (std::find(c.req.have.begin(), c.req.have.end(), textId) != c.req.have.end()) {
         c.w.kvBool("have", true);
@@ -533,11 +528,11 @@ void opFile(Ctx& c)
     if (c.req.maxBytes) most = std::min(most, std::max<std::size_t>(1, static_cast<std::size_t>(*c.req.maxBytes)));
     const std::size_t end = chunk::end(*text, offset, most);
     const std::string_view piece = std::string_view{*text}.substr(offset, end - offset);
-    c.w.kv("offset", num(offset)).kv("length", num(piece.size()));
+    c.w.kv("offset", offset).kv("length", piece.size());
     if (json::validUtf8(piece)) c.w.kv("text", piece);
     else c.w.kvBool("binary", true);
     c.w.key("next");
-    if (end < text->size()) c.w.num(num(end)); else c.w.null();
+    if (end < text->size()) c.w.num(end); else c.w.null();
     c.stats.entries = 1;
     finish(c);
 }
@@ -549,7 +544,7 @@ void opRevisions(Ctx& c)
     c.stats.visited += steps;
     if (revs == nullptr) throw Failure{"not-found", "path", "no file " + c.req.path};
     begin(c);
-    c.w.kv("path", c.req.path).kv("total", num(revs->size()));
+    c.w.kv("path", c.req.path).kv("total", revs->size());
     const std::size_t limit = pageSize(c, c.policy.revisions);
     auto it = revs->begin();
     if (!c.req.cursor.empty()) {
@@ -563,7 +558,7 @@ void opRevisions(Ctx& c)
         if (sent >= limit || (sent > 0 && full(c))) { next = std::to_string(std::prev(it)->number); break; }
         c.w.beginObject();
         projection::writeFileRef(c.w, it->number, it->id, it->textId);
-        c.w.kv("bytes", num(it->bytes)).kv("lines", num(it->lines)).endObject();
+        c.w.kv("bytes", it->bytes).kv("lines", it->lines).endObject();
         ++sent;
     }
     c.w.endArray();
@@ -586,7 +581,7 @@ void opBlocks(Ctx& c)
         if (c.doc.revisions(path, steps) == nullptr) throw Failure{"not-found", "path", "no file " + path};
     }
     begin(c);
-    c.w.kv("path", path).kv("total", num(blocks.size()));
+    c.w.kv("path", path).kv("total", blocks.size());
     const std::size_t limit = pageSize(c, c.policy.blocks);
     std::size_t at = c.req.cursor.empty() ? 0 : cursorNumber(c.req.cursor);
     if (at > blocks.size()) throw Failure{"bad-cursor", "cursor", "past the end of the blocks"};
@@ -611,7 +606,7 @@ void opLayers(Ctx& c)
     if (c.doc.store() == nullptr) throw Failure{"not-available", "", "this document has no store"};
     const auto& layers = c.doc.store()->state().layers;
     begin(c);
-    c.w.kv("total", num(layers.size()));
+    c.w.kv("total", layers.size());
     const std::size_t limit = pageSize(c, c.policy.layers);
     auto it = layers.begin();
     if (!c.req.cursor.empty()) it = layers.upper_bound(c.req.cursor);
@@ -620,7 +615,7 @@ void opLayers(Ctx& c)
     std::optional<std::string> next;
     for (; it != layers.end(); ++it) {
         if (sent >= limit || (sent > 0 && full(c))) { next = std::prev(it)->first; break; }
-        c.w.beginObject().kv("name", it->first).kv("items", num(it->second.size()));
+        c.w.beginObject().kv("name", it->first).kv("items", it->second.size());
         if (const auto m = c.doc.layerMeta().find(it->first); m != c.doc.layerMeta().end())
             c.w.kv("label", m->second.label).kv("description", m->second.description).kv("producer", m->second.producer);
         c.w.endObject();
@@ -665,13 +660,13 @@ void opLayer(Ctx& c)
     if (found == layers.end()) throw Failure{"not-found", "layer", "no layer " + c.req.layer};
     const std::vector<StoredItem*>& list = found->second;
     begin(c);
-    c.w.kv("layer", c.req.layer).kv("total", num(list.size()));
+    c.w.kv("layer", c.req.layer).kv("total", list.size());
     if (c.req.count) {   // an explicit full pass, itself bounded by the scan limit
         if (list.size() > c.policy.maxScan) c.w.key("matched").null();
         else {
             std::size_t n = 0;
             for (const StoredItem* it : list) n += matches(*it, c.req.filter, c.policy.hiddenTagPrefixes) ? 1 : 0;
-            c.w.kv("matched", num(n));
+            c.w.kv("matched", n);
             c.stats.visited += list.size();
         }
     }
@@ -695,7 +690,7 @@ void opLayer(Ctx& c)
         ++sent;
     }
     c.w.endArray();
-    c.w.kv("scanned", num(scanned));
+    c.w.kv("scanned", scanned);
     nextCursor(c, next);
     c.stats.visited += scanned;
     c.stats.entries = sent;
@@ -742,7 +737,7 @@ void opBacklinks(Ctx& c)
         c.w.endObject();
         ++sent;
     }
-    c.w.endArray().kv("scanned", num(scanned));
+    c.w.endArray().kv("scanned", scanned);
     nextCursor(c, at < links.size() ? std::optional{std::to_string(at)} : std::nullopt);
     c.stats.visited += scanned;
     c.stats.entries = sent;
@@ -771,7 +766,7 @@ void opLinkReport(Ctx& c)
     std::size_t at = c.req.cursor.empty() ? 0 : cursorNumber(c.req.cursor);
     if (at > report.size()) throw Failure{"bad-cursor", "cursor", "past the end of the report"};
     begin(c);
-    c.w.kv("total", num(report.size()));
+    c.w.kv("total", report.size());
     const std::size_t limit = pageSize(c, c.policy.layer);
     c.w.key("entries").beginArray();
     std::size_t sent = 0;
@@ -815,7 +810,7 @@ void opActivity(Ctx& c)
     }
     c.w.endArray().key("touchIds").beginArray();
     for (const auto& id : ids) c.w.strPlain(id);
-    c.w.endArray().kv("scanned", num(projection.scanned)).kvBool("truncated", projection.truncated || sent < projection.latest.size());
+    c.w.endArray().kv("scanned", projection.scanned).kvBool("truncated", projection.truncated || sent < projection.latest.size());
     c.stats.visited = projection.scanned;
     c.stats.entries = sent;
     finish(c);
@@ -838,7 +833,7 @@ void opStoreEvents(Ctx& c)
     const auto cut = [&] {
         Writer w;
         w.beginArray().num(static_cast<std::int64_t>(store->eventCount())).num(static_cast<std::int64_t>(store->restoreGeneration()))
-            .num(num(events.size())).raw(from.toJson()).raw(store->frontier().toJson()).beginArray();
+            .num(events.size()).raw(from.toJson()).raw(store->frontier().toJson()).beginArray();
         for (const auto& prefix : c.policy.hiddenTagPrefixes) w.str(prefix);
         w.endArray().endArray();
         return contentId(w.view());
@@ -885,7 +880,7 @@ void opEvents(Ctx& c)
     const auto from = c.req.from ? static_cast<std::uint64_t>(*c.req.from) : 0;
     if (from > end) throw Failure{"bad-request", "from", "past the end of the log (" + std::to_string(end) + " events)"};
     begin(c);
-    c.w.kv("source", c.req.source).kv("from", static_cast<std::int64_t>(from)).kv("end", num(end));
+    c.w.kv("source", c.req.source).kv("from", static_cast<std::int64_t>(from)).kv("end", end);
     const std::size_t limit = pageSize(c, c.policy.events);
     c.w.key("entries").beginArray();
     std::size_t pos = static_cast<std::size_t>(from), sent = 0;
@@ -893,7 +888,7 @@ void opEvents(Ctx& c)
         if (sent >= limit || (sent > 0 && full(c))) break;
         projection::writeIndexEvent(c.w, *c.doc.index(), pos);
     }
-    c.w.endArray().kv("next", num(pos));
+    c.w.endArray().kv("next", pos);
     c.stats.visited += sent;
     c.stats.entries = sent;
     finish(c);
@@ -914,11 +909,11 @@ std::string QueryServer::handle(std::string_view requestText, QueryStats* stats)
         return out(envelope::errorResponse(kQuerySchema, {}, {}, {"too-large", "", "the request is " + std::to_string(requestText.size()) + " bytes; at most " + std::to_string(policy_.maxRequestBytes)}));
     Request req;
     try {
-        req = parseRequest(requestText);
+        parseRequest(requestText, req);
     } catch (const Failure& b) {
-        return out(envelope::errorResponse(kQuerySchema, {}, {}, {b.code, b.field, b.message}));
+        return out(envelope::errorResponse(kQuerySchema, req.op, req.idJson, {b.code, b.field, b.message}));
     } catch (const simdjson::simdjson_error& e) {
-        return out(envelope::errorResponse(kQuerySchema, {}, {}, {"bad-request", "", std::string{"not a JSON object: "} + simdjson::error_message(e.error())}));
+        return out(envelope::errorResponse(kQuerySchema, req.op, req.idJson, {"bad-request", "", std::string{"not a JSON object: "} + simdjson::error_message(e.error())}));
     }
     if (req.op.empty()) return out(envelope::errorResponse(kQuerySchema, {}, req.idJson, {"bad-request", "op", "required; one of " + std::string{kOps}}));
     if (policy_.unknownFields == UnknownFields::reject && !req.unknown.empty())
