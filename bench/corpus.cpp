@@ -279,7 +279,9 @@ CodeFile makeCodeFile(Rng& r, Language lang, bool header, std::uint64_t uidSalt)
 
 std::string makeSidecar(Rng& r, const char* importer)
 {
-    std::string t = std::format("fileFormatVersion: 2\nguid: {}\n{}Importer:\n  externalObjects: {{}}\n  serializedVersion: {}\n", hex(r, 32), importer, r.range(5, 12));
+    const std::size_t version = r.range(5, 12);
+    const std::string guid = hex(r, 32);
+    std::string t = std::format("fileFormatVersion: 2\nguid: {}\n{}Importer:\n  externalObjects: {{}}\n  serializedVersion: {}\n", guid, importer, version);
     for (std::size_t i = 0, n = r.range(3, 8); i < n; ++i) {
         const std::size_t value = r.below(8);
         t += std::format("  {}: {}\n", word(r.skewed(kVocabulary)), value);

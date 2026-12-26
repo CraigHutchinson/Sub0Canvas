@@ -3,6 +3,7 @@
 
 #include "git_ref_document.hpp"
 #include "git_source.hpp"
+#include "scan.hpp"
 #include "worktree_tip.hpp"
 
 #include <sub0canvas/anchor.hpp>
@@ -21,12 +22,6 @@
 
 namespace sub0canvas::app {
 namespace {
-
-std::string trimmedRight(std::string s)
-{
-    while (!s.empty() && (s.back() == '\n' || s.back() == '\r' || s.back() == ' ')) s.pop_back();
-    return s;
-}
 
 /// A replay under the identity policy each revision committed.
 RevisionIndex::Options replayOptions()
@@ -141,10 +136,10 @@ std::expected<std::string, std::string> lineAnchor(const std::string& repo, cons
     const auto top = runGit(repo, {"rev-parse", "--show-toplevel"});
     const auto head = runGit(repo, {"rev-parse", "--verify", "HEAD"});
     if (!top || !head) return std::unexpected(std::string("an anchor needs a repository with a commit"));
-    const std::string root = trimmedRight(*top), revision = trimmedRight(*head);
+    const std::string root(scan::trimRight(*top, " \r\n")), revision(scan::trimRight(*head, " \r\n"));
     const auto status = runGit(root, {"--literal-pathspecs", "status", "--porcelain", "--untracked-files=all", "--", path});
     if (!status) return std::unexpected(std::string("git status failed"));
-    if (!trimmedRight(*status).empty())
+    if (!scan::trimRight(*status, " \r\n").empty())
         return std::unexpected(std::format("{} has uncommitted changes: an anchor names a committed line, so commit first or leave the anchor out", path));
     const auto text = runGit(root, {"cat-file", "blob", revision + ":" + path});
     if (!text) return std::unexpected(std::format("{} is not a file at HEAD (paths are from the repository's root)", path));

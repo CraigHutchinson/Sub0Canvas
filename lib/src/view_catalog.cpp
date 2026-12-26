@@ -2,6 +2,7 @@
 
 #include "sub0canvas/content_id.hpp"
 #include "json_util.hpp"
+#include "scan.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -99,13 +100,6 @@ bool admits(const CatalogChange& change, std::string_view actor)
 bool tells(const std::vector<CatalogChange>& history, std::size_t i, std::string_view actor)
 {
     return admits(history[i], actor) || (i > 0 && admits(history[i - 1], actor));
-}
-
-std::string lowered(std::string_view s)
-{
-    std::string out(s);
-    for (char& c : out) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    return out;
 }
 
 /// The walk of an expression's references.
@@ -366,7 +360,7 @@ std::vector<const CatalogDefinition*> catalogList(const ViewCatalogState& state,
         const auto found = catalogGet(state, id, {}, actor);
         if (!found) continue;
         if (!tag.empty() && std::ranges::find((*found)->tags, tag) == (*found)->tags.end()) continue;
-        if (!name.empty() && !lowered((*found)->name).contains(lowered(name))) continue;
+        if (!name.empty() && !scan::asciiLower((*found)->name).contains(scan::asciiLower(name))) continue;
         out.push_back(*found);
     }
     return out;

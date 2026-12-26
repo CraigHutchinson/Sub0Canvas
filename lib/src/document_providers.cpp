@@ -1,6 +1,7 @@
 /// Markup, style, data and prose: HTML, CSS, JSON, YAML, TOML, XML and Markdown. A format that carries other languages only says where each stretch is and what the
 /// source calls it (`EmbeddedRegion`); `Languages` decides what it really is and reads it (docs/clean/block-discovery/spec.md section 4).
 #include "outline_targets.hpp"
+#include "scan.hpp"
 #include "treesitter_engine.hpp"
 
 #include <algorithm>
@@ -27,19 +28,6 @@ int endLine(TSNode node)
 {
     const auto end = ts_node_end_point(node);
     return end.column == 0 && end.row > ts_node_start_point(node).row ? static_cast<int>(end.row) : lineOf(end);
-}
-
-std::string_view trimmedLine(std::string_view line)
-{
-    const auto from = line.find_first_not_of(" \t\r");
-    return from == line.npos ? std::string_view{} : line.substr(from);
-}
-
-std::string lowered(std::string_view text)
-{
-    std::string out(text);
-    for (char& c : out) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    return out;
 }
 
 /// The node's bytes, less the named children of the kinds that belong to the container (a quote or list marker repeated on each line).
@@ -74,9 +62,9 @@ Tag readTag(TSNode start, std::string_view text)
 {
     Tag tag;
     for (auto child = ts_node_named_child(start, 0); !ts_node_is_null(child); child = ts_node_next_named_sibling(child)) {
-        if (kindOf(child) == "tag_name") tag.name = lowered(sourceOf(child, text));
+        if (kindOf(child) == "tag_name") tag.name = scan::asciiLower(sourceOf(child, text));
         if (kindOf(child) != "attribute") continue;
-        const auto attribute = lowered(sourceOf(namedChild(child, "attribute_name"), text));
+        const auto attribute = scan::asciiLower(sourceOf(namedChild(child, "attribute_name"), text));
         auto value = namedChild(child, "attribute_value");
         if (ts_node_is_null(value)) value = namedChild(namedChild(child, "quoted_attribute_value"), "attribute_value");
         if (attribute == "id") tag.id = std::string(sourceOf(value, text));
@@ -104,8 +92,8 @@ void projectHtml(TSParser*, const Tree& tree, std::string_view text, OutlineDeta
         auto start = ts_node_named_child(node, 0);
         if (kindOf(start) != "start_tag" && kindOf(start) != "self_closing_tag") return;
         const auto tag = readTag(start, text);
-        if (script) embed(out, namedChild(node, "raw_text"), !tag.lang.empty() ? tag.lang : !tag.type.empty() ? lowered(tag.type) : "javascript", true);
-        if (style) embed(out, namedChild(node, "raw_text"), !tag.lang.empty() ? tag.lang : !tag.type.empty() ? lowered(tag.type) : "text/css", true);
+        if (script) embed(out, namedChild(node, "raw_text"), !tag.lang.empty() ? tag.lang : !tag.type.empty() ? scan::asciiLower(tag.type) : "javascript", true);
+        if (style) embed(out, namedChild(node, "raw_text"), !tag.lang.empty() ? tag.lang : !tag.type.empty() ? scan::asciiLower(tag.type) : "text/css", true);
         if (tag.name == "html" && tag.id.empty()) return;   // the root element is the file itself
         const bool identity = script || style || !tag.id.empty() || landmark(tag.name);
         const int first = lineOf(ts_node_start_point(node)), last = endLine(node);
@@ -190,7 +178,7 @@ int writtenEnd(TSNode node, const std::vector<std::string_view>& lines)
     const auto column = ts_node_start_point(node).column;
     while (last > lineOf(ts_node_start_point(node))) {
         const auto line = lines[static_cast<std::size_t>(last - 1)];
-        const auto text = trimmedLine(line);
+        const auto text = scan::trimLeft(line, " \t\r");
         if (!text.empty() && !(text.starts_with('#') && line.size() - text.size() <= column)) break;
         --last;
     }
@@ -319,12 +307,6 @@ struct Heading
     std::string title, signature;
 };
 
-std::string_view trimmed(std::string_view text)
-{
-    const auto from = text.find_first_not_of(" \t\r\n");
-    return from == text.npos ? std::string_view{} : text.substr(from, text.find_last_not_of(" \t\r\n") - from + 1);
-}
-
 /// A section runs to the next heading: of any level for identity blocks, of its own level or higher for nested fold targets.
 void projectMarkdown(TSParser*, const Tree& tree, std::string_view text, OutlineDetail detail, Outline& out)
 {
@@ -339,7 +321,7 @@ void projectMarkdown(TSParser*, const Tree& tree, std::string_view text, Outline
         if (kind == "fenced_code_block") {
             const auto content = namedChild(node, "code_fence_content");
             const auto info = namedChild(node, "info_string");
-            embed(out, content, std::string(trimmed(sourceOf(info, text))), false, "block_continuation");
+            embed(out, content, std::string(scan::trim(sourceOf(info, text))), false, "block_continuation");
             const int first = lineOf(ts_node_start_point(node)), last = endLine(node);
             int delimiters = 0;   // the opening one and, unless the fence runs off the end, the closing one
             for (auto child = ts_node_named_child(node, 0); !ts_node_is_null(child); child = ts_node_next_named_sibling(child))
@@ -358,14 +340,14 @@ void projectMarkdown(TSParser*, const Tree& tree, std::string_view text, Outline
         for (auto owner = ts_node_parent(node); !ts_node_is_null(owner); owner = ts_node_parent(owner))
             if (kindOf(owner) != "section" && kindOf(owner) != "document") return;
         const int line = lineOf(ts_node_start_point(node));
-        const auto source = trimmed(lines[static_cast<std::size_t>(line - 1)]);
+        const auto source = scan::trim(lines[static_cast<std::size_t>(line - 1)]);
         int level = 0;
         std::string_view title = source;
         if (atx) {
             while (level < static_cast<int>(source.size()) && source[static_cast<std::size_t>(level)] == '#') ++level;
-            title = trimmed(source.substr(static_cast<std::size_t>(level)));
+            title = scan::trim(source.substr(static_cast<std::size_t>(level)));
             const auto tail = title.find_last_not_of('#');   // a closing run of `#`, set off by a space
-            if (tail != title.npos && tail + 1 < title.size() && (title[tail] == ' ' || title[tail] == '\t')) title = trimmed(title.substr(0, tail + 1));
+            if (tail != title.npos && tail + 1 < title.size() && (title[tail] == ' ' || title[tail] == '\t')) title = scan::trim(title.substr(0, tail + 1));
         } else {
             level = ts_node_is_null(namedChild(node, "setext_h1_underline")) ? 2 : 1;
         }

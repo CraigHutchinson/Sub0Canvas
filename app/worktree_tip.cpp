@@ -1,7 +1,9 @@
 #include "worktree_tip.hpp"
 
 #include "sub0canvas/content_id.hpp"
+#include "cli_util.hpp"
 #include "document_config.hpp"
+#include "scan.hpp"
 
 #include <algorithm>
 #include <filesystem>
@@ -14,11 +16,7 @@ namespace fs = std::filesystem;
 
 constexpr std::size_t kKeptFolders = 256;
 
-std::string trimmedLine(std::string text)
-{
-    while (!text.empty() && (text.back() == '\n' || text.back() == '\r')) text.pop_back();
-    return text;
-}
+std::string trimmedLine(std::string_view text) { return std::string(scan::trimRight(text, "\r\n")); }
 
 struct Status
 {
@@ -58,7 +56,7 @@ std::optional<Status> statusOf(const std::string& repo, const std::string& root,
         had = had || (!mode.empty() && mode != "000000");
     }
     if (out.head.empty() || out.head.starts_with('(')) return std::nullopt;   // `(initial)`
-    const FileSystemSource files(fs::path(std::u8string(root.begin(), root.end())));
+    const FileSystemSource files(utf8Path(root));
     for (const auto& [path, had] : inHead) {
         const bool here = files.stat(path).presence != Presence::absent;
         if (here) out.changed.emplace(path, had ? ChangeKind::modified : ChangeKind::added);

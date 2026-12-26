@@ -15,21 +15,13 @@
 namespace sub0canvas::app {
 namespace {
 
-std::filesystem::path pathFrom(const std::string& name) { return std::filesystem::path(std::u8string(name.begin(), name.end())); }
-
-std::string portablePath(const std::filesystem::path& path)
-{
-    const auto text = path.generic_u8string();
-    return std::string(text.begin(), text.end());
-}
-
 /// A folder, the project or (at a commit) a file of a repository as one folded view: the text the viewer draws, from the same call. Addresses are the
 /// repository's own, as the output prints them. The tree is `rev`'s, else the working tree's, else (outside git) the directory's.
 int foldTree(const std::string& operand, const std::optional<std::string>& base, const std::optional<std::string>& rev, FoldSpec spec)
 {
     std::error_code error;
-    const auto from = pathFrom(base.value_or("."));
-    auto at = std::filesystem::weakly_canonical(from / pathFrom(operand), error);
+    const auto from = utf8Path(base.value_or("."));
+    auto at = std::filesystem::weakly_canonical(from / utf8Path(operand), error);
     if (error) fail("cannot resolve " + operand, kOperationalError);
     // A folder a commit holds need not be on disk: git is asked from the nearest folder that is.
     auto probe = at;
@@ -59,10 +51,10 @@ int foldTree(const std::string& operand, const std::optional<std::string>& base,
         const auto resolved = commit->resolve(*rev);
         if (!resolved) fail("cannot resolve revision " + *rev, kOperationalError);
         revision = *resolved;
-        root = under(pathFrom(top));   // without a working tree (a bare repository) the operand is a path from its top
+        root = under(utf8Path(top));   // without a working tree (a bare repository) the operand is a path from its top
     } else if (tip) {
         if (!tip->refresh()) fail("cannot read the working tree", kOperationalError);
-        root = under(pathFrom(tip->root()));
+        root = under(utf8Path(tip->root()));
     } else {
         // Outside git the tree is `--root`, else this directory when it holds the operand, else the operand itself.
         auto top = from;
@@ -169,26 +161,22 @@ int foldCommand(int argc, char** argv)
     if (path.empty()) fail("fold needs a file or a folder");
 
     std::error_code error;
-    if (rev || std::filesystem::is_directory(pathFrom(root.value_or(".")) / pathFrom(path), error)) {
+    if (rev || std::filesystem::is_directory(utf8Path(root.value_or(".")) / utf8Path(path), error)) {
         if (!additionalFiles.empty()) fail("--file lists files; a folder or a revision is a tree");
         spec.level = initial.value_or(FoldLevel::names);
         spec.textOptions = textOptions;
         return foldTree(path, root, rev, std::move(spec));
     }
-    const auto file = std::filesystem::absolute(std::filesystem::path(std::u8string(path.begin(), path.end())), error);
+    const auto file = std::filesystem::absolute(utf8Path(path), error);
     if (error) fail("cannot resolve " + path, kOperationalError);
     const bool workspace = !additionalFiles.empty();
-    const auto rootPath = root ? std::filesystem::path(std::u8string(root->begin(), root->end())) :
+    const auto rootPath = root ? utf8Path(*root) :
         workspace ? std::filesystem::path(".") : file.parent_path();
     const FileSystemSource source(rootPath);
     const auto revision = source.resolve(kWorktreeRevision);
     if (!revision) fail("cannot open the worktree for " + path, kOperationalError);
-    const auto sourcePath = [](const std::string& name) {
-        const auto portable = std::filesystem::path(std::u8string(name.begin(), name.end())).generic_u8string();
-        return std::string(portable.begin(), portable.end());
-    };
-    const auto filename = file.filename().generic_u8string();
-    std::vector<FileRef> refs{{*revision, root || workspace ? sourcePath(path) : std::string(filename.begin(), filename.end())}};
+    const auto sourcePath = [](const std::string& name) { return portablePath(utf8Path(name)); };
+    std::vector<FileRef> refs{{*revision, root || workspace ? sourcePath(path) : portablePath(file.filename())}};
     for (const auto& name : additionalFiles) {
         const auto portable = sourcePath(name);
         if (portable.empty() || std::ranges::any_of(refs, [&](const auto& ref) { return ref.path == portable; }))

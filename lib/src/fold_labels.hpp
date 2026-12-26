@@ -20,8 +20,7 @@ inline constexpr std::size_t kLineDefinitions = 3, kMaxNames = 16, kMaxMembers =
 inline std::string_view trimmedLine(std::string_view line)
 {
     if (line.starts_with(scan::kByteOrderMark)) line.remove_prefix(scan::kByteOrderMark.size());
-    const auto first = line.find_first_not_of(" \t\r\n");
-    return first == line.npos ? std::string_view{} : line.substr(first, line.find_last_not_of(" \t\r\n") - first + 1);
+    return scan::trim(line);
 }
 
 /// One thing lines of no definition hold: `tag` groups items that are listed together, "" for one that stands alone.

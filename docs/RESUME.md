@@ -1,4 +1,4 @@
-# Where Sub0Canvas stands (2026-12-23)
+# Where Sub0Canvas stands (2026-12-26)
 
 Status: living. Rewritten at the end of each working session. What is next is [BACKLOG.md](BACKLOG.md); why things are as they are is [DECISIONS.md](DECISIONS.md); a task with its own brief is in [sessions/](sessions/README.md).
 
@@ -39,8 +39,7 @@ Designed, not built: the authoring tool beyond the snapshot ([AUTHORING.md](AUTH
 ## Next
 
 The ordered list is [BACKLOG.md](BACKLOG.md#next-phase), then the held work below it, each with what would unblock it, on the way to the
-[end state](FEATURES.md#end-state). The 2026-12-23 review and what it did with each finding is in
-[its ledger](sessions/canvas-review-2026-12-23.md).
+[end state](FEATURES.md#end-state). The 2026-12-23 review ledger was retired on 2026-12-26 once N9 and core/peripheral helper consolidation landed (`git log` holds the record).
 
 Sub0Squad's adoption is parked (owner, 2026-12-07) until the major Sub0Canvas work is in place; it builds from `main`, and
 [INTEGRATION.md](INTEGRATION.md) lists what breaks. The whole ordered list is [BACKLOG.md](BACKLOG.md). **What has been done is in `git log`.**
@@ -53,7 +52,7 @@ Sub0Squad's adoption is parked (owner, 2026-12-07) until the major Sub0Canvas wo
 
 ## Known gaps
 
-* Not run on the 2026-12-23 review changes: any timing, a sanitizer build, the Windows leg, a browser check. What the review did not read closely is in [its ledger](sessions/canvas-review-2026-12-23.md#round-2).
+* Not run on the 2026-12-23 and 2026-12-26 review changes: any timing, a sanitizer build, the Windows leg, a browser check.
 * Not run on the 2026-12-07 and 2026-12-08 changes: any timing; the private-name check (absent on the Linux machine, so those pushes were not checked by
   it); the Wasm page, K0, the screenshot tools and the walk benchmark; a rebuild of the Qt and Python viewers; the shell walk's libgit2, prefetch and control
   arms in Firefox; the folding lab in a browser since its catalog moved. Sub0Squad's full tier has not passed against the new outline providers (what still fails is in its own backlog).

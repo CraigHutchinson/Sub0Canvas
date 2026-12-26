@@ -87,13 +87,6 @@ Outline foldTargets(std::string_view path, std::string_view text)
     return nestInMarkerRegions(defaultLanguages().outline(path, text, OutlineDetail::foldTargets), text, path);
 }
 
-std::string singleLine(std::string text)
-{
-    for (char& byte : text)
-        if (byte == '\r' || byte == '\n') byte = ' ';
-    return text;
-}
-
 template<class Write>
 void writeOverlayRow(const FoldRow& row, Write write)
 {
@@ -105,7 +98,7 @@ void writeOverlayRow(const FoldRow& row, Write write)
     const auto& item = *row.annotation;
     if (row.kind == FoldRowKind::overlayFooter) {
         if (item.reference)
-            write("      ~ {} {} {} line {}\n", item.address, singleLine(item.reference->path), singleLine(item.reference->revision), item.line);
+            write("      ~ {} {} {} line {}\n", item.address, scan::singleLine(item.reference->path), scan::singleLine(item.reference->revision), item.line);
         else
             write("      ~ {} (no anchor)\n", item.address);
         return;
@@ -115,16 +108,16 @@ void writeOverlayRow(const FoldRow& row, Write write)
         write(" again\n");
         return;
     }
-    if (!item.repeated) write(" {}", singleLine(item.kind));
+    if (!item.repeated) write(" {}", scan::singleLine(item.kind));
     write(" {}", item.line);
     if (item.endLine > item.line) write("-{}", item.endLine);
     if (item.column > 0) write(":{}", item.column);
     if (item.reference) {
-        write(" ({} line {})", singleLine(item.reference->revision), item.oldLine);
-        if (!item.reference->path.empty()) write(" {}", singleLine(item.reference->path));
+        write(" ({} line {})", scan::singleLine(item.reference->revision), item.oldLine);
+        if (!item.reference->path.empty()) write(" {}", scan::singleLine(item.reference->path));
     }
     if (item.repeated) write(" again\n");
-    else write(" {}\n", singleLine(item.title));
+    else write(" {}\n", scan::singleLine(item.title));
 }
 
 template<class Write>

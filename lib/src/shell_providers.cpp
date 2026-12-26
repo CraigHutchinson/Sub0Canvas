@@ -1,6 +1,7 @@
 // Shell scripts, Bash and PowerShell (docs/clean/block-discovery/spec.md S33): functions and class methods are identity blocks; classes and multi-line control
 // blocks are only things to fold. A control block opens no scope, as in CMake.
 #include "outline_targets.hpp"
+#include "scan.hpp"
 #include "treesitter_engine.hpp"
 
 #include <algorithm>
@@ -75,8 +76,7 @@ std::string unscoped(std::string_view name)
 {
     const auto colon = name.find(':');
     if (colon != std::string_view::npos) {
-        std::string scope(name.substr(0, colon));
-        for (char& c : scope) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        const std::string scope = scan::asciiLower(name.substr(0, colon));
         if (oneOf(scope, {"global", "script", "local", "private"})) name.remove_prefix(colon + 1);
     }
     return std::string(name);

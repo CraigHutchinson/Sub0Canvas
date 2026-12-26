@@ -1,8 +1,10 @@
 #include "git_ref_log.hpp"
 
 #include "event_log_codec.hpp"
+#include "cli_util.hpp"
 #include "git_source.hpp"
 
+#include "event_json.hpp"
 #include "json_util.hpp"
 
 #include <cstdint>
@@ -65,13 +67,7 @@ std::expected<Segment, std::string> parseSegment(std::string_view header, std::s
                 else if (k == "shape") shapeOk = json::toString(v) == kShape;
                 else if (k == "order") orderOk = json::toString(v) == kOrder;
                 else if (k == "first") { out.first = v.get_uint64(); haveFirst = true; }
-                else if (k == "writer") {
-                    for (auto w : v.get_object()) {
-                        const std::string_view wk = json::keyOf(w);
-                        if (wk == "namespace") out.writer.ns = json::toString(w.value());
-                        else if (wk == "writer") { out.writer.writer = json::toString(w.value()); haveWriter = true; }
-                    }
-                }
+                else if (k == "writer") haveWriter = readWriter(v.value(), out.writer);
             }
         });
     } catch (const simdjson::simdjson_error&) {
@@ -108,7 +104,7 @@ void removeCrashReports(const std::string& repo, std::string_view branch)
     if (!dir || lines(*dir).size() != 1) return;
     std::error_code error;
     const std::string_view at = lines(*dir).front();
-    for (const auto& entry : std::filesystem::directory_iterator(std::filesystem::path(std::u8string(at.begin(), at.end())), error)) {
+    for (const auto& entry : std::filesystem::directory_iterator(utf8Path(at), error)) {
         if (!entry.path().filename().u8string().starts_with(u8"fast_import_crash_")) continue;
         const auto report = sub0platform::readFile(entry.path());
         if (report && report->find(branch) != std::string::npos) std::filesystem::remove(entry.path(), error);
@@ -244,7 +240,8 @@ std::expected<void, std::string> GitRefLog::append(const WriterId& writer, std::
 
     json::Writer w;
     w.beginObject().kv("format", kFormat).kv("shape", kShape).kv("order", kOrder);
-    w.key("writer").beginObject().kv("namespace", writer.ns).kv("writer", writer.writer).endObject();
+    w.key("writer");
+    writeWriter(w, writer);
     w.kv("first", static_cast<std::int64_t>(first));
     if (!meta_.empty()) w.kvRaw("meta", meta_);
     w.endObject();

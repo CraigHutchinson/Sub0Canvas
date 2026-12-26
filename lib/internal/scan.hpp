@@ -116,6 +116,42 @@ inline std::string joinLines(const std::vector<std::string>& lines)
     return text;
 }
 
+/// `text` with ASCII uppercase letters lowered.
+inline std::string asciiLower(std::string_view text)
+{
+    std::string out(text);
+    for (char& c : out) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return out;
+}
+
+/// `text` with CR and LF replaced by spaces.
+inline std::string singleLine(std::string text)
+{
+    for (char& c : text)
+        if (c == '\r' || c == '\n') c = ' ';
+    return text;
+}
+
+/// `text` without leading bytes from `chars`.
+inline std::string_view trimLeft(std::string_view text, std::string_view chars = " \t\r\n")
+{
+    const auto first = text.find_first_not_of(chars);
+    return first == std::string_view::npos ? std::string_view{} : text.substr(first);
+}
+
+/// `text` without trailing bytes from `chars`.
+inline std::string_view trimRight(std::string_view text, std::string_view chars = " \t\r\n")
+{
+    const auto last = text.find_last_not_of(chars);
+    return last == std::string_view::npos ? std::string_view{} : text.substr(0, last + 1);
+}
+
+/// `text` without leading or trailing bytes from `chars`.
+inline std::string_view trim(std::string_view text, std::string_view chars = " \t\r\n")
+{
+    return trimRight(trimLeft(text, chars), chars);
+}
+
 /// A line with its whitespace runs as one space, and no trailing space or opening brace: a block's signature.
 inline std::string collapse(std::string_view s)
 {

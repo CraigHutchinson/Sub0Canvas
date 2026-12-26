@@ -2,8 +2,10 @@
 #include "sub0canvas/outline.hpp"
 
 #include "anchor_json.hpp"
+#include "event_json.hpp"
 #include "json_util.hpp"
 #include "scan.hpp"
+#include "store_json.hpp"
 #include "sub0canvas/content_id.hpp"
 
 #include <algorithm>
@@ -94,64 +96,6 @@ std::optional<DeltaForm> parseDeltaForm(std::string_view name)
 
 namespace {
 
-void writeSet(json::Writer& w, std::string_view key, const Query::NameSet& set)
-{
-    w.key(key).beginArray();
-    for (const std::string& s : set) w.str(s);
-    w.endArray();
-}
-
-void writeScope(json::Writer& w, const SubscriptionQuery& q)
-{
-    w.beginObject();
-    writeSet(w, "layers", q.layers);
-    writeSet(w, "kinds", q.kinds);
-    writeSet(w, "tags", q.tags);
-    writeSet(w, "states", q.states);
-    writeSet(w, "sources", q.sources);
-    writeSet(w, "blocks", q.blocks);
-    writeSet(w, "paths", q.paths);
-    writeSet(w, "events", q.events);
-    if (!q.writers.empty()) writeSet(w, "writers", q.writers);   // written only when asked, so a record without it keeps its bytes
-    w.kv("text", q.text);
-    w.key("hiddenTagPrefixes").beginArray();
-    for (const std::string& p : q.hiddenTagPrefixes) w.str(p);
-    w.endArray().endObject();
-}
-
-void writeWriter(json::Writer& w, const WriterId& id) { w.beginObject().kv("namespace", id.ns).kv("writer", id.writer).endObject(); }
-
-void readScope(simdjson::ondemand::value v, SubscriptionQuery& q)
-{
-    q.hiddenTagPrefixes.clear();
-    for (auto f : v.get_object()) {
-        const std::string_view k = json::keyOf(f);
-        auto fv = f.value();
-        auto into = [&](Query::NameSet& set) { json::readStrings(fv.get_array(), [&](std::string s) { set.insert(std::move(s)); }); };
-        if (k == "layers") into(q.layers);
-        else if (k == "kinds") into(q.kinds);
-        else if (k == "tags") into(q.tags);
-        else if (k == "states") into(q.states);
-        else if (k == "sources") into(q.sources);
-        else if (k == "blocks") into(q.blocks);
-        else if (k == "paths") into(q.paths);
-        else if (k == "events") into(q.events);
-        else if (k == "writers") into(q.writers);
-        else if (k == "text") q.text = json::toString(fv);
-        else if (k == "hiddenTagPrefixes") json::readStrings(fv.get_array(), [&](std::string s) { q.hiddenTagPrefixes.push_back(std::move(s)); });
-    }
-}
-
-void readWriter(simdjson::ondemand::value v, WriterId& id)
-{
-    for (auto f : v.get_object()) {
-        const std::string_view k = json::keyOf(f);
-        auto fv = f.value();
-        if (k == "namespace") id.ns = json::toString(fv);
-        else if (k == "writer") id.writer = json::toString(fv);
-    }
-}
-
 void readPosition(simdjson::ondemand::value v, Position& p)
 {
     for (auto f : v.get_object()) {
@@ -184,7 +128,7 @@ std::string viewJson(const ViewRecord& v)
     position.pop_back();
     w.kvRaw("position", position + ",\"frontier\":" + v.position.seen.toJson() + "}");
     w.key("scope");
-    writeScope(w, v.scope);
+    writeSubscriptionQuery(w, v.scope);
     w.kv("detail", toString(v.detail));
     w.key("budget").beginObject()
         .kv("maxChars", static_cast<std::int64_t>(v.budget.maxChars)).kv("context", v.budget.context)
@@ -240,7 +184,7 @@ std::expected<ViewRecord, std::string> parseViewRecord(std::string_view text)
                         }
                     }
                 } else if (k == "position") readPosition(fv.value(), v.position);
-                else if (k == "scope") readScope(fv.value(), v.scope);
+                else if (k == "scope") readSubscriptionQuery(fv.value(), v.scope);
                 else if (k == "detail") v.detail = parseDeltaForm(json::toString(fv)).value_or(DeltaForm::compacted);
                 else if (k == "budget") {
                     for (auto bf : fv.get_object()) {

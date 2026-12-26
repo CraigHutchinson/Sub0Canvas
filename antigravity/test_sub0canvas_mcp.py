@@ -823,7 +823,7 @@ class TestSub0CanvasMcp(unittest.TestCase):
             },
         )["result"]
         self.assertFalse(zoom_list.get("isError"), zoom_list)
-        self.assertIn("pathFrom", zoom_list["structuredContent"]["rendered"])
+        self.assertIn("foldTree", zoom_list["structuredContent"]["rendered"])
 
     def test_concurrent_edit_section_single_file(self) -> None:
         with tempfile.TemporaryDirectory(prefix="s0c-edit-test-") as tmp:

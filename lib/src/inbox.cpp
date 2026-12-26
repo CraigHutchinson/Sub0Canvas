@@ -1,6 +1,7 @@
 #include "sub0canvas/inbox.hpp"
 
 #include "json_util.hpp"
+#include "store_json.hpp"
 #include "sub0canvas/visibility.hpp"
 
 #include <algorithm>
@@ -16,78 +17,18 @@ namespace sub0canvas {
 
 namespace {
 
-void writeSet(json::Writer& w, std::string_view key, const Query::NameSet& set)
-{
-    w.key(key).beginArray();
-    for (const std::string& s : set) w.str(s);
-    w.endArray();
-}
-
-void writeQuery(json::Writer& w, const SubscriptionQuery& q)
-{
-    w.beginObject();
-    writeSet(w, "layers", q.layers);
-    writeSet(w, "kinds", q.kinds);
-    writeSet(w, "tags", q.tags);
-    writeSet(w, "states", q.states);
-    writeSet(w, "sources", q.sources);
-    writeSet(w, "blocks", q.blocks);
-    writeSet(w, "paths", q.paths);
-    writeSet(w, "events", q.events);
-    if (!q.writers.empty()) writeSet(w, "writers", q.writers);   // written only when asked, so a query without it keeps its bytes
-    w.kv("text", q.text);
-    w.key("hiddenTagPrefixes").beginArray();
-    for (const std::string& p : q.hiddenTagPrefixes) w.str(p);
-    w.endArray();
-    w.endObject();
-}
-
 std::string subscribePayload(const std::string& owner, const SubscriptionQuery& q, std::uint64_t cursor, const Frontier& from)
 {
     json::Writer w;
     w.beginObject().kv("owner", owner).kv("cursor", static_cast<std::int64_t>(cursor));
     if (!from.empty()) w.kvRaw("frontier", from.toJson());
     w.key("query");
-    writeQuery(w, q);
+    writeSubscriptionQuery(w, q);
     w.endObject();
     return w.take();
 }
 
-void readQuery(simdjson::ondemand::value v, SubscriptionQuery& q)
-{
-    q.hiddenTagPrefixes.clear();   // a payload that names none means none; the default only applies to a query made in code
-    for (auto f : v.get_object()) {
-        const std::string_view k = json::keyOf(f);
-        auto fv = f.value();
-        auto into = [&](Query::NameSet& set) { json::readStrings(fv.get_array(), [&](std::string s) { set.insert(std::move(s)); }); };
-        if (k == "layers") into(q.layers);
-        else if (k == "kinds") into(q.kinds);
-        else if (k == "tags") into(q.tags);
-        else if (k == "states") into(q.states);
-        else if (k == "sources") into(q.sources);
-        else if (k == "blocks") into(q.blocks);
-        else if (k == "paths") into(q.paths);
-        else if (k == "events") into(q.events);
-        else if (k == "writers") into(q.writers);
-        else if (k == "text") q.text = json::toString(fv);
-        else if (k == "hiddenTagPrefixes") json::readStrings(fv.get_array(), [&](std::string s) { q.hiddenTagPrefixes.push_back(std::move(s)); });
-    }
-}
-
 // ---- reducers ----------------------------------------------------------------------------------------------------------------------------------------
-
-/// Runs `fn` over the payload's object; false (counted as skipped) when it is not readable.
-template <class F>
-bool readPayload(StoreState& s, const Event& e, F&& fn)
-{
-    try {
-        json::withObject(e.payload, fn);
-        return true;
-    } catch (const simdjson::simdjson_error&) {
-        ++s.skipped;
-        return false;
-    }
-}
 
 void reduceSubscribe(StoreState& s, const Event& e)
 {
@@ -101,7 +42,7 @@ void reduceSubscribe(StoreState& s, const Event& e)
                 auto v = f.value();
                 if (k == "owner") sub.owner = json::toString(v);
                 else if (k == "cursor") sub.cursor = v.get_uint64();
-                else if (k == "query") readQuery(v.value(), sub.query);
+                else if (k == "query") readSubscriptionQuery(v.value(), sub.query);
                 else if (k == "frontier") {
                     auto parsed = Frontier::fromJson(std::string_view{v.raw_json()});
                     if (parsed) sub.seen = std::move(*parsed); else badFrontier = true;
@@ -157,7 +98,7 @@ bool registerSubscriptionReducers(ReducerRegistry& registry)
 std::string subscriptionQueryJson(const SubscriptionQuery& query)
 {
     json::Writer w;
-    writeQuery(w, query);
+    writeSubscriptionQuery(w, query);
     return w.take();
 }
 
@@ -168,7 +109,7 @@ std::expected<SubscriptionQuery, std::string> parseSubscriptionQuery(std::string
         json::PooledParser parser;
         simdjson::padded_string padded{text};
         auto doc = (*parser).iterate(padded);
-        readQuery(doc.get_value(), query);
+        readSubscriptionQuery(doc.get_value(), query);
     } catch (const simdjson::simdjson_error& e) {
         return std::unexpected(std::format("not a subscription query: {}", e.what()));
     }

@@ -91,7 +91,27 @@ set(homes
   "gitObjectId@^@(export )?function gitObjectId[ ]*[(]@tools/format/layered_doc.js"
   "blobId@^@(export )?function blobId[ ]*[(]@tools/format/layered_doc.js"
   "fileRef@^@(export )?function fileRef[ ]*[(]@tools/format/layered_doc.js"
-  "revisionFileName@^@(export )?function revisionFileName[ ]*[(]@tools/format/layered_doc.js")
+  "revisionFileName@^@(export )?function revisionFileName[ ]*[(]@tools/format/layered_doc.js"
+  "asciiLower@string asciiLower[ ]*[(]@lib/internal/scan.hpp"
+  "singleLine@string singleLine[ ]*[(]@lib/internal/scan.hpp"
+  "trimLeft@string_view trimLeft[ ]*[(]@lib/internal/scan.hpp"
+  "trimRight@string_view trimRight[ ]*[(]@lib/internal/scan.hpp"
+  "trim@string_view trim[ ]*[(]@lib/internal/scan.hpp"
+  "parseConfidence@(Anchor::)?Confidence parseConfidence[ ]*[(]@lib/src/layer.cpp,lib/src/layer_json.hpp"
+  "writeWriter@void writeWriter[ ]*[(]@lib/internal/event_json.hpp"
+  "readWriter@(bool|void) readWriter[ ]*[(]@lib/internal/event_json.hpp"
+  "writeNameSet@void writeNameSet[ ]*[(]@lib/src/store_json.hpp"
+  "writeSubscriptionQuery@void writeSubscriptionQuery[ ]*[(]@lib/src/store_json.hpp"
+  "readSubscriptionQuery@void readSubscriptionQuery[ ]*[(]@lib/src/store_json.hpp"
+  "readPayload@bool readPayload[ ]*[(]@lib/src/store_json.hpp"
+  "utf8Path@path utf8Path[ ]*[(]@app/cli_util.hpp"
+  "portablePath@string portablePath[ ]*[(]@app/cli_util.hpp"
+  "fileHolds@bool fileHolds[ ]*[(]@app/worktree_write.hpp,app/worktree_write.cpp"
+  "trimmedRight@string trimmedRight[ ]*[(]@none"
+  "writeSet@void writeSet[ ]*[(]@none"
+  "writeQuery@void writeQuery[ ]*[(]@none"
+  "writeScope@void writeScope[ ]*[(]@none"
+  "readScope@void readScope[ ]*[(]@none")
 
 foreach(file IN LISTS codeFiles)
   codeLines("${file}" lines)

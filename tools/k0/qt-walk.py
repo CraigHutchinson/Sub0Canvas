@@ -104,7 +104,7 @@ def python_walk(repo, revision):
 
 
 def git_truth(repo, revision):
-    entries = subprocess.check_output(["git", "-C", str(repo), "ls-tree", "-r", "-z", revision]).split(b"\0")
+    entries = subprocess.check_output(["git", "-C", str(repo), "ls-tree", "-r", "-z", "--end-of-options", revision]).split(b"\0")
     files = sorted(os.fsdecode(entry.split(b"\t", 1)[1]) for entry in entries
                    if entry.startswith((b"100644 blob ", b"100755 blob ")))
     folders = {str(parent) for name in files for parent in PurePosixPath(name).parents if str(parent) != "."}
@@ -131,7 +131,7 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--web", type=Path, help="optional JSON result from wasm/browser.mjs --walk")
     args = parser.parse_args()
-    revision = subprocess.check_output(["git", "-C", str(args.repository), "rev-parse", "--verify",
+    revision = subprocess.check_output(["git", "-C", str(args.repository), "rev-parse", "--verify", "--end-of-options",
                                         args.revision + "^{commit}"], text=True).strip()
     files, folders = git_truth(args.repository, revision)
     native = json.loads(subprocess.check_output([args.native.resolve(), args.repository, revision], text=True))

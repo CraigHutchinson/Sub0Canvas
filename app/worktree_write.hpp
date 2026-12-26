@@ -15,6 +15,9 @@
 
 namespace sub0canvas::app {
 
+/// Whether `file` exists and holds bytes whose content id equals `textId`.
+[[nodiscard]] bool fileHolds(const std::filesystem::path& file, std::string_view textId);
+
 /// Whether a writer may write `file`: it resolves (links followed) to a place under `top` that is neither git's own folder nor the claim book's.
 [[nodiscard]] bool writableUnder(const std::filesystem::path& top, const std::filesystem::path& file);
 

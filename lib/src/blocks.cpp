@@ -258,8 +258,7 @@ std::string Languages::detectRegion(std::string_view hint, std::string_view body
     // The first word, without a fence's `{.name}` dressing or a media type's parameters.
     const auto from = hint.find_first_not_of(" \t{.");
     hint = from == View::npos ? View{} : hint.substr(from);
-    std::string word(hint.substr(0, hint.find_first_of(" \t,;}")));
-    for (char& c : word) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    std::string word = scan::asciiLower(hint.substr(0, hint.find_first_of(" \t,;}")));
 
     std::string extension;
     for (const auto& [name, to] : aliases_)

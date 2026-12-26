@@ -209,6 +209,12 @@ test('the runner: arguments, and a skip on battery is a line that begins SKIP (w
     assert.equal(parseArgs([]).scope, 'all');
     assert.deepEqual([parseArgs(['--scope', 'mirror', '--reps', '3', '--force']).scope, parseArgs(['--reps', '3']).reps, parseArgs(['--force']).force], ['mirror', 3, true]);
     assert.throws(() => parseArgs(['--scope', 'huge']), /--scope is/);
+    assert.throws(() => parseArgs(['--reps', '0']), /--reps must be a positive integer/);
+    assert.throws(() => parseArgs(['--reps', 'abc']), /--reps must be a positive integer/);
+    assert.throws(() => parseArgs(['--reps', '1.5']), /--reps must be a positive integer/);
+    assert.throws(() => parseArgs(['--warmup', '-1']), /--warmup must be a non-negative integer/);
+    assert.throws(() => parseArgs(['--warmup', 'x']), /--warmup must be a non-negative integer/);
+    assert.equal(parseArgs(['--warmup', '0']).warmup, 0);
     assert.throws(() => parseArgs(['--nope']), /unknown argument/);
     const cmake = fs.readFileSync(path.join(__dirname, '..', 'CMakeLists.txt'), 'utf8');
     assert.match(cmake, /Sub0Canvas_K0_timing[\s\S]*SKIP_REGULAR_EXPRESSION "\^SKIP timing"/);

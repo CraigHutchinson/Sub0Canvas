@@ -22,13 +22,7 @@ namespace {
 /// of the first line that the SEARCH left out (`else `), to be put back on the replacement.
 struct LooseMatch { int count = 0; std::size_t from = 0, to = 0; std::string hint, dropped; };
 
-std::string trimmedLine(std::string_view s)
-{
-    const auto a = s.find_first_not_of(" \t\r");
-    if (a == std::string_view::npos) return {};
-    const auto b = s.find_last_not_of(" \t\r");
-    return std::string{s.substr(a, b - a + 1)};
-}
+std::string trimmedLine(std::string_view s) { return std::string(scan::trim(s, " \t\r")); }
 
 /// The SEARCH lines matched line by line against the file, each compared without its indentation and trailing spaces. `hint` says where the first
 /// line occurs when the whole text does not, so a refusal points at what differs.
@@ -36,10 +30,7 @@ LooseMatch findLoose(const std::string& text, const std::string& search)
 {
     LooseMatch m;
     std::vector<std::string> want;
-    {
-        std::istringstream in(search);
-        for (std::string l; std::getline(in, l);) want.push_back(trimmedLine(l));
-    }
+    for (const auto l : scan::splitViews(search)) want.push_back(trimmedLine(l));
     while (!want.empty() && want.back().empty()) want.pop_back();
     while (!want.empty() && want.front().empty()) want.erase(want.begin());
     if (want.empty()) return m;

@@ -37,11 +37,11 @@ const walkPage = String.raw`
                 filePaint.push(await open('file', path));
                 if (document.querySelector('.code').dataset.file !== path) throw new Error('wrong file opened');
                 files.push(path);
-                const count = document.querySelectorAll('.blocklist .blockrow').length;
-                for (let i = 0; i < count; ++i) {
+                const blocks = document.querySelectorAll('.blocklist .blockrow');
+                for (let i = 0; i < blocks.length; ++i) {
                     const blockAt = performance.now();
-                    document.querySelectorAll('.blocklist .blockrow')[i].click();
-                    if (!document.querySelectorAll('.blocklist .blockrow')[i].classList.contains('on')) throw new Error('block was not selected');
+                    blocks[i].click();
+                    if (!blocks[i].classList.contains('on')) throw new Error('block was not selected');
                     document.querySelector('.code').getBoundingClientRect();
                     blockLayout.push(performance.now() - blockAt);
                     if (blockLayout.length % control.paintEvery === 0) {

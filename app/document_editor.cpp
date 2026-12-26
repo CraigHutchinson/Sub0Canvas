@@ -1,6 +1,7 @@
 #include "document_editor.hpp"
 
 #include "browse_session.hpp"
+#include "cli_util.hpp"
 #include "worktree_tip.hpp"
 #include "worktree_write.hpp"
 
@@ -22,17 +23,9 @@ namespace {
 
 namespace fs = std::filesystem;
 
-fs::path utf8Path(std::string_view text) { return fs::path(std::u8string(text.begin(), text.end())); }
-
 std::unexpected<CommandRefusal> refuse(std::string code, std::string field, std::string message)
 {
     return std::unexpected(CommandRefusal{std::move(code), std::move(field), std::move(message)});
-}
-
-bool holds(const fs::path& file, std::string_view textId)
-{
-    const auto text = sub0platform::readFile(file);
-    return text && contentId(*text) == textId;
 }
 
 /// The size and time of last change of `file`: what any write to it changes, one that puts the old text back too. Empty when there is none.
@@ -249,7 +242,7 @@ std::vector<std::string> DocumentEditor::recover(const std::string& root, const 
         const fs::path file = utf8Path(root) / utf8Path(path);
         removeLeftovers(file, after);
         // Recorded and not yet written: write it, if nothing has touched the file since. One touched has moved on (or was written), and stays.
-        if (done.find(actor, requestId) && stampOf(file) == stamp && holds(file, base)) {
+        if (done.find(actor, requestId) && stampOf(file) == stamp && fileHolds(file, base)) {
             const Wrote wrote = replaceFile(file, base, after);
             if (wrote == Wrote::failed) continue;
             if (wrote == Wrote::yes) written.push_back(path);
@@ -303,7 +296,7 @@ std::expected<EditAnswer, CommandRefusal> DocumentEditor::edit(CommandGate& gate
         } catch (const simdjson::simdjson_error&) {
             return unavailable("the receipt of this request cannot be read");
         }
-        answer.written = holds(utf8Path(tip->root()) / utf8Path(path), textId);
+        answer.written = fileHolds(utf8Path(tip->root()) / utf8Path(path), textId);
         if (tip->refresh(path)) answer.head = tip->head();
         return answer;
     }

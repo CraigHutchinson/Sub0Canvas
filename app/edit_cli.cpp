@@ -21,14 +21,12 @@ namespace {
 
 constexpr std::size_t kMaxRequestBytes = 32 * 1024 * 1024;   ///< a staged text of the largest source, escaped
 
-std::filesystem::path pathFrom(std::string_view name) { return std::filesystem::path(std::u8string(name.begin(), name.end())); }
-
 Instant nowSeconds() { return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count(); }
 
 /// A path of the request: relative, inside the directory.
 std::string relativePath(std::string_view path)
 {
-    const auto file = pathFrom(path);
+    const auto file = utf8Path(path);
     if (path.empty() || file.is_absolute()) fail("a path is relative to --root", kOperationalError);
     for (const auto& part : file)
         if (part == "..") fail("a path stays inside --root", kOperationalError);
@@ -49,7 +47,7 @@ std::filesystem::path fileIn(const std::filesystem::path& root, std::string_view
     std::error_code error;
     const auto top = std::filesystem::canonical(root, error);
     if (error) fail("cannot resolve --root", kOperationalError);
-    const auto file = std::filesystem::weakly_canonical(top / pathFrom(path), error);
+    const auto file = std::filesystem::weakly_canonical(top / utf8Path(path), error);
     if (error) fail(std::format("cannot resolve {}", path), kOperationalError);
     const auto within = file.lexically_relative(top).generic_string();
     if (within.empty() || within == ".." || within.starts_with("../")) fail(std::format("{} leads outside --root", path), kOperationalError);
@@ -60,8 +58,7 @@ std::filesystem::path fileIn(const std::filesystem::path& root, std::string_view
 std::string canonicalPath(const std::filesystem::path& root, const std::string& path)
 {
     std::error_code error;
-    const auto within = fileIn(root, path).lexically_relative(std::filesystem::canonical(root, error)).generic_u8string();
-    return std::string(within.begin(), within.end());
+    return portablePath(fileIn(root, path).lexically_relative(std::filesystem::canonical(root, error)));
 }
 
 std::string stringOf(simdjson::dom::element object, const char* key, std::string_view otherwise = {})
@@ -205,7 +202,7 @@ int editCommand(int argc, char** argv)
     if (parser.parse(storage).get(parsed) || !parsed.is_object()) fail("expected an edit request object", kOperationalError);
     bool publish = false;
     if (parsed["publish"].get_bool().get(publish)) publish = false;
-    std::print("{}\n", publish ? published(pathFrom(root), parsed) : planned(pathFrom(root), parsed));
+    std::print("{}\n", publish ? published(utf8Path(root), parsed) : planned(utf8Path(root), parsed));
     return 0;
 }
 
@@ -229,17 +226,17 @@ int claimCommand(int argc, char** argv)
     if (!writes && operation != "list" && operation != "cursor") fail(kUsage);
     const auto hash = address.find('#');
     if (writes && hash == std::string::npos) fail(kUsage);
-    auto book = ClaimBook::open(pathFrom(root), writes);
+    auto book = ClaimBook::open(utf8Path(root), writes);
     if (!book) fail(book.error(), kOperationalError);
     const Instant now = nowSeconds();
     json::Writer out;
     out.beginObject();
     if (operation == "take") {
-        const auto taken = book->take(canonicalPath(pathFrom(root), relativePath(address.substr(0, hash))), address.substr(hash + 1), actor, now, ttl);
+        const auto taken = book->take(canonicalPath(utf8Path(root), relativePath(address.substr(0, hash))), address.substr(hash + 1), actor, now, ttl);
         if (!taken) fail(taken.error(), kOperationalError);
         if (*taken) out.kv("holder", (*taken)->actor).kv("expiresIn", static_cast<std::int64_t>(std::max<Instant>(1, (*taken)->expires - now)));
     } else if (operation == "release") {
-        if (const auto released = book->release(canonicalPath(pathFrom(root), relativePath(address.substr(0, hash))), address.substr(hash + 1), actor, now); !released)
+        if (const auto released = book->release(canonicalPath(utf8Path(root), relativePath(address.substr(0, hash))), address.substr(hash + 1), actor, now); !released)
             fail(released.error(), kOperationalError);
     } else if (operation == "list") {
         out.key("claims").beginArray();

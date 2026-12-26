@@ -8,9 +8,7 @@ there are stable citations. Why each choice was made: [DECISIONS.md](DECISIONS.m
 
 In order. Each makes the project view the one way a project is seen (the [end state](FEATURES.md#end-state)).
 
-| # | why | change | proven by | needs |
-|---|---|---|---|---|
-| N9 | Not yet read closely: most of `bench/bench_canvas.cpp`, `bench/corpus.cpp`, `tools/k0`'s scenarios and large-bundle and history walkers (the [review ledger](sessions/canvas-review-2026-12-23.md) says what was) | Review them, each finding weighed and verified first | a ledger with every finding's outcome | none |
+None currently queued (N9 review and DRY consolidation completed on 2026-12-26).
 
 ## Open review findings
 

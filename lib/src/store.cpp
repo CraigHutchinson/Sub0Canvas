@@ -2,8 +2,10 @@
 #include "sub0canvas/content_id.hpp"
 
 #include "anchor_json.hpp"
+#include "event_json.hpp"
 #include "json_util.hpp"
 #include "layer_json.hpp"
+#include "store_json.hpp"
 #include "sub0canvas/visibility.hpp"
 
 #include <algorithm>
@@ -166,27 +168,8 @@ constexpr std::string_view kPut = "item.put@1", kState = "item.state@1", kTag = 
 
 Stamp stampOf(const Event& e) { return {e.writer, e.lamport, e.time}; }
 
-/// Runs `fn` over the payload's top-level object; false (and the event counted as skipped) when it is not an object or not readable.
-template <class F>
-bool readPayload(StoreState& s, const Event& e, F&& fn)
-{
-    try {
-        json::withObject(e.payload, fn);
-        return true;
-    } catch (const simdjson::simdjson_error&) {
-        ++s.skipped;
-        return false;
-    }
-}
-
-Anchor::Confidence parseConfidence(std::string_view c)
-{
-    if (c == "exact") return Anchor::Confidence::exact;
-    if (c == "suspect") return Anchor::Confidence::suspect;
-    return Anchor::Confidence::none;
-}
-
 using projection::confidenceName;
+using projection::parseConfidence;
 
 void writeAnchors(json::Writer& w, const std::vector<Anchor>& anchors)
 {
@@ -415,18 +398,9 @@ struct CheckpointMeta
 void writeStamp(json::Writer& w, std::string_view name, const Stamp& s)
 {
     w.key(name).beginObject();
-    w.key("writer").beginObject().kv("namespace", s.writer.ns).kv("writer", s.writer.writer).endObject();
+    w.key("writer");
+    writeWriter(w, s.writer);
     w.kv("lamport", static_cast<std::int64_t>(s.lamport)).kv("time", s.time).endObject();
-}
-
-void readWriter(simdjson::ondemand::value v, WriterId& out)
-{
-    for (auto f : v.get_object()) {
-        const std::string_view k = json::keyOf(f);
-        auto fv = f.value();
-        if (k == "namespace") out.ns = json::toString(fv);
-        else if (k == "writer") out.writer = json::toString(fv);
-    }
 }
 
 void readStamp(simdjson::ondemand::value v, Stamp& out)

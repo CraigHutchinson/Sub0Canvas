@@ -36,6 +36,8 @@ export function parseArgs(argv) {
         else throw new Error(`unknown argument ${k}`);
     }
     if (!['mirror', 'large', 'all'].includes(a.scope)) throw new Error(`--scope is mirror, large or all, not ${a.scope}`);
+    if (a.reps !== undefined && (!Number.isInteger(a.reps) || a.reps < 1)) throw new Error(`--reps must be a positive integer, not ${a.reps}`);
+    if (a.warmup !== undefined && (!Number.isInteger(a.warmup) || a.warmup < 0)) throw new Error(`--warmup must be a non-negative integer, not ${a.warmup}`);
     return a;
 }
 
@@ -60,9 +62,23 @@ function writeBundles(scopes, out) {
 function startServer() {
     const child = spawn(process.execPath, [join(root, 'tools', 'serve.mjs'), '0'], { env: { ...process.env, PORT: '0' }, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
     return new Promise((resolve, reject) => {
-        const timer = setTimeout(() => reject(new Error('tools/serve.mjs printed no port in 20 s')), 20000);
-        child.stdout.on('data', (d) => { const m = String(d).match(/:(\d+)\/\S*#token=([\w-]+)/); if (m) { clearTimeout(timer); resolve({ port: m[1], token: m[2], stop: () => child.kill() }); } });
-        child.on('exit', (c) => reject(new Error(`tools/serve.mjs exited (${c})`)));
+        let settled = false;
+        const finish = (fn, value) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            fn(value);
+        };
+        const timer = setTimeout(() => {
+            child.kill();
+            finish(reject, new Error('tools/serve.mjs printed no port in 20 s'));
+        }, 20000);
+        child.stdout.on('data', (d) => {
+            const m = String(d).match(/:(\d+)\/\S*#token=([\w-]+)/);
+            if (m) finish(resolve, { port: m[1], token: m[2], stop: () => child.kill() });
+        });
+        child.on('error', (err) => finish(reject, new Error(`tools/serve.mjs failed to start: ${err.message}`)));
+        child.on('exit', (c) => finish(reject, new Error(`tools/serve.mjs exited (${c})`)));
     });
 }
 

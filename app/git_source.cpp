@@ -1,5 +1,6 @@
 // The git DocumentSource (git_source.hpp): process runner, one git command per question, output parsed by the library.
 #include "git_source.hpp"
+#include "cli_util.hpp"
 #include "git_reader.hpp"
 #include <sub0canvas/content_id.hpp>
 
@@ -35,16 +36,12 @@ bool ownBareRepository(const std::string& directory)
 {
     namespace fs = std::filesystem;
     std::error_code error;
-    const fs::path at = fs::canonical(fs::path(std::u8string(directory.begin(), directory.end())), error);
+    const fs::path at = fs::canonical(utf8Path(directory), error);
     if (error || at.filename() == ".git" || !fs::is_regular_file(at / "HEAD", error) || !fs::is_directory(at / "objects", error)) return false;
     if (fs::exists(fs::symlink_status(at / ".git", error))) return false;
     for (fs::path up = at.parent_path();; up = up.parent_path()) {
         if (fs::exists(up / ".git", error)) {
-            const auto text = [](const fs::path& path) {
-                const auto name = path.generic_u8string();
-                return std::string(name.begin(), name.end());
-            };
-            const auto tracked = runGit(text(up), {"--literal-pathspecs", "ls-files", "-z", "--", text(at.lexically_relative(up))});
+            const auto tracked = runGit(portablePath(up), {"--literal-pathspecs", "ls-files", "-z", "--", portablePath(at.lexically_relative(up))});
             return tracked && tracked->empty();
         }
         if (up == up.parent_path()) return true;

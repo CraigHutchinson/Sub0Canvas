@@ -1,4 +1,5 @@
 #include "fold_overlays.hpp"
+#include "scan.hpp"
 
 #include <algorithm>
 #include <format>
@@ -41,13 +42,6 @@ int kindOrder(std::string_view kind)
     return 3;
 }
 
-std::string singleLine(std::string value)
-{
-    for (char& ch : value)
-        if (ch == '\r' || ch == '\n') ch = ' ';
-    return value;
-}
-
 std::string address(const Site& site) { return std::format("{}{}", site.prefix, site.record->item.number); }
 
 FoldAnnotation showSite(const Site& site, bool first)
@@ -76,7 +70,7 @@ void countHidden(FoldRecord& fold, std::vector<Site>::const_iterator first, std:
     for (; first != last; ++first) {
         if (!counted.insert(first->record).second) continue;
         auto& group = layers[first->layer];
-        if (group.total == 0) group.layer = singleLine(first->record->item.layer);
+        if (group.total == 0) group.layer = scan::singleLine(first->record->item.layer);
         if (group.total < kAddressesPerLayer) group.addresses.push_back(address(*first));
         ++group.total;
     }

@@ -2,6 +2,7 @@
 #include "sub0canvas/virtual_blocks.hpp"
 #include "sub0canvas/markers.hpp"
 
+#include "event_json.hpp"
 #include "json_util.hpp"
 
 #include <algorithm>
@@ -834,7 +835,8 @@ std::string claimsJson(const Store& store, Instant now)
         const Claim* c = &claim;
         w.beginObject().kv("id", c->id).kv("kind", targetKindName(c->kind)).kv("target", c->target);
         if (!c->path.empty()) w.kv("path", c->path);
-        w.kv("mode", c->mode).key("holder").beginObject().kv("namespace", c->holder.ns).kv("writer", c->holder.writer).endObject();
+        w.kv("mode", c->mode).key("holder");
+        writeWriter(w, c->holder);
         w.kv("taken", static_cast<std::int64_t>(c->taken)).kv("expires", static_cast<std::int64_t>(c->expires)).key("covers").beginArray();
         for (const std::string& key : c->covers) w.str(key);
         w.endArray().endObject();

@@ -1,4 +1,5 @@
 #include "filesystem_source.hpp"
+#include "cli_util.hpp"
 
 #include <cstdint>
 #include <fstream>
@@ -39,7 +40,7 @@ FileSystemSource::FileSystemSource(const fs::path& root)
 std::optional<fs::path> FileSystemSource::pathOf(std::string_view relative) const
 {
     if (root_.empty() || relative.contains('\0')) return std::nullopt;
-    const fs::path path = fs::path(std::u8string(relative.begin(), relative.end()));
+    const fs::path path = utf8Path(relative);
     if (path.has_root_path()) return std::nullopt;
     for (const auto& segment : path)
         if (segment == "..") return std::nullopt;
@@ -103,8 +104,7 @@ Listing FileSystemSource::list(const std::string& revision, const Scope& scope) 
     std::set<std::string> paths;
     const Scope roots = scope.empty() ? Scope{""} : scope;
     const auto add = [&](const fs::path& path) {
-        const auto name = path.lexically_relative(root_).generic_u8string();
-        paths.emplace(name.begin(), name.end());
+        paths.emplace(portablePath(path.lexically_relative(root_)));
     };
 
     for (const auto& entry : roots) {

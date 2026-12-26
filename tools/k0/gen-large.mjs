@@ -54,8 +54,11 @@ export function largeEntries({ files = REFERENCE.files, turns = REFERENCE.turns,
         return { blockId: b.id, path: b.path, line: b.first, confidence: 'exact' };
     });
     const layers = {
-        issues: Array.from({ length: 300 }, (_, n) => ({ id: `issue-${n + 1}`, number: n + 1, kind: n % 4 ? 'bug' : 'idea', title: `Issue ${n + 1}: ${VERBS[n % VERBS.length]} is slow`,
-            detail: `Seen in ${anchorsOf(n, 53)[0].path}`, anchors: anchorsOf(n, 53) })),
+        issues: Array.from({ length: 300 }, (_, n) => {
+            const anchors = anchorsOf(n, 53);
+            return { id: `issue-${n + 1}`, number: n + 1, kind: n % 4 ? 'bug' : 'idea', title: `Issue ${n + 1}: ${VERBS[n % VERBS.length]} is slow`,
+                detail: `Seen in ${anchors[0].path}`, anchors };
+        }),
         review: Array.from({ length: 120 }, (_, n) => ({ id: `note-${n + 1}`, number: n + 1, title: `Note ${n + 1}`, detail: 'Check this block.', anchors: anchorsOf(n, 97) })),
     };
     const entries = [];

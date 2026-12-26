@@ -36,20 +36,9 @@ std::vector<std::string> completeLines(std::string_view text)
     return v;
 }
 
-std::string trimmed(const std::string& l)
-{
-    const auto a = l.find_first_not_of(" \t");
-    if (a == std::string::npos) return {};
-    return l.substr(a, l.find_last_not_of(" \t") - a + 1);
-}
+std::string trimmed(std::string_view l) { return std::string(scan::trim(l, " \t")); }
 
-std::vector<std::string> linesOf(const std::string& text)
-{
-    std::vector<std::string> v;
-    std::istringstream in(text);
-    for (std::string l; std::getline(in, l);) v.push_back(l);
-    return v;
-}
+std::vector<std::string> linesOf(const std::string& text) { return scan::splitLines(text); }
 
 /// Hands `line` each complete line of `partial` + `piece` (without its newline or a CR before it, and where it ends in the whole reply), and keeps the rest.
 template<class Line>

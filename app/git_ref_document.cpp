@@ -5,6 +5,7 @@
 #include "git_source.hpp"
 
 #include "json_util.hpp"
+#include "scan.hpp"
 
 #include <sub0canvas/canvas_events.hpp>
 #include <sub0canvas/content_id.hpp>
@@ -21,11 +22,7 @@ namespace {
 
 constexpr int kCutAttempts = 20;
 
-std::string trimmed(std::string s)
-{
-    while (!s.empty() && (s.back() == '\n' || s.back() == '\r' || s.back() == ' ')) s.pop_back();
-    return s;
-}
+std::string trimmed(std::string_view s) { return std::string(scan::trimRight(s, " \r\n")); }
 
 /// Takes `path`, waiting up to `wait` while another process holds it.
 std::expected<sub0platform::FileLock, std::string> takeLock(const std::filesystem::path& path, std::chrono::milliseconds wait)

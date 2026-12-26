@@ -4,6 +4,7 @@
 #include "review_host.hpp"
 
 #include "json_util.hpp"
+#include "scan.hpp"
 
 
 #include <algorithm>
@@ -74,12 +75,6 @@ std::string readAll(const std::string& source)
     return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
 }
 
-std::string trimmedRight(std::string s)
-{
-    while (!s.empty() && (s.back() == '\n' || s.back() == '\r' || s.back() == ' ')) s.pop_back();
-    return s;
-}
-
 /// `path:line` of the `--anchor` flag as the anchor object of a request.
 std::string anchorFor(const std::string& repo, const std::string& spec)
 {
@@ -113,7 +108,7 @@ std::string requestFrom(const std::string& op, const std::map<std::string, std::
             w.kvRaw("anchor", anchorFor(common.repo, value));
         } else if (name == "frontier" || name == "query") {
             // The JSON is checked by being read here, so a mangled quote is reported as that and cannot break the request around it.
-            const std::string text = trimmedRight(value);
+            const std::string text(scan::trimRight(value, " \r\n"));
             try {
                 json::withObject(text, [](simdjson::ondemand::object& obj) {
                     for (auto f : obj) (void)f.value().raw_json();
@@ -204,7 +199,7 @@ int reviewCommand(int argc, char** argv)
             timeout = std::chrono::seconds(seconds);
         }
         else if (a == "--brief") flags["detail"] = "false";
-        else if (a == "--body-file") flags["body"] = trimmedRight(readAll(next()));
+        else if (a == "--body-file") flags["body"] = std::string(scan::trimRight(readAll(next()), " \r\n"));
         else if (a == "--frontier-file") flags["frontier"] = readAll(next());
         else {
             static constexpr std::string_view kValueFlags[] = {"--sub",    "--owner", "--from",  "--query",  "--title", "--body",   "--anchor", "--key",
@@ -227,7 +222,7 @@ int reviewCommand(int argc, char** argv)
     if (!op.empty() || !flags.empty()) fail("--stdin takes its requests from standard input: give no command or command flags");
     int worst = 0;
     for (std::string line; std::getline(std::cin, line);) {
-        line = trimmedRight(line);
+        line = std::string(scan::trimRight(line, " \r\n"));
         if (line.empty()) continue;
         worst = std::max(worst, run(line, common));
     }

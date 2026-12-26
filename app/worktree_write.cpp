@@ -1,5 +1,6 @@
 #include "worktree_write.hpp"
 
+#include "cli_util.hpp"
 #include "file_log.hpp"
 #include "filesystem_source.hpp"
 #include "git_source.hpp"
@@ -37,12 +38,6 @@ constexpr std::string_view kBookFolder = ".sub0canvas-lock";
 constexpr std::string_view kCursorItem = "cursor/";
 constexpr std::uint64_t kCompactAfter = 512;   ///< events past which the book is rewritten with what is still live
 
-bool holds(const fs::path& file, std::string_view textId)
-{
-    const auto text = sub0platform::readFile(file);
-    return text && contentId(*text) == textId;
-}
-
 /// A new file beside `file`, under a name nothing holds, with `text` on the device; nullopt when none could be made. A name already there is never written to: it
 /// may be a second name of a file (a creation that ended between its link and its removal).
 std::optional<fs::path> writeTemporary(const fs::path& file, std::string_view text)
@@ -69,8 +64,7 @@ std::optional<fs::path> writeTemporary(const fs::path& file, std::string_view te
 /// `.git`, and answers to its short name.
 bool reservedName(const fs::path& part)
 {
-    std::string name = part.generic_string();
-    for (char& c : name) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    std::string name = scan::asciiLower(part.generic_string());
     name.resize(std::min(name.find(':'), name.size()));
     while (name.ends_with('.') || name.ends_with(' ')) name.pop_back();
     const auto shortOf = [&](std::string_view stem) {
@@ -80,6 +74,12 @@ bool reservedName(const fs::path& part)
 }
 
 }  // namespace
+
+bool fileHolds(const fs::path& file, std::string_view textId)
+{
+    const auto text = sub0platform::readFile(file);
+    return text && contentId(*text) == textId;
+}
 
 bool writableUnder(const fs::path& top, const fs::path& file)
 {
@@ -102,7 +102,7 @@ Wrote replaceFile(const fs::path& file, std::string_view base, std::string_view 
     if (!temporary) return Wrote::failed;
     Wrote wrote = Wrote::failed;
     fs::permissions(*temporary, status.permissions(), error);
-    if (!holds(file, base)) wrote = Wrote::moved;
+    if (!fileHolds(file, base)) wrote = Wrote::moved;
     else {
         fs::rename(*temporary, file, error);
         if (!error) return Wrote::yes;
@@ -152,7 +152,7 @@ std::optional<std::string> staleness(const FileWrite& write)
         if (!fs::exists(fs::symlink_status(write.file, error))) return std::nullopt;
         return name + " exists: it is not created over";
     }
-    if (holds(write.file, write.base)) return std::nullopt;
+    if (fileHolds(write.file, write.base)) return std::nullopt;
     return name + " changed since it was read; retry";
 }
 
@@ -168,8 +168,7 @@ std::expected<void, std::string> publishFiles(const std::vector<FileWrite>& writ
             std::error_code error;
             const fs::path within = fs::weakly_canonical(write.file, error).lexically_relative(fs::weakly_canonical(top, error));
             if (error || !writableUnder(top, write.file)) return std::unexpected("not a path this publication may write: " + write.file.filename().string());
-            const auto name = within.generic_u8string();
-            out.beginObject().kv("file", std::string(name.begin(), name.end())).kv("base", write.base).kv("text", write.text).endObject();
+            out.beginObject().kv("file", portablePath(within)).kv("base", write.base).kv("text", write.text).endObject();
         }
         out.endArray().endObject();
         if (!sub0platform::writeFileAtomic(journal, out.view(), true)) return std::unexpected("cannot write the publication journal");
@@ -195,7 +194,7 @@ std::expected<void, std::string> publishFiles(const std::vector<FileWrite>& writ
         for (std::size_t j = i; j-- > 0;) {
             const FileWrite& made = writes[j];
             if (!made.base.empty()) back = replaceFile(made.file, contentId(made.text), replacedText[j]) == Wrote::yes && back;
-            else back = holds(made.file, contentId(made.text)) && fs::remove(made.file, error) && back;
+            else back = fileHolds(made.file, contentId(made.text)) && fs::remove(made.file, error) && back;
         }
         const std::string why = wrote == Wrote::moved ? name + " changed since it was read; retry" : "cannot write " + name;
         done = std::unexpected(back ? why : "cannot write " + name + "; some of the files before it are written");
@@ -226,7 +225,7 @@ void recoverWrites(const fs::path& journal)
                         else if (key == "text") write.text = json::toString(value);
                     }
                     // The journal is a file in the directory, which anyone who can put files there can write: it names only files under the top.
-                    const fs::path relative(std::u8string(name.begin(), name.end()));
+                    const fs::path relative = utf8Path(name);
                     if (name.empty()) continue;
                     write.file = top / relative;   // a whole path stands as it is, and is held to the same
                     if (writableUnder(top, write.file)) writes.push_back(std::move(write));
@@ -254,14 +253,14 @@ std::expected<std::vector<std::string>, std::string> materialise(const DocumentS
     std::vector<std::string> paths;
     for (std::size_t i = 0; i < refs.size(); ++i) {
         const std::string& path = refs[i].path;
-        const fs::path relative(std::u8string(path.begin(), path.end()));
+        const fs::path relative = utf8Path(path);
         if (path.empty() || relative.is_absolute() || std::ranges::contains(relative, fs::path(".."))) return std::unexpected("not a path inside the folder: " + path);
         if (i >= texts.size() || texts[i].presence != Presence::present) return std::unexpected("cannot read " + path);
         const fs::path file = into / relative;
         if (!writableUnder(into, file)) return std::unexpected("not a path inside the folder: " + path);
         std::error_code error;
         if (fs::exists(fs::symlink_status(file, error))) {
-            if (holds(file, contentId(texts[i].text))) continue;
+            if (fileHolds(file, contentId(texts[i].text))) continue;
             return std::unexpected(path + " exists with other text: nothing was written");
         }
         writes.push_back({file, {}, texts[i].text});
@@ -536,8 +535,7 @@ bool committedBook(const fs::path& top)
 {
     std::error_code error;
     if (!fs::exists(top / ".git", error)) return false;
-    const auto text = top.generic_u8string();
-    const auto tracked = runGit(std::string(text.begin(), text.end()), {"ls-files", "-z", "--", std::format(":(icase){}", kBookFolder)});
+    const auto tracked = runGit(portablePath(top), {"ls-files", "-z", "--", std::format(":(icase){}", kBookFolder)});
     return tracked && !tracked->empty();
 }
 
@@ -619,7 +617,7 @@ std::expected<ClaimBook, std::string> ClaimBook::open(const fs::path& root, bool
     fs::path top = at;
     for (fs::path up = at; up != up.parent_path(); up = up.parent_path())
         if (fs::exists(up / ".git", error)) { top = up; break; }
-    if (const auto within = at.lexically_relative(top).generic_u8string(); within != u8".") open->prefix = std::string(within.begin(), within.end()) + "/";
+    if (const auto within = portablePath(at.lexically_relative(top)); within != ".") open->prefix = within + "/";
     open->folder = top / kBookFolder;
     const fs::path file = open->folder / "claims.ndjson";
     if (!write && !fs::exists(file, error)) return ClaimBook(std::move(open));

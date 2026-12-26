@@ -4,10 +4,12 @@
 #include <cstddef>
 #include <cstdio>
 #include <expected>
+#include <filesystem>
 #include <format>
 #include <optional>
 #include <print>
 #include <string>
+#include <string_view>
 #include <utility>
 
 namespace sub0canvas::app {
@@ -73,5 +75,18 @@ private:
 
 /// Makes stdout carry bytes unchanged (no CRLF translation on Windows); false when the mode cannot be set.
 [[nodiscard]] bool setBinaryStdout();
+
+/// A `std::filesystem::path` decoded from UTF-8 bytes.
+[[nodiscard]] inline std::filesystem::path utf8Path(std::string_view text)
+{
+    return std::filesystem::path(std::u8string(text.begin(), text.end()));
+}
+
+/// `path` formatted with forward slashes as UTF-8 bytes.
+[[nodiscard]] inline std::string portablePath(const std::filesystem::path& path)
+{
+    const auto text = path.generic_u8string();
+    return std::string(text.begin(), text.end());
+}
 
 }  // namespace sub0canvas::app

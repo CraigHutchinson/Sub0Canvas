@@ -19,11 +19,7 @@ namespace {
 using scan::splitLines;
 using hashing::hashView;
 
-std::string lower(std::string s)
-{
-    for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    return s;
-}
+std::string lower(std::string_view s) { return scan::asciiLower(s); }
 
 /// Numbered lines `from..to` of `text` (clamped), at most `maxLines`.
 std::string numbered(const std::string& text, int from, int to, int maxLines = 80)
@@ -83,7 +79,7 @@ std::vector<Anchor> suspects(const std::string& testName, const std::string& exp
     std::string words = testName;
     for (char& c : words) if (!std::isalnum(static_cast<unsigned char>(c))) c = ' ';
     std::istringstream ws(words);
-    for (std::string w; ws >> w;) for (const Block* b : blocks) if (lower(std::string(index.leafName(b->id))) == lower(w)) score[b->id] += 3.0;
+    for (std::string w; ws >> w;) for (const Block* b : blocks) if (lower(index.leafName(b->id)) == lower(w)) score[b->id] += 3.0;
     for (const auto& t : probeTokens(expr)) {
         std::vector<const Block*> holders;
         for (std::size_t k = 0; k < blocks.size(); ++k) if (literals[k].count(t)) holders.push_back(blocks[k]);

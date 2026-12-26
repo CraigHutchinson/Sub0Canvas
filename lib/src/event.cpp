@@ -1,5 +1,6 @@
 #include "sub0canvas/event.hpp"
 
+#include "event_json.hpp"
 #include "json_util.hpp"
 
 #include <algorithm>
@@ -26,7 +27,8 @@ std::string eventJson(const Event& e)
 {
     json::Writer w;
     w.beginObject().kv("kind", e.kind);
-    w.key("writer").beginObject().kv("namespace", e.writer.ns).kv("writer", e.writer.writer).endObject();
+    w.key("writer");
+    writeWriter(w, e.writer);
     w.kv("lamport", static_cast<std::int64_t>(e.lamport)).kv("subject", e.subject).kv("time", e.time);
     w.kvRaw("payload", e.payload.empty() ? std::string_view{"{}"} : std::string_view{e.payload});
     if (!e.extra.empty()) w.raw(e.extra);   // the writer places the comma; the text is members, kept as they were read
@@ -64,13 +66,7 @@ std::expected<Event, std::string> parseEvent(std::string_view text)
                 else if (key == "time") e.time = json::toString(value);
                 else if (key == "payload") e.payload = json::rawText(value.raw_json());
                 else if (key == "writer") {
-                    simdjson::ondemand::object w = value.get_object();
-                    for (auto wf : w) {
-                        const std::string wk{json::keyOf(wf)};
-                        auto wv = wf.value();
-                        if (wk == "namespace") e.writer.ns = json::toString(wv);
-                        else if (wk == "writer") e.writer.writer = json::toString(wv);
-                    }
+                    (void)readWriter(value, e.writer);
                     haveWriter = true;
                 }
                 else { extra.key(key).raw(json::rawText(value.raw_json())); anyExtra = true; }

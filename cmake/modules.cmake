@@ -71,12 +71,12 @@ sub0canvas_module(replies
 
 sub0canvas_module(log
   SOURCES event.cpp frontier.cpp
-  HEADERS event.hpp frontier.hpp
+  HEADERS event.hpp frontier.hpp event_json.hpp
   DEPENDS support)
 
 sub0canvas_module(store
   SOURCES store.cpp inbox.cpp activity.cpp link_policy.cpp link_audit.cpp visibility.cpp
-  HEADERS store.hpp inbox.hpp activity.hpp visibility.hpp link_policy.hpp
+  HEADERS store.hpp inbox.hpp activity.hpp visibility.hpp link_policy.hpp store_json.hpp
   DEPENDS log layers support content
   TESTS test_store test_inbox
   TEST_DEPENDS document
