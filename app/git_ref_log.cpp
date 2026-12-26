@@ -40,11 +40,6 @@ std::vector<std::string_view> lines(std::string_view text)
     return out;
 }
 
-bool isOid(std::string_view s)
-{
-    return (s.size() == 40 || s.size() == 64) && s.find_first_not_of("0123456789abcdef") == std::string_view::npos;
-}
-
 /// What one commit holds.
 struct Segment
 {
@@ -105,7 +100,7 @@ void removeCrashReports(const std::string& repo, std::string_view branch)
     std::error_code error;
     const std::string_view at = lines(*dir).front();
     for (const auto& entry : std::filesystem::directory_iterator(utf8Path(at), error)) {
-        if (!entry.path().filename().u8string().starts_with(u8"fast_import_crash_")) continue;
+        if (!portablePath(entry.path().filename()).starts_with("fast_import_crash_")) continue;
         const auto report = sub0platform::readFile(entry.path());
         if (report && report->find(branch) != std::string::npos) std::filesystem::remove(entry.path(), error);
     }
@@ -136,7 +131,7 @@ std::expected<std::string, std::string> writeCommit(const std::string& repo, con
         return std::unexpected("refused: the batch could not be written (a body it names may not be held)");
     }
     const auto got = lines(*out);
-    if (got.size() != 1 || !isOid(got.front())) return std::unexpected("git fast-import printed no commit id");
+    if (got.size() != 1 || !isGitOid(got.front())) return std::unexpected("git fast-import printed no commit id");
     return std::string{got.front()};
 }
 
@@ -194,14 +189,14 @@ std::string GitRefLog::refOf(const WriterId& writer) const { return prefix_ + "/
 
 std::expected<RefTips, std::string> GitRefLog::tips() const
 {
-    const auto out = runGit(repo_, {"for-each-ref", prefix_ + "/"});
+    const auto out = runGit(repo_, {"for-each-ref", "--", prefix_ + "/"});
     if (!out) return std::unexpected("git for-each-ref failed: is this a git repository?");
     return tipsUnder(*out, prefix_);
 }
 
 std::expected<std::pair<RefTips, RefTips>, std::string> GitRefLog::tipsWith(const GitRefLog& other) const
 {
-    const auto out = runGit(repo_, {"for-each-ref", prefix_ + "/", other.prefix_ + "/"});
+    const auto out = runGit(repo_, {"for-each-ref", "--", prefix_ + "/", other.prefix_ + "/"});
     if (!out) return std::unexpected("git for-each-ref failed: is this a git repository?");
     auto mine = tipsUnder(*out, prefix_);
     if (!mine) return std::unexpected(mine.error());
@@ -242,12 +237,12 @@ std::expected<void, std::string> GitRefLog::append(const WriterId& writer, std::
     w.beginObject().kv("format", kFormat).kv("shape", kShape).kv("order", kOrder);
     w.key("writer");
     writeWriter(w, writer);
-    w.kv("first", static_cast<std::int64_t>(first));
+    w.kv("first", first);
     if (!meta_.empty()) w.kvRaw("meta", meta_);
     w.endObject();
 
     for (const std::string& id : blobs)
-        if (!isOid(id)) return std::unexpected("refused: a body is not an object id");
+        if (!isGitOid(id)) return std::unexpected("refused: a body is not an object id");
     const std::string header = w.take();
     const auto commit = writeCommit(repo_, parent, {{{"records.ndjson", records}, {"segment.json", header}}}, blobs);
     if (!commit) return std::unexpected(commit.error());
@@ -267,7 +262,8 @@ std::expected<std::vector<StreamRecord>, std::string> GitRefLog::readAt(const Re
     std::vector<std::pair<std::string, std::vector<std::string>>> streams;
     std::vector<std::string> requests;
     for (const auto& [ref, tip] : tips) {
-        const auto chain = runGit(repo_, {"rev-list", "--parents", tip});
+        if (!isGitOid(tip)) return std::unexpected(std::format("damaged: {}: tip is not a commit id", ref));
+        const auto chain = runGit(repo_, {"rev-list", "--parents", "--end-of-options", tip, "--"});
         if (!chain) return std::unexpected(std::format("damaged: {}: its history cannot be read", ref));
         std::vector<std::string> commits;
         for (const std::string_view line : lines(*chain)) {
@@ -320,23 +316,29 @@ std::expected<std::vector<StreamRecord>, std::string> GitRefLog::readSince(const
         const auto was = before.find(ref);
         if (was != before.end() && was->second == tip) continue;
         const std::string from = was == before.end() ? std::string{} : was->second;
-        if (!from.empty() && !runGit(repo_, {"merge-base", "--is-ancestor", from, tip}))
+        if (!isGitOid(tip) || (!from.empty() && !isGitOid(from)))
+            return std::unexpected(std::format("damaged: {}: tip is not a commit id", ref));
+        if (!from.empty() && !runGit(repo_, {"merge-base", "--is-ancestor", "--", from, tip}))
             return std::unexpected(std::format("damaged: {} no longer continues what was read", ref));
-        std::vector<std::string> ask{"rev-list", "--reverse", tip};
+        std::vector<std::string> ask{"rev-list", "--parents", "--reverse", "--end-of-options", tip};
         if (!from.empty()) ask.push_back("^" + from);
+        ask.push_back("--");
         const auto chain = runGit(repo_, ask);
         if (!chain) return std::unexpected(std::format("damaged: {}: its history cannot be read", ref));
         std::vector<std::string> requests;
-        const auto commits = lines(*chain);
-        for (const std::string_view c : commits) {
+        std::vector<std::string> commits;
+        for (const std::string_view line : lines(*chain)) {
+            if (std::ranges::count(line, ' ') > 1) return std::unexpected(std::format("damaged: {}: a commit with two parents", ref));
+            const std::string_view c = line.substr(0, line.find(' '));
+            commits.emplace_back(c);
             requests.push_back(std::string{c} + ":segment.json");
             requests.push_back(std::string{c} + ":records.ndjson");
         }
         const auto files = catFiles(repo_, requests);
         if (!files) return std::unexpected(files.error());
-        std::optional<std::uint64_t> next;
+        std::optional<std::uint64_t> next = from.empty() ? std::optional<std::uint64_t>{0} : std::nullopt;
         for (std::size_t i = 0; i < commits.size(); ++i) {
-            auto segment = parseSegment((*files)[2 * i], (*files)[2 * i + 1], std::string{commits[i]});
+            auto segment = parseSegment((*files)[2 * i], (*files)[2 * i + 1], commits[i]);
             if (!segment) return std::unexpected(segment.error());
             if (refOf(segment->writer) != ref) return std::unexpected(std::format("damaged: {} holds another writer's records", ref));
             if (next && segment->first != *next) return std::unexpected(std::format("damaged: {}: commit {} does not continue the stream", ref, commits[i]));

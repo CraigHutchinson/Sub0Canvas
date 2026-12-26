@@ -23,6 +23,9 @@ core.[0-9]*
 *.profraw
 *.profdata
 
+# Python's compiled modules
+__pycache__/
+
 # Packaged extension and the MCP server's runtime claim directory
 *.vsix
 .sub0canvas-lock/

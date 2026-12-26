@@ -544,7 +544,7 @@ std::vector<FileText> ShownSource::read(const std::vector<FileRef>& refs) const
     out.reserve(refs.size());
     for (const auto& ref : refs) {
         auto file = bounded_(ref, maxBytes_);
-        if (file.presence == Presence::present && file.text.find('\0') != std::string::npos) file = FileText::unknown();
+        if (file.presence == Presence::present && (file.text.size() > maxBytes_ || file.text.find('\0') != std::string::npos)) file = FileText::unknown();
         out.push_back(std::move(file));
     }
     return out;

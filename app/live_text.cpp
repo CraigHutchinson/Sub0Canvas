@@ -1,5 +1,6 @@
 #include "live_text.hpp"
 
+#include "cli_util.hpp"
 #include "envelope.hpp"
 #include "file_body_store.hpp"
 #include "sub0canvas/content_id.hpp"
@@ -124,7 +125,7 @@ std::pair<std::string, std::string> transcriptBodyIds(const StoredItem& item)
             auto value = data[name];
             if (value.error() == simdjson::NO_SUCH_FIELD) return std::string{};
             const auto id = value.get_string().value();
-            if (id.size() != 40 || id.find_first_not_of("0123456789abcdef") != std::string_view::npos)
+            if (!isContentId(id))
                 throw Failure{"not-available", "key", "invalid saved transcript body references"};
             return std::string(id);
         };

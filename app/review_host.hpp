@@ -2,8 +2,6 @@
 // `review-1` against a repository's git-ref log (docs/AGENT_REVIEW.md): what the command line and `serve` both do with one request.
 #include "sub0canvas/claims.hpp"   // Instant
 
-#include "sub0canvas/claims.hpp"
-
 #include <expected>
 #include <functional>
 #include <memory>

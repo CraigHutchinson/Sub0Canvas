@@ -379,7 +379,7 @@ void Viewer::openRepository(const QString& directory, const QString& revision)
     commit_->setToolTip({});
     clearFile(QStringLiteral("Opening repository…"));
     showStatus({});
-    auto repo = bytes(QFile::encodeName(directory_->text()));
+    auto repo = bytes(directory_->text().toUtf8());
     QMetaObject::invokeMethod(worker_, [this, generation, repo = std::move(repo), ref = bytes(ref.toUtf8())] {
         if (sessionVersion_ != generation) return;
 #ifdef SUB0CANVAS_HAS_LIBGIT2

@@ -3,6 +3,8 @@
 
 #include "cli_util.hpp"
 
+#include <iostream>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -79,6 +81,41 @@ int main()
             code = e.code;
         }
         CHECK_EQ(code, 2);
+    }
+    {
+        const std::string id40 = "0123456789abcdef0123456789abcdef01234567";
+        const std::string id64 = id40 + "0123456789abcdef01234567";
+        CHECK(isContentId(id40));
+        CHECK(!isContentId(id64));
+        CHECK(!isContentId("0123456789ABCDEF0123456789abcdef01234567"));
+        CHECK(!isContentId("short"));
+        CHECK(isGitOid(id40));
+        CHECK(isGitOid(id64));
+        CHECK(!isGitOid(id40 + "0"));
+        CHECK(validActorName("person/a"));
+        CHECK(validActorName("agent/b"));
+        CHECK(!validActorName("person/"));
+        CHECK(!validActorName("agent/"));
+        CHECK(!validActorName("bot/x"));
+        const std::string hex = randomHex(8);
+        CHECK_EQ(hex.size(), std::size_t{16});
+        CHECK(hex.find_first_not_of("0123456789abcdef") == std::string::npos);
+        CHECK(hex != randomHex(8));
+        CHECK(nowEpochSeconds() > 0);
+    }
+    {   // a request on the standard input: whole up to the bound, refused past it
+        const auto given = [](const std::string& text) {
+            std::istringstream input(text);
+            auto* const before = std::cin.rdbuf(input.rdbuf());
+            std::cin.clear();
+            const auto got = readBoundedStdin(4);
+            std::cin.rdbuf(before);
+            std::cin.clear();
+            return got;
+        };
+        CHECK(given("") == std::string{});
+        CHECK(given("abcd") == std::string("abcd"));
+        CHECK(!given("abcde").has_value());
     }
     return finish();
 }

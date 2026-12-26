@@ -1,5 +1,6 @@
 #include "scope_archive.hpp"
 
+#include "cli_util.hpp"
 #include "file_body_store.hpp"
 #include "file_log.hpp"
 #include "json_util.hpp"
@@ -15,7 +16,6 @@
 #include <iterator>
 #include <limits>
 #include <map>
-#include <random>
 #include <set>
 #include <system_error>
 
@@ -52,12 +52,12 @@ std::expected<std::string, std::string> sourceSnapshot(std::string_view bundle)
         for (const auto entry : entries) {
             const auto object = entry.get_object().value();
             const std::string path(object["path"].get_string().value());
-            const fs::path relative(path);
-            const auto name = relative.filename().generic_string();
+            const fs::path relative = utf8Path(path);
+            const auto name = portablePath(relative.filename());
             if (name == "canvas.json") continue;
             if (relative.parent_path().filename() != "layers" || relative.has_root_path() || path.contains('\\') ||
                 std::ranges::any_of(relative, [](const fs::path& part) { return part == "." || part == ".."; }) ||
-                relative.generic_string() != path || !paths.insert(path).second)
+                portablePath(relative) != path || !paths.insert(path).second)
                 return std::unexpected("expected unique relative layers/turn-N.json paths in the snapshot bundle");
             const std::string text(object["text"].get_string().value());
             const simdjson::dom::object turn = turnParser.parse(text).get_object();
@@ -125,9 +125,8 @@ std::expected<fs::path, std::string> makeStagingDirectory(const fs::path& parent
     std::error_code ec;
     fs::create_directories(parent, ec);
     if (ec) return std::unexpected(std::format("cannot create {}: {}", parent.string(), ec.message()));
-    std::random_device random;
     for (int attempt = 0; attempt < 8; ++attempt) {
-        const fs::path stage = parent / std::format(".canvas-archive-{:08x}{:08x}.tmp", random(), random());
+        const fs::path stage = parent / std::format(".canvas-archive-{}.tmp", randomHex(8));
         if (fs::create_directory(stage, ec)) return stage;
         if (ec && ec != std::errc::file_exists) return std::unexpected(std::format("cannot create {}: {}", stage.string(), ec.message()));
     }
@@ -187,7 +186,7 @@ std::expected<std::set<std::string>, std::string> archiveFiles(const fs::path& d
         const auto state = it->symlink_status(ec);
         if (ec) break;
         if (fs::is_directory(state)) continue;
-        const auto name = it->path().lexically_relative(dir).generic_string();
+        const auto name = portablePath(it->path().lexically_relative(dir));
         if (!fs::is_regular_file(state)) return std::unexpected(std::format("{} is not a regular archive file", name));
         files.insert(name);
     }
@@ -381,7 +380,7 @@ std::expected<VerifiedScopeArchive, std::string> readScopeArchive(const fs::path
         }
 
         const bool parent = file.path == "parent.ndjson";
-        const std::string expectedScope = parent ? parentScope(scope) : relative.parent_path().generic_string();
+        const std::string expectedScope = parent ? parentScope(scope) : portablePath(relative.parent_path());
         if (!parent && (relative.extension() != ".ndjson" || !validScopeName(expectedScope) ||
                         (expectedScope != scope && !expectedScope.starts_with(scope + '/'))))
             return std::unexpected(std::format("{} does not belong to scope '{}'", file.path, scope));

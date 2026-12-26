@@ -1,22 +1,15 @@
 #include "file_body_store.hpp"
 
+#include "cli_util.hpp"
 #include "sub0canvas/content_id.hpp"
 
 #include <algorithm>
 #include <format>
 #include <fstream>
-#include <random>
 #include <system_error>
 #include <utility>
 
 namespace sub0canvas::app {
-
-namespace {
-
-/// Only a content id may become a file name: 40 lower-case hex digits.
-bool isContentId(std::string_view id) { return id.size() == 40 && id.find_first_not_of("0123456789abcdef") == std::string_view::npos; }
-
-}  // namespace
 
 std::filesystem::path bodyPath(std::string_view id) { return std::filesystem::path(id.substr(0, 2)) / id.substr(2); }
 
@@ -47,9 +40,8 @@ std::expected<std::string, std::string> FileBodyStore::put(std::string_view body
         if (std::filesystem::is_symlink(std::filesystem::symlink_status(folder, ec)))
             return std::unexpected(std::format("{} is a link: remove it", folder.string()));
     std::filesystem::create_directories(path.parent_path(), ec);
-    std::random_device random;   // two writers of one body must not share a temporary
     std::filesystem::path temporary = path;
-    temporary += std::format(".{:08x}{:08x}.tmp", random(), random());
+    temporary += std::format(".{}.tmp", randomHex(8));
     {
         std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
         out.write(body.data(), static_cast<std::streamsize>(body.size()));

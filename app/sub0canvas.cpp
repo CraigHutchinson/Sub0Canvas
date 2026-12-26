@@ -1,4 +1,3 @@
-#include <iostream>
 #include "document_config.hpp"
 #include "sub0canvas/view_definition.hpp"
 // sub0canvas: the library's command line. It does the I/O the pure library may not (running git, reading files, writing stdout).
@@ -66,6 +65,7 @@ std::string git(const Options& o, const std::vector<std::string>& args, std::str
 /// `args`, narrowed to the snapshot's pathspecs.
 std::vector<std::string> scoped(const Options& o, std::vector<std::string> args)
 {
+    args.insert(args.begin(), "--literal-pathspecs");
     const auto spec = app::pathspecArgs(o.pathspecs);
     args.insert(args.end(), spec.begin(), spec.end());
     return args;
@@ -193,7 +193,7 @@ int snapshot(const Options& o)
     if (o.worktree) {
         const auto toplevel = lines(git(o, {"rev-parse", "--show-toplevel"}));
         if (toplevel.empty()) fail("--worktree needs a repository with a worktree");
-        top = std::u8string(toplevel.front().begin(), toplevel.front().end());
+        top = app::utf8Path(toplevel.front());
         const std::string configPath{app::kDocumentConfigPath};
         const auto file = readWorktree(o, top, {configPath});
         const auto config = file.empty() ? app::DocumentConfig{} : app::parseDocumentConfig(file.begin()->second);
@@ -449,10 +449,8 @@ int main(int argc, char** argv)
     using app::fail;
     const std::string command = argc < 2 ? std::string{} : argv[1];
     if (command == "view" && argc == 2) {
-        std::string request(1024 * 1024 + 1, '\0');
-        std::cin.read(request.data(), static_cast<std::streamsize>(request.size()));
-        request.resize(static_cast<std::size_t>(std::cin.gcount()));
-        const auto output = sub0canvas::evaluateViewJson(request);
+        const auto request = app::readBoundedStdin(1024 * 1024);
+        const auto output = request ? sub0canvas::evaluateViewJson(*request) : std::unexpected(std::string("View request exceeds 1 MiB"));
         if (!output) {
             std::println(stderr, "{}", output.error());
             return 2;

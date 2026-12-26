@@ -7,7 +7,6 @@
 
 #include <algorithm>
 #include <charconv>
-#include <iostream>
 #include <limits>
 
 #include "sub0canvas/outline.hpp"
@@ -42,7 +41,7 @@ int foldTree(const std::string& operand, const std::optional<std::string>& base,
     std::string revision = kWorktreeRevision, root;
     const auto under = [&](const std::filesystem::path& top) {
         const auto relative = portablePath(at.lexically_relative(std::filesystem::weakly_canonical(top, error)));
-        if (relative == ".." || relative.starts_with("../")) fail(operand + " is outside the repository", kOperationalError);
+        if (relative.empty() || relative == ".." || relative.starts_with("../")) fail(operand + " is outside the repository", kOperationalError);
         return relative == "." ? std::string{} : relative;
     };
     if (rev) {
@@ -59,7 +58,7 @@ int foldTree(const std::string& operand, const std::optional<std::string>& base,
         // Outside git the tree is `--root`, else this directory when it holds the operand, else the operand itself.
         auto top = from;
         const auto here = portablePath(at.lexically_relative(std::filesystem::weakly_canonical(from, error)));
-        if (!base && (here == ".." || here.starts_with("../"))) top = at;
+        if (!base && (here.empty() || here == ".." || here.starts_with("../"))) top = at;
         directory = std::make_unique<FileSystemSource>(top);
         root = under(top);
     }
@@ -90,10 +89,9 @@ int foldTree(const std::string& operand, const std::optional<std::string>& base,
 int foldCommand(int argc, char** argv)
 {
     if (argc == 3 && std::string_view(argv[2]) == "--request") {
-        std::string request(io::kMaxFoldToolRequestBytes + 1, '\0');
-        std::cin.read(request.data(), static_cast<std::streamsize>(request.size()));
-        request.resize(static_cast<std::size_t>(std::cin.gcount()));
-        const auto result = io::foldToolJson(request);
+        const auto request = readBoundedStdin(io::kMaxFoldToolRequestBytes);
+        if (!request) fail("Folding request exceeds 1 MiB");
+        const auto result = io::foldToolJson(*request);
         if (!result) fail(result.error());
         std::print("{}\n", *result);
         return 0;
@@ -122,11 +120,8 @@ int foldCommand(int argc, char** argv)
         return *level;
     };
     const auto readCount = [&](const std::string& option, std::size_t limit) {
-        const auto value = orFail(args.value(option));
-        std::size_t count = 0;
-        const auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), count);
-        if (error != std::errc{} || end != value.data() + value.size() || count > limit)
-            fail("invalid value for " + option);
+        const auto count = orFail(parseCount(option, orFail(args.value(option))));
+        if (count > limit) fail("invalid value for " + option);
         return count;
     };
     while (const auto arg = args.next()) {

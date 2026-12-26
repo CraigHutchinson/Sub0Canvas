@@ -1,5 +1,6 @@
 #include "serve_host.hpp"
 
+#include "cli_util.hpp"
 #include "envelope.hpp"
 #include "fold_tool.hpp"
 #include "review_host.hpp"
@@ -7,10 +8,8 @@
 #include "sub0canvas/review_commands.hpp"
 
 #include <algorithm>
-#include <chrono>
 #include <cstdint>
 #include <format>
-#include <random>
 
 namespace sub0canvas::io {
 namespace {
@@ -22,13 +21,7 @@ constexpr std::string_view kSessionOps = "open, close, view.open, view.close, fo
 constexpr std::string_view kAsking[] = {"id", "requestId", "confirmation", "session", "view"};
 constexpr std::size_t kMaxChanges = 256;
 
-std::string randomName()
-{
-    std::random_device device;
-    std::string out;
-    for (int i = 0; i < 4; ++i) out += std::format("{:08x}", static_cast<std::uint32_t>(device()));
-    return out;
-}
+std::string randomName() { return app::randomHex(16); }
 
 std::string textIdOf(simdjson::ondemand::value v)
 {
@@ -249,7 +242,7 @@ std::string ServeHost::catalog(Request& r, std::string_view line)
         actor = options_.actor;
     }
     if (actor.empty()) throw Failure{"not-offered", "schema", "this server was started for nobody: serve --as person/<name>"};
-    return catalogRequest(options_.views.string(), actor, line);
+    return catalogRequest(app::portablePath(options_.views), actor, line);
 }
 
 app::DocumentEditor& ServeHost::editor(const View& view)
@@ -271,7 +264,7 @@ std::string ServeHost::reviewRequest(const Request& r, std::string_view line)
 Instant ServeHost::now() const
 {
     if (options_.clock) return options_.clock();
-    return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+    return app::nowEpochSeconds();
 }
 
 std::string ServeHost::presenceRequest(const Request& r)

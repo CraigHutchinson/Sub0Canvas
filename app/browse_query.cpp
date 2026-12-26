@@ -22,8 +22,6 @@ constexpr std::size_t kKept = 4;              ///< parsed files, so `file` then 
 constexpr std::size_t kIssued = 100'000;      ///< content ids remembered; past it they are forgotten and a client asks by path again
 constexpr std::string_view kOps = "info, tree, file, blocks";
 
-std::int64_t num(std::size_t v) { return static_cast<std::int64_t>(v); }
-
 std::string join(std::string_view folder, std::string_view name)
 {
     return folder.empty() ? std::string(name) : std::string(folder) + '/' + std::string(name);
@@ -141,11 +139,11 @@ std::string BrowseQuery::answer(const Request& r)
         begin();
         w.key("ops").beginArray();
         for (const char* op : {"info", "tree", "file", "blocks"}) w.str(op);
-        w.endArray().kvRaw("policy", queryPolicyJson(policy_)).kv("maxFileBytes", num(BrowseSession::kMaxFileBytes));
+        w.endArray().kvRaw("policy", queryPolicyJson(policy_)).kv("maxFileBytes", BrowseSession::kMaxFileBytes);
         const auto stats = session_.stats();
         w.kv("revisionId", session_.revision()).kv("backend", backend_).key("stats").beginObject()
-            .kv("gitCommands", num(stats.gitCommands)).kv("oidReads", num(stats.oidReads))
-            .kv("pathReads", num(stats.pathReads)).kv("entriesListed", num(stats.entriesListed)).endObject();
+            .kv("gitCommands", stats.gitCommands).kv("oidReads", stats.oidReads)
+            .kv("pathReads", stats.pathReads).kv("entriesListed", stats.entriesListed).endObject();
         return finish();
     }
     if (r.op == "tree") {
@@ -205,7 +203,7 @@ std::string BrowseQuery::answer(const Request& r)
         if (!r.hasPath && r.textId != textId && r.textId != find(path).oid) throw Failure{"not-found", "textId", "that text is gone: ask by path"};
         begin();
         if (r.hasPath) w.kv("path", path).kv("revisionId", session_.revisionOf(path));
-        w.kv("textId", textId).kv("bytes", num(file.bytes));
+        w.kv("textId", textId).kv("bytes", file.bytes);
         if (std::ranges::find(r.have, textId) != r.have.end()) w.kvBool("have", true);
         else if (file.status == BrowseFileStatus::binary) w.kvBool("binary", true);
         else if (file.status == BrowseFileStatus::oversized) w.kvBool("oversized", true);
@@ -217,8 +215,8 @@ std::string BrowseQuery::answer(const Request& r)
             if (r.maxBytes) most = std::min(most, std::max<std::size_t>(1, static_cast<std::size_t>(*r.maxBytes)));
             const std::size_t end = chunk::end(file.text, offset, most);
             const auto piece = std::string_view(file.text).substr(offset, end - offset);
-            w.kv("offset", num(offset)).kv("length", num(piece.size())).kv("text", piece).key("next");
-            if (end < file.text.size()) w.num(num(end));
+            w.kv("offset", offset).kv("length", piece.size()).kv("text", piece).key("next");
+            if (end < file.text.size()) w.num(end);
             else w.null();
         }
         return finish();
@@ -228,7 +226,7 @@ std::string BrowseQuery::answer(const Request& r)
         std::string textId;
         const BrowseFile& file = load(r.path, textId);
         begin();
-        w.kv("path", r.path).kv("textId", textId).kv("total", num(file.blocks.size()));
+        w.kv("path", r.path).kv("textId", textId).kv("total", file.blocks.size());
         if (file.status == BrowseFileStatus::binary) w.kvBool("binary", true);
         if (file.status == BrowseFileStatus::oversized) w.kvBool("oversized", true);
         if (!file.support.empty()) w.kv("language", file.language).kv("support", file.support);

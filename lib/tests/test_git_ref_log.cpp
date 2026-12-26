@@ -168,5 +168,23 @@ int main(int argc, char** argv)
         for (const auto& entry : fs::directory_iterator(root / "work" / ".git"))   // and git's report of the refused stream is not left behind
             CHECK(!entry.path().filename().string().starts_with("fast_import_crash_"));
     }
+    {   // what is no commit id never reaches git, and a later reading refuses the damage a whole one does
+        const auto badAt = log.readAt({{log.refOf(a), "--max-count=1"}});
+        CHECK(!badAt.has_value());
+        const auto badSince = log.readSince({{log.refOf(a), "--all"}}, {});
+        CHECK(!badSince.has_value());
+        const auto badFrom = log.readSince({{log.refOf(a), repo.out("rev-parse " + log.refOf(a))}}, {{log.refOf(a), "--not-an-oid"}});
+        CHECK(!badFrom.has_value());
+        const auto allTips = log.tips();
+        CHECK(allTips.has_value());
+        const auto fresh = log.readSince(*allTips, {});
+        CHECK(fresh.has_value() && !fresh->empty());
+        const std::string tip = repo.out("rev-parse " + log.refOf(a)), tree = repo.out("rev-parse " + tip + "^{tree}");
+        const std::string make = "-c user.name=Test -c user.email=test@example.test commit-tree " + tree + " -m x";
+        const auto headless = log.readSince({{log.refOf(a), repo.out(make)}}, {});   // a stream that starts at a later segment
+        CHECK(!headless.has_value() && headless.error().contains("does not continue the stream"));
+        const auto merged = log.readSince({{log.refOf(a), repo.out(make + " -p " + tip + " -p " + repo.out("rev-parse " + log.refOf(b)))}}, {{log.refOf(a), tip}});
+        CHECK(!merged.has_value() && merged.error().contains("two parents"));
+    }
     return finish();
 }

@@ -1,5 +1,6 @@
 #include "git_ref_document.hpp"
 
+#include "cli_util.hpp"
 #include "document_config.hpp"
 
 #include "git_source.hpp"
@@ -13,7 +14,6 @@
 #include <algorithm>
 #include <filesystem>
 #include <format>
-#include <random>
 #include <thread>
 
 namespace sub0canvas::app {
@@ -66,7 +66,7 @@ std::expected<std::string, std::string> GitBodyStore::put(std::string_view body)
 
 std::optional<std::string> GitBodyStore::get(std::string_view id) const
 {
-    if (id.size() != 40 || id.find_first_not_of("0123456789abcdef") != std::string_view::npos) return std::nullopt;
+    if (!isContentId(id)) return std::nullopt;
     auto out = runGit(repo_, {"cat-file", "blob", std::string{id}});
     if (!out || contentId(*out) != id) return std::nullopt;
     return std::move(*out);
@@ -76,9 +76,9 @@ std::expected<std::string, std::string> gitCommonDir(const std::string& repo)
 {
     const auto out = runGit(repo, {"rev-parse", "--git-common-dir"});
     if (!out) return std::unexpected(std::format("{} is not a git repository", repo));
-    std::filesystem::path path = trimmed(*out);
-    if (path.is_relative()) path = std::filesystem::path(repo) / path;
-    return path.lexically_normal().string();
+    std::filesystem::path path = utf8Path(trimmed(*out));
+    if (path.is_relative()) path = utf8Path(repo) / path;
+    return portablePath(path.lexically_normal());
 }
 
 std::expected<GitRefDocument, std::string> GitRefDocument::open(const std::string& repo, std::string name)
@@ -104,12 +104,11 @@ std::expected<WriterId, std::string> GitRefDocument::writer(const std::string& a
     std::string id = read();
     if (id.empty() && create) {
         // Made once: two first commands at the same time must not each write their own.
-        auto held = takeLock(std::filesystem::path(commonDir_) / "sub0canvas" / "clone-id.lock", std::chrono::seconds{10});
+        auto held = takeLock(utf8Path(commonDir_) / "sub0canvas" / "clone-id.lock", std::chrono::seconds{10});
         if (!held) return std::unexpected(held.error());
         id = read();
         if (id.empty()) {
-            std::random_device random;
-            id = std::format("c-{:08x}{:08x}", random(), random());
+            id = "c-" + randomHex(8);
             if (!runGit(repo_, {"config", "--local", "sub0canvas.cloneId", id})) return std::unexpected("cannot keep the clone's id in the git configuration");
         }
     }
@@ -118,12 +117,12 @@ std::expected<WriterId, std::string> GitRefDocument::writer(const std::string& a
 
 std::expected<sub0platform::FileLock, std::string> GitRefDocument::lock(const std::string& actor, std::chrono::milliseconds wait) const
 {
-    return takeLock(std::filesystem::path(commonDir_) / "sub0canvas" / (encodeRefName(name_) + "." + encodeRefName(actor) + ".lock"), wait);
+    return takeLock(utf8Path(commonDir_) / "sub0canvas" / (encodeRefName(name_) + "." + encodeRefName(actor) + ".lock"), wait);
 }
 
 std::expected<sub0platform::FileLock, std::string> GitRefDocument::lockWorktree(std::chrono::milliseconds wait) const
 {
-    return takeLock(std::filesystem::path(commonDir_) / "sub0canvas" / "worktree.lock", wait);
+    return takeLock(utf8Path(commonDir_) / "sub0canvas" / "worktree.lock", wait);
 }
 
 std::expected<std::vector<Event>, std::string> GitRefDocument::replay(const std::function<void()>& betweenReadings)

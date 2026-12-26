@@ -487,3 +487,33 @@ test('the worktree snapshot reads no setting through a linked folder', { skip: (
     const run = spawnSync(exe, ['snapshot', '--repo', dir, '--worktree', '--', '.'], { encoding: 'utf8' });
     assert.equal(run.status, 0, run.stderr);
 });
+
+test('a snapshot scope names paths and never patterns, uncommitted files included', { skip: !exe && 'sub0canvas is not built' }, (t) => {
+    const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'sub0canvas-literal-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const git = (...args) => assert.equal(spawnSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args]).status, 0, args.join(' '));
+    const write = (name, value) => fs.writeFileSync(path.join(dir, name), `int f() { return ${value}; }\n`);
+    git('init', '-q');
+    write('a[1].cpp', 1);
+    write('a1.cpp', 1);
+    git('add', '-A');
+    git('commit', '-qm', 'one');
+    write('a[1].cpp', 20);
+    git('commit', '-qam', 'two');
+    write('a[1].cpp', 300);
+    write('a1.cpp', 300);
+    const run = spawnSync(exe, ['snapshot', '--repo', dir, '--history', '3', '--worktree', '--', 'a[1].cpp'], { encoding: 'utf8' });
+    assert.equal(run.status, 0, run.stderr);
+    const { docs, problems } = M.loadEntries(JSON.parse(run.stdout));
+    assert.deepEqual(problems, []);
+    assert.equal(docs[0].turns.length, 3, 'both commits and the uncommitted change');
+    for (const turn of docs[0].turns) assert.deepEqual(Object.keys(turn.files), ['a[1].cpp']);
+});
+
+test('a claim\'s time to live that no clock can hold is refused', { skip: !exe && 'sub0canvas is not built' }, (t) => {
+    const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'sub0canvas-ttl-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const run = spawnSync(exe, ['claim', 'take', '--root', dir, '--ttl', '9223372036854775808', 'a.cpp#f'], { encoding: 'utf8' });
+    assert.equal(run.status, 2);
+    assert.match(run.stderr, /--ttl is out of range/);
+});

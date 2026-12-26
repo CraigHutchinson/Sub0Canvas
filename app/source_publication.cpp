@@ -1,5 +1,6 @@
 #include "source_publication.hpp"
 
+#include "cli_util.hpp"
 #include "file_body_store.hpp"
 #include "file_log.hpp"
 #include "json_util.hpp"
@@ -30,7 +31,7 @@ std::optional<std::string> sourcePublicationId(const Event& event, std::string_v
         simdjson::dom::parser parser;
         const auto fields = parser.parse(event.payload).get_object().value();
         const auto id = fields["sequence"].get_string().value();
-        if (fields.size() != 1 || id.size() != 40 || id.find_first_not_of("0123456789abcdef") != std::string_view::npos)
+        if (fields.size() != 1 || !isContentId(id))
             return std::nullopt;
         return std::string(id);
     } catch (const simdjson::simdjson_error&) {

@@ -44,11 +44,11 @@ std::optional<fs::path> writeTemporary(const fs::path& file, std::string_view te
 {
     std::error_code error;
     fs::path temporary;
-    for (int n = 0;; ++n) {
+    for (int attempt = 0;; ++attempt) {   // random: two writers of one file must not share a temporary
         temporary = file;
-        temporary += std::format("{}{}.tmp", kTemporary, n);
+        temporary += std::format("{}{}.tmp", kTemporary, randomHex(8));
         if (!fs::exists(fs::symlink_status(temporary, error))) break;
-        if (n == 100) return std::nullopt;
+        if (attempt == 8) return std::nullopt;
     }
     bool onDevice = false;
     if (sub0platform::writeFile(temporary, text)) {
@@ -64,7 +64,7 @@ std::optional<fs::path> writeTemporary(const fs::path& file, std::string_view te
 /// `.git`, and answers to its short name.
 bool reservedName(const fs::path& part)
 {
-    std::string name = scan::asciiLower(part.generic_string());
+    std::string name = scan::asciiLower(portablePath(part));
     name.resize(std::min(name.find(':'), name.size()));
     while (name.ends_with('.') || name.ends_with(' ')) name.pop_back();
     const auto shortOf = [&](std::string_view stem) {
@@ -113,12 +113,12 @@ Wrote replaceFile(const fs::path& file, std::string_view base, std::string_view 
 
 void removeLeftovers(const fs::path& file, std::string_view text)
 {
-    const std::u8string start = file.filename().u8string() + std::u8string(kTemporary.begin(), kTemporary.end());
+    const std::string start = portablePath(file.filename()) + std::string(kTemporary);
     std::error_code error;
     std::vector<fs::path> left;
     for (const auto& entry : fs::directory_iterator(file.parent_path(), error)) {
-        const std::u8string name = entry.path().filename().u8string();
-        if (!name.starts_with(start) || !name.ends_with(u8".tmp")) continue;
+        const std::string name = portablePath(entry.path().filename());
+        if (!name.starts_with(start) || !name.ends_with(".tmp")) continue;
         const auto held = sub0platform::readFile(entry.path());
         if (held && text.starts_with(*held)) left.push_back(entry.path());   // anything else is someone's own
     }
@@ -254,7 +254,7 @@ std::expected<std::vector<std::string>, std::string> materialise(const DocumentS
     for (std::size_t i = 0; i < refs.size(); ++i) {
         const std::string& path = refs[i].path;
         const fs::path relative = utf8Path(path);
-        if (path.empty() || relative.is_absolute() || std::ranges::contains(relative, fs::path(".."))) return std::unexpected("not a path inside the folder: " + path);
+        if (path.empty() || path.contains('\0') || relative.has_root_path() || std::ranges::contains(relative, fs::path(".."))) return std::unexpected("not a path inside the folder: " + path);
         if (i >= texts.size() || texts[i].presence != Presence::present) return std::unexpected("cannot read " + path);
         const fs::path file = into / relative;
         if (!writableUnder(into, file)) return std::unexpected("not a path inside the folder: " + path);
@@ -424,7 +424,7 @@ std::optional<std::string> pythonRefusal(std::string_view text)
     if (!ran || !ran->status.exited() || (ran->status.code != 0 && ran->status.code != 3)) return std::nullopt;
     if (ran->status.code == 0) return std::string{};
     auto said = ran->output;
-    while (!said.empty() && (said.back() == '\n' || said.back() == '\r')) said.pop_back();
+    said.resize(scan::trimRight(said, "\r\n").size());
     return said;
 }
 }  // namespace
@@ -584,7 +584,7 @@ ClaimBook::~ClaimBook()
     if (!open_ || !open_->log || !open_->store || open_->log->size() <= kCompactAfter) return;
     // Rewrite with the live claims and each actor's last put of each file. A failure leaves the longer log, which reads the same.
     const Store& store = *open_->store;
-    const auto now = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+    const auto now = nowEpochSeconds();
     std::set<std::string> live;
     for (const Claim& claim : liveClaims(store, now)) live.insert(claim.id);
     const auto events = open_->log->since(0);

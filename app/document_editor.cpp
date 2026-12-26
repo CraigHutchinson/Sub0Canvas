@@ -66,7 +66,7 @@ const CommandSpec& documentEditCommand()
 Instant DocumentEditor::now() const
 {
     if (options_.clock) return options_.clock();
-    return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+    return nowEpochSeconds();
 }
 
 CommandAsked DocumentEditor::bound(const std::string& session, const std::string& requestId, const std::string& digest) const
@@ -239,7 +239,9 @@ std::vector<std::string> DocumentEditor::recover(const std::string& root, const 
         }
         // Another working tree's, log's or writer's: only a call for those can tell whether it was recorded.
         if (at != root || document != log || actor != options_.actor) continue;
+        if (path.empty() || !io::BrowseSession::validPath(path)) continue;
         const fs::path file = utf8Path(root) / utf8Path(path);
+        if (!writableUnder(utf8Path(root), file)) continue;
         removeLeftovers(file, after);
         // Recorded and not yet written: write it, if nothing has touched the file since. One touched has moved on (or was written), and stays.
         if (done.find(actor, requestId) && stampOf(file) == stamp && fileHolds(file, base)) {
@@ -296,7 +298,8 @@ std::expected<EditAnswer, CommandRefusal> DocumentEditor::edit(CommandGate& gate
         } catch (const simdjson::simdjson_error&) {
             return unavailable("the receipt of this request cannot be read");
         }
-        answer.written = fileHolds(utf8Path(tip->root()) / utf8Path(path), textId);
+        const fs::path target = utf8Path(tip->root()) / utf8Path(path);
+        answer.written = !path.empty() && io::BrowseSession::validPath(path) && writableUnder(utf8Path(tip->root()), target) && fileHolds(target, textId);
         if (tip->refresh(path)) answer.head = tip->head();
         return answer;
     }

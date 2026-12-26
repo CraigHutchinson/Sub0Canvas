@@ -110,6 +110,10 @@ those milestone tags have not been created. The entries below are changes since 
 - **CLI counts read whole (2026-12-12, behaviour).** `snapshot --history`/`--max-files`/`--max-file-bytes` and `history --max`/`--checkpoint` refuse a
   value that is not a whole non-negative number (`abc`, `8abc`, `-1`) with exit 2; they terminated on junk, read `8abc` as 8, and wrapped `-1`. No
   public symbol changes.
+- **Names a command line is given (behaviour).** `snapshot` takes each PATHSPEC as a path, never a pattern (`a[1].cpp`, `*`), as the other commands do. A scope
+  name part that ends in a dot or is a Windows device name (`con`, `nul.x`, `com1`) is refused. `review --limit` refuses a negative count.
+- **Links are no working change (behaviour).** An added symbolic link is not listed among the uncommitted files, and one put in a document's place reads as its
+  deletion ([GIT_SOURCE.md](GIT_SOURCE.md): a link is not a document).
 
 ## v0.5.0 breaking (what Sub0Squad changes when it takes the next tag)
 

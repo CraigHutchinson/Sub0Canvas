@@ -16,8 +16,6 @@ namespace fs = std::filesystem;
 
 constexpr std::size_t kKeptFolders = 256;
 
-std::string trimmedLine(std::string_view text) { return std::string(scan::trimRight(text, "\r\n")); }
-
 struct Status
 {
     std::string head;
@@ -32,7 +30,7 @@ std::optional<Status> statusOf(const std::string& repo, const std::string& root,
     const auto raw = runGit(repo, args);
     if (!raw) return std::nullopt;
     Status out;
-    std::map<std::string, bool, std::less<>> inHead;   // by path: whether `HEAD` has it
+    std::map<std::string, bool, std::less<>> inHead;   // by path: whether `HEAD` has it as a document (a regular file: no link, no submodule)
     for (std::size_t at = 0; at < raw->size();) {
         const std::size_t end = std::min(raw->find('\0', at), raw->size());
         std::string_view record = std::string_view(*raw).substr(at, end - at);
@@ -53,12 +51,12 @@ std::optional<Status> statusOf(const std::string& repo, const std::string& root,
         if (record.empty() || record.ends_with('/')) continue;   // a nested repository is listed as a folder: it is not part of this one
         // A path may have two records (deleted in the index, present untracked).
         bool& had = inHead[std::string(record)];
-        had = had || (!mode.empty() && mode != "000000");
+        had = had || mode.starts_with("100");
     }
     if (out.head.empty() || out.head.starts_with('(')) return std::nullopt;   // `(initial)`
     const FileSystemSource files(utf8Path(root));
     for (const auto& [path, had] : inHead) {
-        const bool here = files.stat(path).presence != Presence::absent;
+        const bool here = files.stat(path).presence == Presence::present;
         if (here) out.changed.emplace(path, had ? ChangeKind::modified : ChangeKind::added);
         else if (had) out.changed.emplace(path, ChangeKind::deleted);
     }
@@ -75,13 +73,13 @@ bool within(std::string_view path, std::string_view scope)
 
 std::optional<WorktreeChanges> worktreeChanges(const std::string& repo, const std::string& root, const std::vector<std::string>& pathspec)
 {
-    auto status = statusOf(repo, root, {}, pathspec);
+    auto status = statusOf(repo, root, {"--literal-pathspecs"}, pathspec);
     if (!status) return std::nullopt;
     return std::move(status->changed);
 }
 
 WorktreeTip::WorktreeTip(std::string root, GitSource git)
-    : root_(std::move(root)), git_(std::move(git)), files_(fs::path(std::u8string(root_.begin(), root_.end())))
+    : root_(std::move(root)), git_(std::move(git)), files_(utf8Path(root_))
 {
 }
 
@@ -89,7 +87,7 @@ std::unique_ptr<WorktreeTip> WorktreeTip::open(const std::string& repo, GitAcces
 {
     const auto top = runGit(repo, {"rev-parse", "--show-toplevel"});
     if (!top) return nullptr;
-    const std::string root = trimmedLine(*top);
+    const std::string root(scan::trimRight(*top, "\r\n"));
     GitSource git(root, access);
     if (access == GitAccess::libgit2 && !git.hasNativeAccess()) return nullptr;
     std::unique_ptr<WorktreeTip> tip(new WorktreeTip(root, std::move(git)));
@@ -190,7 +188,7 @@ std::optional<std::vector<GitEntry>> WorktreeTip::merged(const std::string& fold
             // Something under a folder changed: the folder is there if the directory is.
             std::error_code error;
             const std::string inner = prefix + name;
-            if (fs::is_directory(fs::symlink_status(fs::path(std::u8string(root_.begin(), root_.end())) / std::u8string(inner.begin(), inner.end()), error))) {
+            if (fs::is_directory(fs::symlink_status(utf8Path(root_) / utf8Path(inner), error))) {
                 present = true;
                 const auto [at, added] = entries.try_emplace(name, GitEntry{name, {}, true});
                 if (!added && !at->second.folder) at->second = {name, {}, true};
@@ -280,7 +278,7 @@ std::vector<FileText> WorktreeTip::read(const std::vector<FileRef>& refs) const
         } else if (changed(refs[i].path)) {
             out[i] = text(refs[i].path);
         } else {
-            committed.push_back({state().head, refs[i].path});   // unchanged, or not part of the worktree at all (an ignored file)
+            committed.push_back({head(), refs[i].path});   // unchanged, or not part of the worktree at all (an ignored file)
             at.push_back(i);
         }
     }

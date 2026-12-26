@@ -11,23 +11,20 @@
 #include <simdjson.h>
 
 #include <algorithm>
-#include <chrono>
 #include <cstdint>
 #include <filesystem>
-#include <iostream>
+#include <limits>
 
 namespace sub0canvas::app {
 namespace {
 
 constexpr std::size_t kMaxRequestBytes = 32 * 1024 * 1024;   ///< a staged text of the largest source, escaped
 
-Instant nowSeconds() { return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count(); }
-
 /// A path of the request: relative, inside the directory.
 std::string relativePath(std::string_view path)
 {
     const auto file = utf8Path(path);
-    if (path.empty() || file.is_absolute()) fail("a path is relative to --root", kOperationalError);
+    if (path.empty() || path.contains('\0') || file.has_root_path()) fail("a path is relative to --root", kOperationalError);
     for (const auto& part : file)
         if (part == "..") fail("a path stays inside --root", kOperationalError);
     return std::string(path);
@@ -49,8 +46,8 @@ std::filesystem::path fileIn(const std::filesystem::path& root, std::string_view
     if (error) fail("cannot resolve --root", kOperationalError);
     const auto file = std::filesystem::weakly_canonical(top / utf8Path(path), error);
     if (error) fail(std::format("cannot resolve {}", path), kOperationalError);
-    const auto within = file.lexically_relative(top).generic_string();
-    if (within.empty() || within == ".." || within.starts_with("../")) fail(std::format("{} leads outside --root", path), kOperationalError);
+    const auto within = portablePath(file.lexically_relative(top));
+    if (within.empty() || within == "." || within == ".." || within.starts_with("../")) fail(std::format("{} leads outside --root", path), kOperationalError);
     return file;
 }
 
@@ -127,7 +124,7 @@ std::string published(const std::filesystem::path& root, simdjson::dom::element 
     const std::string actor = stringOf(request, "actor", "agent");
     auto book = ClaimBook::open(root, true);
     if (!book) fail(book.error(), kOperationalError);
-    const Instant now = nowSeconds();
+    const Instant now = nowEpochSeconds();
     for (const auto read : arrayOf(request, "reads")) {
         const std::string path = relativePath(stringOf(read, "path"));
         // Bytes, whatever they are: what was only read is compared, never decoded.
@@ -192,12 +189,10 @@ int editCommand(int argc, char** argv)
         else fail("usage: sub0canvas edit --root DIR --request -");
     }
     if (!fromInput) fail("usage: sub0canvas edit --root DIR --request -");
-    std::string request(kMaxRequestBytes + 1, '\0');
-    std::cin.read(request.data(), static_cast<std::streamsize>(request.size()));
-    request.resize(static_cast<std::size_t>(std::cin.gcount()));
-    if (request.size() > kMaxRequestBytes) fail("the edit request is too large", kOperationalError);
+    const auto request = readBoundedStdin(kMaxRequestBytes);
+    if (!request) fail("the edit request is too large", kOperationalError);
     simdjson::dom::parser parser;
-    const simdjson::padded_string storage(request);
+    const simdjson::padded_string storage(*request);
     simdjson::dom::element parsed;
     if (parser.parse(storage).get(parsed) || !parsed.is_object()) fail("expected an edit request object", kOperationalError);
     bool publish = false;
@@ -219,7 +214,11 @@ int claimCommand(int argc, char** argv)
             else fail(kUsage);
         } else if (arg->text == "--root") root = orFail(args.value(arg->text));
         else if (arg->text == "--actor") actor = orFail(args.value(arg->text));
-        else if (arg->text == "--ttl") ttl = static_cast<Instant>(orFail(parseCount(arg->text, orFail(args.value(arg->text)))));
+        else if (arg->text == "--ttl") {
+            const auto seconds = orFail(parseCount(arg->text, orFail(args.value(arg->text))));
+            if (seconds > static_cast<std::size_t>(std::numeric_limits<Instant>::max())) fail("--ttl is out of range");
+            ttl = static_cast<Instant>(seconds);
+        }
         else fail(kUsage);
     }
     const bool writes = operation == "take" || operation == "release";
@@ -228,7 +227,7 @@ int claimCommand(int argc, char** argv)
     if (writes && hash == std::string::npos) fail(kUsage);
     auto book = ClaimBook::open(utf8Path(root), writes);
     if (!book) fail(book.error(), kOperationalError);
-    const Instant now = nowSeconds();
+    const Instant now = nowEpochSeconds();
     json::Writer out;
     out.beginObject();
     if (operation == "take") {

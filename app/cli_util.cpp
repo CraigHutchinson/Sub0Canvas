@@ -4,6 +4,10 @@
 #include "git_source.hpp"
 
 #include <charconv>
+#include <chrono>
+#include <cstdint>
+#include <iostream>
+#include <random>
 #include <system_error>
 
 #ifdef _WIN32
@@ -63,6 +67,34 @@ bool setBinaryStdout()
 #else
     return true;
 #endif
+}
+
+std::int64_t nowEpochSeconds()
+{
+    return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+}
+
+std::string randomHex(std::size_t bytes)
+{
+    static constexpr char kHex[] = "0123456789abcdef";
+    std::random_device device;
+    std::string out;
+    out.reserve(bytes * 2);
+    for (std::size_t i = 0; i < bytes; ++i) {
+        const unsigned v = device() & 0xffu;
+        out += kHex[v >> 4];
+        out += kHex[v & 0x0fu];
+    }
+    return out;
+}
+
+std::optional<std::string> readBoundedStdin(std::size_t maxBytes)
+{
+    std::string text(maxBytes + 1, '\0');
+    std::cin.read(text.data(), static_cast<std::streamsize>(text.size()));
+    text.resize(static_cast<std::size_t>(std::cin.gcount()));
+    if (text.size() > maxBytes) return std::nullopt;
+    return text;
 }
 
 }  // namespace sub0canvas::app

@@ -1,5 +1,6 @@
 #include "catalog_host.hpp"
 
+#include "cli_util.hpp"
 #include "envelope.hpp"
 
 #include "git_ref_document.hpp"
@@ -115,7 +116,7 @@ std::unique_ptr<Loaded> load(app::GitRefDocument* document, const WriterId& writ
 std::optional<app::GitRefDocument> opened(const std::string& directory)
 {
     std::error_code error;
-    if (!std::filesystem::exists(std::filesystem::path(directory) / "HEAD", error)) return std::nullopt;
+    if (!std::filesystem::exists(app::utf8Path(directory) / "HEAD", error)) return std::nullopt;
     auto document = app::GitRefDocument::open(directory, std::string(kCatalogDocument));
     if (!document) throw Failure{"not-available", "", document.error()};
     return std::move(*document);
@@ -145,8 +146,8 @@ std::string catalogRequest(const std::string& directory, const std::string& acto
         if (!asked.expectedGiven && !asked.publish.seed) throw Failure{"bad-request", "expected", "the head you saw, or null"};
         if (asked.withdraw == asked.publish.document.has_value()) throw Failure{"bad-request", "document", "a document to publish, or withdraw: true"};
         std::error_code error;
-        if (!std::filesystem::exists(std::filesystem::path(directory) / "HEAD", error)) {
-            std::filesystem::create_directories(directory, error);
+        if (!std::filesystem::exists(app::utf8Path(directory) / "HEAD", error)) {
+            std::filesystem::create_directories(app::utf8Path(directory), error);
             if (!app::runGit(directory, {"init", "--bare", "--quiet"})) throw Failure{"not-available", "", "cannot make the catalog's repository"};
         }
         auto document = opened(directory);

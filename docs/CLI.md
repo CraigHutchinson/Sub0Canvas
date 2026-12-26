@@ -63,7 +63,7 @@ unavailable revisions, bytes.
 | `--worktree` | Add the uncommitted state as a turn. `--rev` may only be `HEAD` with it. |
 | `--max-files N` | Files held at once. Default 150; no floor (0 omits everything). |
 | `--max-file-bytes N` | Largest blob or worktree file read, in bytes. Default 200000; no floor. |
-| `PATHSPEC...` | **Required, at least one.** A view is scoped, never the whole repository. |
+| `PATHSPEC...` | **Required, at least one.** A file or folder by its path, never a pattern. A view is scoped, never the whole repository. |
 
 Repeated single-use flags: the last wins.
 

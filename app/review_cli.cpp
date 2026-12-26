@@ -16,6 +16,7 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <limits>
 #include <map>
 #include <optional>
 #include <string>
@@ -70,7 +71,7 @@ struct Common
 std::string readAll(const std::string& source)
 {
     if (source == "-") return {std::istreambuf_iterator<char>(std::cin), std::istreambuf_iterator<char>()};
-    std::ifstream in(source, std::ios::binary);
+    std::ifstream in(utf8Path(source), std::ios::binary);
     if (!in) fail("cannot read " + source);
     return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
 }
@@ -100,9 +101,8 @@ std::string requestFrom(const std::string& op, const std::map<std::string, std::
     w.beginObject().kv("op", op);
     for (const auto& [name, value] : flags) {
         if (name == "limit") {
-            std::int64_t n = 0;
-            const auto [end, ec] = std::from_chars(value.data(), value.data() + value.size(), n);
-            if (ec != std::errc{} || end != value.data() + value.size()) fail("--limit is a whole number");
+            const auto n = orFail(parseCount("--limit", value));
+            if (n > static_cast<std::size_t>(std::numeric_limits<std::int64_t>::max())) fail("--limit is out of range");
             w.key("limit").num(n);
         } else if (name == "anchor") {
             w.kvRaw("anchor", anchorFor(common.repo, value));
@@ -192,10 +192,8 @@ int reviewCommand(int argc, char** argv)
         else if (a == "--stdin") common.fromStdin = true;
         else if (a == "--wait") wait = true;
         else if (a == "--timeout") {
-            const std::string value = next();
-            unsigned seconds = 0;
-            const auto [end, ec] = std::from_chars(value.data(), value.data() + value.size(), seconds);
-            if (ec != std::errc{} || end != value.data() + value.size()) fail("--timeout is a whole number of seconds");
+            const auto seconds = orFail(parseCount(a, next()));
+            if (seconds > static_cast<std::size_t>(std::numeric_limits<unsigned>::max())) fail("--timeout is out of range");
             timeout = std::chrono::seconds(seconds);
         }
         else if (a == "--brief") flags["detail"] = "false";
@@ -212,8 +210,7 @@ int reviewCommand(int argc, char** argv)
         std::fwrite(kHelp.data(), 1, kHelp.size(), stderr);
         return kUsageError;
     }
-    const bool person = common.actor.starts_with("person/") && common.actor.size() > 7, agent = common.actor.starts_with("agent/") && common.actor.size() > 6;
-    if (!person && !agent) fail("--as is required: your own name, as person/<name> or agent/<name>");
+    if (!validActorName(common.actor)) fail("--as is required: your own name, as person/<name> or agent/<name>");
     orFail(requireValue("--repo", common.repo));
     if (timeout && !wait) fail("--timeout goes with --wait");
     if (wait && (common.fromStdin || op != "inbox" || flags.contains("cursor"))) fail("--wait is only for inbox, without --cursor or --stdin");

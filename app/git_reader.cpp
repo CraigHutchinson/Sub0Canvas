@@ -1,6 +1,7 @@
 // The long-running reader (git_reader.hpp).
 #include "git_reader.hpp"
 #include "git_source.hpp"   // runGit
+#include "scan.hpp"
 
 #include <sub0canvas/git_plumbing.hpp>
 
@@ -132,7 +133,7 @@ bool GitReader::start()
     // renamed or removed.
     auto directory = runGit(repo_, {"rev-parse", "--absolute-git-dir"});
     if (!directory) return false;
-    while (!directory->empty() && (directory->back() == '\n' || directory->back() == '\r')) directory->pop_back();
+    directory->resize(scan::trimRight(*directory, "\r\n").size());
     auto spec = gitProcess({"--git-dir=" + *directory, "cat-file", "--batch"});
     std::error_code failed;
     spec.cwd = std::filesystem::temp_directory_path(failed);

@@ -13,8 +13,6 @@
 #include <algorithm>
 #include <cstdio>
 #include <filesystem>
-#include <fstream>
-#include <iterator>
 #include <string>
 #include <vector>
 
@@ -117,7 +115,7 @@ int scopeCommand(int argc, char** argv)
         if (const auto arg = args.next()) fail(std::format("unexpected argument to scope {}: {}", command, arg->text));
     };
     if (command == "verify" || command == "events" || command == "replay") {
-        const std::filesystem::path archive{operand("ARCHIVE")};
+        const std::filesystem::path archive = utf8Path(operand("ARCHIVE"));
         finishArgs();
         if (command == "replay") {
             auto verified = readScopeArchive(archive);
@@ -136,11 +134,11 @@ int scopeCommand(int argc, char** argv)
         return 0;
     }
 
-    const std::filesystem::path root{operand("ROOT")};
+    const std::filesystem::path root = utf8Path(operand("ROOT"));
     const std::string scope = operand("SCOPE");
     if (!validScopeName(scope)) fail(std::format("'{}' is not a scope name", scope));
     if (command == "publish-source") {
-        const std::filesystem::path snapshot{operand("SNAPSHOT")};
+        const std::filesystem::path snapshot = utf8Path(operand("SNAPSHOT"));
         finishArgs();
         const auto sequence = publishSourceSnapshot(root, scope, snapshot);
         if (!sequence) fail(sequence.error(), kOperationalError);
@@ -155,16 +153,16 @@ int scopeCommand(int argc, char** argv)
         return 0;
     }
 
-    const std::filesystem::path destination{operand("DESTINATION")};
+    const std::filesystem::path destination = utf8Path(operand("DESTINATION"));
     std::vector<std::string> bodies;
     std::string snapshot;
     while (const auto arg = args.next()) {
         if (!arg->operand && arg->text == "--body") bodies.push_back(orFail(args.value(arg->text)));
         else if (!arg->operand && arg->text == "--snapshot" && snapshot.empty()) {
             const auto file = orFail(args.value(arg->text));
-            std::ifstream input(file, std::ios::binary);
-            if (!input) fail("cannot open the source snapshot", kOperationalError);
-            snapshot.assign(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
+            auto read = readSourceSnapshotBundle(utf8Path(file));
+            if (!read) fail(read.error(), kOperationalError);
+            snapshot = std::move(*read);
             if (snapshot.empty()) fail("the source snapshot is empty", kOperationalError);
         } else fail(std::format("unexpected argument to scope archive: {}", arg->text));
     }

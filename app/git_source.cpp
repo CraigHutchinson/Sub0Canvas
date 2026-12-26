@@ -1,6 +1,7 @@
 // The git DocumentSource (git_source.hpp): process runner, one git command per question, output parsed by the library.
 #include "git_source.hpp"
 #include "cli_util.hpp"
+#include "scan.hpp"
 #include "git_reader.hpp"
 #include <sub0canvas/content_id.hpp>
 
@@ -310,7 +311,7 @@ FileText GitSource::blob(const std::string& oid) const { return blobWithin(oid, 
 
 BoundedText GitSource::blobWithin(const std::string& oid, std::size_t maxBytes) const
 {
-    if ((oid.size() != 40 && oid.size() != 64) || oid.find_first_not_of("0123456789abcdef") != std::string::npos)
+    if (!isGitOid(oid))
         return {};
 #ifdef SUB0CANVAS_HAS_LIBGIT2
     if (native_) {
@@ -378,10 +379,8 @@ bool GitSource::shallow() const
     shallow_ = answer && answer->starts_with("true");
     if (*shallow_) {
         if (const auto where = run({"rev-parse", "--git-path", "shallow"})) {
-            std::string path = *where;
-            while (!path.empty() && (path.back() == '\n' || path.back() == '\r')) path.pop_back();
-            std::filesystem::path file(path);
-            if (file.is_relative()) file = std::filesystem::path(repo_) / file;
+            std::filesystem::path file = utf8Path(scan::trimRight(*where, "\r\n"));
+            if (file.is_relative()) file = utf8Path(repo_) / file;
             std::ifstream in(file);
             for (std::string line; std::getline(in, line);) if (!line.empty()) boundary_.insert(line);
         }
@@ -491,8 +490,7 @@ std::optional<std::string> GitSource::subject(const std::string& revision) const
     if (!revisionName(revision)) return std::nullopt;
     auto raw = run({"show", "-s", "--format=%s", revision, "--"});
     if (!raw) return std::nullopt;
-    while (!raw->empty() && (raw->back() == '\n' || raw->back() == '\r')) raw->pop_back();
-    return raw;
+    return std::string(scan::trimRight(*raw, "\r\n"));
 }
 
 std::optional<std::string> GitSource::resolve(const std::string& name) const

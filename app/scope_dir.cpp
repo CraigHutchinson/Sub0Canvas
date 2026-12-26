@@ -1,10 +1,14 @@
 #include "scope_dir.hpp"
+
+#include "cli_util.hpp"
 #include "filesystem_source.hpp"
 #include "source_publication.hpp"
 
 #include "file_log.hpp"
+#include "scan.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <format>
 #include <fstream>
@@ -18,11 +22,16 @@ namespace {
 
 namespace fs = std::filesystem;
 
-/// A part of a scope name, or a writer id used as a file name: letters, digits, `-`, `_`, `.`, and not starting with a dot.
+/// A part of a scope name, or a writer id used as a file name: letters, digits, `-`, `_`, `.`, not starting or ending with a dot, and not a Windows device name.
 bool safePart(std::string_view part)
 {
-    return !part.empty() && part.front() != '.' &&
-           part.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.") == std::string_view::npos;
+    if (part.empty() || part.front() == '.' || part.back() == '.' ||
+        part.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.") != std::string_view::npos)
+        return false;
+    const std::string stem = scan::asciiLower(part.substr(0, part.find('.')));
+    static constexpr std::array<std::string_view, 4> kDevices{"con", "prn", "aux", "nul"};
+    const bool numbered = stem.size() == 4 && (stem.starts_with("com") || stem.starts_with("lpt")) && stem[3] >= '0' && stem[3] <= '9';
+    return !numbered && std::ranges::find(kDevices, stem) == kDevices.end();
 }
 
 std::expected<std::vector<fs::path>, std::string> listFiles(const fs::path& root)
@@ -99,7 +108,7 @@ std::expected<ScopeContents, std::string> readRoot(const fs::path& root, std::st
     auto files = listFiles(root);
     if (!files) return std::unexpected(files.error());
     for (const fs::path& file : *files) {
-        const std::string name = file.lexically_relative(root).generic_string();
+        const std::string name = portablePath(file.lexically_relative(root));
         const bool goes = within(name, scope);
         if (file.extension() != ".ndjson") {
             if (goes) return std::unexpected(std::format("{} is not a segment: the scope is not removed", name));
@@ -117,7 +126,7 @@ std::expected<ScopeContents, std::string> readRoot(const fs::path& root, std::st
             out.others.insert(out.others.end(), std::make_move_iterator(events.begin()), std::make_move_iterator(events.end()));
             continue;
         }
-        const std::string at = file.parent_path().lexically_relative(root).generic_string();
+        const std::string at = portablePath(file.parent_path().lexically_relative(root));
         if (log->header().scope != at) return std::unexpected(std::format("{} states scope '{}', not '{}'", name, log->header().scope, at));
         std::error_code sizeError;
         const std::uintmax_t bytes = fs::file_size(file, sizeError);
@@ -187,7 +196,7 @@ std::expected<FileLog, std::string> ScopeAccess::openWriter(std::string_view sco
     std::error_code ec;
     const auto status = fs::symlink_status(root_ / relative, ec);
     if ((ec && ec != std::errc::no_such_file_or_directory) || (fs::exists(status) && !fs::is_regular_file(status)))
-        return std::unexpected(std::format("{} is not a regular segment", relative.generic_string()));
+        return std::unexpected(std::format("{} is not a regular segment", portablePath(relative)));
     auto held = lease(writerLock(root_, relative));
     if (!held) return std::unexpected(held.error());
     header.scope = scope;
@@ -203,7 +212,7 @@ std::expected<std::vector<sub0platform::FileLock>, std::string> ScopeAccess::hol
     std::vector<sub0platform::FileLock> locks;
     for (const auto& file : *files) {
         const auto path = file.lexically_relative(root_);
-        if (file.extension() != ".ndjson" || !within(path.generic_string(), scope)) continue;
+        if (file.extension() != ".ndjson" || !within(portablePath(path), scope)) continue;
         auto held = lease(writerLock(root_, path));
         if (!held) return std::unexpected(held.error());
         locks.push_back(std::move(*held));
@@ -300,7 +309,7 @@ std::expected<std::optional<std::vector<Event>>, std::string> LiveScopeEvents::r
     auto nextSegments = segments_;
     std::erase_if(nextSegments, [&](const auto& segment) { return !current.contains(segment.first); });
     for (const auto& [name, prefix] : prefixes) {
-        const std::string scope = name.parent_path().generic_string();
+        const std::string scope = portablePath(name.parent_path());
         if (!validScopeName(scope)) return std::unexpected("a segment is outside the managed scope layout");
         auto events = scopedFileLogEvents(prefix, scope, false);
         if (!events) return std::unexpected(events.error());
@@ -324,7 +333,7 @@ std::vector<Event> LiveScopeEvents::scopedEvents(std::string_view scope) const
 {
     std::vector<Event> result;
     for (const auto& [path, records] : segments_)
-        if (within(path.generic_string(), scope)) result.insert(result.end(), records->begin(), records->end());
+        if (within(portablePath(path), scope)) result.insert(result.end(), records->begin(), records->end());
     return result;
 }
 

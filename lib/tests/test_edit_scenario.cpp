@@ -361,6 +361,15 @@ int main(int argc, char** argv)
         CHECK(ended);
         CHECK_EQ(read(file), kept);   // recorded, not written
         editor.beforeWrite({});
+        // a journal that names a path outside the working tree is not acted on: nothing there is written or removed
+        const fs::path journals = root / ".git" / "sub0canvas" / "pending", forged = journals / "forged.json";
+        const fs::path beyond = root.parent_path() / "beyond.md.sub0canvas-0.tmp";
+        std::ofstream(beyond, std::ios::binary) << "";
+        std::string journal = read(fs::directory_iterator(journals)->path());
+        const auto named = journal.find("docs/X.md");
+        CHECK(named != std::string::npos);
+        if (named != std::string::npos) journal.replace(named, 9, "../beyond.md");
+        std::ofstream(forged, std::ios::binary) << journal;
         // another log's call leaves that journal to the log that recorded it
         app::DocumentEditor other({repo.path(), "agent/a", "other", [&] { return clock; }});
         const CommandAsked elsewhere = other.bound("s", "other-edit-00000001", "digest-other");
@@ -380,7 +389,10 @@ int main(int argc, char** argv)
         CHECK(next.has_value() && next->recovered == std::vector<std::string>{"docs/X.md"});
         CHECK(!fs::exists(root / "docs" / "X.md.sub0canvas-0.tmp"));
         CHECK_EQ(read(root / "docs" / "X.md.sub0canvas-1.tmp"), std::string("mine\n"));
-        CHECK(fs::is_empty(root / ".git" / "sub0canvas" / "pending"));
+        CHECK(fs::exists(beyond) && fs::exists(forged));
+        fs::remove(beyond);
+        fs::remove(forged);
+        CHECK(fs::is_empty(journals));
 
         // a file written since, even back to the old text, is not written over by a recorded edit
         const std::string before = read(file);

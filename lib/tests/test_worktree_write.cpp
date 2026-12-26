@@ -1,5 +1,7 @@
 // The directory writer (app/worktree_write.hpp): what a publication may not reach, what a failure leaves, and when another actor's claim holds.
 #include "filesystem_source.hpp"
+#include "fold_tool.hpp"
+#include "worktree_tip.hpp"
 #include "worktree_write.hpp"
 #include "temp_repo.hpp"
 #include "sub0canvas/content_id.hpp"
@@ -125,6 +127,55 @@ int main(int argc, char** argv)
         CHECK(!app::writableUnder(root, root / other));
     CHECK(app::writableUnder(root, root / "git~notes" / "a.txt"));
     CHECK(app::writableUnder(root, root / ".github" / "ci.yml"));
+    {   // removeLeftovers removes a partial/empty temp file created by a crashed write, leaving unrelated files intact
+        const fs::path target = root / "target.txt";
+        put(target, "hello\n");
+        const fs::path partialTmp = root / "target.txt.sub0canvas-1.tmp";
+        const fs::path otherTmp = root / "target.txt.sub0canvas-2.tmp";
+        put(partialTmp, "hel");
+        put(otherTmp, "other");
+        app::removeLeftovers(target, "hello\n");
+        CHECK(!fs::exists(partialTmp));
+        CHECK(fs::exists(otherTmp));
+    }
+#ifndef _WIN32
+    {   // a symbolic link is no document (docs/GIT_SOURCE.md): one added is no change, one in a document's place is its deletion, and a committed one was never there
+        const fs::path linkRepo = base / "symlink_repo";
+        fs::remove_all(linkRepo);
+        fs::create_directories(linkRepo);
+        const testsupport::TempRepo repo(linkRepo);
+        put(linkRepo / "a.txt", "a\n");
+        put(linkRepo / "b.txt", "b\n");
+        fs::create_symlink("a.txt", linkRepo / "committed.txt");
+        CHECK(repo.git("add ."));
+        CHECK(repo.git("-c user.name=Test -c user.email=test@example.test commit --quiet -m init"));
+        fs::create_symlink(outside / "held.txt", linkRepo / "link.txt");
+        for (const char* name : {"b.txt", "committed.txt"}) {
+            fs::remove(linkRepo / name);
+            fs::create_symlink(outside / "held.txt", linkRepo / name);
+        }
+        const auto changes = app::worktreeChanges(repo.path(), repo.path());
+        CHECK(changes.has_value() && *changes == (app::WorktreeChanges{{"b.txt", ChangeKind::deleted}}));
+    }
+#endif
+    {   // a scope names paths, never patterns; and a bounded read holds for the committed text too, whatever the working file's size is
+        const testsupport::TempRepo repo(base / "scoped");
+        const fs::path top = repo.path();
+        put(top / "long.txt", "a text past the bound\n");
+        CHECK(repo.git("add ."));
+        CHECK(repo.git("-c user.name=Test -c user.email=test@example.test commit --quiet -m init"));
+        put(top / "long.txt", "short\n");
+        put(top / "a[1].txt", "x\n");
+        put(top / "a1.txt", "x\n");
+        const auto changes = app::worktreeChanges(repo.path(), repo.path(), app::pathspecArgs({"a[1].txt"}));
+        CHECK(changes.has_value() && *changes == (app::WorktreeChanges{{"a[1].txt", ChangeKind::added}}));
+        const auto tip = app::WorktreeTip::open(repo.path());
+        CHECK(tip != nullptr);
+        const io::ShownSource shown(*tip, 10);
+        const auto texts = shown.read({{tip->head(), "long.txt"}, {std::string(kWorktreeRevision), "long.txt"}});
+        CHECK(texts[0].presence == Presence::unknown);
+        CHECK(texts[1].presence == Presence::present && texts[1].text == "short\n");
+    }
     fs::remove_all(base);
     return finish();
 }

@@ -187,6 +187,12 @@ int main()
             CHECK(advanced && *advanced && std::ranges::find(**advanced, late) != (**advanced).end());
         }
     }
+    {   // scope segments reject trailing dots and Windows reserved device names
+        for (const char* bad : {"p/a.", "p/con", "p/PRN", "p/aux.txt", "p/nul", "p/COM1", "p/lpt9.x", "p/com0"})
+            CHECK(!app::validScopeName(bad));
+        for (const char* ok : {"p/console", "p/com10", "p/a.b", "p/r1_2-3"})
+            CHECK(app::validScopeName(ok));
+    }
     fs::remove_all(root, ec);
     return finish();
 }

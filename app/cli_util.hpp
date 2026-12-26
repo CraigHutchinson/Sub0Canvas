@@ -2,6 +2,7 @@
 // What the commands of `sub0canvas` share: one error channel, one walk over the arguments and one way to write bytes. Nothing here ends the process: a failure
 // travels to `main`, which prints it and returns its code, so a test can run a command's parsing in process.
 #include <cstddef>
+#include <cstdint>
 #include <cstdio>
 #include <expected>
 #include <filesystem>
@@ -88,5 +89,32 @@ private:
     const auto text = path.generic_u8string();
     return std::string(text.begin(), text.end());
 }
+
+/// True when `text` is a content id: 40 lowercase hex digits. Only one of these may become a body's file name.
+[[nodiscard]] constexpr bool isContentId(std::string_view text)
+{
+    return text.size() == 40 && text.find_first_not_of("0123456789abcdef") == std::string_view::npos;
+}
+
+/// True when `text` is a 40- or 64-character lowercase hex git object id.
+[[nodiscard]] constexpr bool isGitOid(std::string_view text)
+{
+    return (text.size() == 40 || text.size() == 64) && text.find_first_not_of("0123456789abcdef") == std::string_view::npos;
+}
+
+/// True when `actor` has the form `person/<name>` or `agent/<name>` with a non-empty name.
+[[nodiscard]] inline bool validActorName(std::string_view actor)
+{
+    return (actor.starts_with("person/") && actor.size() > 7) || (actor.starts_with("agent/") && actor.size() > 6);
+}
+
+/// Current wall-clock time as seconds since the Unix epoch.
+[[nodiscard]] std::int64_t nowEpochSeconds();
+
+/// `bytes` of random data encoded as lowercase hexadecimal (`2 * bytes` chars).
+[[nodiscard]] std::string randomHex(std::size_t bytes);
+
+/// Reads up to `maxBytes` from `std::cin`; returns nullopt when input exceeds `maxBytes`.
+[[nodiscard]] std::optional<std::string> readBoundedStdin(std::size_t maxBytes);
 
 }  // namespace sub0canvas::app
