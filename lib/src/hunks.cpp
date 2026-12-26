@@ -14,7 +14,7 @@ bool readRange(std::string_view& s, int& start, int& len)
 {
     auto number = [&](int& out) {
         const auto r = std::from_chars(s.data(), s.data() + s.size(), out);
-        if (r.ec != std::errc{}) return false;
+        if (r.ec != std::errc{} || out < 0) return false;
         s.remove_prefix(static_cast<std::size_t>(r.ptr - s.data()));
         return true;
     };
@@ -91,7 +91,9 @@ struct Side { int start = 0, len = 0; };
 std::optional<Side> clip(int start, int len, const BlockSpan& b)
 {
     if (len > 0) {
-        const int from = std::max(start, b.first), to = std::min(start + len - 1, b.last);
+        const int from = std::max(start, b.first);
+        if (from > b.last) return std::nullopt;
+        const int to = len - 1 > b.last - start ? b.last : start + len - 1;
         if (from > to) return std::nullopt;
         return Side{from - b.first + 1, to - from + 1};
     }

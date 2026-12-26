@@ -6,6 +6,7 @@
 
 #include <simdjson.h>
 
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -100,6 +101,12 @@ int main()
         CHECK_EQ(withHunks, std::size_t{1});
         CHECK(doc["diffHunks"]["total"].get_int64().value() == int64_t{2});
         CHECK(doc["diffHunks"]["outside"].get_int64().value() == int64_t{1});
+    }
+    {   // Negative ranges are rejected and huge lengths do not overflow signed int math.
+        CHECK(parseHunks("diff --git a/x.cpp b/x.cpp\n@@ -1,-2 +1,1 @@\n").at("x.cpp").empty());
+        CHECK(parseHunks("diff --git a/x.cpp b/x.cpp\n@@ --1,1 +1,1 @@\n").at("x.cpp").empty());
+        const auto huge = mapHunks({{5, std::numeric_limits<int>::max(), 5, std::numeric_limits<int>::max()}}, kBefore, kAfter);
+        CHECK(huge.byBlock.at("a") == (std::vector<HunkSpan>{{3, 8, 3, 8}}));
     }
     return finish();
 }

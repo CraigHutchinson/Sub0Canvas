@@ -1160,17 +1160,26 @@ void BlockIndex::update(const std::string& path, const std::string& text)
     S.files[f].textSize = text.size();
     S.files[f].indexed = true;
 
-    // The lines of the new text that no block of it declares.
-    const auto unclaimedLines = [&] {
-        std::set<std::string, std::less<>> unclaimed;
+    // The lines of the new text that no block of it declares, counted so two identical declarations are tracked independently.
+    const auto unclaimedCounts = [&] {
+        std::map<std::string, std::size_t, std::less<>> written;
         for (int k = 1; k <= static_cast<int>(lines.size()); ++k) {
             collapseLines(lines, k, k, scratch);
-            unclaimed.insert(scratch);
+            ++written[scratch];
         }
         for (const auto& b : blocks)
-            if (const auto seen = unclaimed.find(b.signature); seen != unclaimed.end()) unclaimed.erase(seen);
-        return unclaimed;
+            if (const auto seen = written.find(b.signature); seen != written.end() && seen->second != 0) --seen->second;
+        return written;
     };
+    const auto claimCount = [](std::map<std::string, std::size_t, std::less<>>& counts, std::string_view signature) {
+        if (const auto seen = counts.find(signature); seen != counts.end() && seen->second != 0) {
+            --seen->second;
+            return true;
+        }
+        return false;
+    };
+    std::map<std::string, std::size_t, std::less<>> written;
+    bool haveWritten = false;
     // A block held without a place (by an identity policy or a change of reader) is retired once its declaration is no longer written: removed, renamed or
     // moved, as a carried block would be.
     if (!sameText && S.unplacedCount != 0) {
@@ -1179,20 +1188,11 @@ void BlockIndex::update(const std::string& path, const std::string& text)
             if (r.unplaced && r.path == pathView) held.emplace_back(r.line, key);
         if (!held.empty()) {
             std::ranges::sort(held);
-            // Counted, not only found: of two identical declarations one may be gone.
-            std::map<std::string, std::size_t, std::less<>> written;
-            for (int k = 1; k <= static_cast<int>(lines.size()); ++k) {
-                collapseLines(lines, k, k, scratch);
-                ++written[scratch];
-            }
-            for (const auto& b : blocks)
-                if (const auto seen = written.find(b.signature); seen != written.end() && seen->second != 0) --seen->second;
+            written = unclaimedCounts();
+            haveWritten = true;
             for (const auto& [line, key] : held) {
                 Retired& r = S.retired.at(key);
-                if (const auto seen = written.find(r.signature); seen != written.end() && seen->second != 0) {
-                    --seen->second;
-                    continue;
-                }
+                if (claimCount(written, r.signature)) continue;
                 r.unplaced = false;
                 --S.unplacedCount;
                 event(Carry::retired, key, pool.intern(r.name), 0, 0);
@@ -1205,11 +1205,10 @@ void BlockIndex::update(const std::string& path, const std::string& text)
         ensureOldTokens();
         // Across a change of reader, a block whose declaration is still written and that no new block has was lost by the reader, not removed by the
         // edit: held, not retired.
-        std::set<std::string, std::less<>> written;
-        if (migration && !sameText) written = unclaimedLines();
+        if (migration && !sameText && !haveWritten) written = unclaimedCounts();
         for (std::size_t o = 0; o < old.size(); ++o) {
             if (used[o]) continue;
-            if (migration && (sameText || written.contains(old[o].signature))) {
+            if (migration && (sameText || claimCount(written, old[o].signature))) {
                 migration->unplaced.push_back(old[o].id);
                 S.addRetired(idKey(old[o].id), Retired{old[o].path, old[o].name, old[o].signature, 0, true, regrain && !changedProvider,
                                                        static_cast<std::uint32_t>(old[o].sigLine), std::move(oldTokens[o])});

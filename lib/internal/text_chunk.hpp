@@ -15,7 +15,8 @@ namespace sub0canvas::chunk {
 /// Where the piece from `offset` of at most `most` bytes ends: never inside a character, and past `offset` while text is left, so a reader always advances.
 [[nodiscard]] inline std::size_t end(std::string_view text, std::size_t offset, std::size_t most)
 {
-    std::size_t at = std::min(text.size(), offset + most);
+    if (offset >= text.size()) return text.size();
+    std::size_t at = offset + std::min(text.size() - offset, most);
     while (at > offset && splitsCharacter(text, at)) --at;
     if (at == offset) {   // one character longer than the bound: send it whole
         at = std::min(text.size(), offset + 1);

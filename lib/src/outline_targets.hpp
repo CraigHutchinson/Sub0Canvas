@@ -39,8 +39,7 @@ inline void leadingTargets(std::vector<OutlineNode>& targets, const std::vector<
     bool adjoinsCode = false;
     for (std::size_t i = start; i < lines.size(); ++i) {
         const auto raw = lines[i];
-        const auto first = raw.find_first_not_of(" \t\r");
-        const auto line = first == raw.npos ? std::string_view{} : raw.substr(first, raw.find_last_not_of(" \t\r") - first + 1);
+        const auto line = scan::trim(raw, " \t\r");
         if (line.empty() && !inGroup) { adjoinsCode = false; continue; }
         if (i == 0 && line.starts_with("#!")) continue;
         if (line.contains("#region") || line.contains("#endregion") || (!syntax.regionMarker.empty() && line.starts_with(syntax.regionMarker))) break;
@@ -167,6 +166,67 @@ inline bool mergeOutlineTargets(Outline& outline, std::vector<OutlineNode> targe
         ancestors.push_back(&siblings.back());
     }
     return crossing;
+}
+
+/// Standard outline ordering: ascending `first`, descending `last` (enclosing spans before inner ones).
+inline bool outlineNodeOrder(const OutlineNode& a, const OutlineNode& b)
+{
+    return a.first != b.first ? a.first < b.first : a.last > b.last;
+}
+
+/// Deduplicates shared lines, sorts blocks and targets, keeps blocks whole, and merges targets into `out`.
+inline void finalizeOutline(Outline& out, std::vector<OutlineNode> extras)
+{
+    keepFirstOfSharedLines(out.nodes);
+    std::ranges::stable_sort(out.nodes, outlineNodeOrder);
+    std::ranges::stable_sort(extras, outlineNodeOrder);
+    keepBlocksWhole(extras, out.nodes);
+    if (mergeOutlineTargets(out, std::move(extras))) out.partial = true;
+}
+
+/// Extracts `region`'s bytes and source-line (and optional column) mapping in a single forward pass.
+/// Returns false and leaves cursor state untouched when any range is out of order, empty-invalid, or out of bounds.
+inline bool extractEmbeddedRegion(const EmbeddedRegion& region, std::string_view text, std::size_t& counted, int& line, std::size_t& lineStart,
+                                  std::string& body, std::vector<int>& lineOf, std::vector<int>* columnOf = nullptr)
+{
+    body.clear();
+    lineOf.clear();
+    if (columnOf) columnOf->clear();
+    if (region.ranges.empty()) return false;
+    std::size_t at = counted;
+    int atLine = line;
+    std::size_t atLineStart = lineStart;
+    bool opensLine = true;
+    for (const auto& range : region.ranges) {
+        if (range.from < at || range.to < range.from || range.to > text.size()) return false;
+        const std::string_view gap = text.substr(at, range.from - at);
+        atLine += static_cast<int>(scan::countNewlines(gap));
+        if (const auto nl = gap.rfind('\n'); nl != std::string_view::npos) atLineStart = at + nl + 1;
+        std::size_t column = range.from - atLineStart;
+        for (const char c : text.substr(range.from, range.to - range.from)) {
+            if (opensLine) {
+                lineOf.push_back(atLine);
+                if (columnOf) columnOf->push_back(static_cast<int>(column));
+            }
+            if (c == '\n') {
+                ++atLine;
+                column = 0;
+                opensLine = true;
+            } else {
+                ++column;
+                opensLine = false;
+            }
+            body += c;
+        }
+        if (const auto nl = text.substr(range.from, range.to - range.from).rfind('\n'); nl != std::string_view::npos)
+            atLineStart = range.from + nl + 1;
+        at = range.to;
+    }
+    if (body.empty()) return false;
+    counted = at;
+    line = atLine;
+    lineStart = atLineStart;
+    return true;
 }
 
 }  // namespace sub0canvas::detail

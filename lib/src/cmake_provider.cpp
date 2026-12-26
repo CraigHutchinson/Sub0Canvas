@@ -37,7 +37,7 @@ constexpr std::string_view kNamedByFirstArgument[] = {"add_library", "add_execut
 /// CMake commands are spelled in any case.
 bool sameCommand(std::string_view name, std::string_view lower)
 {
-    return std::ranges::equal(name, lower, [](unsigned char value, char want) { return std::tolower(value) == want; });
+    return std::ranges::equal(name, lower, [](char value, char want) { return scan::asciiLowerChar(value) == want; });
 }
 
 /// The blocks CMake's own control flow makes, and the command that opens each (the nodes of the grammar's `queries/folds.scm` beside definitions).
@@ -140,7 +140,7 @@ void projectCMake(TSParser*, const Tree& tree, std::string_view text, OutlineDet
         nodes.push_back(std::move(target));
     });
     commands.insert(commands.end(), std::make_move_iterator(controls.begin()), std::make_move_iterator(controls.end()));
-    std::ranges::stable_sort(commands, [](const OutlineNode& a, const OutlineNode& b) { return a.first != b.first ? a.first < b.first : a.last > b.last; });
+    std::ranges::stable_sort(commands, detail::outlineNodeOrder);
     if (!commands.empty() && sub0canvas::detail::mergeOutlineTargets(out, std::move(commands))) out.partial = true;
 }
 
@@ -148,7 +148,7 @@ void projectCMake(TSParser*, const Tree& tree, std::string_view text, OutlineDet
 
 std::vector<CpmDeclaration> cmakeCpmDeclarations(std::string_view text)
 {
-    if (text.starts_with("\xef\xbb\xbf")) text.remove_prefix(3);
+    text = scan::stripBom(text);
     const auto lease = detail::syntax::parserFor(tree_sitter_cmake());
     TSParser* parser = lease.get();
     if (!parser || !detail::syntax::fitsOffsets(text)) return {};

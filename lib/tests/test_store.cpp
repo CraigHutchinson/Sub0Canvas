@@ -908,5 +908,19 @@ int main()
         CHECK(!refused.has_value());
         CHECK(refused.error().contains("replay the log"));
     }
+    {   // High-bit uint64 lamport values round-trip through Event and Frontier JSON.
+        constexpr std::uint64_t kHigh = (std::uint64_t{1} << 63) + 7;
+        Event e;
+        e.kind = "item.note@1";
+        e.writer = {"ns", "w"};
+        e.lamport = kHigh;
+        e.subject = "s";
+        const auto parsed = parseEvent(eventJson(e));
+        CHECK(parsed.has_value() && parsed->lamport == kHigh);
+        Frontier f;
+        f.raise({"ns", "w"}, kHigh);
+        const auto pf = Frontier::fromJson(f.toJson());
+        CHECK(pf.has_value() && pf->seen({"ns", "w"}) == kHigh);
+    }
     return finish();
 }

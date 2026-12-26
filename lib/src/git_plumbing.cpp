@@ -31,20 +31,26 @@ std::optional<std::string_view> takeUntil(std::string_view raw, std::size_t& at,
 std::optional<std::pair<ChangeKind, int>> statusOf(std::string_view token)
 {
     if (token.empty()) return std::nullopt;
-    int score = 0;
-    if (token.size() > 1) {
-        const auto [end, ec] = std::from_chars(token.data() + 1, token.data() + token.size(), score);
-        if (ec != std::errc{} || end != token.data() + token.size()) return std::nullopt;
+    const char kind = token[0];
+    if (kind == 'A' || kind == 'M' || kind == 'D' || kind == 'T') {
+        if (token.size() != 1) return std::nullopt;
+        switch (kind) {
+            case 'A': return std::pair{ChangeKind::added, 0};
+            case 'M': return std::pair{ChangeKind::modified, 0};
+            case 'D': return std::pair{ChangeKind::deleted, 0};
+            case 'T': return std::pair{ChangeKind::typeChanged, 0};
+            default: return std::nullopt;
+        }
     }
-    switch (token[0]) {
-        case 'A': return std::pair{ChangeKind::added, 0};
-        case 'M': return std::pair{ChangeKind::modified, 0};
-        case 'D': return std::pair{ChangeKind::deleted, 0};
-        case 'T': return std::pair{ChangeKind::typeChanged, 0};
-        case 'R': return std::pair{ChangeKind::renamed, score};
-        case 'C': return std::pair{ChangeKind::copied, score};
-        default: return std::nullopt;
+    if (kind == 'R' || kind == 'C') {
+        int score = 0;
+        if (token.size() > 1) {
+            const auto [end, ec] = std::from_chars(token.data() + 1, token.data() + token.size(), score);
+            if (ec != std::errc{} || end != token.data() + token.size() || score < 0 || score > 100) return std::nullopt;
+        }
+        return std::pair{kind == 'R' ? ChangeKind::renamed : ChangeKind::copied, score};
     }
+    return std::nullopt;
 }
 
 /// Entries `status NUL path NUL [path NUL]` from `at` until `stop` (a record separator) or the end.
@@ -155,7 +161,10 @@ std::expected<std::vector<TreeEntry>, std::string> parseTreeObject(std::string_v
         if (!record) return failAt("a tree entry without its NUL", start);
         const auto space = record->find(' ');
         unsigned mode = 0;
-        if (space == std::string_view::npos || std::from_chars(record->data(), record->data() + space, mode, 8).ptr != record->data() + space || space == 0)
+        if (space == std::string_view::npos || space == 0)
+            return failAt("a tree entry that is not `mode name`", start);
+        const auto [end, ec] = std::from_chars(record->data(), record->data() + space, mode, 8);
+        if (ec != std::errc{} || end != record->data() + space)
             return failAt("a tree entry that is not `mode name`", start);
         if (idBytes == 0 || raw.size() - at < idBytes) return failAt("a tree entry without its id", at);
         TreeEntry entry;

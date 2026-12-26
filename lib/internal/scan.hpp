@@ -116,12 +116,68 @@ inline std::string joinLines(const std::vector<std::string>& lines)
     return text;
 }
 
-/// `text` with ASCII uppercase letters lowered.
+/// `c` with ASCII uppercase letters lowered (locale-independent).
+constexpr char asciiLowerChar(char c)
+{
+    return (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
+}
+
+/// `text` with ASCII uppercase letters lowered (locale-independent).
 inline std::string asciiLower(std::string_view text)
 {
     std::string out(text);
-    for (char& c : out) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    for (char& c : out) c = asciiLowerChar(c);
     return out;
+}
+
+/// `text` without a leading UTF-8 byte order mark.
+constexpr std::string_view stripBom(std::string_view text)
+{
+    return text.starts_with(kByteOrderMark) ? text.substr(kByteOrderMark.size()) : text;
+}
+
+/// True when `text` is non-empty and consists solely of lowercase hexadecimal digits.
+constexpr bool isLowerHex(std::string_view text)
+{
+    if (text.empty()) return false;
+    for (const char c : text)
+        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return false;
+    return true;
+}
+
+/// Number of lines in `text` (0 for empty text; a trailing '\n' does not add an extra line).
+inline std::size_t lineCount(std::string_view text)
+{
+    if (text.empty()) return 0;
+    return countNewlines(text) + (text.back() != '\n' ? 1 : 0);
+}
+
+/// `text` with bare '\n' converted to "\r\n", keeping existing "\r\n".
+inline std::string toCrlf(std::string_view text)
+{
+    std::string out;
+    out.reserve(text.size() + text.size() / 16);
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        if (text[i] == '\n' && (i == 0 || text[i - 1] != '\r')) out += '\r';
+        out += text[i];
+    }
+    return out;
+}
+
+/// Next whitespace-delimited token from `text`, advancing `text` past it (empty when none remain).
+inline std::string_view nextToken(std::string_view& text)
+{
+    constexpr std::string_view kWs = " \t\r\n\f\v";
+    const auto start = text.find_first_not_of(kWs);
+    if (start == std::string_view::npos) {
+        text = {};
+        return {};
+    }
+    text.remove_prefix(start);
+    const auto end = text.find_first_of(kWs);
+    const auto token = text.substr(0, end);
+    text = end == std::string_view::npos ? std::string_view{} : text.substr(end);
+    return token;
 }
 
 /// `text` with CR and LF replaced by spaces.
@@ -189,7 +245,7 @@ inline void trackMultiline(std::string_view line, bool script, bool python, std:
             if (rest.starts_with(inside)) {
                 i += inside.size() - 1;
                 inside.clear();
-            } else if (line[i] == '\\') {
+            } else if (inside != "*/" && line[i] == '\\') {
                 ++i;
             }
         } else if (python) {

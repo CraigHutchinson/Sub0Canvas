@@ -810,5 +810,10 @@ def route(path):
         const auto outline = defaultLanguages().outline("a.swift", openers);
         CHECK(outline.nodes.size() == 1 && outline.nodes.front().name == "f" && outline.nodes.front().last == 1);
     }
+    {   // Rust attribute sharing a line with a preceding item must not report wholeLines=true.
+        const auto outline = defaultLanguages().outline("a.rs", "const X: i32 = 1; #[inline]\nfn foo() {}\n");
+        CHECK_EQ(outline.nodes.size(), std::size_t{1});
+        CHECK(outline.nodes.front().name == "foo" && !outline.nodes.front().wholeLines);
+    }
     return finish();
 }

@@ -14,9 +14,11 @@ void writeAnchor(json::Writer& w, const SourceAnchor& a)
         .endObject();
 }
 
-void readAnchor(simdjson::ondemand::value v, SourceAnchor& a)
+namespace {
+
+void readAnchorObject(simdjson::ondemand::object obj, SourceAnchor& a)
 {
-    for (auto f : v.get_object()) {
+    for (auto f : obj) {
         const std::string_view k = json::keyOf(f);
         auto fv = f.value();
         if (k == "path") a.path = json::toString(fv);
@@ -33,6 +35,13 @@ void readAnchor(simdjson::ondemand::value v, SourceAnchor& a)
     }
 }
 
+}  // namespace
+
+void readAnchor(simdjson::ondemand::value v, SourceAnchor& a)
+{
+    readAnchorObject(v.get_object(), a);
+}
+
 std::string sourceAnchorJson(const SourceAnchor& anchor)
 {
     json::Writer w;
@@ -44,10 +53,7 @@ std::expected<SourceAnchor, std::string> parseSourceAnchor(std::string_view text
 {
     SourceAnchor a;
     try {
-        json::PooledParser parser;
-        simdjson::padded_string padded{text};
-        auto doc = (*parser).iterate(padded);
-        readAnchor(doc.get_value(), a);
+        json::withObject(text, [&](simdjson::ondemand::object& obj) { readAnchorObject(obj, a); });
     } catch (const simdjson::simdjson_error& e) {
         return std::unexpected(std::format("not a source anchor: {}", e.what()));
     }

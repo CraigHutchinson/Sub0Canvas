@@ -14,8 +14,6 @@ namespace {
 
 constexpr std::size_t kMaxUnknownEchoed = 16, kMaxUnknownNameChars = 64;
 
-std::int64_t num(std::size_t v) { return static_cast<std::int64_t>(v); }
-
 constexpr int kMaxDepth = 32;
 
 std::string jsonString(std::string_view text)
@@ -64,8 +62,7 @@ std::string canonical(simdjson::ondemand::value value, int depth)
     }
     case json_type::string: return jsonString(std::string_view(value.get_string()));
     default: {
-        std::string_view token = value.raw_json_token();
-        token = token.substr(0, token.find_last_not_of(" \t\r\n") + 1);
+        std::string_view token = scan::trimRight(value.raw_json_token());
         const bool word = token == "true" || token == "false" || token == "null";
         if (!word && (token.empty() || token.find_first_not_of("+-.0123456789Ee") != token.npos)) throw Failure{"bad-request", "", "not a JSON value"};
         return std::string{token};
@@ -193,7 +190,7 @@ std::size_t pageLimit(json::Writer& w, std::optional<std::int64_t> limit, std::s
         n = static_cast<std::size_t>(*limit);
         if (n > maxItems) { n = maxItems; clamped = true; }
     }
-    w.kv("limit", num(n));
+    w.kv("limit", n);
     if (clamped) w.kvBool("clamped", true);
     return n;
 }

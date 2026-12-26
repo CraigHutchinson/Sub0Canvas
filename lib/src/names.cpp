@@ -1,5 +1,6 @@
 #include "sub0canvas/names.hpp"
 
+#include "outline_targets.hpp"
 #include "scan.hpp"
 
 #include <algorithm>
@@ -55,7 +56,7 @@ bool sameName(std::string_view a, std::string_view b, bool foldCase)
 {
     return a.size() == b.size() && std::ranges::equal(a, b, [foldCase](char x, char y) {
         if (!foldCase) return x == y;
-        return std::tolower(static_cast<unsigned char>(x)) == std::tolower(static_cast<unsigned char>(y));
+        return scan::asciiLowerChar(x) == scan::asciiLowerChar(y);
     });
 }
 
@@ -63,7 +64,7 @@ bool holds(std::string_view text, std::string_view name, bool foldCase)
 {
     if (!foldCase) return text.contains(name);
     return !std::ranges::search(text, name, [](char x, char y) {
-        return std::tolower(static_cast<unsigned char>(x)) == std::tolower(static_cast<unsigned char>(y));
+        return scan::asciiLowerChar(x) == scan::asciiLowerChar(y);
     }).empty();
 }
 
@@ -166,30 +167,18 @@ void read(const Languages& languages, const OutlineProvider& provider, std::stri
         out.uses.push_back(std::move(use));
     }
 
-    if (depth >= kEmbeddingDepth) return;
-    for (const auto& region : outline.embedded) {
-        std::string body;
-        std::vector<int> lineOf, columnOf;   // where in the file each line of the body starts
-        std::size_t counted = 0;
-        int line = 1;
-        bool opensLine = true;
-        for (const auto& range : region.ranges) {
-            if (range.from < counted || range.to < range.from || range.to > text.size()) break;
-            line += static_cast<int>(scan::countNewlines(text.substr(counted, range.from - counted)));
-            auto column = range.from - (range.from == 0 ? 0 : text.rfind('\n', range.from - 1) + 1);
-            for (const char c : text.substr(range.from, range.to - range.from)) {
-                if (opensLine) {
-                    lineOf.push_back(line);
-                    columnOf.push_back(static_cast<int>(column));
-                }
-                column = c == '\n' ? 0 : column + 1;
-                opensLine = c == '\n';
-                if (opensLine) ++line;
-                body += c;
-            }
-            counted = range.to;
-        }
-        if (body.empty()) continue;
+    if (depth >= kEmbeddingDepth || outline.embedded.empty()) return;
+    std::vector<const EmbeddedRegion*> regions;
+    regions.reserve(outline.embedded.size());
+    for (const auto& region : outline.embedded) regions.push_back(&region);
+    std::ranges::sort(regions, {}, [](const EmbeddedRegion* r) { return r->ranges.empty() ? 0 : r->ranges.front().from; });
+    std::size_t counted = 0, lineStart = 0;
+    int line = 1;
+    std::string body;
+    std::vector<int> lineOf, columnOf;   // where in the file each line of the body starts
+    for (const EmbeddedRegion* regionPtr : regions) {
+        const auto& region = *regionPtr;
+        if (!detail::extractEmbeddedRegion(region, text, counted, line, lineStart, body, lineOf, &columnOf)) continue;
         const auto inner = languages.detectRegion(region.hint, body);
         const auto* reader = languages.provider(inner);
         if (!reader) {
@@ -216,7 +205,7 @@ void read(const Languages& languages, const OutlineProvider& provider, std::stri
 
 Reading readFile(std::string_view path, std::string_view text, std::string_view name)
 {
-    if (text.starts_with("\xef\xbb\xbf")) text.remove_prefix(3);
+    text = scan::stripBom(text);
     Reading out;
     const auto& languages = defaultLanguages();
     const auto language = languages.detect(path, text);

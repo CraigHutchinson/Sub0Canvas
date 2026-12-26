@@ -1,8 +1,11 @@
 #pragma once
 // Internal JSON helpers (simdjson stays out of public headers). Writes use simdjson's string_builder with automatic commas;
 // reads use the on-demand forward parser with exceptions contained in the .cpp files that include this.
+#include "scan.hpp"
+
 #include <simdjson.h>
 
+#include <concepts>
 #include <cstdint>
 #include <memory>
 #include <mutex>
@@ -49,6 +52,9 @@ public:
         return *this;
     }
     Writer& num(std::int64_t v) { sep(); buffer_.append(v); return *this; }
+    template <std::unsigned_integral U>
+        requires (!std::same_as<U, bool>)
+    Writer& num(U v) { sep(); buffer_.append(static_cast<std::uint64_t>(v)); return *this; }
     Writer& num(double v) { sep(); buffer_.append(v); return *this; }
     Writer& boolean(bool v) { sep(); buffer_.append(v); return *this; }
     Writer& null() { sep(); buffer_.append_null(); return *this; }
@@ -57,6 +63,9 @@ public:
     Writer& kv(std::string_view k, const std::string& v) { return key(k).str(v); }
     Writer& kv(std::string_view k, const char* v) { return key(k).str(v); }
     Writer& kv(std::string_view k, std::int64_t v) { return key(k).num(v); }
+    template <std::unsigned_integral U>
+        requires (!std::same_as<U, bool>)
+    Writer& kv(std::string_view k, U v) { return key(k).num(v); }
     Writer& kv(std::string_view k, int v) { return key(k).num(static_cast<std::int64_t>(v)); }
     Writer& kv(std::string_view k, double v) { return key(k).num(v); }
     Writer& kvBool(std::string_view k, bool v) { return key(k).boolean(v); }
@@ -128,11 +137,16 @@ std::string_view keyOf(F& field) { std::string_view k = field.unescaped_key(); r
 template <class V>
 std::string toString(V&& v) { std::string_view sv = v.get_string(); return std::string{sv}; }
 
+/// True when `text` is valid UTF-8.
+[[nodiscard]] inline bool validUtf8(std::string_view text)
+{
+    return simdjson::validate_utf8(text.data(), text.size());
+}
+
 /// A value's raw JSON text, without the white space simdjson leaves after it.
 [[nodiscard]] inline std::string rawText(std::string_view raw)
 {
-    while (!raw.empty() && (raw.back() == ' ' || raw.back() == '\n' || raw.back() == '\t' || raw.back() == '\r')) raw.remove_suffix(1);
-    return std::string{raw};
+    return std::string{scan::trimRight(raw)};
 }
 
 /// Gives each string of the array `values` to `insert`.

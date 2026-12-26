@@ -3,6 +3,7 @@
 #include "sub0canvas/blocks.hpp"
 
 #include "region_markers.hpp"
+#include "scan.hpp"
 
 #include <tree_sitter/api.h>
 
@@ -312,12 +313,22 @@ inline NameUse useAt(const std::vector<Ancestor>& path, std::string_view text, b
     return use;
 }
 
+/// True when `[firstNode, lastNode]` is error-free, ends on `lastLine`, and shares its first and last lines only with whitespace.
+inline bool spansWholeLines(TSNode firstNode, TSNode lastNode, int lastLine, const std::vector<std::string_view>& lines)
+{
+    const auto begin = ts_node_start_point(firstNode), end = ts_node_end_point(lastNode);
+    return !ts_node_has_error(firstNode) && !ts_node_has_error(lastNode) && lastLine == lineOf(end) &&
+        begin.row < lines.size() && end.row < lines.size() &&
+        lines[begin.row].substr(0, begin.column).find_first_not_of(" \t") == std::string_view::npos &&
+        lines[end.row].substr(end.column).find_first_not_of(" \t\r") == std::string_view::npos;
+}
+
 /// The names a grammar leaves inside one node, found by their text: a macro's body, an event handler, a name interpolated into a string.
 inline void readTextUses(TSNode node, std::string_view text, std::string_view name, bool foldCase, std::string_view sigil, SyntaxNames& out,
                          bool braced = true)
 {
     const auto word = [](char c) { return c == '_' || std::isalnum(static_cast<unsigned char>(c)) || static_cast<unsigned char>(c) >= 0x80; };
-    const auto lower = [foldCase](char c) { return foldCase && c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; };
+    const auto lower = [foldCase](char c) { return foldCase ? scan::asciiLowerChar(c) : c; };
     const std::size_t from = ts_node_start_byte(node), to = ts_node_end_byte(node);
     int line = lineOf(ts_node_start_point(node));
     std::size_t lineStart = from - ts_node_start_point(node).column, counted = from;
@@ -387,8 +398,7 @@ inline void readNames(const Tree& tree, std::string_view text, std::string_view 
     const auto same = [&](std::string_view written) {
         return written.size() == name.size() && std::ranges::equal(written, name, [foldCase](char a, char b) {
             if (!foldCase) return a == b;
-            const auto lower = [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; };
-            return lower(a) == lower(b);
+            return scan::asciiLowerChar(a) == scan::asciiLowerChar(b);
         });
     };
     const auto startsLine = [&](TSNode node) {

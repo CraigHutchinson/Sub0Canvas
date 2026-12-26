@@ -29,7 +29,7 @@ std::string eventJson(const Event& e)
     w.beginObject().kv("kind", e.kind);
     w.key("writer");
     writeWriter(w, e.writer);
-    w.kv("lamport", static_cast<std::int64_t>(e.lamport)).kv("subject", e.subject).kv("time", e.time);
+    w.kv("lamport", e.lamport).kv("subject", e.subject).kv("time", e.time);
     w.kvRaw("payload", e.payload.empty() ? std::string_view{"{}"} : std::string_view{e.payload});
     if (!e.extra.empty()) w.raw(e.extra);   // the writer places the comma; the text is members, kept as they were read
     w.endObject();

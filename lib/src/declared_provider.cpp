@@ -270,8 +270,8 @@ std::string_view refinedKind(TSNode node, std::string_view kind)
     return kind;
 }
 
-/// The first line of a declaration, with the attributes written before it.
-int firstLine(TSNode node, const Declarations& language, const std::vector<std::string_view>& lines)
+/// The first attribute attached immediately before `node`, or `node` itself when none precede it.
+TSNode leadingAttribute(TSNode node, const Declarations& language)
 {
     auto first = node;
     while (!language.before.empty()) {
@@ -279,7 +279,7 @@ int firstLine(TSNode node, const Declarations& language, const std::vector<std::
         if (kindOf(previous) != language.before) break;
         first = previous;
     }
-    return withDocComments(first, lineOf(ts_node_start_point(first)), lines);
+    return first;
 }
 
 void project(const Declarations& language, const Tree& tree, std::string_view text, OutlineDetail detail, Outline& out)
@@ -331,22 +331,16 @@ void project(const Declarations& language, const Tree& tree, std::string_view te
         const int closer = function ? closerOf(body, text, lines.size()) : rule->role == Role::container ? closerOf(whole, text, lines.size()) : 0;
         const int bodyFrom = function && closer ? std::min(lineOf(ts_node_start_point(body)) + 1, closer) : 0;
         const std::string_view kind = function ? rule->kind : rule->role == Role::function ? std::string_view("declaration") : refinedKind(node, rule->kind);
-        // The statement must start and end its lines apart from whitespace, so a line-based edit cannot clip a neighbour on the same line.
-        const auto begin = ts_node_start_point(whole), end = ts_node_end_point(whole);
-        const bool wholeLines = !ts_node_has_error(whole) && last == lineOf(end) && begin.row < lines.size() && end.row < lines.size() &&
-            lines[begin.row].substr(0, begin.column).find_first_not_of(" \t") == std::string_view::npos &&
-            lines[end.row].substr(end.column).find_first_not_of(" \t\r") == std::string_view::npos;
-        (function ? out.nodes : extras).push_back({.kind = std::string(kind), .name = name.leaf, .qualifiedName = std::move(qualified), .first = std::min(firstLine(whole, language, lines), nameLine),
+        // The statement (including leading attributes) must start and end its lines apart from whitespace, so a line-based edit cannot clip a neighbour on the same line.
+        const TSNode firstNode = leadingAttribute(whole, language);
+        const bool wholeLines = spansWholeLines(firstNode, whole, last, lines);
+        const int first = withDocComments(firstNode, lineOf(ts_node_start_point(firstNode)), lines);
+        (function ? out.nodes : extras).push_back({.kind = std::string(kind), .name = name.leaf, .qualifiedName = std::move(qualified), .first = std::min(first, nameLine),
                          .last = last, .nameLine = nameLine, .bodyFrom = bodyFrom, .bodyTo = bodyFrom ? closer : 0,
                          .signature = scan::signatureOf(lines[static_cast<std::size_t>(nameLine - 1)]), .children = {}, .closer = closer,
                          .separator = language.separator, .wholeLines = wholeLines});
     });
-    const auto order = [](const OutlineNode& a, const OutlineNode& b) { return a.first != b.first ? a.first < b.first : a.last > b.last; };
-    detail::keepFirstOfSharedLines(out.nodes);
-    std::ranges::stable_sort(out.nodes, order);
-    std::ranges::stable_sort(extras, order);
-    detail::keepBlocksWhole(extras, out.nodes);
-    if (detail::mergeOutlineTargets(out, std::move(extras))) out.partial = true;
+    detail::finalizeOutline(out, std::move(extras));
 }
 
 template<const Declarations& language>

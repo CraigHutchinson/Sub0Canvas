@@ -56,7 +56,7 @@ std::string leafText(TSNode leaf, std::string_view text)
     if (kind == "template_function" || kind == "template_method") return leafText(field(leaf, "name"), text);   // as a specialised class is named
     auto source = sourceOf(leaf, text);
     if (kind == "operator_cast") source = source.substr(0, source.find('('));
-    source = source.substr(0, source.find_last_not_of(" \t\r\n") + 1);
+    source = scan::trimRight(source);
     if (kind != "operator_cast" && kind != "operator_name") return std::string(source);
     // One spelling of an operator: a space only between two words (`operator new[]`, `operator const char*`, `operator()`).
     const auto word = [](char c) { return c == '_' || std::isalnum(static_cast<unsigned char>(c)); };
@@ -420,12 +420,8 @@ void projectC(TSParser* parser, const Tree& parsed, std::string_view original, O
             const auto from = ts_node_start_byte(header), to = ts_node_end_byte(header);
             const bool untouched = !ts_node_has_error(header) && (blanked.empty() || blanked.compare(from, to - from, original, from, to - from) == 0);
             if (untouched) {
-                const auto begin = ts_node_start_point(header), end = ts_node_end_point(header);
-                // Check the original bytes at both ends. A second same-line declaration need not have its own outline node.
-                result.wholeLines = result.first <= lineOf(begin) && result.last == lineOf(end) &&   // leading doc comments are whole lines of the span
-                    begin.row < lines.size() && end.row < lines.size() &&
-                    lines[begin.row].substr(0, begin.column).find_first_not_of(" \t") == std::string_view::npos &&
-                    lines[end.row].substr(end.column).find_first_not_of(" \t\r") == std::string_view::npos;
+                result.wholeLines = result.first <= lineOf(ts_node_start_point(header)) &&
+                    detail::syntax::spansWholeLines(header, header, result.last, lines);
             }
             if (syntaxKind == "enum_specifier")
                 for (std::uint32_t i = 0; i < ts_node_named_child_count(body); ++i)
@@ -455,7 +451,7 @@ void projectC(TSParser* parser, const Tree& parsed, std::string_view original, O
         reparsed = parse(parser, blanked);
         read = &reparsed;
     }
-    std::ranges::stable_sort(extras, [](const OutlineNode& a, const OutlineNode& b) { return a.first != b.first ? a.first < b.first : a.last > b.last; });
+    std::ranges::stable_sort(extras, detail::outlineNodeOrder);
     if (targets && sub0canvas::detail::mergeOutlineTargets(out, std::move(extras))) out.partial = true;
 }
 

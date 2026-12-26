@@ -30,6 +30,18 @@ int endLine(TSNode node)
     return end.column == 0 && end.row > ts_node_start_point(node).row ? static_cast<int>(end.row) : lineOf(end);
 }
 
+std::string collapseWhitespace(std::string_view text)
+{
+    std::string out;
+    for (const char c : text) {
+        const bool blank = c == ' ' || c == '\t' || c == '\r' || c == '\n';
+        if (!blank) out += c;
+        else if (!out.empty() && out.back() != ' ') out += ' ';
+    }
+    if (!out.empty() && out.back() == ' ') out.pop_back();
+    return out;
+}
+
 /// The node's bytes, less the named children of the kinds that belong to the container (a quote or list marker repeated on each line).
 void embed(Outline& out, TSNode node, std::string hint, bool identities, std::string_view container = {})
 {
@@ -125,14 +137,7 @@ void projectCss(TSParser*, const Tree& tree, std::string_view text, OutlineDetai
         auto body = namedChild(node, "block");
         if (ts_node_is_null(body)) body = namedChild(node, "keyframe_block_list");
         if (ts_node_is_null(body)) return;
-        const auto header = sourceOf(node, text).substr(0, ts_node_start_byte(body) - ts_node_start_byte(node));
-        std::string name;
-        for (const char c : header) {   // one space for any run of blanks and newlines
-            const bool blank = c == ' ' || c == '\t' || c == '\r' || c == '\n';
-            if (!blank) name += c;
-            else if (!name.empty() && name.back() != ' ') name += ' ';
-        }
-        if (!name.empty() && name.back() == ' ') name.pop_back();
+        const std::string name = collapseWhitespace(sourceOf(node, text).substr(0, ts_node_start_byte(body) - ts_node_start_byte(node)));
         if (name.empty()) return;
         const int first = lineOf(ts_node_start_point(node)), last = endLine(node), closer = endLine(body);
         const int bodyFrom = std::min(lineOf(ts_node_start_point(body)) + 1, closer);
@@ -189,14 +194,7 @@ int writtenEnd(TSNode node, const std::vector<std::string_view>& lines)
 std::string dataName(std::string_view text)
 {
     if (text.size() >= 2 && (text.front() == '"' || text.front() == '\'') && text.back() == text.front()) text = text.substr(1, text.size() - 2);
-    std::string out;
-    for (const char c : text) {
-        const bool blank = c == ' ' || c == '\t' || c == '\r' || c == '\n';
-        if (!blank) out += c;
-        else if (!out.empty() && out.back() != ' ') out += ' ';
-    }
-    if (!out.empty() && out.back() == ' ') out.pop_back();
-    return out;
+    return collapseWhitespace(text);
 }
 
 /// A YAML scalar without the anchor or tag written before it.

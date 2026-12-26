@@ -1,5 +1,7 @@
 #pragma once
 
+#include "scan.hpp"
+
 #include <charconv>
 #include <expected>
 #include <optional>
@@ -19,12 +21,7 @@ struct ReplyFrame
     bool wrapped = false;   ///< an EDIT whose whole body is a FILE block of its own path; `body` is what that block holds
 };
 
-inline std::string_view trimReplyField(std::string_view field)
-{
-    const auto first = field.find_first_not_of(" \t\r");
-    if (first == field.npos) return {};
-    return field.substr(first, field.find_last_not_of(" \t\r") - first + 1);
-}
+inline std::string_view trimReplyField(std::string_view field) { return scan::trim(field, " \t\r"); }
 
 inline std::string_view takeReplyLine(std::string_view text, std::size_t& cursor)
 {

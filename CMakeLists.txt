@@ -320,7 +320,8 @@ if(SUB0CANVAS_BUILD_TESTING)
   foreach(name test_canvas_model test_inbox test_view_definition)
     target_link_libraries(${name} PRIVATE sub0canvas_rng)   # the shared deterministic generator (bench/rng.hpp), not <random>
   endforeach()
-  target_include_directories(test_treesitter PRIVATE ${PROJECT_SOURCE_DIR}/lib/src)
+  target_include_directories(test_blocks PRIVATE lib/internal)
+  target_include_directories(test_treesitter PRIVATE ${PROJECT_SOURCE_DIR}/lib/src lib/internal)
   target_link_libraries(test_treesitter PRIVATE sub0canvas_treesitter_c)   # it parses with the pinned grammars directly
   # Tests of app/. One that takes a directory creates and deletes it: never pass it a directory that holds anything.
   foreach(name test_file_log test_body_store test_scope_dir test_scope_archive test_cli_util)

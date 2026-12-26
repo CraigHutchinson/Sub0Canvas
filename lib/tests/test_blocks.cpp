@@ -4,6 +4,8 @@
 #include "sub0canvas/blocks.hpp"
 #include "sub0canvas/markers.hpp"
 #include "outline_cases.hpp"
+#include "scan.hpp"
+#include "text_chunk.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -459,6 +461,17 @@ int main()
         CHECK(!l.validate({{{"python", {"fuction"}}}}).has_value());
         CHECK(!l.validate({{{"cobol", {}}}}).has_value());
         CHECK(l.validate({{{"python", {}}, {"yaml", {"property"}}}}).has_value());
+    }
+    {   // Pass 1 regressions: block comment backslash, chunk::end wraparound, BOM syntaxErrorCount.
+        std::string inside;
+        scan::trackMultiline("/* comment \\*/", false, false, inside);
+        CHECK(inside.empty());
+        CHECK_EQ(chunk::end("hello", 2, std::string_view::npos), std::size_t{5});
+        CHECK_EQ(chunk::end("hello", 99, 10), std::size_t{5});
+        const auto cppErrors = syntaxErrorCount("ok.cpp", "\xEF\xBB\xBFint f() { return 1; }\n");
+        CHECK(cppErrors.has_value() && *cppErrors == 0);
+        const auto jsonErrors = syntaxErrorCount("ok.json", "\xEF\xBB\xBF{\"a\": 1}\n");
+        CHECK(jsonErrors.has_value() && *jsonErrors == 0);
     }
     return finish();
 }

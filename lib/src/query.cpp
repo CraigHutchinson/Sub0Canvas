@@ -491,8 +491,6 @@ void opCoverage(Ctx& c)
 
 // ---- file and revisions ---------------------------------------------------------------------------------------------------------------------------------------
 
-bool validUtf8(std::string_view s) { return simdjson::validate_utf8(s.data(), s.size()); }
-
 void opFile(Ctx& c)
 {
     const bool byPath = c.req.hasPath, byId = !c.req.textId.empty();
@@ -536,7 +534,7 @@ void opFile(Ctx& c)
     const std::size_t end = chunk::end(*text, offset, most);
     const std::string_view piece = std::string_view{*text}.substr(offset, end - offset);
     c.w.kv("offset", num(offset)).kv("length", num(piece.size()));
-    if (validUtf8(piece)) c.w.kv("text", piece);
+    if (json::validUtf8(piece)) c.w.kv("text", piece);
     else c.w.kvBool("binary", true);
     c.w.key("next");
     if (end < text->size()) c.w.num(num(end)); else c.w.null();

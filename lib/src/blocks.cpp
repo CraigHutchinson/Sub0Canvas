@@ -95,7 +95,7 @@ std::string sniff(View text)
     const View head = text.substr(from, 64);
     const auto opens = [&](View word) {
         return head.size() >= word.size() &&
-               std::ranges::equal(head.substr(0, word.size()), word, {}, [](unsigned char c) { return std::tolower(c); });
+               std::ranges::equal(head.substr(0, word.size()), word, {}, scan::asciiLowerChar);
     };
     if (opens("<!doctype html") || opens("<html")) return "html";
     if (opens("<?xml")) return "xml";
@@ -186,7 +186,7 @@ void Languages::sign(std::string extension, std::string language, std::string_vi
 
 std::string Languages::detect(std::string_view path, std::string_view text) const
 {
-    if (text.starts_with("\xef\xbb\xbf")) text.remove_prefix(3);
+    text = scan::stripBom(text);
     const auto slash = path.find_last_of("/\\");
     const std::string_view file = slash == std::string_view::npos ? path : path.substr(slash + 1);
     for (const auto& d : detects_)
@@ -408,35 +408,14 @@ void Languages::readEmbedded(Outline& outline, std::string_view text, OutlineDet
     if (depth >= kEmbeddingDepth || outline.embedded.empty()) return;
     const auto start = [](const EmbeddedRegion& r) { return r.ranges.empty() ? 0 : r.ranges.front().from; };
     std::ranges::sort(outline.embedded, {}, start);
-    std::size_t counted = 0;
+    std::size_t counted = 0, lineStart = 0;
     int line = 1;
     std::set<std::string> readers;
     std::string body;
     std::vector<int> lineOf;
     for (auto& region : outline.embedded) {
         // The region's text, and the source line each of its lines starts on. Ranges that are out of order or past the end drop the region.
-        body.clear();
-        lineOf.clear();
-        std::size_t at = counted;
-        int atLine = line;
-        bool usable = !region.ranges.empty(), opensLine = true;
-        for (const auto& range : region.ranges) {
-            if (range.from < at || range.to < range.from || range.to > text.size()) {
-                usable = false;
-                break;
-            }
-            atLine += static_cast<int>(scan::countNewlines(text.substr(at, range.from - at)));
-            for (const char c : text.substr(range.from, range.to - range.from)) {
-                if (opensLine) lineOf.push_back(atLine);
-                opensLine = c == '\n';
-                if (opensLine) ++atLine;
-                body += c;
-            }
-            at = range.to;
-        }
-        if (!usable || body.empty()) continue;
-        counted = at;
-        line = atLine;
+        if (!detail::extractEmbeddedRegion(region, text, counted, line, lineStart, body, lineOf)) continue;
         region.language = detectRegion(region.hint, body);
         const OutlineProvider* p = provider(region.language);
         if (!p || (!region.identities && detail == OutlineDetail::blocks)) continue;
@@ -518,7 +497,7 @@ std::expected<void, std::string> Languages::validate(const IdentityPolicy& polic
 
 Outline Languages::read(std::string_view path, std::string_view text, OutlineDetail detail, const IdentityPolicy* policy) const
 {
-    if (text.starts_with("\xef\xbb\xbf")) text.remove_prefix(3);
+    text = scan::stripBom(text);
     const std::string language = detect(path, text);
     const OutlineProvider* p = provider(language);
     if (!p) return {language, {}, {}, false, false, OutlineSupport::none, {}};
@@ -531,6 +510,7 @@ Outline Languages::read(std::string_view path, std::string_view text, OutlineDet
 
 std::optional<std::size_t> syntaxErrorCount(std::string_view path, std::string_view text)
 {
+    text = scan::stripBom(text);
     const auto* provider = defaultLanguages().provider(defaultLanguages().detect(path, text));
     return provider ? provider->syntaxErrors(text) : std::nullopt;
 }

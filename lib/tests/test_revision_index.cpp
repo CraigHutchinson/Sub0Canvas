@@ -266,6 +266,10 @@ int main(int argc, char** argv)
         CHECK(!gitplumbing::parseLog("not a log").has_value());
         CHECK(!gitplumbing::parseLog("\x01" "id\x02p\x02" "a\x02t\x02" "subject\0\nZ\0x\0"sv).has_value());   // an unsupported status
         CHECK(!gitplumbing::parseNameStatus("R100\0only-one-path\0"sv).has_value());
+        CHECK(!gitplumbing::parseNameStatus("A99\0x\0"sv).has_value());
+        CHECK(!gitplumbing::parseNameStatus("R-5\0a\0b\0"sv).has_value());
+        CHECK(!gitplumbing::parseNameStatus("R999\0a\0b\0"sv).has_value());
+        CHECK(!gitplumbing::parseTreeObject("77777777777777777777 x\0\x01\x02"sv, 2).has_value());
         CHECK(!gitplumbing::parseTree("100644 blob abc no-tab\0"sv).has_value());
         CHECK(gitplumbing::parseLog("").has_value());
         // -z keeps a path byte-exact: a space and a line feed inside it.

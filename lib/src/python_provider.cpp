@@ -66,25 +66,32 @@ bool standsAlone(View text, std::uint32_t from, std::uint32_t to)
 void collect(const Tree& tree, View text, int offset, std::vector<Declaration>& out)
 {
     if (!tree) return;
-    std::uint32_t decoratedByte = 0;
+    std::uint32_t decoratedByte = 0, decoratedEnd = 0;
     int decorated = 0;   // the first line of the decorators waiting for their definition (asking a node for its parent walks down from the root each time)
     detail::syntax::walk(tree, [&](TSNode node) {
+        if (decorated > 0 && ts_node_start_byte(node) >= decoratedEnd) {
+            decorated = 0;
+            decoratedEnd = 0;
+        }
         const View type = ts_node_type(node);
         if (type == kDecoratedNode) {
             decorated = lineOf(ts_node_start_point(node));
             decoratedByte = ts_node_start_byte(node);
+            decoratedEnd = ts_node_end_byte(node);
         }
         if (const bool function = type == kFunctionNode; function || type == kClassNode) {
             const TSNode name = field(node, "name"), body = field(node, "body");
             if (!ts_node_is_null(name)) {
+                const bool applyDecorated = decorated > 0 && ts_node_end_byte(node) <= decoratedEnd;
                 const TSPoint end = ts_node_end_point(node);
                 const int at = lineOf(ts_node_start_point(node));
                 const int last = end.column == 0 && end.row > 0 ? static_cast<int>(end.row) : lineOf(end);
                 out.push_back({function, std::string(text.substr(ts_node_start_byte(name), ts_node_end_byte(name) - ts_node_start_byte(name))),
-                               (decorated > 0 ? decorated : at) + offset, at + offset, (ts_node_is_null(body) ? at : lineOf(ts_node_start_point(body))) + offset,
-                               last + offset, standsAlone(text, decorated > 0 ? decoratedByte : ts_node_start_byte(node), codeEnd(node))});
+                               (applyDecorated ? decorated : at) + offset, at + offset, (ts_node_is_null(body) ? at : lineOf(ts_node_start_point(body))) + offset,
+                               last + offset, standsAlone(text, applyDecorated ? decoratedByte : ts_node_start_byte(node), codeEnd(node))});
             }
             decorated = 0;
+            decoratedEnd = 0;
         }
     });
 }
@@ -373,7 +380,7 @@ void projectPython(TSParser* parser, const Tree& tree, std::string_view text, Ou
             if (targets) extras.push_back(std::move(node));
         }
     }
-    std::ranges::stable_sort(extras, [](const OutlineNode& a, const OutlineNode& b) { return a.first != b.first ? a.first < b.first : a.last > b.last; });
+    std::ranges::stable_sort(extras, detail::outlineNodeOrder);
     if (targets && detail::mergeOutlineTargets(out, std::move(extras))) out.partial = true;
 }
 

@@ -2,6 +2,7 @@
 #include "native_block_records.hpp"
 
 #include <cstdint>
+#include <cstring>
 
 namespace sub0canvas {
 namespace {

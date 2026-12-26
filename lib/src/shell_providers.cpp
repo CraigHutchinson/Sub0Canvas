@@ -55,15 +55,7 @@ struct Found
                           .bodyFrom = first + 1, .bodyTo = last, .signature = name, .children = {}, .closer = last, .separator = ""});
     }
 
-    void finish()
-    {
-        const auto order = [](const OutlineNode& a, const OutlineNode& b) { return a.first != b.first ? a.first < b.first : a.last > b.last; };
-        detail::keepFirstOfSharedLines(out.nodes);
-        std::ranges::stable_sort(out.nodes, order);
-        std::ranges::stable_sort(extras, order);
-        detail::keepBlocksWhole(extras, out.nodes);
-        if (detail::mergeOutlineTargets(out, std::move(extras))) out.partial = true;
-    }
+    void finish() { detail::finalizeOutline(out, std::move(extras)); }
 
     const std::vector<std::string_view> lines;
     const bool targets;

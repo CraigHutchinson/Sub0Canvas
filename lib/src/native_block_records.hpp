@@ -5,6 +5,7 @@
 #include "sub0protocol/frame.hpp"
 #include "sub0protocol/layout.hpp"
 
+#include <cstddef>
 #include <cstdint>
 #include <limits>
 

@@ -31,7 +31,7 @@ std::string Frontier::toJson() const
     json::Writer w;
     w.beginObject().kv("format", "frontier-1").key("writers").beginArray();
     for (const auto& [writer, lamport] : writers_)
-        w.beginObject().kv("namespace", writer.ns).kv("writer", writer.writer).kv("lamport", static_cast<std::int64_t>(lamport)).endObject();
+        w.beginObject().kv("namespace", writer.ns).kv("writer", writer.writer).kv("lamport", lamport).endObject();
     w.endArray().endObject();
     return w.take();
 }
