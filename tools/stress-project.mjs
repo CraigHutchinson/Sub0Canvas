@@ -5,6 +5,7 @@
 //
 //   node tools/stress-project.mjs DIR     writes the project to DIR and makes it a git repository with one fixed commit, which `SUB0CANVAS_REPOS=stress=DIR`
 //                                         then names for `index.html?repo=stress`
+import './git-env.mjs';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync, existsSync } from 'node:fs';
@@ -69,7 +70,7 @@ export function writeStressRepository(directory) {
         mkdirSync(dirname(file), { recursive: true });
         writeFileSync(file, body);
     }
-    const git = (...args) => execFileSync('git', ['-C', directory, '-c', 'core.autocrlf=false', '-c', 'user.name=Stress', '-c', 'user.email=stress@example.invalid', ...args],
+    const git = (...args) => execFileSync('git', ['-C', directory, '-c', 'core.autocrlf=false', '-c', 'commit.gpgsign=false', '-c', 'user.name=Stress', '-c', 'user.email=stress@example.invalid', ...args],
         { env: { ...process.env, GIT_AUTHOR_DATE: '2020-01-01T00:00:00Z', GIT_COMMITTER_DATE: '2020-01-01T00:00:00Z' }, stdio: 'pipe' });
     if (!existsSync(join(directory, '.git'))) git('init', '-q', '-b', 'main');
     git('add', '--', '.');

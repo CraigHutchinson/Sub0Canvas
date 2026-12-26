@@ -515,10 +515,7 @@ private:
 
     std::unique_ptr<Store> makeReplica(const std::string& who)
     {
-        StoreOptions o;
-        o.writer = {"mock", who};
-        (void)registerClaimReducers(o.registry, claimPolicy_);   // the same policy the writers check against: the fold is what enforces it
-        return std::make_unique<Store>(std::move(o));
+        return std::make_unique<Store>(makeReplicaOptions(who));
     }
 
     Store& replica(const std::string& name) { return *replicas_.at(name); }
@@ -690,7 +687,7 @@ private:
     {
         StoreOptions o;
         o.writer = {"mock", who};
-        (void)registerClaimReducers(o.registry, claimPolicy_);
+        (void)registerClaimReducers(o.registry, claimPolicy_);   // the same policy the writers check against: the fold is what enforces it
         return o;
     }
 

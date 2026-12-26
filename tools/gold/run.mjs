@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { builtExecutable } from '../launch.mjs';
 import { repositories } from '../repos.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -192,8 +193,7 @@ export async function sample(repo, dir, { files = 60, commits = 400, seconds = 2
 
 /** The snapshot executable: SUB0CANVAS_EXE, then the default build directory. */
 function snapshotExe() {
-    const found = [process.env.SUB0CANVAS_EXE, path.join(root, 'build', 'default', 'sub0canvas.exe'), path.join(root, 'build', 'default', 'sub0canvas')]
-        .find((p) => p && fs.existsSync(p));
+    const found = builtExecutable();
     if (!found) throw new Error('sub0canvas is not built (set SUB0CANVAS_EXE)');
     return found;
 }

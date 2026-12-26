@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { builtExecutable } from './launch.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const tree = path.join(root, 'fixtures', 'sandbox', 'tree');
@@ -126,16 +127,21 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const dir = update ? fs.mkdtempSync(path.join(os.tmpdir(), 's0c-sandbox-')) : path.resolve(given ?? path.join(root, 'out', 'sandbox'));
     if (fs.existsSync(dir) && fs.readdirSync(dir).length) throw new Error(`${dir} is not empty`);
     fs.mkdirSync(dir, { recursive: true });
-    makeSandbox(dir);
-    if (!update) console.log(dir);
-    else {
-        const exe = [process.env.SUB0CANVAS_EXE, path.join(root, 'build', 'default', 'sub0canvas.exe'), path.join(root, 'build', 'default', 'sub0canvas')]
-            .find((file) => file && fs.existsSync(file));
-        if (!exe) throw new Error('build the native CLI first');
-        fs.rmSync(expected, { recursive: true, force: true });
-        fs.mkdirSync(path.join(expected, 'file'), { recursive: true });
-        for (const one of [...cases, ...fileCases]) fs.writeFileSync(path.join(expected, `${one.name}.txt`), printed(exe, dir, one));
-        fs.rmSync(dir, { recursive: true, force: true });
-        console.log(`${cases.length + fileCases.length} answers written to ${path.relative(root, expected)}`);
+    if (!update) {
+        makeSandbox(dir);
+        console.log(dir);
+    } else {
+        try {
+            makeSandbox(dir);
+            const exe = builtExecutable();
+            if (!exe) throw new Error('build the native CLI first');
+            const answers = [...cases, ...fileCases].map((one) => [one.name, printed(exe, dir, one)]);   // all, before the ones held are removed
+            fs.rmSync(expected, { recursive: true, force: true });
+            fs.mkdirSync(path.join(expected, 'file'), { recursive: true });
+            for (const [name, text] of answers) fs.writeFileSync(path.join(expected, `${name}.txt`), text);
+            console.log(`${answers.length} answers written to ${path.relative(root, expected)}`);
+        } finally {
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
     }
 }

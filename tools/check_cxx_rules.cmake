@@ -68,7 +68,8 @@ function(readStatements file out)
   set(${out}Texts "${texts}" PARENT_SCOPE)
 endfunction()
 
-set(drawPattern "([.>](below|range|percent|skewed|uniform|next)|[^A-Za-z0-9_.]hex)[ ]*[(]")
+# A maker that is handed the generator draws too: `makeText(r)`.
+set(drawPattern "([.>](below|range|percent|skewed|uniform|next)|[^A-Za-z0-9_.]hex)[ ]*[(]|[^A-Za-z0-9_]make[A-Z][A-Za-z0-9]*[(]r[,)]")
 
 ## The most draws in one unsequenced run of a statement: split at `?` and at commas outside parentheses.
 function(maxDraws statement out)

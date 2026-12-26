@@ -220,6 +220,7 @@
         const kept = sets.filter((one) => {
             if (setKey(one) === setKey(entry)) return false;
             if (!folds) return true;
+            if (entry.target === './') return false;   // the project's own root holds every other target
             const target = one.reveal ?? one.target;
             return entry.target.endsWith('/') ? !(target.startsWith(entry.target) && target !== entry.target) : !target.startsWith(entry.target + '#');
         });

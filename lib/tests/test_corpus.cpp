@@ -3,6 +3,7 @@
 // keeps its model in step with the text. Nothing here times anything (the benchmarks are a separate, local-only executable).
 #include "sub0platform/testing/check.hpp"
 #include "bench/corpus.hpp"
+#include "sub0canvas/content_id.hpp"
 #include "sub0canvas/doc_layers.hpp"
 #include "sub0canvas/outline.hpp"
 
@@ -58,6 +59,14 @@ int main()
         spec.mix = profileB();
         const auto d = generateCorpus(spec), e = generateCorpus(spec);
         CHECK(d && e && d->files == e->files);
+        // And the same bytes under every compiler: the digest gcc gave when two draws still shared an argument list.
+        spec.targetLines = 20'000;
+        const auto mixed = generateCorpus(spec);
+        CHECK(mixed && mixed->stats.serialised > 0);
+        std::string all;
+        if (mixed)
+            for (const auto& [path, text] : mixed->files) all.append(path).append(1, '\0').append(text).append(1, '\0');
+        CHECK_EQ(contentId(all), std::string("04bca0efe925725f3f0a555a0184e97ceb10999e"));
     }
     for (const std::size_t target : {std::size_t{1'000}, std::size_t{10'000}, std::size_t{100'000}})
     {   // Profile A at the gated sizes: the lines asked for (the last file overshoots), only code, and the blocks the library finds are the model's.

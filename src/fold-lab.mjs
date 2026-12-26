@@ -111,7 +111,7 @@ function showStructure(result) {
         const item = element('li');
         const title = labels.get(scope.name) ?? (scope.name || scope.kind);
         const target = button(title + ' · ' + (scope.first === scope.last ? scope.first : scope.first + '–' + scope.last), () => {
-            selectTarget(scope.target, scope.first, scope.last, scope.nameLine, scope.level);
+            selectTarget(scope.target, scope.first, scope.last, scope.level);
         });
         target.title = scope.kind + ' · ' + scope.target;
         target.oncontextmenu = (event) => referenceMenu(event, result.path, scope);
@@ -224,7 +224,7 @@ function addLevelPicker(actions, select, level, name) {
 }
 
 function show(result, invocation) {
-    const activeLine = document.activeElement.closest('#rows .row')?.dataset.first;
+    const activeLine = document.activeElement?.closest('#rows .row')?.dataset.first;
     const scopes = result.structure?.scopes ?? [];
     const scopeByTarget = new Map(scopes.map((scope) => [scope.target, scope]));
     const displayed = foldRows(result);

@@ -13,6 +13,7 @@
 //                                                                     committed fixture that test/mirror.test.js checks against regeneration
 'use strict';
 
+require('../git-env.js');
 const fs = require('node:fs');
 const path = require('node:path');
 const readline = require('node:readline');

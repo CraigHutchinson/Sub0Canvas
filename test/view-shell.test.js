@@ -126,6 +126,7 @@ class Element extends EventTarget {
     getBoundingClientRect() { return { top: 0, bottom: 100 }; }
     scrollIntoView() { this.scrollRequests = (this.scrollRequests ?? 0) + 1; }
     get textContent() { return this.childNodes.map((child) => child.textContent).join(''); }
+    set textContent(value) { this.replaceChildren(...(value === '' || value === null || value === undefined ? [] : [String(value)])); }
 }
 
 class TextNode extends Element {
@@ -609,6 +610,33 @@ test('the browser route preserves a deep link and unregisters on destroy', () =>
     browser.location.hash = 'turn=1';
     browser.dispatchEvent(new Event('hashchange'));
     assert.equal(viewer.state.turn, 2);
+});
+
+test('a link that names no place opens the first one, and the anchor keys leave typing and an item without anchors alone', () => {
+    const browser = loadViewer();
+    browser.location = new URL('https://canvas.example/path#doc=abc&turn=1&centre=review&item=review%23finding&a=1.5');
+    browser.history = { replaceState(_state, _title, url) { browser.location = new URL(url, browser.location); } };
+    const { host } = makeHost(browser);
+    const viewer = browser.S0CanvasViewer.mount(host, { demo: extensionEntries(), route: browser.S0CanvasViewer.browserRoute(browser) });
+    assert.equal(viewer.state.docIdx, 0);
+    assert.ok(viewer.state.doc);
+    assert.equal(viewer.state.a, 0);
+    const press = (key, target = {}) => host.dispatchEvent(Object.defineProperty(Object.assign(new Event('keydown'), { key }), 'target', { value: { tagName: 'DIV', ...target } }));
+    press(']');
+    assert.equal(viewer.state.a, 0, 'the item has no anchor to step to');
+    viewer.destroy();
+
+    const { host: typed } = makeHost(browser);
+    const stepping = browser.S0CanvasViewer.mount(typed);
+    stepping.load(makeEntries([1, 2]));
+    const at = stepping.state.turn;
+    const other = at === 1 ? '.' : ',';
+    const type = (target) => typed.dispatchEvent(Object.defineProperty(Object.assign(new Event('keydown'), { key: other }), 'target', { value: target }));
+    for (const target of [{ tagName: 'TEXTAREA' }, { tagName: 'INPUT' }, { tagName: 'SELECT' }, { tagName: 'DIV', isContentEditable: true }]) type(target);
+    assert.equal(stepping.state.turn, at);
+    type({ tagName: 'DIV' });
+    assert.notEqual(stepping.state.turn, at);
+    stepping.destroy();
 });
 
 test('the root view is in the route: a shared link reopens it, and leaving it takes it out', () => {
@@ -1839,6 +1867,8 @@ test('the raw canvas view is the text of the open file, and of the root view for
     const copied = [];
     browser.navigator = { clipboard: { writeText: (text) => copied.push(text) } };
     const { host, part } = makeHost(browser);
+    const page = { body: new Element('body', host.ownerDocument), createElement: host.ownerDocument.createElement };
+    browser.document = page;
     const asked = [], folded = [];
     let failing = false;
     const source = { ...repositorySource(asked), fold: async ({ path, level, root, documents, requests, budget }) => {
@@ -1913,6 +1943,7 @@ test('the raw canvas view is the text of the open file, and of the root view for
     assert.match(text, /^\.\/ {2}4 files\n/);
     await click(bar('Copy'));
     assert.equal(copied.at(-1), text);
+    assert.equal(page.body.textContent, 'Copied the text');   // named, not repeated: it may be a whole project
 
     // A folder is a root too, from its row, and the root can go back up.
     await click(bar('Canvas'));

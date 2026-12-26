@@ -7,11 +7,12 @@
 //   --force    measure on battery or a busy machine anyway (the record says so; never to be recorded as a baseline)
 //   --record   write the result as this host's baseline, perf/k0/<host>.json (a full run on mains power only)
 import '../git-env.mjs';
-import { spawn, execFileSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync, existsSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { startServer } from '../launch.mjs';
 import { launchBrowser } from './cdp.mjs';
 import { findBrowser, readPower, sampleBusy, decide, hostAlias, machineInfo } from './env.mjs';
 import { median, judge, report, baselineFrom, loadBudgets, readJson, rowKey, SAMPLES_FORMAT } from './judge.mjs';
@@ -57,29 +58,6 @@ function writeBundles(scopes, out) {
         writeFileSync(files.large, JSON.stringify(largeEntries().entries));
     }
     return files;
-}
-
-function startServer() {
-    const child = spawn(process.execPath, [join(root, 'tools', 'serve.mjs'), '0'], { env: { ...process.env, PORT: '0' }, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
-    return new Promise((resolve, reject) => {
-        let settled = false;
-        const finish = (fn, value) => {
-            if (settled) return;
-            settled = true;
-            clearTimeout(timer);
-            fn(value);
-        };
-        const timer = setTimeout(() => {
-            child.kill();
-            finish(reject, new Error('tools/serve.mjs printed no port in 20 s'));
-        }, 20000);
-        child.stdout.on('data', (d) => {
-            const m = String(d).match(/:(\d+)\/\S*#token=([\w-]+)/);
-            if (m) finish(resolve, { port: m[1], token: m[2], stop: () => child.kill() });
-        });
-        child.on('error', (err) => finish(reject, new Error(`tools/serve.mjs failed to start: ${err.message}`)));
-        child.on('exit', (c) => finish(reject, new Error(`tools/serve.mjs exited (${c})`)));
-    });
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

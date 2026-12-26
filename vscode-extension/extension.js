@@ -21,7 +21,7 @@ function resolveExecutable() {
         .filter((entry) => path.isAbsolute(entry))
         .map((entry) => path.join(entry, name))
         .find((candidate) => existsSync(candidate));
-    if (!found) throw new Error(` is not on PATH; set sub0canvas.executablePath`);
+    if (!found) throw new Error(`${name} is not on PATH; set sub0canvas.executablePath`);
     return found;
 }
 

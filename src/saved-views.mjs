@@ -109,19 +109,22 @@ export function setupSavedViews({ mode, refresh, selectFile, baseFile, resetActi
         report('Append a saved view to the canvas.');
     }
 
+    /** The one session, opened at first use; a failed opening is forgotten, so the next use tries again. */
+    const ensureOpen = () => (opened ??= open().catch((error) => { opened = undefined; throw error; }));
+
     function action(id, handler) {
         node(id).addEventListener(node(id).tagName === 'SELECT' ? 'change' : 'click', async () => {
-            try { await (opened ??= open()); await handler(); }
+            try { await ensureOpen(); await handler(); }
             catch (error) { report(error.message); }
         });
     }
 
     document.getElementById('saved-views').addEventListener('toggle', (event) => {
-        if (event.target.open) (opened ??= open()).catch((error) => { opened = undefined; report(error.message); });
+        if (event.target.open) ensureOpen().catch((error) => report(error.message));
     });
     node('resource').addEventListener('change', resetPreview);
     node('tag').addEventListener('change', async () => {
-        try { await (opened ??= open()); resetPreview(); await list(); }
+        try { await ensureOpen(); resetPreview(); await list(); }
         catch (error) { report(error.message); }
     });
     const append = (as) => async () => {

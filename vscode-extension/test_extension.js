@@ -93,5 +93,5 @@ test("the command is never a bare name, which Windows would look for in the work
     };
     const tools = path.resolve("tools");
     assert.equal(resolveWith(["", ".", tools].join(path.delimiter), path.join(tools, "sub0canvas")), path.join(tools, "sub0canvas"));
-    assert.throws(() => resolveWith(["", "."].join(path.delimiter), "sub0canvas"), /not on PATH/);
+    assert.throws(() => resolveWith(["", "."].join(path.delimiter), "sub0canvas"), /^Error: sub0canvas is not on PATH/);
 });

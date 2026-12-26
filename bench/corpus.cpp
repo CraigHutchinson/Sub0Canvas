@@ -440,7 +440,9 @@ std::vector<GeneratedFile> entry(const CorpusSpec& spec, std::size_t index)
     else if (pick < m.code + m.image + m.serialised)
     {
         static constexpr std::array<const char*, 4> kExtensions = {".asset", ".unity", ".prefab", ".mat"};
-        files.push_back(textFile(directoryOf(spec, index, "assets") + "/" + name + kExtensions[r.below(kExtensions.size())], makeSerialised(r), FileKind::serialised));
+        std::string body = makeSerialised(r);   // a statement each: the order of two draws in one argument list is the compiler's
+        const char* extension = kExtensions[r.below(kExtensions.size())];
+        files.push_back(textFile(directoryOf(spec, index, "assets") + "/" + name + extension, std::move(body), FileKind::serialised));
         files.push_back(textFile(files[0].path + ".meta", makeSidecar(r, "Native"), FileKind::sidecar));
     }
     else if (pick < m.code + m.image + m.serialised + m.text)

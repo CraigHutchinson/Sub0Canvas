@@ -109,19 +109,9 @@ void runSessionBenchmarks(sub0bench::BenchRunner& runner, const std::size_t& all
 
 namespace {
 
+using benchsupport::isCode;
+using benchsupport::makeCorpus;
 using benchsupport::Once;
-
-bool isCode(const std::string& path) { return path.ends_with(".cpp") || path.ends_with(".hpp") || path.ends_with(".py"); }
-
-bench::Corpus makeCorpus(std::size_t lines, std::uint64_t seed = 1)
-{
-    bench::CorpusSpec spec;
-    spec.seed = seed;
-    spec.targetLines = lines;
-    auto corpus = bench::generateCorpus(spec);
-    if (!corpus) { std::println(stderr, "corpus: {}", corpus.error()); std::exit(2); }
-    return std::move(*corpus);
-}
 
 /// The corpus's files as the index's text source: the caller (a canvas, git) holds the texts, the index holds none (S1). Only the current text of a path is served,
 /// which is all a cold build and the memory measurement ask for (no rule needs an old text while every file is new).

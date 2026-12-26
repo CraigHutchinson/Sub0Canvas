@@ -8,11 +8,14 @@ import { createReader, WINDOW } from './reader.mjs';
 import { openReference } from './reference.mjs';
 import { openJSON } from './json.mjs';
 import { makeFrames, root } from './fixtures.mjs';
+import { percentile } from '../tools/k0/judge.mjs';
+import { builtExecutable } from '../tools/launch.mjs';
 
 const directory = join(root, 'out', 'wasm');
 const wasm = join(directory, 'reader.wasm');
 const glue = join(directory, 'reader.mjs');
-const exe = process.env.SUB0CANVAS_EXE || join(root, 'build', 'default', 'sub0canvas');
+const exe = builtExecutable();
+if (!exe) throw new Error('sub0canvas is not built (set SUB0CANVAS_EXE)');
 const frames = makeFrames(exe, { includeReference: true });
 const files = { one: 'one', large: 'outline', reference: 'reference' };
 for (const [name, bytes] of Object.entries(frames)) writeFileSync(join(directory, files[name] + '.bin'), bytes);
@@ -25,8 +28,7 @@ const json = Object.fromEntries(Object.entries(frames).map(([name, bytes]) => {
 const invalid = Buffer.from(frames.one);
 invalid[24] ^= 1;
 writeFileSync(join(directory, 'incompatible.bin'), invalid);
-const percentile = (samples, n) => [...samples].sort((a, b) => a - b)[Math.ceil(samples.length * n) - 1];
-const stats = (samples) => ({ p50: percentile(samples, 0.5), p95: percentile(samples, 0.95) });
+const stats = (samples) => ({ p50: percentile(samples, 50), p95: percentile(samples, 95) });
 const measure = (body) => { const t = performance.now(); const result = body(); return [result, performance.now() - t]; };
 const [moduleBytes, readModuleMs] = measure(() => readFileSync(wasm));
 const start = performance.now();

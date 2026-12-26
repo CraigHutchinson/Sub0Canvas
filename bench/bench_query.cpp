@@ -47,13 +47,9 @@ struct Served
     std::size_t files = 0, blocks = 0, largestBlocks = 0, largestBytes = 0;
     explicit Served(std::size_t lines) : store(std::make_unique<Store>([] { StoreOptions o; o.writer = {"bench", "w-1"}; return o; }())), doc(&index, store.get())
     {
-        bench::CorpusSpec spec;
-        spec.seed = 1;
-        spec.targetLines = lines;
-        auto corpus = bench::generateCorpus(spec);
-        if (!corpus) { std::println(stderr, "corpus: {}", corpus.error()); std::exit(2); }
-        for (const auto& [path, text] : corpus->files) {
-            const bool code = path.ends_with(".cpp") || path.ends_with(".hpp") || path.ends_with(".py");
+        const auto corpus = benchsupport::makeCorpus(lines);
+        for (const auto& [path, text] : corpus.files) {
+            const bool code = benchsupport::isCode(path);
             if (!doc.addRevision(path, 1, {}, text)) continue;
             ++files;
             if (firstFolder.empty() && path.contains('/')) firstFolder = path.substr(0, path.rfind('/'));

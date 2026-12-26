@@ -26,8 +26,6 @@ namespace bench = sub0canvas::bench;
 
 namespace {
 
-bool isCode(const std::string& path) { return path.ends_with(".cpp") || path.ends_with(".hpp") || path.ends_with(".py"); }
-
 /// A corpus and its edit stream as a document source: revision "r0" is the corpus's code files, "rN" the state after the N-th commit of the stream. No renames (the
 /// stream edits, adds and deletes files); function moves between files are the revive rule's work, as in git.
 class StreamSource final : public DocumentSource
@@ -36,7 +34,7 @@ public:
     StreamSource(const bench::Corpus& corpus, std::size_t commits, std::uint64_t seed)
     {
         for (const auto& [path, text] : corpus.files)
-            if (isCode(path)) versions_[path].push_back({0, text});
+            if (benchsupport::isCode(path)) versions_[path].push_back({0, text});
         bench::EditStream stream(corpus, seed);
         for (std::size_t n = 1; n <= commits; ++n) {
             const bench::Commit c = stream.next();
@@ -130,12 +128,7 @@ struct HistoryFixture
     std::unique_ptr<StreamSource> source;
     HistoryFixture(std::size_t lines, std::size_t commits)
     {
-        bench::CorpusSpec spec;
-        spec.seed = 1;
-        spec.targetLines = lines;
-        auto made = bench::generateCorpus(spec);
-        if (!made) { std::println(stderr, "corpus: {}", made.error()); std::exit(2); }
-        corpus = std::move(*made);
+        corpus = benchsupport::makeCorpus(lines);
         source = std::make_unique<StreamSource>(corpus, commits, 11);
     }
 };

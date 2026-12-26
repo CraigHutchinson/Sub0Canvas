@@ -16,12 +16,12 @@
 // enters this public tree.
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
 import { join, extname, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { json, invoke, ownOrigin, readBody, repositoryPath, run, scopedPaths, validRevision } from './local-json.mjs';
+import { json, ownOrigin, repositoryPath, run, scopedPaths, validRevision } from './local-json.mjs';
 import { catalogDirectory, savedViewRoutes } from './saved-views.mjs';
 import { foldLabRoutes } from './fold-lab.mjs';
+import { builtExecutable } from './launch.mjs';
 import { rpcRoute } from './rpc.mjs';
 import { repositories } from './repos.mjs';
 import { createGuard, dataRoute, fileOf } from './guard.mjs';
@@ -37,11 +37,6 @@ if (events.length % 2 || events.some((value, i) => i % 2 === 0 && !['--as', '--d
     process.exit(2);
 }
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.wasm': 'application/wasm', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml' };
-
-function executable() {
-    const candidates = [process.env.SUB0CANVAS_EXE, join(root, 'build', 'default', 'sub0canvas.exe'), join(root, 'build', 'default', 'sub0canvas')];
-    return candidates.find((p) => p && existsSync(p));
-}
 
 function sendText(res, status, text) {
     res.writeHead(status, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }).end(text);
@@ -66,7 +61,7 @@ async function outline(req, url, res) {
     if (!/^[1-9]\d{0,2}$/.test(history) || Number(history) > 200) return sendText(res, 400, 'history must be between 1 and 200');
     const format = q.get('format') ?? 'json';
     if (format !== 'json' && format !== 'native') return sendText(res, 400, 'format must be json or native');
-    const exe = executable();
+    const exe = builtExecutable();
     if (!exe) return sendText(res, 503, 'sub0canvas is not built');
     const argv = ['history', '--repo', scope.repo, '--rev', scope.revision, '--max', history,
         format === 'native' ? '--blocks-native' : '--blocks-json', '--', ...scope.paths];
@@ -82,9 +77,9 @@ async function outline(req, url, res) {
         'server-timing': 'git-outline;dur=' + (performance.now() - started).toFixed(2) }).end(result.stdout);
 }
 
-const rpc = rpcRoute(executable, [...events, '--views', catalogDirectory(root)]);
-const foldLab = foldLabRoutes(root, executable);
-const savedViews = savedViewRoutes(root, executable);
+const rpc = rpcRoute(builtExecutable, [...events, '--views', catalogDirectory(root)]);
+const foldLab = foldLabRoutes(root, builtExecutable);
+const savedViews = savedViewRoutes(root, builtExecutable);
 const guard = createGuard();
 
 function refuse(res, status, code, message) {

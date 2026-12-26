@@ -379,7 +379,7 @@ function mountCanvasViewer(host, options = {}) {
             const block = M.blockAt(state.doc, state.turn, path, first);
             const open = () => (control?.kind === 'level' ? setLevel(control.target, 'full', 'target') : reveal(entry.range));
             const menu = (event) => {
-                if (String(window.getSelection())) return;
+                if (String(browser.getSelection())) return;
                 const revision = turn().files[path]?.revisionId;
                 Ref.menu(event, [{ label: 'Copy block reference', run: () => Ref.copy(Ref.reference(path, holder.target, holder.first, holder.last, revision)) }]);
             };
@@ -514,7 +514,7 @@ function mountCanvasViewer(host, options = {}) {
                     onclick: () => (parentOf(rootAt()) ? set({ rootPath: parentOf(rootAt()) }) : set({ root: 'project' })) }, 'Up')] : null,
             folderRoot ? [h('label', { key: 'base', class: 'muted' }, ' Everything at ', choice('Level of everything under the root', rootBases, state.rootBase, (rootBase) => set({ rootBase }))),
                 h('label', { key: 'budget', class: 'muted' }, ' Budget ', choice('Project budget', rawBudgets, String(state.rootBudget), (value) => set({ rootBudget: Number(value) })))] : null,
-            state.raw ? h('button', { class: 'btn small', title: 'Copy this text', onclick: () => browser.navigator?.clipboard?.writeText(rawText(t)) }, 'Copy') : null);
+            state.raw ? h('button', { class: 'btn small', title: 'Copy this text', onclick: () => Ref.copy(rawText(t), 'the text') }, 'Copy') : null);
     }
 
     /** The raw canvas text of the open file. */
@@ -634,13 +634,16 @@ function mountCanvasViewer(host, options = {}) {
         return '';
     }
 
+    /** A place in a list as a link names it: a whole number, else the first. */
+    const placeOf = (text) => (/^\d{1,9}$/.test(text ?? '') ? Number(text) : 0);
+
     function readHash() {
         const p = new URLSearchParams(routeHash().slice(1));
         const named = isContextRoute(p);
         contextProblem = '';
         const document = p.get('document');
         state.docIdx = named ? state.docs.findIndex((doc) => doc.name === document)
-            : Math.min(Number(p.get('doc') || 0), Math.max(0, state.docs.length - 1));
+            : Math.min(placeOf(p.get('doc')), Math.max(0, state.docs.length - 1));
         state.doc = state.docs[state.docIdx] || null;
         state.page = named ? '' : p.get('page') || '';
         state.turn = state.doc ? M.pickTurn(state.doc.turnNumbers, p.get('turn')) : 0;
@@ -648,7 +651,7 @@ function mountCanvasViewer(host, options = {}) {
         state.file = p.get('file') || '';
         state.block = p.get('block') || '';
         state.item = p.get('item') || '';
-        state.a = Number(p.get('a') || 0);
+        state.a = placeOf(p.get('a'));
         state.fix = p.get('fix') || '';
         state.trace = p.get('trace') || '';
         state.unified = named ? '' : p.get('unified') || '';
@@ -683,12 +686,12 @@ function mountCanvasViewer(host, options = {}) {
     /** Select a block and open the file it lives in at this turn (through merges), so choosing it anywhere shows it in the code. */
     /** The context menu of a block of this turn. Selected text keeps the browser's own menu. */
     function blockMenu(event, block) {
-        if (String(window.getSelection())) return;
+        if (String(browser.getSelection())) return;
         const path = block.path;
         const target = Ref.targetOf(M.blocksOf(state.doc, state.turn, path), block);
         const items = [{ label: 'Copy block reference', run: () => Ref.copy(block.reference ?? Ref.reference(path, target, block.first, block.last, turn().files[path]?.revisionId)) }];
         const link = new URLSearchParams({ ...(state.doc.lazy ? {} : { document: state.doc.name }), turn: state.turn, block: block.id, file: path });
-        if (route) items.push({ label: 'Copy link to block', run: () => Ref.copy(new URL('#' + link, window.location.href).href) });
+        if (route) items.push({ label: 'Copy link to block', run: () => Ref.copy(new URL('#' + link, browser.location.href).href) });
         if (state.doc.lazy && repo?.editable) items.push({ label: 'Edit these lines…', run: () => startEdit(path, block.first, block.last) });
         Ref.menu(event, items);
     }
@@ -2393,14 +2396,14 @@ function mountCanvasViewer(host, options = {}) {
     // ---- keyboard: [ and ] step anchors, , and . step turns --------------------------------------------------------------------------------------
 
     on(host, 'keydown', (e) => {
-        if (!state.doc || e.target.tagName === 'INPUT') return;
+        if (!state.doc || ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName) || e.target.isContentEditable) return;
         const turns = state.doc.turnNumbers, i = turns.indexOf(state.turn);
         if (e.key === ',' && i > 0) set({ turn: turns[i - 1] });
         else if (e.key === '.' && i < turns.length - 1) set({ turn: turns[i + 1] });
         else if ((e.key === '[' || e.key === ']') && state.item) {
             const open = findItem(state.item);
-            if (!open) return;
-            const n = open.item.anchors.length;
+            const n = open?.item.anchors.length;
+            if (!n) return;
             set({ a: (state.a + (e.key === ']' ? 1 : -1) + n) % n });
         }
     });
@@ -2480,6 +2483,7 @@ function mountCanvasViewer(host, options = {}) {
     function destroy() {
         if (lifetime.signal.aborted) return;
         lifetime.abort();
+        Ref?.close();
         stopReplay();
         replay = undefined;
         disconnectRepository();

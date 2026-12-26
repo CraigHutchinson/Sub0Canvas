@@ -74,17 +74,18 @@
         note.setAttribute('role', 'status');
         note.textContent = message;
         document.body.append(note);
-        setTimeout(() => note.remove(), 1500);
+        const timer = setTimeout(() => note.remove(), 1500);
+        if (typeof timer === 'object') timer?.unref?.();
     }
 
-    /** Puts `text` on the clipboard and says so; where the page may not, shows it selected for the person to copy. */
-    async function copy(text) {
+    /** Puts `text` on the clipboard and says so, calling it `name`; where the page may not, shows it selected for the person to copy. */
+    async function copy(text, name = text) {
         try {
             await navigator.clipboard.writeText(text);
-            flash('Copied ' + text);
+            flash('Copied ' + name);
             return true;
         } catch {
-            window.prompt('Copy the reference', text);
+            window.prompt?.('Copy ' + (name === text ? 'the reference' : name), text);
             return false;
         }
     }

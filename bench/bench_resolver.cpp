@@ -36,19 +36,15 @@ struct World
 std::unique_ptr<World> makeWorld()
 {
     auto w = std::make_unique<World>();
-    corpus::CorpusSpec spec;
-    spec.seed = 1;
-    spec.targetLines = 100'000;
-    auto made = corpus::generateCorpus(spec);
-    if (!made) return w;
+    const auto made = benchsupport::makeCorpus(100'000);
     BlockIndex start;
-    for (const auto& [path, text] : made->files) start.update(path, text);
+    for (const auto& [path, text] : made.files) start.update(path, text);
     std::size_t functions = 0;
-    for (const auto& [path, model] : made->models) functions += model.functions.size();
+    for (const auto& [path, model] : made.models) functions += model.functions.size();
     const std::size_t stride = std::max<std::size_t>(1, functions / kAnchors);
     std::size_t n = 0;
-    for (const auto& [path, model] : made->models) {
-        const std::string& text = made->files.at(path);
+    for (const auto& [path, model] : made.models) {
+        const std::string& text = made.files.at(path);
         for (const corpus::Function& f : model.functions) {
             if (n++ % stride != 0 || w->anchors.size() >= kAnchors) continue;
             for (const std::string& body : f.body) {
@@ -64,8 +60,8 @@ std::unique_ptr<World> makeWorld()
     }
     // The same block ids in the resolving index: it is the starting index, updated by the commits.
     w->index = start;
-    w->files = made->files;
-    corpus::EditStream stream(*made, 5);
+    w->files = made.files;
+    corpus::EditStream stream(made, 5);
     for (int c = 0; c < kCommits; ++c) {
         corpus::Commit commit = stream.next();
         std::vector<const corpus::FileChange*> order;

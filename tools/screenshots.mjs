@@ -1,17 +1,16 @@
 #!/usr/bin/env node
 // Regenerates the README screenshots with a headless Chromium-family browser (Edge or Chrome) against tools/serve.mjs.
 // Usage: node tools/screenshots.mjs [browserPath]     (BROWSER env also works)
-import { spawn, execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, rmSync, mkdtempSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, rmSync, mkdtempSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { findBrowser } from './k0/env.mjs';
+import { startServer } from './launch.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const candidates = [process.argv[2], process.env.BROWSER,
-    'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Google/Chrome/Application/chrome.exe',
-    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/microsoft-edge'].filter(Boolean);
-const browser = candidates.find((p) => existsSync(p));
+const browser = findBrowser(process.argv[2]);
 if (!browser) { console.error('no Chromium-family browser found; pass its path'); process.exit(1); }
 
 const shots = {
@@ -23,8 +22,7 @@ const shots = {
     'duplicates': '#turn=1&centre=review&unified=review%23unified%3Areview-div0-a%2Breview-div0-b&item=review%23unified%3Areview-div0-a%2Breview-div0-b',
 };
 
-const server = spawn(process.execPath, [join(root, 'tools', 'serve.mjs'), '0'], { env: { ...process.env, PORT: '0' }, stdio: ['ignore', 'pipe', 'inherit'] });
-const [, port, token] = await new Promise((resolve) => server.stdout.on('data', (d) => { const m = String(d).match(/:(\d+)\/\S*#token=([\w-]+)/); if (m) resolve(m); }));
+const { port, token, stop } = await startServer({ stderr: 'inherit' });
 const out = join(root, 'docs', 'screenshots');
 mkdirSync(out, { recursive: true });
 const profile = mkdtempSync(join(tmpdir(), 'sub0canvas-shot-'));
@@ -36,6 +34,6 @@ try {
         console.log(`docs/screenshots/${name}.png`);
     }
 } finally {
-    server.kill();
+    stop();
     rmSync(profile, { recursive: true, force: true });
 }

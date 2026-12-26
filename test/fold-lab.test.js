@@ -530,6 +530,9 @@ test('the root view model: a request from levels, rows classified for drawing, l
     assert.deepEqual(Fold.setRootLevel(sets, { target: 'src/a.js', fold: 'line' }), [{ target: 'lib/', fold: 'names', apply: 'subtree' }, { target: 'src/a.js', fold: 'line' }]);
     assert.deepEqual(Fold.setRootLevel(sets, { target: 'src/', fold: 'line' }), [{ target: 'lib/', fold: 'names', apply: 'subtree' }, { target: 'src/', fold: 'line' }]);
     assert.deepEqual(Fold.setRootLevel(sets, { target: 'lib/', fold: '' }).length, 3);
+    assert.deepEqual(Fold.setRootLevel(sets, { target: './', fold: 'line', apply: 'subtree' }), [{ target: './', fold: 'line', apply: 'subtree' }]);
+    assert.deepEqual(Fold.setRootLevel(sets, { target: './', fold: '' }), []);
+    assert.equal(Fold.setRootLevel(sets, { target: './', fold: 'names', apply: 'subtree' }).length, 5);
     assert.equal(Fold.setRootLevel(Array.from({ length: 70 }, (_, i) => ({ target: `f${i}.js`, fold: 'names' })), { target: 'g.js', fold: 'names' }).length, 64);
 
     assert.deepEqual(Fold.parseRootSets(JSON.stringify([{ target: 'a/', fold: 'names', apply: 'subtree' }, { reveal: 'a.js#1-2' }, { target: 'a', fold: 'huge' }, { reveal: 'nohash' }, 7, { target: 'b', fold: 'full', apply: 'all' }])),
