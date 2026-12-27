@@ -16,7 +16,7 @@ the ladder in [TESTING.md](TESTING.md), and only then integrated, one iteration 
   `failures.txt` (`src/harness_common.cpp`), and the tests `test_canvas_agent` and `test_blocks` (whose recorded replies in `tests/data/replies`
   exercise the edits code).
 * A local build cannot show what CI will fetch: after pushing the consumer, read its CI run.
-* The migration plan, phase by phase, lives with the consumer: its [canvas-backbone-adoption brief](https://github.com/CraigHutchinson/Sub0Squad/blob/main/docs/sessions/canvas-backbone-adoption.md).
+* The migration has landed on the consumer's side; what it still owes is in its [backlog](https://github.com/CraigHutchinson/Sub0Squad/blob/main/docs/core/backlog.md).
 
 ## One iteration
 

@@ -1,11 +1,10 @@
 # Follow-up session: the Canvas viewer as the front door, the backbone of the portal view
 
 **Part of the next milestone, the Canvas backbone** (owner, 2026-12-01: "the next milestone is the Canvas backbone which includes the Canvas Viewer as the
-backbone of the portal view"). The squad's side of the whole milestone is its [backbone plan](https://github.com/CraigHutchinson/Sub0Squad/blob/main/docs/sessions/canvas-backbone-adoption.md).
+backbone of the portal view"). The squad's side has landed; its owner decisions are in its [decisions](https://github.com/CraigHutchinson/Sub0Squad/blob/main/docs/core/decisions.md).
 
-Backlog: item 1. Design (why, and the whole plan across repositories): Sub0Squad's
-[canvas-front-door.md](https://github.com/CraigHutchinson/Sub0Squad/blob/main/docs/sessions/canvas-front-door.md). **This brief holds what Sub0Canvas has
-left**; if the two lists differ, this one is current. Planned 2026-12-01.
+Backlog: item 1. The design's owner decisions are recorded in Sub0Squad's [decisions](https://github.com/CraigHutchinson/Sub0Squad/blob/main/docs/core/decisions.md). **This brief holds what Sub0Canvas has
+left.** Planned 2026-12-01.
 
 ## Goal
 
@@ -13,7 +12,7 @@ The viewer becomes the front door to a workflow: a **shell** that a consumer ext
 through a **provider**. A reader can follow a chosen worker, see layers drawn by view specs (the task graph among them), and see which links between layers are
 stale or broken. Forward only: no loader or fallback for formats from before this. The core stays free of I/O, and the shell names no consumer.
 
-Standing of the plan: it is the viewer part of the next milestone. All eight of the design's owner decisions are answered (2026-12-02; the design, section 11).
+Standing of the plan: it is the viewer part of the next milestone. All eight of the design's owner decisions are answered (2026-12-02).
 Those that shape the items here: the viewer may control runs on loopback (F2, F4), with a new-project panel where the prompt is iterated with a scoping agent session worker
 (not yet an item); the consumer's old portal is replaced in F1, so its run, home, evidence and engine views are missing until F2; a person's live position is published by
 default, on this machine only, never logged (F5); the first-party squad extension may run script in the shell for development convenience (isolation for third-party and user

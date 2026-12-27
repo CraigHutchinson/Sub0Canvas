@@ -139,7 +139,7 @@ are there); `flap=<seed>` in the gate; the folded view the next message carries.
 
 ## 7. What to feed back to the Sub0Squad session (checked 2026-11-30)
 
-The squad's migration plan, with its phases and the exact changes for the next pin, is its [canvas-backbone-adoption brief](https://github.com/CraigHutchinson/Sub0Squad/blob/main/docs/sessions/canvas-backbone-adoption.md). What it must carry from here:
+The squad's adoption has landed; what it still owes is in its [backlog](https://github.com/CraigHutchinson/Sub0Squad/blob/main/docs/core/backlog.md). What it must carry from here:
 
 1. **Phase 1 is on its `main`** (pin `v0.3.0`, no copies left). Open: the T0 comparison (`half-written`, `undeclared-member`, owner-run); one `test_canvas_agent` failure was seen once and never captured.
 2. **Phase 2 (v0.5.0)**: `SnapshotSpec` (per-turn events, texts by id: 34% of the earlier shape's bytes at 8 turns), `%2F` revision-file names in every writer and reader.

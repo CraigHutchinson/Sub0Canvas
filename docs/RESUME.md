@@ -41,7 +41,7 @@ Designed, not built: the authoring tool beyond the snapshot ([AUTHORING.md](AUTH
 The ordered list is [BACKLOG.md](BACKLOG.md#next-phase), then the held work below it, each with what would unblock it, on the way to the
 [end state](FEATURES.md#end-state). The 2026-12-23 review ledger was retired on 2026-12-26 once N9 and core/peripheral helper consolidation landed (`git log` holds the record).
 
-Sub0Squad's adoption is parked (owner, 2026-12-07) until the major Sub0Canvas work is in place; it builds from `main`, and
+Sub0Squad has adopted the canvas and builds from `main`; what it still owes needs model runs, and
 [INTEGRATION.md](INTEGRATION.md) lists what breaks. The whole ordered list is [BACKLOG.md](BACKLOG.md). **What has been done is in `git log`.**
 
 | Area | Remaining work |
